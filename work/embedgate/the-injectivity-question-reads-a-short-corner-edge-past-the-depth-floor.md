@@ -64,3 +64,11 @@ gate's branch, with the floor alone and with the splits past it:
   leave cells above it, whose splits are not counted. Two bodies that spent the
   allowance went from 1,261 splits to 3,794. The pair budget bounds the work, as
   before.
+
+## Read 2026-12-26 (nothing run)
+
+Is the unit's code on main? Yes. `FINE_CELL` = 16.0 and `FINE_SPLITS` = 2048 stand in
+`crates/topo/src/clearance.rs`, the walk takes a split past the budget where `cut(budget)` answers
+`Uncut::Depth` and `fine.left > 0`, and `crates/topo/src/near_run_bodies/rows.rs` holds rows that cite both.
+The row is still `open`. What is left looks like the row's own closing, not code; whether PR 10274
+left anything out was not checked.

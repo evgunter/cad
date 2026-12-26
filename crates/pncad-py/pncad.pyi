@@ -687,7 +687,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`,
+    `build_spent`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -2063,11 +2063,14 @@ class TraceTarget:
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `x` is `x`."""
+        """The point along the heading whose sketch `x` is `x`, for a
+        `line_to` alone. The piece's end has that `x`, to the bit. A
+        heading that meets it behind the pen, or outside the session box,
+        or never, refuses at `evaluate`, as does a pen standing on it."""
 
     @staticmethod
     def at_y(y: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `y` is `y`."""
+        """The same for the sketch's `y`."""
 
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 
@@ -3405,7 +3408,9 @@ class Formula:
     def turn_over(den: int) -> Formula:
         """The exact angle `turn / den`: a right angle is
         `Formula.turn_over(4)`. `LiteralError` (`kind`
-        `"constant_out_of_range"`) for a zero denominator."""
+        `"constant_out_of_range"`) for a denominator that is not
+        positive or is past 2^53, however wide the int; its `value` is
+        the denominator, or zero for one no float holds."""
     @staticmethod
     def zero(dimension: str) -> Formula:
         """The constant zero at `dimension` (`"length"`, `"angle"`,
