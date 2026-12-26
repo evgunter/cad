@@ -52,6 +52,16 @@
 //!    atoms (`signed`'s deep enclosure, the decision read's own
 //!    instrument). Not for an invalid value: the form is an exact rewrite
 //!    only where the expression is defined.
+//! 3. **The early form's enclosure**, where those two leave a valid
+//!    value's margin unsettled: the form that the identity test's second
+//!    rung reads for zero (`early_form`), under the session's rules,
+//!    enclosed the same way. Where the two spellings of one distance
+//!    cancel under a rule and not op by op, the margin is a constant
+//!    there, or narrow, and in the first two it is as wide as the box or
+//!    its square. The form is read from its memo where the identity test
+//!    built it, and else built: a margin that the point reading refutes
+//!    (`point::refutes`), as a constant past the band is refuted, was
+//!    asked no identity test.
 //!
 //! # Soundness
 //!
@@ -62,7 +72,15 @@
 //!   of its argument's range and centre, and where that evaluation is
 //!   invalid the function's image over the range enters whole, or the
 //!   read declines. The normal form is an exact rewrite of the
-//!   expression wherever the expression is defined.
+//!   expression wherever the expression is defined. The early form is one
+//!   too, at every member that takes the arms the walk took: a rule rewrites an
+//!   atom by an identity, and a `Select`, `min` or `max` gives way to an
+//!   arm only where its decision is certified over the whole box
+//!   (`signed::decision`), so every member takes that arm. Its enclosure
+//!   is as good as its zero, which the identity test hands out as a
+//!   theorem: the same form, over the same members. Where it misses the
+//!   value's enclosure over brackets that no one moved, a rule is wrong,
+//!   and a debug build says so.
 //! - **The intersection is taken only of two enclosures of one real.**
 //!   The value channel encloses its node's real at every member (the
 //!   interval contract). Over a box a value is its expression, but for
@@ -100,7 +118,9 @@
 //! - **A zero read here is measured, not proven**: the margin returned
 //!   is the intersection's, never `as_proven`.
 
-use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
+use super::{
+    IdMap, SESSION, Session, SymId, SymNode, SymOp, early_form, indet_param, plain_form, signed,
+};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
 use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, Real};
@@ -208,6 +228,8 @@ pub struct ReadCounts {
     pub decided: u64,
     /// Of those, settled by the normal form's enclosure.
     pub by_form: u64,
+    /// Of those, settled by the early form's enclosure.
+    pub by_early: u64,
     /// Asks it read and left unsettled.
     pub unsettled: u64,
     /// Asks no method read, or whose two enclosures missed.
@@ -461,6 +483,26 @@ fn read_in(
         }
         at = Some(x);
     }
+    // 3. The early form's enclosure, for a valid value alone, as the
+    // normal form's.
+    if held && let Some(e) = early_enclosure(sess, node) {
+        let Some(x) = met(at, e) else {
+            debug_assert!(
+                sess.reads.moved,
+                "`{}`: the early form's enclosure {e:?} misses the margin's own {at:?}: a rule \
+                 rewrote it to another real",
+                crate::k_stats::current_predicate(),
+            );
+            sess.reads.counts.declined += 1;
+            return None;
+        };
+        if let Some(decided) = settled(sess, x, e, against) {
+            sess.reads.counts.decided += 1;
+            sess.reads.counts.by_early += 1;
+            return Some(Ok(decided));
+        }
+        at = Some(x);
+    }
     // Neither method narrowed an invalid value: no read.
     let Some(x) = at else {
         sess.reads.counts.declined += 1;
@@ -538,6 +580,17 @@ fn meet(a: Interval, b: Interval) -> Option<Interval> {
 /// the identity test built it), enclosed through its atoms.
 fn form_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
     let form = plain_form(sess, node);
+    signed::enclose_form(&form, sess)
+}
+
+/// The early form's enclosure over the brackets, `None` where the
+/// session's rules build none: the form the identity test reads for zero,
+/// from its memo or built here.
+fn early_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
+    if !sess.rules.early {
+        return None;
+    }
+    let form = early_form(sess, node);
     signed::enclose_form(&form, sess)
 }
 
@@ -1239,6 +1292,94 @@ mod tests {
         assert_eq!(d.sign, Sign::Zero);
         assert!(!d.margin.proven(), "a zero read so is measured, not proven");
         assert_eq!(counts.symbolic, 0, "{counts:?}");
+    }
+
+    /// `√(x²) − |x| − pad`: one distance in two spellings, `pad` apart.
+    fn two_spellings(x: S, pad: f64) -> S {
+        (x * x).sqrt() - x.abs() - lit(pad)
+    }
+
+    /// **Two spellings of one distance leave their pad, whatever the
+    /// box**: `√(x²) − |x| − 2e-8` over `0.25 ± 0.00025` is `−2e-8` at every member,
+    /// and is decided so. Its value is as wide as the box and its first-order
+    /// enclosure as the box's square, 2.5e-7, and its normal form keeps
+    /// the root and the magnitude as two unknowns. Undecided without the
+    /// door's third method.
+    #[test]
+    fn two_spellings_of_one_distance_leave_their_pad() {
+        let ((out, counts), sym) = shipped(|| {
+            let x = param("x", 0.25 - 2.5e-4, 0.25 + 2.5e-4);
+            let m = two_spellings(x, 2e-8);
+            (decided(m), read_counts().expect("a session"))
+        });
+        let read = out.expect("the early form is the constant");
+        assert_eq!(read.sign, Sign::Negative);
+        assert!(!read.margin.proven(), "a read is no theorem");
+        assert_eq!(
+            (counts.decided, counts.by_form, counts.by_early),
+            (1, 0, 1),
+            "{counts:?}"
+        );
+        assert_eq!((sym.symbolic, sym.numeric), (0, 1), "{sym:?}");
+    }
+
+    /// **An invalid value is not read on its early form**: the same margin,
+    /// with `√(x² − x²)²` added, which the rules drop, over a value whose
+    /// root leaves its domain. The form says nothing of whether the expression
+    /// has a value, so the value's answer stands. Red where the third method
+    /// is asked of an invalid value.
+    #[test]
+    fn an_invalid_value_is_not_read_on_its_early_form() {
+        let ((out, counts), _) = shipped(|| {
+            let x = param("x", 0.25 - 2.5e-4, 0.25 + 2.5e-4);
+            let nothing = (x * x - x * x).sqrt();
+            let m = two_spellings(x, 2e-8) + nothing * nothing;
+            assert!(!m.value().is_certified(), "the value is invalid");
+            (decided(m), read_counts().expect("a session"))
+        });
+        assert!(out.is_err(), "the value's answer stands: {out:?}");
+        assert_eq!(counts.by_early, 0, "{counts:?}");
+    }
+
+    /// **An early form wider than the value leaves the value's ends**:
+    /// `(x − 1)² + 0.005` over `1 ± 0.1`, whose value is `[-0.005, 0.015]`,
+    /// expands to `x² − 2x + 1.005`, enclosed on `[-0.4, 0.4]`. The margin
+    /// stays undecided, on no more than its value.
+    #[test]
+    fn a_wider_early_form_leaves_the_values_ends() {
+        let ((value, out, counts), _) = shipped(|| {
+            let x = param("x", 0.9, 1.1);
+            let m = (x - lit(1.0)) * (x - lit(1.0)) + lit(0.005);
+            let early = SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                early_enclosure(slot.as_mut().expect("a session"), m.node())
+            });
+            let early = early.expect("a polynomial is enclosed");
+            assert!(early.lo() < -0.1 && early.hi() > 0.1, "{early:?}");
+            (m.value(), decided(m), read_counts().expect("a session"))
+        });
+        let open = out.expect_err("the value holds zero, and so do the enclosures");
+        let (lo, hi) = open.margin.bounds().expect("the ends read");
+        assert!(value.lo() <= lo && hi <= value.hi(), "[{lo:e}, {hi:e}]");
+        assert_eq!((counts.unsettled, counts.by_early), (1, 0), "{counts:?}");
+    }
+
+    /// **An early form that no enclosure reads declines**: two spellings
+    /// of one distance whose root holds an opaque value, beside that
+    /// value. The spellings cancel and the opaque value stays, so the form is
+    /// not enclosed and the margin's own answer stands.
+    #[test]
+    fn an_early_form_with_no_enclosure_declines() {
+        let ((out, counts), _) = shipped(|| {
+            let x = param("x", 0.25 - 2.5e-4, 0.25 + 2.5e-4);
+            let o = S::opaque(Interval::from_bounds(-1e-3, 1e-3));
+            (
+                decided(two_spellings(x, 2e-8) + o),
+                read_counts().expect("a session"),
+            )
+        });
+        assert!(out.is_err(), "{out:?}");
+        assert_eq!((counts.asks, counts.by_early), (1, 0), "{counts:?}");
     }
 
     /// **An invalid value whose expression is defined at every member is
