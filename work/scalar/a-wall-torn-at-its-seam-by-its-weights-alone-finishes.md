@@ -9,6 +9,11 @@ cost: M
 refs: [chart-u-period-folds-an-in-band-net-closure-into-no-period, a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open]
 ---
 
+**A STEP file torn at its seam by one weight imports as a solid**: a sound
+barrel's file, the middle weight of its wall's last column times 3
+(`step-import`'s row `a_wall_torn_by_its_weights_does_not_import`, run under
+the rule below).
+
 `geom_brep::spline_net_closes` (`crates/geom-brep/src/pcurve_cache.rs`) calls
 a channel of a spline chart closed where every control point of its first
 boundary row is at zero distance from the matching one of its last. It does not

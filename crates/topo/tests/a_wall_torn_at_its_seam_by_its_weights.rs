@@ -3,14 +3,22 @@
 //! rims. The seam is one edge that the wall's face uses twice: it lies on one
 //! row, and that the other use lies there too is what the net's closing says.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp
+)]
+
+use core::cell::Cell;
 
 use geom::NurbsSurface;
 use geom_brep::ChartAxis;
 use geom_core::Tol;
 use topo::PcurveMintError;
 use topo::test_support::{
-    barrel, barrel_solid_one_face, barrel_volume, finished, pinned_volume, weighted,
+    Stored, barrel, barrel_solid_one_face, barrel_volume, finished, pinned_volume,
+    restate_geometry, weighted,
 };
 
 /// Every way the one-face barrel is stated: its closed channel, and the side
@@ -80,6 +88,55 @@ fn a_wall_whose_seam_weights_are_in_proportion_builds() {
                 let off = (read.volume - barrel_volume()).abs();
                 assert!(off <= read.volume_pad + 1e-12, "{what}: {off:e} off");
             }
+        }
+    }
+}
+
+/// **Tier 3 asks the closing again of the rows a body stores**: a sound body
+/// whose wall is torn under its minted rows is refused there, so it cannot be
+/// finished and [`topo::mass_properties`], which takes finished bodies, is
+/// never asked its volume.
+///
+/// *Breaks if* tier 3 reads the seam's second use off the stored rows alone.
+#[test]
+fn a_wall_torn_under_its_stored_rows_is_refused_at_tier_three() {
+    // The last column's weights, in one proportion to the others and equal to
+    // no other scalar of the wall's.
+    const MARK: f64 = 1.25;
+    let tol = Tol::witness();
+    let wall = barrel(1.0, 0.0);
+    let last = wall.control_counts().0 - 1;
+    let wall = weighted(&wall, |i, _| if i == last { MARK } else { 1.0 });
+    for (axis, side) in STATED {
+        let sound = barrel_solid_one_face(&wall, axis, side, tol).unwrap();
+        for factor in [1.0, 3.0, 1.0001] {
+            let mut body = sound.clone();
+            let marks = Cell::new(0);
+            restate_geometry(&mut body, |stored, x| {
+                if stored != Stored::Surface || x != MARK {
+                    return x;
+                }
+                marks.set(marks.get() + 1);
+                // The column's middle weight is the second of its three.
+                if marks.get() == 2 { x * factor } else { x }
+            });
+            assert_eq!(marks.get(), 3, "the last column's weights");
+            let read = topo::validate_geometric(&body, tol);
+            println!("TIER3 {axis:?} {side} {factor}: {read:?}");
+            println!(
+                "RAW {:?}",
+                topo::test_support::mass_properties_with_face_terms(
+                    &body,
+                    tol,
+                    topo::test_support::pinned_resolution(tol)
+                )
+                .map(|(m, _)| m.enclosure.volume)
+            );
+            assert_eq!(
+                read.is_ok(),
+                factor == 1.0,
+                "{axis:?}, {side}, by {factor}: {read:?}"
+            );
         }
     }
 }
