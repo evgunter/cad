@@ -1035,10 +1035,10 @@ BOUND_AS = {
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
-    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` and
-    # the `FaceCensus` pair a normalization maps between — is NOT
-    # mapped here and needs no entry: each crosses as a frozen row
-    # class Python spells identically, so all four are accounted for by
+    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
+    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
+    # between — is NOT mapped here and needs no entry: each crosses as a
+    # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
     # payload gets a word on the exception. Only the two discriminants
@@ -1328,6 +1328,16 @@ BOUND_AS = {
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
     "corner_frame": "Doc.corner_frame",
+    # The one mate that says what several say: written by the door, and
+    # named by an overconstrained bundle's refusal, by its kind and the
+    # order its mates are taken in.
+    "finer_mate": "Doc.finer_mate",
+    "FinerOrder": "MateFault.finer_kind",
+    "Paired": "NoFinerMate.which",
+    # A reversed side: its flips are said, and the side and the sense to
+    # write are read off the fault.
+    "Reversal": "MateFault.sense",
+    "RefusedFlips": "MateFault.sense",
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
@@ -1804,7 +1814,7 @@ FAMILIES: dict[str, str] = {
     # THE SECOND ARRIVED WITH THE DOOR ITSELF. `mc::sample_offsets`
     # was added on the Rust side because a tour cell needed to LOOK at
     # a sample rather than read a summary over all of them
-    # (`work/props/mc-lanes-draws-are-not-reproducible-from-outside-the-crate`);
+    # (`work/pydoor/mc-lanes-draws-are-not-reproducible-from-outside-the-crate`);
     # nothing forced the binding at the same time, because the cell
     # that motivated it is a Rust one. A Python consumer is therefore
     # exactly where every consumer was before the door existed: able
@@ -2015,9 +2025,10 @@ FAMILIES: dict[str, str] = {
 #: - *Selector plumbing the audit already ruled on.* `TagPat` and
 #:   `Side` are Rust constructor plumbing covered by `SegPat.tag` /
 #:   `SegPat.group` / `SegPat.side`, and `CurveKindSet`,
-#:   `SurfaceKindSet` and `LeanSet` cross as
+#:   `SurfaceKindSet`, `LeanSet` and `EdgeTurnSet` cross as
 #:   `kind | list[kind]` arguments to `GeomPred.curve_kind`,
-#:   `GeomPred.surface_kind` and `GeomPred.face_lean`. That is the "deliberately NOT bound,
+#:   `GeomPred.surface_kind`, `GeomPred.face_lean` and
+#:   `GeomPred.edge_turn`. That is the "deliberately NOT bound,
 #:   stated" clause of the audit's G13 row, restated here so the
 #:   census does not re-open it.
 #: - *Refusal payloads flattened to a tag.* Python's exceptions carry
@@ -2149,8 +2160,8 @@ FAMILIES: dict[str, str] = {
 #: profile ladder's rungs (`Profile`, `ProfileLoop`,
 #: `ValidatedLoop`, `ValidatedProfile`, `SegmentKind`,
 #: `FilletLegShape`, `validated`) and the recorded program the node
-#: stores (`ProfileProgram`, `LoopProgram`, `ProgramStep`,
-#: `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
+#: stores (`ProfileProgram`, `LoopEntry`, `LoopProgram`,
+#: `ProgramStep`, `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
 #: hands `Node.profile` a `ClosedLoop` and the program is built inside
 #: Rust, so no Python value is ever one of these. The naming table and
 #: its provenance payloads (`NameTable`, `SeatingRefusal`,
@@ -2853,6 +2864,7 @@ NOT_BOUND = {
     # What `evaluate`'s `prior=` takes: here, an `Evaluation` of either
     # kind.
     "PriorRun": SHAPE,
+    "EdgeTurnSet": SHAPE,
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
@@ -2988,6 +3000,9 @@ NOT_BOUND = {
     # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
     # for `RoleSeg`'s reason.
     "Sense": SHAPE,
+    # Which way a loft's edge turns at the vertex that ends it: a role
+    # segment's payload, read as the segment's kind (`SegTag.Turn`).
+    "EdgeTurnTo": SHAPE,
     "Side": SHAPE,
     # Where a name door reads a table: a node at its one output or a
     # read, which Python spells as the `NodeId | Var` argument itself.
@@ -2998,6 +3013,7 @@ NOT_BOUND = {
     "StepExportError": SHAPE,
     "StepOptions": SHAPE,
     "SurfaceKindSet": SHAPE,
+    "TurnUnread": SHAPE,
     "TagPat": SHAPE,
     # `arc_onto`'s target trait, absorbed into the verb as
     # `LineTarget` is.
@@ -3093,6 +3109,9 @@ NOT_BOUND = {
     # Where an extrude's far end stands from its profile, which the
     # viewer draws a leaning extrude's line along: Python reads the body.
     "extrude_translation": INTERIOR,
+    # Whether one key of a family covers another: a list's entry in Python
+    # is written by its keys, and what it lists is read off the body.
+    "key_covers": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3297,6 +3316,7 @@ NOT_BOUND = {
     # The element of `Lofted::seam_edges`, behind the same door.
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
+    "LoopEntry": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
@@ -3564,6 +3584,10 @@ NOT_BOUND = {
     # directions by a gesture holding an evaluation: Python names them
     # itself (`Node.linear_pattern(..., across=["x", "z"])`).
     "slides_across": INTERIOR,
+    # Which pose two reads make, over their kinds: a Python author cuts
+    # one by the other (`PoseDef.cut`), and the edit door refuses a pair
+    # that makes none.
+    "finer_pose": INTERIOR,
     "FrameMove": INTERIOR,
     # A pose variable's evaluated value, read by the mates and the
     # splits that consume it: a Python caller reads where a face sits
@@ -4168,6 +4192,8 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
     "SelectRefusal::LeanUnread": "SelectRefusal.reason",
+    "SelectRefusal::TurnUnread": "SelectRefusal.reason",
+    "SelectRefusal::NoTurnAsked": "SelectRefusal.reason",
     "SelectRefusal::NotAPlane": "SelectRefusal.reason",
     "SelectRefusal::FaceUnresolved": "SelectRefusal.reason",
     "SelectRefusal::NotALength": "SelectRefusal.reason",
@@ -4190,6 +4216,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
     "ValidationError::ApproxCertification": "ValidationFinding.variant",
+    "ValidationError::ScrewCertification": "ValidationFinding.variant",
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
@@ -4216,9 +4243,10 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopTurnUncertified": "ValidationFinding.variant",
     "ValidationError::LoopEnclosesNothing": "ValidationFinding.variant",
     "ValidationError::CurvedSenseInverted": "ValidationFinding.variant",
-    "ValidationError::SplineSideUnread": "ValidationFinding.variant",
+    "ValidationError::CurvedSideUnread": "ValidationFinding.variant",
     "ValidationError::SeamRegionOvercovered": "ValidationFinding.variant",
     "ValidationError::SeamRegionCoverUnresolved": "ValidationFinding.variant",
+    "ValidationError::TorusFaceOutsideItsLoops": "ValidationFinding.variant",
     "ValidationError::ChartSingularityNotAVertex": "ValidationFinding.variant",
     "ValidationError::ChartSingularityUndecided": "ValidationFinding.variant",
     "ValidationError::WrapTipOffChartSingularity": "ValidationFinding.variant",
@@ -4239,6 +4267,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::FaceRegionUnbuilt": "ValidationFinding.variant",
     "ValidationError::RingWoundWithFace": "ValidationFinding.variant",
     "ValidationError::LoopsNotShownApart": "ValidationFinding.variant",
     "ValidationError::LoopPlaceUnread": "ValidationFinding.variant",

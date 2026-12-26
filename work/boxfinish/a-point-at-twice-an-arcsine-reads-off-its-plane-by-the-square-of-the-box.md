@@ -50,12 +50,28 @@ stopper of nine poses at ±1e-3 or five at ±1e-6.
    `work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md`,
    with its premise written by the construction and read off no box.
 
-They land together: none certifies a document measured here alone. The prototypes of the three, the third
-with its premise read over the box, certify the box and the ball over ±1e-6 for −, ∩ and ∪.
+They land together: none certifies a document measured here alone. The prototypes of the three certify the
+box and the ball over ±1e-6 for −, ∩ and ∪, with the premise written and no value read. Main certifies − over ±5e-7 already,
+and the prototypes leave it undecided at ±1e-5 (measured with the premise read over the box), so what they buy there
+is a factor of between 2 and 20 in width.
 
 **Review: DUAL tier, letter M.** A wrong fold is a false certificate in every document that reaches it.
 
-**Whose `|u|` it is.** The ball's is `Conic::belly_along`, `R − |D|`, which `nearer_by_belly` puts for the
-extreme nearer the plane. The cone's of
-`work/boxfinish/a-box-and-a-cone-certify-at-no-width-on-a-rims-envelope-and-its-belly.md` is the radius
-that `plane_cone_section_read` writes, `|gap/c|·tan α`, past a decision of the gap's sign.
+## The magnitudes: written signs help one pose and cost another (2026-12-25)
+
+The ball's `|u|` over ±1e-3 is `Conic::belly_along`, `R − |D|`, which `nearer_by_belly` puts for the extreme nearer
+the plane. The cone's was looked for in `plane_cone_section_read`, whose radius is `|gap/c|·tan α` past a decision of
+the gap's sign. Both were written without the magnitude (`min(R − D, R + D)`, whose arm the tier reads; the
+gap with its decided sign), and the direction's length with the sign its side decides where its other
+component is zero as a function:
+
+| written | box and ball ±1e-6 | box and ball ±1e-3 | parallel rods ±1e-3 | box and cone ±1e-3 |
+|---|---|---|---|---|
+| nothing, `ρ` the root | **certifies** | `VertexFaceRead::Plane` | not run | not run |
+| the belly and the gap | `EndChord` ×4 | `ChordJoinRead::CarriedAtSeat`, `[0, 5.8e-6]` | `CarriedAtSeat`, `[0, 3.1e-5]` | `EnvelopeRead::Envelope`, as on main |
+| these and `ρ` | `EndChord` ×4 | not run | `ContainRead::CurvedCarrier`, as on main | not run |
+
+**Why.** Two readings of one `u` cancel where both hold `|u|` or both hold `u`. Other readers make a magnitude
+that no construction decided: a distance is `√(u²)`, which the tier writes `|u|` (the rods' axes are one).
+Writing the sign at one site parts it from those. So the unit writes none, and `u − |u|` is still what stops the ball
+over ±1e-3, and the cone's `Envelope` holds a magnitude whose maker was not found.

@@ -31,3 +31,10 @@ the band admits and encloses its state. The curve readers were all in
 **What would close it:** the side read off a nearest point by proof, as
 `geom::NearestOn` is for a curve, or a refusal where the chart's sheets lie
 within the band of each other.
+
+## Read 2026-12-26 (nothing run)
+
+- Not fixed: `side_at` in `knot_split.rs` still takes `s.project(p).best` within `band.escalate()` and compares its parameter with the knot.
+- What reads it: the `sides` of a boundary edge's pieces, each at the piece's mid-parameter, between its meetings with the iso line.
+- What a wrong side does there: where it makes two neighbouring pieces agree, the meeting is pushed to `touches` and the edge is not split at a real crossing; where it makes them differ, the edge is split at a touch. Neither branch asks a second reading at that point. Whether a later check catches it was not traced.
+- The points at risk are only piece midpoints, so a reproduction needs a chart with two sheets within the band at one, not merely at the crossing.

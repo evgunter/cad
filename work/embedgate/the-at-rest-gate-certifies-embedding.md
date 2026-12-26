@@ -1546,3 +1546,71 @@ The door promises tier 2 and no more, so what should refuse is this gate. The
 embedding question was not run on the body, so **whether the gate as built
 refuses it is not shown.** It costs little to ask, all its faces being planes,
 and would do as a pin.
+
+## 2026-12-25 (from SCALAR): a torus face with its bit wrong
+
+A ring torus's loops say no side, so a face with its bit wrong is all of the
+torus less its patch, and only a check of the whole face sees where it runs
+(`crates/geom-brep/README.md`, C12). Three cases, at ε 1e-9:
+
+- **Loops of arcs** (a fillet on part of a turn): tier 3 refuses these by name
+  until this gate lands
+  (`work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`,
+  with nine bodies). `clearance::embedded` answers `Crosses` on one, and refuses
+  four as uncertified (second order): a round, whose turned face crosses its
+  end caps, and three fillets, whose turned face runs through the air and
+  touches the body along its two tangent rims.
+- **A loop with a plane's section in it finishes on main, at a wrong volume**
+  (run at `ffac6a6fd97`). One end of each body is cut by a plane parallel to
+  the axis and off it, and its torus face's bit is turned. Tiers 3 and 3′ pass:
+
+  | body, turned 1.5 rad and cut | volume, sound → turned |
+  |---|---|
+  | a fillet of a post on a plate 3 wide | 3.0654 → 4.0128 |
+  | a crowned rim over a step 20 wide, whose turned face crosses the step | 1492.125 → 1490.203 |
+  | a round groove in a rim, a sound body turned as well | 0.3628 → 8.2622 |
+
+  A round on a post, one on a thin disc and a bead are `NegativeVolume`. A donut
+  with a flat is such a face and is sound, so tier 3 does not refuse one by its
+  shape.
+- **A band between two rims with no seam**, `same_sense` turned in the STEP file,
+  imports and passes tiers 3 and 3′ on main and after PR 11230 alike (its
+  review, ε 1e-9). With its seam such a band is refused as `CurvedSenseInverted`.
+  Without one the bit is the file's only statement of which of the two bands is
+  meant, so what is wrong with the other is where it runs:
+
+  | profile, whole turn | volume, right → turned |
+  |---|---|
+  | a round | 3.0901 → 2.4584 |
+  | a fillet | 18.9059 → 19.8534 |
+  | a fillet and a round | 18.8544 → 18.2227 |
+  | a groove | 3.0751 → 10.9746 |
+  | a deep groove | 2.7803 → 3.5699 |
+  | a bead | 3.3671 → 2.4611 |
+
+  Whether each crosses itself was not checked: the groove's may be a sound body,
+  as on part of a turn.
+
+## 2026-12-26 (from CENSUSREAD): a hole's end through a round wall
+
+A blind hole whose end stands out through a curved wall of its own solid
+passes `finish` and, for 93 of 101 bodies tried, tier 3′ as well: the census
+reads no edge against a curved face of its own solid. `clearance::embedded` on
+main (`0eb957ea38a`) answers `Crosses` on each through a cylinder, cone, sphere
+or torus, and `Embedded` on their sound twins, at ε 1e-6, 1e-9 and 1.37e-12.
+The bodies are `crates/sweep/examples/pierced_wall_probe.rs`'s, and the table
+is in
+`work/censusread/tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall.md`
+(P0). They would do as pins. `embedgate/gate` was not asked.
+
+## A pin from PARTING (2026-12-26): an imported solid resting on itself
+
+`import_step` finishes a solid one of whose edges lies in another of its
+own faces, with no record, where the edge's ends lie on that face's own
+loops: a prism across a notch, its lower edge along the notch's floor. The
+body is `step-import`'s
+`an_imported_solid_resting_on_itself_is_parted_as_the_one_that_was_built`.
+The gate that this row builds should refuse it as the unrecorded touch
+that it is. That test then changes, and PARTING's
+`an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`
+and `the-parting-reads-no-edge-lying-in-a-face-no-record-names` can move.

@@ -326,7 +326,7 @@ impl Door {
                 None => Self::IntoWorld { placement, copy },
             });
         }
-        super::placeable(doc, &Operand::Var(body))?;
+        super::repeatable(doc, &Operand::Var(body))?;
         Ok(Self::Place(body))
     }
 
@@ -619,7 +619,10 @@ impl Bench {
                     alone = Some(entry.ok_or(Refusal::NotBroughtIn { body: read })?);
                     continue;
                 }
-                product = if places && product.iter().any(of_members) {
+                // A row of it comes in as the same row of the family's copy,
+                // and its single members with it.
+                let rows = |entry: &Entry| entry.var() == read && entry.is_row();
+                product = if places && product.iter().any(of_members) && !product.iter().any(rows) {
                     members_placed(run, product, of_members)?
                 } else {
                     let door = door.of_one_body(run.doc(), &self.standing, asked);
@@ -709,11 +712,17 @@ impl Bench {
             Door::Member { .. } => unreachable!("a member is an entry, and no body of its own"),
         };
         // One entry of the copy, where the first replaced stood.
-        let mut brought = Some(Entry::of(run.doc(), copy));
+        let of_copy = Entry::of(run.doc(), copy);
+        let mut brought = Some(of_copy.clone());
         let mut product: Vec<Entry> = Vec::new();
         for entry in was {
-            if replaced.contains(&entry.var()) || entry.is_whole(copy) {
-                product.extend(brought.take().map(|copy| copy.leaving_out_as(&entry)));
+            let of_the_copy = entry.var() == copy && !entry.is_member();
+            if replaced.contains(&entry.var()) || of_the_copy {
+                // Each row or member of a family is the copy's own.
+                let first = brought.take();
+                let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();
+                let copy = first.or_else(|| some.then(|| of_copy.clone()));
+                product.extend(copy.map(|copy| copy.of_the_members_of(run.doc(), &entry)));
             } else {
                 product.push(entry);
             }
@@ -2036,6 +2045,7 @@ fn of_a_piece(
             let within = read.within(Level {
                 at: name.node,
                 read: Some(*member),
+                piece: false,
                 name: of,
             });
             (list && is_it(*member, Some(of))) || of_a_piece(within, of, lists, is_it)

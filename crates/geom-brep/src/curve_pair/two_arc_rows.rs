@@ -13,9 +13,10 @@ use geom_core::{
 };
 use test_utils::fuzz;
 
+use super::either_way_rows::by_the_picks_way;
 use super::{
-    EdgePairPose, Hit, MeetFault, MeetRefusal, Meetings, PairWindowRead, Span, SpanEnd, SpanRead,
-    meet,
+    EdgePairPose, Hit, MeetFault, MeetRead, MeetRefusal, Meetings, PairWindowRead, Span, SpanEnd,
+    SpanRead, meet,
 };
 
 fn band() -> Band {
@@ -207,9 +208,19 @@ type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
 
 /// `meet` of `a` and `b` in both orders, each with its log.
 fn both_ways<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> [(Met<T>, Log); 2] {
+    read_both_ways(meet, a, b, band)
+}
+
+/// `read` of `a` and `b` in both orders, each with its log.
+fn read_both_ways<T: StoresFoot>(
+    read: impl Fn(&Span<'_, T>, &Span<'_, T>, Band) -> Met<T>,
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> [(Met<T>, Log); 2] {
     [(a, b), (b, a)].map(|(p, q)| {
         let bracket = geom_core::k_stats::Bracket::open();
-        let met = meet(p, q, band);
+        let met = read(p, q, band);
         let log = bracket.finish();
         let signs = log.verdicts.iter().map(|v| (v.predicate, v.sign));
         let open = log.escalations.iter().map(|e| e.source.predicate);
@@ -340,8 +351,8 @@ fn a_run_named_over_a_box_is_inside_both_arcs_at_every_member() {
 /// **A run that no one place is in at every member refuses, and is not passed
 /// over**: two arcs opposite each other whose ends overlap by `0.01` at the
 /// nominal, slid by more than that, so each of the two runs is gone at some
-/// member while the other is there. The refusal is the length's, and it is on
-/// the log, so that a drive splits the box there: each quarter of it, narrower than the overlap,
+/// member while the other is there. The refusal is the length's, and the pair's
+/// question is open on the log, so that a drive splits the box there: each quarter of it, narrower than the overlap,
 /// answers. Red where the length is read at the nearer copy alone.
 #[test]
 fn a_run_in_no_one_place_refuses_by_its_length() {
@@ -368,10 +379,7 @@ fn a_run_in_no_one_place_refuses_by_its_length() {
                         let own = EdgePairPose::Overlap.erased();
                         assert!(!run && open.predicate == Some(own), "± {w}: {open:?}");
                         assert!(refusal.shared.is_some(), "one curve all the same");
-                        assert!(
-                            log.1.contains(&Some(EdgePairPose::ArcsRun.erased())),
-                            "{log:?}"
-                        );
+                        assert!(log.1.contains(&Some(MeetRead::Meets.erased())), "{log:?}");
                     }
                 }
             }
@@ -618,7 +626,8 @@ fn a_length_on_an_ellipse_is_bounded_all_along_it() {
 /// "is it all on one side" is answered, and with no. Red where the two ends
 /// are recorded as a straddle of the band. Over an enclosure, red too where
 /// the window about the crossing keeps the readings that a halved piece
-/// settled, or says that it does not hold.
+/// settled, or says that it does not hold. It is one way's own record that
+/// is read, since the pair's says only where they meet.
 #[test]
 fn arcs_across_each_others_plane_leave_nothing_open() {
     fn hold<T: StoresFoot>(lane: &str) {
@@ -635,7 +644,8 @@ fn arcs_across_each_others_plane_leave_nothing_open() {
             ("rim last", &quarter, &whole),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();
-            let met = meet(a, b, band()).unwrap_or_else(|e| panic!("{what}, {lane}: {e:?}"));
+            let met =
+                by_the_picks_way(a, b, band()).unwrap_or_else(|e| panic!("{what}, {lane}: {e:?}"));
             let record = bracket.finish();
             let open = record.escalations;
             let held: Vec<_> = (record.verdicts.iter())
@@ -700,7 +710,8 @@ fn a_length_is_read_where_it_is_on_carriers_apart_within_the_band() {
 /// **An arc on the whole of another's curve is metered on its own carrier**:
 /// the second names the ellipse by its minor axis first, so its slow vertex is
 /// a quarter turn along. An arc there is a run past the escalation and none
-/// short of it. Red where its parameters are metered on the first's carrier,
+/// short of it. The length is one way's own reading, and is on its record.
+/// Red where its parameters are metered on the first's carrier,
 /// thirty times as fast there.
 #[test]
 fn an_arc_on_a_whole_ellipse_is_metered_on_its_own_carrier() {
@@ -714,7 +725,7 @@ fn an_arc_on_a_whole_ellipse_is_metered_on_its_own_carrier() {
         for (length, run) in [(3.0, false), (12.5, true)] {
             let half = length * band.zero();
             let arc = Span::new(&named_across, (0.5 * PI - half, 0.5 * PI + half));
-            for (met, log) in both_ways(&whole, &arc, band) {
+            for (met, log) in read_both_ways(by_the_picks_way, &whole, &arc, band) {
                 let sign = if run { Sign::Positive } else { Sign::Zero };
                 let own = (EdgePairPose::ArcsRun.erased(), sign);
                 assert!(log.0.contains(&own), "{length}: {met:?}, {log:?}");

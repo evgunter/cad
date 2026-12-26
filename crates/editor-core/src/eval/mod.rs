@@ -828,7 +828,7 @@ pub enum NodeStanding {
 }
 
 /// **A block member's place in a loop refusal**: ` at member m` for the
-/// one member of a block a refusal names ([`crate::LoopProgram::Each`]),
+/// one member of a block a refusal names ([`crate::LoopEntry::Each`]),
 /// and nothing outside any block.
 struct AtMember<'a>(&'a crate::names::MemberAt);
 
@@ -1436,14 +1436,6 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .and_then(|place| place.body.as_ref())
     }
 
-    /// **The place of the member at `at`**, its index values, among
-    /// these places.
-    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
-        (self.places)
-            .binary_search_by(|place| place.at.as_slice().cmp(at))
-            .ok()
-    }
-
     /// The family's one name table.
     pub fn table(&self) -> &NameTable {
         self.names.table()
@@ -1570,6 +1562,18 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// What material its door added does to its result's other solids
+    /// ([`NodeValue::added`]), a family's members' in member order, each its member's copy.
+    pub(crate) fn added(self) -> Vec<crate::checks::at_rest::AddedReading> {
+        match self {
+            Self::Value(v) => v.added.to_vec(),
+            Self::Family(f) => (0u32..)
+                .zip(&f.members.members)
+                .flat_map(|(k, (_, v))| v.added.iter().map(move |o| o.clone().of_member(k)))
+                .collect(),
+        }
+    }
+
     /// Its verdict log ([`NodeValue::verdicts`]).
     #[must_use]
     pub fn verdicts(self) -> &'v Arc<VerdictLog> {
@@ -1654,6 +1658,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// ([`crate::checks::at_rest`]). They are this node's, so no copy of
     /// its body carries them. **Not persisted.**
     pub(crate) unread: Arc<[(u8, topo::ValidationError)]>,
+    /// **What material the node's door added does to its result's other
+    /// solids** (`docs/DESIGN.md` `[topology.tiers]`), reported and kept
+    /// as [`Self::unread`] is. **Not persisted.**
+    pub(crate) added: Arc<[crate::checks::at_rest::AddedReading]>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1703,9 +1711,8 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
-    /// RESERVED empty slot: the solved witness assignment, filled by
-    /// the sketch solver `docs/DESIGN.md` `[open.sketch-solver]` adopts
-    /// when constraint-driven sketches have a consumer.
+    /// RESERVED empty slot, from the earlier form of the sketch
+    /// contract; it goes when `docs/DESIGN.md` `[sketches]` is built.
     pub witness: WitnessSlot,
     /// The node's input-content hash (spec D4) — the memo currency.
     pub content_key: ContentKey,
@@ -1754,6 +1761,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             carry: out.carry,
             coincidences: out.coincidences,
             unread: out.unread,
+            added: out.added,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1788,6 +1796,7 @@ impl NodeValue<f64> {
             carry: Carry::default(),
             coincidences: Arc::new([]),
             unread: Arc::new([]),
+            added: Arc::new([]),
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -1946,9 +1955,8 @@ pub type MarkLog = Vec<geom_core::k_stats::Mark>;
 pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
 
 /// The sketch solver's solved-assignment slot, as a type stub (spec
-/// D2): no solver is in the tree, and `docs/DESIGN.md`
-/// `[open.sketch-solver]` adopts one when constraint-driven sketches
-/// have a consumer.
+/// D2): no solver is in the tree, and the stub goes when
+/// `docs/DESIGN.md` `[sketches]` is built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WitnessSlot {}
 
@@ -2206,10 +2214,12 @@ pub enum BooleanValue<T: topo::AtRestPolicy + Decide> {
 /// cut apart.
 #[derive(Debug, Clone)]
 pub struct Pieces<T: topo::AtRestPolicy + Decide> {
-    /// The node whose names key them: each piece's names are spelled in
-    /// the holder's table under this node, keyed by the piece's read
-    /// ([`crate::names::RoleSeg::From`]).
-    pub by: RecipeNodeId,
+    /// The node whose names key them, for a `⊔`'s: each piece's names are
+    /// spelled in the holder's table under this node, keyed by the
+    /// piece's read ([`crate::names::RoleSeg::From`]). `None` for the
+    /// pieces of a cut `⊔`, whose own tables spell them as the holder's
+    /// does.
+    pub by: Option<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
 }
@@ -2565,8 +2575,11 @@ pub enum PathSweepRefusal {
     Bend {
         /// The drawn arc leg, from zero.
         leg: usize,
-        /// The arc's radius.
+        /// The arc's radius, as drawn.
         radius: geom_core::Told,
+        /// The radius that the sweep turns the section at, where it is told
+        /// apart from the drawn one ([`profile::Course::Turn`]).
+        turned: Option<geom_core::Told>,
         /// How far the section reaches toward the arc's centre from where
         /// the path runs through it.
         reach: geom_core::Told,
@@ -2595,12 +2608,27 @@ impl PathSweepRefusal {
         let Self::Bend {
             leg,
             radius,
+            turned,
             reach,
             source,
         } = self
         else {
             return Ok(());
         };
+        if let Some(turned) = turned {
+            return write!(
+                f,
+                "the arc of {} is drawn with a radius of {}, but it starts off the path's \
+                 direction there, within the tolerance, and is so short that the section \
+                 turns at a radius of {} to follow the path, and it reaches {} toward the \
+                 inside of the bend. Recourse: start the arc along the path's direction, or \
+                 make the section smaller",
+                PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
+                radius.told_in(notation),
+                turned.told_in(notation),
+                reach.told_in(notation),
+            );
+        }
         write!(
             f,
             "the arc of {} bends too tightly for the section: its radius is {}, and the section \
@@ -2764,6 +2792,9 @@ pub enum LeftOutFault {
     /// The family has no member at the key, as a member read's index
     /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
     NoSuchMember,
+    /// The entry reads one row of the family, and the key is in another
+    /// (`…g[1] less g[0, 2]`): the entry holds no such member to leave out.
+    OutsideTheRow,
     /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
     /// member's, so two that agree are refused, never read as one. A key
     /// written twice is refused at the doors
@@ -2787,7 +2818,7 @@ pub enum NodeErrorKind {
     /// Profile validation refused the replayed loops.
     Profile(ProfileError),
     /// Profile validation refused the replayed loops of a program with
-    /// a block ([`crate::LoopProgram::Each`]), whose kernel loops are
+    /// a block ([`crate::LoopEntry::Each`]), whose kernel loops are
     /// not its written ones: `error` counts loops as the kernel draws
     /// them, and `at` gives each kernel loop it names its written
     /// address.
@@ -2809,7 +2840,7 @@ pub enum NodeErrorKind {
         /// The refusing loop (program order).
         loop_: u32,
         /// The member of the block it is that refused
-        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// ([`crate::LoopEntry::Each`]); empty outside any block.
         /// Boxed, so a refusal stays small.
         member: Box<crate::names::MemberAt>,
         /// The driver's refusal, unaltered.
@@ -2829,7 +2860,7 @@ pub enum NodeErrorKind {
         /// The refusing loop (program order).
         loop_: u32,
         /// The member of the block it is that refused
-        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// ([`crate::LoopEntry::Each`]); empty outside any block.
         /// Boxed, so a refusal stays small.
         member: Box<crate::names::MemberAt>,
         /// The step it refused at.
@@ -3372,10 +3403,8 @@ pub enum NodeErrorKind {
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
-    /// sketch solver is in the tree (`docs/DESIGN.md`
-    /// `[open.sketch-solver]`, which waits on constraint-driven
-    /// sketches having a consumer): the arm exists so the solver lands
-    /// as logic, not a schema change.
+    /// sketch solver is in the tree. The arm is the earlier form of the
+    /// refusal that `docs/DESIGN.md` `[sketches.drawing]` asks for.
     WitnessBifurcation(crate::witness::WitnessBifurcation),
     /// An `InstantiatePart` node could not produce its part's placed
     /// body (ASM-2A D-3). The reference names WHICH document was being
@@ -4089,6 +4118,10 @@ impl crate::spoken::Say for NodeErrorKind {
                     LeftOutFault::NoSuchMember => (
                         "and it has none there: that is outside its indices' range",
                         "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::OutsideTheRow => (
+                        "and reads another row of its members, which that is not in",
+                        "leave out a member of the row it reads, or none",
                     ),
                     LeftOutFault::Twice => ("twice", "leave each member out once"),
                 };
@@ -5674,14 +5707,6 @@ impl crate::mate::SolveScalar for geom_core::Interval {
         self.exactly_zero()
     }
 
-    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
-        exact
-    }
-
-    fn holds_a_tangent() -> bool {
-        false
-    }
-
     fn solve_atan2(y: Self, x: Self) -> Self {
         crate::mate::solve::box_atan2(y, x)
     }
@@ -5711,27 +5736,10 @@ where
 
     /// As the value channel's. A point box is one value of the parameter,
     /// so a coordinate exactly zero over it may still move with it: what
-    /// tightens a reading keeps the tangent ([`Self::read_exactly`]).
-    ///
-    /// [`Self::read_exactly`]: crate::mate::SolveScalar::read_exactly
+    /// tightens a reading keeps the tangent
+    /// ([`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly)).
     fn exactly_zero(self) -> bool {
         self.value.exactly_zero()
-    }
-
-    fn read_exactly<const N: usize>(
-        exact: [Self; N],
-        read: impl FnOnce() -> [Self; N],
-    ) -> [Self; N] {
-        let read = read();
-        let value = T::read_exactly(exact.map(|x| x.value), || read.map(|x| x.value));
-        core::array::from_fn(|i| Self {
-            value: value[i],
-            deriv: read[i].deriv,
-        })
-    }
-
-    fn holds_a_tangent() -> bool {
-        true
     }
 
     /// As the value channel's: its readers select a construction with it,
@@ -5808,20 +5816,6 @@ where
     /// variable the face's normal does.
     fn spins_by_frames() -> bool {
         true
-    }
-
-    /// Over a scalar with a tangent, the reading as it is: its node
-    /// writes what its value is, and `exact`'s would write a constant for
-    /// one that moves.
-    fn read_exactly<const N: usize>(
-        exact: [Self; N],
-        read: impl FnOnce() -> [Self; N],
-    ) -> [Self; N] {
-        if T::holds_a_tangent() { read() } else { exact }
-    }
-
-    fn holds_a_tangent() -> bool {
-        T::holds_a_tangent()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -9276,10 +9270,6 @@ where
         node,
         &crate::param_source::definitions_of(doc),
         &|var| doc.selection(var),
-        &|var| {
-            doc.pick_path(doc.through_sources(var).read)
-                .map(|(_, path)| path)
-        },
         &slot_values,
         &nominal_values,
         input.payload(),
@@ -9291,6 +9281,8 @@ where
         tol,
     );
     let content_key = members::member_key(content_key, at);
+    let rows = wire::memberless_rows(doc, node, &reads, (&slot_values, env));
+    let content_key = rows_key(content_key, &rows);
     let naming_key = naming_key(content_key, reads.list());
     // A clearance verdict that read the `f64` rebuild is this run's only
     // where this run's rebuild reads the same at its two sides
@@ -9330,7 +9322,7 @@ where
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
-            store::Taken::Held(result) => Some(result),
+            store::Taken::Held(result) => Some(*result),
             store::Taken::Pending(pending) => {
                 *claim = Some(KeepsIn::Store(pending));
                 None
@@ -9425,6 +9417,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     unread: out.unread,
+                    added: out.added,
                     motion: out.motion,
                     need: out.need,
                     family: None,
@@ -9669,7 +9662,6 @@ mod tag {
             AXIS = 2,
             POINT = 3,
             THROUGH = 5,
-            MEET = 6,
             FLIP = 7,
             CARRIED = 10,
             SLIDE = 11,
@@ -9711,10 +9703,15 @@ mod tag {
         /// values are slots, fed with the slot values. `LEFT_OUT` is the
         /// word before the keys its splices leave out
         /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
-        /// its number of keys and each key's number of indices.
+        /// its number of keys and each key's number of indices. A splice
+        /// that carries an index is a row of its family, which its number
+        /// of indices says: fewer than the family's own.
+        /// `ROWS` is the word before what the family's key cannot say of a
+        /// row with no member in it ([`super::rows_key`]).
         index {
             READS = 1,
             LEFT_OUT = 2,
+            ROWS = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -9723,13 +9720,6 @@ mod tag {
         member {
             AT = 1,
             FAMILY = 2,
-        }
-        /// The word before a node's picked reads ([`crate::VarDef::Pick`]),
-        /// written only by a node holding one; then each picked read's
-        /// place among the node's body seats, its path's length and the
-        /// path, step by step.
-        pick {
-            READS = 1,
         }
         /// What a constraint states: a mate or a value
         /// ([`crate::mate::ConstraintKind`]).
@@ -9902,10 +9892,13 @@ mod tag {
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
         /// count under `COUNT` — (tag, payload) throughout, so
-        /// structure can never alias float data.
+        /// structure can never alias float data. Which coordinate a leg's
+        /// end keeps is a word alone, before the coordinate's own `FLOAT`.
         step {
             FLOAT = 2,
             COUNT = 3,
+            COORDINATE_X = 4,
+            COORDINATE_Y = 5,
         }
         /// A step's target, where a verb carries one: the entry
         /// vertex, an authored point (followed by its coordinates), or
@@ -10038,7 +10031,6 @@ fn content_key<'d, T>(
     node: &crate::node::Node<ProfileProgram>,
     defs: crate::param_source::Definitions<'_, '_>,
     selections: &dyn Fn(crate::VarId) -> Option<&'d crate::var::Select>,
-    picks: &dyn Fn(crate::VarId) -> Option<Vec<crate::VarId>>,
     slot_values: &slots::SlotValues<T>,
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
@@ -10292,7 +10284,7 @@ where
             // **What is fed is the PROGRAM's answer, and the attach's
             // is a subset of it.** This feed has no record of the
             // evaluation in hand — it runs before one exists — so it
-            // asks `LoopProgram::step_radii`, which reads the program
+            // asks `LoopEntry::step_radii`, which reads the program
             // alone and answers EVERY radius argument it authors. The
             // attach asks `ProfileProgram::segment_radii`, which
             // additionally reads the replay's record of which segment
@@ -10660,6 +10652,8 @@ where
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}
     }
+    // A picked read's path is among the pose words
+    // (`wire::pose::key_words`), which go over every operand.
     let indexed: Vec<(usize, usize)> = node
         .body_reads()
         .into_iter()
@@ -10692,25 +10686,6 @@ where
             h.write_u64(keys.len() as u64);
             for key in keys {
                 h.write_u64(key.len() as u64);
-            }
-        }
-    }
-    // A pick of a pick reads by its whole path ([`Doc::pick_path`]): the
-    // inner pick can move where the outer one's own steps do not.
-    let picked: Vec<(usize, Vec<crate::VarId>)> = node
-        .body_reads()
-        .into_iter()
-        .enumerate()
-        .filter_map(|(place, (_, read))| picks(read.read).map(|path| (place, path)))
-        .collect();
-    if !picked.is_empty() {
-        h.write_tag(tag::pick::READS);
-        h.write_u64(picked.len() as u64);
-        for (place, path) in picked {
-            h.write_u64(place as u64);
-            h.write_u64(path.len() as u64);
-            for step in &path {
-                h.write_id(step.0);
             }
         }
     }
@@ -10810,6 +10785,26 @@ where
     h.finish()
 }
 
+/// `key`, with whether each row that the node names and no member stands in
+/// is there ([`wire::memberless_rows`]); itself where there is no such row.
+fn rows_key(key: ContentKey, rows: &[bool]) -> ContentKey {
+    if rows.is_empty() {
+        return key;
+    }
+    let mut h = KeyHasher::new();
+    h.write_key(key);
+    h.write_tag(tag::index::ROWS);
+    h.write_u64(rows.len() as u64);
+    for &there in rows {
+        h.write_tag(if there {
+            tag::presence::PRESENT
+        } else {
+            tag::presence::ABSENT
+        });
+    }
+    h.finish()
+}
+
 /// **One read a node's keys feed** (D10): the operation `at` defining
 /// the variable read, the port read, and that operation's key.
 fn feed_port(h: &mut KeyHasher, port: u8) {
@@ -10870,6 +10865,7 @@ fn rebuild_read<T: topo::AtRestPolicy + Decide>(
 fn verb_tag(verb: profile::Verb) -> u8 {
     use profile::Verb as V;
     match verb {
+        V::Start => 48,
         V::At => 10,
         V::Angle => 12,
         V::Toward => 13,
@@ -10878,6 +10874,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::Turn => 15,
         V::Line => 16,
         V::LineTo => 17,
+        V::LineToCoordinate => 47,
         V::ArcTo => 18,
         V::EllipseTo => 45,
         V::ArcOnto => 43,
@@ -11061,7 +11058,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
     }
     h.write_tag(verb_tag(step.verb()));
     match step {
-        Step::At(p) | Step::FarEndTo(p) => {
+        Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => {
             f(h, p.x);
             f(h, p.y);
         }
@@ -11074,6 +11071,13 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
         Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineToCoordinate { axis, at } => {
+            h.write_tag(match axis {
+                profile::CoordinateAxis::X => tag::step::COORDINATE_X,
+                profile::CoordinateAxis::Y => tag::step::COORDINATE_Y,
+            });
+            f(h, *at);
+        }
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -11215,8 +11219,10 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
         }
     }
     match step {
-        Step::At(p) | Step::FarEndTo(p) => pt(h, p),
-        Step::Angle(v) | Step::Turn(v) | Step::Line(v) => f(h, v),
+        Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => pt(h, p),
+        Step::Angle(v) | Step::Turn(v) | Step::Line(v) | Step::LineToCoordinate { at: v, .. } => {
+            f(h, v)
+        }
         Step::Toward { dx, dy } => {
             f(h, dx);
             f(h, dy);
@@ -11593,6 +11599,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
+        S::Copy => 69,
+        S::Turn => 70,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,
@@ -11817,6 +11825,10 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             faces(h, at);
         }
+        RoleSeg::Turn(to) => h.write_tag(match to {
+            crate::names::EdgeTurnTo::Convex => 0,
+            crate::names::EdgeTurnTo::Concave => 1,
+        }),
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
         }
@@ -11929,7 +11941,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.write_tag(rim(*support));
         }
-        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) => {
+        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::Copy(n) => {
             h.name(n);
         }
         RoleSeg::BandCut(n) => {
@@ -12005,6 +12017,36 @@ mod tag_vocabulary_tests {
             h.finish()
         };
         assert_eq!(lane(Target::Start), lane(Target::StartArriving));
+    }
+
+    /// **A leg's written coordinate keys by its number and by its axis.**
+    /// The lane's hasher feeds the number alone: the axis is structure,
+    /// which the `f64` stream holds.
+    #[test]
+    fn a_written_coordinate_keys_by_its_axis_and_its_number() {
+        use profile::{CoordinateAxis, Step};
+        let step = |axis, at| Step::LineToCoordinate { axis, at };
+        let key = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let lane = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_lane_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let (x, y) = (CoordinateAxis::X, CoordinateAxis::Y);
+        let (one, next) = (1.0_f64, 1.0_f64.next_up());
+        assert_ne!(key(x, one), key(y, one), "the axis");
+        assert_ne!(key(x, one), key(x, next), "x's number");
+        assert_ne!(key(y, one), key(y, next), "y's number");
+        assert_ne!(lane(x, one), lane(x, next), "the lane's number");
+        assert_eq!(
+            lane(x, one),
+            lane(y, one),
+            "the lane's axis is the stream's"
+        );
     }
 
     /// [`verb_tag`]'s two properties, computed over the transition

@@ -390,15 +390,14 @@ fn main() {
             ),
         });
     }
+    // The newest run's last word is the last there is; the first's comes
+    // before it, or not at all.
     let start = std::time::Instant::now();
     let mut answers = Vec::new();
-    while answers.len() < 2 {
+    while seam.busy() && start.elapsed().as_secs() <= 120 {
         if let Some(done) = seam.poll().filter(EvalSeen::is_last) {
             let generation = done.generation;
             answers.push((generation, done.ended().is_some_and(|ran| ran.is_ok())));
-        }
-        if start.elapsed().as_secs() > 120 {
-            break;
         }
     }
     println!(

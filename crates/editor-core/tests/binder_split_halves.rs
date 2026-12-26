@@ -471,16 +471,16 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
         .expect("a wall of the box, cut by the split");
     // One mate reading both members: the datum's `z` along the axis
     // `above[0]`'s end cap and a wall of `above[1]` meet in.
-    let meet = Operand::Pose(Box::new(editor_core::pose::PoseDef::Meet {
-        a: RoleRead::plain(face_of(
+    let meet = Operand::Pose(Box::new(editor_core::pose::PoseDef::Cut {
+        pose: RoleRead::plain(face_of(
             0,
             fixture::fname(the_box, RoleSeg::Cap(CapEnd::End)),
         )),
-        b: RoleRead::plain(face_of(1, wall)),
+        by: RoleRead::plain(face_of(1, wall)),
     }));
     let mates = vec![editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Z),
-        to: RoleRead::plain(meet),
+        to: RoleRead::through(meet, PoseRole::Line),
         sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     }];
     let placed = editor_core::Placed::of(&doc, mates, Vec::<(Coord<Operand>, Formula)>::new());

@@ -289,13 +289,13 @@ fn a1_a_value_is_admitted_by_its_bundle() {
 
     // An axis mate whose target is the line two copies' faces meet in.
     let (doc, lines, _, body) = instances("msolve10-a1-two-bodies", 3);
-    let meet = editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Meet {
-        a: editor_core::pose::RoleRead::plain(fixture::plane(cap(lines[0], body, CapEnd::End))),
-        b: editor_core::pose::RoleRead::plain(fixture::plane(cap(lines[1], body, CapEnd::End))),
+    let meet = editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Cut {
+        pose: editor_core::pose::RoleRead::plain(fixture::plane(cap(lines[0], body, CapEnd::End))),
+        by: editor_core::pose::RoleRead::plain(fixture::plane(cap(lines[1], body, CapEnd::End))),
     }));
     let mut bundle = lone(fixture::same(
         fixture::axis(cap(lines[2], body, CapEnd::Start)),
-        meet,
+        editor_core::pose::RoleRead::through(meet, editor_core::pose::PoseRole::Line),
     ));
     bundle.push(value_at(
         2,
@@ -394,7 +394,7 @@ fn a3_a_second_rest_refuses_at_the_door() {
     assert!(
         matches!(
             &**fault,
-            MateFault::Overconstrained { placement, constraints, free: 0 }
+            MateFault::Overconstrained { placement, constraints, free: 0, .. }
                 if *placement == ids[1] && constraints.len() == 2 && constraints.contains(&held)
         ),
         "{fault:?}"

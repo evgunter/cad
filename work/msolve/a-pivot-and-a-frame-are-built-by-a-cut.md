@@ -2,8 +2,9 @@
 id: a-pivot-and-a-frame-are-built-by-a-cut
 kind: unit
 title: A pivot built from a plane and an axis, and a frame built from a flag and a plane
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -43,3 +44,11 @@ along the plane, a line parallel to it).
 - The same where the block's edges are rounded, so no picked face shares
   an edge with another.
 - A drafted side lands along the line and refuses nothing.
+
+## Closed
+
+2026-12-25, PR 11087. One cut, `PoseDef::Cut`, whose kind follows from the
+two it reads (`pose::cut_kind`). `mate::finer_pose` and `mate::finer_mate`
+are the one table, which the refusal, the placement editor and
+`Doc.finer_mate` read. `PoseDef::Meet` is retired into the line of a cut.
+The design is on `crates/editor-core/ASSEMBLY.md`, "Nodes and mates".

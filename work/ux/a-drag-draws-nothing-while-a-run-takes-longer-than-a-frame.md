@@ -2,11 +2,13 @@
 id: a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame
 kind: issue
 title: A drag draws nothing until it pauses where the evaluation takes longer than a frame
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-cheap-result-waits-for-the-slow-one-beside-it, 10449]
+closed: 2026-12-25
+pr: 11194
 ---
 
 
@@ -59,3 +61,13 @@ further step, so the last step of a profile, an extrude and a cut is begun only 
 settles between two moves (`ThreadEvaluator::submit`, `crates/viewer/src/evalseam.rs`). The unit is
 `ux/a-drags-run-ends`, by the design in `a-copy-trails-its-body-by-an-edit-during-a-drag`: one
 older document at most is carried to its end beside the newest, and never delays it.
+
+## Closed (2026-12-25)
+
+There were two causes. A run given up finishes its step and begins no other, so with slow steps
+before the last one no run of a drag reached its end: the oldest now goes on beside the newest
+(`ThreadEvaluator::submit`). And a whole run that ended behind a newer landing was dropped, 25 to 27
+of them in one drag of 12 touching blocks: its bodies now stand in for what the landed run owes
+(`DocSession::fill_in`). `app::drive::drag_rate` measures it, and PR 11194's body has the figures.
+What the older run costs the newest on a machine with few cores is
+`a-drags-older-run-takes-cores-from-the-newest`.

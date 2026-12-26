@@ -670,13 +670,14 @@ impl IndexArg {
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct SplicedRead {
-    family: AtArg,
+    /// The family, at no index, or a row of it, at fewer than its own.
+    family: IndexedRead,
     less: Vec<Vec<d::Formula>>,
 }
 
 impl SplicedRead {
-    /// `family` less the members at `keys`.
-    fn of(py: Python<'_>, family: AtArg, keys: &[IndexArg]) -> PyResult<Self> {
+    /// `family` less the members, and the rows, at `keys`.
+    fn of(py: Python<'_>, family: IndexedRead, keys: &[IndexArg]) -> PyResult<Self> {
         let less = keys
             .iter()
             .map(|key| key.counts(py))
@@ -686,7 +687,7 @@ impl SplicedRead {
 
     /// The authored entry.
     fn entry(self) -> d::Spell<d::Formula> {
-        d::Spell::less(self.family.read(), self.less)
+        d::Spell::less(self.family.body(), self.less)
     }
 }
 
@@ -704,11 +705,19 @@ impl SplicedRead {
                 }
             })
             .collect();
-        format!("{}.less({})", self.family.repr(), keys.join(", "))
+        format!("{}.less({})", self.family.__repr__(), keys.join(", "))
     }
 }
 
 impl IndexedRead {
+    /// `read` whole, at no index: the family a splice is of.
+    pub(crate) fn whole(read: AtArg) -> Self {
+        Self {
+            read,
+            at: Vec::new(),
+        }
+    }
+
     /// `read` at `index`, each read as a count.
     fn of(py: Python<'_>, read: AtArg, index: &IndexArg) -> PyResult<Self> {
         let at = index.counts(py)?;
@@ -720,7 +729,17 @@ impl IndexedRead {
 impl IndexedRead {
     fn __repr__(&self) -> String {
         let at: Vec<String> = self.at.iter().map(ToString::to_string).collect();
+        if at.is_empty() {
+            return self.read.repr();
+        }
         format!("{}[{}]", self.read.repr(), at.join(", "))
+    }
+
+    /// The row this read names, as one entry of a list, less the members
+    /// at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, self.clone(), &keys)
     }
 }
 
@@ -868,7 +887,7 @@ impl NodeId {
     /// the members at `keys` ([`SplicedRead`]).
     #[pyo3(signature = (*keys))]
     fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
-        SplicedRead::of(py, AtArg::Node(*self), &keys)
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Node(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -1433,6 +1452,45 @@ impl Doc {
             .iter()
             .map(|&id| super::mate::MateRef(d::MateRef::new(placement.0, id)))
             .collect())
+    }
+
+    /// **The one mate that says what `held` and `by` say together**, or
+    /// `None` where their kinds make none in this order: a flag mate for
+    /// two plane mates, a pivot mate for a plane and an axis mate, a frame
+    /// mate for a flag and a plane mate or an axis and a point mate. `held`
+    /// is held whole, and `by` places only what `held` leaves open. A pivot
+    /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
+    /// flipped where its mate is opposed. Three plane mates are one frame
+    /// mate, asked twice.
+    ///
+    /// It evaluates the document and writes the mate only where every
+    /// place it leaves the copy holds both. Raises `NoFinerMate`: a mate
+    /// that would refuse alone (one with no sense) is refused here in the
+    /// same words; two that do not cross; two that face opposite ways; an
+    /// axis not square to the plane, where a pivot leaves a turn that the
+    /// plane mate does not; two that stand to each other otherwise on the
+    /// copy than on the target. `resolver=` reads an instance's part.
+    #[pyo3(signature = (held, by, *, resolver=None))]
+    fn finer_mate(
+        &self,
+        py: Python<'_>,
+        held: &super::mate::Mate,
+        by: &super::mate::Mate,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<Option<super::mate::Mate>> {
+        let tol = Tol::witness();
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let ran = d::evaluate(&self.inner, None, &d::CancelToken::new(), &opts, tol);
+        let ev: d::Evaluation<f64> = match ran {
+            Ok(ev) => ev,
+            Err(run) => run.reads_settled().into_evaluation(),
+        };
+        d::finer_mate(&self.inner, &ev, (&held.0, &by.0), tol)
+            .map(|one| one.map(super::mate::Mate))
+            .map_err(|refusal| super::mate::no_finer_mate_err(py, &refusal, &self.inner))
     }
 
     /// **Add `mate` to `placement`'s bundle**, and return the
@@ -3044,7 +3102,7 @@ impl Recognised {
     }
 }
 
-/// **The loop programs an `outline` argument spells** — ONE
+/// **The entries an `outline` argument spells** — ONE
 /// `ClosedLoop` or a list of them, in the order they were written
 /// (`[outer, hole, hole]`) — the one reading both doors that take a
 /// profile description share: `Node.profile`, which mints a profile
@@ -3062,13 +3120,13 @@ impl Recognised {
 fn loops_from_outline(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
-) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
+) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
     match outline.cast::<super::path::ClosedLoop>() {
-        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?]),
+        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?.into()]),
         Err(_) => {
             let many: Vec<PyRef<'_, super::path::ClosedLoop>> = outline.extract()?;
             many.iter()
-                .map(|l| super::path::loop_program(py, l))
+                .map(|l| Ok(super::path::loop_program(py, l)?.into()))
                 .collect::<PyResult<Vec<_>>>()
         }
     }
@@ -3082,10 +3140,10 @@ fn loops_from_outline(
 fn loops_on_face(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
-) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
-    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopProgram<d::Formula>> {
+) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
+    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopEntry<d::Formula>> {
         if let Ok(closed) = item.cast::<super::path::ClosedLoop>() {
-            return super::path::loop_program(py, &closed.borrow());
+            return Ok(super::path::loop_program(py, &closed.borrow())?.into());
         }
         let Ok(chain) = item.extract::<super::trace::Chain>() else {
             return Err(pyo3::exceptions::PyTypeError::new_err(format!(
@@ -3215,7 +3273,7 @@ impl Node {
             .collect::<PyResult<Vec<_>>>()?;
         Ok(Self {
             inner: d::Node::Profile(d::ProfileProgram {
-                loops: vec![d::LoopProgram::polygon_expr(corners)],
+                loops: vec![d::LoopProgram::polygon_expr(corners).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -3264,7 +3322,7 @@ impl Node {
     fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Path(d::ProfileProgram {
-                loops: vec![super::path::path_program(py, &path)?],
+                loops: vec![super::path::path_program(py, &path)?.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -4346,7 +4404,7 @@ impl Var {
     /// members at `keys` ([`SplicedRead`]).
     #[pyo3(signature = (*keys))]
     fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
-        SplicedRead::of(py, AtArg::Var(*self), &keys)
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Var(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -5697,7 +5755,7 @@ impl DocEdit {
         keep: Vec<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
         let loops = match outline.cast::<super::path::OpenPath>() {
-            Ok(open) => vec![super::path::path_program(py, &open.borrow())?],
+            Ok(open) => vec![super::path::path_program(py, &open.borrow())?.into()],
             Err(_) => loops_from_outline(py, outline)?,
         };
         let keep = keep
