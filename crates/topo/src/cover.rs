@@ -27,6 +27,7 @@ use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+mod cut_net;
 mod row_allowance;
 mod stretches;
 pub(crate) use row_allowance::RowAllowance;
@@ -468,8 +469,10 @@ pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
 /// [`face_cover`] met with the face's own range along `aim`: the slab
 /// between its supports either way along it ([`face_support_along`]), as
 /// wide as its carrier's ball. It is read where the carrier is bounded in
-/// closed form and its crests are read ([`aim_narrows`]); on any other
-/// kind the cover is [`face_cover`]'s.
+/// closed form and its crests are read. On a spline wall, whose crests are
+/// not read, it is met with the wall's net cut finer, whatever the aim
+/// (`cover/cut_net.rs`). On any other kind ([`aim_narrows`]) the cover is
+/// [`face_cover`]'s.
 ///
 /// # Errors
 ///
@@ -484,19 +487,24 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    and_proven(
-        face_cover(body, face, band),
-        support_slab(body, face, band, aim),
-    )
+    let narrower = match body.proven_face(face).surface() {
+        Ok(Surface::Nurbs(wall)) => cut_net::cut_net(wall),
+        _ => support_slab(body, face, band, aim),
+    };
+    and_proven(face_cover(body, face, band), narrower)
 }
 
 /// Whether [`face_cover_toward`] can hold less than [`face_cover`] on a
 /// face of `surface`: a sphere, a torus or a spindle, whose crests are
-/// read and whose cover is not its boundary's hull already.
+/// read and whose cover is not its boundary's hull already, or a spline
+/// wall, whose net stands off it.
 pub(crate) fn aim_narrows<T: Real>(surface: &Surface<T>) -> bool {
     matches!(
         surface,
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
+        Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
     )
 }
 
@@ -624,7 +632,9 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
             and_proven(base(Apex::MayHold), window())
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+        // A spheroid's cover is its whole carrier's: no window narrows it
+        // yet.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
     }
 }
 
@@ -982,6 +992,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
         };
@@ -999,7 +1010,8 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         | Surface::Cylinder { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Vec::new(),
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's crests are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     };
     let apexes = conical.into_iter().map(|(which, point)| Crest {
         point,
@@ -2508,8 +2520,9 @@ fn poles_held<T: Decide>(
 /// end carries no allowance: where an edge sits up to ε inside the face's
 /// true rim, the face runs on past it by as much, and all of that is within
 /// ε of the edge, which the edge's own reading answers for (S′ in
-/// `boolean::section_cert`). `None` where the face has no cover and on a
-/// surface with no implicit form.
+/// `boolean::section_cert`). `None` where the face has no cover, on a
+/// surface with no implicit form, and on a spheroid and a spindle sheet,
+/// whose ends nothing asks for.
 pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -2550,7 +2563,10 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
                 holds: angles(band_allowance(band)),
             })
         }
-        _ => None,
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 

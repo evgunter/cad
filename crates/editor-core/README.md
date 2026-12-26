@@ -43,7 +43,7 @@ is a value, so every client is a consumer of the same few doors.
   for an evaluation of the document.
 - **Persistence** is `src/persist/`.
 
-This page holds the witness mechanism (W1–W9), the union over copies,
+This page holds how a sketch is solved (W1–W9), the union over copies,
 and the profile-parameter lift (PP1–PP6). Beside it:
 
 | Page | Subject |
@@ -60,68 +60,78 @@ and the profile-parameter lift (PP1–PP6). Beside it:
 
 | Decisions | Modules |
 |---|---|
-| Witness W1–W9 | `src/witness.rs` (`WitnessDatum`, `BranchCertification`, `WitnessBifurcation`); `src/edit.rs` (`ReWitness`, `ReWitnessBulk`); `src/doc.rs` (`Doc::witness`); `src/eval/mod.rs` (`NodeErrorKind::WitnessBifurcation`, `content_key`); `src/resolve/mod.rs` (`Diagnosis::WitnessBifurcation`) |
+| Sketches W1–W9, in the earlier form that the build replaces | `src/witness.rs` (`WitnessDatum`, `BranchCertification`, `WitnessBifurcation`); `src/edit.rs` (`ReWitness`, `ReWitnessBulk`); `src/doc.rs` (`Doc::witness`); `src/eval/mod.rs` (`NodeErrorKind::WitnessBifurcation`, `content_key`); `src/resolve/mod.rs` (`Diagnosis::WitnessBifurcation`) |
 | Group boolean | `src/eval/wire.rs` (`images_apart`, `fold_members`); `src/eval/counters.rs` (`judgements`); `crates/topo/src/separation.rs` (`Separation::apart`); `crates/topo/src/boolean/nary.rs` (`Apart`, `nary_boolean_apart`) |
 | Profile lift PP1–PP6 | `src/eval/wire.rs` (`prepare_profile`, `lane_profile`, `section_value`); `src/eval/mod.rs` (`ProfileLane`, `content_key`); `src/eval/anchor.rs` (`derive_naming`); `src/program.rs` (resolution at `T`); `crates/profile/src/structure.rs`; `crates/profile/src/path/program.rs` (`replay_recording`, `replay_guided`); `crates/profile/src/validate.rs` (`validate_recording`, `validate_guided`); consumers `src/drive.rs`, `src/stackup.rs` |
 
-## The witness mechanism (W1–W9)
+## Drawn numbers and relations (W1–W9)
 
-A constrained sketch has a discrete set of solutions, and the *witness*
-is the stored datum saying which one the user meant. Selection is
-`solution(constraints, params, witness)`, pure in those three. Following
-a branch along the path of edits is banned, because the result would
-then depend on how the document was reached.
+How DESIGN's `[sketches]` is kept. A profile's step may read a *sketched*
+number, *relations* over the profile's measures fix it, and the *drawing*
+is the *witness*: the stored datum saying which solution is meant. What is
+solved is a pure function of the steps, the relations, the values and the
+witness. Following a solution along the path of edits is banned, because
+the result would then depend on how the document was reached.
 
-*Not yet built:* the sketch solver
-(`work/doctail/a-sketch-has-no-constraint-solver.md`). What exists is
-the document's side of this contract: the datum, its doors and its
-refusal types. No evaluation constructs `WitnessBifurcation`, and no
-predicate is named `solver_branch_margin`.
+*Not yet built:* this section
+(`work/sketching/a-sketch-has-no-constraint-solver.md`). What the code
+holds today is the document's side of an earlier form of it, which goes
+with the build: opaque bytes per node (`WitnessDatum`), the edits
+`ReWitness` and `ReWitnessBulk`, and a refusal that nothing constructs
+(`WitnessBifurcation`).
 
-**W1 — The witness is the committed solved assignment**: every solved
-coordinate, at the last committed sketch edit, with the parameters it
-solved under. Chirality, tangency side and arc orientation are derived
-from it, never stored beside it. To the document it is opaque bytes
-(`WitnessDatum`), kept per node, bit-exact, and accepted only on a node
-that bears a sketch.
+**W1 — The witness is the drawing**, typed and keyed by variable. It
+holds each sketched number, and each other value that the profile read,
+as they stood at the last act that wrote it. The values are there
+because an upstream edit can move what the profile reads: without them,
+sliding a sketch's anchor past a drawn point would mirror the result in
+silence.
 
-**W2 — Selection is certification, not search.** Newton iteration from
-the witness proposes a candidate. A Krawczyk or Hansen–Sengupta
-containment, `K(X) ⊆ int X` on a box holding both, decides: it proves at
-once that the box holds exactly one root and that the Jacobian is
-regular throughout. So there is no notion of "nearest". The margin is a
-named trilean, and a small one escalates rather than selecting. The box
-is inflated a bounded number of times, then the call refuses. The
-interval lane runs the same containment and never solves.
+**W2 — The solution kept is joined to the witness by a homotopy.** Every
+value goes in a straight line from the drawing's to today's, and so does
+whatever the drawn numbers miss the relations by, down to nothing. Newton
+iteration proposes a solution at each piece of the way, and a containment
+`K(X) ⊆ int X` (Krawczyk or Hansen–Sengupta), on a box carried along with
+the solution, proves that it is the only one there and that the Jacobian
+is regular throughout. The number of pieces is bounded, and past it the
+call refuses. The margin is a named trilean, and a small one refuses.
 
-**W3 — The refusal is `WitnessBifurcation`**, with a kind
-(`FoldProximity`, the regularity margin is in the sliver band;
-`AmbiguousBasin`, the box holds several roots; `ResidualFailure`, the
-committed assignment is not a solution to ε), the margin against its
-band, the entities and constraints implicated, and the parameters then
-and now. It is the second layer of the diagnosis (DESIGN
-`[open.sketch-solver]`): never worded as over- or under-constrained,
-which is the first layer's, and never as "did not converge".
+- *The way is part of the rule.* Where the values can circle a place at
+  which solutions meet, two ways round it end at different solutions, so
+  "joined by some homotopy" would not name one.
+- *A choice that a measure rests on*, an arc's turn or a fillet's
+  candidate, is held from the step or the drawing, and refuses by name
+  where it stops existing. A sign that a value states is a value, and may
+  pass through zero.
+- *Joints, trims and crossings are judged at the end only.* No measure
+  rests on one, and a rough drawing often fails them.
+- *A repeat runs at today's count all the way.* Its copies share one
+  sketched number, so a new copy brings relations and no unknown. A
+  relation that names a copy past the count is an unresolved read.
 
-**W4 — Only a commit writes the witness.** It changes at a committed
-sketch edit and at the recorded `DocEdit::ReWitness`. A rebuild under
-new parameters never writes it back, which would be following a branch
-through the document.
+**W3 — A refusal says where the way stopped**: the value reached and the
+value asked ("follows until `w` = 90 mm, and 95 is asked"), and the
+relations and pieces involved. It offers another solution only where one
+is found and proved, and taking it redraws. It is never worded as over-
+or under-constrained, which is W9's, and never as "did not converge".
 
-- `ReWitnessBulk` adopts many at once, and is legitimate exactly when
-  the W2 certificate proves each old witness and its new solution share
-  one region, since then no outcome changes. *Not yet:* `apply` checks
-  only its shape (`work/doctail/a-sketch-has-no-constraint-solver.md`).
+**W4 — Only an act of the person writes the witness**: a committed
+sketch edit, a drag, a change of the relations, or asking for it. A
+rebuild under new values never writes it back, which would be following a
+solution through the document.
+
 - A drag is a path the user supplies, so it may author the proposal.
   Crossing the wall where the margin vanishes is recorded as their
   explicit intent.
 
-**W5 — It is an ordinary node.** The sketch's value is the certified
-assignment, a bifurcation poisons only descendants, and the witness is
-an input to the content key.
+**W5 — It is an ordinary node.** The profile's value is what replays from
+the solved numbers, a refusal poisons only descendants, and the drawing
+is an input to the content key.
 
-**W6 — What is certified when.** At commit, that residuals are within ε.
-At the solve and in the interval lane, the containment. A residual that
+**W6 — What is certified when.** At every evaluation, W2's containment.
+At `f64` the solver proposes; at an interval, that proposal is what the
+containment is taken about, and nothing is solved again. A dual's
+derivative comes from one linear solve at the solution. A residual that
 may be zero is squared by `powi(2)`, never `x·x`, which an interval
 bounds loosely.
 
@@ -132,16 +142,26 @@ termination. One that is not is a proposer of seeds outside `build`,
 with a small deterministic Newton polish inside. W2 is what makes the
 answer right either way.
 
-**W8 — Mates take the same contract.** A mate node can store points of
-∏SE(3) in the same opaque datum. The box is then in a chart that is a
-deterministic function of the witness. *Not yet designed:* the mechanism
+**W8 — Mates take the same contract**: a stored placement that a person
+accepted, a solution that follows from it with a proof, and no jump. The
+box is then in a chart that is a deterministic function of what is
+stored. *Not yet designed:* the mechanism
 (`work/msolve/mates-that-need-a-numerical-solve-refuse.md`). `src/mate/`
-places instances by a constructive fold with no witness.
+places instances by a constructive fold and stores no such placement.
 
-**W9 — The structural layer is a function of the constraint graph**
-alone, exact and free of floats. It may key a cache and never reads a
-coordinate. *Not yet built*
-(`work/doctail/a-sketch-has-no-constraint-solver.md`).
+**W9 — What is fixed is a function of the graph** of relations and
+sketched numbers alone, exact and free of floats: too few relations, or
+too many. It may key a cache and never reads a coordinate. What it cannot
+see, relations that repeat one another by a theorem (the three angles of
+a triangle), is a fact of rank at the drawing, and is said in its own
+words: these depend on one another here.
+
+- *The editor keeps an extra relation as a check.* A person often states
+  what already follows. Where a new relation is implied and holds, the
+  editor stores it as an assertion and says so. Everywhere else it
+  refuses, and the refusal names that assertion. Where a later edit
+  removes what implied it, the refusal for the numbers then left over
+  offers it back as a relation. This needs assertions over 2-D measures.
 
 ## A union over copies
 

@@ -10,6 +10,7 @@ use geom_core::{Band, Point3, Sign, Size, Tol, Vec3};
 use super::super::super::{ChartSideUnread, CurvedSideWhy, chart_side};
 use super::super::side_rows::{both_faces_refuse, check_6};
 use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::validate::NoSide;
 use crate::{Body, FaceKey, ValidationError};
 
 /// Half the azimuth that a lens spans.
@@ -593,6 +594,18 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
     [read(body)[0], read(&turned.unwrap())[0]]
 }
 
+/// What check 6 takes `face`'s boundary for, where it encodes no side.
+fn encodes_none(body: &Body<f64>, face: FaceKey) -> Option<NoSide> {
+    let view = body.face(face).unwrap();
+    let images: Vec<_> = view
+        .cycles()
+        .map(|(_, cycle)| crate::props::image_with_tips(body, &cycle).unwrap().0.0)
+        .collect();
+    let loops: Vec<_> = images.iter().map(Vec::as_slice).collect();
+    let band = Band::linear(Tol::witness()).unwrap();
+    NoSide::of(body, face, view.surface().unwrap(), &loops, band)
+}
+
 /// **A horn's cusp is each of its chart's two ends, told apart**: a face that
 /// reaches it from above passes one of them, so its loop encodes a side; the
 /// lune from the one end to the other passes both.
@@ -601,23 +614,10 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
 /// one place.
 #[test]
 fn a_horns_cusp_is_two_ends_of_its_chart() {
-    use crate::validate::NoSide;
     let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
     let on = horn();
     let pole = pole_of(&on);
     let sense = FaceSense::ALONG;
-    let first_face = |body: &Body<f64>| {
-        let seen: Vec<_> = body.half_edges().map(|(key, _)| key).collect();
-        let face = faces(body)[0];
-        let first = body.get_face(face).unwrap().outer;
-        let start = seen
-            .into_iter()
-            .find(|&he| body.get_half_edge(he).unwrap().parent_loop == first);
-        let cycle = body.loop_cycle_of(start.unwrap(), first).unwrap();
-        let image = crate::props::image_with_tips(body, &cycle).unwrap().0;
-        NoSide::of(body, face, &on, &[image.0.as_slice()], band)
-    };
     for (down_to, want) in [(1.0, None), (-pole, Some(NoSide::BothPoles))] {
         let mut body = Body::<f64>::new();
         let cusp = Point3::origin();
@@ -652,7 +652,11 @@ fn a_horns_cusp_is_two_ends_of_its_chart() {
         let up = meridian(&on, key, 2.0, (down_to, pole));
         body.mef(ends, up, shared, tol).unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        assert_eq!(first_face(&body), want, "down to {down_to}");
+        assert_eq!(
+            encodes_none(&body, faces(&body)[0]),
+            want,
+            "down to {down_to}"
+        );
     }
 }
 
@@ -782,6 +786,49 @@ fn a_hole_tied_to_a_pole_is_a_hole() {
             assert!(!named(&body), "{on:?}, {tied:?}: {:?}", check_6(&body));
             let turned = body.flipped_face_sense_for_tests(faces(&body)[0], Tol::witness());
             assert!(named(&turned.unwrap()), "{on:?}, {tied:?}: turned");
+        }
+    }
+}
+
+/// **A spheroid's poles are passed as a ball's are**, long or flat: the lune
+/// clear of the hole passes each once and encodes no side, and the lune with
+/// the hole encodes one, whether nothing ties the hole or an edge to either
+/// pole does, as built and turned. The side itself is not read yet, and the
+/// face is refused by its kind.
+///
+/// *Breaks if* a spheroid's passes are not counted, or are counted with an edge
+/// that the face has on both sides, or an unread side passes.
+#[test]
+fn a_spheroids_poles_are_passed_as_a_balls_are() {
+    let axis = (Point3::origin(), Vec3::unit_z());
+    let tol = Tol::witness();
+    for tied in [None, Some(Tied::Upper), Some(Tied::Lower)] {
+        let ball = lune_with_a_hole(&On::Sphere.surface(), [0.3; 2], false, tied);
+        for ratio in [0.5, 2.0] {
+            let long = crate::test_support_fixtures::stretched_along(&ball, axis, ratio, tol);
+            for turned in [false, true] {
+                let turn = |body: &Body<f64>| {
+                    let turned = faces(body).into_iter().filter(|_| turned);
+                    turned.fold(body.clone(), |body, face| {
+                        body.flipped_face_sense_for_tests(face, tol).unwrap()
+                    })
+                };
+                let what = format!("{tied:?}, {ratio}, turned {turned}");
+                let (ball, long) = (turn(&ball), turn(&long));
+                let [lune, rest, _] = faces(&long)[..] else {
+                    panic!("three faces");
+                };
+                for body in [&ball, &long] {
+                    let said = [lune, rest].map(|face| encodes_none(body, face));
+                    assert_eq!(said, [None, Some(NoSide::BothPoles)], "{what}");
+                }
+                assert_eq!(read(&long)[0], Err(ChartSideUnread::NoChart), "{what}");
+                let found = crate::validate_geometric(&long, tol).unwrap_err();
+                let unbuilt = found.iter().filter(|e| {
+                    matches!(e, ValidationError::FaceRegionUnbuilt { face, .. } if *face == lune)
+                });
+                assert_eq!(unbuilt.count(), 1, "{what}: {found:?}");
+            }
         }
     }
 }

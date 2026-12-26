@@ -113,7 +113,8 @@ impl StoredRows {
     /// The loops of the face a null edge holds open ([`held_open`]), in
     /// walk order. Empty, with nothing read, on a face that misses no
     /// row: a null half never stores one, since every row derives from
-    /// its half's carrier and a null edge has none.
+    /// its half's carrier and a null edge has none. An edge the merge
+    /// withholds the curve of holds its loops open as a null edge does.
     #[track_caller]
     pub(crate) fn open_loops<T: Decide>(&self, body: &Body<T>) -> Vec<LoopKey> {
         if self.gaps.is_empty() {
@@ -309,9 +310,12 @@ impl<T: Decide> LiftedRow<T> {
 /// **A maximal run of the chain's images on one held axis**
 /// ([`Lift::runs`]): consecutive rows whose lines all hold `axis`, each
 /// with the line it was read on ([`LiftedRow::coordinate_line`]: the rate in
-/// chain order), in chain order. Two consecutive images holding one axis
-/// meet only on one line, so in a loop whose joints close a run is one
-/// side; whether its pieces state one value is the reader's to check.
+/// chain order), in chain order. **A run is grouped by its axis alone, and
+/// need not be one side**: two meridians meeting at a pole or an apex hold
+/// `u` at two values, and two rows can run opposite ways along one line,
+/// and each pair is one run. Whether a run's pieces state one value, and
+/// run one way, is the reader's to check
+/// (`work/embed/the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole.md`).
 #[derive(Clone, Debug)]
 pub struct HeldRun<T> {
     /// The channel the run's lines hold fixed.
@@ -451,10 +455,10 @@ impl<T: geom_core::spline::SpanLocate> Lift<T> {
 impl<T: Decide> Lift<T> {
     /// **The chain grouped into its held runs** ([`HeldRun`]): maximal
     /// runs of consecutive rows whose images hold one chart axis, in
-    /// chain order. A whole loop's chain is a cycle, so its last run and
-    /// its first are one where they hold the same axis; an open run's
-    /// are not joined. Consecutive runs hold different axes, by
-    /// construction.
+    /// chain order, whatever values they hold it at. A whole loop's chain
+    /// is a cycle, so its last run and its first are one where they hold
+    /// the same axis; an open run's are not joined. Consecutive runs hold
+    /// different axes, by construction.
     ///
     /// # Errors
     ///

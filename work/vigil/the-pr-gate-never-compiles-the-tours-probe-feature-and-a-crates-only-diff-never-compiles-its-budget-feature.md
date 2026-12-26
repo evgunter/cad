@@ -20,7 +20,7 @@ the compile red it fixed.
 `bodies.rs`). Two main reds have come from code only one of those
 features compiles, and in both the nightly found the red, not the PR gate:
 
-- `work/tesslie/main-red-the-tess-budget-sweep-does-not-compile-since-the-tour-meshes-its-finished-body.md`:
+- `work/tesslane/main-red-the-tess-budget-sweep-does-not-compile-since-the-tour-meshes-its-finished-body.md`:
   a `demos/tour` diff broke `--features budget`.
 - `work/green/main-red-the-tours-probe-build-destructures-a-circles-private-radius.md`:
   a `crates/geom` diff broke `--features probe`.

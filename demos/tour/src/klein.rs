@@ -209,7 +209,7 @@ use pncad::topo::LeafBody as _;
 
 use pncad::authoring::{p2, v2, validated};
 use pncad::geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3, Vec3};
-use pncad::prelude::{ConstructedLoop, Open, Start, SurfaceKindSet, circle, query};
+use pncad::prelude::{ConstructedLoop, Start, SurfaceKindSet, circle, query, start};
 use pncad::prelude::{Convexity, SurfaceKind};
 use pncad::profile::{End, SketchPlane};
 use pncad::sweep::blend::{BlendError, fillet_edges};
@@ -357,7 +357,7 @@ pub fn band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     };
     // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
     //   program wrote or computed at f64, entered at the scene's scalar
-    Open.at(p2::<S>(m.ri, ZTOP))
+    start(p2::<S>(m.ri, ZTOP))
         .toward(S::from_f64(0.0), S::from_f64(-1.0), tol)
         .expect("the neck runs down")
         .fillet(S::from_f64(m.rf) + half, tol)
@@ -414,7 +414,7 @@ fn sharp_band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     };
     // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
     //   program wrote or computed at f64, entered at the scene's scalar
-    Open.at(p2::<S>(m.ri, ZTOP))
+    start(p2::<S>(m.ri, ZTOP))
         .line_to(corner(m.g_in, m.ri), tol)
         .expect("the neck runs down to the sharp corner")
         .line_to(p2::<S>(m.g_in.0, m.g_in.1), tol)

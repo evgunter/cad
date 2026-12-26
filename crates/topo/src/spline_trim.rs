@@ -77,6 +77,7 @@
 //! cells at the value's), and the places they are evaluated at (a cell
 //! centre, the point a cell is split at) need no tangent.
 
+use geom::surfaces::screw::screw_took_general_route;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
 use geom_core::spline::{Knots, SpanLocate};
@@ -918,7 +919,10 @@ impl<T: Decide> TrimChart<T> {
                 let apex = geom::sheet_apex(major, minor).v.structure_ends();
                 apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
             }
+            // How far a point of a spheroid stands from an edge on it is not
+            // read yet, which its side rests on.
             Surface::Plane { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -1184,6 +1188,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
+    screw_took_general_route(surface, "the place of a ring in its face");
     let cells =
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
@@ -1431,7 +1436,8 @@ pub(crate) fn chart_side<T: Decide>(
 }
 
 /// **How the surface cycles of a face pass the two singular points of its
-/// surface**, a sphere's poles or a spindle sheet's apexes ([`at_poles`]).
+/// surface**, a sphere's or a spheroid's poles or a spindle sheet's apexes
+/// ([`at_poles`]).
 ///
 /// An edge that the face lies on both sides of bounds nothing, so the cycles
 /// are read without it ([`crate::surface_boundary::surface_cycles`]): a seam
@@ -1458,7 +1464,10 @@ impl PolePasses {
         surface: &Surface<T>,
         band: Band,
     ) -> Option<Self> {
-        if !matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. }) {
+        if !matches!(
+            surface,
+            Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }
+        ) {
             return None;
         }
         let body = view.body();
