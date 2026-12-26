@@ -2,11 +2,10 @@
 id: a-cone-is-stored-in-steps-form-with-its-apex-derived
 kind: unit
 title: a cone is stored in STEP's form (an axis point, its radius there, its slope) with its apex derived
-status: parked
+status: open
 opened: 2026-12-19
 priority: P1
 cost: H
-blocked_on: [a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre]
 ---
 
 
@@ -28,12 +27,17 @@ A cone stored at the piece has its chart and its rulings round alike there. The 
 - The families, at the default import options: `(r₀, h, taper)` of (20000, 100, 0.3), (5, 10000, 0.05), (100, 1000, 0.01), (1000, 10000, 1), (500, 1000, 0.05) and (10000, 10000, 0.5), with `r = r₀·(1 + i/1000)` for `i` in 0..200.
 - The grid: `r` of 1, 5, 25, 100, 500, 1000, 5000, 20000, 100000 and 400000; `h` of 100, 1000, 10000 and 100000; `taper` of 1e-4, 1e-3, 5e-2, 0.3 and 3, where less than `r`; `eps_in` of 1e-9, 1e-7 and 1e-6.
 
-**The state.** `Surface::Cone` stores (an axis point, at the carrier's point nearest the box's centre, or at the piece; the signed radius there; the slope), STEP's own CONICAL_SURFACE form. The apex is derived where a reader needs it. Import stops converting to the apex. A cylinder is this form at slope zero.
-- The apex readers that want it as a point (apex rulings, apex vertices, mesh fans, the apex closed forms) act only where the piece reaches the apex, which is in the box.
-- A closed form through a far apex refuses at that reading under Re-posing's lever clause ("the pose's band also reaches as far as the quotient's lever passes the run's rounding reach").
+**The state** is `crates/geom-core/README.md`, "Where a carrier is held": `Surface::Cone` stores a point of its axis, its radius there and its slope, and its apex is derived. It stores the slope already (PR 10890). From the design fork (`design/where-a-carrier-is-held/` on `oneround/design-carrier-{726132bd,bbc298c6,581626f1}`), where all three designers agree:
+
+- **The distance** is `(ρ − r − k·h)/√(1 + k²)` and a line's quadratic is formed from `ρ² − (r + k·h)²`, a polynomial in what is stored, so `ConeCharge` and `ConeRootSlack` have nothing left to charge. For a wall that narrows by 0.1 µm over 1 m, uncharged line roots err by 14 mm from the apex and by 1.4e-14 m from the held circle.
+- **Storing the apex moves the surface itself** (7e-10 m at that wall), which no re-posed reading recovers.
+- **A mint** holds the cone at the end of its generator nearer the apex, so a wall that ends on the axis is held at its apex, at radius zero. An import keeps the file's point, radius and slope, also where the face reaches the apex. A point outside the box moves to the nearest to the world's origin on the half that the faces use, the apex being its end. A file whose face lies on the half opposite its stated circle is held on the face's half.
+- **An offset** by `d` moves the held circle along the normal, `c − axis·d·sin α` and `r + d·cos α`, which keeps every (u, v). Where the circle passes the apex the offset is held at its new apex.
+- **Two cones as one carrier** compare axes, radii and slopes over the pair's own extent, never apex against apex.
+- **The readers that want the apex as a point** (apex rulings, apex vertices, mesh fans) act where the piece reaches it. A closed form that used it as a datum is formed from the held circle.
+- **The radius's sign** follows `[ev]` PR 10985 (HONEONE's: a cone is one nappe). On a yes the radius is a length, and a narrowing wall turns its axis. On a no it is this unit's to weigh, and the designers would take a length then too: the sign and the axis's sense say one thing twice. The two units edit the same mints, so their order is agreed with HONEONE first.
+- **To pin:** the union of two coaxial frusta of one wall (radius 1 m, narrowing 1 mm over 2 m) refuses at 1e-9, where cylinders build. That the far apexes cause it is likely and not isolated. A whole frustum of radius 1 m narrowing 0.05 mm over 1 m does not revolve at the least ε.
 
 **The size**, as the floor lane scoped it (unchecked): cones are matched at about 850 source sites, and about 1,500 lines in about 200 files name the apex (topo 805, geom-brep 478, mesh 117). L to XL.
 
-**Ratified text.** "An apex" leaves the Stored-lengths bullet's parenthesis with this unit, a re-wording. One designer reads the re-form as a change to PR 9580's approved plan ("kept as the exception … until a model needs it") and drafts a Re-posing sentence for Ev (`round-3/A.md` §4). Put it to Ev when this unit is proposed.
-
-Builds after PR 9580, and after the anchor unit (it uses the same anchor).
+**In steps:** first the radius beside the apex, every mint at radius zero and every apex read through one accessor, which changes no behaviour. Then the readers, family by family. Then the mints. Then the box asks a cone like a cylinder, and the *Not yet* leaves both README sections. `geom-brep`'s O1 and "The consumed extent"'s example of an apex are re-worded with it.
