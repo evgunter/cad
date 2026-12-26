@@ -7914,8 +7914,8 @@ impl BooleanError {
                 ),
                 ToolFuseRefusal::Unread { error, .. } => write!(
                     f,
-                    "whether two pieces of the cut's tool overlap could not be read, and the \
-                     Boolean fuses those that do before it cuts: {}",
+                    "whether two pieces of the cut's tool overlap could not be read, and those \
+                     that do are fused first: {}",
                     read_at(error, at),
                 ),
                 ToolFuseRefusal::Class {

@@ -133,7 +133,10 @@ failure-output = "immediate-final"
 # 4-core cloud box, opt 0, four tests at a time):
 #   174   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_spline_peg_joined_to_its_bored_block_refuses_as_unread
 #    17   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds
+#   11   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_seat_on_two_carriers_that_the_faces_never_leave_refuses
 #    4.5 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses
+#    4.3 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::two_near_walls_on_two_carriers_are_joined
+#    3.6 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::two_near_walls_that_cross_are_not_left_standing
 #    3.4 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time
 #   0.34 s  text-outlines tests::rules::the_newest_reader_says_what_harfbuzz_says
 #   0.31 s  text-outlines tests::the_real_caps_stop_a_reader
@@ -5871,6 +5874,9 @@ filter = '''(binary_id(sweep::all) & (
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_spline_peg_joined_to_its_bored_block_refuses_as_unread) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_seat_on_two_carriers_that_the_faces_never_leave_refuses) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::two_near_walls_on_two_carriers_are_joined) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::two_near_walls_that_cross_are_not_left_standing) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
