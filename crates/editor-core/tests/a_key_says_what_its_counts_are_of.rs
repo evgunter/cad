@@ -845,6 +845,13 @@ fn misranked(doc: &ProfileDoc) -> bool {
         })
 }
 
+/// The index that `index` is seated after in `doc`, if any.
+fn outer(doc: &ProfileDoc, index: VarId) -> Option<VarId> {
+    let chain = doc.binder_indices(doc.binder_of(index)?);
+    let at = chain.iter().position(|&held| held == index)?;
+    chain.get(at.checked_sub(1)?).copied()
+}
+
 /// One edit that writes none of [`keyed`]'s keys.
 fn draw(rng: &mut fuzz::Rng, doc: &ProfileDoc, indices: &[VarId], at: usize) -> Option<Edit> {
     let index = indices[rng.below(indices.len())];
@@ -862,7 +869,14 @@ fn draw(rng: &mut fuzz::Rng, doc: &ProfileDoc, indices: &[VarId], at: usize) -> 
         .collect();
     let list = *lists.get(rng.below(lists.len().max(1)))?;
     Some(match rng.below(12) {
-        0..=2 => seated(index, 3, None),
+        // An index out of the one it is within, where there is one.
+        0..=2 => {
+            let within: Vec<VarId> = (indices.iter().copied())
+                .filter(|&index| outer(doc, index).is_some())
+                .collect();
+            let index = within.get(rng.below(within.len().max(1)));
+            seated(*index.unwrap_or(&indices[0]), 3, None)
+        }
         3..=5 => {
             let other = indices[rng.below(indices.len())];
             seated(index, 3, (other != index).then_some(other))
@@ -918,28 +932,46 @@ fn random_edits_leave_each_read_its_member_or_none() {
     let written = named(&start);
     assert_eq!(written.len(), 12, "every reader stands: {written:?}");
     let (mut landed, mut lost, mut again, mut pointed, mut kept) = (0, 0, 0, 0, 0);
-    for round in 0..fuzz::scaled(6) {
+    let mut turned = 0;
+    for round in 0..fuzz::scaled(12) {
         let mut doc = start.clone();
         let mut written = written.clone();
         let mut held = written.clone();
         let mut ran = Vec::new();
         let mut gone: BTreeSet<Site> = BTreeSet::new();
+        let mut turning = None;
         for at in 0..12 {
-            let Some(edit) = draw(&mut rng, &doc, &indices, at) else {
+            // An index that came out of another, half the time takes it in:
+            // the two in the other order.
+            let turn = turning.take().filter(|_| rng.below(2) == 0);
+            let edit = match turn {
+                Some((out, from)) => Some(seated(from, 3, Some(out))),
+                None => draw(&mut rng, &doc, &indices, at),
+            };
+            let Some(edit) = edit else {
                 continue;
             };
             let Ok(applied) = doc.apply(&edit, Tol::witness()) else {
                 continue;
             };
-            // Over four indices a family is 81 copies, and a union of them
+            // Over three indices a family is 27 copies, and a union of them
             // is the whole of the run.
             let deep = |&var: &VarId| {
                 let over = applied.doc.family_indices(var);
-                over.is_some_and(|over| over.len() > 3)
+                over.is_some_and(|over| over.len() > 2)
             };
             if applied.doc.var_ids().iter().any(deep) {
                 continue;
             }
+            if let DocEdit::DefineVar {
+                var: editor_core::VarRef::Id(index),
+                def: VarDecl::Index { after: None, .. },
+                ..
+            } = &edit
+            {
+                turning = outer(&doc, *index).map(|from| (*index, from));
+            }
+            turned += usize::from(turn.is_some());
             doc = applied.doc;
             landed += 1;
             let repointed = match &edit {
@@ -998,11 +1030,11 @@ fn random_edits_leave_each_read_its_member_or_none() {
         }
     }
     println!(
-        "{landed} edits landed, {lost} reads named none, {again} named theirs again, \
+        "{landed} edits landed, {turned} turned two indices about, {lost} reads named none, {again} named theirs again, \
          {pointed} were pointed elsewhere, {kept} documents saved"
     );
     assert!(
-        landed > 0 && lost > 0 && pointed > 0 && kept > 0,
-        "the walk moves the indices: {landed}, {lost}, {pointed}, {kept}"
+        turned > 0 && lost > 0 && pointed > 0 && kept > 0,
+        "the walk moves the indices: {turned}, {lost}, {pointed}, {kept}"
     );
 }
