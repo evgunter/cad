@@ -141,9 +141,12 @@ fn rows(
     out
 }
 
+/// The least and greatest place along each axis.
+type Extent = [Option<(i64, i64)>; 3];
+
 /// The least and greatest of `at` along each axis. A face that stands whole
 /// keeps these, though a vertex part way along an edge of it may go.
-fn extent(at: &[Vec<Place>]) -> [Option<(i64, i64)>; 3] {
+fn extent(at: &[Vec<Place>]) -> Extent {
     [0, 1, 2].map(|axis| {
         let along = || at.iter().flatten().map(|place| place[axis]);
         along().min().zip(along().max())
@@ -360,8 +363,8 @@ fn the_pieces_of_a_face_beside_a_corner() {
 /// The faces of an operand, each with where it stands, by whether a split's
 /// plane leaves it whole.
 struct Faces {
-    whole: Vec<(StableName, [Option<(i64, i64)>; 3])>,
-    divided: Vec<(StableName, [Option<(i64, i64)>; 3])>,
+    whole: Vec<(StableName, Extent)>,
+    divided: Vec<(StableName, Extent)>,
 }
 
 /// Reads each face of the operand `of` in both halves of `cut`, whose plane is
