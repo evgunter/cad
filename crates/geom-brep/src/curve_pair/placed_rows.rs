@@ -414,7 +414,7 @@ fn a_least_speed_left_undecided_escalates() {
     let widened = read(1e-7);
     assert!(
         matches!(widened, MeetFault::Escalated(gap)
-            if gap.predicate == Some(PolishRead::Placed.erased())),
+            if gap.predicate == PolishRead::Placed.erased()),
         "{widened:?}"
     );
     let decided = read(0.0);
