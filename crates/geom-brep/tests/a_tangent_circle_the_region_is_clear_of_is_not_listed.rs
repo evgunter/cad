@@ -3,9 +3,9 @@
 //! `PairSection::decided`): each arm read over a bounded side's ball that
 //! lists a tangent circle or loop (the coaxial door's tangent circle of a
 //! sphere and of a torus on a cone's axis, plane × torus's cap circle,
-//! the coaxial sphere × torus and cylinder × torus tangent parallels,
-//! cone × torus's tangent component, cylinder × sphere's coaxial equator
-//! and its figure-eight through the far ruling) lists nothing and records
+//! the coaxial sphere × torus, cylinder × torus and torus × torus
+//! tangent parallels, cone × torus's tangent component, cylinder ×
+//! sphere's coaxial equator and its figure-eight through the far ruling) lists nothing and records
 //! no tangency where the operation's region is decided clear of the
 //! locus's ball, keeps both where the region reaches it, where its
 //! boundary stands on it, and where no region is asked, and keeps every
@@ -203,6 +203,22 @@ fn poses() -> Vec<Pose> {
             coincidences: &[Coincident::CylinderTorus],
         },
         Pose {
+            // The cores' meridian points `(2, 0)` and `(2, 1.5)` stand `0.5
+            // + 1` apart, so the tubes touch at `(2, 0.5)`.
+            label: "a torus on the torus's axis, tangent to its tube along a parallel",
+            pair: |at| {
+                (
+                    torus(at, p3(0.0, 0.0, 1.5), Vec3::unit_z(), 2.0, 1.0),
+                    torus(at, Point3::origin(), Vec3::unit_z(), 2.0, 0.5),
+                )
+            },
+            edge: p3(2.0, 0.0, 0.5),
+            out: Vec3::unit_x(),
+            on: p3(0.0, 2.0, 0.5),
+            listed: Listed::Circle,
+            coincidences: &[Coincident::TorusTorus],
+        },
+        Pose {
             label: "a torus off the cone's axis, its tube touching the cone",
             pair: torus_on_the_cone,
             // The torus's ball: about `(4, 0, 1)`, out to `R + r`.
@@ -256,8 +272,8 @@ fn poses() -> Vec<Pose> {
 /// at all keep the tangency and list the locus. The coincidences stand in every region.
 ///
 /// Red against each arm listing its tangent locus whatever the region
-/// (`locus_listed` read as true at the door, plane × torus, the torus
-/// parallels, cone × torus, and either cylinder × sphere stance), or
+/// (`locus_listed` read as true at the door, plane × torus, the three
+/// torus parallels, cone × torus, and either cylinder × sphere stance), or
 /// keeping its tangency whatever the listing (`where_reached` dropped).
 #[test]
 fn a_tangent_circle_the_region_is_clear_of_is_not_listed() {

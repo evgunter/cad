@@ -3,9 +3,10 @@
 //! coaxial door, whose arms read over a bounded side's ball list a
 //! tangent circle or loop, and keep its tangency, only where the region
 //! is not decided clear of it): the coaxial door's sphere and torus on a
-//! cone's axis, plane × torus's cap circle, the coaxial sphere × torus and
-//! cylinder × torus tangent parallels, cone × torus's tangent component,
-//! and cylinder × sphere's coaxial equator and figure-eight. Each against
+//! cone's axis, plane × torus's cap circle, the coaxial sphere × torus,
+//! cylinder × torus and torus × torus tangent parallels, cone × torus's
+//! tangent component, and cylinder × sphere's coaxial equator and
+//! figure-eight. Each against
 //! a region clear of the locus reads no component (W0's apart), and
 //! against a region about the locus R-tan by the arm's tangency, as on
 //! main. Every pose is read as written and again on an oblique axis with
@@ -131,6 +132,20 @@ fn poses() -> Vec<Pose> {
             on: p(0.0, 2.5, 0.0),
             unheld_on_the_value: true,
             tangency: geom_brep::TorusPairRead::CoaxialWall.erased(),
+        },
+        Pose {
+            label: "a torus on the torus's axis, tangent to its tube along a parallel",
+            pair: |at| {
+                (
+                    torus(at, p(0.0, 0.0, 1.5), Vec3::unit_z(), 2.0, 1.0),
+                    torus(at, Point3::origin(), Vec3::unit_z(), 2.0, 0.5),
+                )
+            },
+            edge: p(2.0, 0.0, 0.5),
+            out: Vec3::unit_x(),
+            on: p(0.0, 2.0, 0.5),
+            unheld_on_the_value: true,
+            tangency: geom_brep::TorusPairRead::TubeReach.erased(),
         },
         Pose {
             label: "a torus off the cone's axis, its tube touching the cone",

@@ -17,10 +17,12 @@ That item's arms now list a tangent circle or loop, and keep its tangency, only 
 
 The other torus arms' tangent component (`torus::tangent_component`) is still listed whatever the region, its tangency among the verdicts, wherever it is a loop with no carrier (no touch point):
 
-- torus × torus, coaxial with the tube row `Zero` (`torus.rs` `torus_torus`, ~1473: the tangent parallel is not computed, so it lists a loop with no carrier), and parallel or general with a tangent gap (~1490);
-- cylinder × torus, square or general with a tangent gap, and parallel where the arm reads no touch (`cylinder_torus`, `tangent(None)` and `tangent(touch)`, ~1223 and ~1230);
-- sphere × torus off the axis with a tangent gap and no touch read (`sphere_torus`, ~925);
-- plane × torus, tilted and tangent at a saddle (`plane_torus.rs` `plane_torus`, ~561).
+- torus × torus, parallel or general with a tangent gap (`torus.rs` `torus_torus`, ~1631). Its coaxial pose with the tube row `Zero` is no longer this row: main now computes that tangent parallel, and PR 10843 lists it through `tangent_parallel_component` against the region, as sphere × torus's;
+- cylinder × torus, square or general with a tangent gap, and parallel where the arm reads no touch (`cylinder_torus`, `tangent(None)` and `tangent(touch)`, ~1235 and ~1228);
+- sphere × torus off the axis with a tangent gap and no touch read (`sphere_torus`, ~930);
+- plane × torus, tilted and tangent at a saddle (`plane_torus.rs` `plane_torus`, ~567).
+
+Line cites against main `dff6e10e16` with PR 10843 merged.
 
 The guard (`section_cert::of_pair_section`) reads such a loop beside its tangency as R-tan whatever the region. A touch point listed there reads as a `Touch` and is not this row.
 
