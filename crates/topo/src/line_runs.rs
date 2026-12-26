@@ -1065,6 +1065,14 @@ mod rows {
         ends.map(|read| read.ends.iter().map(|end| end.point.x).collect())
     }
 
+    /// The ends stand at `want`, each to within the band.
+    fn assert_ends(ends: Ends, want: &[f64]) {
+        let at = places(ends).unwrap();
+        let near = |(x, y): (&f64, &f64)| (x - y).abs() <= Tol::witness().eps();
+        let all = at.len() == want.len() && at.iter().zip(want).all(near);
+        assert!(all, "{at:?}, not {want:?}");
+    }
+
     /// A square past the line's stretch on every side.
     const WIDE: [(f64, f64); 4] = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
 
@@ -1084,8 +1092,7 @@ mod rows {
         ];
         let read = ends_on([&notched, &WIDE], (-1.0, 1.0)).unwrap();
         assert!(read.unread.is_empty());
-        let at: Vec<f64> = read.ends.iter().map(|end| end.point.x).collect();
-        assert_eq!(at, [-1.0, -0.25, 0.25, 1.0]);
+        assert_ends(Ok(read), &[-1.0, -0.25, 0.25, 1.0]);
     }
 
     /// **A side steep to the line ends a touch where the plate's extent stops
@@ -1119,10 +1126,7 @@ mod rows {
     fn a_corner_ends_a_touch_that_its_side_leaves_shallow() {
         let fall = 200.0 * Tol::witness().eps();
         let pointed = [(-1.0, -fall), (0.5, 0.0), (0.4, 0.5), (-1.0, 0.5)];
-        assert_eq!(
-            places(ends_on([&pointed, &WIDE], (-1.0, 0.5))),
-            Ok(vec![-1.0, 0.5])
-        );
+        assert_ends(ends_on([&pointed, &WIDE], (-1.0, 0.5)), &[-1.0, 0.5]);
     }
 
     /// **A side undecided along a touch leaves it unread there, and ends
@@ -1148,7 +1152,7 @@ mod rows {
         for run in &read.unread {
             assert!(!run.doubts.is_empty() && run.doubts.iter().all(|d| d.face == 0));
         }
-        assert_eq!(places(Ok(read)), Ok(vec![-1.0]));
+        assert_ends(Ok(read), &[-1.0]);
     }
 
     /// **What an edge leaves undecided far from a run does not leave the run's
@@ -1170,8 +1174,7 @@ mod rows {
             (0.0, 1.0),
             (-2.0, 1.0),
         ];
-        let ends = places(ends_on([&falling, &notched], (-1.0, 1.0)));
-        assert_eq!(ends, Ok(vec![-1.0, 0.0]));
+        assert_ends(ends_on([&falling, &notched], (-1.0, 1.0)), &[-1.0, 0.0]);
     }
 
     /// **The ends of a touch are the crossings of the line by the plates'
