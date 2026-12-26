@@ -275,7 +275,7 @@ fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name() {
 /// **A ring on a closed curved wall is read against its outline**: a window
 /// over the seam or with a side on it, inside the outline, leaves tier 3 nothing to say of the
 /// face's region, and one across the outline's generator past the seam is
-/// not shown apart from it, on a net that closes in `u` and on one that
+/// refused as meeting it, on a net that closes in `u` and on one that
 /// closes in `v`.
 ///
 /// *Breaks if* a closed chart is exempt from the region arm, or if a ring
@@ -298,7 +298,9 @@ fn a_ring_on_a_closed_wall_is_shown_apart_or_refused() {
         }
         let (found, face, loops) = region(axis, (1.2, 1.4));
         assert!(
-            found.contains(&topo::ValidationError::LoopsNotShownApart { face, loops }),
+            found.iter().any(|e| matches!(e,
+                topo::ValidationError::RingMeetsOuter { face: f, ring, contact: topo::RingContact::EdgesMeet { .. } }
+                    if (*f, *ring) == (face, loops[1]))),
             "{axis:?}: {found:?}"
         );
     }
