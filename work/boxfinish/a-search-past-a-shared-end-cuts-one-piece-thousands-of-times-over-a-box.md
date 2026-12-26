@@ -2,11 +2,13 @@
 id: a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box
 kind: issue
 title: The search past a shared end cuts one piece thousands of times over a box, because its shares widen at each cut and a cut has no floor
-status: open
+status: closed
 opened: 2026-12-26
-priority: P1
+priority: P2
 cost: E
 branch: boxfinish/a-search-over-a-box-holds-no-more-than-it-reads
+closed: 2026-12-26
+pr: 11702
 ---
 
 **What is so** (main `f53f2eb43b`, ε 1e-9, `Sym<Interval>`). `geom_brep::curve_pair::beside::past_ends` holds a piece as two shares
@@ -41,3 +43,8 @@ PR 10556 reads such a pair first by one line through the shared end, and shows t
 missing floor are as they were, and are reached by a pair that no line parts. One such pose was tried, a line and an arc that leave
 one vertex along one ray, over 45 boxes from ±1e-2 down to 7.5e-6 wide: none stalls, and the dearest takes 5.6 s and 504 MB. So no pose on
 that main is known to run out of memory here.
+
+## Closed (PR 11702)
+
+A piece is held as two numbers and is cut only over the walk's floor (`geom_brep::shares::Shares`), in this walk and in the composite's.
+The rows are `curve_pair::beside_box_rows`.
