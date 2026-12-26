@@ -1012,6 +1012,8 @@ mod a_list_leaves_out_members;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "selfref_review_r1.rs"]
+mod selfref_review_r1;
 #[path = "a_point_argument_is_one_read.rs"]
 mod a_point_argument_is_one_read;
 #[path = "a_range_stated_is_a_range_that_builds.rs"]

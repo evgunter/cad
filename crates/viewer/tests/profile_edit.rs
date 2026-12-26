@@ -1027,3 +1027,88 @@ fn a_step_that_reads_a_named_point_keeps_it() {
     assert_eq!(bore(&held(&session, profile)), (at, 0.005));
     assert_eq!(reads(&session), [Some(c); 2], "both still read the point");
 }
+
+/// REVIEW PROBE.
+#[test]
+fn r1_moving_one_coordinate_of_a_named_point_lands() {
+    use pncad::document::{Operand, OperandSlot, VarDecl};
+    let tol = Tol::witness();
+    let circle = |centre, radius| Step::Circle {
+        centre: Point2::from_array(centre),
+        radius,
+    };
+    let at = [0.001, -0.002];
+    let written = templated(
+        &[vec![circle(at, 0.01)], vec![circle(at, 0.004)]],
+        Notation::CANONICAL,
+    );
+    let LoopProgram::Circle { centre, .. } = &written[0] else {
+        panic!("a circle");
+    };
+    let point = centre.written_point().expect("written in place").clone();
+    let name = VarName::from_static("c");
+    let doc = apply(
+        &Doc::empty_derived("profile-edit", tol),
+        &DocEdit::DeclareVar {
+            name: name.clone(),
+            def: VarDecl::Point2(point),
+        },
+        tol,
+    )
+    .expect("declared")
+    .doc;
+    let loops = written.into_iter().map(|lp| match lp {
+        LoopProgram::Circle { radius, .. } => LoopProgram::Circle {
+            centre: Operand::Name(name.clone()),
+            radius,
+        },
+        other => panic!("a circle: {other:?}"),
+    });
+    let inserted = apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(Node::Profile(ProfileProgram {
+                loops: loops.collect(),
+                ids: Vec::new(),
+                on: None,
+            })),
+            fresh: Vec::new(),
+        },
+        tol,
+    )
+    .expect("inserted");
+    let profile = inserted.record.minted.expect("a profile");
+    let c = inserted.doc.var_named("c").expect("declared");
+    let mut session = DocSession::inline(inserted.doc, tol);
+    let reads = |session: &DocSession| {
+        [0, 1].map(|loop_| {
+            let seat = OperandSlot::Point {
+                loop_,
+                step: 0,
+                arg: PointArg::Center,
+            };
+            let doc = session.committed_doc();
+            doc.slot(profile, SlotId::Operand(seat))
+        })
+    };
+    assert_eq!(reads(&session), [Some(c); 2]);
+
+    let mut steps = held(&session, profile);
+    let bore = |held: &[Vec<HeldStep>]| match viewed(held)[1].as_slice() {
+        [Step::Circle { centre, radius }] => ([centre.x, centre.y], *radius),
+        other => panic!("a circle: {other:?}"),
+    };
+    assert_eq!(bore(&steps), (at, 0.004));
+    // Both coordinates moved: the step leaves the point.
+    let mut both = steps.clone();
+    set(&mut both, (1, 0), circle([0.003, -0.001], 0.004), Notation::CANONICAL);
+    let out = session.perform(edit_of(&session, profile, lowered(&both)));
+    eprintln!("both moved: {:?} reads {:?}", out.refusal, reads(&session));
+    session.perform(SessionOp::Undo);
+    assert_eq!(reads(&session), [Some(c); 2]);
+    // x alone.
+    set(&mut steps, (1, 0), circle([0.003, -0.002], 0.004), Notation::CANONICAL);
+    let out = session.perform(edit_of(&session, profile, lowered(&steps)));
+    eprintln!("x moved: {:?}", out.refusal);
+    assert!(out.refusal.is_none(), "x alone moved is refused: {:?}", out.refusal);
+}
