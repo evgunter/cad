@@ -1912,27 +1912,21 @@ fn wall8_measures(what: &str, tol: Tol) {
         finished(name, body, tol)
     };
     let (stem, leaf) = (operand("lily_stem"), operand("lily_leaf_a"));
-    let rederive = || {
-        format!(
-            "re-derive this probe, and give it an entry in walls::CURVED_JOIN_STOPS and a \
-             row in {}'s table",
-            crate::walls::UMBRELLA
-        )
-    };
+    let rederive = "re-derive this probe, and file its new stop with SPLICE";
     let joined = match try_union(&stem, &leaf, tol) {
         Ok(pncad::topo::BooleanResult::Body(b)) => b.body,
         Ok(pncad::topo::BooleanResult::Empty) => {
             panic!(
                 "wall 8 ({what}) came back EMPTY at ε {:e} — {}",
                 tol.eps(),
-                rederive()
+                rederive
             )
         }
         Err(e) => panic!(
             "wall 8 ({what}) built at ε {:e} when last measured, and refuses again \
              ({e:?}) — {}",
             tol.eps(),
-            rederive()
+            rederive
         ),
     };
     let mesh = pncad::mesh::tessellate(&joined, DELTA, tol).unwrap_or_else(|e| {
