@@ -1330,6 +1330,35 @@ mod torn_rows {
         });
     }
 
+    /// **A ball's gap from the plane in the band does not clear the gate.**
+    /// The unit ball's south cap over a level plane, its reach's gap from the
+    /// plane less the pad between ε and Kε: the gate refuses the cap by its
+    /// kind, and no escalation is left. Past the band it clears. Red where a
+    /// gap in the band clears a face.
+    #[test]
+    fn a_gap_in_the_band_does_not_clear_the_gate() {
+        use crate::splitting::SplitReduceError;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, far) = (band.zero(), band.escalate());
+        let (body, cap) = crate::test_support_fixtures::sphere_cap(0.3, tol);
+        for (gap, clears) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let (plane, read) = crate::test_support_fixtures::plane_under(&body, cap, gap, tol);
+            assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
+            let run = geom_core::k_stats::Bracket::open();
+            let got = super::carrier_gate(&body, &plane, band);
+            let left = run.finish();
+            assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            match got {
+                Ok(()) => assert!(clears, "a gap of {gap:e} clears"),
+                Err(SplitReduceError::CurvedBooleanUnsupported { face, .. }) => {
+                    assert!(!clears && face == cap, "a gap of {gap:e} refuses {face:?}");
+                }
+                other => panic!("a gap of {gap:e}: {other:?}"),
+            }
+        }
+    }
+
     /// **The gate's reads past a face it walked panic on a torn link.**
     /// The gate's face reach (`census::face_reach_toward`) reads the
     /// face's surface, and a dropped one panics naming it, where a read
