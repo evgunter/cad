@@ -34,7 +34,8 @@ site says why it writes edit by edit.
 
 ## Closed
 
-PR 11448. Thirteen of the fourteen sites listed write their binder through
+PR 11448. Fourteen of the fifteen sites (the list above lacks the grid
+read with `less` in `test_pattern.py`) write their binder through
 `Doc.each`, `Doc.linear_pattern` or `Doc.grid`. The one left by hand is
 `test_a_grid_is_indexed_outer_then_inner` in `test_pattern.py`, which
 tests the edit-by-edit form and says so.
