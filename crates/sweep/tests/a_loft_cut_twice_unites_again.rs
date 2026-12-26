@@ -116,103 +116,172 @@ fn nary(members: &[&AtRestBody<f64>]) -> Result<AtRestBody<f64>, NaryEnd> {
     }
 }
 
-const ORDERS: [[usize; 3]; 6] = [
-    [0, 1, 2],
-    [0, 2, 1],
-    [1, 0, 2],
-    [1, 2, 0],
-    [2, 0, 1],
-    [2, 1, 0],
-];
-
+/// Prints `got` beside the solid it should be: `want` its volume and area.
 fn show(what: &str, got: Result<AtRestBody<f64>, String>, want: (f64, f64)) {
+    let at = std::time::Instant::now();
     match got {
         Ok(b) => {
             let p = topo::test_support::pinned_volume("u", &b, tol());
+            let measured = at.elapsed();
             let mesh =
                 mesh::tessellate(&b, 1e-2, tol()).map(|m| mesh::validate::check_mesh(&m).is_ok());
             println!(
-                "{what}: {} faces dv {:e} da {:e} mesh {mesh:?}",
+                "ROW {what}: {}f {}e {}v dv {:e} pad {:e} da {:e} pad {:e} mesh {mesh:?} measured {measured:?} meshed {:?}",
                 b.faces().count(),
+                b.edges().count(),
+                b.vertices().count(),
                 p.volume - want.0,
-                p.surface_area - want.1
+                p.volume_pad,
+                p.surface_area - want.1,
+                p.area_pad,
+                at.elapsed() - measured,
             );
         }
-        Err(e) => println!("{what}: {}", e.chars().take(420).collect::<String>()),
+        Err(e) => println!("ROW {what}: {}", e.chars().take(700).collect::<String>()),
     }
 }
 
-fn orders(name: &str, shape: Shape) {
+fn timed(what: &str, run: impl FnOnce() -> Result<AtRestBody<f64>, String>, want: (f64, f64)) {
+    let at = std::time::Instant::now();
+    let got = run();
+    println!("ROW {what}: took {:?}", at.elapsed());
+    show(what, got, want);
+}
+
+fn orders(shape: Shape, (lo, hi): (f64, f64), order: [usize; 3]) {
+    let at = std::time::Instant::now();
     let loft = shape.loft();
-    show(
-        &format!("{name} whole"),
-        Ok(between(&loft, -5.0, 5.0)),
+    let p = [
+        between(&loft, -5.0, lo),
+        between(&loft, lo, hi),
+        between(&loft, hi, 5.0),
+    ];
+    println!("ROW cut: took {:?}", at.elapsed());
+    timed(
+        &format!("{:?} {lo}..{hi} {order:?}", shape.widths),
+        || nary(&order.map(|i| &p[i])).map_err(|e| format!("{e:?}")),
         shape.measures(0.0, 2.0),
     );
-    let p = [
-        between(&loft, -5.0, 0.6),
-        between(&loft, 0.6, 1.3),
-        between(&loft, 1.3, 5.0),
-    ];
-    for order in ORDERS {
-        let got = nary(&order.map(|i| &p[i])).map_err(|e| format!("{e:?}"));
-        show(&format!("{name} {order:?}"), got, shape.measures(0.0, 2.0));
-    }
 }
 
-fn ends(name: &str, shape: Shape) {
+fn ends(shape: Shape, gap: f64) {
     let loft = shape.loft();
-    let eps = tol().eps();
-    for gap in [0.0, 0.3, 0.5, 0.9, 1.1, 3.0, 9.0, 11.0, 30.0, 100.0, 1e4] {
-        let hi = 0.7 + gap * eps;
-        let (low, high) = (between(&loft, -5.0, 0.7), between(&loft, hi, 5.0));
-        let ((v, a), (w, b)) = (shape.measures(0.0, 0.7), shape.measures(hi, 2.0));
-        let want = if gap < 1.0 {
-            shape.measures(0.0, 2.0)
-        } else {
-            (v + w, a + b)
-        };
-        for (way, x, y) in [("up", &low, &high), ("down", &high, &low)] {
-            let got = match topo::union(x, y, tol()) {
+    let hi = 0.7 + gap * tol().eps();
+    let (low, high) = (between(&loft, -5.0, 0.7), between(&loft, hi, 5.0));
+    let ((v, a), (w, b)) = (shape.measures(0.0, 0.7), shape.measures(hi, 2.0));
+    let want = if gap < 1.0 {
+        shape.measures(0.0, 2.0)
+    } else {
+        (v + w, a + b)
+    };
+    for (way, x, y) in [("up", &low, &high), ("down", &high, &low)] {
+        let name = format!("{:?} gap {gap} {way}", shape.widths);
+        timed(
+            &name,
+            || match topo::union(x, y, tol()) {
                 Ok(BooleanResult::Body(b)) => Ok(b.body),
                 other => Err(format!("{other:?}")),
-            };
-            show(&format!("{name} gap {gap} {way}"), got, want);
-            show(
-                &format!("{name} gap {gap} {way} n-ary"),
-                nary(&[x, y]).map_err(|e| format!("{e:?}")),
-                want,
-            );
-        }
-        let middle = std::panic::catch_unwind(|| between(&loft, 0.7, hi)).ok();
-        let Some(middle) = middle else {
-            println!("{name} gap {gap} middle: not cut");
-            continue;
-        };
-        for order in ORDERS {
-            let p = [&low, &middle, &high];
-            let got = nary(&order.map(|i| p[i])).map_err(|e| format!("{e:?}"));
-            show(
-                &format!("{name} middle {gap} {order:?}"),
-                got,
-                shape.measures(0.0, 2.0),
-            );
-        }
+            },
+            want,
+        );
+        timed(
+            &format!("{name} n-ary"),
+            || nary(&[x, y]).map_err(|e| format!("{e:?}")),
+            want,
+        );
     }
 }
 
-#[test]
-fn probe_orders() {
-    orders("barrel", BARREL);
-    orders("twist", TWIST);
+fn whole(shape: Shape) {
+    timed("whole", || Ok(shape.loft()), shape.measures(0.0, 2.0));
 }
 
-#[test]
-fn probe_ends_barrel() {
-    ends("barrel", BARREL);
+/// Where a union of three spends its time: the cuts, each pair, and the
+/// second step of the fold.
+fn stages(shape: Shape) {
+    let clock =
+        |what: &str, from: std::time::Instant| println!("ROW STAGE {what}: {:?}", from.elapsed());
+    let at = std::time::Instant::now();
+    let loft = shape.loft();
+    clock("loft", at);
+    let mut p = Vec::new();
+    for (lo, hi) in [(-5.0, 0.6), (0.6, 1.3), (1.3, 5.0)] {
+        let at = std::time::Instant::now();
+        p.push(between(&loft, lo, hi));
+        clock(&format!("cut {lo}..{hi}"), at);
+    }
+    let join = |what: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
+        let at = std::time::Instant::now();
+        let got = topo::union(x, y, tol());
+        clock(what, at);
+        match got {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("{what}: {other:?}"),
+        }
+    };
+    let low = join("0 and 1", &p[0], &p[1]);
+    join("1 and 2", &p[1], &p[2]);
+    let ends = join("0 and 2", &p[0], &p[2]);
+    join("01 and 2", &low, &p[2]);
+    let last = join("02 and 1", &ends, &p[1]);
+    let at = std::time::Instant::now();
+    let again = AtRestBody::into_body(last);
+    let again = finished("again", again, tol());
+    clock("finish of the whole", at);
+    drop(again);
+    let at = std::time::Instant::now();
+    nary(&[&p[0], &p[1], &p[2]]).unwrap();
+    clock("n-ary 0 1 2", at);
 }
 
-#[test]
-fn probe_ends_twist() {
-    ends("twist", TWIST);
+macro_rules! rows {
+    ($($name:ident: $run:expr;)*) => { $(#[test] fn $name() { $run; })* };
+}
+
+const CUTS: (f64, f64) = (0.6, 1.3);
+fn wide(gap: f64) -> (f64, f64) {
+    (0.7, 0.7 + gap * tol().eps())
+}
+
+rows! {
+    whole_barrel: whole(BARREL);
+    whole_twist: whole(TWIST);
+    stages_barrel: stages(BARREL);
+    order_barrel_012: orders(BARREL, CUTS, [0, 1, 2]);
+    order_barrel_021: orders(BARREL, CUTS, [0, 2, 1]);
+    order_barrel_102: orders(BARREL, CUTS, [1, 0, 2]);
+    order_barrel_120: orders(BARREL, CUTS, [1, 2, 0]);
+    order_barrel_201: orders(BARREL, CUTS, [2, 0, 1]);
+    order_barrel_210: orders(BARREL, CUTS, [2, 1, 0]);
+    order_twist_012: orders(TWIST, CUTS, [0, 1, 2]);
+    order_twist_021: orders(TWIST, CUTS, [0, 2, 1]);
+    order_twist_102: orders(TWIST, CUTS, [1, 0, 2]);
+    order_twist_120: orders(TWIST, CUTS, [1, 2, 0]);
+    order_twist_201: orders(TWIST, CUTS, [2, 0, 1]);
+    order_twist_210: orders(TWIST, CUTS, [2, 1, 0]);
+    gap_barrel_0: ends(BARREL, 0.0);
+    gap_barrel_03: ends(BARREL, 0.3);
+    gap_barrel_05: ends(BARREL, 0.5);
+    gap_barrel_09: ends(BARREL, 0.9);
+    gap_barrel_11: ends(BARREL, 1.1);
+    gap_barrel_3: ends(BARREL, 3.0);
+    gap_barrel_9: ends(BARREL, 9.0);
+    gap_barrel_110: ends(BARREL, 11.0);
+    gap_barrel_30: ends(BARREL, 30.0);
+    gap_twist_0: ends(TWIST, 0.0);
+    gap_twist_03: ends(TWIST, 0.3);
+    gap_twist_05: ends(TWIST, 0.5);
+    gap_twist_09: ends(TWIST, 0.9);
+    gap_twist_11: ends(TWIST, 1.1);
+    gap_twist_3: ends(TWIST, 3.0);
+    gap_twist_9: ends(TWIST, 9.0);
+    gap_twist_110: ends(TWIST, 11.0);
+    gap_twist_30: ends(TWIST, 30.0);
+    middle_barrel_30_021: orders(BARREL, wide(30.0), [0, 2, 1]);
+    middle_barrel_30_012: orders(BARREL, wide(30.0), [0, 1, 2]);
+    middle_barrel_100_021: orders(BARREL, wide(100.0), [0, 2, 1]);
+    middle_barrel_1000_021: orders(BARREL, wide(1000.0), [0, 2, 1]);
+    middle_twist_30_021: orders(TWIST, wide(30.0), [0, 2, 1]);
+    middle_twist_100_021: orders(TWIST, wide(100.0), [0, 2, 1]);
+    middle_twist_1000_021: orders(TWIST, wide(1000.0), [0, 2, 1]);
 }

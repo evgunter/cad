@@ -518,6 +518,31 @@ mod rows {
         }
     }
 
+    /// **A part of a spline wall is parted from a flat face past the band**,
+    /// though the wall's whole net runs through that face: a block's
+    /// underside over the part's top. Red where the wall is read by its
+    /// whole net, or a gap within the band's escalation width parts the two.
+    #[test]
+    fn a_part_of_a_spline_wall_is_parted_from_a_flat_face_past_the_band() {
+        let chart = crossing_itself();
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (a, wall) = over(&chart, (0.25, 0.75), (0.2, 0.5));
+        let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+        for (gap, parted) in [(0.0, false), (9.0, false), (30.0, true)] {
+            let foot = 0.5 + gap * band.zero();
+            let block =
+                crate::test_support::prism_z::<f64>(&square, foot, 1.0, geom_core::Tol::witness());
+            let (b, under) = (&block.body, block.bottom_face);
+            for ((x, fx), (y, fy)) in [((&a, wall), (b, under)), ((b, under), (&a, wall))] {
+                assert_eq!(
+                    crate::census::spline_faces_apart(x, fx, y, fy, band),
+                    parted,
+                    "{gap} ε"
+                );
+            }
+        }
+    }
+
     /// **Two faces that no plane parts are left undecided on a spline
     /// carrier**: a face in the notch of another, clear of it all round.
     #[test]

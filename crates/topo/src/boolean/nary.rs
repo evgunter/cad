@@ -2234,7 +2234,7 @@ mod tests {
             given_pairs(NaryOp::Union, verdicts, 2, &lineage, &acc).map(|given| {
                 given
                     .iter()
-                    .map(|(pair, _)| (pair.a(), pair.b(), pair.given().expect("a given pair")))
+                    .map(|(pair, _)| (pair.a, pair.b, pair.given().expect("a given pair")))
                     .collect::<Vec<_>>()
             })
         };

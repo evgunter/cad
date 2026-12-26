@@ -1,12 +1,14 @@
-//! **Whether two spline faces stand apart in space**
+//! **Whether two faces, one or both on a spline, stand apart in space**
 //! ([`spline_faces_apart`]): the reading of [`super::one_carrier`] for two
-//! faces of one spline carrier.
+//! faces of one spline carrier, and of [`super::joined_rest`] for a pair that
+//! Door 1 has no reading of.
 //!
 //! A face's cover there is its whole carrier's control net, so two parts of
 //! one wall have one cover and no direction parts them. Here each face is
 //! read by the part of its wall that it covers: the net restricted to a
 //! chart window that holds its region ([`Part`]). Two such nets that a
-//! direction parts, past what each may be off by, part the two faces.
+//! direction parts, past what each may be off by, part the two faces. A face
+//! on any other kind of carrier is read by its cover ([`Held::Cover`]).
 //!
 //! **It reads where the faces are in space, and nothing of where they lie in
 //! the chart**, so a carrier that crosses itself is read as any other: two
@@ -130,16 +132,87 @@ impl Part {
         })
     }
 
-    /// The part's range along `n`, whatever its length; `None` where a
-    /// reading has no ends.
-    fn range(&self, n: Vec3<Interval>) -> Option<(f64, f64)> {
-        self.net
-            .iter()
-            .map(|x| (*x - Point3::origin()).dot(n).ends())
-            .try_fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), read| {
+    /// The part's range along `n` from `from`, whatever `n`'s length; `None`
+    /// where a reading has no ends.
+    fn range(&self, from: Point3<Interval>, n: Vec3<Interval>) -> Option<(f64, f64)> {
+        self.net.iter().map(|x| (*x - from).dot(n).ends()).try_fold(
+            (f64::INFINITY, f64::NEG_INFINITY),
+            |(lo, hi), read| {
                 let read = read?;
                 Some((lo.min(read.lo()), hi.max(read.hi())))
-            })
+            },
+        )
+    }
+}
+
+/// What holds a face, to be read along a direction.
+enum Held<T: Real> {
+    /// A spline face's part of its wall.
+    Part(Part),
+    /// Any other face's cover ([`crate::cover::face_cover`]).
+    Cover(geom::cover::Cover<T>),
+}
+
+impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
+    /// What holds `face`, or `None` where nothing is shown to.
+    fn of(body: &Body<T>, face: FaceKey, band: Band) -> Option<Self> {
+        let spline = (body.proven_face(face).surface().ok()?.spline_chart()).is_some();
+        if spline {
+            return Part::of(body, face, band).map(Self::Part);
+        }
+        // cover-reader: refuses — the cover's range along a direction is taken from the gap to a spline face's net: a looser cover leaves the two faces not shown apart
+        (crate::cover::face_cover(body, face, band).ok()).map(Self::Cover)
+    }
+
+    /// How far the face may lie off what holds it. A cover's range is
+    /// rounded, which the pad every cover's box takes is far past.
+    fn allowance(&self, band: Band) -> Interval {
+        match self {
+            Self::Part(part) => part.allowance,
+            Self::Cover(_) => {
+                let pad = crate::boxes::sweep_pad(band);
+                Interval::from_bounds(pad, pad)
+            }
+        }
+    }
+
+    /// The range along `n` from `from`, whatever `n`'s length; `None` where
+    /// a reading has no ends.
+    fn range(&self, from: Point3<f64>, n: Vec3<f64>) -> Option<(f64, f64)> {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        match self {
+            Self::Part(part) => part.range(
+                Point3::new(at(from.x), at(from.y), at(from.z)),
+                Vec3::new(at(n.x), at(n.y), at(n.z)),
+            ),
+            Self::Cover(cover) => {
+                let at = T::from_f64;
+                let (lo, hi) = cover.range_along(
+                    Point3::new(at(from.x), at(from.y), at(from.z)),
+                    Vec3::new(at(n.x), at(n.y), at(n.z)),
+                );
+                let ends = |x| Interval::from_certified(x).ends();
+                Some((ends(lo)?.lo(), ends(hi)?.hi()))
+            }
+        }
+    }
+
+    /// About the middle of it, which only aims a direction.
+    fn centre(&self) -> Option<Point3<f64>> {
+        let part = match self {
+            Self::Part(part) => return Some(part.centre),
+            Self::Cover(_) => self,
+        };
+        let along = |x, y, z| {
+            let (lo, hi) = part.range(Point3::origin(), Vec3::new(x, y, z))?;
+            Some(0.5 * (lo + hi))
+        };
+        let centre = [
+            along(1.0, 0.0, 0.0)?,
+            along(0.0, 1.0, 0.0)?,
+            along(0.0, 0.0, 1.0)?,
+        ];
+        (centre.iter().all(|x| x.is_finite())).then(|| Point3::new(centre[0], centre[1], centre[2]))
     }
 }
 
@@ -174,22 +247,25 @@ fn has_an_edge(net: &geom::NurbsSurface<Interval>, band: Band) -> bool {
     )
 }
 
-/// The normals of the planes across `face`'s edges, the first [`PLANES`] of
-/// them: a cut's own among them, which is what most often parts two pieces
-/// of one wall.
+/// The normals of `face`'s own plane and of the planes across its edges, the
+/// first [`PLANES`] of them: a cut's own among them, which is what most often
+/// parts two pieces of one wall, or one of them from a cap.
 fn normals<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
 ) -> impl Iterator<Item = Vec3<f64>> {
-    body.proven_face(face)
-        .boundary_by_loop()
+    let across = (body.proven_face(face).boundary_by_loop())
         .flat_map(|(_, members, _)| members)
         .filter_map(|member| {
             let BoundaryMember::Edge { he, .. } = member else {
                 return None;
             };
-            let across = body.face_of_half_edge(body.mate(he)?)?;
-            let geom::Surface::Plane { frame } = body.proven_face(across).surface().ok()? else {
+            body.face_of_half_edge(body.mate(he)?)
+        });
+    core::iter::once(face)
+        .chain(across)
+        .filter_map(|on| {
+            let geom::Surface::Plane { frame } = body.proven_face(on).surface().ok()? else {
                 return None;
             };
             let mid = |x: T| middle(Interval::from_certified(x));
@@ -199,15 +275,16 @@ fn normals<T: geom_brep::ScalarLanes + CertifiedBounds>(
         .take(PLANES)
 }
 
-/// **Whether two spline faces are shown apart**: the parts of their walls
-/// they cover ([`Part`]) are parted along a direction, by a gap decided
-/// positive once both allowances are taken off it. That is past the band's
+/// **Whether two faces, one or both on a spline, are shown apart**: what
+/// holds each ([`Held`]) is parted along a direction, by a gap decided
+/// positive once both allowances are taken off it. Two faces with no spline
+/// between them are other readings', and are not shown so here. That is past the band's
 /// escalation width, as every gap that parts two faces is
 /// ([`crate::separating`]).
 ///
 /// A direction is a candidate alone, and which are tried decides only what
-/// is shown: the normals of up to [`PLANES`] planes beside each face, and the
-/// line between the two parts' middles. They are one question, tried in turn.
+/// is shown: the normals of up to [`PLANES`] planes on and beside each face, and the
+/// line between the two middles. They are one question, tried in turn.
 pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Body<T>,
     fa: FaceKey,
@@ -215,18 +292,27 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + CertifiedBounds>(
     fb: FaceKey,
     band: Band,
 ) -> bool {
-    let (Some(p), Some(q)) = (Part::of(a, fa, band), Part::of(b, fb, band)) else {
+    let spline = |body: &Body<T>, face| {
+        (body.proven_face(face).surface()).is_ok_and(|s| s.spline_chart().is_some())
+    };
+    if !spline(a, fa) && !spline(b, fb) {
+        return false;
+    }
+    let (Some(p), Some(q)) = (Held::of(a, fa, band), Held::of(b, fb, band)) else {
+        return false;
+    };
+    let (Some(from), Some(to)) = (p.centre(), q.centre()) else {
         return false;
     };
     let directions = normals(a, fa)
         .chain(normals(b, fb))
-        .chain(core::iter::once(q.centre - p.centre));
+        .chain(core::iter::once(to - from));
     let gap = |direction: Vec3<f64>| {
         let at = |x: f64| Interval::from_bounds(x, x);
         let n = Vec3::new(at(direction.x), at(direction.y), at(direction.z));
-        let ((p_lo, p_hi), (q_lo, q_hi)) = (p.range(n)?, q.range(n)?);
+        let ((p_lo, p_hi), (q_lo, q_hi)) = (p.range(from, direction)?, q.range(from, direction)?);
         let between = (at(q_lo) - at(p_hi)).max(at(p_lo) - at(q_hi));
-        let gap = between / n.norm() - p.allowance - q.allowance;
+        let gap = between / n.norm() - p.allowance(band) - q.allowance(band);
         gap.ends().map(|_| gap)
     };
     let read = read_in_turn(OneCarrierRead::NetsApart, directions, |direction| {

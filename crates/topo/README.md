@@ -1221,10 +1221,9 @@ comes from structure is one record already.
   control nets, for a net of the same basis. Any other cell is as far
   from the kept record as the certificate that names that record says.
   Where a certificate names only the record that is given up, the
-  distance between the nets is added to it. *Not yet*: an edge whose
-  certificate names neither, and that has no pcurve on the face, reads
-  nothing, and the class refuses
-  (`work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`).
+  distance between the nets is added to it. Where it names neither, and
+  the edge has no pcurve on the face, it is read through another spline
+  record that it names: that record's distance from the kept one is added.
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a

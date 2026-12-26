@@ -1660,6 +1660,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             } => (*red, *connected, interior_loops, decls),
         };
     let decls = &*glued;
+    let at_rest = matches!(pass, Pass::First).then_some([a.body(), b.body()]);
     let reduction_contacts = red.contacts.clone();
     let edge_classes = red.edge_classes.clone();
     let shared_rims = red.shared_rims.clone();
@@ -1822,7 +1823,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &read_back,
     )?;
     body.sweep_and_close();
-    let held = Held::of((&contacts, &coincidences), decls, joined);
+    let held = Held::of((&contacts, &coincidences), decls, joined, at_rest);
     let body = gate(finished, &held, band, tol)?;
     let joined = held.joined.joined(&body);
     interior_loops?;
@@ -8216,13 +8217,23 @@ impl CameFrom {
     }
 
     /// Two faces of one operand, of two of its solids, that `x` and `y`
-    /// came from.
+    /// came from: the first of [`Self::every_two_pieces`].
     fn two_pieces(&self, x: FaceKey, y: FaceKey) -> Option<(Operand, [FaceKey; 2])> {
-        let (xs, ys) = (self.from.get(&x)?, self.from.get(&y)?);
-        xs.iter().find_map(|&(side, solid, f)| {
-            ys.iter()
-                .find(|&&(other, s, _)| other == side && s != solid)
-                .map(|&(_, _, g)| (side, [f, g]))
+        self.every_two_pieces(x, y).next()
+    }
+
+    /// Every two faces of one operand, of two of its solids, that `x` and
+    /// `y` came from.
+    fn every_two_pieces(
+        &self,
+        x: FaceKey,
+        y: FaceKey,
+    ) -> impl Iterator<Item = (Operand, [FaceKey; 2])> {
+        let rows = |f| self.from.get(&f).map_or(&[][..], Vec::as_slice);
+        rows(x).iter().flat_map(move |&(side, solid, f)| {
+            (rows(y).iter())
+                .filter(move |&&(other, s, _)| other == side && s != solid)
+                .map(move |&(_, _, g)| (side, [f, g]))
         })
     }
 
@@ -8256,17 +8267,21 @@ impl CameFrom {
 /// carried in, each record's two faces to lie in two shells
 /// ([`Self::apart`]); and which pieces each face came from, no two of
 /// which are to rest on each other inside one solid ([`Self::joined`]).
-pub(super) struct Held<'a> {
+pub(super) struct Held<'a, T: Real> {
     contacts: &'a ContactRecords,
     /// How many rows the op returns beside the body, which `contacts`
     /// cite ([`crate::Backing::Decided`]).
     rows: usize,
     records: [&'a OperandRecords; 2],
     joined: CameFrom,
+    /// The operands as the caller gave them, whose faces `joined` names;
+    /// none where the op ran on operands cut in ([`Pass::CutIn`]), which hold
+    /// a face in several.
+    operands: Option<[&'a Body<T>; 2]>,
 }
 
 #[cfg(test)]
-impl Held<'static> {
+impl<T: Real> Held<'static, T> {
     /// No record carried: a row that gates a body built by hand.
     fn nothing() -> Self {
         Self {
@@ -8274,24 +8289,27 @@ impl Held<'static> {
             rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
             joined: CameFrom::default(),
+            operands: None,
         }
     }
 }
 
-impl<'a> Held<'a> {
+impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
     /// The records `contacts` carries from `decls`' operands, citing
     /// `rows`, the rows the op returns, and the pieces the result's faces
-    /// came from.
-    fn of<T: geom_brep::ScalarLanes>(
+    /// came from, with the operands that they were faces of.
+    fn of(
         (contacts, rows): (&'a ContactRecords, &[crate::Coincidence]),
         decls: &'a Glue<T>,
         joined: CameFrom,
+        operands: Option<[&'a Body<T>; 2]>,
     ) -> Self {
         Self {
             contacts,
             rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
             joined,
+            operands,
         }
     }
 
@@ -8304,6 +8322,9 @@ impl<'a> Held<'a> {
     /// solid, with a sheet of no thickness between them. Two pieces that
     /// stay two solids are not asked about.
     ///
+    /// A pair left unread is asked again of the operand's own faces that the
+    /// two came from ([`Self::apart_at_rest`]).
+    ///
     /// # Errors
     ///
     /// [`BooleanError::TouchesItself`]; [`BooleanError::JoinedRestUnread`]
@@ -8312,13 +8333,11 @@ impl<'a> Held<'a> {
     /// body and refuses with the copy's reason.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
     // certified face boxes the sweep built; forwards and reads no bracket of its own
-    fn joined<T: Decide + Bounds + AtRestPolicy>(
-        &self,
-        body: &Body<T>,
-        band: Band,
-        tol: Tol,
-    ) -> Result<(), BooleanError> {
-        use crate::census::JoinedRest;
+    fn joined(&self, body: &Body<T>, band: Band, tol: Tol) -> Result<(), BooleanError>
+    where
+        T: Decide + Bounds + AtRestPolicy,
+    {
+        use crate::census::JoinedRests;
         if self.joined.joined(body).is_empty() {
             return Ok(());
         }
@@ -8327,27 +8346,100 @@ impl<'a> Held<'a> {
                 && body.solid_of_face(x) == body.solid_of_face(y)
                 && self.joined.two_pieces(x, y).is_some()
         };
-        let Ok(Some(([x, y], found))) = crate::census::joined_rest(body, asked, band, tol) else {
+        let Ok(found) = crate::census::joined_rest(body, asked, band, tol) else {
             return Ok(());
         };
-        let Some((operand, faces)) = self.joined.two_pieces(x, y) else {
-            unreachable!("a pair is asked about only where its faces came from two pieces")
+        let two_pieces = |[x, y]: [FaceKey; 2]| {
+            (self.joined.two_pieces(x, y)).unwrap_or_else(|| {
+                unreachable!("a pair is asked about only where its faces came from two pieces")
+            })
         };
-        Err(match found {
-            JoinedRest::Rests => BooleanError::TouchesItself {
-                operand,
-                record: self.records[operand.index()]
-                    .face_face()
-                    .find(|&(_, a, b)| [a, b] == faces || [b, a] == faces)
-                    .map(|(c, ..)| c.record),
-                faces,
-            },
-            JoinedRest::Unread(why) => BooleanError::JoinedRestUnread {
-                operand,
-                faces,
-                why,
-            },
-        })
+        let unread = match found {
+            JoinedRests::Rests(pair) => {
+                let (operand, faces) = two_pieces(pair);
+                return Err(BooleanError::TouchesItself {
+                    operand,
+                    record: self.records[operand.index()]
+                        .face_face()
+                        .find(|&(_, a, b)| [a, b] == faces || [b, a] == faces)
+                        .map(|(c, ..)| c.record),
+                    faces,
+                });
+            }
+            JoinedRests::Unread(unread) => unread,
+        };
+        let apart = self.apart_at_rest(unread.iter().map(|&(pair, _)| pair), band, tol);
+        match (unread.into_iter()).find(|(pair, _)| !apart.contains(pair)) {
+            None => Ok(()),
+            Some((pair, why)) => {
+                let (operand, faces) = two_pieces(pair);
+                Err(BooleanError::JoinedRestUnread {
+                    operand,
+                    faces,
+                    why,
+                })
+            }
+        }
+    }
+
+    /// **Those of `pairs`, faces of the result, whose pieces an operand holds
+    /// apart**: every two faces of one operand, of two of its solids, that
+    /// the pair came from are certified to share no area where they lie in
+    /// the operand.
+    ///
+    /// A face merged from two pieces and the material that joins them reaches
+    /// from one piece to the other, and so borders faces of both. What each
+    /// piece has of it lies inside the operand's face that it came from, so
+    /// where that face shares no area with a face of the other piece, no more
+    /// does what is left of it. Only a pair that was not read is asked: an
+    /// area found in the result is one.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+    // certified face boxes the sweep built; forwards and reads no bracket of its own
+    fn apart_at_rest(
+        &self,
+        pairs: impl Iterator<Item = [FaceKey; 2]>,
+        band: Band,
+        tol: Tol,
+    ) -> BTreeSet<[FaceKey; 2]>
+    where
+        T: Decide + Bounds + AtRestPolicy,
+    {
+        let Some(operands) = self.operands else {
+            return BTreeSet::new();
+        };
+        let sorted = |[f, g]: [FaceKey; 2]| if f <= g { [f, g] } else { [g, f] };
+        let came: Vec<([FaceKey; 2], Vec<(Operand, [FaceKey; 2])>)> = pairs
+            .map(|pair| {
+                (
+                    pair,
+                    self.joined.every_two_pieces(pair[0], pair[1]).collect(),
+                )
+            })
+            .collect();
+        // Every pair of the operand's faces left open; none where one of
+        // them rests, which ends the reading before the rest are read.
+        let open = Operand::BOTH.map(|side| {
+            let asked: BTreeSet<[FaceKey; 2]> = (came.iter())
+                .flat_map(|(_, from)| from)
+                .filter(|&&(operand, _)| operand == side)
+                .map(|&(_, faces)| sorted(faces))
+                .collect();
+            let of = |f, g| asked.contains(&sorted([f, g]));
+            match crate::census::joined_rest(operands[side.index()], of, band, tol) {
+                Ok(crate::census::JoinedRests::Unread(open)) => {
+                    Some(open.into_iter().map(|(f, _)| sorted(f)).collect())
+                }
+                Ok(crate::census::JoinedRests::Rests(_)) | Err(_) => None::<BTreeSet<_>>,
+            }
+        });
+        came.into_iter()
+            .filter(|(_, from)| {
+                from.iter().all(|&(side, faces)| {
+                    (open[side.index()].as_ref()).is_some_and(|open| !open.contains(&sorted(faces)))
+                })
+            })
+            .map(|(pair, _)| pair)
+            .collect()
     }
 
     /// **No shell holds both faces of a carried area record**
@@ -8355,7 +8447,7 @@ impl<'a> Held<'a> {
     /// apart over an area, joined into one solid elsewhere, lie on each
     /// other inside one shell, which the census and tier 3′ do not read:
     /// [`BooleanError::TouchesItself`].
-    fn apart<T: Decide>(&self, body: &Body<T>) -> Result<(), BooleanError> {
+    fn apart(&self, body: &Body<T>) -> Result<(), BooleanError> {
         let shell = |f: FaceKey| body.get_face(f).map(|d| d.shell);
         for row in self.contacts.rows() {
             let crate::ContactKind::FaceFace(x, y) = row.record.kind() else {
@@ -8427,7 +8519,7 @@ impl<'a> Held<'a> {
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
-    held: &Held<'_>,
+    held: &Held<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
@@ -10356,7 +10448,8 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut coincidences,
                 &read_back,
             )?;
-            let held = Held::of((&contacts, &coincidences), decls, joined);
+            let at_rest = Some([a_pristine.body(), b_pristine.body()]);
+            let held = Held::of((&contacts, &coincidences), decls, joined, at_rest);
             let body = gate(body, &held, band, tol)?;
             let joined = held.joined.joined(&body);
             let FallbackFates {
@@ -10729,7 +10822,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         tol,
     )?;
     let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], None));
-    let held = Held::of((&contacts, &coincidences), decls, joined);
+    let held = Held::of((&contacts, &coincidences), decls, joined, Some(inputs));
     let body = gate(body, &held, band, tol)?;
     let joined = held.joined.joined(&body);
     let own = |v: VertexKey| carved.contains(&v).then_some(v);

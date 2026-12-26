@@ -971,8 +971,8 @@ pub struct RegionLane<T: geom_core::Certifies> {
     /// [`shares_a_point_along`]: the interior witness from a place the
     /// caller read the two faces to meet at. Pinned the same way.
     shares_along: fn(&Body<T>, FaceKey, &Body<T>, FaceKey, Point3<T>, &[UnitVec3<T>], Band) -> bool,
-    /// [`crate::census::spline_faces_apart`]: whether two spline faces are
-    /// shown apart in space. Pinned the same way.
+    /// [`crate::census::spline_faces_apart`]: whether two faces, one or
+    /// both on a spline, are shown apart in space. Pinned the same way.
     spline_apart: fn(&Body<T>, FaceKey, &Body<T>, FaceKey, Band) -> bool,
 }
 
@@ -1103,7 +1103,7 @@ pub trait RegionLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync
         band: Band,
     ) -> bool;
 
-    /// Whether two spline faces are shown apart in space
+    /// Whether two faces, one or both on a spline, are shown apart in space
     /// (`census::spline_faces_apart`).
     fn spline_apart(
         self,
