@@ -340,7 +340,7 @@ mod driven {
     use super::{ASIDE, LONG, RADII, held, pipe, program};
     use crate::common;
     use eframe::egui;
-    use pncad::document::{FaceLoopKind, Node, SketchAxis};
+    use pncad::document::{FaceLoop, FaceLoopKind, Node, RecipeNodeId, SketchAxis};
     use pncad::geom_core::Point3;
     use viewer::app::drive::Driver;
     use viewer::axispick::NoTurn;
@@ -364,6 +364,79 @@ mod driven {
         [ASIDE + radius * x / off, radius * y / off, z]
     }
 
+    fn click(d: &mut Driver, label: &str) {
+        d.click(label, 0)
+            .unwrap_or_else(|why| panic!("{label:?} clicked: {why}\n{}", d.dump()));
+        d.settle().expect("settles");
+    }
+
+    /// The pipe, and an empty profile made on its end by the form, which
+    /// is selected.
+    fn sketching_on_the_end(label: &str) -> (Driver, RecipeNodeId) {
+        let tol = pncad::tolerance::witness();
+        let (doc, made) = pipe(tol);
+        let (doc, _) = common::placed(&doc, made, tol);
+        let prefs = common::tempdir(label).join("prefs.toml");
+        let mut d = Driver::start_on(prefs, tol, Some(doc)).expect("the app starts");
+        d.resize(egui::vec2(1280.0, 800.0));
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        let between = facing(&d, f64::midpoint(RADII[0], RADII[1]), LONG);
+        click_point(&mut d, between);
+        click(&mut d, "New profile on a face");
+        let Selection::Node(profile) = *d.session().selection() else {
+            panic!("the new profile is selected: {}", d.dump())
+        };
+        assert!(program(d.session(), profile).loops.is_empty());
+        (d, profile)
+    }
+
+    /// **A number typed and left by the click on a rim is kept**: it lands
+    /// before the loop does, so the loop is added to the profile as the
+    /// person had it.
+    #[test]
+    fn a_number_left_by_the_click_lands_before_the_loop() {
+        let (mut d, profile) = sketching_on_the_end("face-loop-click-field");
+        click(&mut d, "Add circle loop");
+        let screen = d.screen();
+        let label = (screen.iter())
+            .filter(|landed| landed.text.trim() == "radius =")
+            .find_map(|landed| landed.visible())
+            .unwrap_or_else(|| panic!("a radius: {}", d.dump()));
+        let field = (screen.iter())
+            .filter_map(|landed| landed.visible())
+            .filter(|at| {
+                (at.center().y - label.center().y).abs() < 3.0 && at.left() >= label.right()
+            })
+            .min_by(|a, b| a.left().total_cmp(&b.left()))
+            .expect("its field")
+            .center();
+        d.click_at(
+            field,
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+            1,
+        )
+        .expect("clicked");
+        d.key(egui::Key::A, egui::Modifiers::COMMAND)
+            .expect("all of it");
+        d.type_text("2.5 mm").expect("typed");
+        let outer = facing(&d, RADII[0], LONG);
+        click_point(&mut d, outer);
+        let held = program(d.session(), profile);
+        assert_eq!(held.loops.len(), 2, "{}", d.dump());
+        assert_eq!(held.loops[1].of_face(), Some(&FaceLoop::Outline));
+        let Some(&radius) = held.loops[0].carrier_radius() else {
+            panic!("a circle")
+        };
+        let radius = format!(
+            "{:?}",
+            d.session().committed_doc().nominal_env().binding(radius)
+        );
+        assert!(radius.contains("value: 0.0025"), "{radius}");
+    }
+
     /// **An elbow, clicked**: New profile on a face on the pipe's end, the
     /// outer rim, the bore's, Revolve. The profile stays selected and its
     /// editor open as the rims are taken, and a rim clicked again is said
@@ -371,27 +444,7 @@ mod driven {
     /// state, is selected, as an edge is with any other node selected.
     #[test]
     fn an_elbow_is_clicked_on_a_pipes_end() {
-        let tol = pncad::tolerance::witness();
-        let (doc, made) = pipe(tol);
-        let (doc, _) = common::placed(&doc, made, tol);
-        let prefs = common::tempdir("face-loop-click").join("prefs.toml");
-        let mut d = Driver::start_on(prefs, tol, Some(doc)).expect("the app starts");
-        d.resize(egui::vec2(1280.0, 800.0));
-        d.settle().expect("settles");
-        let click = |d: &mut Driver, label: &str| {
-            d.click(label, 0)
-                .unwrap_or_else(|why| panic!("{label:?} clicked: {why}\n{}", d.dump()));
-            d.settle().expect("settles");
-        };
-        click(&mut d, "Add");
-        click(&mut d, "New profile on a face…");
-        let between = facing(&d, (RADII[0] + RADII[1]) / 2.0, LONG);
-        click_point(&mut d, between);
-        click(&mut d, "New profile on a face");
-        let Selection::Node(profile) = *d.session().selection() else {
-            panic!("the new profile is selected: {}", d.dump())
-        };
-        assert!(program(d.session(), profile).loops.is_empty());
+        let (mut d, profile) = sketching_on_the_end("face-loop-click");
 
         let far = facing(&d, RADII[0], 0.0);
         click_point(&mut d, far);
