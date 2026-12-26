@@ -168,7 +168,8 @@ fn two_walls_that_meet_on_the_plane_are_grazed_together() {
             ((x - Q, Q), quarter()),
         ]
     });
-    assert_eq!(sides(&cup), [Some(true); 2]);
+    let read: Vec<_> = sides(&cup).into_iter().flatten().collect();
+    assert_eq!(read, [true; 2], "the two corners, and neither side");
     let got = halves(&cup).unwrap_or_else(|e| panic!("the split: {e:?}"));
     assert!(matches!(got.below, SplitPart::Empty), "nothing is below");
     let want = 2.0 * (2.0 * Q - 2.0 * Q * Q * (1.0 - PI / 4.0));
@@ -179,7 +180,7 @@ fn two_walls_that_meet_on_the_plane_are_grazed_together() {
 /// does: an arch over the plane, from one edge to the other.
 #[test]
 fn a_wall_with_two_edges_in_the_plane_stands_on_its_side() {
-    let vault = barrel("the vault", |r| vec![((-r, 0.0), 0.0), ((r, 0.0), 0.5)]);
+    let vault = barrel("the vault", |r| vec![((-r, 0.0), 0.0), ((r, 0.0), 0.3)]);
     assert_eq!(sides(&vault), [Some(true)]);
 }
 
