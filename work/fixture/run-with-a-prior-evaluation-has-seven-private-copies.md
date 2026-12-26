@@ -2,10 +2,11 @@
 id: run-with-a-prior-evaluation-has-seven-private-copies
 kind: issue
 title: run(doc, prior, ...) has seven private copies across editor-core's suites and no shared home
-status: open
+status: dispatched
 opened: 2026-09-15
 priority: P4
 cost: E
+branch: embedsmooth/quick-fixtures
 ---
 
 
