@@ -2,8 +2,9 @@
 id: the-vacuous-touch-keeps-few-ulps-past-a-cells-side
 kind: issue
 title: vacuous reads a line within few_ulps past a cell's side as touching it, a slack the corner readings keep
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -32,3 +33,10 @@ wide. No body with one is known. The width is not asked.
 
 The vacuous reading's touch read three ways, with every row the
 prototype's `SLACK2` turned green still green.
+
+## How it closed
+
+`vacuous` asks the line's bounds against the cell's exact side: a line
+touches where every value of it does, or where one value does and the line is
+no wider in metres than a joint concedes (`injective::joint::ThinLine`). The
+`few_ulps` is gone from it, and a pose's line is read by the same rule.

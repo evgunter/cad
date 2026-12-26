@@ -6671,8 +6671,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
 /// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
-/// exception: [`window_of`] puts it on the canonical turn, the grid
-/// every whole-sphere face is split on.
+/// exception: [`window_of`] puts it on the canonical turn, which
+/// [`turn_start`] then starts off the face's lines as any other.
 fn within_turn<T: CertifiedBounds>(turn: TurnWindow<T>) -> (f64, f64) {
     let ends = turn.window();
     let Some((lo, hi)) = lifted_ends((ends.lo, ends.hi)) else {
@@ -6721,29 +6721,27 @@ fn measured_allowance<T: geom_core::Certifies>(
     crate::cover::RowAllowance::measured(envelope)
 }
 
-/// **A face's window on a periodic axis, started off the face's lines**:
-/// one whole turn whose ends lie inside no line's enclosure, so no line of
-/// the face lies in the strip by which its end overlaps its start. Any
-/// whole turn holds the face, so the start concedes nothing.
+/// **A face's window on a periodic axis, started off the face's lines
+/// where the face leaves room for it**: a seam, or a gap round the turn. No
+/// line of the face then lies in the strip by which a whole turn's end
+/// overlaps its start. A face that spans the turn with no seam keeps `w`,
+/// and a line in that strip is read at both ends
+/// (`work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md`).
+/// Any whole turn holds the face, so the start concedes nothing.
 ///
 /// The current means, where the window `w` on `axis` is the canonical turn
 /// ([`full_turn`]):
 ///
 /// - on a face with a seam on the axis (an edge it uses twice, a line of
 ///   the axis whose first use certifies), the turn from the seam's far
-///   bound;
+///   bound, the farthest of its edges' where several store it;
 /// - on a face whose outer loop's stored hull ([`Boundary::extent`])
-///   leaves a gap round the turn and is not already inside the window off
-///   both its ends, the turn from inside the gap, which holds the hull as
-///   stored: from `1/√2` of the gap below it, since the start must put no
-///   line on a halving of the turn, and any fraction that is no small ratio
-///   does. The start places the walk's grid and decides nothing.
+///   leaves a gap round the turn and is not already inside the window, off
+///   that strip at both its ends, the turn from inside the gap
+///   ([`injective::start_in_gap`]), which holds the hull as stored.
 ///
 /// Both end outward ([`injective::turn_from`]), a whole turn wherever in
-/// its enclosure the seam lies and whatever the turn rounds to. Every other
-/// window is `w`: a line at the canonical turn's end, on a face that spans
-/// the turn with no seam, is read at both ends
-/// (`work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md`).
+/// its enclosure the seam lies and whatever the turn rounds to.
 pub(crate) fn turn_start(
     surface: &Surface<Interval>,
     boundary: &Boundary,
@@ -6753,7 +6751,7 @@ pub(crate) fn turn_start(
     if !injective::periodic(surface, axis) || w != full_turn() {
         return w;
     }
-    let seam = boundary.edges.iter().find_map(|e| {
+    let mut seams = boundary.edges.iter().filter_map(|e| {
         let ats: Vec<Interval> = e
             .uses
             .iter()
@@ -6761,14 +6759,31 @@ pub(crate) fn turn_start(
             .filter(|i| i.held == axis && !i.full)
             .map(|i| i.at)
             .collect();
-        (ats.len() == 2 && ats[0].is_certified()).then(|| certified_hi(ats[0]))
+        (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
+    });
+    let seam = seams.next().map(|first| {
+        // A seam split into edges is one line that each edge stores: past
+        // every one of them that reaches over the bound.
+        let mut others: Vec<Interval> = seams
+            .map(|at| injective::wrap(at, certified_hi(first)))
+            .collect();
+        others.sort_by(|a, b| certified_lo(*a).total_cmp(&certified_lo(*b)));
+        others.into_iter().fold(certified_hi(first), |start, at| {
+            if certified_lo(at) <= start {
+                start.max(certified_hi(at))
+            } else {
+                start
+            }
+        })
     });
     let gap = || {
         let (lo, hi) = boundary.extent?[axis.index()];
-        // Its end overlaps its start from `TURN` on.
-        let inside = w.0 < lo && hi < injective::TURN;
+        // The strip the window's two ends share, at its start (up to its
+        // end moved a turn back) and at its end (from `TURN` on).
+        let strip = certified_hi(injective::wrap_by(Interval::from_bounds(w.1, w.1), -1.0));
+        let clear = strip < lo && hi < injective::TURN;
         let gap = injective::TURN - (hi - lo);
-        (!inside && gap > 0.0).then_some(lo - gap * core::f64::consts::FRAC_1_SQRT_2)
+        (!clear && gap > 0.0).then_some(injective::start_in_gap(gap, lo))
     };
     seam.or_else(gap).map_or(w, injective::turn_from)
 }
@@ -6947,9 +6962,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     if south { lo } else { v.0.max(lo) },
                     if north { hi } else { v.1.min(hi) },
                 );
-                // A face the door gives a whole turn takes the whole
-                // sphere's turn: either turn holds every angle, and this
-                // one puts the grid where every whole-sphere face has it.
+                // A face the door gives a whole turn takes the canonical
+                // one, as a whole-sphere face does: either turn holds every
+                // angle, and `turn_start` places both alike.
                 if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
@@ -17079,7 +17094,7 @@ mod lens_pencil_rows {
             }
             let (mut u, mut v) = (w.u, w.v);
             let mut best = (f64::INFINITY, 0.0, 0.0);
-            for _ in 0..6 {
+            for _ in 0..9 {
                 for a in 0..=64 {
                     for b in 0..=64 {
                         let (pu, pv) = (

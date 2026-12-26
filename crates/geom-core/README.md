@@ -461,7 +461,10 @@ the cells it cuts:
   the line is the cell's side away from the face, and the face may lie
   anywhere in the cell but is certain to fill none of it. The walk cuts
   a cell at a line's near bound, so that all but the enclosure itself is
-  read with the line on its side.
+  read with the line on its side. A cell that a line may not be wholly past
+  is still read as holding none of the face, or as going on past the end
+  of the line's edge, where the line is no wider than a joint concedes: what
+  goes unread is then within that width.
 - *A cell at a vertex.* A cell that lies whole inside a vertex's joint
   enclosure is read at that vertex, by the joint concession: the two
   faces meet in it at most where the joint already concedes that they
@@ -487,8 +490,6 @@ the cells it cuts:
   which the window's end overlaps its start is read at both ends, and
   whether that is sound is not shown
   ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
-- the touch of a cell read as empty allows a few roundings (`vacuous`;
-  [row](../../work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md));
 - the ask of an edge's cover allows a few roundings at each end
   (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
 - a line in a sphere's re-posed chart is a hull, and is read as the side
