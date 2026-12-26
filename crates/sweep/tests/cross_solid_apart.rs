@@ -850,6 +850,14 @@ fn refusals_on(
         .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
         .and_then(|(f, _)| body.solid_of_face(f))
         .expect("the plate has a rounded wall");
+    let across = |a: topo::FaceKey, b: topo::FaceKey| {
+        [(a, b), (b, a)].into_iter().any(|(p, q)| {
+            body.solid_of_face(p) == Some(plate)
+                && body.solid_of_face(q).is_some_and(|s| s != plate)
+                && normal(p).is_some_and(on_plate)
+                && normal(q).is_some_and(on_block)
+        })
+    };
     errs.iter()
         .filter(|e| match e {
             ValidationError::CensusUndecidable {
@@ -857,14 +865,14 @@ fn refusals_on(
                 b: EntityId::Face(b),
                 what,
                 ..
-            } if what.contains(CURVED_WITHIN_REACH) => {
-                [(*a, *b), (*b, *a)].into_iter().any(|(p, q)| {
-                    body.solid_of_face(p) == Some(plate)
-                        && body.solid_of_face(q).is_some_and(|s| s != plate)
-                        && normal(p).is_some_and(on_plate)
-                        && normal(q).is_some_and(on_block)
-                })
-            }
+            } if what.contains(CURVED_WITHIN_REACH) => across(*a, *b),
+            // Since PR 11106 a base that rests on the top over an area is
+            // read as that rest, an unrecorded contact, where it was left
+            // undecided.
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::ConformalPatch { finding },
+                ..
+            } => across(finding.pair.a, finding.pair.b),
             _ => false,
         })
         .count()
