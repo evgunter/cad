@@ -109,7 +109,8 @@ enum Placed {
 /// crossing is listed at the ruling sweep's point, which the march's
 /// node cube about the tangency's Krawczyk zero held in every pose
 /// measured, a measurement and no guard: under `2·10⁻³` of the band,
-/// PR 9749), so it is held in band ([`crate::held::Held::in_band`]). A
+/// PR 9749), so it is held in band ([`crate::held::Held::in_band`]) and
+/// the wall reads its carrier. A
 /// reading off a face is a desync.
 ///
 /// What holds a cone node near an edge is the pierce before this pass,
