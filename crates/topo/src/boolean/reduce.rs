@@ -795,6 +795,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                     let of = |b: &Body<T>, f| b.proven_face(f).expect_described().clone();
                     match screw_stand(&of(body, face), &of(other, other_face), band) {
                         Some(Ok(ScrewStand::Clear | ScrewStand::Row { .. })) => continue,
+                        Some(Ok(ScrewStand::Crosses)) if geom_core::mutant(16) => continue,
                         Some(Ok(ScrewStand::Crosses)) => PairGap::ScrewCrosses,
                         Some(Err(diag)) => PairGap::ScrewUndecided(diag),
                         None => PairGap::Kind,
@@ -4775,7 +4776,10 @@ fn keeps_off_a_screw<T: Decide>(
         .any(|f| {
             let on = x.proven_face(f).expect_described();
             matches!(screw_stand(wall, on, band), Some(Ok(ScrewStand::Clear)))
+                || (geom_core::mutant(13) && matches!(screw_stand(wall, on, band), Some(Ok(ScrewStand::Row { .. }))))
+                || geom_core::mutant(14)
         });
+    let clear = clear && !geom_core::mutant(15);
     if !clear {
         geom::surfaces::screw::screw_took_general_route(wall, "an edge against a face");
     }

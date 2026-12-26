@@ -258,7 +258,7 @@ fn read_capped<T: Decide>(
         return Reading::Unsettled(None);
     };
     let q = q.map(Real::without_tangent);
-    if let Some((lo, hi)) = near {
+    if let Some((lo, hi)) = near.filter(|_| !geom_core::mutant(24)) {
         let uv = nearest_on_row(&on_chart, &cells, q, geom::bracket_mid((lo, hi)));
         let off = Margin::of((on_chart.eval_at(uv.0, uv.1) - q).norm());
         if let Ok(geom_core::Decided {
@@ -271,7 +271,7 @@ fn read_capped<T: Decide>(
                 Side::In => return Reading::In(Foot { uv, margin }),
                 // On the trim's edge every foot is as near to it as this
                 // one is, to the band, and the walk would read them all.
-                Side::Near(why) => return Reading::Unsettled(why.in_band()),
+                Side::Near(why) => return if geom_core::mutant(25) { Reading::OffCarrier } else { Reading::Unsettled(why.in_band()) },
                 Side::Out => {}
             }
         }

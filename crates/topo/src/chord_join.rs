@@ -3479,7 +3479,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // or to, is that end: a foot is read to rounding, and the wall's
     // boundary is met at its own parameter.
     let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
-        if row.is_none() {
+        if row.is_none() || geom_core::mutant(21) {
             return Ok(t);
         }
         let off = Margin::norm3(p - carrier.eval(end));
@@ -3553,7 +3553,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         // The wall's own chart states it, and no slot of the plane's.
         Some((on_own, v)) => geom_brep::EdgeDescriptionSpec::chart_image(
             if on_own { own } else { partner() },
-            geom_brep::Pcurve::iso_row(v, (t1, t2), (t_start, t_end)),
+            geom_brep::Pcurve::iso_row(if geom_core::mutant(23) { v + T::from_f64(1e-3) } else { v }, (t1, t2), (t_start, t_end)),
         ),
         None => geom_brep::EdgeDescriptionSpec::Intersection {
             pair: geom_brep::SurfacePair::new(own, partner()),
@@ -3794,7 +3794,7 @@ fn run_back<T: Decide>(
                     geom_brep::Pcurve::IsoLine {
                         line,
                         at0,
-                        rate: T::zero() - rate,
+                        rate: if geom_core::mutant(22) { rate } else { T::zero() - rate },
                     },
                 ),
                 carrier,

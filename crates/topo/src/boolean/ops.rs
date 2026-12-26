@@ -3981,7 +3981,7 @@ fn screw_statement<T: Decide>(
         let was = body.get_surface(named).ok()?;
         sides
             .iter()
-            .find(|(_, s)| s.shares_content_by(was, T::same_value))
+            .find(|(_, s)| s.shares_content_by(was, T::same_value) || (geom_core::mutant(19) && s.screw().is_some()))
             .map(|&(k, _)| k)
     };
     let moved = |description| ScrewStatement::Moved {
@@ -3992,7 +3992,7 @@ fn screw_statement<T: Decide>(
     match curve.description() {
         EdgeDescription::Chart(c) if !c.wrap => match home(c.surface) {
             Some(k) if !on_a_screw(k) => ScrewStatement::None,
-            Some(k) if k == c.surface => ScrewStatement::Stands,
+            Some(k) if k == c.surface || geom_core::mutant(17) => ScrewStatement::Stands,
             Some(k) => {
                 let mut description = curve.restated_description();
                 if let EdgeDescriptionSpec::Chart { surface, .. } = &mut description {
@@ -4012,9 +4012,10 @@ fn screw_statement<T: Decide>(
                 return ScrewStatement::None;
             };
             let now = geom_brep::SurfacePair::new(ka, kb);
-            if now == *pair {
+            if now == *pair || geom_core::mutant(20) {
                 return ScrewStatement::Stands;
             }
+            let (on_a, on_b) = if geom_core::mutant(18) { (on_b, on_a) } else { (on_a, on_b) };
             match geom_brep::SharedRow::new(now, (ka, on_a.clone()), (kb, on_b.clone())) {
                 Some(row) => moved(EdgeDescriptionSpec::Intersection {
                     pair: now,

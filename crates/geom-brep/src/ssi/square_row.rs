@@ -156,6 +156,8 @@ pub(crate) fn limbs(
         .fold(0.0, max_bound);
     let off_wall =
         off_the_wall(row, wall).ok_or(unsupported("a known row's parameter is in no span"))?;
+    let off_plane = if geom_core::mutant(9) { 0.0 } else { off_plane };
+    let off_wall = if geom_core::mutant(10) { 0.0 } else { off_wall };
     let sup = max_bound(off_plane, off_wall);
     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
     match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
@@ -172,6 +174,7 @@ pub(crate) fn limbs(
     let across = Margin::levered(point(slope) / point(stretch), extent);
     match decide(SquareRowRead::Across, across, band) {
         Ok(Sign::Positive) => {}
+        Ok(_) if geom_core::mutant(11) => {}
         Ok(_) => {
             return Err(unsupported(
                 "a wall does not climb through a known row's plane at every point",
@@ -184,6 +187,7 @@ pub(crate) fn limbs(
     let pad = certified_hi(
         point(off_wall) + (point(off_plane) + point(off_wall)) / point(slope) * point(stretch),
     );
+    let pad = if geom_core::mutant(12) { 0.0 } else { pad };
     let certificate = SsiCertificate {
         samples: 0,
         on_locus_max: sup,

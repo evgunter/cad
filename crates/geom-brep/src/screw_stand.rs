@@ -116,7 +116,7 @@ pub fn screw_rows_near<T: Decide>(
     let height = read(from.x)? * read(axis.x)?
         + read(from.y)? * read(axis.y)?
         + read(from.z)? * read(axis.z)?;
-    let room = Interval::point(band.escalate()) * Interval::integer(2)
+    let room = Interval::point(band.escalate()) * Interval::integer(if geom_core::mutant(8) { 0 } else { 2 })
         + Interval::point(net.height_slack());
     let rows = |h: Interval| Some(h / read(stated.rise)? * Interval::point(net.chart_end()));
     let ends = |h: Interval| Some((certified_lo(rows(h)?), certified_hi(rows(h)?)));
@@ -160,12 +160,14 @@ impl<T: Decide> Standing<'_, T> {
         let high = low + rise * along;
         let least = low.min(high).max((-low).min(-high));
         let slack = Self::bound(self.net.height_slack());
-        if self.keeps_off(least - lean * Self::bound(self.far) - slack)? {
+        let lean_far = if geom_core::mutant(1) { T::zero() } else { lean * Self::bound(self.far) };
+        let slack = if geom_core::mutant(2) { T::zero() } else { slack };
+        if self.keeps_off(least - lean_far - slack)? {
             return Ok(ScrewStand::Clear);
         }
         match decide_magnitude(
             ScrewStandRead::Square,
-            Margin::of(lean * Self::bound(self.far)),
+            Margin::of(if geom_core::mutant(3) { lean * T::from_f64(1e-3) } else { lean * Self::bound(self.far) }),
             self.band,
         )
         .map_err(|e| e.erased())?
@@ -179,7 +181,7 @@ impl<T: Decide> Standing<'_, T> {
         let row = |v: T, end| Ok(ScrewStand::Row { v, end });
         let end = Self::bound(self.net.chart_end());
         match above(height)? {
-            Sign::Zero => return row(T::zero(), Some(ChartEnd::Low)),
+            Sign::Zero => return row(T::zero(), if geom_core::mutant(4) { None } else { Some(ChartEnd::Low) }),
             Sign::Negative => return Ok(ScrewStand::Crosses),
             Sign::Positive => {}
         }
@@ -204,12 +206,12 @@ impl<T: Decide> Standing<'_, T> {
         let (frame, rise) = (&self.stated.screw.frame, self.stated.rise);
         let axis = cylinder.axis();
         let off = |p: Point3<T>| (p - cylinder.origin()).cross(axis).norm();
-        let apart = off(frame.origin()).max(off(frame.origin() + frame.axis() * rise));
+        let apart = if geom_core::mutant(7) { off(frame.origin()) } else { off(frame.origin()).max(off(frame.origin() + frame.axis() * rise)) };
         let (far, near) = (Self::bound(self.far), Self::bound(self.near));
         let slack = Self::bound(self.net.height_slack());
         let within = radius - apart - far;
-        let about = near * frame.axis().dot(axis).abs() - apart - radius;
-        let beside = apart - rise * frame.axis().cross(axis).norm() - far - radius;
+        let about = near * if geom_core::mutant(5) { T::one() } else { frame.axis().dot(axis).abs() } - apart - radius;
+        let beside = apart - if geom_core::mutant(6) { T::zero() } else { rise * frame.axis().cross(axis).norm() } - far - radius;
         Ok(if self.keeps_off(within.max(about).max(beside) - slack)? {
             ScrewStand::Clear
         } else {

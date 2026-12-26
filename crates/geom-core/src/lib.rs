@@ -129,3 +129,10 @@ pub use tolerance::{
 };
 pub use value_view::{OverScalar, ValueView};
 pub use work::WorkAllowance;
+
+/// Reviewer's switch: which mutant runs. Never merged.
+#[must_use]
+pub fn mutant(n: u32) -> bool {
+    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
+}
