@@ -11,6 +11,7 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Margin, Sign};
 
+use super::area_blocks::FaceArea;
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse};
 use crate::props::{PropsCheck, PropsError};
 
@@ -181,7 +182,7 @@ pub enum LaneEnd {
 /// with the NARROWEST round, by flux width, the call ran: the rounds are
 /// independent sound enclosures, so a later one is no truer than an
 /// earlier one, and past the floor a later round can be wider.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct LaneRun {
     /// The enclosure.
     pub bounds: FaceCutBounds,
@@ -207,44 +208,39 @@ pub struct LaneRun {
     pub held: Option<HeldFace>,
 }
 
-/// **What a lane holds of a face across calls**: its area, refined only
-/// until the decision it serves settles, and the flux along its straight
-/// sides, each then reused by every later call on the face, whatever round
-/// it enters at.
+/// **What a lane holds of a face across calls**: its area, which a caller
+/// refines apart from the rounds ([`FaceArea`]), and the flux along its
+/// straight sides, each then reused by every later call on the face,
+/// whatever round it enters at.
 ///
 /// **It is of the face's own numbers**, the control points and the images it
-/// was read from. A face whose points move, under a rigid motion as under any
-/// other, is another face to it, since the points it then stores are rounded
-/// anew, by more than what is held here is wide: its caller drops this, and
-/// owes [`Self::entry`] when it next reads the face.
-#[derive(Clone, Copy, Debug)]
+/// was read from ([`FaceArea`]). Where they move its caller says so
+/// ([`Self::moved`]), and owes [`Self::entry`] when it next reads the face.
+#[derive(Clone, Debug)]
 pub struct HeldFace {
-    /// The area enclosure.
-    pub area: Interval,
+    /// The area.
+    pub area: FaceArea,
     /// An upper bound on the face's boundary length (m) read with it:
     /// the extent gate's lever.
     pub perimeter: f64,
-    /// The refinement level it was read at, its lane's own lever.
-    pub level: usize,
-    /// Whether no later call reads it again. Either it meets the
-    /// decision it is refined for, the convergence meter's lever
-    /// (`hi ≤ 3·lo`), or no finer level could make it: the width in the
-    /// way is one a level does not take off. On that second arm the
-    /// reading missed its lever and stands. Only the lane's own climb
-    /// reads this flag: the meter ([`mean_boundary_displacement`], the
-    /// area's middle), the extent gate where a caller asks it, and every
-    /// volume above read the enclosure and refuse on their own demand.
-    pub settled: bool,
-    /// Whether the area was read off the chart's density, which the next
-    /// level then reads first.
-    pub(super) off_density: bool,
     /// The flux along the trim's straight chords, where every one of them was
     /// read along itself, once for every round: a call that is handed it
     /// back reads none again.
     pub(super) rims: Option<Interval>,
-    /// The work that a call handed none of this spends to read it, over the
-    /// calls that read it.
+    /// The work that a call handed none of this spends to read it.
     pub entry: usize,
+}
+
+impl HeldFace {
+    /// What is held of a face whose stored numbers changed under it.
+    #[must_use]
+    pub fn moved(self) -> Self {
+        Self {
+            area: self.area.moved(),
+            rims: None,
+            ..self
+        }
+    }
 }
 
 impl LaneRun {
@@ -317,21 +313,13 @@ pub(in crate::props) fn face_extent<T: Decide>(
     }
 }
 
-/// **Whether a later round of the call narrows the area** the extent
-/// gate reads, which is what makes a straddling extent refinable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::props) enum AreaRounds {
-    /// Each round reads the area again over its own pieces.
-    Narrows,
-    /// No later round of the call narrows the area, so a straddle stands
-    /// at once. On the patch, rational and cell lanes the area rule does
-    /// not depend on the round, so that is the lane's floor. The trimmed
-    /// lane's area is the face's own ([`HeldFace`]), refined on entry
-    /// until its decision settles, a finer polygon stops paying, or the
-    /// budget ends, and held across windows: a straddle there is at that
-    /// climb's end.
-    Held,
-}
+/// **A lane's area read finer within one round of a call**, for a lane whose
+/// area is no part of its rounds ([`FaceArea`]): handed the work the call has
+/// left, the area read finer where it is widest and what that spent, or
+/// `None` where nothing more is worth its work or fits. A lane that reads its
+/// area again over each round's own pieces has none.
+pub(in crate::props) type Narrow<'a> =
+    dyn FnMut(usize) -> Result<Option<(Interval, usize)>, PropsError> + 'a;
 
 /// **Every round a face lane has run in this process** — test
 /// vocabulary for what a measurement pays, since a resolution records
@@ -369,6 +357,11 @@ pub fn work_spent_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
     (answer, after.wrapping_sub(before))
 }
 
+/// Counts `work` spent on this thread by a read that is no [`Run`]'s.
+pub(in crate::props) fn spend_beside(work: usize) {
+    WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(work)));
+}
+
 /// `run`'s answer, and the face-lane rounds it ran ([`ROUNDS_RUN`]).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -399,8 +392,8 @@ pub(in crate::props) struct Run<'c> {
     cost: &'c dyn Fn(usize) -> usize,
     /// Work spent once per call beside its rounds ([`Run::charge_entry`]).
     entry: usize,
-    /// The face's held area ([`Run::hold`]) and what the next call's
-    /// entry reads of it.
+    /// What the call leaves held of the face ([`Run::hold`]) and what the
+    /// next call's entry spends beside it.
     held: Option<(HeldFace, usize)>,
     narrowest: Option<(usize, FaceCutBounds)>,
     removable: f64,
@@ -439,20 +432,11 @@ impl<'c> Run<'c> {
         stop == LaneStop::Refinable && round < self.window.last
     }
 
-    /// Whether the call's work, its entry included, still admits
-    /// `work` more within its budget.
-    pub(in crate::props) fn admits(&self, work: usize) -> bool {
-        self.work.admits(work)
-    }
-
-    /// **What the call leaves held of the face** ([`HeldFace`]), its entry
-    /// that of the calls before with this call's own added, which
-    /// the call answers with, and `next_entry`, what a caller resuming
-    /// the face spends reading it again: nothing once it is settled.
-    /// It replaces the call's own entry in [`LaneRun::next_cost`].
+    /// **What the call leaves held of the face** ([`HeldFace`]), and
+    /// `next_entry`, what a caller resuming the face with it spends on
+    /// entering: it replaces the call's own entry in [`LaneRun::next_cost`].
     pub(in crate::props) fn hold(&mut self, held: HeldFace, next_entry: usize) {
-        let entry = held.entry.saturating_add(self.entry);
-        self.held = Some((HeldFace { entry, ..held }, next_entry));
+        self.held = Some((held, next_entry));
     }
 
     /// The round the call starts at.
@@ -467,8 +451,12 @@ impl<'c> Run<'c> {
     /// the face enters it again.
     pub(in crate::props) fn charge_entry(&mut self, work: usize) {
         self.entry = self.entry.saturating_add(work);
+        self.spend(work);
+    }
+
+    fn spend(&mut self, work: usize) {
         self.work.spend(work);
-        WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(work)));
+        spend_beside(work);
     }
 
     /// **The stop `round` ends on**, its work spent and its enclosure
@@ -482,9 +470,7 @@ impl<'c> Run<'c> {
     ) -> LaneStop {
         #[cfg(any(test, feature = "test-support"))]
         ROUNDS_RUN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let cost = (self.cost)(round);
-        self.work.spend(cost);
-        WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(cost)));
+        self.spend((self.cost)(round));
         self.removable = removable;
         let width = bounds.flux.width();
         if self
@@ -508,12 +494,15 @@ impl<'c> Run<'c> {
     /// stop and the answer are what [`Run::exit`] or [`Run::ringed`]
     /// reads next.
     ///
-    /// A gate reading that is [`refinable`], where `area` narrows with
-    /// the rounds and the call goes on past this round
-    /// ([`Run::goes_on`]), reads as not accepted, so the call refines. At
-    /// any other round, or on any other refusal, the reading stands: an
-    /// extent still straddling at the lane's last round is its
-    /// escalation.
+    /// **What a round's answer waits on is what is refined.** Where the
+    /// gate's reading is [`refinable`], or the caller declines the round but
+    /// would take its flux beside the area's upper end, the answer waits on
+    /// the area. A lane whose area is no part of its rounds reads it finer
+    /// there and then (`narrow`), and the round is asked again; one that reads
+    /// it over each round's pieces refines, where the call goes on past this
+    /// round ([`Run::goes_on`]). At any other round, or on any other refusal,
+    /// the reading stands: an extent still straddling where nothing narrows it
+    /// is its escalation.
     ///
     /// **A round sent back is never an ordinary unaccepted end.** Once a
     /// round's gate is sent back, a later round the caller declines at
@@ -531,34 +520,62 @@ impl<'c> Run<'c> {
     pub(in crate::props) fn ask(
         &mut self,
         round: usize,
-        bounds: FaceCutBounds,
+        mut bounds: FaceCutBounds,
         removable: f64,
-        area: AreaRounds,
+        mut narrow: Option<&mut Narrow<'_>>,
         accept: &mut Accept<'_>,
-        gate: impl FnOnce() -> Result<(), PropsError>,
-    ) -> Result<(LaneStop, bool), PropsError> {
-        let stop = self.stop(round, bounds, removable);
-        if !accept(&bounds, stop)? {
-            if !self.goes_on(round, stop)
-                && let Some(escalation) = self.sent_back.take()
-            {
-                return Err(escalation);
+        gate: impl Fn(Interval) -> Result<(), PropsError>,
+    ) -> Result<(LaneStop, bool, FaceCutBounds), PropsError> {
+        let mut stop = self.stop(round, bounds, removable);
+        loop {
+            let reading = if accept(&bounds, stop)? {
+                Some(gate(bounds.area))
+            } else {
+                None
+            };
+            let straddles = matches!(
+                &reading,
+                Some(Err(PropsError::Escalated { cause, .. })) if refinable(cause)
+            );
+            if let Some(narrow) = narrow.as_deref_mut() {
+                let most = FaceCutBounds {
+                    area: Interval::point(certified_hi(bounds.area)),
+                    ..bounds
+                };
+                let waits = straddles
+                    || (reading.is_none() && accept(&most, stop).is_ok_and(|taken| taken));
+                let left = self.window.budget.saturating_sub(self.work.spent());
+                if waits && let Some((area, work)) = narrow(left)? {
+                    self.spend(work);
+                    bounds.area = area;
+                    if let Some((_, held)) = &mut self.narrowest {
+                        held.area = area;
+                    }
+                    if stop == LaneStop::Refinable && !self.work.admits((self.cost)(round + 1)) {
+                        stop = LaneStop::Wall;
+                    }
+                    continue;
+                }
             }
-            return Ok((stop, false));
-        }
-        match gate() {
-            Err(escalation @ PropsError::Escalated { .. })
-                if area == AreaRounds::Narrows
-                    && self.goes_on(round, stop)
-                    && matches!(&escalation, PropsError::Escalated { cause, .. } if refinable(cause)) =>
-            {
-                self.sent_back = Some(escalation);
-                Ok((stop, false))
-            }
-            reading => {
-                self.sent_back = None;
-                reading.map(|()| (stop, true))
-            }
+            return match reading {
+                None => match self.sent_back.take() {
+                    Some(escalation) if !self.goes_on(round, stop) => Err(escalation),
+                    sent_back => {
+                        self.sent_back = sent_back;
+                        Ok((stop, false, bounds))
+                    }
+                },
+                Some(Err(escalation))
+                    if straddles && narrow.is_none() && self.goes_on(round, stop) =>
+                {
+                    self.sent_back = Some(escalation);
+                    Ok((stop, false, bounds))
+                }
+                Some(reading) => {
+                    self.sent_back = None;
+                    reading.map(|()| (stop, true, bounds))
+                }
+            };
         }
     }
 
@@ -575,10 +592,10 @@ impl<'c> Run<'c> {
         let rounds = round + 1;
         let (spent, next_cost, removable) = (
             self.work.spent(),
-            (self.cost)(round + 1).saturating_add(self.held.map_or(self.entry, |(_, next)| next)),
+            (self.cost)(round + 1).saturating_add(self.held.as_ref().map_or(self.entry, |(_, next)| *next)),
             self.removable,
         );
-        let held = self.held.map(|(held, _)| held);
+        let held = self.held.as_ref().map(|(held, _)| held.clone());
         if accepted {
             return Some(LaneRun {
                 bounds,
@@ -731,18 +748,17 @@ pub struct CellsRun {
     /// The flux the face adds once, whatever its cells' rounds: the
     /// boundary defect's pad.
     pub rest: Interval,
-    /// The face's area enclosure, read with a read of every cell (a
-    /// walk refining some keeps the area its first reading read), `None`
-    /// otherwise.
-    pub area: Option<Interval>,
+    /// The face's area, read where every cell is asked at one round
+    /// ([`CellRounds::Every`]): a walk refines it apart from the cells.
+    pub area: Option<FaceArea>,
     /// The face's boundary length (m), over which its extent gate meters
     /// the area ([`cell_face_extent`]).
     pub perimeter: f64,
 }
 
 /// **The extent gate of a rectangle face read through its cells**
-/// (`QuadRead::FaceExtent`, [`face_extent`]): the area its reading
-/// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
+/// (`QuadRead::FaceExtent`, [`face_extent`]): its area as it stands,
+/// metered over its `perimeter` ([`CellsRun`]). A walk asks it
 /// where a resolution is met, as a whole-face caller asks it of the
 /// round it accepts; a sign walk does not.
 ///
@@ -760,8 +776,13 @@ pub fn cell_face_extent<T: Decide>(
 /// **A rectangle lane once set up**: what [`drive_rounds`] and a
 /// per-cell caller read it through.
 pub(in crate::props) struct CellLane<'l> {
-    /// The cells at the rounds asked.
+    /// The cells at the rounds asked, and no area.
     pub(in crate::props) read: &'l dyn Fn(CellRounds<'_>) -> Result<CellsRun, PropsError>,
+    /// The area: its first reading, or one held with the blocks named read
+    /// finer.
+    #[allow(clippy::type_complexity)]
+    pub(in crate::props) area:
+        &'l dyn Fn(Option<(&FaceArea, &[usize])>) -> Result<FaceArea, PropsError>,
     /// The work of the round every cell is read at.
     pub(in crate::props) cost: &'l dyn Fn(usize) -> usize,
     /// The gate an accepted enclosure passes ([`face_extent`]), on its
@@ -779,11 +800,10 @@ pub(in crate::props) fn drive_rounds(
 ) -> Result<LaneRun, PropsError> {
     let mut run = Run::enter(window, lane.cost);
     let mut round = run.first();
+    let mut area = (lane.area)(None)?;
+    run.charge_entry(area.spent());
     loop {
         let read = (lane.read)(CellRounds::Every(round))?;
-        let Some(area) = read.area else {
-            unreachable!("a read of every cell reads the area")
-        };
         let (flux, removable) = read
             .cells
             .iter()
@@ -791,16 +811,35 @@ pub(in crate::props) fn drive_rounds(
             .fold((read.rest, 0.0_f64), |(flux, removable), cell| {
                 (flux + cell.flux, removable + cell.removable)
             });
-        let bounds = FaceCutBounds { flux, area };
-        let (stop, accepted) =
-            run.ask(round, bounds, removable, AreaRounds::Held, accept, || {
-                (lane.gate)(area)
-            })?;
+        let bounds = FaceCutBounds {
+            flux,
+            area: area.enclosure(),
+        };
+        let mut narrow = |left| narrowed(&mut area, left, |held, picks| {
+            (lane.area)(Some((held, picks)))
+        });
+        let (stop, accepted, bounds) =
+            run.ask(round, bounds, removable, Some(&mut narrow), accept, lane.gate)?;
         if let Some(out) = run.exit(round, stop, accepted, bounds) {
             return Ok(out);
         }
         round += 1;
     }
+}
+
+/// One step of a whole-face call's area ([`Narrow`]): the blocks
+/// [`FaceArea::batch`] picks within `left`, read finer by `refine`.
+pub(in crate::props) fn narrowed(
+    area: &mut FaceArea,
+    left: usize,
+    refine: impl FnOnce(&FaceArea, &[usize]) -> Result<FaceArea, PropsError>,
+) -> Result<Option<(Interval, usize)>, PropsError> {
+    let picks = area.batch(left);
+    if picks.is_empty() {
+        return Ok(None);
+    }
+    *area = refine(area, &picks)?;
+    Ok(Some((area.enclosure(), area.spent())))
 }
 
 /// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
@@ -882,7 +921,8 @@ pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, u
 /// value, so none decides it; a point or poisoned margin is no
 /// enclosure to narrow. Read off the escalation itself, so a predicate
 /// reaching here that is not enclosure-shaped refines nothing.
-pub(in crate::props) fn refinable(cause: &geom_core::Indeterminate) -> bool {
+#[must_use]
+pub fn refinable(cause: &geom_core::Indeterminate) -> bool {
     cause.margin.kind() == geom_core::MarginKind::Enclosure && !cause.terminal_sliver
 }
 

@@ -281,6 +281,14 @@ pub(super) fn span_cells(kv: &KnotVector, cuts: &[f64]) -> Result<Vec<SpanCell>,
         .collect()
 }
 
+/// The cell `[lo, hi]` with its span of `kv` ([`span_cells`]).
+pub(super) fn range_cell(kv: &KnotVector, (lo, hi): (f64, f64)) -> Result<SpanCell, PropsError> {
+    span_cells(kv, &[lo, hi])?
+        .into_iter()
+        .next()
+        .ok_or(MeasureCells::REFUSED_CUT)
+}
+
 /// **The point that names the span of the cell `[lo, hi]`**, in `[lo, hi)`:
 /// the rounded midpoint unless that rounds up to `hi`, which on a cell an
 /// ulp wide is the next span's first knot, or no span at the domain's end;
@@ -293,15 +301,18 @@ pub(super) fn cell_locator(lo: f64, hi: f64) -> f64 {
 /// How far a point of the cell `[lo, hi]` lies from its [`cell_locator`],
 /// rounded up: about half the cell, and the whole of it where the locator
 /// is its end.
-fn cell_reach(lo: f64, hi: f64) -> f64 {
+pub(super) fn cell_reach(lo: f64, hi: f64) -> f64 {
     let at = pt(cell_locator(lo, hi));
     (pt(hi) - at).mag().max((at - pt(lo)).mag())
 }
 
-/// How far a function whose slopes over the cell `u × v` are at most
-/// `(g_u, g_v)` leaves its value at the cell's locators, rounded up.
-pub(super) fn cell_spread(u: (f64, f64), v: (f64, f64), (g_u, g_v): (f64, f64)) -> f64 {
-    (pt(cell_reach(u.0, u.1)) * pt(g_u) + pt(cell_reach(v.0, v.1)) * pt(g_v)).mag()
+/// How far a point of the cell `[lo, hi]` lies from its [`cell_locator`] in
+/// the mean over the cell, rounded up: `(a² + b²)/2(a + b)` for the parts
+/// `a` and `b` it cuts the cell into, a quarter of the cell from its middle.
+pub(super) fn cell_mean_reach(lo: f64, hi: f64) -> f64 {
+    let at = pt(cell_locator(lo, hi));
+    let (a, b) = (at - pt(lo), pt(hi) - at);
+    ((a.sqr() + b.sqr()) / (pt(2.0) * (pt(hi) - pt(lo)))).mag()
 }
 
 /// The midpoint of the cell `[lo, hi]` as the composite flux rules read

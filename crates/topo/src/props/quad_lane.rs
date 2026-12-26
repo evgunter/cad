@@ -516,6 +516,41 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     nurbs_face_cells(body, payload, (outer, hes), band, rounds, centre)
 }
 
+/// **The area of a described spline face, read on from `held`**: the blocks
+/// `picks` read finer ([`quad::FaceArea::open`]), about `centre` as the
+/// face's flux is, or all of it afresh where the face has moved under it.
+/// Whichever lane read the face reads it on.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+pub(super) fn cut_face_area<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    (held, picks): (&quad::FaceArea, &[usize]),
+    centre: Option<Point3<Interval>>,
+) -> Result<quad::FaceArea, PropsError> {
+    let Some(payload) = surface.spline_chart() else {
+        unreachable!("a face whose area is held in blocks is a spline's")
+    };
+    let patch = match loops {
+        [(outer, hes)] => rectangle_patch(body, payload, outer, hes, centre)?,
+        _ => None,
+    };
+    match patch {
+        Some(patch) => quad::nurbs_patch_face_area(
+            &patch.net(payload)?,
+            patch.rect.corners(),
+            patch.boundary_defect,
+            held,
+            picks,
+        ),
+        None => trimmed_chart(body, payload, loops, band, centre, |net, chords| {
+            quad::trimmed_patch_face_area(net, chords, held, picks)
+        }),
+    }
+}
+
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
@@ -1923,6 +1958,23 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
+    trimmed_chart(body, payload, loops, band, centre, |net, chords| {
+        quad::trimmed_patch_face_rounds::<T>(net, chords, band, window, held, accept)
+    })
+}
+
+/// `read` of a trimmed face's net about `centre` and its loops' chords, as
+/// the trimmed lane takes them ([`trimmed_face`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn trimmed_chart<T: Decide + Bounds + CertifiedEnclosure, R>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    centre: Option<Point3<Interval>>,
+    read: impl FnOnce(&PatchNet<'_>, &[&[TrimChord]]) -> Result<R, PropsError>,
+) -> Result<R, PropsError> {
     let lifts = trim_lifts(body, loops, band)?;
     let mut chords = Vec::new();
     let mut ends = Vec::with_capacity(loops.len());
@@ -1954,7 +2006,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
             of
         })
         .collect();
-    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
+    read(&net, &chords)
 }
 
 /// **Each loop's lift, all in one sheet of the chart**, in `loops`' order:

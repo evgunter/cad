@@ -1,21 +1,15 @@
-//! **The rectangle lanes' area**: the shared midpoint–Taylor rule
-//! ([`area_midpoint_taylor`]) over a UV rectangle, and the A2 area gauge
-//! with its certified chord-perimeter lower bound
-//! ([`boundary_chord_perimeter_lo`]).
+//! **The rectangle lanes' area gauge** (A2), with its certified
+//! chord-perimeter lower bound ([`boundary_chord_perimeter_lo`]). The area
+//! itself is [`super::area_blocks`]'s.
 
+use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::ParamRange;
 
-use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
-use super::net::{PatchRect, RVec3, norm, widen};
-use crate::props::bracket::{lo_or_refuse, pt};
+use super::cells::knot_aligned_cuts;
+use super::net::{RVec3, norm};
+use crate::props::bracket::lo_or_refuse;
 
-/// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
-/// ([`knot_aligned_cuts`]). The shared [`area_midpoint_taylor`] rule is
-/// O(h), so the resolution sets the area's honest width directly.
-// work-bound: unspendable — every cell is read, and how wide the area is turns on how many
-pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
 /// Chords per knot span of a rectangle side in the area gauge's
 /// certified perimeter lower bound ([`boundary_chord_perimeter_lo`]).
 /// Sixteen is enough that a wrapped patch's collapsed corner chords
@@ -213,10 +207,8 @@ pub fn boundary_chord_perimeter_lo(
 ///   `width/lo = 56.8` against `AREA_GAUGE_REL_CEILING = 1e3` — **17.6x**,
 ///   and one constructed witness is the whole of that arm's coverage.
 ///
-/// Both arms are ε-invariant in VALUE: the patch lanes build the area
-/// enclosure once, before the round loop, and neither gauge consults a
-/// tolerance. What ε moves is which faces REACH the assert, and a
-/// looser ε converges a superset of a tighter one.
+/// Neither gauge consults a tolerance. What ε moves is which faces REACH
+/// the assert, and a looser ε converges a superset of a tighter one.
 ///
 /// The cautionary half of the `closing_column` precedent
 /// (`mesh::walk`) is why the margin is stated at those three places
@@ -390,110 +382,4 @@ pub(super) fn debug_assert_area_gauge(
 pub(super) fn cut_window(a: f64, b: f64) -> ParamRange {
     ParamRange::new(a, b)
         .unwrap_or_else(|| unreachable!("adjacent cuts of a finite range are ordered numbers"))
-}
-
-/// One cell of the shared area grid: its closed extent per axis and the
-/// midpoint the rule evaluates at (carried rather than re-derived, so
-/// every lane's midpoint is the SAME float).
-#[derive(Clone, Copy)]
-pub(super) struct AreaBox {
-    pub(super) u: ParamRange,
-    /// The [`cell_locator`] of `u`.
-    pub(super) umid: f64,
-    pub(super) v: ParamRange,
-    /// The [`cell_locator`] of `v`.
-    pub(super) vmid: f64,
-}
-
-/// What a lane reports for one area cell: the THIN midpoint value of
-/// the area integrand `g = |S_u×S_v|`, one-sided Lipschitz bounds on
-/// its two partials over the cell, and the hull of `g` over the whole
-/// cell.
-pub(super) struct AreaCell {
-    /// `g(midpoint)` — thin, and the reason this rule beats the hull
-    /// rule by orders.
-    pub(super) g_mid: Interval,
-    /// An upper bound on `sup_cell |∂_u g|`.
-    pub(super) g_u: f64,
-    /// An upper bound on `sup_cell |∂_v g|`.
-    pub(super) g_v: f64,
-    /// An enclosure of `g` over the whole cell. Both this and the
-    /// padded midpoint enclose the cell's MEAN of `g`, so the rule
-    /// takes their intersection: the hull needs no smoothness and is
-    /// a magnitude (hence never negative), which is what keeps a cell
-    /// whose derivative hulls have blown up from dragging the area
-    /// bracket across zero; the padded midpoint is orders tighter
-    /// wherever the derivative hulls are sane. Neither is a fallback
-    /// for the other.
-    pub(super) g_hull: Interval,
-}
-
-/// **The area rule both patch lanes use**: a fixed-resolution composite
-/// midpoint rule with a first-order Taylor (Lipschitz) pad,
-///
-/// ```text
-/// ∫∫_cell g ∈ A_cell·( g(m) ± [ (h_u/2)·G_u + (h_v/2)·G_v ] ),
-///     G_d ⊇ sup_cell |∂_d g|
-/// ```
-///
-/// which needs only that `g` be LIPSCHITZ on the cell — so the kink of
-/// `|·|` at a vanishing cross product is covered, and the lane's
-/// `|∂_d |c|| ≤ |∂_d c|` bound is exactly the Lipschitz constant.
-///
-/// The one thing it does NOT cover is a genuine JUMP: at an interior
-/// knot of multiplicity ≥ degree the surface is only C⁰ and `S_u`
-/// jumps, so `g` jumps and no derivative hull bounds the step. The
-/// cells are therefore cut ON the interior knots
-/// ([`knot_aligned_cuts`]), which removes the case rather than
-/// bounding it: a knot on a cell boundary is in no cell's interior,
-/// every cell is a smoothness island, and the Lipschitz pad is valid
-/// throughout. The alternative — the smoothness-free hull rule
-/// `A_cell·hull(g)` on the straddling cells — is what this rule used
-/// to fall back to, and it does not converge: the hull is a
-/// control-net fact and those are span-granular, so on a FIXED
-/// resolution it is a permanent addend proportional to the off-grid
-/// knot count. The flux path takes the same cuts for the same
-/// reason.
-///
-/// Why not the plain hull rule everywhere: every hull the patch lanes
-/// read off a net is a control-net convexity fact, and those are
-/// SPAN-GRANULAR, so on a single-span patch the per-cell hull IS the whole-patch hull and the
-/// rule never tightens (the unit square came out `[≈0, 10.4]`). Here
-/// only the pad carries hulls, so the width is genuinely O(h).
-///
-/// The area is a certified DENOMINATOR (the +V meter and the extent
-/// gate) — `boundary_defect` pads it directly.
-pub(super) fn area_midpoint_taylor<E>(
-    rect: PatchRect,
-    n: usize,
-    boundary_defect: f64,
-    knots: (&[f64], &[f64]),
-    mut cell: impl FnMut(AreaBox) -> Result<AreaCell, E>,
-) -> Result<Interval, E> {
-    let (u0, u1, v0, v1) = rect.corners();
-    let cuts_u = block_aligned_cuts(u0, u1, n, knots.0);
-    let cuts_v = block_aligned_cuts(v0, v1, n, knots.1);
-    let mut acc = Interval::zero();
-    for iu in 0..cuts_u.len() - 1 {
-        let (c_ulo, c_uhi) = (cuts_u[iu], cuts_u[iu + 1]);
-        for iv in 0..cuts_v.len() - 1 {
-            let (c_vlo, c_vhi) = (cuts_v[iv], cuts_v[iv + 1]);
-            let c = cell(AreaBox {
-                u: cut_window(c_ulo, c_uhi),
-                umid: cell_locator(c_ulo, c_uhi),
-                v: cut_window(c_vlo, c_vhi),
-                vmid: cell_locator(c_vlo, c_vhi),
-            })?;
-            // The cell width as an ENCLOSURE, not a rounded float:
-            // the cells share their cut points, so they tile the
-            // rectangle exactly, and the outward subtraction is what
-            // keeps the arithmetic over that tiling enclosing too.
-            let cell_area = (pt(c_uhi) - pt(c_ulo)) * (pt(c_vhi) - pt(c_vlo));
-            let pad = cell_spread((c_ulo, c_uhi), (c_vlo, c_vhi), (c.g_u, c.g_v));
-            let mean =
-                widen(c.g_mid, pad).clamped_to(lo_or_refuse(c.g_hull), certified_hi(c.g_hull));
-            acc = acc + cell_area * mean;
-        }
-    }
-    Ok(widen(acc, boundary_defect))
 }
