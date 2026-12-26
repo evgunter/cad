@@ -21,7 +21,7 @@ use crate::fixture::{half, insert, step};
 
 /// How the cylinder's bottom rim is made.
 #[derive(Clone, Copy, Debug)]
-enum Rim {
+pub(crate) enum Rim {
     /// One closed edge: a full revolve, its seam at the azimuth given.
     Closed(f64),
     /// Two arcs that meet at azimuths 0 and pi: an extruded disc.
@@ -109,7 +109,7 @@ fn touched(rim: Rim, [psi, phi]: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
 /// The split of `target` by the plane that touches the circle of `radius`
 /// about `z` on `z = 0`, at azimuth `phi`, and leans `psi` off the upright
 /// plane there.
-fn split_at_the_touch(
+pub(crate) fn split_at_the_touch(
     doc: ProfileDoc,
     target: RecipeNodeId,
     radius: f64,
@@ -230,7 +230,7 @@ fn a_slant_that_touches_both_rims_is_named_in_both_halves() {
 
 /// The square block of side 4 and height 1 about `z`, bored through by
 /// [`rod`].
-fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
     let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
     let (doc, section) = profile(doc, LoopProgram::polygon(square).unwrap());
     let (doc, block) = insert(

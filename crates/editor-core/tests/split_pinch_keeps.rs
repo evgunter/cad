@@ -1193,7 +1193,7 @@ fn moat_split(
 }
 
 /// [`moat_split`] with the pocket of outline `pocket`.
-fn moat_split_in(
+pub(crate) fn moat_split_in(
     pocket: Vec<(f64, f64)>,
     pin: Vec<(f64, f64)>,
     moat: Vec<(f64, f64)>,
