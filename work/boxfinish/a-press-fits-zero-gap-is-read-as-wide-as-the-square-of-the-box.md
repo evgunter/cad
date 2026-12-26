@@ -31,10 +31,13 @@ radius's offset: `-2·pad − |r| + max(max(A, 0), |r|)`, r = 1/4 + x. The two |
    alone. The tier's order read (`sym::signed::order`) does not pick |r| there though A is negative: A holds the root of
    `(|1 + 4x| − 4·max(…))²` written out term by term, whose enclosure straddles zero (inferred from the printed form).
 2. **The form is not read.** With 1 cured, the early form of each gap is the constant, and the decision still leaves it
-   open: the read door's methods are the first-order enclosure and the plain form's (`geom_core/src/sym/read.rs`), in which
+   open: the read door's methods are the first-order enclosure and the plain form's (`crates/geom-core/src/sym/read.rs`), in which
    the two |r| are other expressions, and the identity test asks only for zero. *Owed*: a third method in the door, the
    enclosure of the early form that the identity test has already built.
 
 The wider ring of PR 11227 reaches neither (measured on its branch, 2026-12-25: the same table).
+
+A bore that is extruded, and not revolved as this one is, has a third cause of its own:
+`boxfinish/a-bores-rim-of-two-half-circles-is-not-seen-to-stand-at-its-radius`.
 
 **Done when** `pin_in_bore`'s bore certifies in one leaf at ± 1e-3 of its radius, at ε 1e-9, 1e-6 and 1.37e-12.

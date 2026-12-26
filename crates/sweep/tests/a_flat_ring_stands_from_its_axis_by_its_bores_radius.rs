@@ -1,5 +1,5 @@
 //! **A flat ring stands from its bore's axis by the bore's radius, whatever
-//! box the radius moves in.** The caps of a ring extruded from two circles
+//! box the radius moves in.** The caps of a ring revolved from a rectangle
 //! are flat faces that the axis pierces outside, so the least distance of
 //! each from the axis is its boundary's, which is the bore's radius
 //! ([`topo::face_nearest`]).
@@ -9,30 +9,39 @@
 use geom::cover::Site;
 use geom_core::sym::with_session;
 use geom_core::{
-    Band, Decide as _, Interval, ParamSymbol, Point2, Point3, Sign, Sym, SymBudget, Tol, UnitVec3,
+    Band, Decide, Interval, ParamSymbol, Point2, Point3, Real as _, Sign, Sym, SymBudget, Tol,
+    UnitVec3, Vec2,
 };
-use profile::{ConstructedProfile, SketchPlane};
-use sweep::{ExtrudeSide, Extrusion, extrude};
+use profile::{Profile, ProfileLoop, RawLoop as _, SketchPlane};
+use sweep::{Revolution, RevolveAxis, revolve};
 
-/// Each cap's least distance from the axis of the bore, less the bore's
-/// `radius`: a ring of outer radius 0.75 about the world's `z`.
-fn past_the_bore<T: profile::ArcCarrierScalar + topo::AtRestPolicy>(radius: T) -> [T; 2] {
+/// Each cap's least distance from the axis of the bore, less the
+/// magnitude of the bore's `radius`, which is what a circle's readings
+/// hold: a ring of outer radius 0.75 about the world's `y`.
+fn past_the_bore<T: Decide + topo::AtRestPolicy>(radius: T) -> [T; 2] {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    // Each circle as a document authors it: one step, its radius stored.
-    let circle = |radius: T| {
-        let centre = Point2::new(T::zero(), T::zero());
-        profile::replay(&[profile::Step::Circle { centre, radius }], tol).expect("a circle")
-    };
-    let loops = vec![circle(T::from_f64(0.75)), circle(radius)];
-    let profile = ConstructedProfile::new(SketchPlane::xy(), loops)
+    let at = |rho: T, y: f64| Point2::new(rho, T::from_f64(y));
+    let outer = T::from_f64(0.75);
+    let meridian = [
+        at(radius, 0.0),
+        at(outer, 0.0),
+        at(outer, 0.2),
+        at(radius, 0.2),
+    ];
+    let profile = Profile::new(SketchPlane::xy(), vec![ProfileLoop::polygon(meridian)])
         .validate(tol)
-        .expect("a ring");
-    let depth = Extrusion::straight(T::from_f64(0.2), ExtrudeSide::Along);
-    let ring = extrude(&profile, depth, tol).expect("the ring builds").body;
+        .expect("a meridian");
+    let about_y = RevolveAxis {
+        origin: Point2::new(T::zero(), T::zero()),
+        dir: Vec2::new(T::zero(), T::one()),
+    };
+    let ring = revolve(&profile, about_y, Revolution::Full, tol)
+        .expect("the ring builds")
+        .body;
     let axis = Site::Line(geom::Line {
         origin: Point3::origin(),
-        dir: UnitVec3::exact_z(),
+        dir: UnitVec3::exact_y(),
     });
     let caps: Vec<T> = ring
         .faces()
@@ -40,7 +49,7 @@ fn past_the_bore<T: profile::ArcCarrierScalar + topo::AtRestPolicy>(radius: T) -
         .filter(|&key| matches!(ring.face_surface(key), Ok(geom::Surface::Plane { .. })))
         .map(|key| {
             let cover = topo::face_cover(&ring, key, band).expect("a cap has a cover");
-            topo::face_nearest(&ring, key, &cover, &axis, band) - radius
+            topo::face_nearest(&ring, key, &cover, &axis, band) - radius.abs()
         })
         .collect();
     caps.try_into()
