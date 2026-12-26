@@ -207,6 +207,13 @@ pub(crate) fn as_circle<T: Decide>(
 /// carriers, so it meets the turn and that distance together, and the sum
 /// bounds what it makes of the two.
 ///
+/// **And a sixteenth of the whole is left for the readers.** They hold the
+/// turn over an edge's whole length, by a certified bound that stands a
+/// little above it: a joint turned by `0.985 ε` between two circles' arcs is
+/// already past ε to `geom_brep`'s `ContactRead::Touch`, revolved. The share
+/// is measured and not derived. It leaves out what a reader's rounding adds,
+/// which grows with where the part stands.
+///
 /// What moves a wall afterwards by a distance of its own, an offset or a
 /// shell, takes the turn over that distance, which no profile knows.
 ///
@@ -234,13 +241,14 @@ fn turn_in_metres<T: Decide>(
     let [here, there] = joint.ends(round);
     let off =
         off_circle(round, here) + changed.as_ref().map_or(T::zero(), |o| off_circle(o, there));
-    let over_radius = turn * radius + off;
+    let room = |reading: T| reading * T::from_f64(1.0 + 1.0 / 16.0);
+    let over_radius = room(turn * radius + off);
     if let (SegKind::Arc(one), SegKind::Arc(two)) = (&round.kind, &other.kind)
         && seg::one_circle(one, two, band)?.0.sign != Sign::Positive
     {
         return Ok(over_radius);
     }
-    Ok(over_radius.max(turn / joint.bend(round, other) + off))
+    Ok(over_radius.max(room(turn / joint.bend(round, other) + off)))
 }
 
 /// **The circle's arc that stands in for the ellipse arc `leg`**, whose

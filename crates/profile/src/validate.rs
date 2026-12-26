@@ -3599,14 +3599,14 @@ mod round_legs_tests {
         for (gaps, turn, want) in [
             ([0.0, 0.0], 0.0, [true, true]),
             ([0.3, 0.3], 0.0, [true, true]),
-            ([0.05, 0.05], 0.9, [true, true]),
-            // The first's arc reads 1.15 against the second as written, and
-            // the second's at most 0.9 against the first either way.
-            ([0.05, 0.3], 0.9, [false, true]),
+            ([0.05, 0.05], 0.85, [true, true]),
+            // The first's arc reads past 1 against the second as written, and
+            // the second's at most 0.85 against the first either way.
+            ([0.05, 0.3], 0.85, [false, true]),
             // Each reads past 1 against the other in one of its forms.
-            ([0.3, 0.05], 0.9, [false, false]),
-            ([0.3, 0.05], -0.9, [true, false]),
-            ([0.3, -0.3], 0.9, [false, false]),
+            ([0.3, 0.05], 0.85, [false, false]),
+            ([0.3, 0.05], -0.85, [true, false]),
+            ([0.3, -0.3], 0.85, [false, false]),
         ] {
             let leg = |gap: f64, turn: f64, sweep| Ellipse2 {
                 centre: Point2::new(0.0, 0.0),

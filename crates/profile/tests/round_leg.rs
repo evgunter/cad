@@ -292,7 +292,8 @@ fn a_turn_beside_an_arc_is_read_where_their_carriers_touch() {
 /// axis, where the circle is `0.4` of the gap off the vertex and turns by
 /// half of it. Each is within ε, and an edge there reads both.
 ///
-/// Red where the greater of the two is taken.
+/// Red where the greater of the two is taken, and where nothing is left for
+/// the readers' own bounds.
 #[test]
 fn a_turn_and_a_miss_at_one_joint_add() {
     let eps = tol().eps();
@@ -301,7 +302,9 @@ fn a_turn_and_a_miss_at_one_joint_add() {
         beside(table(lp), &format!("gap {gap}, turn {turn}")).is_some()
     };
     assert!(round(0.45, 0.4));
-    assert!(round(0.0, 0.95));
+    assert!(round(0.0, 0.9));
+    // Within ε, and not by the sixteenth left for the readers' own bounds.
+    assert!(!round(0.0, 0.97));
     assert!(!round(0.45, 0.7));
     // Into a second round leg: 0.31 of a radian from both legs' axes, each
     // stands a fifth of an ε off the vertex and turns by a quarter.

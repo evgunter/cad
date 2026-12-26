@@ -324,10 +324,14 @@ lever of its own.
   another arc that bends the same way, which is how far a turn moves the
   point where the two carriers touch. The contact of the two legs and the
   edge between their walls are read there. The vertex's distance off the
-  circle is added to it, since those readers meet the two together. Two arcs of one circle are one
-  carrier continuing, and have only the first. An authored turn counts too,
-  so a leg that is a circle to begin with stays an ellipse arc beside a
-  joint already turned that far.
+  circle is added to it, since those readers meet the two together, and a
+  sixteenth of the sum is left for the certified bounds they read it by. Two
+  arcs of one circle are one carrier continuing, and have only the first
+  lever. An authored turn counts too, so a leg that is a circle to begin
+  with stays an ellipse arc beside a joint already turned that far. A
+  reader's rounding is not answered for: at a band of a few hundred units of
+  rounding of the part's size, an edge may refuse beside a circle's arc as
+  it does beside any other.
 - **A corner stays a corner** (`Gate::EllipseRoundCorner`): where the change
   of form could take its turn into the band, the ellipse arc stays.
 - **An offset or a shell takes a joint's turn over its own distance**, which
