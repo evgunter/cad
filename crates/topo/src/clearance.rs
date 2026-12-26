@@ -4475,6 +4475,9 @@ where
                         let (a, b) = (x.face, y.face);
                         let refusal = |stop| match stop {
                             Unsplit::Budget(CellBudget::Depth { max_cell_depth }) => {
+                                if crate::gate_measure::on() {
+                                    crate::gate_measure::floor(a, b);
+                                }
                                 EngineRefusal::Uncertified {
                                     a,
                                     b,
