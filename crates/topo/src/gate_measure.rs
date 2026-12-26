@@ -99,15 +99,26 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
         ),
         Embedding::Refused(refusal) => match refusal {
             R::Budget { stop, a, b } => (format!("Refused Budget {stop:?}"), vec![*a, *b]),
-            R::Uncertified { a, b, shared, arm, spent } => {
+            R::Uncertified {
+                a,
+                b,
+                shared,
+                arm,
+                spent,
+            } => {
                 let at = match shared {
                     SharedCell::Vertex(v) => format!("vertex {v:?}"),
                     SharedCell::Edge(e) => format!("edge {e:?}"),
                     SharedCell::Face(f) => format!("face {f:?}"),
                 };
-                (format!("Refused Uncertified {arm:?} at {at} spent={spent:?}"), vec![*a, *b])
+                (
+                    format!("Refused Uncertified {arm:?} at {at} spent={spent:?}"),
+                    vec![*a, *b],
+                )
             }
-            R::Sliver { predicate, a, b, .. } => (format!("Refused Sliver {predicate}"), vec![*a, *b]),
+            R::Sliver {
+                predicate, a, b, ..
+            } => (format!("Refused Sliver {predicate}"), vec![*a, *b]),
             other => {
                 let s = format!("{other:?}");
                 let head: String = s.chars().take(160).collect();
