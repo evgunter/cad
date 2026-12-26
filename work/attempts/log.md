@@ -837,3 +837,12 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The P0's cause**: `Run::passed` in `ladder.rs`. At a point a kept rung whose run holds a reading that is no number kept decided rungs from answering; four of eight had, alike. The cure goes for every agreeing ladder at once: at a point no kept rung keeps a decided one from answering. Boxes as they are. A short outside read before the merge.
 - **PR 11310 is frozen again** at 39587ec007; its reviewer reads what changed.
 - PR 11344's fixes are at b59d621a30a, their checks running.
+
+2026-12-26, 09:10Z
+
+- **PR 11310's changes are being read** by its reviewer; PR 11328 merged main in again (the dimension audit's F96 beside F95) and merges on green.
+- **PR 11344's fix pass read** at b59d621a30a: the three answers have their own types, a shell is read inside its own name, and the second premise is stated and checked. Merges once its lane says that `sweep`'s slow set holds with the new assertion.
+- PR 10991 at d027462054c: slow rows moved, poses leaned half as far for today's main, faults replanted; `star/run.rs` still reads a face's cycles unchecked, and goes back for that line.
+- PR 11050: a polish held to its own leg cures the MAJOR: 0 of 80,000 answers over a place in the gap (26 before, main 2).
+- SHELL has no objection to topo's F54 door being ours (PR 10418): H, dual, the row moves with the PR.
+- The nightly's wasm32 check is GREEN's row; its full suite runs now.
