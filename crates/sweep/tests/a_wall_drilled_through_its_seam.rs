@@ -443,8 +443,9 @@ fn bracket(from: f64, rising: bool) -> [Solid; 3] {
 /// the circle, no such cut is made, and each op has the volume it has there.
 /// The hole stands beside the cut, or inside the circle, or runs round the
 /// circle and is met by the cut twice. *Breaks if* a hole in the new piece is
-/// left on the old one, or if the piece that the cut closes off within the hole
-/// is not the new one.
+/// left on the old one, if the piece that the cut closes off within the hole is
+/// not the new one, or if closing the cut leaves behind the hole of the piece it
+/// takes away (`boolean::slit::close_cuts`).
 #[test]
 fn a_flat_on_a_ball_leaves_its_holes_alone() {
     let reach = [0.5, 1.6];
@@ -481,7 +482,7 @@ fn a_flat_on_a_ball_leaves_its_holes_alone() {
                 of(BooleanOp::Union, &drilled, &flat),
             ]
         };
-        let through_the_seam = ops(0.0);
+        let through_the_seam = ops(5.0);
         for from in [60.0, 180.0] {
             for (k, (got, seam)) in ops(from).into_iter().zip(through_the_seam).enumerate() {
                 assert!(
