@@ -1002,8 +1002,8 @@ enum Partner<'a, T: Real> {
 impl<'a, T: Real> Partner<'a, T> {
     /// `s` as a lane's partner: a plane, or a sphere, cylinder, cone or
     /// ring torus, whose implicit form the chart tube reads
-    /// (`ssi::certify::chart_partner_form`). A spindle has no arm, and a
-    /// spline is a wall.
+    /// (`ssi::certify::chart_partner_form`). A spindle or a spheroid has
+    /// no arm, and a spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
             Surface::Plane { frame, .. } => {
@@ -1014,7 +1014,10 @@ impl<'a, T: Real> Partner<'a, T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. } => Some(Self::Curved(s)),
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -2578,11 +2581,41 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). A spline operand's pair is the plane × NURBS
-/// lane's ([`plane_nurbs_limbs`]).
+/// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
+/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane ×
+/// NURBS lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
+}
+
+/// **The analytic kind whose closed forms are not built, where `surface`
+/// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
+/// no edge certificate, chart image, wedge or measure is written on it.
+/// A door that reads any of those asks this before it reads a margin, so
+/// its refusal names the kind and not a reading that nothing took. `None`
+/// for a spline, which the spline lanes read.
+#[must_use]
+pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
+    let kind = surface.kind();
+    kind_unbuilt(kind).then_some(kind)
+}
+
+/// [`unbuilt_kind`]'s question of a kind alone, for a refusal that carries
+/// one. Matched exhaustively so a new kind decides here.
+#[must_use]
+pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Spheroid => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
 }
 
 /// **The between-samples certificate of a rung-3 carrier between two
@@ -3953,7 +3986,7 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
 /// the rest of the knots as unknowns: sound, but not the carrier's held
 /// ends, so an identity between the image's end and the carrier's does not
 /// discharge
-/// (`work/intent/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
+/// (`work/inlane/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
 ///
 /// # Panics
 ///

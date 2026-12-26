@@ -88,6 +88,8 @@ mod a_shared_meridian_is_listed_with_its_branch;
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
 mod a_sphere_face_reads_no_datum_at_a_lever;
+#[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
+mod a_spheroid_refuses_at_every_unbuilt_door;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]

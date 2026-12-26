@@ -184,3 +184,66 @@
   stands only in the list that orders the longest tests still runs in the fast
   set; and an added module named `tests` makes every `…::tests::…` row of its
   package count as new.
+
+## 2026-12-26, 07:35Z: PR 11074 left a naming fault on main; PR 11316 cures it
+
+- **Found by BORDERS on main**: with debug assertions, 205 outputs in 23 of
+  their 1,130 scenes panic with `recorded with two parents` (`note_split`,
+  `names/borders.rs`), and none did before PR 11074. A release build keeps the
+  first parent, so a name can be wrong there. The likely cause is the `united`
+  record, which their PR 11316 takes out. That PR goes first; if it slips, the
+  Boolean lane cures it on main.
+- **PR 11308 is on main** (bf4bf862a8). PR 11151 takes its arm and rows.
+- **PR 11130** waits for PR 11316 before its reviews: it is built on the code
+  that 11316 replaces.
+
+## 2026-12-26, 08:10Z: PR 11330 goes to review
+
+- `a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap` (P1),
+  PR 11330, stacked on PR 11151. Letter H, tier dual, as logged at 03:20Z.
+  Frozen head ec8cbea111, read against fbecaccb7a.
+- **PR 11151's corner scenes are clean** with PR 11308's code: 1,636 scenes,
+  no overlap silent. Its lane adds the arm and the rows.
+
+## 2026-12-26, 09:00Z: PR 11151 is ready and goes to CI
+
+- Its lane added PR 11308's arm and the corner rows, and its row is on it.
+  The rounded closed chains, not run by the lane, run as a probe.
+- PR 11316 lands after 09:15Z, and after PR 10772. `note_split` then refuses
+  typed, and the scene that found the fault is a row there.
+
+## 2026-12-26, 09:10Z: the naming fault is traced
+
+- The cause is not the `united` record, as said at 07:35Z, but PR 11074's
+  wider `Through::edges`. PR 11316 cures it: a piece is named by its own key,
+  and only the readers that ask which edge it lies on get the tool's. A tool
+  in two places meets the fault too. What a release build then names is being
+  measured. Main stays as it is until that PR lands, today.
+
+## 2026-12-26, 09:45Z: PR 11151 is on main
+
+- **A blend of an assembly builds where it reaches another piece** and says
+  the overlap: 9143c6a0ed. Closed with it:
+  `an-ops-made-cells-are-read-once-against-the-other-pieces`,
+  `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance`.
+- CI: all but one of the rows pass, the 27 rounded closed chains (a probe)
+  among them. The red one is main's (`work/green`, the sliver at Interval).
+- **PR 11330 (the draft)** came back from its pair APPROVE-WITH-FIXES twice,
+  no MAJOR. The fixes run. Decided: one pair of solids is one finding, however
+  many of the two the request changes. A pivot that is read across two solids
+  of one surface record stays as it is, with a P2 row, since what it builds is
+  useful and refusing it would be worse.
+- **In flight**: PR 11327 (fixes, then a fresh confirming reader), PR 11330
+  (fixes), PR 11130 (waits for BORDERS' PR 11316).
+- **The gate holds every row over 0.25 s in a test file that the diff edits**
+  to the slow set, not only the rows that the diff wrote.
+
+## 2026-12-26, 10:52Z: PR 11130 is stacked on PR 11316; what 11316 refuses was never built
+
+- PR 11316 is pushed (29df93616f) and lands after a short review. Our lane
+  merges it into PR 11130 now.
+- Of the 205 outputs that panicked on main since PR 11074, 74 build there and
+  131 refuse. BORDERS read each before PR 11074: none of the 131 built, 108
+  refused as a kernel bug and 23 with today's words. So no loss.
+- `a-vertex-where-a-cuts-tool-pieces-cross-has-no-name` is closed into BORDERS'
+  row on the same refusal, which is next there.

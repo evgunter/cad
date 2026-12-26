@@ -4,7 +4,7 @@
 //! whose reach boxes nest, so before the depth gap every curved pair
 //! refused `CensusUndecidable` "a curved face of one is within reach of
 //! the other"
-//! (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+//! (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 //! Apart, the empty-record tier 3′ passes; touching, or apart by less
 //! than the band, it still refuses with that finding, which the census
 //! keeps until it can read a curved touch. The same holds for parts a
