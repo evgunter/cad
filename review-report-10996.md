@@ -56,7 +56,8 @@ pieces ... change no point of the body") and
 `a-lofts-spacing-reads-its-sections-control-points` ("three sections or more")
 do not say it. No ε-fit reaches it.
 
-**m2. A ball that touches a round loft's foot rim costs about 20 times main's**,
+**m2. A ball that touches a round loft's foot rim costs about 20 times main's** in
+my build (see the note under the cost table),
 18 to 20 with PRs 11052 and 11222 on both sides: 13.7 and 12.4 s against 0.68
 and 0.70 (two arcs, centres −0.018 and 0.1). Four arcs cost the same on both.
 
@@ -126,8 +127,15 @@ head and main at once; `drawn` is a circle's arc through three computed points.
 | four quarter arcs (2) | 10441 → 13521 | 14519 → 19542 | 14929 → 19581 | 807 → 1097 |
 | `drawn` (5) | 13122 → 25100 | 23620 → 43741 | 8838 → 17307 | 3672 → 705 |
 
-So a wide round body's Booleans cost **3.1 to 3.5 times** main's with both PRs, more
-than the body's 2.0 to 3.3. Of 40 drawn tapers of three stations 31 take a degree
+**These are not a user's times.** My harness is an example of `sweep`, whose
+dev-dependencies turn on `geom-brep/read-pins-testing`, which derives held readings
+and proofs again at each ask, on both sides. So neither the seconds nor the ratios
+carry over, m2's and the random runs' among them (the orchestrator gives circ2's
+rim without it as about 1.07 and 2.34 s, on an earlier head). A crate of its own
+retakes them.
+
+In this build a wide round body's Booleans cost 3.1 to 3.5 times main's with both
+PRs. That says nothing against the body's 2.0 to 3.3. Of 40 drawn tapers of three stations 31 take a degree
 above the least, by a rounding. The random runs' median is 0.9 to 2.2, 3.1 for
 discs cut by a chord. Four quarter arcs, whose form did not change, still cost 1.3 times main's without the PRs; I did not look why.
 
