@@ -515,7 +515,8 @@ impl super::refusal_routes::OneQuestion for FateRead {
             | Self::WedgeBend
             | Self::WedgeBendStraddle
             | Self::RingSide
-            | Self::RunEnd => super::BooleanDecision::Coincidence(
+            | Self::RunEnd
+            | Self::RunOn => super::BooleanDecision::Coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
             ),
@@ -1363,6 +1364,7 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 }
 
 /// A chord the cut has still to draw, as [`rehome`] reads it.
+#[derive(Clone)]
 struct Owed<T: geom_core::Real> {
     /// The vertices of the dropped face that may hold each end.
     ends: [Vec<VertexKey>; 2],
@@ -1370,7 +1372,9 @@ struct Owed<T: geom_core::Real> {
     middle: Point3<T>,
 }
 
-/// A kept edge [`cut`] runs, its ends settled.
+/// A kept edge [`cut`] runs, or a stretch of one between two places where the
+/// kept edges of another face end on it ([`part`]), its ends settled.
+#[derive(Clone)]
 struct Run<T: Decide> {
     /// The edge, as the classification recorded it.
     fe: FateEdge,
@@ -1379,7 +1383,7 @@ struct Run<T: Decide> {
     across: bool,
     /// The chord along it.
     owed: Owed<T>,
-    /// Its kept half's start and end, in the holder's clone keys.
+    /// The start and end of the edge's kept half, in the holder's clone keys.
     kept_ends: [VertexKey; 2],
     /// Its departure from each, the tangent and then the secant.
     leaving: [[Aim<T>; 2]; 2],
@@ -1388,8 +1392,153 @@ struct Run<T: Decide> {
     /// Its kept half, and whether that is the edge's plus half.
     kept_he: HalfEdgeKey,
     forward: bool,
-    /// Its curve.
+    /// The edge's curve, and the parameters of it that it runs over, ascending.
     curve: geom_brep::EdgeCurve<T>,
+    over: (T, T),
+}
+
+impl<T: Decide> Run<T> {
+    /// Whether it lies along a line, which alone is read at a point inside it.
+    fn is_line(&self) -> bool {
+        matches!(self.curve.carrier(), geom::Curve3::Line(_))
+    }
+
+    /// The direction from its end `1 - toward` to its end `toward`, for a line.
+    fn dir(&self, toward: usize) -> Vec3<T> {
+        self.leaving[1 - toward][0].dir().get()
+    }
+
+    /// Whether `p`, on its line, lies short of its end `toward`
+    /// (`FateRead::RunEnd`).
+    fn short_of(&self, p: Point3<T>, toward: usize, band: Band) -> Result<bool, BooleanError> {
+        let left = (self.points[toward] - p).dot(self.dir(toward));
+        let read = crate::validate::decide(FateRead::RunEnd, Margin::of(left), band)?;
+        Ok(read == Sign::Positive)
+    }
+
+    /// **How it leaves `p`, a point inside it, for its end `toward`**, by its
+    /// tangent and then its secant, which a line's both are; and the parameter
+    /// of its curve there.
+    fn leaving_inside(
+        &self,
+        p: Point3<T>,
+        toward: usize,
+    ) -> Result<([Aim<T>; 2], T), BooleanError> {
+        let (carrier, (t0, t1)) = (self.curve.carrier(), self.over);
+        let t = carrier
+            .param_near(p, geom::mid_param(t0, t1))
+            .ok_or(BooleanError::JoinDesync {
+                what: "a fate cut's kept line does not place a point on it",
+            })?;
+        let [p0, p1] = self.points;
+        let ends = if self.forward { (p0, p1) } else { (p1, p0) };
+        // cover-reader: refuses — as [`straight_corner`]'s reaches: a corner holds only where both bounds of the arm agree, so a bigger cover can only turn agreement into a straddle, which refuses
+        let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+        let from = self.leaving[1 - toward][0];
+        let onward = (toward == 1) == self.forward;
+        let (ahead, _) = Leaving::halves(from.dir(), from.bend(), reaches, onward);
+        Ok(([ahead.ray(); 2], t))
+    }
+}
+
+/// **Parts each kept line where a kept edge of another face ends inside it**, so
+/// that two kept edges that overlap run over the same stretches: the first of
+/// them to be drawn divides the face along the stretch, and the other finds it
+/// divided ([`lay`]). Two lumps that touch along a line overlap there and share no
+/// vertex. Drawn whole, the two chords would lie on each other, and where the two
+/// edges end at one point there would be a corner of no angle between them.
+///
+/// Each end is asked once whether it lies on the line's stretch
+/// (`FateRead::RunOn`), a question about where the two edges are and not about
+/// their lines run on past them. One kept face's own edges are not asked against
+/// each other: they bound it, and meet at their ends. Nor is an end on the face's
+/// division (`lone` says which are off it): the walk along the division passes it.
+///
+/// # Errors
+///
+/// Whether an end lies on a line, or which of two comes first along it, read in
+/// band.
+fn part<T: Decide>(
+    runs: Vec<Run<T>>,
+    root: impl Fn(&FateEdge) -> FaceKey,
+    kept: impl Fn(&FateEdge) -> FaceKey,
+    lone: impl Fn(&FateEdge, &[VertexKey]) -> bool,
+    band: Band,
+) -> Result<Vec<Run<T>>, BooleanError> {
+    let meet = |a: &[VertexKey], b: &[VertexKey]| a.iter().any(|v| b.contains(v));
+    let mut out = Vec::with_capacity(runs.len());
+    for run in &runs {
+        // The places inside it, from its start on, each with its vertices.
+        let mut stops: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
+        let others = runs.iter().filter(|o| {
+            !run.across
+                && !o.across
+                && run.is_line()
+                && o.fe.holder == run.fe.holder
+                && root(&o.fe) == root(&run.fe)
+                && kept(&o.fe) != kept(&run.fe)
+        });
+        let ends = others.flat_map(|o| o.owed.ends.iter().zip(&o.points));
+        for (ws, &p) in ends.filter(|(ws, _)| lone(&run.fe, ws)) {
+            let known = run.owed.ends.iter().chain(stops.iter().map(|(ws, _)| ws));
+            if known.into_iter().any(|known| meet(known, ws)) {
+                continue;
+            }
+            let geom::Curve3::Line(line) = *run.curve.carrier() else {
+                unreachable!("a run that is no line has no others")
+            };
+            let off = Margin::of(line.distance_within(p, run.over));
+            if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero
+                || !run.short_of(p, 0, band)?
+                || !run.short_of(p, 1, band)?
+            {
+                continue;
+            }
+            let mut at = stops.len();
+            let mut same = false;
+            for (i, (_, q)) in stops.iter().enumerate() {
+                let past = Margin::of((p - *q).dot(run.dir(1)));
+                match crate::validate::decide(FateRead::RunEnd, past, band)? {
+                    Sign::Positive => {}
+                    Sign::Zero => {
+                        (at, same) = (i, true);
+                        break;
+                    }
+                    Sign::Negative => {
+                        at = i;
+                        break;
+                    }
+                }
+            }
+            if same {
+                stops[at].0.extend(ws);
+            } else {
+                stops.insert(at, (ws.clone(), p));
+            }
+        }
+        // Each stretch from the last stop to the next, then on to the end.
+        let mut left = run.clone();
+        for (ws, p) in stops {
+            let (ahead, t) = run.leaving_inside(p, 1)?;
+            let (back, _) = run.leaving_inside(p, 0)?;
+            let mut done = left.clone();
+            let (t0, t1) = left.over;
+            (done.over, left.over) = if run.forward {
+                ((t0, t), (t, t1))
+            } else {
+                ((t, t1), (t0, t))
+            };
+            (done.owed.ends[1], left.owed.ends[0]) = (ws.clone(), ws);
+            (done.points[1], left.points[0]) = (p, p);
+            (done.leaving[1], left.leaving[0]) = (back, ahead);
+            for r in [&mut done, &mut left] {
+                r.owed.middle = r.curve.carrier().mid_point(r.over.0, r.over.1);
+            }
+            out.push(done);
+        }
+        out.push(left);
+    }
+    Ok(out)
 }
 
 /// **A kept edge laid along its dropped face** ([`lay`]).
@@ -1424,13 +1573,6 @@ struct Laid<T> {
 /// (`FateRead::RunEnd`): an edge whose one side alone was broken there runs past
 /// it.
 ///
-/// **An edge that runs past the end is one of two things.** An edge of the
-/// division has the end inside it, and divides the face along the whole kept edge.
-/// A chord this cut drew before (`drawn`) has no vertex there: the end is one of
-/// its own, which the rest of this kept face's outline leaves from. The two kept
-/// edges overlap along a line, and this one takes a chord of its own beside the
-/// other's, on the side its kept face holds, with nothing between the two.
-///
 /// **What is left between is one chord**, though the edge may meet the division
 /// again inside it. No two edges of the kept operand cross, so it does not cross
 /// the division: it touches it there, or runs along the far side of an edge,
@@ -1443,26 +1585,15 @@ fn lay<T: Decide>(
     run: &Run<T>,
     root: FaceKey,
     divisions: &FaceDivisions,
-    (together, drawn): (
-        impl Fn(VertexKey) -> Vec<VertexKey>,
-        impl Fn(HalfEdgeKey) -> bool,
-    ),
+    together: impl Fn(VertexKey) -> Vec<VertexKey>,
     band: Band,
 ) -> Result<Laid<T>, CutError> {
-    /// How the rest leaves an end of the walk.
-    enum Leaves {
-        /// By the corner that its direction reads.
-        Read(Found),
-        /// By this corner, beside a chord that runs past the edge's end.
-        Beside(HalfEdgeKey),
-    }
     let desync = |what| BooleanError::JoinDesync { what };
     let left = || {
         CutError::from(BooleanError::ClassificationInvariant {
             what: "a fate cut's end left the dropped face as it was cut",
         })
     };
-    let line = matches!(run.curve.carrier(), geom::Curve3::Line(_));
     let read = |at: &[VertexKey], d, secant| {
         places((body, operand), at, root, divisions, (d, secant), band)
     };
@@ -1471,31 +1602,6 @@ fn lay<T: Decide>(
             .and_then(|v| body.get_point(v.point))
             .copied()
             .ok_or_else(|| desync("a fate cut's division vertex has no point"))
-    };
-    // The kept edge's two directions at `v`, a point inside it: toward its end
-    // `toward`, tangent and then secant, which a line's both are.
-    let on_from = |v: VertexKey, toward: usize| -> Result<([Aim<T>; 2], T), BooleanError> {
-        let (at, carrier, (t0, t1)) = (point(v)?, run.curve.carrier(), run.curve.params());
-        let t = carrier
-            .param_near(at, geom::mid_param(t0, t1))
-            .ok_or_else(|| desync("a fate cut's kept line does not place a point on it"))?;
-        let [p0, p1] = run.points;
-        let ends = if run.forward { (p0, p1) } else { (p1, p0) };
-        // cover-reader: refuses — as [`straight_corner`]'s reaches: a corner holds only where both bounds of the arm agree, so a bigger cover can only turn agreement into a straddle, which refuses
-        let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), at, ends);
-        let from = run.leaving[1 - toward][0];
-        let onward = (toward == 1) == run.forward;
-        let (ahead, _) = Leaving::halves(from.dir(), from.bend(), reaches, onward);
-        Ok(([ahead.ray(); 2], t))
-    };
-    // Whether `v`, reached along the edge, lies short of its end `toward`.
-    let short_of = |v: VertexKey, toward: usize| -> Result<bool, BooleanError> {
-        let left = run.points[toward] - point(v)?;
-        let d = run.leaving[1 - toward][0].dir();
-        Ok(
-            crate::validate::decide(FateRead::RunEnd, Margin::of(left.dot(d.get())), band)?
-                == Sign::Positive,
-        )
     };
     // The end with the kept side on its left, and the other.
     let first = usize::from(!run.fe.aligned);
@@ -1506,7 +1612,7 @@ fn lay<T: Decide>(
     let mut found = [None, None];
     // Where the rest starts and ends on the curve, by the kept half's ends.
     let mut over = {
-        let (t0, t1) = run.curve.params();
+        let (t0, t1) = run.over;
         if run.forward { [t0, t1] } else { [t1, t0] }
     };
     let ascending = |[a, b]: [T; 2]| if run.forward { (a, b) } else { (b, a) };
@@ -1526,24 +1632,11 @@ fn lay<T: Decide>(
                     .find_map(|&h| Some((h, body.get_half_edge(h)?.start)))
             };
             let ended = |v| run.owed.ends[toward].contains(&v);
-            let Some((h, v)) = next.filter(|&(_, v)| line || ended(v)) else {
-                found[from] = Some(Leaves::Read(here));
+            let Some((h, v)) = next.filter(|&(_, v)| run.is_line() || ended(v)) else {
+                found[from] = Some(here);
                 break;
             };
-            let past = !ended(v) && !short_of(v, toward)?;
-            if past && drawn(h) {
-                // The corner on the left of `h` at this end: a corner is named
-                // by the half-edge that leaves it.
-                let leaves = if from == first {
-                    h
-                } else {
-                    body.get_half_edge(h)
-                        .ok_or_else(|| desync("a fate cut's chord no longer resolves"))?
-                        .next
-                };
-                found[from] = Some(Leaves::Beside(leaves));
-                break;
-            }
+            let past = !ended(v) && !run.short_of(point(v)?, toward, band)?;
             along.push(h);
             if past || ended(v) {
                 return Ok(Laid {
@@ -1553,17 +1646,16 @@ fn lay<T: Decide>(
                 });
             }
             at[from] = together(v);
-            (aims[from], over[from]) = on_from(v, toward)?;
+            (aims[from], over[from]) = run.leaving_inside(point(v)?, toward)?;
         }
     }
     let [Some(start), Some(end)] = found else {
         unreachable!("both ends were walked to where the face holds no edge")
     };
-    let corner = |leaves: Leaves, k: usize| match leaves {
-        Leaves::Beside(h) => Ok(Place::Corner(h)),
-        Leaves::Read(found) => found
+    let corner = |found: Found, k: usize| {
+        found
             .corner(|| read(&at[k], aims[k][1], true))?
-            .ok_or_else(left),
+            .ok_or_else(left)
     };
     Ok(Laid {
         along,
@@ -2315,9 +2407,27 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             },
             kept_he,
             forward,
+            over: curve.params(),
             curve,
         });
     }
+    let runs = {
+        let [of_a, of_b] = [&*div_a, &*div_b];
+        let by = |o: Operand| match o {
+            Operand::A => of_a,
+            Operand::B => of_b,
+        };
+        let root = |fe: &FateEdge| by(fe.holder.other()).root(fe.face);
+        let lone = |fe: &FateEdge, ws: &[VertexKey]| {
+            let body = match fe.holder {
+                Operand::A => &red.b,
+                Operand::B => &red.a,
+            };
+            let edge = |&w: &VertexKey| body.get_vertex(w).is_some_and(|v| v.emanating.is_some());
+            !ws.iter().any(edge)
+        };
+        part(runs, root, |fe| by(fe.holder).root(fe.kept), lone, band)?
+    };
     let copies = [Operand::A, Operand::B].map(|o| NullCopies::of_operand(&red.null_edges, o));
     let mut rest = runs.as_slice();
     while let Some((run, after)) = rest.split_first() {
@@ -2340,11 +2450,6 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             Operand::A => &mut red.a,
             Operand::B => &mut red.b,
         };
-        // Whether a half-edge is a chord that this cut has drawn.
-        let drawn = |h: HalfEdgeKey| {
-            body.get_half_edge(h)
-                .is_some_and(|h| out.chord(dropped, h.edge).is_some())
-        };
         // Every vertex of the dropped face known to stand at `v`'s point: its
         // null-edge copies, and any that one end of a kept edge names with it.
         let together = |v: VertexKey| {
@@ -2362,7 +2467,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             along,
             rest: free,
             over,
-        } = lay((body, dropped), run, root, div_d, (together, drawn), band)?;
+        } = lay((body, dropped), run, root, div_d, together, band)?;
         // The dropped face's side of the kept edge that the kept face holds:
         // the kept half's own side where the copies' normals agree, the other
         // where they are opposed.

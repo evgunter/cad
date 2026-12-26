@@ -560,8 +560,11 @@ geom_core::decisions! {
         /// Which side of the cut that made a face a ring falls on, asked of
         /// the ring's vertices together.
         RingSide,
-        /// Whether a vertex on a kept edge lies short of the edge's end.
+        /// Whether a point on a kept edge lies short of the edge's end, or of
+        /// another point on it.
         RunEnd,
+        /// Whether an end of one kept edge lies on another.
+        RunOn,
     }
 }
 
