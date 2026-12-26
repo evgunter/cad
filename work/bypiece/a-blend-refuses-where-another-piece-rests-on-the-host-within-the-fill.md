@@ -53,12 +53,17 @@ one that lies on nothing still refuses `Stale`. A touch on a strip that the
 fill covers is a certain overlap, said once with whatever the clearance reads.
 
 `TouchInterference` had another cause: the trimline that crosses the rest took
-a record beside the two faces' own. A cell made on the bound of a resting piece
-takes none now, in every operation's carry.
+a record beside the two faces' own. Where a piece rests over an area of a face
+its rest holds its bound too, so a cell made there takes no second record, in
+every operation's carry. Beside a touch along a line it keeps its own.
 
 Pinned in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`:
 `a_piece_resting_where_a_fill_goes_is_in_the_fill`,
-`a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer`; in
+`a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer`,
+`a_block_resting_in_the_fill_round_a_foot_is_in_the_fill`; in
+`crates/sweep/tests/blend_carries_records.rs`:
+`a_corner_resting_where_a_fill_goes_is_in_the_fill`,
+`a_minted_edge_beside_a_line_touch_keeps_its_record`; in
 `crates/topo/tests/one_record_carry.rs`:
 `a_removed_member_is_read_where_the_op_names_it`; and in
 `crates/topo/tests/vertex_on_edge_records.rs`:

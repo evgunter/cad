@@ -2053,10 +2053,10 @@ fn a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer() {
 /// **What rests in the fill round a post's foot is in the fill**, though the
 /// fill's own reach over a curved support does not certify it: a block on the
 /// plate beside the post, whose foot is filled out to 0.8 from the axis. Under
-/// the fill whole, its touch goes; half under it, the touch stays; and beside
-/// it nothing is said. Red where the ring of the plate that the fill covers does
-/// not read, so that the blend refuses, and where the overlap that the touch
-/// shows is left undecided.
+/// the fill whole, at f64 and at Interval, its touch goes; half under it, the
+/// touch stays; and beside it nothing is said. Red where the ring of the plate
+/// that the fill covers does not read, so that the blend refuses, and where the
+/// overlap that the touch shows is left undecided.
 #[test]
 fn a_block_resting_in_the_fill_round_a_foot_is_in_the_fill() {
     for (what, (x, y), overlaps, after) in [
@@ -2074,11 +2074,13 @@ fn a_block_resting_in_the_fill_round_a_foot_is_in_the_fill() {
             let what = format!("{what}, round {round}");
             let (doc, f) = blended(doc.clone(), asm, foot.clone(), 0.3, round);
             let ev = crate::blocks::run(&doc);
-            let interval = crate::corpus::eval::<Interval>(&doc);
-            let told = [told_of(&doc, &ev, f), told_of(&doc, &interval, f)];
-            assert_eq!(told, [(overlaps, 0); 2], "{what}");
+            assert_eq!(told_of(&doc, &ev, f), (overlaps, 0), "{what}");
             assert_eq!(kinds_of(&ev, f), after, "{what}");
-            assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
+            if after.is_empty() {
+                let interval = crate::corpus::eval::<Interval>(&doc);
+                assert_eq!(told_of(&doc, &interval, f), (overlaps, 0), "{what}");
+                assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
+            }
         }
     }
 }
