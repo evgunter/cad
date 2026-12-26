@@ -2063,6 +2063,10 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// decided, and a face on the complement's side: each leaves the face its
 /// latitudes at best ([`bounded_chart_window`]), which is only looser.
 ///
+/// On a ring torus a face on the other side is what is left outside its
+/// loop, which `geom_brep::props::is_rest_of_torus` decides off the closed
+/// form, and says why there are two readings.
+///
 /// The loop comes back as [`area_sense`] cut it.
 fn is_bounded_side<'a, T: Decide>(
     body: &Body<T>,
