@@ -45,3 +45,4 @@ This tree is that head with new switches; those listed above are at b55b6dbb84.
   `tilt` 5158, each `EdgeInFace`.
 - `ring_reader` and `ball32` are of the first read (`ring_reader` copies a
   function that is gone).
+- `crates/sweep/examples/lip.rs`: the thin lip of `verbs_shell`, whose refusal names another edge than on main, since its block is a union.
