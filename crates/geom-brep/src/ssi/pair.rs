@@ -958,6 +958,7 @@ impl<'a> PairLane<'a> {
                 }
                 dx
             },
+            |x| self.sys.coordinate_scale(x),
             x,
             tol,
         );
