@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
+use std::collections::BTreeSet;
 
 use geom::NurbsCurve3;
 use geom_core::{Point2, Point3, Tol, Vec3};
@@ -14,74 +15,6 @@ use topo::AtRestBody;
 fn start(path: &NurbsCurve3<f64>, up: Vec3<f64>) -> SketchPlane<f64> {
     let (p, d) = path.ders1(path.domain().0);
     sketch_from_axes(p, up.cross(d), d.cross(up.cross(d)), Tol::witness())
-}
-
-/// A lens of two arcs on the chord `[-w/2, w/2]`, rising `ridge` above it
-/// and `keel` below.
-fn lens(w: f64, ridge: f64, keel: f64) -> Vec<ProfileLoop<f64>> {
-    let h = 0.5 * w;
-    vec![bulge_loop(vec![
-        (Point2::new(h, 0.0), ridge / h),
-        (Point2::new(-h, 0.0), keel / h),
-    ])]
-}
-
-/// The tour lily's short leaf.
-fn leaf() -> AtRestBody<f64> {
-    let (len, curl) = (1.25_f64, -0.40_f64);
-    let r = len / curl;
-    let points: Vec<_> = (0..9)
-        .map(|k| {
-            let (s, c) = (curl * f64::from(k) / 8.0).sin_cos();
-            Point3::new(r * s, 0.0, r * (1.0 - c))
-        })
-        .collect();
-    let path = NurbsCurve3::interpolate(&points, 3).unwrap();
-    let place = start(&path, Vec3::new(0.0, 0.0, 1.0));
-    sweep_body::<f64>(
-        &lens(0.170, 0.015, 0.007),
-        place,
-        &path,
-        9,
-        3,
-        Tol::witness(),
-    )
-    .expect("the leaf sweeps")
-    .body
-}
-
-/// A tapered blade: a sheath curled tightly, then a long gentle blade.
-fn long_leaf() -> AtRestBody<f64> {
-    let (mut p, mut a) = ((0.0, 0.0), 0.3_f64);
-    let mut places = Vec::new();
-    let mut sections = Vec::new();
-    let mut put = |p: (f64, f64), a: f64, s: f64| {
-        let (sin, cos) = a.sin_cos();
-        places.push(sketch_from_axes(
-            Point3::new(p.0, 0.0, p.1),
-            Vec3::new(0.0, 1.0, 0.0),
-            Vec3::new(-sin, 0.0, cos),
-            Tol::witness(),
-        ));
-        let w = 0.17 + 0.25 * (core::f64::consts::PI * s).sin();
-        sections.push(lens(w, 0.16 * w, 0.1 * w));
-    };
-    put(p, a, 0.0);
-    for (n, len, curl) in [(8, 0.34, 0.85), (16, 5.1, -0.62)] {
-        for k in 0..n {
-            let (dl, da) = (len / f64::from(n), curl / f64::from(n));
-            let chord = dl * (0.5 * da).sin() / (0.5 * da);
-            p = (
-                p.0 + chord * (a + 0.5 * da).cos(),
-                p.1 + chord * (a + 0.5 * da).sin(),
-            );
-            a += da;
-            put(p, a, if n == 8 { 0.0 } else { f64::from(k + 1) / 16.0 });
-        }
-    }
-    loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 3, Tol::witness())
-        .expect("the long leaf lofts")
-        .body
 }
 
 /// A round of four arcs lofted straight from radius 1 to radius `top`.
@@ -109,7 +42,7 @@ fn lofted_arc(top: f64) -> AtRestBody<f64> {
 }
 
 /// A square wire swept `turns` turns along the projectbox's coil.
-pub fn spring(turns: u32) -> AtRestBody<f64> {
+fn spring(turns: u32) -> AtRestBody<f64> {
     let n = turns * 32;
     let points: Vec<_> = (0..=n)
         .map(|k| {
@@ -137,63 +70,88 @@ fn duct() -> AtRestBody<f64> {
         .body
 }
 
-/// The table behind the rows: `cargo test -p mesh --release --features budget
-/// -- --ignored --nocapture spline_wall_table`.
-#[cfg(feature = "budget")]
-#[cfg_attr(test, test, ignore = "prints a table")]
-pub fn spline_wall_table() {
-    use mesh::budget::{self, Mode};
-    let only = std::env::var("ONLY").unwrap_or_default();
-    for (name, body) in [
-        ("leaf", leaf as fn() -> AtRestBody<f64>),
-        ("long leaf", long_leaf),
-        ("arc loft 1:1", || lofted_arc(1.0)),
-        ("arc loft 1:.5", || lofted_arc(0.5)),
-        ("spring", || spring(6)),
-        ("duct", duct),
+/// Each face's triangles, and the vertices that they stand on.
+fn faces(body: &AtRestBody<f64>, delta: f64) -> Vec<(usize, usize)> {
+    let mesh = mesh::tessellate(body, delta, Tol::witness()).expect("meshes");
+    mesh::validate::check_mesh(&mesh).expect("a closed mesh");
+    mesh.patches
+        .iter()
+        .map(|p| {
+            let on: BTreeSet<_> = p.triangles.iter().flatten().collect();
+            (p.triangles.len(), on.len())
+        })
+        .collect()
+}
+
+/// **A wall that one column or one row serves has no vertex inside it**: a
+/// disc of `n` boundary points is `n − 2` triangles exactly then.
+///
+/// *Breaks if* a cut where the bound is read becomes a row of the lattice,
+/// or a coil's rows are sized for a lattice wider than its wire.
+#[test]
+fn a_wall_one_strip_wide_has_no_vertex_inside() {
+    for (what, body) in [
+        ("a round lofted straight", lofted_arc(1.0)),
+        ("a coil", spring(1)),
     ] {
-        if !name.contains(&only) {
-            continue;
+        for (triangles, points) in faces(&body, 1e-2) {
+            assert_eq!(triangles + 2, points, "{what}: {triangles} triangles");
         }
-        let body = body();
-        for delta in [1e-1, 1e-2, 1e-3] {
-            budget::arm(Mode::Deviation {
-                samples_per_edge: 6,
-            });
-            let t = std::time::Instant::now();
-            let out = mesh::tessellate(&body, delta, Tol::witness());
-            let ms = t.elapsed().as_millis();
-            let measures = budget::take();
-            match out {
-                Ok(mesh) => {
-                    mesh::validate::check_mesh(&mesh).unwrap();
-                    let n = |f| {
-                        mesh.patches
-                            .iter()
-                            .find(|p| p.face == f)
-                            .unwrap()
-                            .triangles
-                            .len()
-                    };
-                    let total: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
-                    println!("{name} d={delta:e}: total {total} ({ms} ms)");
-                    for m in measures {
-                        println!(
-                            "    tri {:6} grid {:6} bands {:4} patch {:.0}x{:.0} aspect {:.3e} cert {:.2}d dev {:.3}d ratio {:.2}",
-                            n(m.face),
-                            m.grid_cells,
-                            m.bands,
-                            ((m.u.1 - m.u.0) / m.patch_steps.0).ceil(),
-                            ((m.v.1 - m.v.0) / m.patch_steps.1).ceil(),
-                            m.realized_aspect,
-                            m.worst_cert / delta,
-                            m.worst_dev / delta,
-                            m.worst_ratio,
-                        );
-                    }
-                }
-                Err(e) => println!("{name} d={delta:e}: REFUSED {e:?}"),
-            }
+    }
+}
+
+/// **A wall ruled to one point costs the chords of its rim**, at any δ: a
+/// flat one is a triangle, and a quarter cone has one triangle a chord, of
+/// which it has at most half as many again as its rim's own sagitta asks.
+///
+/// *Breaks if* such a wall is sized by the general net's bound, which reads
+/// a twist along its rulings.
+#[test]
+fn a_wall_ruled_to_one_point_costs_its_rims_chords() {
+    let (duct, r) = (duct(), 4.0);
+    for delta in [1e-1, 1e-2, 1e-3] {
+        let mut walls: Vec<_> = faces(&duct, delta);
+        assert!(walls.iter().all(|(t, n)| t + 2 == *n), "{walls:?}");
+        walls.sort_unstable();
+        let chords = TAU / 4.0 / (2.0 * (1.0 - delta / r).acos());
+        // Four flat walls and four quarter cones, and the rectangle among
+        // the caps.
+        assert!(walls[..4].iter().all(|w| w.0 == 1), "{walls:?}");
+        assert_eq!(walls[4].0, 2, "the rectangle: {walls:?}");
+        for (triangles, _) in &walls[5..9] {
+            #[allow(clippy::cast_precision_loss)]
+            let n = *triangles as f64;
+            assert!(
+                n >= chords.floor() && n <= 1.5 * chords.ceil(),
+                "{n} triangles on a rim that asks {chords} at {delta:e}"
+            );
+        }
+    }
+}
+
+/// **No wall's grid has more cells than one step pair for the whole of it
+/// would lay**: reading the bound cell by cell can only save.
+///
+/// *Breaks if* the bands lay a line at each cut of the cell table: the
+/// straight round's walls then have sixteen rows for one.
+#[cfg(feature = "budget")]
+#[test]
+fn a_walls_grid_is_no_finer_than_the_whole_patchs() {
+    use mesh::budget::{self, Mode};
+    for top in [1.0, 0.5] {
+        budget::arm(Mode::Sizing);
+        mesh::tessellate(&lofted_arc(top), 1e-2, Tol::witness()).expect("meshes");
+        let walls = budget::take();
+        assert_eq!(walls.len(), 4, "a wall an arc, to radius {top}");
+        for m in walls {
+            let count = |(lo, hi): (f64, f64), h: f64| ((hi - lo) / h).ceil().max(1.0);
+            let whole = count(m.u, m.patch_steps.0) * count(m.v, m.patch_steps.1);
+            #[allow(clippy::cast_precision_loss)]
+            let built = m.grid_cells as f64;
+            assert!(
+                built <= whole,
+                "to radius {top}: {built} cells against {whole}"
+            );
         }
     }
 }

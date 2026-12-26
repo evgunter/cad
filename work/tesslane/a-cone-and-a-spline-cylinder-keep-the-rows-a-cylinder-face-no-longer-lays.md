@@ -61,3 +61,5 @@ is; the per-cell values were not dumped, so that is **unconfirmed**.
 A sensible count is the analytic cylinder's: two triangles for each rim chord, so
 about 48 with the 24 chords a quarter that the rims have now, and 10 for the 5
 chords that δ needs.
+
+- 2026-12-26 — **The spline half is done** (`tesslane/spline-wall-rows`). The reading above is right: the 16 reading pieces were the rows. They are not lines of the lattice any more, so a quarter turn of a round lofted straight is one row, with no node inside it, at a delta of 1e-2 of its radius: 40 triangles. What stays open here is the cone.

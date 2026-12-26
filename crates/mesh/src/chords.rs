@@ -1626,7 +1626,7 @@ pub(crate) mod tests {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         capped(sphere_grid_steps(delta, radius.get(), widest))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Spheroid { frame, radii }) => {
+                    (FaceLattice::Uniform { .. }, geom::Surface::Spheroid { frame, radii }) => {
                         let latitudes =
                             spheroid_face_latitudes(body, s.face, *frame, *radii).unwrap();
                         capped(spheroid_grid_steps(delta, *radii, latitudes))

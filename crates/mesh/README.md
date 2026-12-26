@@ -91,7 +91,11 @@ From these two:
   line of the lattice; only a crease is, since no certificate holds across
   one. A wall ruled to one point is charged for how far round that point a
   triangle reaches and nothing along a ruling, so its rulings are its edges
-  (`trimmed.rs`, "The development").
+  (`trimmed.rs`, "The development"). *Not yet:* one with a hole or a notch, or
+  whose point was cut away, takes the general net's step
+  (`work/tesslane/a-spline-cone-with-a-hole-or-a-cut-apex-takes-the-general-lattice.md`).
+  A wall that is one column or one row all over has no node, and spends δ
+  whole along it (`nurbs_cert::NurbsCellGrid::shape`).
 - **A lane that can prove its guess is never corrected says so**, in
   closed form, where that is cheap
   (`torus_grid_steps_meet_the_bound_with_equality` is the shape). Where
