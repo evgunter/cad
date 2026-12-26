@@ -954,44 +954,16 @@ fn read_section(
     }))
 }
 
-/// **A line its surfaces state, stored in the session box**: `line` as it
-/// is where the box holds its origin, and otherwise from its point nearest
-/// the world's origin, of those the box holds. The session-box door asks a
-/// line's stored point ([`geom_brep::session_box::stored_past_reach`]), and
-/// a slender cone's apex, a cylinder's stated axis point or the point
+/// **A line its surfaces state, held in the session box**
+/// ([`crate::held::on_line`]). The session-box door asks a line's stored
+/// point ([`geom_brep::session_box::stored_past_reach`]), and a slender
+/// cone's apex, a cylinder's axis point moved out to its wall or the point
 /// nearest the origin of a line past a corner can stand outside the box
 /// while the edge is in it; a line with an edge in the box has a point
 /// there.
-///
-/// It reads the line alone, never where the edge's printed carrier or its
-/// vertices stand: the export prints the anchor, and one computed from a
-/// printed anchor or from a vertex built on the line moves by a rounding
-/// at each round trip. The box is one box at every ε, so the anchor is too.
 fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
-    const E: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
-    let (o, d) = (line.origin, line.dir.get());
-    let axes = [(o.x, d.x), (o.y, d.y), (o.z, d.z)];
-    if axes.iter().all(|(at, _)| at.abs() <= E) {
-        return line;
-    }
-    // The parameters at which every coordinate is in the box.
-    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
-    for (at, rate) in axes {
-        if rate != 0.0 {
-            let (a, b) = ((-E - at) / rate, (E - at) / rate);
-            lo = lo.max(a.min(b));
-            hi = hi.min(a.max(b));
-        } else if at.abs() > E {
-            return line;
-        }
-    }
-    // A line that misses the box has no point to store there.
-    if lo > hi {
-        return line;
-    }
-    let nearest = (Point3::origin() - o).dot(d);
     geom::Line {
-        origin: o + d * nearest.clamp(lo, hi),
+        origin: crate::held::on_line(line.origin, line.dir.get()),
         dir: line.dir,
     }
 }

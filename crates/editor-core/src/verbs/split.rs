@@ -15,19 +15,25 @@
 //! check refuses any other pose before the lowering runs.
 
 use crate::PoseValue;
-use geom_core::Decide;
-use topo::SplitPlane;
+use geom_core::{Bounds, Decide, Point3, UnitVec3};
+use topo::{Body, SplitPlane};
 
 /// A plane pose is a parting plane; no other pose kind is. A frame
 /// or a flag carries a plane's worth of placement and is still refused:
 /// a slot holds its kind, and either reaches a split as its plane only
 /// through the projection that says so (D10). The pose's normal is the
 /// [`UnitVec3`](geom_core::UnitVec3) witness the kernel's split plane
-/// takes, and its sense says which half is above.
-pub(crate) fn plane_of<T: Decide>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> {
+/// takes, and its sense says which half is above. It is held beside the
+/// body it cuts ([`held_beside`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the split's lowering, reading the
+// body it cuts for where to hold the plane
+pub(crate) fn plane_of<T: Decide + Bounds>(
+    pose: &PoseValue<T>,
+    body: &Body<T>,
+) -> Option<SplitPlane<T>> {
     match pose {
         PoseValue::Plane { normal, offset } => Some(SplitPlane {
-            origin: PoseValue::plane_foot(*normal, *offset),
+            origin: held_beside(body, *normal, *offset),
             normal: *normal,
         }),
         PoseValue::Axis(_)
@@ -37,6 +43,34 @@ pub(crate) fn plane_of<T: Decide>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> 
         | PoseValue::Flag(_)
         | PoseValue::Frame { .. } => None,
     }
+}
+
+/// **The point a parting plane is held at** (the geom-core README, "Where
+/// a carrier is held"): a plane pose states none, so it is one beside the
+/// body it cuts, the foot on the plane of the body's first vertex whose
+/// foot the session box holds. A plane whose vertices' feet are all
+/// outside the box is held at its point nearest its space's origin.
+///
+/// The first vertex in the body's own order, and not the nearest one: a
+/// cut through a body's middle has several nearest, and rounding would
+/// choose between them.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the bracket picks which vertex the
+// plane is held beside, and enters no value
+fn held_beside<T: Decide + Bounds>(body: &Body<T>, normal: UnitVec3<T>, offset: T) -> Point3<T> {
+    let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let in_the_box = |p: &Point3<T>| {
+        [p.x, p.y, p.z].into_iter().all(|c| {
+            c.ends()
+                .is_some_and(|ends| -extent <= ends.lo() && ends.hi() <= extent)
+        })
+    };
+    body.points()
+        .map(|(_, &p)| {
+            let along = (p - Point3::origin()).dot(normal.get());
+            p + normal.get() * (offset - along)
+        })
+        .find(in_the_box)
+        .unwrap_or_else(|| PoseValue::plane_foot(normal, offset))
 }
 
 #[cfg(test)]
@@ -60,16 +94,17 @@ mod tests {
         )
         .expect("a unit direction");
         let origin = Point3::new(0.0, 0.0, 0.5);
-        let plane = plane_of::<f64>(&PoseValue::plane_through(origin, up))
+        let body = topo::Body::new();
+        let plane = plane_of::<f64>(&PoseValue::plane_through(origin, up), &body)
             .expect("a plane pose is a parting plane");
         assert_eq!(plane.normal.get().z, 1.0);
         assert_eq!(plane.origin.z, 0.5);
         assert!(
-            plane_of::<f64>(&PoseValue::axis_through(origin, up)).is_none(),
+            plane_of::<f64>(&PoseValue::axis_through(origin, up), &body).is_none(),
             "an axis was read as a parting plane"
         );
         assert!(
-            plane_of::<f64>(&PoseValue::Point { position: origin }).is_none(),
+            plane_of::<f64>(&PoseValue::Point { position: origin }, &body).is_none(),
             "a point was read as a parting plane"
         );
     }

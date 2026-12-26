@@ -887,9 +887,9 @@ impl Within<'_, '_> {
                 let [_, placement] = args.as_slice() else {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
-                let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 Ok(Surface::Plane {
-                    frame: carrier_frame,
+                    frame: frame.with_origin(crate::held::on_plane(frame.origin(), frame.axis())),
                 })
             }
             "CYLINDRICAL_SURFACE" => {
@@ -897,9 +897,9 @@ impl Within<'_, '_> {
                 let [_, placement, radius] = args.as_slice() else {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
-                let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 Ok(Surface::Cylinder {
-                    frame: carrier_frame,
+                    frame: frame.with_origin(crate::held::on_line(frame.origin(), frame.axis())),
                     radius: self.root_radius(id, radius, expected, CYLINDER_RADIUS)?,
                 })
             }
