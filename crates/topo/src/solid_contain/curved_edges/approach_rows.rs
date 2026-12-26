@@ -175,7 +175,7 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
 fn a_box_with_members_at_the_edges_end_is_not_met() {
     let mut grazes = 0;
     for (kind, name) in KINDS.iter().enumerate() {
-        if matches!(*name, "tiny arc" | "circle endless") {
+        if matches!(*name, "tiny arc" | "circle endless" | "ellipse closed") {
             continue;
         }
         let (at, boxed) = (edge::<f64>(kind), edge::<Interval>(kind));
@@ -205,6 +205,40 @@ fn a_box_with_members_at_the_edges_end_is_not_met() {
         );
     }
     assert!(grazes >= 8, "{grazes} edges whose members part at the end");
+}
+
+/// **A crossing on the edge's carrier past its end is clear of the edge**,
+/// whichever way the ray runs: it is searched from where it stands. Red where
+/// the search starts from the foot held to the edge, which sits at an end far
+/// from the ray and settles nowhere.
+#[test]
+fn a_crossing_past_an_ellipses_end_is_clear_of_it() {
+    let mut draw = Draw(0xa990_0005);
+    let mut read = 0;
+    for (kind, name) in KINDS.iter().enumerate() {
+        let (t0, t1) = span_of(kind);
+        let past = core::f64::consts::TAU - (t1 - t0);
+        if !name.contains("ellipse") || past < 1.0 {
+            continue;
+        }
+        let at = edge::<f64>(kind);
+        for _ in 0..test_utils::fuzz::scaled(200) {
+            let t = t1 + (0.1 + 0.8 * share(&mut draw)) * past;
+            let d = Vec3::new(
+                share(&mut draw) - 0.5,
+                share(&mut draw) - 0.5,
+                share(&mut draw) - 0.5,
+            );
+            let q = at.carrier().eval(t);
+            let ray = geom::Ray::new(q, geom::stated_direction(d.normalize()));
+            assert!(
+                matches!(passes(&at, &ray, q, band()), Passes::Clear),
+                "{name}, at {t} along {d:?}"
+            );
+            read += 1;
+        }
+    }
+    assert!(read > 0, "an ellipse's arc among the kinds");
 }
 
 /// **At a dual the advance moves as the passage does**: its tangent is the

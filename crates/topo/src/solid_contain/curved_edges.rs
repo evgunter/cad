@@ -522,9 +522,9 @@ struct Approach<T: geom_core::Real> {
     own: Option<(T, Point3<T>)>,
 }
 
-/// The most places [`approach`] tries. Newton's step doubles the digits once
-/// it is close, so a search that has not settled by then is beside no one
-/// nearest place: the ray runs all but along the edge.
+/// The most places [`approach`] tries. Beside the edge the tangent
+/// step doubles the digits each time, so a search that has not settled by
+/// then is beside no one nearest place: the ray runs all but along the edge.
 // work-bound: cap — the passage is left undecided and the ray set aside; another ray is cast
 const PLACES: usize = 32;
 
@@ -536,14 +536,15 @@ const SETTLED: f64 = 0.25;
 /// no place settles, with the advance it stopped at.
 ///
 /// **The search is a choice of place, made on the values**: from each place
-/// it goes by Newton's step to where the distance from the ray is stationary,
-/// or else to where the edge's tangent line comes nearest the ray, and where
-/// neither is nearer or halves the way left, to the foot of the ray's point.
-/// It has settled where the next place lies within [`SETTLED`] of ε along the
-/// ray. Over a box the ends of the seed's stretch have to settle at the same
-/// place as its middle, or none has. An alternating foot alone closes only
-/// the square of the sine of the angle between ray and edge each time, so
-/// beside a shallow ray it stops short, at a place that depends on the seed.
+/// it goes to where the edge's tangent line comes nearest the ray, and where
+/// that neither is nearer nor halves the way left, to the foot of the ray's
+/// point. It runs on the edge's whole carrier, from the seed's foot there: a
+/// seed past the edge's end is searched from where it stands. It has settled
+/// where the next place lies within [`SETTLED`] of ε along the ray. Over a
+/// box the ends of the seed's stretch have to settle at the same place as its
+/// middle, or none has. An alternating foot alone closes only the square of
+/// the sine of the angle between ray and edge each time, so beside a shallow
+/// ray it stops short, at a place that depends on the seed.
 ///
 /// **The ray is read at that one place, and `own` holds every member's.**
 /// Any place on the edge is a fair one to bound the ray's distance from. But
@@ -585,7 +586,7 @@ fn approach<T: geom::StoresFoot>(
             own: None,
         });
     }
-    let own = search.held(near + search.turned(near).0);
+    let own = search.held(near + search.turned(near));
     own.structure_ends()
         .map(|_| Approach {
             near,
@@ -656,24 +657,13 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     }
 
     /// The tangent step with the edge's curvature in it: Newton's, for where
-    /// the distance from the ray is stationary, and how that distance curves.
-    fn turned(&self, t: T) -> (T, T) {
+    /// the distance from the ray is stationary.
+    fn turned(&self, t: T) -> T {
         let carrier = self.span.carrier();
         let (tau, d) = (carrier.deriv(t), self.ray.dir.get());
         let apart = self.on(t) - carrier.eval(t);
         let slope = tau.dot(tau) - tau.dot(d).powi(2) - carrier.deriv2(t).dot(apart);
-        (tau.dot(apart) / slope, slope)
-    }
-
-    /// Newton's step where it goes to a nearest place and not to a farthest.
-    /// Far from the edge the tangent step alone closes a fixed share of the
-    /// way each time.
-    fn newton(&self, t: T) -> Option<T> {
-        let (step, slope) = self.turned(t);
-        slope
-            .middle()
-            .is_some_and(|slope| slope > 0.0)
-            .then_some(step)
+        tau.dot(apart) / slope
     }
 
     /// Whether the ray runs exactly along the edge's tangent at `t`. Over a
@@ -705,12 +695,9 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     fn settle(&self, seed: Point3<T>) -> Result<(T, bool), T> {
         let begun = self.ray.param(seed);
         let mut near = self.foot(seed, self.span.middle()).ok_or(begun)?;
-        'places: for _ in 0..PLACES {
+        for _ in 0..PLACES {
             let (s, gap) = self.stands(near);
-            for step in [self.newton(near), Some(self.tangent(near).0)] {
-                let Some(next) = step.and_then(|step| Self::place(self.held(near + step))) else {
-                    continue;
-                };
+            if let Some(next) = Self::place(self.held(near + self.tangent(near).0)) {
                 let (at, nearer) = self.stands(next);
                 if self.within((at, s), 1.0) {
                     return Ok((if nearer < gap { next } else { near }, false));
@@ -720,7 +707,7 @@ impl<T: geom::StoresFoot> Search<'_, T> {
                 let level = self.within((nearer, gap), 1.0);
                 if nearer < gap || level && self.left(next) < 0.5 * self.left(near) {
                     near = next;
-                    continue 'places;
+                    continue;
                 }
             }
             let next = self.foot(self.on(near), near).ok_or(begun)?;
