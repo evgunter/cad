@@ -2223,7 +2223,7 @@ mod tests {
             let mut read = None;
             let left = escalated(|| {
                 let places = (at_end(&a, ta, band).1, at_end(&b, 0.0, band).1);
-                read = Some(super::super::pair_both(&a, &b, &pair, places, band).0);
+                read = Some(super::super::pair_both(&a, &b, &pair, pair.gap(band), places).0);
             });
             assert_eq!(
                 left.contains(&chord),
@@ -2342,7 +2342,7 @@ mod tests {
         let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&up, (-1.0, 1.0)));
         let pair = crate::curve_pair::Pair::of(&a, &b, (1.5, 0.0));
         let places = (at_end(&a, 1.5, band).1, at_end(&b, 0.0, band).1);
-        let (read, _) = crate::curve_pair::pair_both(&a, &b, &pair, places, band);
+        let (read, _) = crate::curve_pair::pair_both(&a, &b, &pair, pair.gap(band), places);
         assert!(matches!(read, Ok(None)), "off the first span: {read:?}");
     }
 

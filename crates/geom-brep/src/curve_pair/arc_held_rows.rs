@@ -1678,7 +1678,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             "Interval",
             false,
-            EdgePairPose::CoplanarSubSide.key(),
+            geom::CarrierRead::Gap.key(),
         ),
         IN_PLANE,
     ),

@@ -94,7 +94,7 @@ pub use whole::{at_an_angle, carriers_meet};
 use geom::CurveKind;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, Unanswered};
-use geom_core::{Band, Decide, Indeterminate, Point3};
+use geom_core::{Band, Decide, Indeterminate, Point3, Vec3};
 
 use crate::roots::{RootRefusal, Unsettled};
 use pose::{Coplanarity, Way};
@@ -1298,6 +1298,38 @@ impl<T: Decide> Pair<T> {
     }
 }
 
+/// **One value of `x`'s box**, its middle, as a place
+/// ([`geom_core::Real::from_place`]): `x` itself at a point scalar, and where
+/// it has no middle.
+pub(crate) fn place_of<T: Decide>(x: T) -> T {
+    x.middle().map_or(x, T::from_place)
+}
+
+/// **A root of two curves in one plane, `(ta, tb)`, in narrower boxes where
+/// it has them.** One step of Newton's from the boxes' middles, toward where
+/// the curves cross: at an enclosure it holds each member's own step, and is
+/// as wide as the curves are there over the sine that they cross at, whatever
+/// an arm's formula made of it. Each parameter's is taken where it lies in its
+/// box and is narrower, so a point is kept as it is, and so is a root at no
+/// angle, whose step has no bound.
+///
+/// It is a place to read, and proves nothing of the root: the reader decides
+/// the gap between the two points there ([`Found::read_placed`]).
+fn narrowed<T: Decide>((a, b): (&Span<'_, T>, &Span<'_, T>), (ta, tb): (T, T)) -> (T, T) {
+    let (s, t) = (place_of(ta), place_of(tb));
+    let ((p, dp), (q, dq)) = (a.carrier().ders1(s), b.carrier().ders1(t));
+    let w = q - p;
+    let cross = |x: Vec3<T>, y: Vec3<T>| x.x * y.y - x.y * y.x;
+    let turn = cross(dp, dq);
+    let within = |narrow: T, wide: T| match (narrow.structure_ends(), wide.structure_ends()) {
+        (Some(x), Some(of)) => of.lo() <= x.lo() && x.hi() <= of.hi() && x.width() < of.width(),
+        _ => false,
+    };
+    let taken = |step: T, held: T| if within(step, held) { step } else { held };
+    let (ds, dt) = (cross(w, dq) / turn, cross(w, dp) / turn);
+    (taken(s + ds, ta), taken(t + dt, tb))
+}
+
 /// A decided gap at a polished pair, handed from the pair read to the
 /// window it composes with ([`window_off`]), which reads no gap again.
 type GapRead = Result<geom_core::Decided, Indeterminate>;
@@ -1326,8 +1358,8 @@ impl CandidateRead {
     }
 }
 
-/// **A pair read on both spans**: the gap between its two points
-/// ([`Pair::gap`], `MeetRead::PairGap`), and each parameter's place on its span,
+/// **A pair read on both spans**: the `gap` between its two points
+/// ([`Pair::gap`], `MeetRead::PairGap`), as the caller read it, and each parameter's place on its span,
 /// read once at the stop (`places`, [`PlaceRead`]). A gap in the band is
 /// a meeting, its side on each span the parameter's place: inside, on the
 /// branch about the span's middle with the gap's margin, or at an end; a
@@ -1341,10 +1373,9 @@ fn pair_both<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     pair: &Pair<T>,
+    gap: Result<geom_core::Decided, Escalation<MeetRead>>,
     (on_a, on_b): (PlaceRead, PlaceRead),
-    band: Band,
 ) -> (Both<T>, GapRead) {
-    let gap = pair.gap(band);
     let Ok(geom_core::Decided {
         sign: geom_core::Sign::Zero,
         margin,
@@ -1451,6 +1482,21 @@ impl<T: Decide> Found<T> {
     /// root: in the band's gap it escalates, and past the band the root is
     /// no point of both curves, which refuses and is never read as no
     /// meeting. A place decided off a span needs no gap.
+    ///
+    /// **At an enclosure the pair is first narrowed** ([`narrowed`]), and then
+    /// two things are read apart that the gap between its boxes' points adds
+    /// up. How far along its curve a box lays its point is held to the zero,
+    /// so two readings of the place are one point to the band, as a touch's
+    /// are (`EdgePairPose::TouchSpread`; `pose`, "A touch's spread"). How far
+    /// apart the two curves are is the gap at one parameter of each box, its
+    /// middle: those points are on the two curves at every member, and each is
+    /// where its box is against its span's ends, since that is read over the
+    /// box. Where the two do not both read zero, the gap between the boxes'
+    /// points answers or refuses.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: the gap at the middles, where it or a spread does not read zero, is not what answers (ledger row F84); where both do, it is spliced whole"
+    )]
     fn read_placed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
     where
         T: geom::StoresFoot,
@@ -1459,9 +1505,28 @@ impl<T: Decide> Found<T> {
         // branch: moving a parameter by a turn rounds, at a carrier's size.
         // A place against the ends is the arm's own parameter's, whose turn
         // is read there ([`Span::branch`]).
-        let pair = Pair::of(a, b, (a.branch(c.ta), b.branch(c.tb)));
+        let (ta, tb) = narrowed((a, b), (c.ta, c.tb));
+        let pair = Pair::of(a, b, (a.branch(ta), b.branch(tb)));
+        let gap = || {
+            let middles = geom_core::k_stats::sealed(|| {
+                let one_place = [(a, ta), (b, tb)].into_iter().all(|(span, t)| {
+                    let along = span.speed_sup().get() * geom_core::width(t);
+                    pose::spread_held(along, band).is_ok()
+                });
+                let at = (place_of(pair.ta), place_of(pair.tb));
+                one_place.then(|| Pair::of(a, b, at).gap(band))
+            });
+            if let Some(Ok(read)) = *middles.look()
+                && read.sign == geom_core::Sign::Zero
+            {
+                let _answers = middles.splice();
+                return Ok(read);
+            }
+            let _not_what_answers = middles.dropped_under("F84");
+            pair.gap(band)
+        };
         let read = || {
-            let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
+            let places = (PlaceRead::of(a, ta, band), PlaceRead::of(b, tb, band));
             if [&places.0, &places.1]
                 .map(|p| p.place)
                 .contains(&Ok(Place::Past))
@@ -1470,7 +1535,7 @@ impl<T: Decide> Found<T> {
                 geom_core::k_stats::splice(places.1.record);
                 return Ok(None);
             }
-            match pair_both(a, b, &pair, places, band) {
+            match pair_both(a, b, &pair, gap(), places) {
                 (Ok(None), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
                     row: MeetRead::PairGap.erased(),
                 })),
@@ -1547,7 +1612,7 @@ impl<T: Decide> Found<T> {
         let pair = Pair::of(a, b, (c.ta, c.tb));
         let on_both = |how: CandidateRead| -> (Both<T>, GapRead) {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
-            pair_both(a, b, &pair, *places, band)
+            pair_both(a, b, &pair, pair.gap(band), *places)
         };
         let Some(bound) = c.bound else {
             self.offer((a, b), (pair.on_a, c.root), || on_both(how).0, band);
@@ -2230,6 +2295,8 @@ mod end_rule_rows;
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod far_pass_rows;
+#[cfg(test)]
+mod fine_band_rows;
 #[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]

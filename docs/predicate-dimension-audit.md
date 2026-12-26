@@ -3700,8 +3700,10 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), and a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`).
+  conics that is parted or not in one plane (`conic_conic`), a gap that
+  refutes nothing (`locus.rs` `definite_over_in_band`), and the gap at the
+  middles of a root's boxes, where the gap between the boxes' own points is
+  read after it (`curve_pair.rs` `Found::read_placed`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record. The one left was undecided, or does not bear on it. That rests on

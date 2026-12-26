@@ -12,7 +12,8 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom::{Circle, Curve3, Ellipse, Frame, Line, Surface};
-use geom_core::{Arc2, Band, Point2, Point3, Size, Vec3};
+use geom_core::lift::Stated;
+use geom_core::{Arc2, Band, Bounds as _, Interval, Point2, Point3, Real, Size, Vec3};
 
 use super::{Charted, InOnePlane, SketchSpan};
 use crate::SketchLine;
@@ -130,6 +131,50 @@ fn an_edges_image_moves_by_no_more_than_two_zeros() {
         }
     }
     assert!(most >= 1.0, "no arc comes near the bound: {most}");
+}
+
+/// **Charting an edge widens a box by a few roundings at its own size**: the
+/// middle of each kind's image, on the tilted plane, against the widest that
+/// the size's own rounding is. Red where the offset from an image's stored
+/// point to its middle is a difference of two turned vectors, and where a
+/// direction is divided by its length.
+#[test]
+fn charting_an_edge_widens_it_by_a_few_roundings() {
+    let i = <Interval as Real>::from_f64;
+    let tilted = Frame::new(
+        Point3::new(1e3, 700.0, -300.0),
+        Vec3::new(1.0, 2.0, 3.0),
+        Vec3::new(3.0, 0.0, -1.0),
+    );
+    let frame = tilted.fixture_at(i);
+    let plane = Charted::record(SurfaceKey::default(), &Surface::Plane { frame });
+    let size = 40.0;
+    let mut most = [0.0_f64; 3];
+    for k in 0..60 {
+        let turn = 0.1 * f64::from(k);
+        let toward = tilted.u_ref() * turn.cos() + tilted.v_ref() * turn.sin();
+        let on = Frame::new(tilted.at_local((3.0, -7.0, 0.0)), tilted.axis(), toward);
+        let (line, length) = Line::chord(on.origin(), on.at_local((size, 0.0, 0.0)));
+        let (p, q) = (Size::fixture(size), Size::fixture(0.4 * size));
+        let edges = [
+            (Curve3::Line(line), (0.0, length)),
+            (Curve3::Circle(Circle::new(on, p)), (turn, turn + 1.0)),
+            (Curve3::Ellipse(Ellipse::new(on, p, q)), (turn, turn + 1.0)),
+        ];
+        for ((edge, (t0, t1)), most) in edges.into_iter().zip(&mut most) {
+            let edge = edge.fixture_at(Stated(i));
+            let span = Span::new(&edge, (i(t0), i(t1)));
+            let key = SurfaceKey::default();
+            let held = InOnePlane::on_record(&plane, [(key, span), (key, span)]).unwrap();
+            let at = held.spans[0].carrier.eval(i(0.5 * (t0 + t1)));
+            for x in [at.x, at.y] {
+                let ends = x.ends().unwrap();
+                *most = most.max((ends.hi() - ends.lo()) / (size * f64::EPSILON));
+            }
+        }
+    }
+    println!("{most:?} roundings");
+    assert!(most.iter().all(|&most| most <= 40.0), "{most:?} roundings");
 }
 
 /// **A line's image does not move with where the line's origin stands**: a

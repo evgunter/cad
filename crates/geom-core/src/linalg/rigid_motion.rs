@@ -2009,6 +2009,62 @@ impl<T: Real> RigidMotion<T> {
         let turn = Mat3::from_cols(along, left, Vec3::unit_z());
         Self::image(self.origin, self.linear(), turn)
     }
+
+    /// **`d`'s components in this frame's `uv` plane**, on the `v` that the
+    /// frame holds. At an enclosure a second axis read as `w × u` is several
+    /// times wider.
+    #[must_use]
+    pub fn across(self, d: Vec3<T>) -> Vec2<T> {
+        Vec2::new(d.dot(self.u().get()), d.dot(self.v().get()))
+    }
+
+    /// **The direction of `d`'s shadow on this frame's `uv` plane**, in the
+    /// plane's own coordinates: `d`'s components there over `√(1 − h²)`,
+    /// `h` its component along `w`. `d` is unit, so that is their length,
+    /// and the quotient is a unit over the reals. An enclosure is as wide as
+    /// the components, where dividing by their own length would widen it by
+    /// as much again. A `d` along `w` casts none, and is poison.
+    #[must_use]
+    pub fn shadow(self, d: UnitVec3<T>) -> UnitVec2<T> {
+        let h = d.get().dot(self.w().get());
+        nearest_in_plane(self.across(d.get()) / (T::one() - h.powi(2)).sqrt())
+    }
+
+    /// **The first axis of `of` once its `uv` plane is rolled into this
+    /// frame's**, in this frame's plane coordinates: its image under the least
+    /// turn that takes `of`'s `w` onto this frame's, or onto its reverse
+    /// where that is nearer. A turn's image of a unit, and in the plane since
+    /// it is square to `w`, so it is a unit over the reals, and is not divided
+    /// by its length at an enclosure ([`Self::shadow`]).
+    #[must_use]
+    pub fn rolled_seam(self, of: Self) -> UnitVec2<T> {
+        let u = of.u().get();
+        nearest_in_plane(self.across(u) - self.roll_off(of.w(), u))
+    }
+
+    /// **What the roll of [`Self::rolled_seam`] takes from the shadow of
+    /// `d`**, a vector of the plane square to `axis`: `d`'s components in this
+    /// frame's `uv` plane, less those of its rolled image. It is formed as
+    /// itself, a product of two leans, and so is as small as they are.
+    ///
+    /// The least turn of a unit `a` onto a unit `w` takes a `d` square to `a`
+    /// to `d − (a + w)(d·w)/(1 + a·w)`; `a` is `axis` on `w`'s side, so the
+    /// divisor is at least one.
+    #[must_use]
+    pub fn roll_off(self, axis: UnitVec3<T>, d: Vec3<T>) -> Vec2<T> {
+        let (a, w) = (axis.get(), self.w().get());
+        let side = a.dot(w);
+        let facing = |x: T| T::select_le_zero(side, T::zero() - x, x);
+        let Vec2 { x, y } = self.across(a);
+        Vec2::new(facing(x), facing(y)) * (d.dot(w) / (T::one() + facing(side)))
+    }
+}
+
+/// The unit nearest `v`, a unit over the reals by the caller's formula
+/// ([`Real::nearest_unit`]).
+fn nearest_in_plane<T: Real>(v: Vec2<T>) -> UnitVec2<T> {
+    let [x, y, _] = T::nearest_unit([v.x, v.y, T::zero()]);
+    UnitVec2::by_identity(Vec2::new(x, y))
 }
 
 impl<T: Real> RigidMotion<T> {
@@ -5981,6 +6037,7 @@ mod mint_rows {
     //! independently of any bound), over a counterexample search.
     use super::tests::{SITE, band};
     use super::*;
+    use crate::Bounds as _;
     use test_utils::fuzz;
 
     /// `MINT_UNITS` in metres of a unit axis.
@@ -7109,6 +7166,67 @@ mod mint_rows {
             ),
             "a roll along the aim: {along:?}"
         );
+    }
+
+    /// **A plane rolled into a frame's is turned by the least turn that takes
+    /// its axis onto the frame's, or onto its reverse where that is nearer**:
+    /// against that turn made from its angle, for frames that lean every way,
+    /// and for ones that lean by down to a rounding. A shadow is against its
+    /// components over their own length. Each is a unit, and at an enclosure
+    /// it holds the value at a point and is no wider than a few roundings.
+    #[test]
+    fn a_rolled_plane_is_the_least_turns_image() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::a_rolled_plane");
+        let lift = |m: RigidMotion<f64>| m.fixture_at(crate::Interval::from_f64);
+        let near = |got: Vec2<f64>, want: Vec2<f64>, what: &str| {
+            assert!(
+                (got - want).norm() < 1e-14,
+                "{what}: {got:?} is not {want:?}"
+            );
+        };
+        for k in 0..fuzz::scaled(400) {
+            let d = &mut rng;
+            let into = turn(d);
+            let lean = d.range(0.0, 1.5) * 0.1_f64.powi(i32::try_from(k % 17).unwrap());
+            let hinge = into.spun_onto(UnitVec2::of_angle(d.range(-3.0, 3.0)));
+            let turned = |by: f64| RigidMotion::rotation(hinge.u(), by).unwrap();
+            let spun = hinge
+                .carried_by(turned(lean))
+                .spun_onto(UnitVec2::of_angle(d.range(-3.0, 3.0)));
+            let of = if k.is_multiple_of(2) {
+                spun
+            } else {
+                spun.reversed()
+            };
+            // The turn back about the hinge brings the plane into the frame's.
+            let image = |x: Vec3<f64>| into.across(turned(-lean).transform_vec(x));
+            let seam = into.rolled_seam(of);
+            near(seam.get(), image(of.u().get()), "seam");
+            let arm = of.u().get() * d.range(-3.0, 3.0) + of.v().get() * d.range(-3.0, 3.0);
+            let off = into.roll_off(of.w(), arm);
+            near(into.across(arm) - off, image(arm), "arm");
+            let shadow = into.shadow(of.u());
+            near(
+                shadow.get(),
+                into.across(of.u().get()).normalize(),
+                "shadow",
+            );
+            for (x, boxed) in [
+                (seam, lift(into).rolled_seam(lift(of))),
+                (shadow, lift(into).shadow(lift(of).u())),
+            ] {
+                assert!((x.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON, "{x:?}");
+                for (x, boxed) in [(x.get().x, boxed.get().x), (x.get().y, boxed.get().y)] {
+                    let ends = boxed.ends().unwrap();
+                    let slack = 4.0 * f64::EPSILON;
+                    assert!(
+                        ends.lo() - slack <= x && x <= ends.hi() + slack,
+                        "{x} of {boxed:?}"
+                    );
+                    assert!(ends.hi() - ends.lo() < 1e2 * f64::EPSILON, "{boxed:?}");
+                }
+            }
+        }
     }
 
     /// **A point read through a stored frame and placed back stays within

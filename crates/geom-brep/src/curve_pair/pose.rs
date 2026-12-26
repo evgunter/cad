@@ -537,6 +537,11 @@
 //!   readings are one; at `Interval` the angle's own enclosure is the
 //!   spread, read as `r·width(θ_hi)` (`angle_spread`).
 //!
+//! **A crossing given in one plane is held alike** ("A pair given in one
+//! plane"): at an enclosure each of its places is, on the box of its
+//! parameter, where its gap is read at one value of that box
+//! (`Found::read_placed`).
+//!
 //! **Two operand orders read two carriers.** Swapped, the touch is
 //! placed on the other carrier, whose point lies from the first's by up
 //! to twice the spread and the gap between the carriers there (at most
@@ -3963,7 +3968,15 @@ fn coplanar_ellipses<T: Decide>(
         },
         degree: 2,
     };
-    let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
+    // Read at one value of an angle's box, so a cut's side and a root's zero
+    // are the curves' there, at every member. A box lays the first's point out
+    // along it, off the second by more than the curves' own widths, and the
+    // span that a root is reported on reads the box
+    // ([`super::Found::read_placed`], [`super::Found::read`]).
+    let residual = |theta: T| {
+        let theta = super::place_of(theta);
+        geom::level_clearance(kb.level_at(ka.point_at(theta)), small)
+    };
     subdivided(
         (ka, kb),
         Terms::Local(local),

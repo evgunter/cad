@@ -34,7 +34,8 @@
 //!   over the reals.
 //! - One crate-private maker per closed-form identity, each called only
 //!   beside the formula that proves it: [`crate::Arc2::from_chord_radials`],
-//!   [`crate::Arc2::radial_from`] and [`crate::Ellipse2::phase_from`].
+//!   [`crate::Arc2::radial_from`], [`crate::Ellipse2::phase_from`],
+//!   [`crate::RigidMotion::shadow`] and [`crate::RigidMotion::rolled_seam`].
 //!
 //! No maker takes two numbers on trust, and none accepts a vector
 //! within a band of unit.

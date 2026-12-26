@@ -74,14 +74,14 @@
 use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
 use geom_core::{
     Arc2, ArcSweep, Band, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Size,
-    SizeRefusal, UnitVec2, Vec2, Vec3,
+    SizeRefusal, Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
 use super::pose::{Coplanarity, first_road};
 use super::{
     Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
-    SpanEnd,
+    SpanEnd, place_of,
 };
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
@@ -344,8 +344,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
 /// It is a place ([`Real::from_place`]): its tangent is zero, and the
 /// spans' own motion stays in the differences.
 fn stood<T: Decide>(p: Point3<T>) -> Point3<T> {
-    let at = |x: T| x.middle().map_or(x, |m| T::from_place(m));
-    Point3::new(at(p.x), at(p.y), at(p.z))
+    Point3::new(place_of(p.x), place_of(p.y), place_of(p.z))
 }
 
 /// The point of the end `hit` names.
@@ -399,12 +398,8 @@ struct Chart<T: Real>(Frame<T>);
 
 impl<T: Decide> Chart<T> {
     fn point(&self, p: Point3<T>) -> Point3<T> {
-        let (x, y) = self.0.in_plane(p);
+        let Vec2 { x, y } = self.0.motion().across(p - self.0.origin());
         Point3::new(x, y, T::zero())
-    }
-
-    fn vector(&self, d: Vec3<T>) -> Vec2<T> {
-        Vec2::new(d.dot(self.0.u_ref()), d.dot(self.0.v_ref()))
     }
 
     /// **The placement of a conic's image**, `own` the conic standing at
@@ -414,22 +409,16 @@ impl<T: Decide> Chart<T> {
     /// charted point.
     fn placement(&self, at: &Frame<T>, own: &Curve3<T>, mid: T) -> Frame<T> {
         let side = at.axis().dot(self.0.axis());
-        // The least rotation that takes the unit `a` onto the normal `n`
-        // takes a unit `u` square to `a` to `u − (a + n)(u·n)/(1 + a·n)`.
-        // `a` is the axis on the normal's side, so the divisor is at least
-        // one.
-        let facing = |x: T| T::select_le_zero(side, T::zero() - x, x);
-        let share = at.u_ref().dot(self.0.axis()) / (T::one() + facing(side));
-        let (u, a) = (self.vector(at.u_ref()), self.vector(at.axis()));
-        let seam = UnitVec2::normalized(u - Vec2::new(facing(a.x), facing(a.y)) * share);
-        let run = RigidMotion::world().spun_onto(seam);
+        let chart = self.0.motion();
+        let run = RigidMotion::world().spun_onto(chart.rolled_seam(at.motion()));
         let run = RigidMotion::select_le_zero(side, run.reversed_as_difference(), run);
-        // The stored origin is charted, and moved by what the image's
-        // offset from it to `mid` differs by from the charted one, so what
-        // rounds is of the conic's size.
+        // The stored origin is charted, and moved by what the roll takes from
+        // the offset to `mid`, read as itself: the difference of the charted
+        // offset and the image's would widen a box by both.
         let p = own.eval(mid);
-        let to = self.vector(at.u_ref() * p.x + at.v_ref() * p.y);
-        let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
+        let to = at.u_ref() * p.x + at.v_ref() * p.y;
+        let Vec2 { x, y } = chart.roll_off(at.axis_unit(), to);
+        let moved = Vec3::new(x, y, T::zero());
         Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
 
@@ -442,12 +431,15 @@ impl<T: Decide> Chart<T> {
         let world = Frame::of_motion(&RigidMotion::world());
         let carrier = match edge.carrier() {
             Curve3::Line(line) => {
-                let along = self.vector(line.dir.get());
                 let run = RigidMotion::world()
-                    .spun_onto(UnitVec2::normalized(along))
+                    .spun_onto(self.0.motion().shadow(line.dir))
                     .u();
-                let moved = Vec3::new(along.x, along.y, T::zero()) - run.get();
-                Curve3::line(self.point(line.origin) + moved * mid, run)
+                // The shadow of a unit that rises `h` is `√(1 − h²)` long. What
+                // it lacks of the image's unit is read as itself, as in
+                // `Self::placement`.
+                let h2 = line.dir.get().dot(self.0.axis()).powi(2);
+                let short = h2 / (T::one() + (T::one() - h2).sqrt());
+                Curve3::line(self.point(line.origin) - run.get() * (short * mid), run)
             }
             Curve3::Circle(circle) => {
                 let own = Curve3::Circle(circle.placed(|_| world));
