@@ -12,6 +12,7 @@ use super::{DEGREE, ScrewNet, piece_series, point, points};
 
 /// Into how many equal parts a span of the section is cut to read how near
 /// the axis it comes.
+// work-bound: unspendable — every part is read, and how tight the radii are turns on how many
 const PARTS: u32 = 8;
 
 /// Between which distances from the axis a screw's wall lies, in metres

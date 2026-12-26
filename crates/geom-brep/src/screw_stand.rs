@@ -305,7 +305,9 @@ impl<T: Decide> Standing<'_, T> {
     /// each side is off it. A crossing that the grid misses is
     /// [`ScrewStand::Untold`].
     fn sides(&self, off: impl Fn(Point3<T>) -> T) -> ScrewStand<T> {
+        // work-bound: unspendable — every point is read, and which crossings are shown turns on how many
         const ACROSS: u32 = 16;
+        // work-bound: unspendable — every point is read, and which crossings are shown turns on how many
         const ALONG: u32 = 8;
         let part = |i: u32, n: u32| T::integer(i) / T::integer(n);
         let end = Self::bound(self.net.chart_end());

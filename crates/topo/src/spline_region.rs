@@ -444,8 +444,10 @@ fn nearest_on_row<T: Decide<Value = T>>(
 ) -> (f64, f64) {
     // A piece of a section, of degree 5 at most, is not nearest twice
     // within an eighth of its span but where it is about as near.
+    // work-bound: unspendable — every sample is read, and where the guess starts turns on how many
     const SAMPLES: u32 = 8;
     // `GOLDEN_SECTION^48` of a sample's step is under 1e-10 of it.
+    // work-bound: unspendable — every step is made, and how near the guess comes turns on how many
     const STEPS: u32 = 48;
     let (v0, v1) = chart.knot_values_v().domain();
     let v = v.clamp(v0.value_channel(), v1.value_channel());
