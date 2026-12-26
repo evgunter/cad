@@ -38,3 +38,6 @@ B, round 4: two forms, `clearance` and `offset(A, from: B)`; `distance`, `gap` a
 B, round 4: harness 293,841 tokens in all.
 
 C, round 4: three forms, `offset(b, from a)`, `miss(b, a)` with a value, `clearance` with none; `thickness` as sugar; `distance` and `gap` go. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 54, 'cache_creation_input_tokens': 570440, 'cache_read_input_tokens': 4332764, 'output_tokens': 70524} 2026-12-25T23:33:35.521Z 2026-12-26T01:46:22.191Z
+C, round 4: harness 310,803 tokens in all.
+
+A, round 4: one set of offsets, two quantifiers (least, one) and part or carrier; keeps `distance` and `gap` as "everywhere", with the modifier `least`; `miss` goes as a word. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 74, 'cache_creation_input_tokens': 427960, 'cache_read_input_tokens': 4348665, 'output_tokens': 77687} 2026-12-25T23:33:35.521Z 2026-12-26T01:47:08.406Z
