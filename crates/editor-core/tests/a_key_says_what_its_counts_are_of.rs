@@ -162,7 +162,13 @@ fn grid(
 /// A family over `(k, j)`, its copies standing by `k` alone, so that no
 /// edit of its binder is refused.
 fn nested() -> (ProfileDoc, RecipeNodeId, [VarId; 2], RecipeNodeId) {
-    let (doc, block) = doc();
+    nested_in(doc())
+}
+
+/// [`nested`]'s family, of a block that a document has.
+fn nested_in(
+    (doc, block): (ProfileDoc, RecipeNodeId),
+) -> (ProfileDoc, RecipeNodeId, [VarId; 2], RecipeNodeId) {
     let (doc, k) = fixture::index(doc, "k", 3);
     let (doc, j) = fixture::index_of(doc, "j", count(3), Some(k));
     let (doc, xs) = fixture::family_of(doc, block, vec![slide(TargetAxis::X, k, 2.0)]);
@@ -475,7 +481,10 @@ fn a_takeover_makes_no_key_another_members() {
 /// refusal says which key.
 #[test]
 fn a_split_and_an_inline_carry_a_key() {
-    let (nest, block, [k, j], xs) = nested();
+    // An index that stays in the host, so that the part mints other ids.
+    let (host, block) = doc();
+    let (host, _) = fixture::index(host, "stays", 2);
+    let (nest, block, [k, j], xs) = nested_in((host, block));
     let entries = vec![
         Spell::less(
             xs,
@@ -509,6 +518,8 @@ fn a_split_and_an_inline_carry_a_key() {
     let in_part = out.node_map[&list];
     assert_eq!(corners(&run(&out.part), in_part), whole, "in the part");
     assert_kept(&out.part);
+    let family = out.part.var_named("k").expect("`k` crosses");
+    assert_ne!(family, k, "minted anew");
 
     let mut store = fixture::resolver::PartStore::default();
     store.insert(out.part.clone(), Tol::witness());
