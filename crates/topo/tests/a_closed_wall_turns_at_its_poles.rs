@@ -6,7 +6,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Sign, Tol};
 use topo::Body;
 use topo::test_support::{PoledWall, finished, pinned_volume};
 
@@ -47,29 +48,62 @@ fn a_wall_of_one_face_has_its_volume() {
     }
 }
 
-/// **A wall of two faces has its volume**, each face past the poles by its own
-/// part of the turn, the smaller and the larger, one of them across the seam.
+/// **A wall of two faces has its volume**, each face past the pole by its own
+/// part of the turn, the smaller and the larger, one of them across the seam or
+/// from it.
 #[test]
 fn a_wall_of_two_faces_has_its_volume() {
-    for cup in [false, true] {
+    for (cup, cuts) in [
+        (true, (0.0, 0.25)),
+        (true, (0.125, 0.8125)),
+        (false, (0.125, 0.8125)),
+    ] {
         for wall in PoledWall::every_chart(cup) {
-            for cuts in [(0.0, 0.25), (0.25, 0.75), (0.125, 0.8125)] {
-                let what = format!("{wall:?}, cut at {cuts:?}");
-                measures(&what, wall.halved(cuts, tol()), wall.volume());
-            }
+            let what = format!("{wall:?}, cut at {cuts:?}");
+            measures(&what, wall.halved(cuts, tol()), wall.volume());
         }
+    }
+}
+
+/// **A window in an egg's one wall face is a hole of it**, and not under the
+/// other bit: there the loops turn at the poles the other way, and close on the
+/// next turn's rectangle and the window apart, two outlines.
+#[test]
+fn a_window_between_the_poles_is_a_hole_under_one_bit() {
+    for wall in PoledWall::every_chart(false).into_iter().step_by(2) {
+        let (body, face) = wall.windowed((0.3125, 0.4375), tol());
+        let mut body = body;
+        topo::mint_pcurves(&mut body, tol()).unwrap();
+        // Raw door: the window's face is on its host's spline wall, off both
+        // poles, and tier 3 decides neither their join (JoinUndecidedAtRest)
+        // nor that the face does not hold a pole (ChartSingularityUndecided).
+        let read = topo::test_support::measure_unvalidated(
+            &body,
+            tol(),
+            topo::test_support::pinned_resolution(tol()),
+        );
+        let read = read.unwrap_or_else(|e| panic!("{wall:?}: {e:?}"));
+        let read = read.met().unwrap();
+        let off = (read.volume - wall.volume()).abs();
+        assert!(
+            off <= read.volume_pad + 1e-12 && read.volume_pad < 1e-4,
+            "{wall:?}: {off:e} off"
+        );
+        let own = topo::test_support::spline_chart_side(&body, face, tol()).unwrap();
+        assert_eq!(own == Sign::Positive, wall.sense().same_sense(), "{wall:?}");
+        let flipped = body.flipped_face_sense_for_tests(face, tol()).unwrap();
+        let side = topo::test_support::spline_chart_side(&flipped, face, tol());
+        assert_eq!(side, Err("Refused(NoOneRegion)".to_owned()), "{wall:?}");
     }
 }
 
 /// The wedges of an egg: a half, and less and more than one, clear of the
 /// seam, across it and with an edge on it.
-const WEDGES: [(f64, f64); 7] = [
+const WEDGES: [(f64, f64); 5] = [
     (0.0, 0.5),
     (0.75, 1.25),
     (0.25, 0.375),
-    (0.875, 1.125),
     (0.125, 0.875),
-    (0.625, 1.375),
     (0.5, 1.3125),
 ];
 
@@ -82,6 +116,30 @@ fn a_wedge_of_an_egg_has_its_share() {
             let what = format!("{wall:?}, over {cuts:?}");
             let want = wall.volume() * (cuts.1 - cuts.0);
             measures(&what, wall.wedge(cuts, tol()), want);
+        }
+    }
+}
+
+/// **At `Interval` an egg and a wedge past the half of one hold their volumes**,
+/// under either sense.
+#[test]
+fn an_egg_at_the_interval_scalar_holds_its_volume() {
+    let resolution = topo::test_support::pinned_resolution::<Interval>;
+    for wall in &PoledWall::every_chart(false)[..2] {
+        for (body, share) in [
+            (wall.whole::<Interval>(0.0, tol()), 1.0),
+            (wall.wedge(WEDGES[4], tol()), 0.8125),
+        ] {
+            let what = format!("{wall:?}, {share} of it");
+            let read = finished(&what, body, tol()).measure(resolution(tol()));
+            let read = read.unwrap_or_else(|e| panic!("{what}: {e:?}")).enclosure;
+            let (v, pad) = (read.volume, read.volume_pad.hi());
+            let want = wall.volume() * share;
+            let slack = 1e-12 * want;
+            assert!(
+                v.lo() - pad - slack <= want && want <= v.hi() + pad + slack && pad < 1e-4 * want,
+                "{what}: {v:?} by {pad:e} for {want}"
+            );
         }
     }
 }

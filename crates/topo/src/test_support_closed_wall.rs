@@ -237,7 +237,9 @@ pub fn barrel_solid_windowed(
     tol: Tol,
 ) -> Body<f64> {
     let (mut body, ends, across) = walled(wall, axis, cuts, tol);
-    plant_window(&mut body, across, (wall, axis), (window, height), tol);
+    let key = body.get_face(across).unwrap().surface;
+    let rise = |u| generator(wall, key, axis, u);
+    plant_window(&mut body, across, (wall, axis), rise, (window, height), tol);
     capped(body, ends, tol)
 }
 
@@ -326,11 +328,13 @@ fn walled(
 }
 
 /// The window over `[a, b]` by `[z0, z1]` planted in the wall face `host`
-/// of `body`, whose rows are not minted yet.
-fn plant_window(
+/// of `body`, whose rows are not minted yet, its sides on the wall's generators,
+/// each stated by `rise` over the whole wall.
+pub(crate) fn plant_window(
     body: &mut Body<f64>,
     host: crate::FaceKey,
     (wall, axis): (&NurbsSurface<f64>, ChartAxis),
+    rise: impl Fn(f64) -> EdgeCurveSpec<f64>,
     ((a, b), (z0, z1)): ((f64, f64), (f64, f64)),
     tol: Tol,
 ) {
@@ -347,7 +351,7 @@ fn plant_window(
         ),
         param_start: z0,
         param_end: z1,
-        ..generator(wall, key, axis, u)
+        ..rise(u)
     };
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let strut = body.mev_line(fan(at_rim), at(wall, a, z0), tol).unwrap();

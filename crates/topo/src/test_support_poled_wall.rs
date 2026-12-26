@@ -15,7 +15,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Decide, Point2, Point3, Tol, Vec3};
 
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
-use crate::test_support_closed_wall::{closed_wall, exchanged, rim};
+use crate::test_support_closed_wall::{closed_wall, exchanged, plant_window, rim};
 use crate::{AtRestPolicy, Body, SurfaceKey};
 
 /// A meridian's three rows of control: each one's radius and height.
@@ -245,6 +245,26 @@ impl PoledWall {
         body
     }
 
+    /// **An egg in one wall face with a window in it**, a rectangle of the wall
+    /// over the turn `[a, b]`, clear of the seam at 0: a ring of that face and
+    /// the outline of one of its own on the same wall. The solid is
+    /// [`Self::whole`]'s. The first face is the one with the ring.
+    ///
+    /// # Panics
+    ///
+    /// Where a construction operator refuses, or the wall is a cup or runs down.
+    #[must_use]
+    pub fn windowed(&self, over: (f64, f64), tol: Tol) -> (Body<f64>, crate::FaceKey) {
+        assert!(!self.cup() && !self.down, "an egg's window on its own rows");
+        let mut body = self.whole::<f64>(0.0, tol);
+        let face = body.faces().next().unwrap().0;
+        let key = body.get_face(face).unwrap().surface;
+        let rise = |u| self.meridian(key, u);
+        let on = (&self.upright(), self.round);
+        plant_window(&mut body, face, on, rise, (over, (0.25, 0.75)), tol);
+        (body, face)
+    }
+
     /// A cup in one wall face ([`Self::whole`]) with a strut in it, the
     /// meridian at the turn `u` from the foot up, and the strut's two halves.
     ///
@@ -356,6 +376,7 @@ impl PoledWall {
             }
         };
         let mut planes = vec![Rechart::new(plane(b, 1.0), far.face, FaceSense::ALONG)];
+        let mut edge = None;
         #[allow(clippy::float_cmp)] // the caller's own dyadic turns
         if b - a != 0.5 {
             let site = MefSite::Chords {
@@ -367,8 +388,18 @@ impl PoledWall {
                 Rechart::new(plane(a, -1.0), far.face, FaceSense::ALONG),
                 Rechart::new(plane(b, 1.0), axis.face, FaceSense::ALONG),
             ];
+            edge = Some(axis.edge);
         }
         body.set_face_surfaces_describing(planes, &[], tol).unwrap();
+        if let Some(edge) = edge {
+            let [one, two] =
+                crate::edge_faces(&body, edge).map(|face| body.get_face(face).unwrap().surface);
+            let between = EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(one, two),
+                selector: geom_brep::CurveSelector::Witness(Point3::new(f(0.0), f(0.0), f(0.5))),
+            };
+            body.restate_stored_edge(edge, between, tol).unwrap();
+        }
         body
     }
 }

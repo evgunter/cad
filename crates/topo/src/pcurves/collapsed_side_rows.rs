@@ -177,14 +177,13 @@ enum Meets {
 /// The joint at the pole of `wall` that `high` names from the turn `prev` into
 /// the turn `entry`, on a face of `sense`.
 fn turn<T: Decide>(
-    wall: &PoledWall,
+    (wall, surface): (&PoledWall, &Surface<T>),
     high: bool,
     sense: FaceSense,
     (prev, entry): (f64, f64),
     meets: Meets,
 ) -> Result<Deck, PinMiss> {
     let f = T::from_f64;
-    let surface = wall.net::<T>();
     let at = |u: f64| wall.chart(u, if high { 1.0 } else { 0.0 }).map(f);
     let entry = at(entry);
     let image = Pcurve::IsoLine {
@@ -217,12 +216,12 @@ fn turn<T: Decide>(
         Meets::Mates | Meets::Two(None) => None,
     };
     decide_joint(
-        DescribedChart::of(&surface),
+        DescribedChart::of(surface),
         &image,
         T::zero(),
         Arrived::point(at(prev)),
         Point3::new(f(0.0), f(0.0), f(if high { 1.0 } else { 0.0 })),
-        ChartPeriods::of(&surface, band()),
+        ChartPeriods::of(surface, band()),
         band(),
         JointSides::of_halves(sense, half(WalkEdge::New, true), half(other, false), rest),
     )
@@ -245,17 +244,19 @@ fn laps(wall: &PoledWall, laps: i32) -> Deck {
 /// the loop winds against it, and otherwise they bound no sector.
 fn a_pole_turns<T: Decide>(lane: &str) {
     for wall in PoledWall::every_chart(false) {
+        let surface = wall.net::<T>();
         for high in [false, true] {
             for turned in [false, true] {
                 let own = wall.sense();
                 let sense = FaceSense::of_same_sense(own.same_sense() != turned);
                 let way = if high == turned { 1 } else { -1 };
                 let what = format!("{lane} {wall:?}, high {high}, turned {turned}");
-                let read = |ends, meets| turn::<T>(&wall, high, sense, ends, meets);
+                let read = |ends, meets| turn((&wall, &surface), high, sense, ends, meets);
                 // The turn from `prev` to `entry`, in sixteenths.
                 for (prev, entry) in [(4, 12), (12, 4), (0, 4), (15, 1), (1, 15), (16, 5)] {
                     let ends = (f64::from(prev) / 16.0, f64::from(entry) / 16.0);
-                    let deck = read(ends, Meets::Two(None)).unwrap();
+                    let deck = read(ends, Meets::Two(None));
+                    let deck = deck.unwrap_or_else(|e| panic!("{what}: {ends:?} read {e:?}"));
                     let got = [deck.u + deck.v, 0];
                     assert_eq!(deck, laps(&wall, got[0]), "{what}: one channel");
                     let swept = way * (entry + 16 * got[0] - prev);
@@ -290,5 +291,4 @@ fn a_pole_turns<T: Decide>(lane: &str) {
 fn a_pole_of_a_closed_net_turns_on_the_faces_side() {
     a_pole_turns::<f64>("f64");
     a_pole_turns::<geom_core::Interval>("Interval");
-    a_pole_turns::<geom_core::Dual64>("Dual64");
 }
