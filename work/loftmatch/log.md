@@ -184,3 +184,7 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   there is decided to lie within the band. A fold that lasts less than ε along
   the edge still refuses, which C7 gives to the vertex. That is a follow-up on
   `loftmatch/turn-ends`.
+- 2026-12-26 — **PR 10888 is on main** (`9b05102b77e`), and LATHE is told on
+  PR 10996. Two lanes are out: `loftmatch/turn-ends` and then the last P1 on
+  `loftmatch/tier-3-fold`, both by the seam's author; and the loft doors' cheap
+  refusals, on `loftmatch/door-refusals`.
