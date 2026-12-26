@@ -2021,14 +2021,14 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
             "a spline face's ring lies outside its outer loop — it is no hole in the face"
         }
         L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
-        L::Way(_, crate::spline_trim::SplineSideWhy::NoOneRegion) => {
+        L::Way(_, crate::spline_trim::CurvedSideWhy::NoOneRegion) => {
             "a loop of a spline face with a hole crosses itself, so it bounds no one region"
         }
-        L::Way(_, crate::spline_trim::SplineSideWhy::RanOut(_)) => {
+        L::Way(_, crate::spline_trim::CurvedSideWhy::RanOut(_)) => {
             "which way round a loop of a spline face with a hole runs is not decided — its \
              edges were cut into as many pieces as the reading may take"
         }
-        L::Way(_, crate::spline_trim::SplineSideWhy::NotFound(_)) => {
+        L::Way(_, crate::spline_trim::CurvedSideWhy::NotFound(_)) => {
             "which way round a loop of a spline face with a hole runs is not decided — no \
              point was found that it winds round and that stands farther than the tolerance \
              from its every edge"
