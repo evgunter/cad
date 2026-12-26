@@ -256,6 +256,20 @@ impl<T: Real> SpheroidRadii<T> {
         self.equatorial_radius().min(self.polar_radius())
     }
 
+    /// The lesser radius ([`Self::least`]) as a sphere's: the sphere about
+    /// the centre that the spheroid holds and touches.
+    ///
+    /// # Panics
+    ///
+    /// Never: the lesser of two sizes is a size.
+    #[must_use]
+    pub fn least_radius(self) -> crate::Radius<T> {
+        let Ok(size) = Size::new(self.least()) else {
+            unreachable!("the lesser of two sizes is a size")
+        };
+        crate::Radius::decided(size)
+    }
+
     /// **These radii at another scalar**, through a sealed lift, which
     /// keeps each radius the same number, so the decided convention holds
     /// of the lifted radii ([`Lift`]).

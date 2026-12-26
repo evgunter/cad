@@ -1318,13 +1318,12 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
-        // No region reader takes a spheroid yet.
-        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
-            crate::solid_contain::PointInSolidError::KindUnsupported {
-                face,
-                kind: surface.kind(),
-            },
-        )),
+        // The residual's sign on the band is the distance's: near the
+        // surface the two agree to first order.
+        geom::Surface::Spheroid { .. } => {
+            let elevation = geom_brep::implicit_residual(surface, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
+        }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, asked)
@@ -1576,6 +1575,7 @@ const PLACED: usize = 4;
 #[derive(Clone)]
 enum FaceRegion<T: geom_core::Real> {
     Sphere(crate::sphere_region::SphereFaceRegion<T>),
+    Spheroid(crate::spheroid_region::SpheroidFaceRegion<T>),
     Torus(crate::torus_region::TorusFaceRegion<T>),
     Ruled(crate::ruled_region::RuledFaceRegion<T>),
 }
@@ -1592,7 +1592,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
         body: &Body<S>,
         face: FaceKey,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
-        use crate::{ruled_region, sphere_region, torus_region};
+        use crate::{ruled_region, sphere_region, spheroid_region, torus_region};
         let surface = body
             .proven_face(face)
             .surface()
@@ -1608,10 +1608,8 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
                 torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
             }
             geom::Surface::Spheroid { .. } => {
-                return Err(crate::solid_contain::PointInSolidError::KindUnsupported {
-                    face,
-                    kind: surface.kind(),
-                });
+                spheroid_region::spheroid_face_region_as::<AsValue, _>(body, face)?
+                    .map(Self::Spheroid)
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None
@@ -1628,6 +1626,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     ) -> Result<Option<bool>, RegionRefusal> {
         match self {
             Self::Sphere(region) => region.contains_beside(q, placed, band),
+            Self::Spheroid(region) => region.contains_beside(q, placed, band),
             Self::Torus(region) => region.contains_beside(q, placed, band),
             Self::Ruled(region) => region.contains_beside(q, placed, band),
         }
@@ -1672,6 +1671,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         use crate::region::Region as _;
         let region = match self.region.clone() {
             FaceRegion::Sphere(region) => FaceRegion::Sphere(region.keep_cycles(keep)),
+            FaceRegion::Spheroid(region) => FaceRegion::Spheroid(region.keep_cycles(keep)),
             FaceRegion::Torus(region) => FaceRegion::Torus(region.keep_cycles(keep)),
             FaceRegion::Ruled(region) => FaceRegion::Ruled(region.keep_cycles(keep)),
         };

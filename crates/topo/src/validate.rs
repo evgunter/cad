@@ -10319,12 +10319,6 @@ pub(crate) fn tier3_local_checks_marked<
         let side = match (read, encodes_none) {
             (Some(side), _) => side,
             (None, Some(NoSide::Whole | NoSide::ClosedBothWays | NoSide::BothPoles)) => continue,
-            // The point has to stand clear of every edge in space, which
-            // reads a distance that a kind may have no reading of yet.
-            (None, None) if let Some(kind) = geom_brep::unbuilt_kind(surface) => {
-                errors.extend(crate::one_region::region_unbuilt(face_key, kind, &errors));
-                continue;
-            }
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
                 Err(unread) => {
