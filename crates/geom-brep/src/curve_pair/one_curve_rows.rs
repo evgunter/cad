@@ -3,7 +3,7 @@
 //! the band of the other, a tilt out of the plane counted like any other
 //! move, and [`meet`] reads it alike on every conic pair.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Tol, Vec3};
@@ -411,6 +411,64 @@ fn a_near_circle_at_radius_a_thousand_past_the_zero_is_not_one_curve() {
     }
 }
 
+/// **Two arcs of one stored circle are one curve over any box on its
+/// radius**: a circle and the same circle seamed a half turn on, its
+/// radius boxed to a thousand times the band's zero either side of 1. A
+/// circle whose radius is another unknown over the same box is not read
+/// one with it: that pair escalates. Each records one reading, its
+/// verdict or its escalation. *Red where* the charged gap alone is read:
+/// both pairs then escalate alike.
+#[test]
+fn two_arcs_of_one_circle_are_one_curve_over_a_box_on_its_radius() {
+    use geom_core::sym::{ParamSymbol, with_session};
+    use geom_core::{Interval, Real, Sym, SymBudget};
+    type S = Sym<Interval>;
+    let b = band();
+    let half = 1e3 * b.zero();
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    with_session(budget, || {
+        let l = S::from_f64;
+        let boxed = |id: u64| {
+            Sym::param(
+                ParamSymbol::new(id),
+                Interval::from_bounds(1.0 - half, 1.0 + half),
+            )
+        };
+        let seamed = |seam: f64, r: S| {
+            geom::Circle::new(
+                geom::Frame::new(
+                    Point3::new(l(0.0), l(0.0), l(0.0)),
+                    Vec3::new(l(0.0), l(0.0), l(1.0)),
+                    Vec3::new(l(seam), l(0.0), l(0.0)),
+                ),
+                Size::fixture(r),
+            )
+        };
+        let (r, other) = (boxed(7), boxed(8));
+        let read = |e: &dyn Conic<S>, f: &dyn Conic<S>| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = one_curve(e, f, b);
+            let left = bracket.finish();
+            (got, left.verdicts.len(), left.escalations.len())
+        };
+        let (e, f, g) = (seamed(1.0, r), seamed(-1.0, r), seamed(-1.0, other));
+        for (x, y) in [(&e, &f), (&f, &e)] {
+            assert_eq!(read(x, y), (Ok(true), 1, 0), "two arcs of one circle");
+        }
+        for (x, y) in [(&e, &g), (&g, &e)] {
+            let (got, verdicts, escalations) = read(x, y);
+            assert!(
+                matches!(got, Err(MeetFault::Escalated(_))),
+                "two circles whose radii are two unknowns: {got:?}"
+            );
+            assert_eq!((verdicts, escalations), (0, 1), "one escalation, once");
+        }
+    });
+}
+
 /// **Two circles of one centre and radius, their planes tilted, are not
 /// one curve**: the unit circle about `ẑ` and the same circle about an
 /// axis turned `100·z` rad (`z` the band's zero), which stand `100·z` m
@@ -448,7 +506,7 @@ fn either_way(
 /// one curve, and where two ends on one curve are not asked what lies
 /// between them.
 #[test]
-fn an_overlap_past_the_escalation_is_a_run_or_a_refusal() {
+fn an_overlap_past_the_escalation_is_a_run() {
     let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
     let round = circle([0.0; 3], [0.0, 0.0, 1.0], 0.5);
     let mut wrong = Vec::new();
@@ -464,8 +522,7 @@ fn an_overlap_past_the_escalation_is_a_run_or_a_refusal() {
             let over = Span::new(c, (long - l / r, long + 0.83));
             for (pose, b) in [("inside", &inside), ("over the end", &over)] {
                 for met in either_way(&a, b) {
-                    let silent = met.as_ref().is_ok_and(|met| !met.shares_a_run());
-                    if silent || (l > 2.1 * band().escalate() && met.is_err()) {
+                    if !met.as_ref().is_ok_and(Meetings::shares_a_run) {
                         wrong.push(format!("{what}, {pose}, {l:e}: {met:?}"));
                     }
                 }
@@ -543,6 +600,7 @@ fn a_stretch_is_read_across_the_seam() {
             point: c.eval(angle),
             on_a: on(angle.rem_euclid(core::f64::consts::TAU)),
             on_b: on(r * angle.sin()),
+            kind: super::MeetingKind::Undecided,
         };
         super::stretches(&endless, &b, (&[at(half), at(-half)], &[0, 1]), band())
     };
@@ -624,6 +682,55 @@ fn an_end_in_the_gap_is_not_passed_over_for_another() {
     }
 }
 
+/// **A run is one whatever an end of it is left at**: a line's span `[0, 1]`
+/// and one from a little inside or before its start, 1.1 to 9.9 times the
+/// zero, to past its stop. Their run is a metre long, and which of the two
+/// starts bounds it is left undecided, on the record and on the answer
+/// ([`Meetings::undecided`]). Red where an end's undecided reading refuses a
+/// pair whose run is found.
+#[test]
+fn a_run_is_read_beside_an_end_in_the_gap() {
+    let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+    let z = band().zero();
+    for off in [1.1, 2.1, 5.0, 9.9].into_iter().flat_map(|k| [k, -k]) {
+        let bracket = geom_core::k_stats::Bracket::open();
+        for met in either_way(&Span::new(&l, (0.0, 1.0)), &Span::new(&l, (off * z, 2.0))) {
+            let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
+            assert!(met.shares_a_run(), "{off}: {met:?}");
+            assert!(met.undecided.is_some(), "{off}: {met:?}");
+        }
+        let left = bracket.finish().escalations;
+        assert!(!left.is_empty(), "{off}: the end is on the record");
+    }
+}
+
+/// **A run says that an end beside it is left undecided**
+/// ([`Meetings::undecided`]): a unit circle's arcs `(0, 4)` and `(3, 2π)`
+/// share the run `(3, 4)` and touch at the circle's start, a meeting of two
+/// ends. With the second's stop five zeros short of there or past it,
+/// whether they touch is undecided, and the answer says so. Red where the
+/// end is dropped once the run is found.
+#[test]
+fn a_run_says_that_an_end_beside_it_is_open() {
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let z = band().zero();
+    let touch = |m: &super::Meeting<f64>| {
+        matches!((m.on_a, m.on_b), (super::Hit::End(_), super::Hit::End(_)))
+    };
+    for (off, open) in [(0.0, false), (5.0, true), (-5.0, true)] {
+        let far = core::f64::consts::TAU + off * z;
+        for met in either_way(&Span::new(&c, (0.0, 4.0)), &Span::new(&c, (3.0, far))) {
+            let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
+            assert!(met.shares_a_run(), "{off}: {met:?}");
+            assert_eq!(
+                (met.undecided.is_some(), met.points.iter().any(touch)),
+                (open, !open),
+                "{off}: {met:?}"
+            );
+        }
+    }
+}
+
 /// **A shared vertex joins two ends that lie either side of it**, up to
 /// twice the zero apart, whichever way they pass: one touch, in either
 /// order. Red where a held witness is read against the carrier's own end.
@@ -665,21 +772,16 @@ fn off_an_end(rng: &mut Rng) -> f64 {
 /// circle's, each on a carrier of its own naming, the second's ends set
 /// about the first's ([`off_an_end`]), so that no two ends stand in the
 /// band's gap of each other. By the overlap's true length: past the
-/// escalation it is a run or a refusal, and no longer than the zero it is no
-/// run. A refusal is owed only between one and 2.3 escalations: of the
-/// overlap, or of an end inside the other span. Up to two, the point halfway
-/// is in the gap of both ends. Past two it was measured, up to 2.26: a touch
-/// names its point up to the zero from the end that it reads at. Red where a
-/// witness is taken from a foot past its span (halfway to one just outside is
-/// in the gap of the end), and where a short overlap is answered by its ends
-/// alone.
+/// escalation it is a run, and no longer than the zero it is no run. None is
+/// refused. Red where a run is shown by a point halfway, which refuses an
+/// overlap of up to about twice the escalation, and where a short overlap is
+/// answered by its ends alone.
 #[test]
 fn two_spans_of_one_curve_are_read_as_they_overlap() {
     let mut rng = fuzz::start("two_spans_of_one_curve_are_read_as_they_overlap");
     let (z, e) = (band().zero(), band().escalate());
     let settled = |d: f64| d.abs() < 0.9 * z || d.abs() > 1.02 * e;
-    let halfway_in_the_gap = |d: f64| d > e && d < 2.3 * e;
-    let (mut runs, mut none, mut short) = (0, 0, 0);
+    let (mut runs, mut none) = (0, 0);
     for draw in 0..fuzz::scaled(600) {
         let r = rng.log_uniform(0.3, 10.0);
         let turned = rng.range(-1.0, 1.0);
@@ -722,15 +824,7 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
                 "draw {draw}: {lo:e} to {hi:e} on {long:e}; {}",
                 fuzz::replay()
             );
-            let met = match meet(p, q, band()) {
-                Ok(met) => met,
-                Err(r) => {
-                    let mut near = inside.into_iter().chain([overlap]);
-                    assert!(near.any(halfway_in_the_gap), "{label}: {r:?}");
-                    short += 1;
-                    continue;
-                }
-            };
+            let met = meet(p, q, band()).unwrap_or_else(|r| panic!("{label}: {r:?}"));
             let run = met.shares_a_run();
             if overlap > e {
                 assert!(run, "{label}: a run of {overlap:e}: {met:?}");
@@ -741,10 +835,106 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
             }
         }
     }
-    assert!(
-        runs > 0 && none > 0 && short > 0,
-        "{runs} runs, {none} without and {short} refused"
+    assert!(runs > 0 && none > 0, "{runs} runs and {none} without");
+}
+
+/// **Two arcs of one circle meet on one record in every lane**, where an end
+/// of the one lies opposite the middle of the other: a half turn, and an arc
+/// ending at its middle's antipode or starting there, clear of it, touching
+/// its end or overlapping it. Red where that end's foot is held to the half
+/// turn: the lanes then read their witnesses at different ends of it.
+#[test]
+fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
+    use core::f64::consts::PI;
+    use geom_core::{Interval, k_stats::Bracket};
+    fn read<T: geom::StoresFoot>(
+        [t0, from, to]: [f64; 3],
+        swap: bool,
+    ) -> (Option<(bool, usize)>, Vec<String>) {
+        let k = T::from_f64;
+        let v = |x, y, z| Vec3::new(k(x), k(y), k(z));
+        let c = Curve3::circle(
+            Point3::new(k(0.0), k(0.25), k(0.0)),
+            v(0.0, 0.0, 1.0),
+            Size::fixture(k(0.875)),
+            v(1.0, 0.0, 0.0),
+        );
+        let (a, b) = (
+            Span::new(&c, (k(t0), k(t0 + PI))),
+            Span::new(&c, (k(from), k(to))),
+        );
+        let bracket = Bracket::open();
+        let got = if swap {
+            meet(&b, &a, band())
+        } else {
+            meet(&a, &b, band())
+        };
+        let rec = bracket.finish();
+        let said = rec
+            .verdicts
+            .iter()
+            .map(|v| format!("{}:{:?}", v.predicate, v.sign));
+        let left = rec
+            .escalations
+            .iter()
+            .map(|e| format!("ESC {}", e.predicate()));
+        let got = got.ok().map(|m| (m.shares_a_run(), m.points.len()));
+        (got, said.chain(left).collect())
+    }
+    for i in 0..8 {
+        let t0 = -1.0 + 0.39 * f64::from(i);
+        let far = t0 + 1.5 * PI;
+        for (from, to, want) in [
+            (far, far + 0.4, (false, 0)),
+            (far - 0.4, far, (false, 0)),
+            (far, far + 0.5 * PI, (false, 1)),
+            (far, far + 2.0, (true, 0)),
+        ] {
+            for swap in [false, true] {
+                let at = [t0, from, to];
+                let point = read::<f64>(at, swap);
+                let (runs, met) = point.0.expect("the arcs are read");
+                assert_eq!(runs, want.0, "{at:?}, swapped {swap}");
+                assert!(runs || met == want.1, "{at:?}, swapped {swap}: {met}");
+                assert_eq!(point, read::<Interval>(at, swap), "{at:?}, swapped {swap}");
+            }
+        }
+    }
+}
+
+/// **An end that a box leaves in or out of the other span refuses, and is
+/// not read as no run** ([`Span::witness_params`]): a line's span `[0, 1]`,
+/// and one from `−1` to an end over a thousand zeros each way of `0`. Some
+/// members share a run and some share nothing, the foot of that end is
+/// undecided and gives no witness, and the reading of the end itself refuses.
+/// Red where the ends' reading is dropped beside the witnesses'.
+#[test]
+fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
+    use geom_core::Interval;
+    let line = |x| Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_x());
+    let c = line(0.0);
+    let w = 1e3 * band().zero();
+    let member = |stop: f64| {
+        let met = meet(
+            &Span::new(&c, (0.0, 1.0)),
+            &Span::new(&c, (-1.0, stop)),
+            band(),
+        );
+        let met = met.expect("a member is read");
+        (met.shares_a_run(), met.points.len())
+    };
+    assert!(member(w).0, "a run of a thousand zeros");
+    assert_eq!(member(-w), (false, 0), "a gap of a thousand zeros");
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let k = |x: f64| Interval::from_bounds(x, x);
+    let (a, b) = (
+        Span::new(&ci, (k(0.0), k(1.0))),
+        Span::new(&ci, (k(-1.0), Interval::from_bounds(-w, w))),
     );
+    for (p, q) in [(&a, &b), (&b, &a)] {
+        let met = meet(p, q, band());
+        assert!(met.is_err(), "the box holds both: {met:?}");
+    }
 }
 
 /// **Two spans of one curve meet where their ends do, and nowhere past
@@ -756,8 +946,8 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
 /// twelve bands long) they meet at that end alone. Ends in the band's gap
 /// of each other still refuse, and ends within the zero band still meet.
 ///
-/// Red where the gap's middle is read as a witness, a foot past the span not
-/// held to it.
+/// Red where the gap's middle is read as a witness, a foot past the span
+/// giving one.
 #[test]
 fn two_spans_of_one_curve_meet_only_where_their_ends_do() {
     let b = band();

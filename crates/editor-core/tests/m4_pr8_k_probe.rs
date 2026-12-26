@@ -139,20 +139,9 @@ fn dump_corpus_k_samples() {
         }
         Err(_) => print!("{csv}"),
     }
-    // Pinned red at every row, after the dump is written: the
-    // pair-section placement reads its listing signs unnamed
-    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
-    test_utils::pinned_red::row(
-        eps,
-        &test_utils::pinned_red::every_row(),
-        "the corpus dump's unnamed samples",
-        &["<unnamed> must be unreachable from shipped decide paths"],
-        move || {
-            assert_eq!(
-                unnamed, 0,
-                "<unnamed> must be unreachable from shipped decide paths"
-            );
-        },
+    assert_eq!(
+        unnamed, 0,
+        "<unnamed> must be unreachable from shipped decide paths"
     );
 }
 
@@ -213,7 +202,7 @@ fn arm<T: topo::AtRestPolicy + geom_core::Decide>(
     r: &Result<Stand<'_, T>, NodeStanding>,
 ) -> &'static str {
     match r {
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => "absent",
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => "absent",
         // A family evaluated once per member is `ok`, as its `Family`
         // value was.
         Ok(_) | Err(NodeStanding::Members { .. }) => "ok",
@@ -414,7 +403,6 @@ fn probe_agrees_with_f64_row() {
         samples += k_stats::take_samples().len();
 
         assert_eq!(ev_f.order, ev_p.order, "{}: evaluation order", d.name);
-        assert_eq!(ev_f.outcome, ev_p.outcome, "{}: evaluation outcome", d.name);
 
         let lane_pass = lane_pass_nodes(&d.doc, &ev_f.order);
         for &id in &ev_f.order {

@@ -64,10 +64,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
         .expect("a convex polygon validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the prism extrudes")
@@ -296,10 +293,7 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
         .expect("a rectangle validates");
     let pad = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the pad extrudes")

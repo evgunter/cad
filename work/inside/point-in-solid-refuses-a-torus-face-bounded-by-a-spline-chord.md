@@ -93,3 +93,11 @@ outer-equator box fixture's three results in
 change came with PR 7801's spline arm. The piece-sort sites listed above
 were not re-measured.
 
+## 2026-12-24: the tilted rod answers at 1e-6 and 1e-9, and not at 1e-12
+
+Since the interior-loop guard reads two implicit faces
+(`sectarms/guard-two-implicit-faces`), `germ_tilted_rod`'s rods past the
+inner equator build, and the piece sort and `point_in_solid` answer each at ε
+1e-6 and 1e-9. At 1e-12 some still refuse, by the count of the edge's spans
+and not by the face's arm:
+`a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`.

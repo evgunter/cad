@@ -122,6 +122,7 @@ fn loft_doc_of(
                     by: fixture::len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -261,7 +262,7 @@ fn a_box_over_a_section_width_lofts_the_family_it_spans() {
         .map(|(_, p)| [p.x, p.y, p.z].map(|c| (c.lo(), c.hi())))
         .collect();
     for offset in [-w, 0.0, w] {
-        let member = editor_core::evaluate::<f64>(
+        let member = editor_core::test_support::evaluate::<f64>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

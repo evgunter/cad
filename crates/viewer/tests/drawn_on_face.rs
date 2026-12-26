@@ -40,6 +40,7 @@ fn boxed(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -171,6 +172,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -193,10 +195,6 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
             .find(|name| {
                 face_carrier_kind(ev, chamfer, name).is_ok_and(|kind| kind == SurfaceKind::Plane)
                     && attribute(name).minted_by() == Some(cube)
-                    && name
-                        .path
-                        .iter()
-                        .any(|seg| matches!(seg, RoleSeg::From { .. }))
             })
             .expect("a flat of the box, shrunk by the chamfer")
     };
@@ -597,6 +595,7 @@ fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -641,7 +640,7 @@ fn chart_of(
     profile: RecipeNodeId,
     tol: Tol,
 ) -> Result<pncad::geom_core::RigidMotion<f64>, Box<editor_core::NodeErrorKind>> {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

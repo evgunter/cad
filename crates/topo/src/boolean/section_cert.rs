@@ -32,6 +32,38 @@
 //! places only: W4, where the section has exactly one component, and
 //! the no-event decision.
 //!
+//! # The two faces asked first (F1)
+//!
+//! A surface goes on past its face, and what it does there says nothing of
+//! the pair: a spline wall may graze, touch or run along a cylinder wholly
+//! past the cylinder face's rim. So a spline face against a face on an
+//! implicit surface is asked first whether a closed loop of `Σ` can lie
+//! inside both ([`super::faces_first`], over
+//! `geom_brep::pair_section::spline_implicit`'s `faces`, where the proof
+//! is). Where it cannot, the pair is cleared whole, whatever its surfaces
+//! do off the faces. The stage is asked before the section is classified,
+//! only clears, and on a decline the pair is read as below.
+//!
+//! A clear leaves two kinds of closed loop to others. One that crosses a
+//! side of the wall's chart is W1′'s, so every side a loop may cross must
+//! bound the wall's face. One that lies whole within the band of an edge of
+//! the implicit face is **on** that edge, and the edge's own read against
+//! the spline face answers for it (S′, below).
+//!
+//! The no-crossings path needs `Σ ∩ int F ∩ int G = ∅`, and it follows as
+//! under W4: every other component inside both interiors lies in cells of
+//! the wall where the surfaces are decided transverse, so the walk along it
+//! leaves one face across an edge that crosses the other (S), or it is
+//! within the band of an edge (S′).
+//!
+//! **Two implicit faces**, neither a plane's, are asked the same question
+//! by the same rule (`geom_brep`'s `faces::read_implicit`), and it leaves no
+//! loop to an edge, so S′ is not leaned on there. The surfaces' closed forms
+//! cost far less than the faces' reading, and each of the two is a proof
+//! whatever the other says, so there the faces are asked only before a march
+//! would be run, and where the surfaces' reading refuses, short of a
+//! certified loop (`ops::pair_verdict`).
+//!
 //! # The witnesses, per component
 //!
 //! - **W0, apart**: the section has no component: a closed form counts
@@ -250,6 +282,13 @@
 //!   reads as no event
 //!   (`work/germ/a-segment-just-inside-a-torus-reads-no-event.md`), past
 //!   the `2ε` a point touch needs.
+//! - **S′, at the end of an implicit face against a spline one** (F1): an
+//!   edge of the implicit face that a closed loop of the section inside
+//!   both faces stays within the band of is recorded or refused, and so is
+//!   one with a touch or a tangency of the surfaces within ε of it. The rim's
+//!   read against the wall finds it within the band all along the loop, and
+//!   refuses to the band's far edge, where F1 leaves a loop to the rim to
+//!   ε alone (`geom_brep`'s `faces/rows.rs` holds the two side by side).
 //! - **S**, sweep completeness. It holds with the conic × plane lane
 //!   (`reduce.rs` `sweep_direction`) examining every root, not only the
 //!   first, and giving a conic that lies in the face's plane the line
@@ -402,8 +441,9 @@
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
 //!   collapsed side not decided clear of the plane refuses at the door
 //!   (R-reach). Through the march door the boundary pass refuses a graze
-//!   or a side held tangent (R-tan, named), and the regularity sweep is
-//!   the guard's loop-free stage: the wall's normal bounded off the
+//!   or a side held tangent (R-tan, named), whatever the plane face
+//!   reaches (F1 has declined by here), and the regularity sweep reads
+//!   the surfaces loop-free: the wall's normal bounded off the
 //!   plane's, so no component closes in the wall's chart, each ending
 //!   on a side the pass found an end on; it clears by W1′ where every
 //!   such side bounds the wall, and is otherwise read whole. Any other
@@ -528,8 +568,9 @@ pub(crate) struct Component<T: Real> {
     pub essential_g: bool,
     /// One point of the component, in closed form, on a marched loop's
     /// carrier, or a spline section's wall point, within `pad` of the
-    /// component.
-    pub witness: Option<Point3<T>>,
+    /// component. A place, on the value channel: the certificate reads where
+    /// it lies, and hands it to no one.
+    pub witness: Option<Point3<T::Value>>,
     /// It reaches a side of the named face's chart rectangle in a
     /// channel that chart does not close, and no collapsed side (W1′);
     /// `F` where it reaches both faces' (one is enough).
@@ -560,7 +601,7 @@ impl<T: Real> Component<T> {
             unbounded,
             essential_f,
             essential_g,
-            witness,
+            witness: witness.map(|w| w.map(T::without_tangent)),
             reaches: None,
             pad: 0.0,
         }
@@ -598,6 +639,8 @@ pub(crate) enum Section<T: Real> {
     /// The components are the march's, and the march, or the reading of
     /// a marched loop, refused: R-march.
     Unmarched,
+    /// The section's reading ran out of a cap of the kernel's: R-spent.
+    Spent(geom_core::work::RanOut),
 }
 
 /// **A touch of two carriers**: a margin decided `Zero` on an arm whose
@@ -608,8 +651,9 @@ pub(crate) struct Touch<T: Real> {
     /// The margin decided `Zero`.
     pub name: geom_core::Predicate,
     /// The touch: the actual pose's deepest point, on both carriers
-    /// within the margin. Each arm says which point it reads.
-    pub at: Point3<T>,
+    /// within the margin, on the value channel as a witness is. Each arm
+    /// says which point it reads.
+    pub at: Point3<T::Value>,
     /// Whether it is two cones' touch at their common apex, which
     /// [`certify_section_pair`] clears as the vertex pair's ([`Cleared::TouchAtVertex`]).
     pub apex: bool,
@@ -618,6 +662,9 @@ pub(crate) struct Touch<T: Real> {
 /// Why a component was cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cleared {
+    /// F1, the pair whole: no component of the section lies inside both
+    /// faces ("The two faces asked first").
+    Faces,
     /// W1.
     Unbounded,
     /// W1′: the component reaches the named face's chart boundary.
@@ -641,7 +688,6 @@ pub(crate) enum Cleared {
 /// Why a pair refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // The roster the refusal censuses read (test builds only).
-#[cfg_attr(test, derive(strum::EnumIter))]
 pub(crate) enum Refusal {
     /// R-reach: no arm.
     Reach,
@@ -666,6 +712,10 @@ pub(crate) enum Refusal {
     /// R-march: the pair's components are the march's, and the march or
     /// the reading of its loops refused.
     Unmarched,
+    /// R-spent: the reading that counts the components ran out of a cap of
+    /// the kernel's, which reads no margin in the band. Both paths raise it
+    /// as the section's own refusal ([`super::ops::spent_section`]).
+    Spent(geom_core::work::RanOut),
 }
 
 /// **W2's answer about one face**: whether every closed curve in its
@@ -686,9 +736,15 @@ pub(crate) enum Sheet {
 }
 
 impl Refusal {
-    /// The sentence the no-crossings path's refusal carries.
-    pub(crate) fn what(self) -> &'static str {
-        match self {
+    /// The sentence the no-crossings path's refusal carries, or the cap
+    /// that ran out, which carries none of its own: the section's refusal
+    /// of it does ([`geom_brep::SectionError::Spent`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Self::Spent`]'s cap.
+    pub(crate) fn what(self) -> Result<&'static str, geom_core::work::RanOut> {
+        Ok(match self {
             Self::Reach => {
                 "a curved face's box overlaps a face of the other solid, no crossing layer saw \
                  an event, and the pair has no section classification (an oblique or \
@@ -737,7 +793,8 @@ impl Refusal {
                  closed form counts, and the march that lists them refused, so no crossing \
                  layer's silence can be read against them"
             }
-        }
+            Self::Spent(cap) => return Err(cap),
+        })
     }
 }
 
@@ -762,7 +819,7 @@ impl<T: Real> Section<T> {
     /// **A touch**, the one way the arms build one: the margin decided
     /// `Zero` that names it, its point, and whether it is two cones'
     /// common apex ([`Touch`]).
-    fn touch(name: geom_core::Predicate, at: Point3<T>, apex: bool) -> Self {
+    fn touch(name: geom_core::Predicate, at: Point3<T::Value>, apex: bool) -> Self {
         Section::Touch(Touch { name, at, apex })
     }
 }
@@ -828,11 +885,28 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
         lane,
         band,
         geom_brep::KnownPair::default(),
+        &|| false,
     )
 }
 
+/// **The faces before a march**: `marched`, but where `cleared` holds. The
+/// two faces then clear the pair already, and its section is left unmarched
+/// for the caller to answer (`ops::pair_verdict`).
+pub(super) fn unless_cleared<T: Real>(
+    cleared: &dyn Fn() -> bool,
+    marched: impl FnOnce() -> Section<T>,
+) -> Section<T> {
+    if cleared() {
+        Section::Unmarched
+    } else {
+        marched()
+    }
+}
+
 /// [`classify`] with what the boolean knows of a spline pair handed in
-/// (`known`, read by the spline pair's arm alone).
+/// (`known`, read by the spline pair's arm alone), and `cleared`, asked
+/// before an implicit pair is marched ([`unless_cleared`]).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
@@ -841,9 +915,12 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     lane: Option<T::SsiLane>,
     band: Band,
     known: geom_brep::KnownPair<T>,
+    cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
     use geom::Surface as S;
-    let marched = move |s: &geom_brep::PairSection<T>| of_carried(s.carry(lane, band).as_ref());
+    let marched = move |s: &geom_brep::PairSection<T>| {
+        unless_cleared(cleared, || of_carried(s.carry(lane, band).as_ref()))
+    };
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
         (S::Torus { .. }, S::Cone { .. }) | (S::Cone { .. }, S::Torus { .. }) => {
@@ -1010,13 +1087,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
             marched,
         );
     };
-    let (
-        &geom::Surface::Cone {
-            frame, half_angle, ..
-        },
-        ring,
-    ) = (pose.cone(), pose.ring())
-    else {
+    let (&geom::Surface::Cone { frame, slope, .. }, ring) = (pose.cone(), pose.ring()) else {
         unreachable!("a cone × torus pose holds its cone as a cone")
     };
     let [big_r, r] = ring.radii();
@@ -1024,7 +1095,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     // is a line through it at `α` from the axis; the tube circle, centred
     // `(R, z)`, lies in `ρ > 0`, which only the nappe's own half of the
     // line reaches.
-    let (s, co) = half_angle.sin_cos();
+    let (s, co) = slope.sin_cos();
     let z = (ring.center() - frame.origin()).dot(frame.axis().normalize());
     match signs_across(
         [
@@ -1089,7 +1160,7 @@ fn torus_plane<T: Decide>(
             .then(|| meridian.touch(near, band))
             .flatten()
         {
-            Some(at) => Section::touch(row, at, false),
+            Some(at) => Section::touch(row, at.map(T::without_tangent), false),
             None => Section::Tangent(row),
         },
         Err(geom_brep::PtPinch::Zero {
@@ -1140,11 +1211,11 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     let (
         &geom::Surface::Cone {
             frame: one,
-            half_angle: alpha_one,
+            slope: slope_one,
         },
         &geom::Surface::Cone {
             frame: two,
-            half_angle: alpha_two,
+            slope: slope_two,
         },
     ) = (f, g)
     else {
@@ -1152,10 +1223,10 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     };
     // A selection, not a decision: any order the pair fixes serves, so
     // each value is read as the point it states.
-    let key = |a: T, apex: Point3<T>| {
-        [a, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
+    let key = |k: T, apex: Point3<T>| {
+        [k, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
     };
-    key(alpha_two.get(), two.origin()) < key(alpha_one.get(), one.origin())
+    key(slope_two.get(), two.origin()) < key(slope_one.get(), one.origin())
 }
 
 /// **The cone arms the section value does not build**: `k` is a cone,
@@ -1172,13 +1243,13 @@ fn cone_pair<T: Decide>(
 ) -> Section<T> {
     let &geom::Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
     } = k
     else {
         return Section::Intractable;
     };
     let apex = carrier_frame.origin();
-    let cone = Cone::new(&carrier_frame, half_angle.get());
+    let cone = Cone::new(&carrier_frame, slope);
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1190,7 +1261,7 @@ fn cone_pair<T: Decide>(
         }
         geom::Surface::Cone {
             frame,
-            half_angle: half_angle2,
+            slope: slope2,
         } => {
             let (apex2, d) = (frame.origin(), frame.axis());
             match axis_pose(
@@ -1230,18 +1301,18 @@ fn cone_pair<T: Decide>(
                         if tan.undecided.is_none()
                             && tan.name == SectionCertRead::ConeApexes.erased() =>
                     {
-                        Section::touch(tan.name, apex, true)
+                        Section::touch(tan.name, apex.map(T::without_tangent), true)
                     }
                     Err(tan) => tan.into(),
                 },
                 AxisPose::Parallel { .. } => {
-                    let other = Cone::new(&frame, half_angle2.get());
+                    let other = Cone::new(&frame, slope2);
                     cone_cone(&cone, &other, true, reach, band)
                 }
                 // The value read the pose elsewhere: only the common apex
                 // or one aperture is claimed here (`cone_cone`).
                 AxisPose::Undecided(_) | AxisPose::Other => {
-                    let other = Cone::new(&frame, half_angle2.get());
+                    let other = Cone::new(&frame, slope2);
                     cone_cone(&cone, &other, false, reach, band)
                 }
             }
@@ -1250,30 +1321,26 @@ fn cone_pair<T: Decide>(
     }
 }
 
-/// A cone's carrier, read once: apex, unit axis, half-angle `α` and
+/// A cone's carrier, read once: apex, unit axis, slope `tan α` and
 /// `(sin α, cos α)`, and the unit seam direction square to the axis.
 struct Cone<T: Real> {
     apex: Point3<T>,
     a: UnitVec3<T>,
-    alpha: T,
+    slope: geom::ConeSlope<T>,
     sc: (T, T),
     u_ref: Vec3<T>,
 }
 
 impl<T: geom_core::spline::SpanLocate> Cone<T> {
-    /// The cone on `frame` at half-angle `alpha`: its basis squared
-    /// ([`geom::Frame::square`]) off the cone's own frame.
-    fn new(frame: &geom::Frame<T>, alpha: T) -> Self {
-        let (apex, frame) = (frame.origin(), frame.square());
+    /// The cone on `frame` of slope `slope`, read off the cone's own
+    /// frame.
+    fn new(frame: &geom::Frame<T>, slope: geom::ConeSlope<T>) -> Self {
         Self {
-            apex,
-            // The square frame's axis, `a/|a|` (`Frame::square`): a
-            // normalization, so in interval arithmetic it encloses the
-            // unit axis.
-            a: UnitVec3::checked(frame.axis),
-            alpha,
-            sc: alpha.sin_cos(),
-            u_ref: frame.u_ref,
+            apex: frame.origin(),
+            a: frame.axis_unit(),
+            slope,
+            sc: slope.sin_cos(),
+            u_ref: frame.u_ref(),
         }
     }
 
@@ -1291,7 +1358,7 @@ impl<T: geom_core::spline::SpanLocate> Cone<T> {
                 origin: self.apex,
                 dir: self.a,
             },
-            self.alpha,
+            self.slope,
             None,
             p,
         )
@@ -1341,7 +1408,7 @@ fn cone_cone<T: Decide>(
         };
         let mut lines = 0;
         for axes in [axes, axes.second_turned()] {
-            let m = geom_brep::cone_cone_apex_meeting(axes, (one.alpha, two.alpha));
+            let m = geom_brep::cone_cone_apex_meeting(axes, (one.slope, two.slope));
             match sign_as(
                 SectionCertRead::ConePairCommonRulings,
                 Margin::levered(m.disc, lever),
@@ -1355,7 +1422,8 @@ fn cone_cone<T: Decide>(
             }
         }
         if lines == 0 {
-            return Section::touch(FanRead::ShareApex.erased(), one.apex, true);
+            let at = one.apex.map(T::without_tangent);
+            return Section::touch(FanRead::ShareApex.erased(), at, true);
         }
         let c = Component::closed_form(true, [false, false], None);
         return Section::Components {
@@ -1377,7 +1445,7 @@ fn cone_cone<T: Decide>(
         let lever = ball
             .twice_lever_from(one.apex)
             .max(ball.twice_lever_from(two.apex));
-        let gap = one.sc.1.powi(2) - two.sc.1.powi(2);
+        let gap = one.slope.cosine_squares_less(two.slope);
         match sign_as(
             SectionCertRead::ConePairAperture,
             Margin::levered(gap, lever),
@@ -1409,7 +1477,7 @@ fn cone_plane_pair<T: Decide>(
     band: Band,
 ) -> Section<T> {
     let delta = one.apex - two.apex;
-    let w = one.a.get() * one.a.get().dot(delta) - delta * one.sc.1.powi(2);
+    let w = one.a.get() * one.a.get().dot(delta) - delta * one.slope.squares().1;
     let mid = two.apex + delta * T::from_f64(0.5);
     match cone_plane(one, mid, w.normalize(), reach, band) {
         Section::Components { parts, single } => Section::Components {
@@ -1612,7 +1680,8 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
 /// **A pair the section value builds** ([`geom_brep::pair_section()`]),
 /// classified from it, its first surface `F`: a tangency it decided is a
 /// [`Touch`] at the point where the section is one point and R-tan
-/// otherwise; a pose question undecided, a closed-form count that
+/// otherwise; a count whose sweep ran out of its cap, R-spent; a pose
+/// question undecided, a closed-form count that
 /// pinches, and two tori decided one, R-tan, named by the decision; a
 /// crossing the closed form cannot order R-order; a radius not definitely
 /// positive, decided or not, R-reach: an operand's size is no tangency, and the pair has no arm
@@ -1652,11 +1721,16 @@ pub(super) fn of_pair_section<T: Decide>(
             return Section::Unordered(predicate);
         }
         &Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
-        Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
+        Err(SectionError::Escalated(margin)) => {
+            let predicate = margin.reading().predicate;
+            return Section::Tangent(predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+        }
+        Err(SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
+        &Err(SectionError::Spent(cap)) => return Section::Spent(cap),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
-        // A cone's aperture or seam guard decided `Zero` over the region:
+        // A cone's aperture guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
         Err(SectionError::ConeAtTheBand { .. }) => {
             return Section::Tangent(SectionCertRead::ConeAtTheBand.erased());
@@ -1862,7 +1936,7 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
 /// on it** (W1′, [`crate::pcurves::chart_side_bounds`]), side by side.
-fn bounding<'a, T: Decide>(
+pub(super) fn bounding<'a, T: Decide>(
     reach: geom_brep::ChartReach,
     surface: &'a geom::Surface<T>,
     band: Band,
@@ -1880,14 +1954,16 @@ fn bounding<'a, T: Decide>(
 /// middle point, within its reach of the component, so W3 places it with
 /// that pad ([`Component::pad`]); and the march's count is certified, so
 /// a lone loop is W4's. At
-/// a scalar with no march it is R-lane; a march or loop reading that
-/// refused is R-march.
+/// a scalar with no march it is R-lane; one whose reading ran out of a
+/// cap of the kernel's is R-spent ([`geom_brep::CarryError::ran_out`]); a
+/// march or loop reading that refused otherwise is R-march.
 pub(super) fn of_carried<T: Decide>(
     carried: Result<&geom_brep::CarriedSection<T>, &geom_brep::CarryError>,
 ) -> Section<T> {
     use geom_brep::{CarryError, CarryRefusal};
     let section = match carried {
         Ok(section) => section,
+        Err(e) if let Some(cap) = e.ran_out() => return Section::Spent(cap),
         Err(CarryError::Refused(CarryRefusal::NoLane { scalar })) => {
             return Section::NoLane(scalar);
         }
@@ -1913,7 +1989,7 @@ pub(super) fn of_carried<T: Decide>(
                 unbounded: !c.closed(),
                 essential_f: c.winds[0],
                 essential_g: c.winds[1],
-                witness: Some(c.witness),
+                witness: Some(c.witness.map(T::without_tangent)),
                 reaches: None,
                 pad: c.reach,
             })
@@ -1939,7 +2015,7 @@ pub(crate) fn certify_section_pair<T: Decide>(
     evented: bool,
     band: Band,
     mut describes: impl FnMut(Side) -> Sheet,
-    mut place: impl FnMut(Point3<T>, Band) -> [Option<FaceContainment>; 2],
+    mut place: impl FnMut(Point3<T::Value>, Band) -> [Option<FaceContainment>; 2],
 ) -> Result<Vec<Cleared>, Refusal> {
     let (parts, single) = match section {
         Section::Components { parts, single } => (parts, *single),
@@ -1974,6 +2050,7 @@ pub(crate) fn certify_section_pair<T: Decide>(
         Section::Intractable => return Err(Refusal::Reach),
         Section::NoLane(scalar) => return Err(Refusal::NoLane(scalar)),
         Section::Unmarched => return Err(Refusal::Unmarched),
+        &Section::Spent(cap) => return Err(Refusal::Spent(cap)),
     };
     let mut out = Vec::with_capacity(parts.len());
     for c in parts {
@@ -2041,7 +2118,7 @@ mod cone_pair_search;
 #[cfg(test)]
 mod cone_search;
 #[cfg(test)]
-mod search_kit;
+pub(super) mod search_kit;
 #[cfg(test)]
 #[path = "section_cert_axis_pose_rows.rs"]
 mod section_cert_axis_pose_rows;
@@ -2056,16 +2133,19 @@ mod section_cert_cone_rows;
 mod section_cert_parallel_tori_rows;
 #[cfg(test)]
 #[path = "section_cert_rows.rs"]
-pub(super) mod section_cert_rows;
+pub(crate) mod section_cert_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_pair_rows.rs"]
 mod section_cert_spline_pair_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_rows.rs"]
-mod section_cert_spline_rows;
+pub(super) mod section_cert_spline_rows;
 #[cfg(test)]
 #[path = "section_cert_square_rows.rs"]
 mod section_cert_square_rows;
+#[cfg(test)]
+#[path = "section_cert_tangency_clear_rows.rs"]
+mod section_cert_tangency_clear_rows;
 #[cfg(test)]
 #[path = "section_cert_touch_doors_rows.rs"]
 mod section_cert_touch_doors_rows;

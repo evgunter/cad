@@ -206,7 +206,7 @@ fn semi_axes_within_the_band_refuse_and_name_arc_to() {
                 panic!("gap {gap:e}, turned {turned}: {got:?}");
             };
             let said = refused.to_string();
-            assert!(said.contains("write `arc_to`"), "{said}");
+            assert!(said.contains("write an arc (`arc_to`)"), "{said}");
         }
         let k = Tol::witness().k();
         let got = near(0.5 * (1.0 + k) * eps, turned);
@@ -859,27 +859,5 @@ fn crossings_and_reversal_copy_the_carrier() {
     assert!(
         lo <= axis.x && axis.x <= hi && hi - lo < 1e-15,
         "{lo}..{hi}"
-    );
-}
-
-/// The lift writes no program for an ellipse arc, and names the one it
-/// met.
-#[test]
-fn the_lift_names_the_ellipse_arc_it_has_no_step_for() {
-    let table = RawLoop::new([
-        (Point2::new(0.0, -3.0), Segment::Line),
-        (
-            oval(1.0).on_phase(UnitVec2::of_angle(0.0)),
-            Segment::Ellipse(oval(1.0)),
-        ),
-        (oval(1.0).on_phase(UnitVec2::of_angle(1.0)), Segment::Line),
-    ]);
-    let got = profile::lift::lift(&table, Tol::witness());
-    assert!(
-        matches!(
-            got,
-            Err(profile::lift::LiftRefusal::EllipseArc { segment: 1 })
-        ),
-        "{got:?}"
     );
 }

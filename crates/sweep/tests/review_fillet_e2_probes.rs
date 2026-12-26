@@ -488,15 +488,12 @@ fn the_geometry_recourse_reaches_the_front_door_at_an_elliptical_ring() {
     }
 }
 
-/// **The chain gate behind `CORNER_SUPPORT_NOT_PLANAR`, and the rim the
-/// assembly recourse has to name.**
+/// **An open plane–sphere arc carves, and the rim the assembly recourse
+/// has to name.**
 ///
 /// A half-revolved dome's equator is an open plane–sphere arc ending at
-/// corners whose third face is the sphere — the request that would
-/// reach the "corner support is not a plane" geometry site. It never
-/// does: the chain gate admits plane–plane and ruled arms on an open
-/// link and nothing else, so a coaxial torus arm on an open arc answers
-/// with the assembly recourse.
+/// corners whose third face is a cut face through the dome's axis, which
+/// cuts its band off.
 ///
 /// **And a cylinder's plane–cylinder top rim carves**, which is a
 /// SECOND claim about that same sentence: the rim is a solid of
@@ -508,7 +505,7 @@ fn the_geometry_recourse_reaches_the_front_door_at_an_elliptical_ring() {
 /// class was swept
 /// (`work/blend/blend-recourses-under-describe-their-doors.md`).
 #[test]
-fn open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves() {
+fn an_open_plane_sphere_arc_and_a_plane_cylinder_rim_carve() {
     let half = keyed::revolved_about_y(
         dome_profile(1.0),
         Revolution::Partial(core::f64::consts::PI),
@@ -552,21 +549,7 @@ fn open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves() 
         }
         other => panic!("an open arc is not one rim, got {other:?}"),
     };
-    for a in &walked {
-        let err = refusal(&half, &[*a], 0.05, "an open plane–sphere arc");
-        assert!(
-            matches!(err, BlendError::UnsupportedChain { .. }),
-            "the chain gate answers before any corner is admitted, got {err:?}"
-        );
-        let shown = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            shown.contains(
-                "an open chain link is not plane–plane, ruled, or a band of revolution between \
-                 two junctions"
-            ) && shown.contains(FILLET3_ASSEMBLY_RECOURSE),
-            "{shown}"
-        );
-    }
+    builds(&half, &walked, 0.05, "an open plane–sphere arc");
 
     let cyl = keyed::revolved_about_y(
         vec![

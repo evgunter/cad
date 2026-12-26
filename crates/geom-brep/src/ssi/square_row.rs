@@ -45,6 +45,7 @@ geom_core::decisions! {
 
 /// **The row `v` of a wall**: a copy along an end of the chart, or the
 /// collapse of the net inside it.
+#[derive(Clone, Debug)]
 pub(crate) struct KnownRow {
     row: NurbsCurve3<f64>,
     v: f64,
@@ -158,7 +159,7 @@ pub(crate) fn limbs(
         off_the_wall(row, wall).ok_or(unsupported("a known row's parameter is in no span"))?;
     let sup = max_bound(off_plane, off_wall);
     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
-    match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
+    match decide(SquareRowRead::OnBoth, Margin::<f64>::at_most(sup), band) {
         Ok(Sign::Zero) => {}
         Ok(_) => {
             return Err(unsupported(

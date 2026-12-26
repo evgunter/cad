@@ -37,3 +37,33 @@ The landing census put the exit at `graph_read`'s return for a reflex corner
 are reflex, this is near
 `a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`,
 filed on PR 9971. That is the first thing to measure.
+
+## Measured on small bodies: the corner is reflex (2026-12-24)
+
+From the rest ask's hunt, on main `f268050575`. A donut united with a box, or
+with a rod across it, is stuck so at 20 mm in under 2 s. The vertex is where an
+edge of the box, or the rim of the rod, leaves the tube: a section spline meets
+a spiric there, and the torus turns by about 265 degrees at the box and 277 at
+the rod. So on those bodies it is
+`a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`,
+which has them. The four tests above were not measured again.
+
+**One body has no section spline.** A bent tube (`tube_along_arc`, bend 20 mm,
+section r 4 mm, 1.5 rad) united with a box whose lower face leans 0.4 rad and
+clips the tube's flat end: torus `3v1` and plane `5v3` across a spiric, Edge
+13v1, both `Structural` at 8v1, refused in 0.4 s. There the spiric meets the
+tube's end circle at about 170 degrees on the torus. On the plane it meets the
+chord that the flat end cuts, and the plane face turns by about 334 degrees.
+Which reading each lacks was not traced.
+
+## A donut that bulges out of a prism in two places (2026-12-25, from SCALAR)
+
+One more sound body that the question refuses, perhaps for the same reason: the
+donut `R = 1.5`, `r = 0.5`, united with a hexagonal prism along its axis. On main
+`40be0580752` at ε 1e-9, all faces and 65,536 pairs, it is
+`Uncertified { a: 3v1, b: 10v3, shared: Edge(27v1), arm: Departure }`, a prism
+plane and a torus face, after 126 s at the dev profile. The two torus faces alone
+are `Embedded`. Not traced to a cell, so whether the vertex is a reflex corner
+here is not known. It runs as
+`crates/sweep/examples/two_torus_regions_probe.rs` on
+`scalar/probe-two-torus-regions`.

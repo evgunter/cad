@@ -17,6 +17,7 @@ use crate::pair_section::{
 };
 use crate::ssi::square_row::KnownRow;
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+use crate::stated_curve::StatedCurve;
 
 /// The row's pieces, one for each span of its knots: the span's control
 /// points hold the piece, and a point of the component stands within `pad`
@@ -47,6 +48,17 @@ fn runs(row: &NurbsCurve3<f64>, pad: f64) -> Vec<TubeRun> {
         .collect()
 }
 
+/// The sides of the chart that a row touches, `end` the end of the chart
+/// that it is: a row inside the chart ends on the two sides across it, and
+/// one along an end lies on that side.
+pub(super) fn rims(end: Option<ChartEnd>) -> ChartReach {
+    let side = |fixed, end| ChartReach::side(ChartSide { fixed, end });
+    match end {
+        Some(end) => side(ChartAxis::V, end),
+        None => side(ChartAxis::U, ChartEnd::Low).or(side(ChartAxis::U, ChartEnd::High)),
+    }
+}
+
 /// The section of `pose`, a screw's wall and a square plane, whose row is
 /// `v`, along the chart's `end` where it is one.
 ///
@@ -60,20 +72,14 @@ pub(super) fn section(
 ) -> Result<PairSection<f64>, SectionError> {
     let row = KnownRow::of(pose.net(), v, end).map_err(whole_reading_refused)?;
     let extent = pose.ball().certified_diameter();
+    let curve = row.curve().clone();
     let (certificate, pad) =
-        LocusCertificate::of_row(&row, (pose.net(), pose.plane()), extent, band)
+        LocusCertificate::of_row(row, (pose.net(), pose.plane()), extent, band)
             .map_err(whole_reading_refused)?;
-    let runs = runs(row.curve(), pad);
-    // A row inside the chart ends on the two sides across it; one along an
-    // end lies on that side.
-    let side = |fixed, end| ChartReach::side(ChartSide { fixed, end });
-    let on_wall = match end {
-        Some(end) => side(ChartAxis::V, end),
-        None => side(ChartAxis::U, ChartEnd::Low).or(side(ChartAxis::U, ChartEnd::High)),
-    };
+    let runs = runs(&curve, pad);
     let shape = ComponentShape::Open {
         ends: ComponentEnds {
-            rims: pose.order(ChartReach::default(), on_wall),
+            rims: pose.order(ChartReach::default(), rims(end)),
             ..ComponentEnds::default()
         },
     };
@@ -85,7 +91,7 @@ pub(super) fn section(
         witness: Some(witness),
         pad,
         carrier: ClassCarrier::Fitted(Box::new(Ok(CarriedComponent {
-            carrier,
+            carrier: StatedCurve::new(carrier),
             span,
             shape,
             certificate: Some(certificate),

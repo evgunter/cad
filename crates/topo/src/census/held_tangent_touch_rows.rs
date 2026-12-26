@@ -127,8 +127,9 @@ fn a_point_definitely_off_a_tangent_wall_is_outside_the_closure() {
     for (off, want) in [(0.0, true), (clear, false), (-clear, false)] {
         for pair in [(wall, side), (side, wall)] {
             let q = Point3::new(r + off, 0.0, 0.5 * r);
-            let mut errors = Vec::new();
-            let got = in_overlap_closure(&body, &geo, pair, cells, q, band, &mut errors);
+            let mut errors = PairFindings::stand_in();
+            let got =
+                in_overlap_closure(&body, &geo, pair, cells, Spot::Corner(q), band, &mut errors);
             assert_eq!(got, Some(want), "off {off:e}, {pair:?}: {errors:?}");
             assert!(errors.is_empty(), "off {off:e}, {pair:?}: {errors:?}");
         }

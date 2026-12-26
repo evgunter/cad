@@ -22,7 +22,8 @@ use crate::corpus;
 
 use std::collections::BTreeSet;
 
-use editor_core::{CancelToken, EvalOptions, EvalOutcome, NodeStanding, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions};
 use topo::{validate, validate_closed};
 
 use corpus::{
@@ -42,7 +43,6 @@ fn every_document_evaluates_green() {
             bad.len(),
             bad.join("\n")
         );
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "{}: outcome", d.name);
         assert_eq!(ev.order.len(), d.len(), "{}: evaluation order", d.name);
         assert_eq!(
             (ev.recomputed, ev.reused),
@@ -242,19 +242,22 @@ fn a_nodes_reads_evaluated_alone_are_the_whole_documents_results() {
                 &CancelToken::new(),
                 &EvalOptions::default(),
                 Tol::witness(),
-            );
-            assert_eq!(alone.outcome(), EvalOutcome::Completed, "{}", d.name);
+            )
+            .unwrap_or_else(|run| panic!("{}: {:?}", d.name, run.halted()));
+            let ran: Vec<_> = alone.stands().map(|(id, _)| id).collect();
             for &id in &whole.order {
                 let what = format!("{}: {id:?} read by {reader:?}", d.name);
-                let part = match alone.stand(id) {
-                    Ok(part) => part,
-                    Err(NodeStanding::NotEvaluated { .. }) => {
-                        assert!(!cone(&d.doc, id).contains(&reader), "{what} did not run");
-                        continue;
-                    }
-                    Err(standing) => panic!("{what}: {standing:?}"),
-                };
-                assert!(cone(&d.doc, id).contains(&reader), "{what}: unasked for");
+                assert_eq!(
+                    ran.contains(&id),
+                    cone(&d.doc, id).contains(&reader),
+                    "{what}: what a reader reads runs, and nothing else"
+                );
+                if !ran.contains(&id) {
+                    continue;
+                }
+                let part = alone
+                    .stand(id)
+                    .unwrap_or_else(|standing| panic!("{what}: {standing:?}"));
                 let full = whole
                     .stand(id)
                     .unwrap_or_else(|standing| panic!("{what}: whole, {standing:?}"));

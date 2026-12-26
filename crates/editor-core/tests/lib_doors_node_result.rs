@@ -14,9 +14,10 @@ use editor_core::AuthoredNode;
 use test_utils::refusal::tagged;
 
 use crate::fixture::len;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, LoopProgram, Node, NodeStanding,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, evaluate,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
 };
 use geom_core::Tol;
 
@@ -65,6 +66,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: outer_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         }),
     );
     let inner_profile = insert(&mut doc, Box::new(square(gap, 1.0)));
@@ -73,6 +75,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: inner_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         }),
     );
     // Both boxes stand on the same plane — that is the whole point of

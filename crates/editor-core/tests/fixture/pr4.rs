@@ -63,6 +63,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -214,6 +215,7 @@ where
         Node::Extrude {
             profile: up.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (docu, ub) = slid(docu, ua, ub, [0.0, 0.0, 1.0]);

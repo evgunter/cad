@@ -269,6 +269,11 @@ fn scene_error_names_the_counts_it_carries() {
     );
     prose(&mispaired, "MispairedIds");
 
+    let stopped =
+        SceneError::Stopped(pncad::document::Stopped::Exhausted { budget: 7 }).to_string();
+    assert!(stopped.contains("budget of 7"), "{stopped}");
+    prose(&stopped, "Stopped");
+
     let broken = SceneError::BrokenPatchIndex {
         index: 9,
         positions: 4,
@@ -527,11 +532,6 @@ fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
             format!("this face waits on {named}, which failed"),
         ),
         (
-            "not evaluated",
-            NodeStanding::NotEvaluated { node: cause },
-            format!("this face waits on {named}, which has not evaluated yet"),
-        ),
-        (
             "not in the document",
             NodeStanding::NotInDocument { node: cause },
             format!("this face was on {named}, which is not in this document"),
@@ -581,16 +581,25 @@ fn startup_error_forwards_every_payload_arm() {
 /// `Speaker::TAG`) says it.
 #[test]
 fn a_read_said_with_no_document_reads_as_english() {
-    use pncad::document::{ConstraintId, MateFault, MateRef, MateSense, MateSide, VarId};
+    use pncad::document::{
+        ConstraintId, MateFault, MateRef, MateSense, MateSide, RefusedFlips, Reversal, VarId,
+    };
     let fault = MateFault::Reversed {
         mate: MateRef::new(
             RecipeNodeId::new(0, tagged(2)),
             ConstraintId::placeholder(0),
         ),
-        side: MateSide::On,
         var: VarId::new(0, tagged(3)),
-        both: false,
-        write: MateSense::Opposed,
+        how: Reversal {
+            side: MateSide::On,
+            flips: RefusedFlips {
+                outside: true,
+                beside: false,
+            },
+            other: None,
+            write: MateSense::Opposed,
+            negate: false,
+        },
     };
     let said = plain(&fault);
     assert!(

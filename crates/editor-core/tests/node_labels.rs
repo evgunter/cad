@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::fixture::split_world as split;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, DocumentId, EditError, EvalOptions, InlineError, Label, Maintenance,
-    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, evaluate,
-    inline, load, save,
+    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, inline,
+    load, save,
 };
 use fixture::resolver::PartStore;
 use fixture::{die, insert, len, square, step};
@@ -52,6 +53,7 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, [RecipeNodeId; 2]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, [profile, extrude])
@@ -637,6 +639,7 @@ fn an_inline_refusal_speaks_host_nodes_from_the_host_and_part_nodes_from_the_par
                 editor_core::VarName::new("h").expect("a name"),
                 editor_core::Dimension::Length,
             ),
+            slide: editor_core::straight(),
         },
     );
     let (part_doc, _) = crate::fixture::place(part_doc, body);
@@ -1137,7 +1140,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         changed.spoken(&doc),
         format!(
             "a count changed on the derivation path: slot {} of {plate}",
-            SlotId::VDegree.label()
+            SlotId::VDegree.label(profile::ReadAs::Loops)
         )
     );
     let vanished = ResolveError::Vanished {
@@ -1149,7 +1152,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         vanished.spoken(&doc, &ev).to_string().starts_with(&format!(
             "the end cap of {plate} no longer resolves in this evaluation: a count \
              changed on the derivation path: slot {} of {plate}",
-            SlotId::VDegree.label()
+            SlotId::VDegree.label(profile::ReadAs::Loops)
         )),
         "{}",
         vanished.spoken(&doc, &ev)
@@ -1222,6 +1225,7 @@ fn a_memoized_refusals_inner_nodes_are_spoken_and_its_subject_named_once() {
                 constraint,
                 editor_core::ConstraintId(editor_core::MintId::new(9, 0x9)),
             ],
+            finer: None,
             free: 0,
         })));
     let line = fixed_twice.line_at(body, Speaker::of(&doc));

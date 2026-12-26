@@ -74,6 +74,7 @@ fn prism(doc: ProfileDoc, cx: f64, distance: Formula) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     )
 }
@@ -98,7 +99,7 @@ fn next(k: VarId) -> Formula {
 }
 
 fn evaluate<T: OwnRecord>(doc: &ProfileDoc, prior: Option<&Evaluation<T>>) -> Evaluation<T> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         prior,
         &CancelToken::new(),
@@ -177,7 +178,7 @@ fn p_round_trip<T: OwnRecord>(doc: ProfileDoc, what: &str) {
 
 /// `reads` as a list's entries: a plain read of a yield spliced in
 /// whole, `…xs`, any other read one body.
-fn entries(doc: &ProfileDoc, reads: Vec<BodyRead<Formula>>) -> Bodies<BodyRead<Formula>> {
+fn entries(doc: &ProfileDoc, reads: Vec<BodyRead<Formula>>) -> Bodies<Formula> {
     let spliced = |read: &BodyRead<Formula>| {
         read.at.is_empty()
             && matches!(&read.read, Operand::Node(node)
@@ -187,7 +188,7 @@ fn entries(doc: &ProfileDoc, reads: Vec<BodyRead<Formula>>) -> Bodies<BodyRead<F
         reads
             .into_iter()
             .map(|read| match spliced(&read) {
-                true => editor_core::Spell::All(read),
+                true => editor_core::Spell::all(read),
                 false => editor_core::Spell::One(read),
             })
             .collect(),
@@ -494,7 +495,7 @@ fn keys_are_the_same_on_both_schedules() {
     let (doc, _) = union(doc, vec![BodyRead::indexed(tall, vec![Formula::count(1)])]);
     let (doc, _) = union(doc, vec![BodyRead::indexed(other, vec![next(k)])]);
     let run = |doc: &ProfileDoc, parallel: bool, prior: Option<&Evaluation<f64>>| {
-        editor_core::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             prior,
             &CancelToken::new(),

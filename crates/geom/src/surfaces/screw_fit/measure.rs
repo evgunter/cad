@@ -46,12 +46,13 @@ use geom_core::interval::{certified_hi, max_bound};
 use geom_core::{Bounds, Interval, Point3, Real};
 
 use super::{
-    C, DEGREE, ScrewNet, add, cis, even_knots, greville, int, mul, piece_series, point, points,
-    scale, size, sub, unit_knots, zero,
+    C, DEGREE, ScrewNet, add, cis, even_knots, greville, int, mul, narrowest, piece_series, point,
+    points, scale, size, sub, unit_knots, zero,
 };
 use geom_core::bracket_mid;
 
-/// How many equal parts a span of the section is cut to for the area.
+/// How many equal parts a span of the section is cut to for the area: as
+/// many as hold the midpoint rule close, whatever the other readers take.
 const AREA_PARTS: usize = 8;
 
 /// The flux and the area of a rectangle of a screw's wall.
@@ -204,42 +205,6 @@ impl ScrewNet {
         even_knots(spans, spans)
     }
 
-    /// The least length of a span of the section.
-    fn narrowest(&self) -> f64 {
-        self.knots()
-            .windows(2)
-            .map(|w| w[1] - w[0])
-            .filter(|w| *w > 0.0)
-            .fold(f64::INFINITY, geom_core::interval::min_bound)
-    }
-
-    /// The most that the stored net's partials in `u` and in `s` are off
-    /// the product's: two poles' differences, over a span.
-    pub(super) fn slack(&self) -> (f64, f64) {
-        let by = point(self.net_sup) * Interval::integer(2 * DEGREE);
-        (certified_hi(by / point(self.narrowest())), certified_hi(by))
-    }
-
-    /// How far the frame's three vectors are from unit and square: a bound
-    /// on `|RᵀR − 1|`, which bounds by how much of a length the coordinates
-    /// in it err.
-    pub(super) fn skew(&self) -> f64 {
-        let frame = &self.of.screw.frame;
-        let axes = [frame.u_ref(), frame.v_ref(), frame.axis()];
-        let mut skew = Interval::zero();
-        for (i, a) in axes.iter().enumerate() {
-            for (j, b) in axes.iter().enumerate() {
-                let one = if i == j {
-                    Interval::one()
-                } else {
-                    Interval::zero()
-                };
-                skew = skew + (a.dot(*b) - one).abs();
-            }
-        }
-        certified_hi(skew)
-    }
-
     /// **The measures of the rectangle `[u.0, u.1] × [v.0, v.1]`** of the
     /// chart, the flux about `centre` (the world's origin where `None`).
     /// `None` for a rectangle that is not one of the chart, or where a
@@ -340,7 +305,7 @@ impl ScrewNet {
         let area = line * along;
 
         // What the stored net is off the product by.
-        let least = point(self.narrowest());
+        let least = point(narrowest(self.section.len() - DEGREE));
         let far = self.section.iter().map(|q| size(*q)).fold(0.0, max_bound);
         let big = |x: Interval| point(certified_hi(x));
         let off = point(self.net_sup);
@@ -348,18 +313,21 @@ impl ScrewNet {
         let flat = point(far) * point(e_far) + off;
         let heights = [v.0, v.1].map(|v| (climb * (point(v) / point(step)) - oz).abs());
         let reach = flat + point(size(o)) + heights[0].max(heights[1]) + off;
-        let (slack_u, slack_s) = self.slack();
+        let (slack_u, slack_s) = self.slack;
         let (slack_u, slack_s) = (point(slack_u), point(slack_s));
         let run_u = point(steepest(&self.section, least)) * point(e_far) + slack_u;
         let run_s = point(far) * point(steepest(&even, Interval::one())) + climb.abs() + slack_s;
         let chart = (point(u.1) - point(u.0)) * along;
         let normal_off = slack_u * run_s + run_u * slack_s;
         let area_off = certified_hi(big(chart) * big(normal_off));
+        // The first term is within the second's: a partial is at most the
+        // poles' reach over a span, as its slack is `off` over one. No net
+        // shows it apart, and it is charged for being owed.
         let flux_off = certified_hi(big(chart) * big(off * run_u * run_s + reach * normal_off));
 
         // Back to the world.
         let turned = frame.u_ref().cross(frame.v_ref()).dot(frame.axis());
-        let skew = self.skew();
+        let skew = self.skew;
         let stretch = point(1.0) + Interval::from_bounds(-skew, skew);
         let pad = |x: Interval, by: f64| x + Interval::from_bounds(-by, by);
         let out = WallMeasure {

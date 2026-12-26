@@ -129,7 +129,7 @@ fn hull4<T: Real>(c: [T; 4]) -> Range<T> {
 
 /// The range of `a·cos t + b·sin t` over `[t0, t1]`, by the harmonic
 /// box ([`harmonic_span_box`]).
-pub(super) fn trig_range<T: Real>(a: T, b: T, t0: T, t1: T) -> Range<T> {
+pub(super) fn trig_range<T: SpanLocate>(a: T, b: T, t0: T, t1: T) -> Range<T> {
     let zero = T::zero();
     let w = harmonic_span_box(
         Point2::new(zero, zero),
@@ -144,7 +144,13 @@ pub(super) fn trig_range<T: Real>(a: T, b: T, t0: T, t1: T) -> Range<T> {
 
 /// The derivative of a harmonic image `p0 + pa·cos t + pb·sin t + pl·t`
 /// over `[t0, t1]`: the harmonic `pl + pb·cos t − pa·sin t`, boxed.
-fn harmonic_rate<T: Real>(pa: Vec2<T>, pb: Vec2<T>, pl: Vec2<T>, t0: T, t1: T) -> ChartWindow<T> {
+fn harmonic_rate<T: SpanLocate>(
+    pa: Vec2<T>,
+    pb: Vec2<T>,
+    pl: Vec2<T>,
+    t0: T,
+    t1: T,
+) -> ChartWindow<T> {
     let zero = Vec2::new(T::zero(), T::zero());
     harmonic_span_box(Point2::new(pl.x, pl.y), pb, zero - pa, zero, t0, t1)
 }

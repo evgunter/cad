@@ -56,8 +56,16 @@ fn check(body: &Body<Interval>, what: &str, volume: f64, area: f64) {
         topo::test_support::pinned_resolution(Tol::witness()),
     )
     .expect("interval mass properties must compute");
-    assert_encloses(&format!("{what} volume"), props.enclosure.volume, volume);
-    assert_encloses(&format!("{what} area"), props.enclosure.surface_area, area);
+    assert_encloses(
+        &format!("{what} volume"),
+        props.enclosure.volume_bracket(),
+        volume,
+    );
+    assert_encloses(
+        &format!("{what} area"),
+        props.enclosure.area_bracket(),
+        area,
+    );
 }
 
 /// Frustum shell (see the f64 review suite for the derivations).
@@ -132,10 +140,7 @@ fn major_arc_prism_interval_encloses_reviewer_forms() {
     let lp = bulge_loop(vec![v(0.0, 0.0, 0.0), v(1.0, 0.0, b), v(0.0, -1.0, 0.0)]);
     let t = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -149,10 +154,7 @@ fn two_hole_plate_interval_encloses_reviewer_forms() {
     let square = ProfileLoop::polygon([p2(0.5, -1.0), p2(2.5, -1.0), p2(2.5, 1.0), p2(0.5, 1.0)]);
     let t = extrude(
         &validated(vec![outer, round, square]),
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();

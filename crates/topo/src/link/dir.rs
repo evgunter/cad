@@ -213,22 +213,20 @@ impl<T: Decide> Dir<T> {
 
     /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
     /// support stands behind it (`boolean::sectors::BoolSector`): a line
-    /// edge's chord at its exact reach, its far vertex held, its unit the
-    /// chord's own (`dir` is the chord's direction, read off the same two
-    /// points); a curved edge's tangent at its reach from the vertex, from
-    /// below and from above; a divider over the extent the walk drew it
-    /// in (`star::walk::Divider`). Refuses with why for a divider that has
-    /// none ([`crate::bound_side::NoReach`]).
+    /// edge at its exact reach, its far vertex held; a curved edge at its
+    /// reach from the vertex, from below and from above; a divider over the
+    /// extent the walk drew it in (`star::walk::Divider`). Refuses with why
+    /// for a divider that has none ([`crate::bound_side::NoReach`]).
     pub(crate) fn of_bound(
         dir: Vec3<T>,
         support: crate::bound_side::BoundSupport<T>,
     ) -> Result<Self, crate::bound_side::NoReach> {
         use crate::bound_side::BoundSupport;
         Ok(match support {
-            BoundSupport::Chord { base, far } => Self {
+            BoundSupport::Chord { far, .. } => Self {
                 far: Some(far),
                 ..Self::at(
-                    UnitVec3::chord(far - base).0,
+                    UnitVec3::held(dir),
                     geom_brep::LeverBounds::Exact(support.lever()),
                 )
             },
@@ -275,16 +273,15 @@ impl<T: Decide> Dir<T> {
     }
 
     /// **The weighted sum `a·wa + b·wb` of two directions' rays**, read
-    /// over the far side of the wedge they span ([`Dir`]). A weight's sign
-    /// picks which bound of each reach bounds the sum from which side
-    /// ([`geom_brep::Spread::weighted`]). `None` where the result has no
-    /// extent: a weight whose sign is not one for every value it stands
-    /// for, a sum `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point
-    /// extrapolated past an end), or rays that cancel. Every reader but
+    /// over the far side of the wedge they span ([`Dir`]), each weight of
+    /// either sign or zero ([`geom_brep::Spread::weighted`]). `None` where
+    /// the result has no extent ([`geom_brep::Spread::far_side`]): a sum
+    /// `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point extrapolated
+    /// past an end), or rays that cancel. Every reader but
     /// [`super::picture::Picture::meet_to_clear`] draws with weights of one
     /// sign that do not all vanish, where it is never `None`.
     pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Option<Self> {
-        let spread = a.spread.weighted(wa)?.plus(b.spread.weighted(wb)?);
+        let spread = a.spread.weighted(wa).plus(b.spread.weighted(wb));
         let v = a.v * wa + b.v * wb;
         let extent = spread.far_side(v.norm())?;
         Some(Self {
@@ -334,7 +331,11 @@ impl<T: Decide> Dir<T> {
     /// caller's to state. `None` where the chord has no reach.
     pub(crate) fn to_far(base: Point3<T>, far: Point3<T>) -> Option<Self> {
         use crate::bound_side::BoundSupport;
-        Self::of_bound(far - base, BoundSupport::Chord { base, far }).ok()
+        Self::of_bound(
+            UnitVec3::chord(far - base).0.get(),
+            BoundSupport::Chord { base, far },
+        )
+        .ok()
     }
 
     /// **This ray as a line edge runs along it to its vertex `far`**: an

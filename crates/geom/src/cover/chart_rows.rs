@@ -18,7 +18,7 @@ use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
-use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
+use crate::{ConeSlope, Frame, Radius, RingTorus, SpindleSheet, Surface};
 
 type P = [f64; 3];
 
@@ -48,7 +48,7 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame,
-                half_angle: HalfAngle::fixture(0.5),
+                slope: ConeSlope::fixture_half_angle(0.5),
             },
         ),
         (
@@ -97,7 +97,7 @@ fn support(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64), n: Vec3<Interval
     let (lo, hi) = s
         .cover_over(window(u), window(v))
         .expect("an analytic rectangle is covered")
-        .range_along(n);
+        .range_along(Point3::origin(), n);
     Interval::from_bounds(lo.lo(), hi.hi())
 }
 

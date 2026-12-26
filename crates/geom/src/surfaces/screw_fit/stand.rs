@@ -64,7 +64,7 @@ impl ScrewNet {
         // The section's coordinates are in a frame that is square only as
         // far as its numbers are.
         let turn = self.turn().square_range.sqrt();
-        let (off, skew, one) = (point(self.net_sup), point(self.skew()), point(1.0));
+        let (off, skew, one) = (point(self.net_sup), point(self.skew), point(1.0));
         let near = certified_lo((point(near) * turn - off) / (one + skew)).max(0.0);
         let far = certified_hi((point(far) * turn + off) / (one - skew));
         (near.is_finite() && far.is_finite()).then_some(WallRadii { near, far })

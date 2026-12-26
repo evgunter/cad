@@ -13,7 +13,9 @@ use std::collections::HashMap;
 
 use geom::surfaces::screw::general_routes_of;
 use geom_core::{Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
-use profile::{ConstructedProfile, Open, PlanarChain, SketchPlane, Start, ValidatedProfile};
+use profile::{
+    ConstructedProfile, End, Open, PlanarChain, SketchPlane, Start, ValidatedProfile, Via,
+};
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
@@ -118,6 +120,16 @@ fn spring<T: Decide + topo::AtRestPolicy>(turns: f64) -> Result<ScrewSwept<T>, S
 }
 const SPRING_TURN: f64 = P * P * TAU * 5.0e-3;
 
+/// Whether a screw's walls were read the general way by the one stage that
+/// has no other: which side of a body its material is on is told by a ray
+/// against each of its faces, a spline's through its cells. The ray is one
+/// for a body, and what it costs is a wall's cells, so its turns.
+pub(super) fn none_but_a_ray(general: &[&str]) -> bool {
+    general
+        .iter()
+        .all(|stage| *stage == "a point against a solid")
+}
+
 /// Every stage that a body is put through, on one body: tier 3, its volume
 /// against `want` and its mesh, with no stage reading a wall the general
 /// way.
@@ -128,7 +140,7 @@ fn stages(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         measures(what, swept, want);
         meshed(what, body, want);
     });
-    assert!(general.is_empty(), "{what}: {general:?}");
+    assert!(none_but_a_ray(&general), "{what}: {general:?}");
 }
 
 /// The measure bounds the body, whose walls are fits: the sweep that they
@@ -150,14 +162,12 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         "{what}: {stray:e}"
     );
     let by = 1.001 * stray * measured.surface_area;
+    let (lo, hi) = measured.volume.expect("a volume").pair();
     assert!(
-        measured.volume_lo - by <= want && want <= measured.volume_hi + by,
+        lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
-    assert!(
-        measured.volume_hi - measured.volume_lo <= 1e-6 * want,
-        "{what}: {measured:?}"
-    );
+    assert!(hi - lo <= 1e-6 * want, "{what}: {measured:?}");
 }
 
 /// The most that any wall stands from its screw, proved again off the
@@ -203,7 +213,7 @@ pub(super) fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
 #[test]
 fn a_rod_and_a_spring_of_a_turn_stand_through_every_stage() {
     let (built, general) = general_routes_of(|| (rod::<f64>(0.0, P, 1.0), spring::<f64>(1.0)));
-    assert!(general.is_empty(), "{general:?}");
+    assert!(none_but_a_ray(&general), "{general:?}");
     let (rod, spring) = (built.0.unwrap(), built.1.unwrap());
     assert_eq!(rod.body.faces().count(), 6);
     stages("rod", &rod, m6_climb());
@@ -214,7 +224,7 @@ fn a_rod_and_a_spring_of_a_turn_stand_through_every_stage() {
 fn a_long_rod_stands_through_every_stage() {
     for turns in [3.0, 20.0, 40.0] {
         let (built, general) = general_routes_of(|| rod::<f64>(0.0, P, turns));
-        assert!(general.is_empty(), "{turns}: {general:?}");
+        assert!(none_but_a_ray(&general), "{turns}: {general:?}");
         stages("rod", &built.unwrap(), turns * m6_climb());
     }
 }
@@ -224,7 +234,7 @@ fn a_long_rod_stands_through_every_stage() {
 fn a_long_spring_stands_through_every_stage() {
     for turns in [3.0, 20.0, 40.0] {
         let (built, general) = general_routes_of(|| spring::<f64>(turns));
-        assert!(general.is_empty(), "{turns}: {general:?}");
+        assert!(none_but_a_ray(&general), "{turns}: {general:?}");
         stages("spring", &built.unwrap(), turns * SPRING_TURN);
     }
 }
@@ -237,7 +247,7 @@ fn starts_at(angles: core::ops::Range<u8>) {
         let slide = P * f64::from(k) / 24.0;
         let (rod, general) = general_routes_of(|| rod::<f64>(slide, P, 20.0));
         let rod = rod.unwrap_or_else(|e| panic!("{k} of 24: {e}"));
-        assert!(general.is_empty(), "{k}: {general:?}");
+        assert!(none_but_a_ray(&general), "{k}: {general:?}");
         measures(&format!("{k} of 24"), &rod, 20.0 * m6_climb());
     }
 }
@@ -407,7 +417,12 @@ fn rounded_root() -> PlanarChain<f64> {
         .line_to(p2(foot, mid - end), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p2(foot, mid + end), tol())
+        .arc_to(
+            End {
+                p: p2(foot, mid + end),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(up / half.cos(), tol())
@@ -551,4 +566,462 @@ fn a_dual_is_told_that_it_certifies_nothing() {
         spring::<geom_core::Dual64>(1.0),
         Err(ScrewSweepError::NotCertifying)
     ));
+}
+
+/// A diamond at `r` that stands `gap` short of a climb tall, its foot and
+/// its head a quarter of `r` out from that by `ends`.
+fn diamond(r: f64, climb: f64, gap: f64, ends: (f64, f64)) -> ValidatedProfile<f64> {
+    let (w, h) = (0.25 * r, 0.5 * (climb - gap));
+    polygon(
+        &[
+            (r + ends.0 * w, -h),
+            (r + 1.2 * w, 0.0),
+            (r + ends.1 * w, h),
+            (r - 1.2 * w, 0.0),
+        ],
+        SketchPlane::zx(),
+    )
+}
+
+fn beside(
+    profile: &ValidatedProfile<f64>,
+    climb: f64,
+    turns: f64,
+) -> Result<ScrewSwept<f64>, ScrewSweepError> {
+    let section = ScrewSection::Beside {
+        profile,
+        axis: axis(0.0),
+    };
+    screw_sweep(section, climb, turns, tol())
+}
+
+/// **A steep screw leans its walls through the section's plane**, and two
+/// turns stand nearer than the section and its copy do, by the climb over
+/// `2πr`: here by 160 and by 16 000. A gap of many tolerances in the
+/// section is no gap between the walls, and is refused as turns that meet
+/// or nearly do.
+#[test]
+fn turns_that_stand_nearer_than_the_section_shows_are_refused() {
+    let eps = tol().eps();
+    let near = |what: &str, made: Result<ScrewSwept<f64>, ScrewSweepError>| match made {
+        Err(
+            ScrewSweepError::TurnsMeet { turns: 1, .. }
+            | ScrewSweepError::TurnsUndecided { turns: 1, .. },
+        ) => {}
+        Err(other) => panic!("{what}: {other}"),
+        Ok(_) => panic!("{what}: served"),
+    };
+    for turns in [0.05, 1.0] {
+        for gap in [20.0, 100.0, 1.0e3] {
+            for end in [-1.0, 0.0, 1.0] {
+                let what = format!("{turns} turns, a gap of {gap} ε, ends at {end}");
+                let section = diamond(1.0e-3, 1.0, gap * eps, (end, end));
+                near(&what, beside(&section, 1.0, turns));
+            }
+            let plain = box_at(1.0e-3, (0.5e-3, 1.0 - gap * eps), SketchPlane::zx());
+            near(&format!("a plain box, {gap} ε"), beside(&plain, 1.0, turns));
+        }
+    }
+    let section = diamond(1.0e-4, 10.0, 3.0e3 * eps, (1.0, 1.0));
+    near("ten metres a turn", beside(&section, 10.0, 0.05));
+    // The same section clear of its next turn is a sliver of a bar, and stands.
+    let section = diamond(1.0e-4, 10.0, 1.0, (1.0, 1.0));
+    no_contact(&beside(&section, 10.0, 0.05).unwrap());
+    // The head stands a millimetre's half from the next foot, and the walls
+    // do too.
+    for ends in [(-1.0, 1.0), (1.0, -1.0)] {
+        let section = diamond(1.0e-3, 1.0, 20.0 * eps, ends);
+        let swept = beside(&section, 1.0, 0.05).unwrap();
+        no_contact(&swept);
+    }
+}
+
+/// No two walls of the body are found to meet. The check may give up on a
+/// screw's walls, which is no finding.
+fn no_contact(swept: &ScrewSwept<f64>) {
+    let found = topo::validate_pseudomanifold(&swept.body, &topo::ContactRecords::default(), tol());
+    for e in found.err().into_iter().flatten() {
+        assert!(
+            matches!(e, topo::ValidationError::CensusUnsupported { .. }),
+            "{e:?}"
+        );
+    }
+}
+
+/// The same lean the other way up: across the axis, a bar's slot is
+/// narrowed by `2πR` over the climb.
+#[test]
+fn a_slot_across_the_axis_is_as_narrow_as_its_walls() {
+    let slotted = |slot: f64| {
+        let (a, b) = (25.0e-3, 5.0e-3);
+        polygon::<f64>(
+            &[
+                (-a, -b),
+                (a, -b),
+                (a, -slot),
+                (0.5 * a, -slot),
+                (0.5 * a, slot),
+                (a, slot),
+                (a, b),
+                (-a, b),
+            ],
+            SketchPlane::xy(),
+        )
+    };
+    let twist = |slot: f64, climb: f64| {
+        let profile = slotted(0.5 * slot);
+        let section = ScrewSection::Across {
+            profile: &profile,
+            at: p2(0.0, 0.0),
+        };
+        screw_sweep(section, climb, 0.05, tol()).map(|_| ())
+    };
+    let slot = 1.0e3 * tol().eps();
+    assert!(
+        matches!(
+            twist(slot, 1.0e-3),
+            Err(ScrewSweepError::TurnsMeet { turns: 0, .. }
+                | ScrewSweepError::TurnsUndecided { turns: 0, .. })
+        ),
+        "{:?}",
+        twist(slot, 1.0e-3)
+    );
+    // Drawn out to a gentle twist, the same slot is a slot.
+    twist(slot, 1.0).unwrap();
+}
+
+/// **An ordinary thread loses nothing**: turns that stand a few dozen
+/// tolerances apart in the section stand so in space.
+#[test]
+fn close_turns_of_a_shallow_screw_are_served() {
+    let gap = 40.0 * tol().eps();
+    let wire = box_at(5.0e-3, (P, P - gap), SketchPlane::zx());
+    let swept = beside(&wire, P, 1.1).unwrap();
+    no_contact(&swept);
+}
+
+/// **Two turns that touch at a corner alone meet**: a head on the next
+/// foot, both corners of lines, and a head where two arcs end.
+#[test]
+fn turns_that_touch_at_a_corner_meet() {
+    let (x, a, h) = (5.0e-3, 0.4e-3, 0.5 * P);
+    let start = || Open.at(p2(x, -h)).line_to(p2(x + a, 0.0), tol()).unwrap();
+    let lines = start()
+        .line_to(p2(x, h), tol())
+        .unwrap()
+        .line_to(p2(x - a, 0.0), tol())
+        .unwrap();
+    // Each arc bows out a little, and stays under its head.
+    let bow = |side: f64| p2(x + side * 0.6 * a, 0.6 * h);
+    let arcs = start()
+        .arc_to(
+            Via {
+                q: bow(1.0),
+                p: p2(x, h),
+            },
+            tol(),
+        )
+        .unwrap()
+        .arc_to(
+            Via {
+                q: bow(-1.0),
+                p: p2(x - a, 0.0),
+            },
+            tol(),
+        )
+        .unwrap();
+    for (what, path) in [("lines", lines), ("arcs", arcs)] {
+        let profile = ConstructedProfile::new(
+            SketchPlane::zx(),
+            vec![path.line_to(Start, tol()).unwrap().into()],
+        )
+        .validate(tol())
+        .unwrap();
+        for hand in [1.0, -1.0] {
+            let e = beside(&profile, hand * P, 1.5).map(drop).unwrap_err();
+            assert!(
+                matches!(&e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y] } if x != y),
+                "{what}: {e:?}"
+            );
+            beside(&profile, hand * 1.05 * P, 0.1).unwrap_or_else(|e| panic!("{what}: {e}"));
+        }
+    }
+}
+
+/// **An outline that crosses itself in one climb is refused for that**: its
+/// copies stand clear of it.
+#[test]
+fn an_outline_that_crosses_itself_is_refused() {
+    let knot = outline(&[
+        (R, 0.0),
+        (1.2 * R, 0.6 * P),
+        (1.2 * R, 0.2 * P),
+        (1.05 * R, 0.5 * P),
+        (R, P),
+    ]);
+    let section = ScrewSection::Around {
+        outline: &knot,
+        plane: SketchPlane::zx(),
+        axis: axis(0.0),
+    };
+    let e = screw_sweep(section, P, 1.0, tol()).map(drop).unwrap_err();
+    assert!(
+        matches!(e, ScrewSweepError::TurnsMeet { turns: 0, .. }),
+        "{e:?}"
+    );
+}
+
+/// **A hole's wall is held off the wall round it** as two turns are: a gap
+/// up the axis that a steep screw leans to nothing.
+#[test]
+fn a_hole_too_near_its_section_is_refused() {
+    let ring = |(x, y): (f64, f64), (a, b): (f64, f64)| {
+        Open.at(p2(x - a, y - b))
+            .line_to(p2(x + a, y - b), tol())
+            .unwrap()
+            .line_to(p2(x + a, y + b), tol())
+            .unwrap()
+            .line_to(p2(x - a, y + b), tol())
+            .unwrap()
+            .line_to(Start, tol())
+            .unwrap()
+            .into()
+    };
+    let gap = 100.0 * tol().eps();
+    let made = |off: f64, climb: f64| {
+        let profile = ConstructedProfile::new(
+            SketchPlane::zx(),
+            vec![
+                ring((5.0e-3, 0.0), (2.0e-3, 2.0e-3)),
+                ring((5.0e-3, 1.0e-3 - off), (1.0e-3, 1.0e-3)),
+            ],
+        )
+        .validate(tol())
+        .unwrap();
+        beside(&profile, climb, 1.0e-3 / climb.abs()).map(drop)
+    };
+    assert!(
+        matches!(
+            made(gap, 10.0),
+            Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] }) if x.loop_index != y.loop_index
+        ),
+        "{:?}",
+        made(gap, 10.0)
+    );
+    made(gap, 5.0e-3).unwrap();
+    made(0.5e-3, 10.0).unwrap();
+}
+
+/// **Two walls hold their strut as one column**, to the bit, though each
+/// fits its own section: at the ends of arcs too, whose own points for a
+/// corner are rounded apart.
+#[test]
+fn the_walls_beside_a_strut_hold_one_column() {
+    let chain = rounded_root();
+    let section = ScrewSection::Around {
+        outline: &chain,
+        plane: SketchPlane::zx(),
+        axis: axis(0.0),
+    };
+    let swept = screw_sweep(section, P, 0.3, tol()).unwrap();
+    let column = |face, last: bool| -> Vec<[u64; 3]> {
+        let fit = swept
+            .body
+            .face_surface(face)
+            .unwrap()
+            .approx()
+            .unwrap()
+            .fit();
+        let (nu, nv) = fit.control_counts();
+        let row = if last { nu - 1 } else { 0 };
+        fit.control()[row * nv..(row + 1) * nv]
+            .iter()
+            .map(|p| [p.x, p.y, p.z].map(f64::to_bits))
+            .collect()
+    };
+    let walls: Vec<_> = swept.walls.iter().flatten().flatten().copied().collect();
+    for &face in &walls {
+        let beside = walls
+            .iter()
+            .filter(|g| column(face, true) == column(**g, false))
+            .count();
+        assert_eq!(beside, 1);
+    }
+}
+
+/// A body moved, and mirrored, is a screw's still: each wall keeps to the
+/// screw that it states, whose hand a mirror turns over and a motion does
+/// not, and the body holds its volume.
+#[test]
+fn a_screw_body_moves_and_mirrors() {
+    let point = Point3::new(0.1, -0.2, 0.4);
+    let across = topo::Reflection::across(point, Vec3::new(1.0, 2.0, 3.0), tol()).unwrap();
+    let motion =
+        geom_core::RigidMotion::squared(point, Vec3::new(2.0, -1.0, 2.0), Vec3::new(1.0, 1.0, 0.0));
+    for (climb, mirrored) in [
+        (2.0 * P, false),
+        (-2.0 * P, false),
+        (2.0 * P, true),
+        (-2.0 * P, true),
+    ] {
+        let wire = box_at(5.0e-3, (P, P), SketchPlane::zx());
+        let swept = beside(&wire, climb, 0.7).unwrap();
+        let (what, body, hand) = if mirrored {
+            let body = topo::mirror_body(&swept.body, &across, tol());
+            ("mirrored", body.unwrap(), -1.0)
+        } else {
+            let body = topo::transform_rigid(&swept.body, &motion);
+            ("moved", body.unwrap(), 1.0)
+        };
+        let image = ScrewSwept {
+            body: topo::test_support::finished(what, body, tol()),
+            ..swept
+        };
+        // Each wall is certified again here, off its own description.
+        measures(what, &image, SPRING_TURN * 0.7);
+        for &face in image.walls.iter().flatten().flatten() {
+            let screw = image.body.face_surface(face).unwrap().screw().unwrap();
+            assert_eq!(
+                screw.screw.climb.to_bits(),
+                (hand * climb).to_bits(),
+                "{what}"
+            );
+        }
+        topo::validate_geometric(&image.body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    }
+}
+
+/// **A chart's stretch is its walls' own**: no point of a wall runs faster
+/// than its bound, and the bound is not far above the fastest.
+#[test]
+fn a_walls_stretch_bounds_its_partials() {
+    let swept = spring::<f64>(1.0).unwrap();
+    for &face in swept.walls.iter().flatten().flatten() {
+        let surface = swept.body.face_surface(face).unwrap();
+        let fit = surface.approx().unwrap().fit();
+        let end = fit.knot_values_v().domain().1;
+        let (mut u, mut v) = (0.0_f64, 0.0_f64);
+        for i in 0..=30 {
+            for j in 0..=60 {
+                let jet = fit.ders(f64::from(i) / 30.0, end * f64::from(j) / 60.0);
+                (u, v) = (u.max(jet.du.norm()), v.max(jet.dv.norm()));
+            }
+        }
+        let read = geom_brep::chart_stretch_inf(surface);
+        for (most, sup, inf) in [(u, read.sup_u, read.inf_u), (v, read.sup_v, read.inf_v)] {
+            assert!(
+                most <= sup * (1.0 + 1e-12) && sup <= 1.1 * most && inf <= most,
+                "{most:e} in {inf:e}..{sup:e}"
+            );
+        }
+    }
+}
+
+/// **The guard that the stages stand under fires**: a point is found
+/// against a solid through every cell of its walls, a screw's too.
+#[test]
+fn a_reader_of_a_screws_turns_is_seen() {
+    let swept = spring::<f64>(1.0).unwrap();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let (read, general) = general_routes_of(|| {
+        topo::point_in_solid(&swept.body, Point3::new(5.0, 5.0, 5.0), band, tol())
+    });
+    assert_eq!(read.unwrap(), topo::SolidContainment::Out);
+    assert!(general.contains(&"a point against a solid"), "{general:?}");
+}
+
+/// **A section must itself be as wide as its walls need**: across the
+/// circle of an arc that is most of one, and between the two corners of a
+/// bead whose other arc is a short one, on a climb steep enough to lean the
+/// gap away. No other pair of segments reads either.
+#[test]
+fn a_section_too_narrow_for_its_screw_is_refused() {
+    let eps = tol().eps();
+    let x = 2.0e-3;
+    // Most of a circle of radius `r`, closed by an arc bowed into it between
+    // corners `apart`: one above the other, or side by side.
+    let bead = |r: f64, apart: f64, upright: bool| {
+        let half = 0.5 * apart;
+        let foot = (r * r - half * half).sqrt();
+        let sag = apart - (apart * apart - half * half).sqrt();
+        let at = |out: f64, along: f64| {
+            if upright {
+                p2(x + out, along)
+            } else {
+                p2(x - along, out)
+            }
+        };
+        Open.at(at(foot, half))
+            .arc_to(
+                Via {
+                    q: at(-r, 0.0),
+                    p: at(foot, -half),
+                },
+                tol(),
+            )
+            .unwrap()
+            .arc_to(
+                Via {
+                    q: at(foot - sag, 0.0),
+                    p: Start,
+                },
+                tol(),
+            )
+            .unwrap()
+            .into()
+    };
+    let made = |lp| {
+        let profile = ConstructedProfile::new(SketchPlane::zx(), vec![lp])
+            .validate(tol())
+            .unwrap();
+        // On this climb a gap in the section leans to about a twelfth.
+        beside(&profile, 0.15, 1.0e-2).map(drop)
+    };
+    // The walls ask for about 150 ε up the axis. The corners of the
+    // second stand clear, as nothing leans a gap across the axis away.
+    for (what, narrow) in [
+        ("corners", bead(83.0 * eps, 135.0 * eps, true)),
+        ("circle", bead(65.0 * eps, 125.0 * eps, false)),
+    ] {
+        let e = made(narrow).unwrap_err();
+        assert!(
+            matches!(
+                &e,
+                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] }
+                    | ScrewSweepError::TurnsUndecided { turns: 0, segments: [x, y], .. }
+                    if x == y
+            ),
+            "{what}: {e:?}"
+        );
+    }
+    made(bead(0.5e-3, 0.7e-3, true)).unwrap();
+    made(bead(0.5e-3, 0.7e-3, false)).unwrap();
+}
+
+/// **What the walls stray by is taken off the gap**: turns apart by what
+/// says "apart" of the screw's own walls, and by no more than one of the
+/// two may stray, are not told apart, and past what both may they are.
+#[test]
+fn what_the_walls_stray_by_is_taken_off_the_gap() {
+    let (eps, says) = (
+        tol().eps(),
+        geom_core::Band::linear(tol()).unwrap().escalate(),
+    );
+    let climb = 2.0 * P;
+    // The walls stand nearer than the section by this, or a little less.
+    let nearer = (1.0 + (climb / (TAU * 4.5e-3)).powi(2)).sqrt();
+    let made = |gap: f64| {
+        let wire = box_at(5.0e-3, (P, climb - gap), SketchPlane::zx());
+        beside(&wire, climb, 1.2).map(drop)
+    };
+    let e = made((says + eps) * nearer).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            ScrewSweepError::TurnsMeet { turns: 1, .. }
+                | ScrewSweepError::TurnsUndecided { turns: 1, .. }
+        ),
+        "{e:?}"
+    );
+    made((says + 3.0 * eps) * nearer).unwrap();
 }

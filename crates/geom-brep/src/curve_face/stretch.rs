@@ -64,6 +64,7 @@ pub struct Stretch<T> {
 
 /// The most doublings a probe takes from its first step toward an end:
 /// past any span the kernel holds at any band (`2⁶⁴` steps).
+// work-bound: unspendable — the doublings pass the span's end first
 const MAX_DOUBLINGS: u32 = 64;
 
 /// **The probe step, in escalations**, under a quarter of one. A probe

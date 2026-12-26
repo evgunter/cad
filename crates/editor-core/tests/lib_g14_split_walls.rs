@@ -24,11 +24,11 @@
 use crate::fixture;
 use test_utils::refusal::tagged;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
     NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, evaluate, names::Entry, select,
-    select_where,
+    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select, select_where,
 };
 
 // `table` panics on a node with no value rather than answering `None`,
@@ -70,6 +70,7 @@ fn prism(doc: ProfileDoc, pts: Vec<(f64, f64)>, dz: f64) -> (ProfileDoc, RecipeN
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -218,15 +219,8 @@ fn a_tie_with_one_surviving_candidate_narrows_back_to_unique() {
     let up_ties = ties(table(&ev, sub));
     assert!(!up_ties.is_empty(), "fixture lost its upstream tie");
     let t = table(&ev, sub2);
-    let sub_read = crate::fixture::out(&doc, sub);
     for (tn, _) in &up_ties {
-        let descendants: Vec<(&StableName, &Entry)> = t
-            .iter()
-            .filter(|(n, _)| match n.path.first() {
-                Some(RoleSeg::From { read, of: inner }) => *read == sub_read && &**inner == *tn,
-                _ => false,
-            })
-            .collect();
+        let descendants: Vec<(&StableName, &Entry)> = t.iter().filter(|(n, _)| n == tn).collect();
         assert_eq!(
             descendants.len(),
             1,

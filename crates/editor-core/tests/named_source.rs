@@ -987,7 +987,7 @@ fn a_union_over_a_source_whose_body_is_gone_is_evaluations_to_refuse() {
         },
     )
     .0;
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &editor_core::CancelToken::new(),

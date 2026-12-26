@@ -725,22 +725,26 @@ def lint(root: str, warnings: list[str] | None = None) -> list[str]:
                     warns.append(f"{it.path}: parked on {_say_fired(named)}, which is closed — "
                                  f"that trigger has fired; it still waits on {', '.join(rest)}, "
                                  f"so prune the fired entry")
-            # A blocker inherits the band of what waits on it (work/README.md,
-            # Priority): the part of it that stands in the way is that band's
-            # work, or the parked row is dispatched in its blocker's turn.
-            # A program carries no band, and a band-less row has none to lend.
-            if str(it.get("priority")) in PRIORITIES:
-                for v in _listed(it, "blocked_on"):
-                    if not (isinstance(v, str) and v in by_id):
-                        continue
-                    b = by_id[v]
-                    if b.status == "closed" or b.kind == "program" or _prio_key(b) <= _prio_key(it):
-                        continue
-                    msg = (f"{it.path}: {it.get('priority')} row parked on {_say_fired([v])}, "
-                           f"which is {b.get('priority') or 'unbanded'} — a blocker inherits the band of what "
-                           f"waits on it: re-band the blocker, split off the part that unblocks at "
-                           f"{it.get('priority')} and re-park on that, or open this row")
-                    errors.append(msg)
+        # A blocker inherits the band of what waits on it (work/README.md,
+        # Priority): the part of it that stands in the way is that band's
+        # work, or the row that waits is finished in its blocker's turn. A row
+        # in flight waits as a parked one does, and may be re-banded there. (An
+        # `open` or `spec` row may name no live blocker at all.) A program
+        # carries no band, and a band-less row has none to lend.
+        if it.status in ("parked", *IN_FLIGHT) and str(it.get("priority")) in PRIORITIES:
+            for v in _listed(it, "blocked_on"):
+                if not (isinstance(v, str) and v in by_id):
+                    continue
+                b = by_id[v]
+                if b.status == "closed" or b.kind == "program" or _prio_key(b) <= _prio_key(it):
+                    continue
+                parked = it.status == "parked"
+                errors.append(f"{it.path}: {it.get('priority')} row {'parked' if parked else it.status + ' and waiting'} "
+                              f"on {_say_fired([v])}, "
+                              f"which is {b.get('priority') or 'unbanded'} — a blocker inherits the band of what "
+                              f"waits on it: re-band the blocker, split off the part that unblocks at "
+                              f"{it.get('priority')} and wait on that, or "
+                              f"{'open this row' if parked else 'drop the entry'}")
         # references
         for key in ("parent", "rides_with"):
             v = it.get(key)
@@ -1335,6 +1339,10 @@ def selftest() -> int:
         _write(root, "work/mesh/MESH-2.md", orig2.replace("status: open", "status: open\npriority: P2"))
         _write(root, "work/mesh/MESH-1.md", parked_p0.replace("[MESH-2, 1601]", "[MESH-2]"))
         expect("a P0 parked on a P2 errors", lint(root), "a blocker inherits the band")
+        for flying in IN_FLIGHT:
+            _write(root, "work/mesh/MESH-1.md",
+                   parked_p0.replace("[MESH-2, 1601]", "[MESH-2]").replace("status: parked", f"status: {flying}"))
+            expect(f"a P0 in {flying} waiting on a P2 errors", lint(root), "a blocker inherits the band")
         _write(root, "work/mesh/MESH-1.md", parked_p0.replace("[MESH-2, 1601]", "[1601]"))
         warns = []
         expect("a P0 parked on a number is not checked", lint(root, warns) + warns)
