@@ -2568,6 +2568,115 @@ mod held_in_band_rows {
     }
 }
 
+/// **A point held on a divided spline face is placed by the piece that
+/// holds it, and one definitely off the face's surface is a defect**: a
+/// spline face reads its carrier always, and `Held::check` passes a spline
+/// by, so this reading alone finds the broken premise there.
+///
+/// Red where `OffCarrier` is read as outside the piece: the cut's end is
+/// then nowhere, and the ring stays where it is, both without a word.
+#[cfg(test)]
+mod held_on_a_spline_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{HELD_OFF_CARRIER, Lies, lies, rehome};
+    use crate::body::Body;
+    use crate::entity::{FaceKey, HalfEdgeKey, LoopKey};
+    use crate::lineage::FaceDivisions;
+    use crate::spline_region::rows::{holed_sheet, twisted};
+
+    const TWIST: f64 = 0.6;
+
+    /// The patch's square less a square inside it, `more` cut out of the
+    /// face round it: the body, the outer piece, and the one in the hole.
+    ///
+    /// Every hole's bridge runs from the outer turn's third corner to the
+    /// hole's first, along a row of the patch, where it is straight.
+    fn divided(more: &[&[(f64, f64)]]) -> (Body<f64>, FaceKey, FaceKey) {
+        let hole = [(0.6, 0.6), (0.6, 0.8), (0.4, 0.8), (0.4, 0.4), (0.6, 0.4)];
+        let outer = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.6), (0.9, 0.9), (0.1, 0.9)];
+        let holes = [&[&hole[..]][..], more].concat();
+        let (body, around) = holed_sheet(&twisted(TWIST), &outer, &holes);
+        // The hole's sides bound the two pieces and no other face.
+        let first = side_of(&body, body.get_face(around).unwrap().rings[0]);
+        let inner = body.face_of_half_edge(body.mate(first).unwrap()).unwrap();
+        (body, around, inner)
+    }
+
+    /// The first side of `ring`.
+    fn side_of(body: &Body<f64>, ring: LoopKey) -> HalfEdgeKey {
+        match body.get_loop(ring).unwrap().boundary {
+            crate::entity::LoopBoundary::Cycle { first } => first,
+            _ => unreachable!("a hole has sides"),
+        }
+    }
+
+    /// The patch's point at `(u, v)`, `off` along its normal there.
+    fn at(u: f64, v: f64, off: f64) -> Point3<f64> {
+        let normal = Vec3::new(-TWIST * v, -TWIST * u, 1.0).normalize();
+        twisted(TWIST).eval(u, v) + normal * off
+    }
+
+    #[test]
+    fn a_cuts_end_off_a_spline_face_is_a_defect_and_not_outside_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, around, inner) = divided(&[]);
+        let divisions = FaceDivisions::from_rows([(inner, around)]).unwrap();
+        let read = |p| lies(&body, around, &divisions, p, band);
+        for (p, home) in [(at(0.25, 0.5, 0.0), around), (at(0.5, 0.45, 0.0), inner)] {
+            let read = read(p);
+            assert!(matches!(read, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
+        }
+        for off in [2.0 * band.escalate(), 0.1] {
+            let read = read(at(0.25, 0.5, off));
+            assert!(
+                matches!(
+                    read,
+                    Err(super::BooleanError::ClassificationInvariant {
+                        what: HELD_OFF_CARRIER
+                    })
+                ),
+                "{off} off is a defect"
+            );
+        }
+    }
+
+    /// The second hole is stored on the patch and then moved off it: no
+    /// operator makes an edge that leaves its face's surface.
+    #[test]
+    fn a_ring_off_a_spline_face_is_a_defect_and_does_not_move() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // A square about `v = 0.55` from `u` on, moved `off` along `z`.
+        let ring_at = |u: f64, off: f64| {
+            let hole = [(u + 0.1, 0.6), (u, 0.6), (u, 0.5), (u + 0.1, 0.5)];
+            let (mut body, around, inner) = divided(&[&hole]);
+            let rings = &body.get_face(around).unwrap().rings;
+            let (remainder, ring) = (rings[0], rings[1]);
+            for v in body.loop_vertices(ring).unwrap() {
+                let point = body.get_vertex(v).unwrap().point;
+                body.points.get_mut(point).unwrap().z += off;
+            }
+            let read = rehome(&mut body, (around, remainder), inner, (band, tol));
+            (read, body.get_loop(ring).unwrap().face == inner)
+        };
+        for (u, moves) in [(0.2, false), (0.45, true)] {
+            let (read, moved) = ring_at(u, 0.0);
+            assert!(read.is_ok(), "from u = {u}: {read:?}");
+            assert_eq!(moved, moves, "from u = {u}");
+        }
+        let (read, moved) = ring_at(0.45, 0.1);
+        assert!(
+            read.as_ref()
+                .is_err_and(|e| format!("{e:?}").contains(HELD_OFF_CARRIER)),
+            "{read:?}"
+        );
+        assert!(!moved, "a ring with no place moves nowhere");
+    }
+}
+
 /// **A spline leaves a vertex along its tangent, not its chord**: the
 /// sweep rows' Bézier sheet, whose arc leaves `(0, 0, 0)` along
 /// `(1, 2, 0)` while its chord runs along `x̂`
