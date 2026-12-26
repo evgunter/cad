@@ -665,6 +665,18 @@ fn a_section_round_a_closed_wall_is_one_loop_that_winds_round_it() {
         }
         let turn = std::f64::consts::TAU;
         assert!((turned.abs() - turn).abs() < 1e-3, "{tilt}: {turned}");
+        // A site a rounding to either side of the seam reads the ring's own
+        // start, and one that stands clear of it its own place.
+        let on = |t: f64| ring.reads(ring.carrier().eval(t), band()).unwrap().unwrap();
+        for aside in [-1e-3 * eps(), 0.0, 1e-3 * eps()] {
+            let t = on(lo + aside);
+            assert!(t == lo || t == hi, "{tilt}: {t} off {lo} by {aside:e}");
+        }
+        let clear = on(lo + 1e3 * eps());
+        assert!(
+            (clear - lo - 1e3 * eps()).abs() < eps(),
+            "{tilt}: {clear} from {lo}"
+        );
     }
 }
 
