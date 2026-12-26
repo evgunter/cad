@@ -1139,3 +1139,84 @@ fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
         ));
     }
 }
+
+/// **A fold step reads a pair it is told of over its own two faces**
+/// ([`super::Given::unmet`]): a fact handed on is where to look, and is not
+/// what is held. A post stands in the notch of a U, tilted by a fifth of ε a
+/// unit about the edge its base has in the U's ground plane. Beside a U three
+/// units long the two bases are on one carrier, and the step holds them so,
+/// with nothing glued. The same post beside a U sixty units long, whose far
+/// end is past the band from the post's plane, is told the same and holds
+/// nothing; nor does it of a post raised into the band, or past it.
+#[test]
+fn a_step_holds_an_unmet_pair_only_over_the_faces_it_was_read_over() {
+    let u = |long: f64| {
+        let sides = [
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, long),
+            (2.0, long),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 3.0),
+            (0.0, 3.0),
+        ];
+        finished("the U", prism_z::<f64>(&sides, 0.0, 1.0, tol()).body, tol())
+    };
+    let post = |raised: f64| {
+        let sides = [(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)];
+        let mut body = crate::body::Body::<f64>::new();
+        prism_ops(
+            &mut body,
+            &sides,
+            (raised, raised + 0.5),
+            |x, y, z| {
+                turned(
+                    [x, y, z],
+                    [1.25, 1.25, 0.0],
+                    [1.0, 0.0, 0.0],
+                    0.2 * band().zero(),
+                )
+            },
+            FaceGeometry::Certified,
+            tol(),
+        );
+        describe_as_intersections(&mut body, tol());
+        finished("the post", body, tol())
+    };
+    // The face of `body` whose normal is down.
+    let base = |body: &AtRestBody<f64>| {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                let normal = crate::face_normal::face_outward_normal(body, f).unwrap();
+                normal.vec().z < -0.5
+            })
+            .unwrap()
+    };
+    let (near, far) = (band().zero(), band().escalate());
+    for (what, long, raised, holds) in [
+        ("on one carrier", 3.0, 0.0, true),
+        ("the U long", 60.0, 0.0, false),
+        ("raised into the band", 3.0, 3.0 * near, false),
+        ("raised past the band", 3.0, 2.0 * far, false),
+    ] {
+        let (u, post) = (u(long), post(raised));
+        let told = (base(&u), base(&post));
+        let given = Glue::of(
+            &super::BooleanInputs::default(),
+            [&u, &post],
+            Some(super::Given {
+                glued: Vec::new(),
+                unmet: vec![told],
+            }),
+        );
+        let decls = glue::decided_glue(&indexed(&u), &indexed(&post), &given, band()).unwrap();
+        let held: Vec<_> = decls.pairs.iter().map(|p| (p.a, p.b)).collect();
+        assert_eq!(held, if holds { vec![told] } else { Vec::new() }, "{what}");
+        assert!(
+            decls.pairs.iter().all(|p| p.one_carrier_glue().is_none()),
+            "{what}: a pair told of is glued nowhere"
+        );
+    }
+}

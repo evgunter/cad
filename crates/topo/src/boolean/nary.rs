@@ -10,8 +10,11 @@
 //! `((m0 ∘ m1) ∘ m2) ∘ …`.
 //! Each fold step is given the judgements' verdicts on the member it
 //! joins, read through the face lineage the door advances from its own
-//! steps' naming ([`MemberLineage`]), and decides no carrier pair of its
+//! steps' naming ([`MemberLineage`]), and decides no coincidence of its
 //! own; it carries the accumulation's records and the joining member's.
+//! It is told as well which pairs a judgement found on one carrier and
+//! meeting nowhere, which no verdict holds: these it reads again, over the
+//! faces that it holds itself ([`super::Given::unmet`]).
 //! Two members are one pair: their one step is the judgement.
 //!
 //! Each step publishes its [`Holdings`] in member faces: exactly the
@@ -48,7 +51,7 @@ use super::ops::boolean_op_given;
 use super::overlap::{CarrierRegion, RegionCell, RegionMeets, region_meeting};
 use super::solid_pairs::{PairStands, SolidPairs};
 use super::{
-    BooleanBody, BooleanError, BooleanInputs, BooleanNaming, BooleanOp, BooleanResult,
+    BooleanBody, BooleanError, BooleanInputs, BooleanNaming, BooleanOp, BooleanResult, Given,
     GivenDecision, GlueVerdict, GluedPair, Operand, OperandRecords, SweepStrategy,
 };
 use crate::body::Body;
@@ -601,6 +604,33 @@ struct PairVerdict<T: Real> {
     row: Option<JudgedRow>,
 }
 
+/// **What the members' judgements hand the fold.**
+struct Judged<T: Real> {
+    /// Each carrier pair that a judgement glued.
+    verdicts: Vec<PairVerdict<T>>,
+    /// Each pair of member faces that a judgement decided on one carrier
+    /// and found meeting nowhere ([`BooleanBody::unmet`]).
+    unmet: Vec<[MemberFace; 2]>,
+}
+
+impl<T: Real> Default for Judged<T> {
+    fn default() -> Self {
+        Self {
+            verdicts: Vec::new(),
+            unmet: Vec::new(),
+        }
+    }
+}
+
+/// The unmet pairs of `body`, a judgement of members `a` and `b`, as member
+/// faces.
+fn unmet_of<T: AtRestPolicy>(
+    body: &BooleanBody<T>,
+    (a, b): (usize, usize),
+) -> impl Iterator<Item = [MemberFace; 2]> + '_ {
+    body.unmet.iter().map(move |&(fa, fb)| [(a, fa), (b, fb)])
+}
+
 /// **The n-ary union, intersect or subtract of `members`, in their
 /// order** (module docs).
 ///
@@ -810,7 +840,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
     members: &[NaryMember<'_, T>],
     apart: &Apart,
-    given: Option<&[PairVerdict<T>]>,
+    given: Option<&Judged<T>>,
     sweep: SweepStrategy,
     tol: Tol,
     run: &mut NaryRun<T>,
@@ -854,7 +884,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             })
             .collect::<Result<Vec<_>, _>>()?,
     };
-    let mut judged = Vec::new();
+    let mut judged = Judged::default();
     if pairwise {
         let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
         mark_search(JUDGED_PAIRS);
@@ -899,28 +929,33 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             };
             body.lost = super::LostRegions::none();
             let place = judgements.len();
-            judged.extend(body.verdicts.iter().map(|verdict| PairVerdict {
-                a,
-                b,
-                faces: (verdict.a(), verdict.b()),
-                decision: verdict.decision(),
-                row: Some(JudgedRow {
-                    judgement: place,
-                    row: verdict_row(&body.coincidences, verdict, (a, b)),
-                }),
-            }));
+            judged.unmet.extend(unmet_of(&body, (a, b)));
+            judged
+                .verdicts
+                .extend(body.verdicts.iter().map(|verdict| PairVerdict {
+                    a,
+                    b,
+                    faces: (verdict.a(), verdict.b()),
+                    decision: verdict.decision(),
+                    row: Some(JudgedRow {
+                        judgement: place,
+                        row: verdict_row(&body.coincidences, verdict, (a, b)),
+                    }),
+                }));
             judgements.push(NaryJudgement { a, b, body });
         }
     }
     // Each step is given the verdicts on the member it joins, read
     // through the lineage the fold advances; two members judged by their
     // one step decide its own.
-    let verdicts: Option<&[PairVerdict<T>]> = given.or(pairwise.then_some(judged.as_slice()));
+    let judged: Option<&Judged<T>> = given.or(pairwise.then_some(&judged));
     // Each glued class across the members is decided once, before any
     // step, and its faces wear the kept description for every reading
     // the fold makes.
-    let worn = match verdicts {
-        Some(verdicts) => one_description_per_class(members, verdicts, tol).map_err(refused)?,
+    let worn = match judged {
+        Some(judged) => {
+            one_description_per_class(members, &judged.verdicts, tol).map_err(refused)?
+        }
         None => Vec::new(),
     };
     let members: Vec<NaryMember<'_, T>> = members
@@ -936,28 +971,29 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let mut holdings = Holdings::of_member(0, members[0].body);
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
-        let handed = match verdicts {
-            Some(verdicts) => {
-                Some(given_pairs(op, verdicts, member, &lineage, acc).map_err(refused)?)
+        let handed = match judged {
+            Some(judged) => {
+                Some(given_pairs(op, &judged.verdicts, member, &lineage, acc).map_err(refused)?)
             }
             None => None,
         };
-        let given: Option<Vec<GluedPair<T>>> = handed
-            .as_ref()
-            .map(|handed| handed.iter().map(|(pair, _)| pair.clone()).collect());
+        let given = judged.zip(handed.as_ref()).map(|(judged, handed)| Given {
+            glued: handed.iter().map(|(pair, _)| pair.clone()).collect(),
+            unmet: unmet_pairs(&judged.unmet, member, &lineage, acc),
+        });
         let inputs = BooleanInputs::of(acc, members[member].body);
         let stepped = boolean_op_given(
             op.op(),
             acc,
             members[member].body,
             &inputs,
-            given.as_deref(),
+            given,
             sweep,
             tol,
         )
         .map_err(|error| {
             let error = Box::new(error);
-            refused(if verdicts.is_some() {
+            refused(if judged.is_some() {
                 NaryRefusal::Step { member, error }
             } else {
                 NaryRefusal::Judgement { a: 0, b: 1, error }
@@ -1392,6 +1428,9 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         naming,
         coincidences,
         verdicts,
+        // A step asks for one only of an edge that comes to the other
+        // member, and no edge does where the two stand apart.
+        unmet: _,
         holdings: _,
         lost: _,
         // Asked for only at the vertex of an edge class or of an unread
@@ -1542,6 +1581,34 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
         .into_iter()
         .map(|((f, joining), (decision, rows))| (GluedPair::given_as(f, joining, decision), rows))
         .collect())
+}
+
+/// **The unmet pairs that the step joining `member` is told of**: for each
+/// of `unmet` with a face of `member`'s, that face and every face of the
+/// accumulation whose lineage holds the other. A pair that is glued as well,
+/// by a verdict on another member face the accumulation face descends from,
+/// is the glue's, and the glue door leaves it out here.
+fn unmet_pairs<T: Real>(
+    unmet: &[[MemberFace; 2]],
+    member: usize,
+    lineage: &MemberLineage,
+    acc: &Body<T>,
+) -> Vec<(FaceKey, FaceKey)> {
+    let mut told = BTreeSet::new();
+    for &[x, y] in unmet {
+        let (at, (_, joining)) = match (x.0 == member, y.0 == member) {
+            (true, _) => (y, x),
+            (_, true) => (x, y),
+            (false, false) => continue,
+        };
+        let faces = acc.faces().map(|(f, _)| f);
+        told.extend(
+            faces
+                .filter(|&f| lineage.of(f).contains(&at))
+                .map(|f| (f, joining)),
+        );
+    }
+    told.into_iter().collect()
 }
 
 /// **The judged rows each of a step's rows restates**, where it
@@ -1800,7 +1867,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 .position(|&p| p == m)
                 .unwrap_or_else(|| unreachable!("a pair of one group is of its places"))
         };
-        let mut verdicts = Vec::new();
+        let mut judged = Judged::default();
         let mut folded = None;
         let mut fuses = Vec::new();
         for pair in every(&places) {
@@ -1825,7 +1892,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 });
             }
             if let Some(seat) = seat {
-                verdicts.extend(seat.iter().map(|v| PairVerdict {
+                judged.verdicts.extend(seat.iter().map(|v| PairVerdict {
                     a: local(v.a),
                     b: local(v.b),
                     ..*v
@@ -1837,16 +1904,20 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
             }
             let step = pair_union::<T>(&[member(i)?.clone(), member(j)?.clone()], sweep, tol)?;
             let united = &step.body;
-            verdicts.extend(united.verdicts.iter().map(|verdict| PairVerdict {
-                a: local(i),
-                b: local(j),
-                faces: (verdict.a(), verdict.b()),
-                decision: verdict.decision(),
-                row: Some(JudgedRow {
-                    judgement: 0,
-                    row: verdict_row(&united.coincidences, verdict, (i, j)),
-                }),
-            }));
+            let of = (local(i), local(j));
+            judged.unmet.extend(unmet_of(united, of));
+            judged
+                .verdicts
+                .extend(united.verdicts.iter().map(|verdict| PairVerdict {
+                    a: local(i),
+                    b: local(j),
+                    faces: (verdict.a(), verdict.b()),
+                    decision: verdict.decision(),
+                    row: Some(JudgedRow {
+                        judgement: 0,
+                        row: verdict_row(&united.coincidences, verdict, (i, j)),
+                    }),
+                }));
             // The union that judged a group's one pair is its fold.
             folded = (places.len() == 2).then_some(step);
         }
@@ -1855,7 +1926,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 .iter()
                 .map(|&m| member(m).cloned())
                 .collect::<Result<_, _>>()?,
-            verdicts,
+            judged,
             folded,
         });
     }
@@ -1888,12 +1959,12 @@ struct ToolParts<T: AtRestPolicy> {
 }
 
 /// **One group of a cut's tool's solids, joined**: its solids,
-/// each in the tool's keys, their own records, the verdicts between them,
+/// each in the tool's keys, their own records, what is judged between them,
 /// by the members' places in the group, and the fold's one step where the
 /// group is a pair its judgement has united.
 struct GroupParts<T: AtRestPolicy> {
     members: Vec<T::Finished>,
-    verdicts: Vec<PairVerdict<T>>,
+    judged: Judged<T>,
     folded: Option<NaryStep<T>>,
 }
 
@@ -2000,7 +2071,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
             NaryOp::Union,
             &group.views(),
             &Apart::default(),
-            Some(&group.verdicts),
+            Some(&group.judged),
             sweep,
             tol,
             &mut run,
@@ -2212,7 +2283,7 @@ mod tests {
                 NaryOp::Union,
                 &group.views(),
                 &Apart::default(),
-                Some(&group.verdicts),
+                Some(&group.judged),
                 SweepStrategy::Realized,
                 tol,
                 &mut run,

@@ -352,6 +352,9 @@ impl Boolean {
                     verdicts,
                     holdings,
                     lost,
+                    // Only an n-ary fold asks for the pairs that
+                    // meet nowhere.
+                    unmet: _,
                     // A pair's crossings are read at the vertices its
                     // result holds; only an n-ary run's judgements are
                     // asked at another body's.
