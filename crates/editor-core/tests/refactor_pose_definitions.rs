@@ -564,7 +564,8 @@ fn a_revolves_line_crosses_onto_the_steps_its_profile_took() {
 /// **A profile that reads its own piece crosses with the read on the step
 /// at the same place**, where an edit left its steps' ids out of program
 /// order too: the carry deals the ids the part mints in the order of the
-/// ones they replace, and the read follows the step and not the id.
+/// ones they replace, and the read follows the step and not the id. A named one that two steps
+/// read is one variable on each side.
 #[test]
 fn a_point_read_off_a_piece_crosses_onto_the_step_its_profile_took() {
     use editor_core::{
@@ -614,18 +615,27 @@ fn a_point_read_off_a_piece_crosses_onto_the_step_its_profile_took() {
         } else {
             doc
         };
-        // A corner put in before the read leg, whose id is the latest.
+        // A corner put in before the read leg, whose id is the latest; and
+        // a named point's second reader.
         let ids = held(&doc, profile);
         let mut kept: Vec<Vec<_>> = (ids.iter())
             .map(|lp| lp.iter().copied().map(Some).collect())
             .collect();
         kept[0].insert(2, None);
+        let mut loops = vec![
+            outline(&[[4.0, 0.0], [5.0, 2.0], [4.0, 4.0]]),
+            hole(editor_core::Operand::Var(point)),
+        ];
+        if named {
+            loops.push(LoopProgram::Circle {
+                centre: editor_core::Operand::Var(point),
+                radius: len(0.05),
+            });
+            kept.push(vec![None]);
+        }
         let edit = DocEdit::SetProgram {
             node: profile,
-            loops: vec![
-                outline(&[[4.0, 0.0], [5.0, 2.0], [4.0, 4.0]]),
-                hole(editor_core::Operand::Var(point)),
-            ],
+            loops,
             ids: kept,
             fresh: Vec::new(),
         };
@@ -660,6 +670,12 @@ fn a_point_read_off_a_piece_crosses_onto_the_step_its_profile_took() {
         let step = held(part, there)[0][3];
         assert_eq!(def, &Pose2Def::vertex(PieceRead::new(step, PieceRole::Leg)));
         assert_eq!(part.var_name(read).is_some(), named);
+        let second = SlotId::Operand(OperandSlot::Point {
+            loop_: 2,
+            step: 0,
+            arg: PointArg::Center,
+        });
+        assert_eq!(part.slot(there, second), named.then_some(read));
         round_trips(&doc, &out, "point-part");
     }
 }

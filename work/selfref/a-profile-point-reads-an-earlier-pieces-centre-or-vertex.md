@@ -46,7 +46,7 @@ Unit U3 of `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts`, the b
 
 **Test first:** `Doc::line_fault` asks `partition()`, which covers only the steps that the walk accepted. So an edit that leaves the outline out of order before the piece that a revolve turns about may refuse `NoSuchPiece`, though `crates/profile/README.md` V2 says that the doors do not judge an outline. Found by reading and not run. If it is so, mend it here, by asking the step ids and the roles that a verb has, and do not copy the pattern.
 
-Review tier: dual, letter H: it adds an order rule that both doors and the evaluation must agree on, and every later read of a piece stands on it.
+Review tier: single, full, with claims to falsify: usage is low, decided before any draw. It adds an order rule that both doors and the evaluation must agree on, and every later read of a piece stands on it.
 
 ## The build's plan (2026-12-26)
 

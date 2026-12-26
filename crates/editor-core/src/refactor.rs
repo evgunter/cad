@@ -617,6 +617,28 @@ fn carry<E>(
             minted_reads.into_iter().map(|(_, var)| var),
         )
         .map_err(&edit)?;
+        // A point read off a piece names a step of its own profile, so it
+        // cannot be declared before the node, and the insert wrote it at
+        // each seat. One that several steps read is one variable: the
+        // seats after the first read the first's.
+        let mut drawn = BTreeSet::new();
+        for (slot, var) in bare.operand_rows() {
+            let read = pose2_def(source, var).is_some_and(|def| def.drawn().is_some());
+            if !read || drawn.insert(var) {
+                continue;
+            }
+            let Some(&image) = vars.map.get(&var) else {
+                unreachable!("the first seat's variable stands for its source")
+            };
+            target
+                .apply(DocEdit::SetParam {
+                    node: new,
+                    slot: crate::SlotId::Operand(slot),
+                    value: crate::SlotValue::Read(crate::Operand::Var(image)),
+                    fresh: Vec::new(),
+                })
+                .map_err(&edit)?;
+        }
         if let Some(label) = source.label(old) {
             target
                 .apply(DocEdit::SetLabel {
