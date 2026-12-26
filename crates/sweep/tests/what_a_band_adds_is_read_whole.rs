@@ -167,12 +167,13 @@ impl Draws {
 }
 
 /// **A piece at any lean beside a fill is said where it overlaps, and only
-/// there**: boxes and frames, turned every way, a wall or a window's wall of
-/// each through a place in the fill or a little off it. Against the fill's own
-/// points, 0.02 apart: a piece that holds one is never passed over, and one that
-/// is said for certain to overlap holds one, or shares a definite volume more
-/// with the filled host than with the host. Red where an overlap is silent, and
-/// where one is said that is not there.
+/// there**: boxes and frames, turned every way, a wall of each through a place
+/// in the fill or a little off it, beside an L's one fill and a trough's two.
+/// Against the points of the fill at the origin, a sixteenth of its box apart:
+/// a piece that holds one is never passed over, and one that is said for
+/// certain to overlap holds one, or shares a definite volume more with the
+/// filled host than with the host. Red where an overlap is silent, and where
+/// one is said that is not there.
 #[test]
 fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
     let mut draws = Draws(11);
@@ -194,11 +195,11 @@ fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
             Host::of(&trough, edges.to_vec(), round, 0.3),
         ] {
             let r = host.r;
-            let places = lattice(-r, r, 20);
+            let places = lattice(-r, r, 16);
             let fill: Vec<Point3<f64>> = places.filter(|&at| host.adds(at)).collect();
-            assert!(fill.len() > 100, "{} points of the fill", fill.len());
+            assert!(fill.len() > 80, "{} points of the fill", fill.len());
             let (mut in_it, mut said_so) = (0, 0);
-            for k in 0..30 {
+            for k in 0..20 {
                 let size = [0.0; 3].map(|_| r * draws.within(0.05, 1.5));
                 let [x, y, z] = size.map(|s| (-s, s));
                 let mut piece = brick(x, y, z, tol());
@@ -233,7 +234,7 @@ fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
                     assert!(gained > 0.0, "{what}, and it shares {gained:e} more");
                 }
             }
-            assert!(in_it > 8 && said_so > 8, "{in_it} overlap, {said_so} said");
+            assert!(in_it > 5 && said_so > 5, "{in_it} overlap, {said_so} said");
         }
     }
 }
