@@ -159,7 +159,7 @@ fn a_wide_point_asks_by_both_its_ends() {
     use geom_core::Interval;
     let body = brick::<Interval>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
     let indexed = Indexed::fresh(&body, band());
-    let near = indexed.faces().unwrap().near.as_ref().unwrap();
+    let near = indexed.faces().unwrap().near_boxes().unwrap();
     for (axis, side, (inner, outer)) in (0..3)
         .flat_map(|axis| [-1.0, 1.0].map(|side| (axis, side)))
         .flat_map(|(axis, side)| [(0.5, 1.0), (1.0, 1.5)].map(|span| (axis, side, span)))
@@ -183,7 +183,7 @@ fn a_face_with_no_cover_is_never_left_out() {
         crate::SurfaceSlot::plain(crate::fixtures::poisoned_net(|_| true)).unwrap();
     let indexed = Indexed::fresh(&body, band());
     let sel = indexed.faces().unwrap();
-    let near = sel.near.as_ref().unwrap();
+    let near = sel.near_boxes().unwrap();
     let away = UnitVec3::squared(Vec3::new(1.0, 1.0, 1.0));
     for q in [[0.5, 0.5, 0.5], [9.0, 9.0, 9.0]].map(Point3::from_array) {
         assert_eq!(near.holding(q), [bad], "off every face with a box");

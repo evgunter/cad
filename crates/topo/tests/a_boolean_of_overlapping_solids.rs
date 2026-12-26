@@ -190,9 +190,17 @@ fn names_the_tools_cells(what: &str, cut: &BooleanResult<f64>, tool: &AtRestBody
         .iter()
         .filter(|r| r.operand == Operand::B)
     {
+        let names = match row.edge(naming) {
+            topo::OperandEdge::Of(edge) => tool.get_edge(edge).is_some(),
+            topo::OperandEdge::Seam { sides, .. } => sides
+                .iter()
+                .all(|side| !side.is_empty() && side.iter().all(|&f| tool.get_face(f).is_some())),
+            // A seam and an edge of the tool that a join ran together.
+            topo::OperandEdge::Unread => true,
+        };
         assert!(
-            tool.get_edge(row.edge).is_some(),
-            "{what}: a classed piece lies on no edge of the tool: {row:?}"
+            names,
+            "{what}: a classed piece lies on nothing of the tool: {row:?}"
         );
     }
     let divided: BTreeMap<_, _> = naming.face_fragments_b.rows().iter().copied().collect();
@@ -613,6 +621,40 @@ fn a_touch_on_an_edge_that_a_union_divides_is_carried_into_the_cut() {
     }
 }
 
+/// **A touch on a face that a union divides is on the piece that it is on**: a
+/// brick whose face another brick cuts through the middle, and a wedge whose
+/// edge lies on the one side of that face or the other. Red where the record is
+/// kept on the piece that kept the face's key.
+#[test]
+fn a_touch_on_a_face_that_a_union_divides_is_carried_into_the_cut() {
+    let target = brick(&[(-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)]);
+    for at in [2.0, -2.0] {
+        let tool = assembled(&[
+            brick(&[(-3.0, 0.0), (-3.0, 3.0), (-1.0, 3.0)]),
+            brick(&[(-1.0, 1.0), (-0.5, 0.5), (-1.5, 3.5)]),
+            prism(&[(0.0, at), (2.0, at - 1.0), (2.0, at + 1.0)]),
+        ]);
+        // The wedge's edge, and its two ends.
+        assert_eq!(topo::FinishedBody::records(&tool).rows().len(), 3);
+        let cut = op(BooleanOp::Subtract, &target, &tool);
+        let cut = cut.unwrap_or_else(|e| panic!("{at}: refused {e:?}"));
+        // 72, 10, less the 4 in both, and the wedge's 2.
+        let (solids, shells, volume) = measured(&cut);
+        // The two cavities are one shell, its walls parted along the wedge's
+        // edge.
+        assert_eq!((solids, shells), (1, 2), "{at}");
+        assert!((volume - (1000.0 - 80.0)).abs() < 1e-9, "{at}: {volume}");
+        let BooleanResult::Body(cut) = cut else {
+            panic!("a body");
+        };
+        let cites: Vec<_> = cut.contacts().cites().flat_map(topo::Cites::iter).collect();
+        let touches = [0, 1, 2].map(|record| topo::Backing::Carried { input: 1, record });
+        for touch in touches {
+            assert!(cites.contains(&touch), "{at}: {touch:?} of {cites:?}");
+        }
+    }
+}
+
 /// **A pair of the tool's pieces is asked nothing where it does not meet in
 /// the target**: two bricks outside it, four ε apart, which no reading tells
 /// apart, or twelve ε into each other, an overlap that their union refuses to
@@ -751,7 +793,7 @@ fn unions<'b>(bodies: &[&'b AtRestBody<f64>]) -> Vec<topo::NaryEnd> {
 /// **A union makes one solid of no two pieces that overlap**: an L that meets
 /// each of two crossed bars at its far end, away from where they cross, and a
 /// block about one bar's whole length that the other runs through, which
-/// leaves no face of the one. Each refuses naming the bars, whichever operand
+/// leaves no face of the one, or one that is the block's too. Each refuses naming the bars, whichever operand
 /// they are and in every order of an n-ary union. A block at one bar's end is joined to
 /// that bar, and one that meets neither stands by itself: the bars' overlap
 /// is still theirs.
@@ -792,6 +834,20 @@ fn a_union_that_joins_two_overlapping_pieces_refuses_naming_them() {
         for end in unions(&[&body, &t]) {
             assert!(!matches!(end, topo::NaryEnd::Built), "{what}: built");
         }
+    }
+    // A piece that the other operand holds all but a face of, flush with its own.
+    let flush = bricks(&[
+        [(1.0, 3.0), (1.0, 3.0), (2.0, 4.0)],
+        [(2.0, 6.0), (1.2, 1.8), (3.0, 3.5)],
+    ]);
+    let block = brick(&[(0.0, 4.0), (0.0, 4.0), (0.0, 4.0)]);
+    for (a, b) in [(&flush, &block), (&block, &flush)] {
+        let end = op(BooleanOp::Union, a, b);
+        assert!(
+            matches!(end, Err(BooleanError::SolidsOverlap { unread: None, .. })),
+            "a piece swallowed flush: {:?}",
+            end.map(|r| measured(&r))
+        );
     }
     // Two blocks that a third member's bars join: no step has the L whole.
     let [x, y] = ends.map(|end| brick(&end));

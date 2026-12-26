@@ -976,22 +976,19 @@ fn a_cut_leaving_the_crossing_of_the_bars_skins_refuses_its_names() {
     let (doc, x, _, asm) = crossed("cut-by-crossed-bars");
     let (doc, t) = block_in(doc, x, T);
     let (doc, cut) = boolean(doc, '−', t.into(), asm);
-    assert_refused("t − ⊔", &doc, cut, "OneOperandSeam");
+    assert_refused("t − ⊔", &doc, cut, "FusedToolPoint");
 }
 
-/// **A cut that leaves a rim where two bars meet refuses its names**: a
-/// strip through `x`'s top and across `y` keeps an edge between a face of one
-/// bar and a face of the other. The `⊔` has no edge there, so the cut finds
-/// no name for it
-/// (`work/bypiece/a-vertex-where-a-cuts-tool-pieces-cross-has-no-name.md`).
-/// The same bars united by a node of their own name it, and the cut builds.
+/// **A cut that leaves a rim where two bars meet names it**: a strip through
+/// `x`'s top and across `y` keeps an edge between a face of one bar and a face
+/// of the other. The same bars united by a node of their own cut the same.
 #[test]
-fn a_cut_leaving_a_rim_between_two_bars_refuses_its_names() {
+fn a_cut_leaving_a_rim_between_two_bars_names_it() {
     let strip = ((-1.0, 1.0), (-0.3, 0.3), 0.5, 2.0);
     let (doc, x, y, asm) = crossed("cut-by-crossed-bars");
     let (doc, t) = block_in(doc, x, strip);
     let (cut_doc, cut) = boolean(doc.clone(), '−', t.into(), asm);
-    assert_refused("t − ⊔", &cut_doc, cut, "NotAdjacent");
+    assert_built("t − ⊔", &cut_doc, cut, 0, 1, 2.4 - 0.3 - 0.45);
     let (doc, united) = boolean(doc, '∪', x.into(), y);
     let (doc, cut) = boolean(doc, '−', t.into(), united);
     assert_built("t − ∪", &doc, cut, 0, 1, 2.4 - 0.3 - 0.45);
@@ -1331,14 +1328,13 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
     }
 }
 
-/// **A block cut by a bolt standing on its plate refuses its names by name**,
+/// **A block cut by a bolt standing on its plate builds, at a box too**,
 /// where the block dips into the plate and its wall crosses the bolt's foot:
-/// the cut fuses the two pieces of its tool along the foot's outline, and no
-/// table names an edge of that outline. *Breaks if* the edge pass reads a
-/// fused seam that died before the graft: the vertex pass then meets it and
-/// panics.
+/// the cut fuses the two pieces of its tool along the foot's outline, and the
+/// wall crosses edges of that outline. *Breaks if* a crossing of one has no
+/// name.
 #[test]
-fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
+fn a_block_cut_by_a_bolt_on_its_plate_builds() {
     let doc = ProfileDoc::empty_derived("a_bolt_on_its_plate", Tol::witness());
     let (doc, plate) = block(doc, (-1.0, 1.0), (-1.0, 1.0), 0.2);
     let (doc, plate) = stand(doc, plate);
@@ -1351,5 +1347,8 @@ fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
     );
     let (doc, cut) = block_in(doc, plate, ((-0.07, 0.73), (-0.4, 0.4), 0.1, 0.4));
     let (doc, less) = boolean(doc, '−', cut.into(), asm);
-    assert_refused("a bolt on its plate", &doc, less, "SharedRim");
+    let built = at_f64(&doc, less, 0).expect("the cut is named");
+    assert_eq!(built.solids, 1);
+    assert!((built.volume - 0.1704).abs() < 1e-9, "{}", built.volume);
+    assert_eq!(at_interval(&doc, less, 0), Ok(1));
 }
