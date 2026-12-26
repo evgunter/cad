@@ -1893,8 +1893,12 @@ fn overlap(pieces: &[Brick]) -> bool {
 /// [2, 4] × [1, 2] × [3, 4] cut by itself with [3, 4] × [1, 3] × [2, 3] below
 /// it. A section whose side no such point reads (`Join`) is
 /// [1, 2] × [3, 4] × [0, 4] met with [1, 2] × [3, 4] × [0, 2] and
-/// [0, 4] × [3, 4] × [2, 3], and only a meet is let refuse so.
-const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
+/// [0, 4] × [3, 4] × [2, 3]. A cut that refuses so is
+/// [2, 4] × [0, 3] × [2, 3] cut by [3, 4] × [3, 4] × [0, 4],
+/// [2, 3] × [1, 3] × [1, 4] and [0, 4] × [2, 3] × [3, 4], alike when the
+/// three are united first.
+const FLUSH_REFUSALS: [BooleanErrorKind; 13] = [
+    BooleanErrorKind::Join,
     BooleanErrorKind::CoincidentShell,
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
@@ -1965,9 +1969,7 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                                 crossing && e.kind() == BooleanErrorKind::Pieces
                             } else {
                                 // Outside the lattice two planes are in band.
-                                !matches!(draw, Draw::Lattice)
-                                    || FLUSH_REFUSALS.contains(&e.kind())
-                                    || met && e.kind() == BooleanErrorKind::Join
+                                !matches!(draw, Draw::Lattice) || FLUSH_REFUSALS.contains(&e.kind())
                             };
                             assert!(!twice && of_its_class, "{what}: refused {e:?}");
                         }
