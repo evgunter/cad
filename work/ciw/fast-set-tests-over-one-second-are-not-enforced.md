@@ -497,7 +497,7 @@ The local fast set went from 1463 to 360 cpu-s.
 | 0.47 |  | `sweep::all` | `reach_split_gate_window::a_cut_into_the_faces_window_refuses_at_the_gate` |
 | 0.47 |  | `editor-core::all` | `m10_6_r1_probes_interval::the_bracket_walk_through_the_public_doors` |
 | 0.47 |  | `sweep::all` | `an_annular_tube_through_a_plate::the_annulus_builds_at_every_witness_azimuth_pair` |
-| 0.47 |  | `sweep::all` | `blend_band_reach_rows::a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach` |
+| 0.47 |  | `sweep::all` | `blend_band_reach_rows::a_concave_boss_foot_reads_a_hovering_wall_in_its_reach` |
 | 0.47 |  | `mesh` | `nurbs_cert::tests::the_bilinear_rational_stratum_is_dominated_at_every_weight_decade` |
 | 0.47 |  | `geom-brep::all` | `offset_fit::the_fit_lives_on_the_base_chart_window_bit_for_bit` |
 | 0.46 |  | `step-import::all` | `recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual` |

@@ -1,11 +1,13 @@
 ---
 id: main-red-five-source-gates-name-the-censuss-new-rest-and-off-surface-readers
 kind: issue
-title: "Main red: five source gates of the lint job name the census's new rest and off-surface readers"
-status: open
+title: Main red: five source gates of the lint job name the census's new rest and off-surface readers
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+closed: 2026-12-25
+pr: 11269
 ---
 
 The lint job is red for every PR that runs its gates, on main of 2026-12-25,
@@ -29,3 +31,9 @@ The lint job is red for every PR that runs its gates, on main of 2026-12-25,
 `off_surface.rs` came with PR 11129, and the rest readers with it or with the
 PRs that it merged (11106, 11137). That is read off the history and not
 bisected.
+
+## Closed by PR 11269 (2026-12-25)
+
+The first three and the last pass there, and `pin-cites-an-open-row` passed on
+main already (`9e4c0fc6a0e`). Both files came with PR 11129, whose merge also
+took back what PR 11106 had done for three of the rest readers.

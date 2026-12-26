@@ -75,3 +75,13 @@ The answer still carries the root and its place, from which the first arm mints 
 
 **Where the document meets it.** The switch is between lengths 1.732 and 1.734 at `f64`. At length 2 it
 shows at no width from 1e-10 to 0.1, and what stops that drive is `ConicQuadricRead::SubSide`.
+
+**It certified over a member that refuses (2026-12-26, from the reviews of PR 11234).** An arc
+tangent to a unit wall, its radius at the turn (about 0.5 and 1.5), its span π/2 plus 2, 5 or 9 ε/ρ,
+half width 0.1 ε to 1e3 ε: a member shown the full run reads what is left past a quarter turn, in
+band, and refuses `Window(Some)`; the box, not shown the full run, halves, reads `Whole` Positive and
+answers. On main that is 24 of 24 boxes at 1e-9, each with its middle's record. By reading,
+`junction_end_window` maps the refusal to `JunctionEndUnsettled::InBand`; no document was driven, and
+in 28 corpus documents none asks for an end root's window. PR 11234 cures this case: a window's
+undecided reading stays open where the rest past the full run is undecided too. Where that rest is
+decided, a box and its member may still find different windows and both answer, which is this row's.

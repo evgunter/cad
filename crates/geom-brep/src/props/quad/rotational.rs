@@ -715,7 +715,8 @@ fn torus_turn(major: Interval, minor: Interval) -> [Interval; 2] {
 /// The torus's area `4π²Rr` and its flux about its centre under the
 /// outward normal, `6π²Rr²`: what one whole turn of a level or of an
 /// azimuth adds, through the slopes ([`torus_slopes`]), to a winding
-/// loop's `[−∮F du, −∮G du]`.
+/// loop's `[−∮F du, −∮G du]`. The closed form's is `curved.rs`'s
+/// `whole_torus`, which says why there are two.
 fn torus_whole(major: Interval, minor: Interval) -> [Interval; 2] {
     torus_turn(major, minor).map(|k| k * crate::props::bracket::tau_bracket())
 }

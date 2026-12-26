@@ -30,9 +30,9 @@ use crate::fixture::{axes_at, slid, value_slot};
 use crate::fixture::{face_vertices, insert, len, on_frame, out, step, table};
 
 use editor_core::{
-    Coord, DocEdit, EntityKind, Evaluation, LoopProgram, NameTable, NamedCell, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, TargetAxis, names::EntityKey,
-    names::Entry, names::Qualifier,
+    Coord, DocEdit, EntityKind, Evaluation, LoopEntry, LoopProgram, NameTable, NamedCell, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, TargetAxis,
+    names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 
@@ -100,6 +100,8 @@ enum Mem {
     Prism(Vec<Vec<(f64, f64)>>, f64, f64),
     /// A profile in the xz plane at y = y1, extruded toward −y by dy.
     Side(Vec<(f64, f64)>, f64, f64),
+    /// A rod about the z axis: its radius, its foot's z and its height.
+    Rod(f64, f64, f64),
     /// A profile in the yz plane at x = x0, extruded toward +x by dx.
     Along(Vec<(f64, f64)>, f64, f64),
 }
@@ -116,6 +118,22 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
         ),
         Mem::Prism(loops, z0, dz) => {
             let (doc, p) = on_frame(doc, identity.0, identity.1, identity.2, loops.clone());
+            (
+                extrude(doc, p, *dz),
+                axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            )
+        }
+        Mem::Rod(r, z0, dz) => {
+            let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
+            let mut profile = crate::fixture::desc(vec![square]);
+            profile.loops = vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(*r),
+                }
+                .into(),
+            ];
+            let (doc, p) = insert(doc, Node::Profile(profile));
             (
                 extrude(doc, p, *dz),
                 axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
@@ -1481,7 +1499,11 @@ pub(crate) fn rod(doc: ProfileDoc, length: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, disc) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(0.0, 0.0, 0.3, 2, 0.0).unwrap()],
+            loops: vec![
+                LoopProgram::circle_split(0.0, 0.0, 0.3, 2, 0.0)
+                    .unwrap()
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -3342,6 +3364,77 @@ fn a_region_lost_from_two_merged_tops_touches_another_by_each_ones_own_part() {
     );
 }
 
+/// `a` covers all of `c`'s top and a part of `b`'s and of `d`'s, and the two
+/// parts stand 1 apart in the one region that is lost. `d` overlaps `c` there,
+/// so its own region, where it joins last, shares area with `c`'s part and not
+/// with `b`'s. `b`'s part borders the large piece alone: `a`'s wall at `x = 2`
+/// is no divider's.
+#[test]
+fn two_parts_of_one_lost_region_that_stand_apart_are_two_obstacles() {
+    let ell = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        (9.0, 3.0),
+        (9.0, 5.0),
+        (0.0, 5.0),
+    ];
+    right_in_every_order(
+        "parts apart",
+        &labelled(
+            "parts apart",
+            vec![
+                ("b", Mem::Prism(vec![ell], 0.0, 2.0)),
+                ("c", b((4.0, 6.0), (0.0, 3.0), (0.0, 2.0))),
+                ("d", b((5.0, 9.0), (0.0, 3.0), (0.0, 2.0))),
+                ("a", b((2.0, 7.0), (-1.0, 3.0), (1.0, 2.0))),
+                ("e", b((7.0, 8.0), (-1.0, 6.0), (1.0, 3.0))),
+            ],
+        ),
+        &[
+            ("b:z=2.00", vec![w(&["a:y=3.00", "e:x=7.00"])]),
+            ("b:z=2.00+d:z=2.00", vec![w(&["e:x=8.00"])]),
+        ],
+    );
+}
+
+/// `h` and `g` are rods about one axis. `h` covers all of `g`'s top, and parts of
+/// `k`'s and `m`'s that stand 2 apart, each with an arc of the one rim. `a` lies
+/// on `m`'s part alone, so its walls are no divider's. Four of its orders.
+#[test]
+fn two_parts_with_arcs_of_one_rim_are_two_obstacles() {
+    let (doc, ids, labels) = labelled(
+        "arcs of one rim",
+        vec![
+            ("k", b((-4.0, 5.0), (-2.0, -1.0), (0.0, 2.0))),
+            ("g", Mem::Rod(1.75, 0.0, 2.0)),
+            ("m", b((-3.0, 4.0), (1.0, 5.0), (0.0, 2.0))),
+            ("n", b((3.0, 4.0), (-4.0, 2.0), (0.0, 2.0))),
+            ("a", b((-1.0, 3.0), (1.0, 4.0), (1.0, 3.0))),
+            ("h", Mem::Rod(2.25, 1.0, 2.0)),
+        ],
+    );
+    let read: Vec<_> = [
+        [4, 0, 1, 5, 3, 2],
+        [0, 1, 2, 3, 4, 5],
+        [2, 3, 5, 1, 0, 4],
+        [5, 4, 3, 2, 1, 0],
+    ]
+    .into_iter()
+    .map(|order| {
+        let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
+        (order.to_vec(), read_splits(&d, n, &labels))
+    })
+    .collect();
+    let rim = || vec![w(&["h:curved+h:curved"])];
+    assert_right(
+        "arcs of one rim",
+        &read,
+        &[("k:z=2.00", rim()), ("k:z=2.00+m:z=2.00+n:z=2.00", rim())],
+    );
+}
+
 /// `a` lies apart from `t`, so the result of `t`'s step with it can be `a`
 /// alone, in `a`'s own keys: what is recorded after is of `a`'s edges there
 /// and not of `t`'s.
@@ -3548,6 +3641,107 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
             ],
         )],
     );
+}
+
+/// A prism whose edge lies on the wall of a rod of radius 3, from inside, at
+/// `degrees` about its axis, and runs past both its ends.
+fn wedge_in_a_rod(degrees: f64) -> Mem {
+    let (y, x) = degrees.to_radians().sin_cos();
+    let at = |u: f64, v: f64| (3.0 * x + u * x - v * y, 3.0 * y + u * y + v * x);
+    let tri = vec![at(0.0, 0.0), at(-1.0, 0.5), at(-1.0, -0.5)];
+    Mem::Prism(vec![tri], -1.0, 6.0)
+}
+
+/// The cells of each row of `node` that says that an edge lies on a wall, with
+/// what it says of the two.
+fn edges_on_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(topo::Relation, Vec<NamedCell>)> {
+    let ev = run(doc);
+    let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
+    let on_wall =
+        |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnCurvedFace;
+    let rows = rows.iter().filter(on_wall);
+    rows.map(|row| (row.relation, row.cells.clone())).collect()
+}
+
+/// **A rod's wall that tools part along a ruling each is named alike in every
+/// order, and each tool's edge is said to lie in the half that it lies in.** The
+/// tools reach the wall from inside, along a line and no more. The first cut
+/// leaves the wall's two halves one face, and the rows of a later one are about
+/// its edge and the half, as the tool's own judgement against the rod says.
+#[test]
+fn a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it() {
+    // The halves part at 0 and 180 degrees.
+    for degrees in [&[90.0, 270.0][..], &[60.0, 120.0], &[30.0, 100.0, 250.0]] {
+        let wedges = degrees.iter().map(|&d| wedge_in_a_rod(d));
+        let mut members = vec![("p", Mem::Rod(3.0, 0.0, 4.0))];
+        members.extend(["a", "b", "c"].into_iter().zip(wedges));
+        let at = labelled("a_rod_parted_along_rulings", members);
+        let read = cut_by_order(&at);
+        let first = read[0].1.as_ref().unwrap();
+        let walls = first.iter().filter(|(of, _)| of.starts_with("p:curved"));
+        let pieces: usize = walls.map(|(_, pieces)| pieces.len()).sum();
+        assert_eq!(pieces, degrees.len(), "{first:?}");
+        let alike = |got: &SplitsRead| got.as_ref().ok() == Some(first);
+        assert!(read.iter().all(|(_, got)| alike(got)), "{read:?}");
+        for tools in permutations(&(1..at.1.len()).collect::<Vec<_>>()) {
+            let (doc, ids, _) = &at;
+            let tool = tools.iter().map(|&i| ids[i].into()).collect();
+            let (doc, node) = insert(
+                doc.clone(),
+                Node::Subtract {
+                    from: ids[0].into(),
+                    tool: editor_core::Bodies::spelled(tool),
+                },
+            );
+            for (relation, cells) in edges_on_walls(&doc, node) {
+                let two = (relation, cells.len()) == (topo::Relation::OnCarrier, 2);
+                assert!(two, "{tools:?}: {relation:?} {cells:?}");
+            }
+        }
+    }
+}
+
+/// **An edge that two of a wall's cells hold is said to lie in both, and in no
+/// other.** Two rods stacked end on end have a wall of four quarters, two at
+/// each side, which the first cut leaves one face. The second tool's edge runs
+/// up two of them.
+#[test]
+fn a_tools_edge_up_two_rods_walls_is_in_the_two_quarters_that_hold_it() {
+    let members = vec![
+        ("p", Mem::Rod(3.0, 0.0, 2.0)),
+        ("q", Mem::Rod(3.0, 2.0, 2.0)),
+        ("a", wedge_in_a_rod(90.0)),
+        ("b", wedge_in_a_rod(250.0)),
+    ];
+    let (doc, ids, _) = labelled("two_rods_parted_along_rulings", members);
+    let (doc, rods) = crate::fixture::union_over(doc, &ids[..2]);
+    for tools in [[2, 3], [3, 2]] {
+        let (doc, node) = insert(
+            doc.clone(),
+            Node::Subtract {
+                from: rods.into(),
+                tool: editor_core::Bodies::spelled(tools.map(|i| ids[i].into()).to_vec()),
+            },
+        );
+        let rows = edges_on_walls(&doc, node);
+        let meets: Vec<_> = rows
+            .iter()
+            .filter(|(relation, _)| *relation == topo::Relation::Meet)
+            .collect();
+        let [(_, meet)] = meets.as_slice() else {
+            panic!("{tools:?}: one row of the second tool's edge: {rows:?}")
+        };
+        assert_eq!(
+            meet.len(),
+            3,
+            "{tools:?}: the edge and two quarters: {meet:?}"
+        );
+        // Each pair of the row's edge and a quarter is a judged row's.
+        let judged = rows.iter().filter(|(relation, cells)| {
+            *relation == topo::Relation::OnCarrier && cells.iter().all(|c| meet.contains(c))
+        });
+        assert_eq!(judged.count(), 2, "{tools:?}: {rows:?}");
+    }
 }
 
 /// **A line that several tools divide a face along is cited by all of them.**
@@ -4268,7 +4462,7 @@ fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> 
     let mut steps = Vec::new();
     for (i, &(x, y, b)) in corners.iter().enumerate() {
         if i == 0 {
-            steps.push(ProgramStep::At(crate::fixture::len2([x, y])));
+            steps.push(ProgramStep::Start(crate::fixture::len2([x, y])));
         }
         let target = match corners.get(i + 1) {
             Some(&(x, y, _)) => ProgramTarget::Point(crate::fixture::len2([x, y])),
@@ -4287,7 +4481,7 @@ fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> 
 /// The prism over `loops` in `doc`, `h` up from its own origin.
 fn arced_prism(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<editor_core::Formula>>,
+    loops: Vec<LoopEntry<editor_core::Formula>>,
     h: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
@@ -4321,7 +4515,7 @@ fn arc_holed_plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         (3.0, 2.0, 0.0),
         (-2.0, 2.0, 0.0),
     ]);
-    arced_prism(doc, vec![rim, arced_square(-0.6)], 0.5)
+    arced_prism(doc, vec![rim.into(), arced_square(-0.6).into()], 0.5)
 }
 
 /// **A plate cut from two posts and a boss over its arced hole names each
@@ -4341,7 +4535,7 @@ fn arc_holed_plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
     let doc = ProfileDoc::empty_derived("posts_beside_an_arc", Tol::witness());
     let (doc, plate) = arc_holed_plate(doc);
-    let (doc, boss) = arced_prism(doc, vec![arced_square(-0.2)], 0.5);
+    let (doc, boss) = arced_prism(doc, vec![arced_square(-0.2).into()], 0.5);
     let up = axes_at([0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let (doc, boss) = crate::fixture::against(doc, plate, boss, &up);
     let (doc, left) = add(doc, Some(plate), &b((-1.5, -0.5), (0.1, 0.9), (0.25, 0.75)));

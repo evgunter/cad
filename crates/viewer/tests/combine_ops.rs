@@ -537,7 +537,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], 0.01)],
+            loops: vec![circle_at([0.0, 0.0], 0.01).into()],
         },
     );
     // A profile and an id the document never held are each "not a
@@ -608,7 +608,7 @@ fn the_split_door_takes_a_body_and_a_plane_in_its_space() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], 0.01)],
+            loops: vec![circle_at([0.0, 0.0], 0.01).into()],
         },
     );
     let refused = session.perform(SessionOp::AddSplit {
@@ -689,7 +689,11 @@ fn the_split_tool_cuts_along_a_picked_face_and_its_plane_re_picks() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![LoopProgram::polygon(L_FOOTPRINT).expect("finite corners")],
+            loops: vec![
+                LoopProgram::polygon(L_FOOTPRINT)
+                    .expect("finite corners")
+                    .into(),
+            ],
         },
     );
     let block = session_insert(
@@ -776,7 +780,11 @@ fn l_block_and_walls(
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![LoopProgram::polygon(L_FOOTPRINT).expect("finite corners")],
+            loops: vec![
+                LoopProgram::polygon(L_FOOTPRINT)
+                    .expect("finite corners")
+                    .into(),
+            ],
         },
     );
     let block = session_insert(
@@ -1939,7 +1947,7 @@ fn slanted_prism(lean: f64) -> (DocSession, RecipeNodeId) {
     let at = |x: Formula, y: f64| ProgramTarget::Point([x, len(y)]);
     let plus = |a: f64| Formula::add(len(a), lean_by()).expect("two lengths");
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At(common::len2([0.0, 0.0])),
+        ProgramStep::Start(common::len2([0.0, 0.0])),
         ProgramStep::LineTo(at(len(SIDE), 0.0)),
         ProgramStep::LineTo(at(plus(SIDE), SIDE)),
         ProgramStep::LineTo(at(plus(0.0), SIDE)),
@@ -1948,7 +1956,7 @@ fn slanted_prism(lean: f64) -> (DocSession, RecipeNodeId) {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![outline],
+            loops: vec![outline.into()],
         },
     );
     let prism = session_insert(
@@ -2158,7 +2166,7 @@ fn a_bolt_circle_turns_about_another_bodys_axis() {
     let flange_profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at(CENTRE, 0.02)],
+            loops: vec![common::circle_at(CENTRE, 0.02).into()],
         },
     );
     let flange = session_insert(
@@ -2296,7 +2304,7 @@ fn the_placement_editor_keeps_a_rings_mated_slide() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], 0.01)],
+            loops: vec![common::circle_at([0.0, 0.0], 0.01).into()],
         },
     );
     let cylinder = session_insert(
@@ -2743,7 +2751,7 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
     let plane = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         },
     );
     let other = common::xy_box_in(&mut session, B);
@@ -3133,6 +3141,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Loft => tools.loft().is_some(),
         ToolKind::Sweep => tools.sweep().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
+        ToolKind::Draft => tools.draft().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
         ToolKind::RevolveAxis => tools.axis().is_some(),
         ToolKind::ProfileOnFace => tools.on_face().is_some(),
@@ -3369,6 +3378,26 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 thickness: len(0.001),
                 open: Vec::new(),
             },
+            // One wall and the plane of a face of the right body, so the
+            // refusal is about the body alone.
+            Seat::DraftedBody => {
+                let end = viewer::session::FaceSelection {
+                    name: pncad::prelude::StableName {
+                        kind: pncad::prelude::EntityKind::Face,
+                        node: body,
+                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    },
+                    node: body,
+                    body: 0,
+                };
+                SessionOp::AddDraft {
+                    target: filled(Seat::DraftedBody),
+                    walls: vec![end.name.clone()],
+                    neutral: viewer::session::ToolPlane::Face(end),
+                    pull: viewer::session::PullSense::AgainstTheNormal,
+                    angle: ang(0.03),
+                }
+            }
             Seat::PatternBody => SessionOp::AddPattern {
                 input: filled(Seat::PatternBody).into(),
                 count: 3,
@@ -3826,7 +3855,11 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
     let (next, ring) = common::inserted(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.05, 0.0, 0.01).expect("finite circle")],
+            loops: vec![
+                LoopProgram::circle(0.05, 0.0, 0.01)
+                    .expect("finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -4218,8 +4251,11 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
         let want = match kind {
             // The mirror's and the split's plane is a face or a datum,
             // and their body is picked by a face too; the placement
-            // editor's far side may be a datum.
-            ToolKind::Place | ToolKind::Mirror | ToolKind::Split => PickKinds::FacesAndDatums,
+            // editor's far side may be a datum. The draft's walls are
+            // faces, and its neutral plane a face or a datum.
+            ToolKind::Place | ToolKind::Mirror | ToolKind::Split | ToolKind::Draft => {
+                PickKinds::FacesAndDatums
+            }
             // The assertion tool seats faces, and bodies from the graph.
             ToolKind::Assertion => PickKinds::FacesOnly,
             ToolKind::Blend => PickKinds::EdgesOnly,
@@ -4836,7 +4872,7 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             // seat is a `Seats`, the one this row reads for the split's.
             ToolKind::Repick => continue,
             // It holds the face itself.
-            ToolKind::ProfileOnFace => continue,
+            ToolKind::ProfileOnFace | ToolKind::Draft => continue,
         };
         assert_eq!(
             held,
@@ -5692,6 +5728,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::AssertedSecond
             | Seat::LoftSection
             | Seat::ShelledBody
+            | Seat::DraftedBody
             | Seat::Profile
             | Seat::Path
             | Seat::Referenced => None,

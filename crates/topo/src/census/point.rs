@@ -7,9 +7,11 @@
 //! built: the record is confirmed where the pose is a nondegenerate
 //! touch (`Tangent`, its relative curvature definitely positive) strictly
 //! inside the edge's span, and the touch point strictly inside both
-//! cells. An edge that ends a line touch is read off that line instead
-//! ([`edge_on_tangent_line`]): its point is where it meets the line, and
-//! its relative curvature against the face is read there. A face pair is found on the closed-form lane of the two
+//! cells. A touch that an end of the span owns by the end rule (C5) is not
+//! inside it, however far along the span it lies. An edge that ends a
+//! line touch is read off that line instead ([`edge_on_tangent_line`]):
+//! its point is where it meets the line, and its relative curvature
+//! against the face is read there. A face pair is found on the closed-form lane of the two
 //! carriers, and confirmed there when three readings hold: the relative
 //! curvature `κ_rel` of the two carriers across the point is definitely
 //! positive (their second-order separation, levered by the curved
@@ -19,6 +21,11 @@
 //! lane's ([`face_face`] answers `None`). Whether the solids cross at the
 //! point is the touch analysis's reading of the faces around it, not
 //! this record's.
+//!
+//! A spline wall on a plane has no closed form: its point is the
+//! certificate's ([`WallOnPlane`]), whose reading of the bend stands for
+//! `κ_rel`'s, and which says how far about the point the two stay near one
+//! another; the record is confirmed where both cells hold all of that.
 //!
 //! The closed forms here are touch points, not the crossing sections
 //! `boolean::section_cert` derives for the same carrier pairs (a
@@ -31,7 +38,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 use super::curved::{self, decided_as};
 use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 geom_core::decisions! {
     /// Whether two curved faces touch at a point.
@@ -199,6 +206,86 @@ pub(crate) fn plane_foot<T: Real>(
     center: Point3<T>,
 ) -> Point3<T> {
     center - normal * geom::plane_offset(origin, normal, center)
+}
+
+/// **A convex spline wall and a plane it stands outside of**, touching at
+/// one point: the certificate's touch
+/// ([`geom_brep::wall_touch::wall_touch`]) read at `T`, by the confirm lane here
+/// and by the boolean's point-touch door. That the wall comes near the
+/// plane once, on the plane's outward side, and bends away from it there
+/// is the certificate's; whether the two meet there is
+/// [`Self::gap`]'s sign, the reader's to decide.
+#[derive(Clone, Copy)]
+pub(crate) struct WallOnPlane<T: Real> {
+    at: Point3<T>,
+    gap: T,
+    arc: f64,
+}
+
+impl<T: geom_brep::ScalarLanes> WallOnPlane<T> {
+    /// The touch of two faces' carriers with their senses, in either
+    /// order; none for any other pair, and none where the certificate
+    /// reads none.
+    pub(crate) fn of(
+        x: (&geom::Surface<T>, bool),
+        y: (&geom::Surface<T>, bool),
+        band: Band,
+    ) -> Option<Self> {
+        let ((wall, wall_sense), (plane, plane_sense)) = match (x.0, y.0) {
+            (geom::Surface::Nurbs(_), geom::Surface::Plane { .. }) => (x, y),
+            (geom::Surface::Plane { .. }, geom::Surface::Nurbs(_)) => (y, x),
+            _ => return None,
+        };
+        let (geom::Surface::Nurbs(net), geom::Surface::Plane { frame, .. }) = (wall, plane) else {
+            unreachable!("a wall and a plane were matched above")
+        };
+        // A plane face of sense false has its material on the stored
+        // normal's side.
+        let (origin, axis) = (frame.origin(), frame.axis());
+        let outward = if plane_sense { axis } else { -axis };
+        let (values, on) = (wall.value_view(), plane.value_view());
+        let (chart, geom::Surface::Plane { frame: seen, .. }) = (values.spline_chart()?, &*on)
+        else {
+            unreachable!("a plane's value view is a plane")
+        };
+        let facing = if plane_sense {
+            seen.axis()
+        } else {
+            -seen.axis()
+        };
+        let touch = T::wall_touch((chart, wall_sense), seen.origin(), facing, band)?;
+        let at = geom_brep::wall_touch::wall_point(net, touch.at);
+        Some(Self {
+            at,
+            gap: geom::plane_offset(origin, outward, at),
+            arc: touch.arc,
+        })
+    }
+
+    /// The wall's height over the plane where it stands lowest: zero
+    /// where they touch.
+    pub(crate) fn gap(&self) -> T {
+        self.gap
+    }
+
+    /// The wall's lowest point.
+    pub(crate) fn at(&self) -> Point3<T> {
+        self.at
+    }
+
+    /// How far from the point the two stand near one another
+    /// ([`geom_brep::wall_touch::WallTouch::arc`]).
+    pub(crate) fn arc(&self) -> f64 {
+        self.arc
+    }
+}
+
+/// **The band a touch's point is placed on**, whose definite `In` stands
+/// the point at least `near` from the face's boundary, `near` being how
+/// far from it the two carriers stay near one another; none for a length
+/// the band cannot hold.
+pub(crate) fn clearance(near: f64, band: Band) -> Option<Band> {
+    Band::new(near * (band.zero() / band.escalate()), near).ok()
 }
 
 /// `κ_rel` at a candidate touch: definitely positive, `Some(true)`, the
@@ -414,8 +501,8 @@ fn read<T: Real>(
 /// face crossing reading of the edge's span against the face's carrier
 /// (module docs): a nondegenerate touch strictly inside the span is the
 /// candidate, checked inside both cells; apart, crossings only, or a
-/// touch at an end of the span is stale; a span lying on the carrier is
-/// the caller's to read along it ([`Read::Lies`]); one through a cone's
+/// touch that an end of the span owns is stale; a span lying on the
+/// carrier is the caller's to read along it ([`Read::Lies`]); one through a cone's
 /// apex, and a window, refuse typed.
 pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -446,11 +533,11 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(touch) => match found.meetings.first() {
+            Pose::Tangent(_) => match found.meetings.first().map(|m| (m.on_span, &m.place)) {
                 // The pose's touch is a closed form: solved. A proposal
                 // here is a kernel fault, never a miss.
-                Some(m) if matches!(m.on_span, OnSpan::Inside) => {
-                    let Some((_, point)) = m.place.solved() else {
+                Some((OnSpan::Inside, place)) => {
+                    let Some((_, point)) = place.solved() else {
                         unreachable!(
                             "the census was handed a Tangent pose's touch as a searched \
                              crossing: the pose places its touch in closed form"
@@ -458,24 +545,10 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                     };
                     Touch::At(point)
                 }
-                // A touch the end rule gives an end by its run: its
-                // in-band arc reaches the end, and the meeting is the
-                // end's with the surface. The record is of the edge's
-                // interior, which holds the touch's own point wherever
-                // that point is decided inside the span, clear of both
-                // ends by its chord; at an end or past it the touch is
-                // the vertex's, and a chord in the band's gap escalates.
-                Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
-                    match span.span().place_param(touch.at, band) {
-                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
-                        Ok(_) => Touch::Apart,
-                        Err(cause) => {
-                            errors.undecided(cause);
-                            return Read::Pushed;
-                        }
-                    }
-                }
-                _ => Touch::Apart,
+                // An end's, by its chord or by a run on the surface (C5's
+                // end rule): the vertex's, or, where the run passes over
+                // the face's boundary, that boundary's.
+                Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
             Pose::Lies(_) => return Read::Lies,
@@ -530,6 +603,33 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         },
         errors,
     )
+}
+
+/// **The end vertex that owns the touch of `edge` and `face`'s carrier**
+/// (C5's end rule): the end the crossing reading puts the pose's one touch
+/// at, by its chord or by a run on the surface. `None` where the touch is
+/// strictly inside the edge, or the two do not touch, or the reading
+/// refuses. The run is read on the carrier, with no reading of the face's
+/// trim: which cell of `face` holds the end is the caller's to ask.
+pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> Option<VertexKey> {
+    use geom_brep::curve_face::{Pose, cross};
+    use geom_brep::curve_pair::SpanEnd;
+    let span = curved::edge_span(body, edge, band)?;
+    let surface = body.face(face)?.surface().ok()?;
+    let found = cross(&span.span(), surface, band).ok()?;
+    let Pose::Tangent(_) = found.pose else {
+        return None;
+    };
+    let (start, stop) = crate::query::edge_ends(body, edge);
+    found.meetings.first()?.on_span.end().map(|end| match end {
+        SpanEnd::Start => start,
+        SpanEnd::Stop => stop,
+    })
 }
 
 /// **One edge–face record read off a tangency decision** (C7): `wall`, a
@@ -732,8 +832,54 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     (read == Read::Stale, errors.into_iter().collect())
 }
 
+/// The faces' [`WallOnPlane`]; none for any other pair.
+pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    a: FaceKey,
+    b: FaceKey,
+    band: Band,
+) -> Option<WallOnPlane<T>> {
+    let (x, y) = (body.face(a)?, body.face(b)?);
+    WallOnPlane::of(
+        (x.surface().ok()?, x.sense().same_sense()),
+        (y.surface().ok()?, y.sense().same_sense()),
+        band,
+    )
+}
+
+/// Whether `face` holds `p`, a touch point, and the arc about it, `arc`
+/// long, that the two carriers stay near one another over. A face that
+/// holds the point and ends inside the arc is refused: there the touch is
+/// not one point of the face to this record.
+fn holds_arc<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    (p, arc): (Point3<T>, f64),
+    band: Band,
+    errors: &mut PairFindings,
+) -> Option<bool> {
+    if !in_face(body, face, p, band, errors)? {
+        return Some(false);
+    }
+    let wide = clearance(arc, band);
+    let whole = wide.and_then(|wide| super::placed(body, face, p, wide, &mut errors.again()));
+    if whole == Some(Some(FaceContainment::In)) {
+        return Some(true);
+    }
+    errors.unread(
+        EntityId::Face(face),
+        refused(
+            "a point-touch record whose face ends inside the arc the two carriers stay near one \
+             another over",
+            crate::contact::ContactReach::Unread,
+        ),
+    );
+    None
+}
+
 /// One face–face record read as a point touch, where its two carriers
-/// are a sphere and a plane or two spheres; `None` for other carriers.
+/// are a sphere and a plane, two spheres, or a spline wall and a plane it
+/// stands on at one point ([`WallOnPlane`]); `None` for other carriers.
 pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: FaceKey,
@@ -742,6 +888,20 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> Option<Read> {
     use Surface::{Plane, Sphere};
+    if let Some(wall) = wall_on_plane(body, a, b, band) {
+        let touch = coincident(wall.gap(), T::zero(), wall.at(), band, errors);
+        return Some(read(
+            touch,
+            |p, errors| {
+                super::in_both(
+                    |errors| holds_arc(body, a, (p, wall.arc()), band, errors),
+                    |errors| holds_arc(body, b, (p, wall.arc()), band, errors),
+                    errors,
+                )
+            },
+            errors,
+        ));
+    }
     let touch = match surface(body, a).zip(surface(body, b))? {
         (
             Plane { origin, normal },

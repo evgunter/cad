@@ -1003,10 +1003,13 @@ fn a_member_left_out_of_a_list_asks_again_the_rows_of_its_union() {
 /// its wall.
 fn disc(r: &mut crate::corpus::Recorder) -> (RecipeNodeId, editor_core::StableName) {
     let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Circle {
-            centre: fixture::len2([0.0, 0.0]),
-            radius: len(0.5),
-        }],
+        loops: vec![
+            editor_core::LoopProgram::Circle {
+                centre: fixture::len2([0.0, 0.0]),
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -1034,7 +1037,7 @@ fn ring(r: &mut crate::corpus::Recorder, inner: f64, outer: f64) -> crate::corpu
     let two = |[x, y]: [f64; 2]| [len(x), len(y)];
     let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
     let steps = vec![
-        ProgramStep::At(two([inner, 0.0])),
+        ProgramStep::Start(two([inner, 0.0])),
         to([outer, 0.0]),
         to([outer, 1.0]),
         to([inner, 1.0]),
@@ -1193,7 +1196,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
         DrawnOn, DrawnPiece, LoopProgram, PieceRole, ProfileProgram, pose2::Pose2Def,
     };
     let drawn = |points: &[[f64; 2]], frame: VarId| {
-        let mut steps = vec![editor_core::ProgramStep::At(fixture::len2(points[0]))];
+        let mut steps = vec![editor_core::ProgramStep::Start(fixture::len2(points[0]))];
         steps.extend(points[1..].iter().map(|&to| {
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(fixture::len2(to)))
         }));
@@ -1201,7 +1204,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
             editor_core::ProgramTarget::Start,
         ));
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::Var(frame),
@@ -1833,13 +1836,13 @@ mod review_10773_b {
         let drawn = |points: &[[f64; 2]]| {
             let steps = (points.iter().enumerate())
                 .map(|(k, &p)| match k {
-                    0 => ProgramStep::At(len2(p)),
+                    0 => ProgramStep::Start(len2(p)),
                     _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
                 })
                 .chain([ProgramStep::LineTo(ProgramTarget::Start)])
                 .collect();
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: Some(DrawnOn {
                     frame: Operand::Var(frame),

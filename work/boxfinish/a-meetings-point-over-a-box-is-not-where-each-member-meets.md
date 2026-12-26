@@ -52,9 +52,15 @@ second curve over the box, and otherwise asks it of the whole stretch (`curve_pa
 | `boolean::slit::divide` | a vertex resting on the divided edge | by reading: an operand's own gate, or the sweep of vertices against edges, has decided it clear of the crossed edge |
 | `loop_crossing`, a crossing with a decided angle | the two curves' sides | the crossing's window, which keeps the sine's sign over the stretch |
 | `loop_crossing`, no decided angle | the same | not shown: `a-loops-side-at-a-meeting-of-no-decided-angle-is-read-at-the-boxs-place` |
+| `census::meeting_witness` and `materials_meet`, whether two faces' cones meet at a crossing | the two edges themselves | by reading: they ask it of a crossing with a decided angle, and two half planes whose edges cross share a sector at every place of the stretch |
+| `census::rest_place` | both faces | by reading: the region lane certifies the point itself inside both, and asks nothing of where the edges cross |
+| `rim_wedge::crossings`, `census::cuts_of` | the pieces between two meetings | by reading: a piece is decided at its middle, and only where that is clear of the boundary |
 
 `touch_on_glued_locus` driven alone, with no such question before it, does answer one way over a
 closed box and another at a member.
+
+The point goes on to a report, and decides nothing, in `census::pair_curved_edge_edge`'s witness, and in
+`edges_meet`, which keeps it in a test build only.
 
 A curve's meeting with a face is another type, and has a row of its own:
 `what-a-curve-and-a-faces-meeting-promises-over-a-box-is-not-said`.
