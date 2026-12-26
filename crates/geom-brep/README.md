@@ -548,8 +548,8 @@ it, and answers where they meet.
   and at a fine tolerance a shallow corner's own crossing is stored past the
   band of it, and is named or refused
   ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
-  and over a box a sound corner near a tangent refuses, where its root comes out
-  wider than the band
+  and over a box a sound corner near a tangent, or of a short line, refuses,
+  where its root comes out wider than the band
   ([row](../../work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
@@ -564,9 +564,6 @@ it, and answers where they meet.
   only the census and the overlap ask it at an edge's end. The cut's fate,
   the slit, the split's cones and the link read the directions there
   ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
-  *Not yet*: of two conics the second's ends are the feet of the first's,
-  and can fall short of clear
-  ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that

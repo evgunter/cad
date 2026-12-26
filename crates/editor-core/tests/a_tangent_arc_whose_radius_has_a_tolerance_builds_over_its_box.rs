@@ -1,4 +1,4 @@
-//! **A sketch whose arc's radius has a tolerance builds over its box**, the
+//! **A sketch whose arc's radius has a tolerance certifies over its box**, the
 //! arc typed as the tangent of the side before it: a 3 m square, its corner
 //! `(3, 3)` rounded at 1 m ± 1 mm, extruded 1 m.
 //!
@@ -13,10 +13,11 @@ use std::sync::Arc;
 
 use crate::fixture::{self, Recorder, len};
 
-use editor_core::analysis::{BoxAxis, ParamBox};
+use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
+use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Stand,
+    LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Stand, Stop,
     UnitSym, ValuePayload, VarDecl, VarName,
 };
 use geom_core::test_support::RawEnds as _;
@@ -33,7 +34,7 @@ fn less(base: f64) -> Formula {
 /// The sweep is a quarter turn at every radius. Its enclosure is as wide as
 /// that of the slope it is read from, `1 ± 2·HALF`, and no wider.
 #[test]
-fn a_tangent_arc_a_millimetre_either_way_extrudes_with_nothing_open() {
+fn a_tangent_arc_a_millimetre_either_way_certifies_whole() {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("s"),
@@ -118,4 +119,19 @@ fn a_tangent_arc_a_millimetre_either_way_extrudes_with_nothing_open() {
         assert!(lo <= std::f64::consts::FRAC_PI_2 && std::f64::consts::FRAC_PI_2 <= hi);
         assert!(hi - lo <= 4.1 * HALF, "the sweep is read over [{lo}, {hi}]");
     });
+    let verdict = drive(
+        &doc,
+        &analyzed_box(&doc, &AnalysisPolicy::default()),
+        &DriveConfig {
+            max_leaves: 1,
+            ..DriveConfig::default()
+        },
+        &Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs");
+    let refused: Vec<String> = (verdict.refused().iter())
+        .map(|leaf| format!("{:?}", leaf.reason).chars().take(400).collect())
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
 }

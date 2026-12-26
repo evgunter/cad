@@ -124,8 +124,9 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // The tangent arc stores Δθ = 4·atan(X), X read on the side its
             // end was decided on (`profile`'s
             // `sugar::split_half_tan_on_side`), so at a half turn, where
-            // `along` is zero, X is that side's literal sign. No bound of
-            // the link's is known since.
+            // `along` is zero, X is that side's literal sign. The drive
+            // certifies the study at 1e6·ε, so `refuses_at` is no bound of
+            // its (`plate-ceiling-is-now-the-scaffold-pushforward`).
             certifies_at: 3.029e2,
             refuses_at: Some(4.395e2),
             refused_by: None,
