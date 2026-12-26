@@ -84,9 +84,14 @@ From these two:
 - **No safety factor.** A step is never shrunk "for margin": a cell's
   worst triangle lands at δ, or at the coarsest step of a discrete
   schedule.
-  *Not yet:* a spline wall ruled to one point takes the general net's
-  step, far finer than its certificate needs
-  (`work/tesslane/a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs.md`).
+- **A spline wall's step is what its own certificate charges there.** Its
+  bound is read cell by cell, and one reading of what the certificate
+  charges a band of rows sizes both the lattice and the chords beside it
+  (`nurbs_cert::NurbsCellGrid::charged`). Where the bound is read is not a
+  line of the lattice; only a crease is, since no certificate holds across
+  one. A wall ruled to one point is charged for how far round that point a
+  triangle reaches and nothing along a ruling, so its rulings are its edges
+  (`trimmed.rs`, "The development").
 - **A lane that can prove its guess is never corrected says so**, in
   closed form, where that is cheap
   (`torus_grid_steps_meet_the_bound_with_equality` is the shape). Where
@@ -104,7 +109,8 @@ From these two:
 triangle on a chord point that the grid did not place. So a boundary
 chord's image spans at most one lattice step on each chart axis of every
 face it bounds (`chords::tighten`, certified per piece of the edge from
-the image's speed), and the first guess is then rarely corrected.
+the image's speed), and the first guess is then rarely corrected. On a
+spline wall that is the step of the rows of cells beside the chord.
 
 - **The rims of a run divide the turn as one.**
 
@@ -140,9 +146,10 @@ its division point, if the piece left is still within bound
 (`trimmed.rs`, "The clearance's means").
 
 **A strip that a trim leaves past a cut has no say in the plane.** A spline
-wall's lattice is laid in bands between the cuts of its cell bound, and the
-CDT's one plane is chosen from the bands' proportions. A trim that ends just
-past a cut leaves a strip there whose height no bound asks for. While its one
+wall's lattice is laid in bands of rows that meet on cuts of its cell bound,
+and the CDT's one plane is chosen from the bands' proportions. A trim that
+ends just past a cut can leave a strip there whose height no bound asks for.
+While its one
 row is under `BOUNDARY_CLEARANCE` of the row step beside it, the strip is
 meshed and certified as any band is, and the plane is chosen from the other
 bands (`nurbs_cert::is_trim_strip`). Its nodes, which are on the cut, keep

@@ -119,7 +119,13 @@
 //! the cone's, for the reason below. Its angle is a chosen multiple of
 //! `u` and its radius the distance in `v` from the point's row, so the
 //! plane is no isometry, and what holds its triangles is its own
-//! certificate ([`crate::nurbs_cert::NurbsCellGrid::cert_about`]).
+//! certificate ([`crate::nurbs_cert::NurbsCellGrid::cert_about`]). The
+//! sector is all but closed and then stretched, so that a chord of the rim
+//! is straight in it as it is in space ([`SPLINE_OPENING`]). That
+//! certificate charges how far round the apex a triangle reaches and
+//! nothing for its reach along a ruling, so where the boundary is a graph
+//! over the angle the rulings to its points are edges
+//! ([`TrimmedFace::lay_rulings`]) and the face needs no point inside it.
 //!
 //! A cone face's CDT runs in the cone's development
 //! ([`crate::chart_table::AnalyticRow::development`]): the chart point
@@ -709,12 +715,9 @@ pub(crate) fn tessellate_trimmed(
 
     // The lattice, over the trim box: on an analytic chart a uniform
     // one at the row's steps at the face's target (`arm_steps`); on a
-    // spline chart the Hessian-budget steps (`nurbs_cert`) at the lane's
-    // lattice budget (`nurbs_cert::lattice_budget`), applied PER
-    // KNOT-SPAN CELL from each cell's own certified bound (TESS-SPAN),
-    // grid lines on the cell boundaries. The chord pass's boundary
-    // tightening keeps the whole-patch steps (the reported D-2 choice —
-    // `nurbs_cert` module docs).
+    // spline chart bands of rows, each at the steps that what the
+    // certificate charges it allows at the lane's lattice budget
+    // (`NurbsCellGrid::band_schedule`).
     let (mut u0, mut u1, mut v0, mut v1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     for &(u, v, _) in &polygon.points {
         u0 = u0.min(u);
@@ -3269,12 +3272,10 @@ fn lattice_candidates(columns: &[f64], hu: f64, v: (f64, f64), rows: &[f64]) -> 
 /// `nuc × nvc` through the aspect-capped split selection
 /// (TESS-SPLIT), each band at its own counts.
 ///
-/// * Row lines land exactly on the band cuts (never through the lerp,
-///   whose rounding would put two almost-coincident lines an ulp
+/// * Row lines land exactly on the cuts between bands (never through the
+///   lerp, whose rounding would put two almost-coincident lines an ulp
 ///   apart on a shared boundary), so a grid triangle sits inside one
-///   band and its certificate is that band's cells' (one or several
-///   in `u`: the columns are uniform over the trim box, not on the `u`
-///   cuts). A cut line gets
+///   band, which is sized on the bound of all its cells. A cut line gets
 ///   points from BOTH adjacent bands' column schedules (their union —
 ///   the shared cut value is the same f64 either side, so the dedup
 ///   merges the line itself).
@@ -3750,9 +3751,15 @@ struct CollapsedSide {
 }
 
 /// The `v` of the collapsed row that the spline face `fk` on `surface` is
-/// a cone about ([`CollapsedSides::apex_row`]), `None` where it is not one:
-/// read by the face's lane and by the chord pass, so its rims are chorded
-/// at the steps its lattice is laid at.
+/// to be triangulated along the rulings of ([`TrimmedFace::lay_rulings`]),
+/// `None` where it is not: what the chord pass reads before the face has a
+/// polygon, to chord its rims at the steps the face is sized at.
+///
+/// It is [`TrimPolygon::is_radial`] asked of the boundary's images: one
+/// loop about an apex ([`CollapsedSides::apex_row`]) whose edges, as wide in
+/// `u` as their images' boxes, are together as wide as the face. Where the
+/// two part, the face has a lattice and its rims coarser chords than its
+/// steps: the certificate reads the triangles that are there.
 ///
 /// # Errors
 ///
@@ -3761,10 +3768,31 @@ pub(crate) fn spline_apex(
     body: &Body<f64>,
     fk: FaceKey,
     surface: &Surface<f64>,
-    grid: &NurbsCellGrid,
+    bounds: &FaceBounds,
     band: Band,
 ) -> Result<Option<f64>, TessellateError> {
-    CollapsedSides::of(surface).apex_row(body, fk, grid, band)
+    let (Some(grid), Some(face)) = (bounds.grid(fk), body.get_face(fk)) else {
+        return Ok(None);
+    };
+    let held = CollapsedSides::of(surface).apex_row(body, fk, grid, band)?;
+    if held.is_none() || !face.rings.is_empty() {
+        return Ok(None);
+    }
+    let (mut lo, mut hi, mut round) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+    for (hek, ..) in crate::boundary::loop_half_edges(body, face.outer, fk)? {
+        let Some(cache) = body.pcurve(hek) else {
+            return Ok(None);
+        };
+        let (t0, t1) = cache.params();
+        let window = match bounds.lifted(hek) {
+            Some(image) => image.chart_box(t0, t1),
+            None => geom_brep::LiftedImage::from(cache.pcurve().clone()).chart_box(t0, t1),
+        };
+        (lo, hi) = (lo.min(window.u_min), hi.max(window.u_max));
+        round += window.u_max - window.u_min;
+    }
+    // Each image's box is wide of it by a rounding.
+    Ok(held.filter(|_| round <= (hi - lo) * (1.0 + 1e-6)))
 }
 
 impl CollapsedSides {
@@ -4744,10 +4772,10 @@ pub(super) mod tests {
     /// **The MAJOR-1 backstop's end-to-end guard**: a face left with a
     /// sliver above δ refuses typed [`TessellateError::CertificateExceeded`]
     /// through `crate::tessellate`, not only at `cert::verdict`. No natural
-    /// body refuses once narrow-column bands take rows, so this row turns
-    /// the raise off (`nurbs_cert::tests::ROWS_RAISED`, test-only) and meshes the
-    /// uneven-station cylinder at the δ where it refused before the raise:
-    /// a lane that stopped consulting the verdict would mesh it silently.
+    /// body is known to refuse, so this row lays no rows
+    /// (`nurbs_cert::tests::ROWS_LAID`, test-only) on a wall that needs more
+    /// than the correction's rounds can add: a lane that stopped consulting
+    /// the verdict would mesh it silently.
     ///
     /// The face map runs on rayon, so the switch is set inside a one-thread
     /// pool, on the worker that runs the face.
@@ -4756,34 +4784,34 @@ pub(super) mod tests {
         use geom_core::Tol;
         let tau = core::f64::consts::TAU;
         let bulge = (tau / 16.0).tan();
-        let section = || {
+        let section = |r: f64| {
             vec![profile::test_support::bulge_loop(
                 (0..4)
                     .map(|k| {
                         let a = tau * f64::from(k) / 4.0;
-                        (geom_core::Point2::new(a.cos(), a.sin()), bulge)
+                        (geom_core::Point2::new(r * a.cos(), r * a.sin()), bulge)
                     })
                     .collect(),
             )]
         };
         let body = sweep::loft_body::<f64>(
-            &[section(), section(), section(), section(), section()],
-            &sweep::test_support::stacked_at(&[0.0, 0.01, 0.02, 0.5, 1.0]),
+            &[section(1.0), section(1.4), section(1.0)],
+            &sweep::test_support::stacked_at(&[0.0, 0.5, 1.0]),
             &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )
-        .expect("the uneven-station cylinder lofts")
+        .expect("the barrel lofts")
         .body;
-        let delta = 2.586_047_619_477_458e-3;
+        let delta = 1e-3;
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()
             .expect("a one-thread pool");
-        let (slivered, raised) = pool.install(|| {
-            crate::nurbs_cert::tests::ROWS_RAISED.with(|r| r.set(false));
+        let (slivered, laid) = pool.install(|| {
+            crate::nurbs_cert::tests::ROWS_LAID.with(|r| r.set(false));
             let slivered = crate::tessellate(&body, delta, Tol::witness());
-            crate::nurbs_cert::tests::ROWS_RAISED.with(|r| r.set(true));
+            crate::nurbs_cert::tests::ROWS_LAID.with(|r| r.set(true));
             (slivered, crate::tessellate(&body, delta, Tol::witness()))
         });
         assert!(
@@ -4792,10 +4820,10 @@ pub(super) mod tests {
                 Err(TessellateError::CertificateExceeded { bound, requested, .. })
                     if bound > requested
             ),
-            "rows not raised: the slivered face refuses typed, got {:?}",
+            "no rows laid: the slivered face refuses typed, got {:?}",
             slivered.map(|m| m.patches.len())
         );
-        assert!(raised.is_ok(), "rows raised: the same face meshes");
+        assert!(laid.is_ok(), "its rows laid: the same face meshes");
     }
 
     /// Creases at `at` along `axis` on the unit square.
@@ -6640,6 +6668,7 @@ pub(super) mod tests {
             tol: &tol,
             runs: &[],
             clearance: super::BOUNDARY_CLEARANCE,
+            opens_in_rulings: false,
         };
         let refused = face.attempt(
             &mut super::Rounds::default(),
@@ -7155,6 +7184,87 @@ pub(super) mod tests {
             "the needle {needle:?}: its point ({u}, {v}) is held strictly inside now; the \
              row's gap has closed, so widen the table and close its issue"
         );
+    }
+
+    /// **A straight rim is straight in the plane of a spline cone**: a chart
+    /// point just inside the one chord across a wall's whole rim is on the
+    /// apex's side of it, wherever along the chord, at either nappe, on a
+    /// chart far from its origin and at any lattice metric; and the points
+    /// of one ruling are on one line with the apex, exactly.
+    ///
+    /// *Breaks if* the sector is opened by as much as its angle of a radian:
+    /// a hole beside the rim is then outside the polygon.
+    #[test]
+    fn a_straight_rim_is_straight_in_a_spline_cones_plane() {
+        use spade::Point2 as P;
+        let grid = crate::nurbs_cert::tests::unit_grid();
+        let side =
+            |a: P<f64>, b: P<f64>, p: P<f64>| (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        for (apex, rim) in [(0.0, 1.0), (1.0, 0.0)] {
+            for from in [0.0, 100.0] {
+                for metric in [1.0 / 64.0, 1.0, 64.0] {
+                    let row = super::ChartRow::Spline {
+                        grid: &grid,
+                        apex: Some(apex),
+                    };
+                    let corners = [(from, apex, 0), (from, rim, 1), (from + 1.0, rim, 2)];
+                    let polygon = TrimPolygon::of_loops(&corners, &[]);
+                    let singular: HashSet<u32> = [0].into_iter().collect();
+                    let plane = super::CdtPlane::of(&row, metric, &polygon, &singular);
+                    let at = |u: f64, v: f64| super::cdt_point(plane, u, v, false);
+                    let (a, b) = (at(from, rim), at(from + 1.0, rim));
+                    let origin = P::new(0.0, 0.0);
+                    for k in 1..16 {
+                        let u = from + f64::from(k) / 16.0;
+                        let inside = at(u, rim + 1e-3 * (apex - rim));
+                        assert!(
+                            side(a, b, inside) * side(a, b, origin) > 0.0,
+                            "apex {apex}, from {from}, metric {metric}: at {u}"
+                        );
+                        let (p, q) = (at(u, 0.3), at(u, 0.7));
+                        assert_eq!(p.x * q.y, p.y * q.x, "one ruling at {u}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Which polygons open in rulings** ([`TrimPolygon::is_radial`]): a
+    /// graph over `u` about the apex's points, in either direction, from any
+    /// first point, with points along its side rulings and a notch whose
+    /// sides are rulings; not one that turns back, one with a ring, one whose
+    /// apex points are in two runs, nor one with none.
+    #[test]
+    fn a_polygon_that_is_a_graph_over_its_angle_opens_in_rulings() {
+        let radial = |outer: &[(f64, f64, u32)], rings: &[&[(f64, f64, u32)]]| {
+            TrimPolygon::of_loops(outer, rings).is_radial(|id| id == 0)
+        };
+        let fan = [
+            (0.0, 0.0, 0),
+            (0.0, 0.5, 1),
+            (0.0, 1.0, 2),
+            (0.4, 1.0, 3),
+            (0.4, 0.7, 4),
+            (0.8, 0.9, 5),
+            (1.0, 1.0, 6),
+            (1.0, 0.0, 0),
+        ];
+        for first in 0..fan.len() {
+            let mut turned = fan;
+            turned.rotate_left(first);
+            assert!(radial(&turned, &[]), "from point {first}");
+            turned.reverse();
+            assert!(radial(&turned, &[]), "reversed, from point {first}");
+        }
+        let ring: &[(f64, f64, u32)] = &[(0.4, 0.4, 7), (0.6, 0.4, 8), (0.5, 0.6, 9)];
+        assert!(!radial(&fan, &[ring]), "a ring");
+        let mut back = fan;
+        back[4].0 = 0.3;
+        assert!(!radial(&back, &[]), "a side that turns back");
+        let mut twice = fan;
+        twice[3].2 = 0;
+        assert!(!radial(&twice, &[]), "the apex met twice");
+        assert!(!radial(&fan[1..7], &[]), "no apex");
     }
 
     /// **In the cone's development a node's box is its sector**
@@ -7867,6 +7977,7 @@ pub(super) mod tests {
                 tol: &tol,
                 runs: &[],
                 clearance: super::BOUNDARY_CLEARANCE,
+                opens_in_rulings: false,
             };
             let bits = |p: SpadePoint<f64>| (p.x.to_bits(), p.y.to_bits());
             for c in [dust, -dust] {
@@ -7990,6 +8101,7 @@ pub(super) mod tests {
                 tol: &tol,
                 runs: &[],
                 clearance: super::super::BOUNDARY_CLEARANCE,
+                opens_in_rulings: false,
             };
             let wedge = super::super::TrimPolygon::of_loops(
                 &[(0.2, 0.0, 1), (0.9, 0.0, 1), (0.9, 1.0, 3), (0.2, 1.0, 2)],

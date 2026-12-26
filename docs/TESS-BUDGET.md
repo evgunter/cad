@@ -533,14 +533,19 @@ change must answer, all visible in the measurement:
 2. **The chord pass shares these steps.** `nurbs_cert`'s grid steps
    also bound the boundary chord schedule of every adjacent edge (the
    adjacent-face tightening in `chords`), so a schedule change is not
-   local to the grid.
+   local to the grid. A chord is held to the steps of the rows of cells
+   that it runs beside (`NurbsCellGrid::row_steps`), and not to the whole
+   patch's.
 3. **A per-cell schedule needs its grid lines on the cell boundaries.**
    That is what makes each triangle's certificate the certificate of
    the cell it is in. The cells are half-open — a knot is where a C¹
    surface's second derivative jumps — and the shared boundary is
    measure-zero, which the Taylor remainder already tolerates; it is
    the same fact the whole-patch assembly rests on at its own interior
-   knots.
+   knots. That fact also certifies a triangle across a cut on the cells
+   it covers, so the shipped schedule needs no line there: it lays one
+   where that saves nodes, and always on a crease
+   (`NurbsCellGrid::band_schedule`).
 
 ## Re-cutting the baseline
 
