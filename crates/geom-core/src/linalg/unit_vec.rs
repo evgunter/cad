@@ -433,9 +433,7 @@ impl<T: Real> UnitVec3<T> {
     /// for every value its inputs take. Like
     /// [`Self::cross_of_orthonormal`] it is not a "check that it is
     /// already unit" constructor: the premise is the construction, and
-    /// its only callers are [`RigidMotion`](super::RigidMotion)'s mints
-    /// and the `f64` door, which has read the column's norm within its
-    /// rounding.
+    /// its only callers are [`RigidMotion`](super::RigidMotion)'s mints.
     pub(in crate::linalg) fn by_construction(v: Vec3<T>) -> Self {
         Self(v)
     }
@@ -889,9 +887,7 @@ impl<T: Real> UnitVec3<T> {
 impl UnitVec3<f64> {
     /// **A stated `f64` direction adopted as its bits**: `v` itself where
     /// it is unit within its own rounding, and `None` where it is not.
-    /// Within its rounding is the frame door's column test
-    /// ([`RigidMotion::check_rigid`](super::RigidMotion::check_rigid)):
-    /// the defect `|v·v − 1|`, measured, at most
+    /// Within its rounding is the defect `|v·v − 1|`, measured, at most
     /// [`crate::rounding_charge`] of its terms `v·v + 1`, which is
     /// [`crate::SHORT_CHAIN_ULPS`] half-ulps of 2. A non-finite
     /// component, or a defect beyond the charge, is no unit direction.
