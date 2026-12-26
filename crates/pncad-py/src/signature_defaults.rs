@@ -7,35 +7,6 @@
 
 use std::collections::BTreeSet;
 
-/// The defaults this rule admits, each with the reason it stands.
-/// Shrink-only: an entry the scan no longer finds fails.
-const ADMITTED: &[(&str, &str, &str, &str)] = &[
-    (
-        "store.rs",
-        "create",
-        "missing",
-        "pydoor/python-write-doors-default-missing-the-kernel-requires",
-    ),
-    (
-        "store.rs",
-        "resave",
-        "missing",
-        "pydoor/python-write-doors-default-missing-the-kernel-requires",
-    ),
-    (
-        "store.rs",
-        "save_at",
-        "missing",
-        "pydoor/python-write-doors-default-missing-the-kernel-requires",
-    ),
-    (
-        "store.rs",
-        "save_as_new_document",
-        "missing",
-        "pydoor/python-write-doors-default-missing-the-kernel-requires",
-    ),
-];
-
 /// Every `(fn, parameter, default)` whose signature in `text` writes a
 /// default other than `None`, and how many signatures it read.
 fn defaults(text: &str) -> (Vec<(String, String, String)>, usize) {
@@ -122,27 +93,9 @@ fn no_door_defaults_a_value_the_kernel_owns() {
         "no `signature = (...)` read under {}: the rule was about to pass having read nothing",
         dir.display()
     );
-    let admitted = |(file, func, param, _): &(String, String, String, String)| {
-        ADMITTED
-            .iter()
-            .any(|&(f, n, p, _)| f == file && n == func && p == param)
-    };
-    let unadmitted: Vec<_> = found.iter().filter(|hit| !admitted(hit)).collect();
     assert!(
-        unadmitted.is_empty(),
+        found.is_empty(),
         "these doors default a value in the binding; forward `None` to the kernel's \
-         constructor or `Default` instead: {unadmitted:?}"
-    );
-    let stale: Vec<_> = ADMITTED
-        .iter()
-        .filter(|&&(f, n, p, _)| {
-            !found
-                .iter()
-                .any(|(file, func, param, _)| file == f && func == n && param == p)
-        })
-        .collect();
-    assert!(
-        stale.is_empty(),
-        "these admitted defaults are no longer found; take them out: {stale:?}"
+         constructor or `Default` instead, or require the argument: {found:?}"
     );
 }

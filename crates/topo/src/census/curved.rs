@@ -678,7 +678,13 @@ fn runs_cover<T: geom::StoresFoot>(
 ) -> Result<bool, AttemptEnd> {
     use crate::LoopTurnRead;
     use geom_core::k_stats::{Ended, decide, prove, read_in_turn};
-    let contact = |s: &Span<'_, T>, p| contact_of(s, p, band);
+    let contact = |s: &Span<'_, T>, p: Point3<T>| {
+        let (t0, t1) = s.params();
+        s.contact(p, geom::mid_param(t0, t1), band).map_err(|why| {
+            why.escalation()
+                .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
+        })
+    };
     // Whether `run` leaves its end `end` along `own`, whose parameter there
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
@@ -687,7 +693,8 @@ fn runs_cover<T: geom::StoresFoot>(
         if !PROBE_BASE.load(core::sync::atomic::Ordering::Relaxed)
             && (fitted(&own.0) || fitted(run))
         {
-            return runs_ahead((&own.0, t), (run, end), band);
+            let has = |p| Ok(contact(&own.0, p)?.map(|hit| own.0.at(hit)));
+            return runs_ahead((has, t), (run, end), band);
         }
         let at = run.at(Hit::End(end));
         let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
@@ -789,26 +796,26 @@ fn mu(k: i32) -> bool {
 // work-bound: cap — a run whose way no stretch of it tells is left undecided, and covers nothing
 const STRETCHES: i32 = 128;
 
-/// **Whether `run` goes on from its end `end` the way `own` runs from its
-/// parameter `t`**, which is at that end, read off two places on it and not
-/// off a slope: a spline is certified to lie within the band's zero `z` of
-/// its curve, and nothing is certified of its slope.
+/// **Whether `run` goes on from its end `end` the way an edge runs from its
+/// parameter `t`**, which is at that end, read off places and not off a slope:
+/// a spline is certified to lie within the band's zero `z` of its curve, and
+/// nothing is certified of its slope. `has` is the edge's parameter at a place,
+/// where the edge has it.
 ///
 /// The two are one curve, as [`runs_cover`]'s are, and one that nowhere comes
-/// back beside itself. `q` is a stretch on from the end `P`, and `m` between
-/// them on the run, each of the three more than `2z` from the others, so
-/// that `own`, which has each within `z`, has them in the order they stand
-/// in. The part of `own` from `P` to `q` is the part that the run goes along
-/// where it has `m` inside: the way is then the order in which `own` has `P`
-/// and `q`. Where it does not, the two parts are the two ways round a closed
-/// curve, and the way is the other one.
+/// back beside itself. `q` is a stretch on from the end `p`, and `m` between
+/// them on the run, each of the three more than `2z` from the others, so that
+/// the edge has them in the order they stand in. With `m` inside, the edge's
+/// part from `p` to `q` is the run's, and the way is the order in which it has
+/// the two. Else the two parts are the two ways round a closed curve, and the
+/// way is the other one.
 ///
 /// # Errors
 ///
-/// No stretch tells: `own` has no such `q`, or the readings are in band, as
-/// on an edge too short for `m` to be read inside it.
+/// No stretch tells: the edge has no such `q`, or is too short for `m` to be
+/// read inside it.
 fn runs_ahead<T: geom::StoresFoot>(
-    (own, t): (&Span<'_, T>, T),
+    (has, t): (impl Fn(Point3<T>) -> Result<Option<T>, AttemptEnd>, T),
     (run, end): (&Span<'_, T>, SpanEnd),
     band: Band,
 ) -> Result<bool, AttemptEnd> {
@@ -828,9 +835,9 @@ fn runs_ahead<T: geom::StoresFoot>(
         if !((mu(1) || apart(p, m)) && (mu(2) || apart(m, q)) && (mu(3) || apart(p, q))) && !mu(4) {
             return Err(AttemptEnd::Unsettled);
         }
-        let there = own.at(contact_of(own, q, band)?.ok_or(AttemptEnd::Unread)?);
+        let there = has(q)?.ok_or(AttemptEnd::Unread)?;
         let way = order(there, t)?;
-        let inside = match contact_of(own, m, band)?.map(|hit| own.at(hit)) {
+        let inside = match has(m)? {
             Some(between) => order(between, t)? == way && order(there, between)? == way,
             None => false,
         };
@@ -855,19 +862,6 @@ fn runs_ahead<T: geom::StoresFoot>(
         Err(Unanswered::Escalated { escalation, .. }) => Err(AttemptEnd::Undecided(escalation)),
         Err(Unanswered::Unrecorded { .. }) => Err(AttemptEnd::Unsettled),
     }
-}
-
-/// Where `s` has the point `p` ([`Span::contact`]).
-fn contact_of<T: geom::StoresFoot>(
-    s: &Span<'_, T>,
-    p: Point3<T>,
-    band: Band,
-) -> Result<Option<Hit<T>>, AttemptEnd> {
-    let (t0, t1) = s.params();
-    s.contact(p, geom::mid_param(t0, t1), band).map_err(|why| {
-        why.escalation()
-            .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-    })
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
@@ -1427,12 +1421,11 @@ mod cover_rows {
         Curve3::Nurbs(std::sync::Arc::new(curve)).fixture_at(geom_core::lift::Embed)
     }
 
-    /// **The way a run goes is where it goes, and not its slope at its
-    /// end**: a spline within ε of the line it is fitted to may
-    /// leave its end backward. On the edge or on the run beside it, that
-    /// neither uncovers an edge nor covers the stretch past a run that
-    /// stops. Red where the way is the sign of the two slopes,
-    /// and where a place on the hook tells it.
+    /// **The way a run goes is where it goes, and not its slope at its end**,
+    /// where a spline within ε of its line may leave backward. On the edge or
+    /// on the run beside it, that neither uncovers an edge nor covers the
+    /// stretch past a run that stops, and the hook alone tells no way. Red on
+    /// the sign of the two slopes, and where places in the band tell the way.
     #[test]
     fn a_hooked_run_goes_the_way_its_places_do() {
         fn rows<T: geom::StoresFoot>() {
@@ -1471,6 +1464,9 @@ mod cover_rows {
                 }
             }
             assert!(wrong.is_empty(), "{wrong:#?}");
+            let hook = (0.0, 1.6 * Tol::witness().eps());
+            let got = on((&axis, (-1.0, 1.0)), (&bristle(1.0, true), hook));
+            assert!(got.is_err(), "the hook alone: {got:?}");
         }
         rows::<f64>();
         rows::<Interval>();
@@ -3121,6 +3117,8 @@ mod review_probe {
                 // [covered, bare] x [slopes, places] x [true, false, undecided]
                 let mut tally = [[[0u32; 3]; 2]; 2];
                 let mut lost = 0;
+                let mut newly = (0u32, 0.0f64, 0.0f64);
+                let mut gained = 0u32;
                 let mut shown = 0;
                 for _ in 0..2000 {
                     let ratio = if kinds == 3 { 1.0 } else { 0.05 + 0.95 * r.u() };
@@ -3250,6 +3248,29 @@ mod review_probe {
                     let (s, p) = (read(true), read(false));
                     tally[truth][0][s] += 1;
                     tally[truth][1][p] += 1;
+                    if s == 2 && p != 2 {
+                        gained += 1;
+                    }
+                    if s != 2 && p == 2 {
+                        let least = runs
+                            .iter()
+                            .map(|(a, b, c, _)| {
+                                let mut l = 0.0;
+                                let mut q = c.eval(*a);
+                                for i in 1..=400 {
+                                    let n = c.eval(a + (b - a) * f64::from(i) / 400.0);
+                                    l += (n - q).norm();
+                                    q = n;
+                                }
+                                l
+                            })
+                            .fold(len, f64::min);
+                        newly = (
+                            newly.0 + 1,
+                            newly.1.max(len / eps),
+                            newly.2.max(least / eps),
+                        );
+                    }
                     if truth == 0 && s == 0 && p != 0 {
                         lost += 1;
                     }
@@ -3269,8 +3290,8 @@ mod review_probe {
                     }
                 }
                 println!(
-                    "{what}, size {size:e}: truly covered [cov,not,und] slopes {:?} places {:?} (lost {lost}); bare: slopes {:?} places {:?}",
-                    tally[0][0], tally[0][1], tally[1][0], tally[1][1]
+                    "{what}, size {size:e}: truly covered [cov,not,und] slopes {:?} places {:?} (lost {lost}; newly undecided {}, edge at most {:.1} eps, shortest of edge and runs at most {:.1} eps; newly decided {gained}); bare: slopes {:?} places {:?}",
+                    tally[0][0], tally[0][1], newly.0, newly.1, newly.2, tally[1][0], tally[1][1]
                 );
             }
         }

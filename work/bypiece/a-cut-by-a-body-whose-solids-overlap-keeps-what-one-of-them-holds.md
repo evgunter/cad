@@ -2,8 +2,9 @@
 id: a-cut-by-a-body-whose-solids-overlap-keeps-what-one-of-them-holds
 kind: issue
 title: The kernel Boolean cuts nothing away with a tool of two overlapping solids where the target lies inside one of them
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P0
 cost: H
 branch: bypiece/boolean-per-solid
@@ -63,3 +64,29 @@ readings at the shared line were not looked at.
   whose solids overlap. It does not.
 - Not run: the editor, which distributes a cut over a `⊔` target's pieces, and
   whether a document reaches this.
+
+## Closed (2026-12-25, `bypiece/boolean-per-solid`)
+
+**Cause.** `point_in_solid` answered for a whole body from the first
+boundary a ray crosses. That is the point's side only where the faces bound
+one embedded region: from inside `P2` alone, a ray that enters `P1` before
+it leaves `P2` read `Out`. The target need touch nothing. The Boolean could
+not ask rightly, since it merged each operand's solids before it probed the
+operand.
+
+**Cure.** A body's material is the union of its solids' materials, asked
+solid by solid (`topo::BodyMaterial`, `crates/topo/README.md`
+`[topo.body-material]`), and the operand keeps its solids until the
+reduction clones it. `Separation` and clearance's `buried` asked the same
+selection and now ask this one.
+
+**Wider than this row.** On main, over drawn bricks, the same reading also
+built wrong bodies for `∩` in either order and for a cut whose *target* is
+the overlapping pair. All are in
+`crates/topo/tests/a_boolean_of_overlapping_solids.rs`, which fails on main.
+
+**A document reached it.** On main at `a20b551eab`, a block inside one bar
+of the crossed-bars `Assemble`, cut by the assembly, came back whole (0.15
+where the answer is empty). The row
+`a_cut_by_the_crossed_bars_cuts_by_their_material`
+(`crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`) holds it.

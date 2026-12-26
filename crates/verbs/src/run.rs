@@ -257,13 +257,14 @@ impl<T: DoorScalar> Blend<T> {
             band_faces: _,
             naming,
             coincidences,
+            made,
         } = blended;
         Ok(VerbOut {
             body,
             record: naming,
             coincidences,
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made,
         })
     }
 }
@@ -356,6 +357,9 @@ impl Boolean {
                     // result holds; only an n-ary run's judgements are
                     // asked at another body's.
                     dissolved: _,
+                    // Read by the door that ran it, which refuses an
+                    // overlap of two solids that a union joined.
+                    joined: _,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
