@@ -8,6 +8,7 @@
 //! along `x = 1`, where the block's side stands.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_brep::roots::Unsettled;
 use geom_core::{Point2, Point3, RigidMotion};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::Section;
@@ -279,6 +280,7 @@ fn flares_and_turns(sections: [Span; 3], zs: &[f64], y: Span, top: f64) {
     let block = block((1.0, 5.0), y, (-1.0, top));
     let shared = shared_with(&flared, y, (0.0, top));
     all_build("flared and turned", &flared, &block, shared);
+    all_build("the block first", &block, &flared, shared);
 }
 
 #[test]
@@ -305,7 +307,8 @@ fn the_block_given_first_builds_the_same() {
 }
 
 /// **A block whose edge lies along the wall inside it still refuses**, at the
-/// crossing reader and so before its place on the wall is asked: at `z = 0.5` the wall stands at `x = 1.3`.
+/// crossing reader and so before its place on the wall is asked: at `z = 0.5`
+/// the wall stands at `x = 1.3`.
 #[test]
 fn a_block_whose_edge_lies_inside_the_wall_refuses() {
     let (loft, block) = (barrel(), block((1.3, 3.0), (0.0, 0.9), (0.5, 3.0)));
@@ -317,15 +320,21 @@ fn a_block_whose_edge_lies_inside_the_wall_refuses() {
     ] {
         let refused = answer.err();
         assert!(
-            matches!(refused, Some(BooleanError::SplineCrossingUnsettled { .. })),
+            matches!(
+                refused,
+                Some(BooleanError::SplineCrossingUnsettled {
+                    why: Unsettled::Floor,
+                    ..
+                })
+            ),
             "{refused:?}"
         );
     }
 }
 
 /// **A loft that leaves its bottom plane flat refuses a rod set in that
-/// plane at the crossing reader**, before its rim's place on the wall is
-/// asked: within the band of the plane the wall runs a stretch past its end
+/// plane at the crossing reader**, its walk at its floor or its cap by ε,
+/// before its rim's place on the wall is asked: within the band of the plane the wall runs a stretch past its end
 /// (`work/sectarms/a-wall-that-grazes-its-end-plane-is-beside-an-edge-within-the-band-of-it.md`).
 #[test]
 fn a_loft_that_leaves_its_foot_flat_refuses_before_the_parting() {
@@ -341,7 +350,13 @@ fn a_loft_that_leaves_its_foot_flat_refuses_before_the_parting() {
     let rod = finished("the rod", rod, tol());
     let refused = topo::boolean::union(&flat, &rod, tol()).err();
     assert!(
-        matches!(refused, Some(BooleanError::SplineCrossingUnsettled { .. })),
+        matches!(
+            refused,
+            Some(BooleanError::SplineCrossingUnsettled {
+                why: Unsettled::Floor | Unsettled::Spent(_),
+                ..
+            })
+        ),
         "{refused:?}"
     );
 }

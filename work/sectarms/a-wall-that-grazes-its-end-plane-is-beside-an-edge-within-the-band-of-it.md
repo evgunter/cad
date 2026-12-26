@@ -20,8 +20,9 @@ Measured on the function alone by the review of PR 11583: row heights
 for 6.2e-5 m at ε 1e-9 and 2.0e-3 m at 1e-6; (−ε, 11ε, 11ε) for 0.17 m.
 
 No body reaches it. A loft that leaves its foot so flatly, with a cylinder or a
-block set in the foot's plane, refuses `SplineCrossingUnsettled { Floor }`
-before the parting is asked. The row
+block set in the foot's plane, refuses `SplineCrossingUnsettled`
+before the parting is asked: `Floor` at eps 1e-7 and 1e-9, `Spent` (the
+`span_chart_boxes` cap) at 1e-6, 1e-11 and 1.37e-12. The row
 `a_loft_that_leaves_its_foot_flat_refuses_before_the_parting`
 (`crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.rs`) pins that
 refusal, so whoever cures it meets this.
