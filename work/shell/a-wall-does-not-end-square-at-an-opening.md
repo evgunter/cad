@@ -1,7 +1,7 @@
 ---
 id: a-wall-does-not-end-square-at-an-opening
 kind: unit
-title: A wall does not end square at an opening, so the flat top of a block with rounded edges refuses at every thickness
+title: An opened shell has only flat rims, so the flat top of a block with rounded edges refuses at every thickness
 status: dispatched
 opened: 2026-12-23
 priority: P0
@@ -12,11 +12,10 @@ branch: shell/tangent-rim
 
 ## What is owed
 
-The definition is in `crates/geom-brep/README.md` (O4, *Opened*): a wall is
-what lies within `t` of its face along the normals, inside the body, so it
-ends square to itself, or at the opened face where that comes first. The
-code has only the second end. It carries every moved wall to the opened
-face, whichever way the wall leans.
+The definition is in `crates/geom-brep/README.md` (O4, *Opened*): the author
+says how a wall ends beside an opened face, flat, square or mitred. The code
+has no such choice, and makes every rim flat. This row owes the choice and
+the square end. The mitred one is `a-shell-has-no-mitred-rim`.
 
 Measured at `f64` on main, 2026-12-23:
 
@@ -39,12 +38,21 @@ Measured at `f64` on main, 2026-12-23:
 
 ## What the build has to do
 
-- **One routine makes the walls of a set of faces**, and shell is its
-  caller.
-- **At an edge between a kept face and an opened one, read which end comes
-  first**: the opened face where the angle inside the body is under 90°,
-  and the strip of the kept face's normals where it is more. At 90° they
-  are one surface, so a reading that cannot tell takes either.
+- **One routine makes the walls of a set of faces**, with the mode as its
+  argument, and shell is its caller.
+- **The mode is one per shell.** The document stores it with the opened
+  faces, so that a closed shell has none. The kernel's door and Python's
+  take it as a required argument. The GUI starts at square and writes what
+  the person leaves there. A document without one refuses to load, and the
+  checked-in ones are written again as flat, which is what they are.
+- **Flat stays as main has it**, and its refusals name square: where the two
+  faces run smoothly together, and where the wall does not reach the opened
+  face.
+- **An unbuilt mode refuses by name**, until the mitred one is built.
+- **For the square end, read at each edge between a kept face and an opened
+  one which comes first**: the opened face where the angle inside the body
+  is under 90°, and the strip of the kept face's normals where it is more.
+  At 90° they are one surface, so a reading that cannot tell takes either.
 - **The strip is** a plane along a straight edge, and a plane, a cylinder
   or a cone along a circular one.
 - **At a convex corner of the opening, keep both walls whole.** Where one
