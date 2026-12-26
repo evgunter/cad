@@ -30,7 +30,7 @@ use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::test_support::{block, corners, prism, tube_frame};
-use sweep::test_support::{finished, revolved_about_y};
+use sweep::test_support::{extruded, finished, revolved_about_y, sketch_at};
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc_hollow,
 };
@@ -754,6 +754,36 @@ fn a_turned_cut_corner_the_wall_moves_past_its_neighbour_refuses() {
             assert!(refused.to_string().contains("use a thinner wall"));
         }
     }
+}
+
+/// **A cavity too small to read refuses, and is not passed as clear.** A
+/// rod of two half-round walls, whose cavity is a rod 1.5 escalations in
+/// radius: whether a wall's seam meets the rim again, beside the corner that
+/// they share, is less than the band tells apart, and the door says that it
+/// has no answer. At ten escalations it builds. Red where a pair with no
+/// answer is passed.
+#[test]
+fn a_cavity_too_small_to_read_refuses() {
+    let tol = Tol::witness();
+    let (e, t) = (band().escalate(), 0.001);
+    let shell = |radius: f64| {
+        let r = t + radius * e;
+        let rim = vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+        let long = 2.0 * t + 30.0 * e;
+        let rod = extruded(sketch_at(0.0), vec![bulge_loop(rim)], long, tol);
+        let rod = finished("the rod", rod, tol);
+        topo::shell(&rod, t, tol, geom_core::WorkAllowance::ONE).map(|_| ())
+    };
+    shell(10.0).unwrap_or_else(|e| panic!("ten escalations: {e}"));
+    let refused = shell(1.5).unwrap_err();
+    let ShellError::Face { face, error } = &refused else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        matches!(&**error, topo::ReplaceFaceError::MovedEdgesUnread { face: named, .. }
+            if named == face),
+        "{refused:?}"
+    );
 }
 
 /// **A wedge at the same lean that is thick everywhere still shells.**

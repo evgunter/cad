@@ -185,12 +185,11 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 /// **No shell that is served is wrong, and one that is refused has no
 /// sound cavity.** Draws until the sweep's count of shells has been served.
 /// Each part's first wall is one that crosses two sides of the cavity, where
-/// one is found.
+/// one is found, and it draws until a count of those has been refused.
 ///
-/// A cavity two of whose sides cross is refused before its body is
-/// finished: that the finished body is not valid
-/// ([`ShellError::NotValid`]) says nothing about the wall, and is no answer
-/// there.
+/// A cavity two of whose sides cross is refused by the door that moved
+/// them. That the finished body is not valid ([`ShellError::NotValid`]) says
+/// nothing about the wall, and is no answer there.
 ///
 /// Three refusals are not judged, since they say another thing: that two
 /// walls face each other too near ([`ShellError::WallClearance`], which is
@@ -201,13 +200,13 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 fn a_shell_of_flat_faces_is_the_oracles() {
     let mut rng = start("shell_flat_parts");
     let wanted = scaled(12);
-    let (mut served, mut parts) = (0, 0);
+    let (mut served, mut crossed, mut parts) = (0, 0, 0);
     let mut refused: BTreeMap<String, usize> = BTreeMap::new();
-    while served < wanted {
+    while served < wanted || crossed < wanted.div_ceil(12) {
         parts += 1;
         assert!(
             parts <= 40 * wanted,
-            "{served} shells served of {parts} parts; {}",
+            "{served} shells served and {crossed} refused for sides that cross, of {parts} parts; {}",
             replay()
         );
         let operand = if rng.below(2) == 0 {
@@ -235,6 +234,7 @@ fn a_shell_of_flat_faces_is_the_oracles() {
             );
             let out = shelled(&operand, t, &open);
             let (want, fault) = inset(&before, &depths(&open, t));
+            let crosses = fault.is_none() && want.sides_cross();
             let fault = fault.or_else(|| want.wrong(&mut rng, 600));
             let out = match out {
                 Ok(out) => out,
@@ -256,9 +256,11 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                         _ => ("another", true),
                     };
                     *refused.entry(kind.into()).or_default() += 1;
+                    crossed += usize::from(kind == "edges meet");
                     assert!(
-                        !matches!(e, ShellError::NotValid { .. }) || !want.sides_cross(),
-                        "{what}: two sides of a moved wall cross, and no door says so: {e:?}"
+                        !crosses || !matches!(kind, "not valid" | "walls cross"),
+                        "{what}: two sides of a moved wall cross, and the door that moved it \
+                         does not say so: {e:?}"
                     );
                     assert!(
                         !judged || fault.is_some(),
