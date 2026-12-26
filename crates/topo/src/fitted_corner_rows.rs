@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::star::{Departure, ground};
-use crate::test_support_fixtures::{describe_as_intersections, prism_z};
+use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops, prism_z};
 use crate::{AtRestBody, Body, EdgeKey};
 use geom::{Curve3, NurbsCurve3};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
@@ -50,6 +50,24 @@ fn out_of_the_origin(body: &Body<f64>, axis: V) -> (EdgeKey, bool) {
         .expect("the edge")
 }
 
+/// Puts `e` on `curve`, run from 0 to 1, as the meeting of its two faces.
+fn put_on_a_spline(body: &mut Body<f64>, e: EdgeKey, curve: NurbsCurve3<f64>) {
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(curve));
+    let (f, g) = crate::readback::edge_sides(body, e).unwrap().faces();
+    let surface = |f| body.get_face(f).unwrap().surface;
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(surface(f), surface(g)),
+            selector: CurveSelector::Witness(carrier.eval(0.5)),
+        },
+        carrier: geom_brep::StatedCurve::new(carrier),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(e, spec, tol())
+        .expect("the spline lies within ε of its two faces");
+}
+
 /// The prism, one metre high, each edge that `hooks` names a spline that
 /// leaves the origin along its `way`.
 pub(crate) fn prism(hooks: &[(V, V)]) -> AtRestBody<f64> {
@@ -77,23 +95,47 @@ pub(crate) fn prism(hooks: &[(V, V)]) -> AtRestBody<f64> {
         let knots = vec![0.0, 0.0, 0.0, 0.0, joint, joint, 1.0, 1.0, 1.0, 1.0];
         let knots = KnotVector::clamped(knots, 3).unwrap();
         let curve = NurbsCurve3::new(knots, points, vec![1.0; 6]).unwrap();
-        let carrier = Curve3::Nurbs(std::sync::Arc::new(curve));
-        let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
-        let surface = |f| body.get_face(f).unwrap().surface;
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(surface(f), surface(g)),
-                selector: CurveSelector::Witness(carrier.eval(0.5)),
-            },
-            carrier: geom_brep::StatedCurve::new(carrier),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        body.set_edge_curve(e, spec, tol())
-            .expect("the spline lies within ε of its two faces");
+        put_on_a_spline(&mut body, e, curve);
     }
     crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
     crate::finish::finish(crate::Built::of(body), tol()).unwrap()
+}
+
+/// A roof hipped at both ends, over a base two metres wide that stands a metre
+/// past the ridge at each. The ridge is a straight spline `length` long that
+/// ends at the origin, `x` its way there, and its two faces, which fall by 5 mm
+/// over the metre, meet at 0.01 rad. So a stretch `L` of it is one at which they
+/// part by `L/100`.
+pub(crate) fn roof(length: f64) -> AtRestBody<f64> {
+    let mut body = Body::<f64>::new();
+    let section = [(-1.0, -0.005), (1.0, -0.005), (0.0, 0.0)];
+    let place = |y: f64, z: f64, end: f64| {
+        let past = if z < 0.0 { 1.0 } else { 0.0 };
+        let x = if end > 0.0 { past } else { -length - past };
+        Point3::new(x, y, z)
+    };
+    let kind = FaceGeometry::Certified;
+    prism_ops(&mut body, &section, (0.0, 1.0), place, kind, tol());
+    describe_as_intersections(&mut body, tol());
+    let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let ends = body.edges().find_map(|(e, _)| {
+        let (a, b) = body.edge_vertices(e)?;
+        let (a, b) = (point(a), point(b));
+        (a.z == 0.0 && b.z == 0.0).then_some((e, a, b))
+    });
+    let (e, a, b) = ends.expect("the ridge");
+    let points = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|t| a + (b - a) * t);
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let curve = NurbsCurve3::new(knots, points.to_vec(), vec![1.0; 4]).unwrap();
+    put_on_a_spline(&mut body, e, curve);
+    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+    crate::finish::finish(crate::Built::of(body), tol()).unwrap()
+}
+
+/// Lengths of [`roof`]'s ridge: one over which its faces part by half the
+/// band's zero, and one over which they part past the band.
+pub(crate) fn short_and_long() -> [f64; 2] {
+    [50.0, 1e4].map(|k| k * tol().eps())
 }
 
 /// Base edges whose splines start off past their neighbour at the corner, or
