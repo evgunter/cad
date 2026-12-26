@@ -6681,7 +6681,6 @@ prefix `splinewall/`; tag `(SPLINEWALL orchestrator)`.
 | 50 | `a-refused-heading-along-a-trace-is-named-as-the-toward-it-lowers-to` | doctail | open | A heading along a trace refused off the lattice is named as the Toward it lowers to, and offered the loop forms |
 | 50 | `a-spelled-union-clones-the-results-per-member` | refs | open | wire_combine projects each spelled member by cloning the whole Results map, O(members x nodes) |
 | 50 | `a-tip-refusal-in-the-sketch-preview-names-no-verb-the-tip-takes` | chrome | open | The sketch preview's not-well-typed sentence names the refused verb and the tip, not the verbs the tip takes |
-| 50 | `an-escalation-may-carry-no-predicate-name-so-every-publisher-must-mark-one` | scalar | open | geom-core: Indeterminate::predicate is optional, so every door that publishes an escalation's name has to mark a nameless one |
 | 50 | `an-unknown-slot-refusal-names-no-slot-the-node-has` | doctail | open | An unknown-slot edit refusal says to edit a slot the node has without naming one |
 | 50 | `an-unresolved-section-carrier-refuses-downstream-untyped-at-1e-12` | charttail | open | A section ellipse the join reads unresolved refuses downstream, untyped, where its end pins happen to land |
 | 50 | `param-rate-re-spells-a-carriers-speed-floor-per-kind` | pcert | open | geom-brep: pcurve_cache's param_rate re-spells a carrier's speed floor per kind beside carrier_speed, a line's as 1 |
