@@ -242,7 +242,7 @@ fn by_the_instance<T: Lane>(
         .meet(band)
     {
         Err(refusal) => Said::Undecided(match refusal.fault {
-            MeetFault::Escalated(why) => why.predicate,
+            MeetFault::Escalated(why) => Some(why.predicate),
             _ => None,
         }),
         Ok(met) if met.shares_a_run() => Said::Run,

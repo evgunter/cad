@@ -4,7 +4,7 @@ kind: issue
 title: The plane reader refuses corners and clear pairs that seg answers
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P0
 cost: H
 ---
 
@@ -30,7 +30,7 @@ The draws are made to be near the band, so the shares are no measure of real ske
 Whether each corner is sound was not judged: some are slivers
 ([`a-meeting-does-not-say-how-far-its-stretch-runs`](a-meeting-does-not-say-how-far-its-stretch-runs.md)).
 
-P1: `profile-validation-reads-its-pairs-through-the-plane-instance` deletes `seg`'s
+P0, as what waits on it is: `profile-validation-reads-its-pairs-through-the-plane-instance` deletes `seg`'s
 reader, and these profiles would stop validating with it.
 
 ## Over a box, a sound corner near a tangent refuses

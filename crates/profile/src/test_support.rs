@@ -586,7 +586,7 @@ impl<T: geom_core::Decide> PairAsRead<T> {
             Ok(seg::PairOutcome::Contacts(c)) => {
                 Ok(Some(c.iter().map(|c| (c.point, kind(c.kind))).collect()))
             }
-            Err(e) => Err(e.source().predicate),
+            Err(e) => Err(Some(e.source().predicate)),
         };
         Some(Self {
             pair: [SegmentAsRead::of(s1)?, SegmentAsRead::of(s2)?],

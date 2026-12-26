@@ -3972,8 +3972,7 @@ pub(crate) mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+                let read = arcs_lie_along(a, b, band).map_err(|e| e.source().predicate);
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -4301,7 +4300,7 @@ pub(crate) mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
+            Err(e) => assert_eq!(e.source().predicate, Gate::CollinearOverlap.erased()),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }
@@ -4453,7 +4452,7 @@ pub(crate) mod pair_contact_tests {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
                         e.source().predicate,
-                        Some(Gate::CollinearOverlap.erased()),
+                        Gate::CollinearOverlap.erased(),
                         "{shared:?}"
                     ),
                     Ok(_) => panic!("{shared:?}: the straddle must escalate"),
@@ -4614,7 +4613,7 @@ pub(crate) mod pair_contact_tests {
         match line_arc(closed(line), closed(arc), g, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("a line and an arc overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -4625,7 +4624,7 @@ pub(crate) mod pair_contact_tests {
         match arc_arc(closed(s1), g1, closed(s2), g2, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -5079,7 +5078,7 @@ pub(crate) mod pair_contact_tests {
                         Ok(PairOutcome::Overlap) => {
                             panic!("two arcs on distinct carriers overlapped")
                         }
-                        Err(refusal) => Err(refusal.source().predicate),
+                        Err(refusal) => Err(Some(refusal.source().predicate)),
                     }
                 });
                 reads.push((format!("{name}{order}"), read));
@@ -5202,7 +5201,7 @@ pub(crate) mod pair_contact_tests {
                 Ok(contacts.into_iter().map(|c| (c.kind, c.point)).collect())
             }
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(refusal) => Err(refusal.source().predicate),
+            Err(refusal) => Err(Some(refusal.source().predicate)),
         }
     }
 
