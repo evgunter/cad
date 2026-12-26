@@ -256,8 +256,8 @@ fn a_wall_whose_rim_ends_a_hair_past_its_generator_is_undecided() {
     let mut body = barrel_solid(&wall, (a, b), tol);
     let speed = apart(&wall, [a - 1e-6, 1.0], [a + 1e-6, 1.0]) / 2e-6;
     let off = 0.7 * band().zero() / speed;
-    let key = (body.faces().map(|(_, face)| face.surface()))
-        .find(|&key| matches!(body.get_surface(key), Some(Surface::Nurbs(_))))
+    let key = (body.faces().map(|(_, face)| face.surface))
+        .find(|&key| matches!(body.get_surface(key), Ok(Surface::Nurbs(_))))
         .unwrap();
     let edges: Vec<_> = body.edges().map(|(key, _)| key).collect();
     let (mut rims, mut generators) = (0, 0);
