@@ -2,8 +2,9 @@
 id: main-red-the-foot-seed-scan-counts-a-second-read-in-pose-window
 kind: issue
 title: Main red (slow set): geom's a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound counts two seed() reads in curve_pair/pose/window.rs where its list has one
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 ---
 
 
@@ -25,3 +26,8 @@ closes this row.
 
 **Done** when the scan and its list are gone and an unmarked production read of a foot's
 seed fails the lint job.
+
+**Closed, 2026-12-26.** The scan and its list are gone. `clippy.toml` lists
+`geom::Foot::seed`, so the lint job reds a production read with no
+`#[expect(clippy::disallowed_methods, reason = "…")]` over it. The ten production reads
+carry one each, on the statement that reads.
