@@ -168,7 +168,7 @@ re-derived (spec D-4) so BOTH regression kinds stay visible:
   takes it in two places rather than this document restating either.**
   `no_scene_carrying_a_sized_row_carries_a_name` names the scenes
   carrying both a sized row and a name;
-  `the_name_column_separates_pairs_in_exactly_this_scene` names the
+  `the_name_column_separates_pairs_in_exactly_these_scenes` names the
   same-shape pairs a name tells apart where no identity column does,
   which is the condition under which `C15` becomes dischargeable for a
   pair. Both are in `tools/tess-lint/tests/baseline_census.rs`, both

@@ -179,7 +179,7 @@ reads.** No live figure from either census is restated outside
   enumeration counts three passages instead of two. The `name` column
   bullet's four figures are gone: it now cites
   `no_scene_carrying_a_sized_row_carries_a_name` and
-  `the_name_column_separates_pairs_in_exactly_this_scene` and states
+  `the_name_column_separates_pairs_in_exactly_these_scenes` and states
   that both are positive, which is what the corpus says and the
   opposite of what the bullet said.
 - `tools/tess-lint/tests/baseline_census.rs` — the header's sizing
