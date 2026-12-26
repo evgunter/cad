@@ -3128,7 +3128,7 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
-# Sections swept along a screw (this box, opt 1, alone; the last five on a
+# Sections swept along a screw (this box, opt 1, alone; the last seven on a
 # box that takes twice as long):
 #    4.5 s  sweep::all sections_swept_along_a_screw::a_long_rod_stands_through_every_stage
 #   12.9 s  sweep::all sections_swept_along_a_screw::a_long_spring_stands_through_every_stage
@@ -3150,6 +3150,8 @@ failure-output = "immediate-final"
 #   22.5 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does
 #    0.6 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line
 #    0.9 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions
+#   20.0 s  geom-brep curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice
+#    7.0 s  geom-brep curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge
 # A revolve's axis picked in the driven app, each line from several views, and
 # the lines it refuses against the build (local, scaled to the median runner):
 #    1.4 s  viewer app::drive::axis_pick_review::named_is_taken_over_a_half_disc
@@ -3163,6 +3165,7 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
+  (binary_id(geom-brep) & (test(=curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice) | test(=curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge))) |
   (binary_id(geom-brep::all) & (test(=a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does) | test(=a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line) | test(=a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions))) |
   (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_says_what_it_holds) | test(=sections_swept_along_a_screw::a_long_spring_says_what_it_holds) | test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions))) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |

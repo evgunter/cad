@@ -268,3 +268,77 @@ impl Line {
             && down(along - point(self.over.1) * long - pad) <= 0.0
     }
 }
+
+#[cfg(test)]
+mod rows {
+    use super::super::tests::cases;
+    use super::super::{fit_section, turn_spans, wall};
+    use super::*;
+    use geom_core::Tol;
+
+    /// A line square to the axis that passes a wall's first or last edge a
+    /// hair nearer than what was asked, from beyond it, is told so, by each
+    /// thing that is charged: what was asked, how far the net is off the
+    /// product, and the skew of the frame's axes. *Red where* any of the
+    /// three is not in the reach, or a run's heights stop short by a part in
+    /// ten thousand.
+    #[test]
+    fn a_line_a_hair_within_reach_of_a_walls_end_is_near_it() {
+        let tol = Tol::witness();
+        let within = 1.0e-5;
+        for (name, mut s) in cases() {
+            // About the world's origin, so that a frame's axes made longer
+            // move no point of it but by that.
+            let place = s.screw.frame.origin() - Point3::origin();
+            let back = |x: Point3<f64>| x - place;
+            s.screw.frame = crate::Frame::new(
+                Point3::origin(),
+                s.screw.frame.axis(),
+                s.screw.frame.u_ref(),
+            );
+            s.curve = match s.curve {
+                crate::Curve3::Line(l) => crate::Curve3::Line(crate::Line {
+                    origin: back(l.origin),
+                    ..l
+                }),
+                _ => continue,
+            };
+            let section = fit_section(&s, tol).expect("the section fits");
+            let spans = turn_spans(&s.screw, s.rise, section.reach(), tol).expect("the turn fits");
+            let fit = wall(&s, &section, spans).expect("the net stands").fit;
+            let read = ScrewNet::read(&s, &fit).expect("a screw's net");
+            let slack = 1.0e-5;
+            let (mut plain, mut off, mut skewed) = (read.clone(), read.clone(), read);
+            plain.net_sup = plain.net_sup.min(1.0e-9 * within);
+            off.net_sup = slack;
+            let longer = 1.1;
+            let frame = &mut skewed.of.screw.frame;
+            *frame = frame.fixture_at(|x| x * Interval::from_f64(longer));
+            assert!(skewed.skew() > 0.2, "{name}: {:e}", skewed.skew());
+            let (u, ends) = (fit.knot_values_u(), fit.knot_values_v().domain());
+            let along = u.structure().control_count() - DEGREE;
+            let mid = 0.5 * (u.domain().0 + u.domain().1) / along as f64;
+            let up = s.screw.frame.axis() * s.screw.climb.signum();
+            for (what, net, reach, scale) in [
+                ("asked", &plain, within, 1.0),
+                ("the net", &off, within + slack, 1.0),
+                ("the skew", &skewed, within, longer),
+            ] {
+                for (v, past, span) in [(ends.0, -1.0, 0), (ends.1, 1.0, net.spans - 1)] {
+                    // The wall that this net's frame makes of the product: a
+                    // point's coordinates are its products with the axes.
+                    let edge = Point3::origin() + (fit.eval(mid, v) - Point3::origin()) / scale;
+                    let origin = edge + up * (past * reach * (1.0 - 1.0e-4));
+                    let dir = up.cross(edge - Point3::origin()).normalize();
+                    let near = net
+                        .near_line((origin.map(point), dir.map(point)), (-1.0, 1.0), within)
+                        .expect("finite");
+                    assert!(
+                        near.contains(&(0, span)),
+                        "{name}, {what}: {near:?} for (0, {span})"
+                    );
+                }
+            }
+        }
+    }
+}

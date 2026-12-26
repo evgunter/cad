@@ -662,7 +662,11 @@ impl<T: Decide> Walk<T> {
     /// about, seen along the line. A region that the line runs along is
     /// thin that way, and in no other, so it is read clear, or within the
     /// band, at the size where it is flat to the band. The directions are
-    /// places: a turn of the frame about the line, by any angle.
+    /// places: a turn of the frame about the line, by any angle. Any unit
+    /// `n` square to the line reads soundly: a point's distance from the
+    /// line is at least `|n·(S − q)|`, so a hull past the band along `n` is
+    /// past it from the line. The two are the frame's own turned, unit and
+    /// square to the line to the rounding that those are.
     fn own_across(&self, region: &Region<T>) -> impl Iterator<Item = Vec3<T>> + use<T> {
         let Frame { n1, n2, .. } = self.frame;
         let seen: Vec<[f64; 2]> = self
@@ -771,6 +775,16 @@ impl<T: Decide> Walk<T> {
 
     /// **The turning test** (module docs): the sign of `det B`, where `J·B`
     /// is shown definite over every part.
+    ///
+    /// Why that is one-to-one: a region is a rectangle, so the chord `e`
+    /// of two of its points lies in it. `J` is enclosed over all of it, the
+    /// hulls being met over every part, and `B` is one matrix for the whole
+    /// of it, with `det B` proved off zero, so `e = B·x` for some `x ≠ 0`.
+    /// Along the chord `x·(J·B)·x` keeps one sign and is never zero, and it
+    /// is the rate of `x·(r₁, r₂)`, so the two ends have not one image. Only
+    /// the symmetric part of `J·B` is in `x·(J·B)·x`, and it is definite
+    /// where its entries `a`, `b` on the diagonal are of one sign and the
+    /// other's square is less than `a·b`.
     fn turn_together(parts: &[[Form<T>; 4]]) -> Result<Sign, AttemptEnd> {
         let middle = |k: usize| {
             let all = parts.iter().flat_map(|f| &f[k].c);
@@ -1644,6 +1658,10 @@ fn stretch<T: Decide>(
 pub fn point_at<T: Real>(line: &geom::Line<T>, t: T) -> Point3<T> {
     line.origin + line.dir.get() * t
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod region_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
