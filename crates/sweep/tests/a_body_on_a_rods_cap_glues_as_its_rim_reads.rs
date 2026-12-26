@@ -252,6 +252,9 @@ fn a_bell_on_a_bowls_rim_glues_a_junction() {
 ///
 /// - a straight tube on a bend's end: the tube's axis is not the bend's, and
 ///   its cylinder crosses the bend's torus farther on;
+/// - a bend on a bend, turning the other way. The two tori share the circle
+///   round their tubes and stand alike all along it, but turn about two axes,
+///   and cross again beside it;
 /// - a flare on a cone's rim: the cone's carrier is both nappes, and its other
 ///   ruling may cross the torus;
 /// - half a lemon on the rod's cap. The spindle sheet is a kind of its own,
@@ -272,6 +275,18 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
             1.0,
             tol,
         ),
+        tol,
+    );
+    // Half a turn about the line up through the middle of the bend's end.
+    let about = geom_core::Affine3::rotation_about_axis(
+        geom_core::Point3::new(2.0, 0.0, 0.0),
+        Vec3::unit_y(),
+        PI,
+    );
+    let about = geom_core::test_support::rigid(&about, tol);
+    let back = finished(
+        "the bend back",
+        topo::transform_rigid(&bend, &about).unwrap(),
         tol,
     );
     let area = PI / 4.0;
@@ -313,6 +328,7 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     for (what, a, b, walls) in [
         ("a tube on a bend", &tube, &bend, (Cylinder, Torus)),
+        ("a bend on a bend", &back, &bend, (Torus, Torus)),
         ("a flare on a cone", &cone, &flare, (Cone, Torus)),
         ("half a lemon", &rod(), &lemon, (Cylinder, Spindle)),
     ] {
@@ -711,6 +727,187 @@ fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
             assert!(op(x, y, tol).is_ok());
             let open = record.finish().escalations;
             assert!(open.is_empty(), "left open: {open:?}");
+        }
+    }
+}
+
+/// **Two tubes about one axis that touch at their rim meet there alone**, as an
+/// ogee's do: a barrel's wall, whose tube bulges out over the rim's radius, and
+/// a waist's, whose tube is outside it, each under a shoulder that turns in and
+/// a bell that flares out. The tubes touch from outside or one within the other,
+/// and each upper body is whole and a third of a turn. Each unites at the
+/// parts' volumes in either order, and leaves nothing open. Red where two tori
+/// claim nothing.
+#[test]
+fn two_tubes_about_one_axis_meet_at_their_rim_alone() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    // A profile from the rim, `(1, 0)`, along a tube of radius `r` centred
+    // `r` inside the rim (`side` 1) or outside it (−1), to the height `h`.
+    let arc = |side: f64, r: f64, h: f64| {
+        let turn = (h / r).asin();
+        let x = 1.0 - side * r * (1.0 - turn.cos());
+        (x, side * (turn.abs() / 4.0).tan())
+    };
+    for (low, side, r) in [("a barrel", 1.0, 0.4), ("a waist", -1.0, 0.5)] {
+        let (x, bulge) = arc(side, r, -0.3);
+        let below = body(
+            low,
+            vec![
+                p(0.0, -0.3, 0.0),
+                p(x, -0.3, bulge),
+                p(1.0, 0.0, 0.0),
+                p(0.0, 0.0, 0.0),
+            ],
+            Revolution::Full,
+        );
+        for (up, side, r) in [("a shoulder", 1.0, 0.35), ("a bell", -1.0, 0.45)] {
+            let (x, bulge) = arc(side, r, 0.3);
+            for turn in [Revolution::Full, Revolution::Partial(2.0)] {
+                let above = body(
+                    up,
+                    vec![
+                        p(0.0, 0.0, 0.0),
+                        p(1.0, 0.0, bulge),
+                        p(x, 0.3, 0.0),
+                        p(0.0, 0.3, 0.0),
+                    ],
+                    turn,
+                );
+                let what = format!("{up} on {low}, {turn:?}");
+                door(&what, &below, &above, (Torus, Torus), RimDoor::AloneAtRim);
+                for (x, y) in [(&below, &above), (&above, &below)] {
+                    let record = geom_core::k_stats::Bracket::open();
+                    assert!(topo::union(x, y, tol).is_ok(), "{what}: unites");
+                    let open = record.finish().escalations;
+                    assert!(open.is_empty(), "{what}: left open: {open:?}");
+                }
+                let (va, vb) = (volume(&below), volume(&above));
+                for r in outcome(&below, &above) {
+                    let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+                    assert!((v - va - vb).abs() <= 1e-9 * v, "{what}: {v}");
+                }
+            }
+        }
+    }
+}
+
+/// **A tube that runs round and back to the rim makes no wrong body**: a ring of
+/// tube radius 0.35 that leaves the rim upward and comes round to a slit just
+/// under it, inside what it stands on, so its last stretch runs within `ε` of the
+/// lower wall where the slit is thin. How far a face runs is not asked where the
+/// two carriers are said to meet at the rim alone. On a barrel, whose tube is
+/// 0.4, and on a rod. Each union is the lower body and the ring's upper half, or
+/// refuses.
+#[test]
+fn a_tube_that_comes_round_to_the_rim_makes_no_wrong_body() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let turn = (0.3_f64 / 0.4).asin();
+    let foot = 1.0 - 0.4 * (1.0 - turn.cos());
+    let barrel = body(
+        "the barrel",
+        vec![
+            p(0.0, -0.3, 0.0),
+            p(foot, -0.3, (turn / 4.0).tan()),
+            p(1.0, 0.0, 0.0),
+            p(0.0, 0.0, 0.0),
+        ],
+        Revolution::Full,
+    );
+    let (r, centre) = (0.35, 0.65);
+    for slit in [1e-5, 1e-4, 1e-3, 1e-2, 0.1] {
+        // Half way round, and round to the slit.
+        let rest = (PI - slit) / 4.0;
+        let end = (centre + r * f64::cos(slit), -r * f64::sin(slit));
+        let ring = body(
+            "the ring",
+            vec![
+                p(1.0, 0.0, (PI / 4.0).tan()),
+                p(centre - r, 0.0, rest.tan()),
+                p(end.0, end.1, 0.0),
+            ],
+            Revolution::Full,
+        );
+        let upper = 2.0 * PI * centre * PI * r * r / 2.0;
+        for (what, below) in [("a barrel", &barrel), ("a rod", &rod())] {
+            let what = format!("a ring slit by {slit} on {what}");
+            never_wrong(&what, below, &ring, volume(below) + upper);
+        }
+    }
+}
+
+#[test]
+fn probe_what_they_answer() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let short = |r: [Result<f64, String>; 2], want: f64| r.map(|r| r.map(|v| (v - want).abs() / want).map_err(|e| e.chars().take(150).collect::<String>()));
+    let mut said = Vec::new();
+    let arc = |r: f64, h: f64| { let turn = (h / r).asin(); (1.0 - r * (1.0 - turn.cos()), (turn.abs() / 4.0).tan()) };
+    let (x, bulge) = arc(0.4, -0.3);
+    let barrel = body("b", vec![p(0.0, -0.3, 0.0), p(x, -0.3, bulge), p(1.0, 0.0, 0.0), p(0.0, 0.0, 0.0)], Revolution::Full);
+    for by in [50.0, -50.0, 1e3, 1e6, 0.02 / tol.eps()] {
+        let (x, bulge) = arc(0.4 + by * tol.eps(), 0.3);
+        let above = body("s", vec![p(0.0, 0.0, 0.0), p(1.0, 0.0, bulge), p(x, 0.3, 0.0), p(0.0, 0.3, 0.0)], Revolution::Full);
+        said.push(format!("SAID near {by:e}: {:?}", short(outcome(&barrel, &above), volume(&barrel) + volume(&above))));
+    }
+    let (r, centre) = (0.35, 0.65);
+    for slit in [1e-5, 1e-4, 1e-3, 1e-2, 0.1] {
+        let ring = body("r", vec![p(1.0, 0.0, (PI / 4.0).tan()), p(centre - r, 0.0, ((PI - slit) / 4.0).tan()), p(centre + r * f64::cos(slit), -r * f64::sin(slit), 0.0)], Revolution::Full);
+        let upper = PI * centre * PI * r * r;
+        for (what, below) in [("barrel", &barrel), ("rod", &rod())] {
+            said.push(format!("SAID slit {slit} on {what}: {:?} {:?}", topo::boolean::rim_door(below, &ring, tol).iter().map(|r| &r.1).collect::<Vec<_>>(), short(outcome(below, &ring), volume(below) + upper)));
+        }
+    }
+    panic!("\n{}", said.join("\n"));
+}
+
+/// **Two tubes of almost one radius are one surface, or refuse, or meet at their
+/// rim alone**: a barrel under a shoulder whose tube is wider or narrower than its
+/// own by a part of `ε` to a thousand `ε`, one within the other. Of one radius
+/// they are one carrier. Between, from a part of `ε` to some twenty, the union
+/// refuses: how the two walls stand is in the band, and the author is told which
+/// reading and by how much. From fifty `ε` on the pair is claimed, though the two
+/// circles run within `ε` of each other for centimetres past the rim, and no
+/// union is a wrong body. Red where the near pairs are claimed by their rim.
+#[test]
+fn two_tubes_of_almost_one_radius_make_no_wrong_body() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let arc = |r: f64, h: f64| {
+        let turn = (h / r).asin();
+        (1.0 - r * (1.0 - turn.cos()), (turn.abs() / 4.0).tan())
+    };
+    let (x, bulge) = arc(0.4, -0.3);
+    let below = body(
+        "the barrel",
+        vec![
+            p(0.0, -0.3, 0.0),
+            p(x, -0.3, bulge),
+            p(1.0, 0.0, 0.0),
+            p(0.0, 0.0, 0.0),
+        ],
+        Revolution::Full,
+    );
+    for by in [0.0, 0.5, 5.0, 50.0, 1e3] {
+        for by in [by, -by] {
+            let (x, bulge) = arc(0.4 + by * tol.eps(), 0.3);
+            let above = body(
+                "the shoulder",
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(1.0, 0.0, bulge),
+                    p(x, 0.3, 0.0),
+                    p(0.0, 0.3, 0.0),
+                ],
+                Revolution::Full,
+            );
+            let what = format!("a tube {by} eps wider");
+            let claimed = topo::boolean::rim_door(&below, &above, tol)
+                .iter()
+                .any(|(kinds, door)| *kinds == (Torus, Torus) && *door == RimDoor::AloneAtRim);
+            assert_eq!(claimed, by.abs() >= 50.0, "{what}");
+            never_wrong(&what, &below, &above, volume(&below) + volume(&above));
         }
     }
 }
