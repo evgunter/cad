@@ -1107,9 +1107,9 @@ changes their cells, never re-derived at the gate.
   band along a part of its edge, or goes smooth there, has not changed
   sign, and ends no edge: where such a stretch begins is known only as
   well as the band allows, so it has no place for a vertex. Nor has a
-  stretch where the reading is undecided ([edges]). *Not yet:* no door
-  places the vertex, and such an edge refuses
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  stretch where the reading is undecided ([edges]). *Not yet:* only a
+  loft's edges are ended so, and from any other door such an edge refuses
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds

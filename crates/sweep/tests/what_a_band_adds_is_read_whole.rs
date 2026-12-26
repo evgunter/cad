@@ -1,19 +1,21 @@
 //! **What a fill adds is read whole against another piece of the body**: every
 //! corner and window of the piece's faces, at any lean, and no place that the
-//! fill or the piece does not have.
+//! fill or the piece does not have. Round the corner that two fills turn at
+//! too: past both walls of an outside corner only the turn's own region holds
+//! what they add (`blend/reach.rs`, `turn_reach`).
 //!
 //! The oracle is the blend of the host alone: a point in it, out of the host as
 //! it was and in the other piece, is an overlap that the fill makes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Band, Mat3, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Affine3, Band, Interval, Mat3, Point3, RigidMotion, Tol, Vec3};
 use sweep::blend::{BlendRefusal, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, brick, corners, prism_at, realized};
 use topo::boolean::BooleanOp;
 use topo::{AtRestBody, Body, EdgeKey, SolidContainment};
 
-use crate::band_mixed_corner::{edge, l_prism};
+use crate::band_mixed_corner::{Scalar, edge, inset_at, l_prism};
 use crate::common::beside::{Said, said};
 
 fn tol() -> Tol {
@@ -21,12 +23,13 @@ fn tol() -> Tol {
 }
 
 /// The fillet or the chamfer of `edges` at `r`.
-fn blended(
+fn blended<T: Scalar>(
     round: bool,
-    body: &AtRestBody<f64>,
+    body: &AtRestBody<T>,
     edges: &[EdgeKey],
     r: f64,
-) -> Result<Blended<f64>, BlendRefusal> {
+) -> Result<Blended<T>, BlendRefusal> {
+    let r = T::from_f64(r);
     if round {
         fillet_edges(body, edges, r, tol())
     } else {
@@ -95,6 +98,85 @@ impl Host {
 fn lattice(lo: f64, hi: f64, n: u32) -> impl Iterator<Item = Point3<f64>> {
     let at = move |k: u32| lo + (hi - lo) * (f64::from(k) + 0.5) / f64::from(n);
     (0..n.pow(3)).map(move |k| Point3::new(at(k % n), at(k / n % n), at(k / n / n)))
+}
+
+/// **A small cube past both walls of a turn is said**: a boss on a plate, its
+/// two base edges from the corner at the origin filled at 0.1, at plan angles
+/// sharp, square and blunt, and a cube of side 0.004 wholly in the fill, off the
+/// end of either wall. Red where the wedge past both walls is in no reach: a cube there is said
+/// nothing of.
+#[test]
+fn a_cube_past_both_walls_of_a_turn_is_said() {
+    let h = 0.002;
+    for phi in [0.95, 1.3, core::f64::consts::FRAC_PI_2, 2.0] {
+        for round in [true, false] {
+            let (body, edges) = inset_at::<f64>(phi);
+            let host = Host::of(&body, edges[1..].to_vec(), round, 0.1);
+            // The two edges run from the origin along these.
+            let along = [(0.0, -1.0), (-phi.sin(), -phi.cos())];
+            let past = |p: Point3<f64>| along.iter().all(|(x, y)| p.x * x + p.y * y < -h);
+            let mut read = 0;
+            let whole = |at: Point3<f64>| {
+                let corner = |k: u32| {
+                    let off = |bit: u32| if k >> bit & 1 == 0 { -h } else { h };
+                    at + Vec3::new(off(0), off(1), off(2))
+                };
+                at.z > h && past(at) && (0..8).all(|k| host.adds(corner(k)))
+            };
+            // The first few by height, which stand all over the wedge's foot.
+            for at in lattice(-0.1, 0.1, 10).filter(|&at| whole(at)).take(4) {
+                read += 1;
+                let span = |x: f64| (x - h, x + h);
+                let cube = brick(span(at.x), span(at.y), span(at.z), tol());
+                let says = host.says(&cube);
+                assert_eq!(says, Said::Overlap, "φ {phi}, round {round}, at {at:?}");
+            }
+            assert!(read > 2, "φ {phi}, round {round}: {read} cubes in the fill");
+        }
+    }
+}
+
+/// **A block that comes to an outside corner is said, though no wall of it
+/// meets either band beside a wall**: the same boss, and a block 0.7 wide over
+/// the plate, off the corner along its bisector by 0.01 and turned about that
+/// corner of its own. All that it shares with the fill is past both walls. At a
+/// square corner, the block square to the walls, and at a sharp one, turned by
+/// 0.4. At f64 and at Interval. Red where the wedge past both walls is in no
+/// reach, by silence.
+#[test]
+fn a_blocks_corner_past_both_walls_of_a_turn_is_said() {
+    a_blocks_corner_past_a_turn::<f64>();
+    a_blocks_corner_past_a_turn::<Interval>();
+}
+
+fn a_blocks_corner_past_a_turn<T: Scalar + topo::CertifiedPolicy>() {
+    for (phi, turn) in [(core::f64::consts::FRAC_PI_2, 0.0_f64), (1.3, 0.4)] {
+        let (body, edges) = inset_at::<T>(phi);
+        // The bisector out of the corner: against the sum of the two edges'
+        // directions, (0, -1) and (-sin φ, -cos φ).
+        let out = (phi / 2.0).sin_cos();
+        let (ax, ay) = {
+            let (s, c) = (turn - core::f64::consts::FRAC_PI_4).sin_cos();
+            (c * out.0 - s * out.1, c * out.1 + s * out.0)
+        };
+        let near = (0.01 * out.0, 0.01 * out.1);
+        let at = |p: f64, q: f64| (near.0 + p * ax - q * ay, near.1 + p * ay + q * ax);
+        let ring = [at(0.0, 0.0), at(0.7, 0.0), at(0.7, 0.7), at(0.0, 0.7)];
+        let (low, tall) = (T::from_f64(0.005), T::from_f64(0.7));
+        let block = prism_at::<T>(corners(&ring), low, tall, tol());
+        for round in [true, false] {
+            let mut both = topo::Assembled::<T>::new();
+            let keys = both.graft_finished(&at_rest(&body, tol()), None, tol());
+            let keys = keys.unwrap();
+            let filled = [edges[1], edges[2]].map(|e| keys.edge(e).unwrap());
+            both.graft_finished(&at_rest(&block, tol()), None, tol())
+                .unwrap();
+            let both = topo::finish_assembled(both, tol()).unwrap().body;
+            let out = blended(round, &both, &filled, 0.1);
+            let out = out.unwrap_or_else(|e| panic!("φ {phi}, round {round}: {:?}", e.error));
+            assert_eq!(said(&out.made), Said::Overlap, "φ {phi}, round {round}");
+        }
+    }
 }
 
 /// The L of [`l_prism`], its inner edge at the origin filled at 0.5.
