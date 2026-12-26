@@ -1118,7 +1118,9 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself.
+  regions by itself. *Not yet* counted: a region with an edge that is no
+  circle, as where a rod is drilled across the seam
+  (`work/scalar/a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,

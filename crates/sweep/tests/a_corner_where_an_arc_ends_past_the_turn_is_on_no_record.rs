@@ -49,7 +49,7 @@ fn undecided(record: &Recorded) -> Vec<&'static str> {
     record
         .escalations
         .iter()
-        .map(|e| e.source.predicate.map_or("", |p| p.name()))
+        .map(|e| e.source.predicate.name())
         .collect()
 }
 
