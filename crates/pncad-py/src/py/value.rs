@@ -3064,7 +3064,7 @@ impl CurvePromotion {
 /// vocabulary still gets one row per solid, so a caller never has to
 /// ask whether the record exists.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct PlacedInstance(pncad::step_import::PlacedInstance);
 
 #[pymethods]
@@ -3109,6 +3109,14 @@ impl PlacedInstance {
         self.0.transform
     }
 
+    /// The placements of the assemblies that hold this occurrence, the
+    /// nearest first; empty where nothing holds it. Two copies of one
+    /// sub-assembly hold the one occurrence, and differ here.
+    #[getter]
+    fn within(&self) -> Vec<HeldBy> {
+        self.0.within.iter().copied().map(HeldBy).collect()
+    }
+
     /// The rigid map actually APPLIED to this copy, as the placement
     /// value the rest of this surface uses.
     ///
@@ -3135,6 +3143,42 @@ impl PlacedInstance {
         format!(
             "PlacedInstance(index={}, solid={}, component={})",
             self.0.index, self.0.solid, self.0.component
+        )
+    }
+}
+
+/// One placement of an assembly that holds an instance
+/// (`PlacedInstance.within`): the file's own records of it.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct HeldBy(pncad::step_import::HeldBy);
+
+#[pymethods]
+impl HeldBy {
+    /// The `REPRESENTATION_RELATIONSHIP` complex that places the assembly
+    /// in the one that holds it.
+    #[getter]
+    fn relationship(&self) -> u64 {
+        self.0.relationship
+    }
+
+    /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
+    #[getter]
+    fn transform(&self) -> u64 {
+        self.0.transform
+    }
+
+    /// The `NEXT_ASSEMBLY_USAGE_OCCURRENCE` it is, where the file links
+    /// one.
+    #[getter]
+    fn occurrence(&self) -> Option<u64> {
+        self.0.occurrence
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "HeldBy(relationship={}, transform={})",
+            self.0.relationship, self.0.transform
         )
     }
 }
@@ -3314,6 +3358,9 @@ pub(crate) fn import_step(
             eps_in,
             normalizations,
             instances,
+            // What each cell is of the file, by arena key, and no key
+            // crosses.
+            origins: _,
             // The rows the body's records cite: the import's own
             // decisions, which no document reads through this door.
             coincidences: _,
@@ -3811,6 +3858,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StructureNormalization>()?;
     m.add_class::<CurvePromotion>()?;
     m.add_class::<PlacedInstance>()?;
+    m.add_class::<HeldBy>()?;
     m.add_class::<FaceCensus>()?;
     m.add_class::<ValidationFinding>()?;
     m.add_class::<Measurement>()?;

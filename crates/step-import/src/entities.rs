@@ -26,6 +26,7 @@ use crate::geometry;
 use crate::interpret;
 use crate::interpret::{Frame, Reading};
 use crate::normalize;
+use crate::origin::{Made, MadeEdge, SingularPoint};
 use crate::parse::{Instance, Record, StepFile, Value};
 use crate::recognize;
 use crate::recognize_curve;
@@ -67,7 +68,7 @@ pub(crate) struct Model {
 /// at materialization (each its own body, each mapped through
 /// [`topo::transform_rigid`] and grafted in), never by sharing
 /// topology.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct SolidInstance {
     /// Index into the model's `Shape::Solids` vector.
     pub(crate) solid: usize,
@@ -85,7 +86,7 @@ pub(crate) struct SolidInstance {
 
 /// The assembly's statement about one instance (see
 /// [`SolidInstance::placed`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Placed {
     /// The rigid motion, composed along the placement chain — `None` is
     /// the identity (the component is where its own representation
@@ -101,6 +102,9 @@ pub(crate) struct Placed {
     /// to through `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION` /
     /// `PRODUCT_DEFINITION_SHAPE`, where the file states one.
     pub(crate) occurrence: Option<u64>,
+    /// The placements of the assemblies that hold this one, the nearest
+    /// first ([`crate::PlacedInstance::within`]).
+    pub(crate) within: Vec<crate::HeldBy>,
 }
 
 /// The shape content of the data section.
@@ -169,13 +173,9 @@ pub(crate) struct SolidSpec {
     /// source); the finished shell holds exactly the records its faces
     /// wear.
     pub(crate) surfaces: BTreeMap<u64, SurfaceRecord>,
-    /// Edge ids of seam generators MINTED by the band re-mint
-    /// (M7-5): D1 states each one spatially as its surface's u_ref
-    /// half-plane, so adoption must certify it as
-    /// the seam image or refuse — the conventional
-    /// mapped-curve fallback is withheld for these ids
-    /// ([`crate::adopt`]).
-    pub(crate) band_seams: std::collections::BTreeSet<u64>,
+    /// What the import added to the shell: each edge and vertex it minted,
+    /// and each edge it divided.
+    pub(crate) made: Made,
 }
 
 impl SolidSpec {
@@ -299,6 +299,14 @@ pub(crate) struct EdgeUse {
     pub(crate) forward: bool,
 }
 
+/// The edges and vertices a shell's faces read into it, and what the
+/// import adds to them.
+type Cells<'c> = (
+    &'c mut BTreeMap<u64, EdgeSpec>,
+    &'c mut BTreeMap<u64, Point3<f64>>,
+    &'c mut Made,
+);
+
 /// One `EDGE_CURVE`: vertices, exact carrier, and the derived
 /// carrier-parameter interval.
 #[derive(Clone, Debug)]
@@ -357,6 +365,8 @@ pub(crate) struct Resolver<'a> {
     /// sphere). Seeded past every id in the file, so a minted vertex or
     /// edge can never collide with a stated one.
     next_id: std::cell::Cell<u64>,
+    /// The least id a mint takes, past every id the file states.
+    first_minted: u64,
     /// The normalizations minted so far, carried out as data
     /// ([`crate::StructureNormalization`]) — never silent.
     normalizations: std::cell::RefCell<Vec<StructureNormalization>>,
@@ -1519,8 +1529,7 @@ impl<'a> Resolver<'a> {
         &self,
         from: u64,
         id: u64,
-        edges: &mut BTreeMap<u64, EdgeSpec>,
-        vertices: &mut BTreeMap<u64, Point3<f64>>,
+        (edges, vertices, made): Cells<'_>,
         surfaces: &mut BTreeMap<u64, SurfaceRecord>,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let args = self.simple(from, id, "ADVANCED_FACE")?;
@@ -1600,8 +1609,7 @@ impl<'a> Resolver<'a> {
                 (surface_id, surface),
                 sense,
                 &bound_specs,
-                edges,
-                vertices,
+                (edges, vertices, made),
             );
         }
 
@@ -1806,8 +1814,7 @@ impl<'a> Resolver<'a> {
         (record, surface): (u64, Surface<f64>),
         sense: bool,
         bounds: &[BoundSpec],
-        edges: &mut BTreeMap<u64, EdgeSpec>,
-        vertices: &mut BTreeMap<u64, Point3<f64>>,
+        (edges, vertices, made): Cells<'_>,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let [bound] = bounds else {
             return Err(StepImportError::Topology {
@@ -1862,7 +1869,10 @@ impl<'a> Resolver<'a> {
         let (nv, sv) = (self.mint_id(), self.mint_id());
         vertices.insert(nv, north);
         vertices.insert(sv, south);
+        made.singular(nv, id, SingularPoint::North);
+        made.singular(sv, id, SingularPoint::South);
         let meridian = self.mint_id();
+        made.edge(meridian, MadeEdge::Meridian { face: id });
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
             radius.size(),
@@ -2197,9 +2207,15 @@ impl<'a> Resolver<'a> {
         let mut vertices = BTreeMap::new();
         let mut surfaces = BTreeMap::new();
         let mut faces = Vec::new();
+        let mut made = Made::past(self.first_minted);
         for face_ref in as_list(shell_id, face_list, sexpected)? {
             let face_id = as_ref(shell_id, face_ref, sexpected)?;
-            faces.extend(self.face(shell_id, face_id, &mut edges, &mut vertices, &mut surfaces)?);
+            faces.extend(self.face(
+                shell_id,
+                face_id,
+                (&mut edges, &mut vertices, &mut made),
+                &mut surfaces,
+            )?);
         }
         if reversed {
             faces.iter_mut().for_each(reverse_face);
@@ -2242,7 +2258,7 @@ impl<'a> Resolver<'a> {
             edges,
             vertices,
             surfaces,
-            band_seams: std::collections::BTreeSet::new(),
+            made,
         };
         // Two records the file's faces read as one locus become one,
         // before anything is built.
@@ -3385,6 +3401,14 @@ fn resolve_instances(
                     })?),
                 };
             }
+            let within: Vec<crate::HeldBy> = path[1..]
+                .iter()
+                .map(|&holder| crate::HeldBy {
+                    relationship: relationships[holder].id,
+                    transform: relationships[holder].tid,
+                    occurrence: occurrences.get(&relationships[holder].id).copied(),
+                })
+                .collect();
             for &solid in mine {
                 out.push(SolidInstance {
                     solid,
@@ -3394,6 +3418,7 @@ fn resolve_instances(
                         transform: e.tid,
                         relationship: e.id,
                         occurrence: occurrences.get(&e.id).copied(),
+                        within: within.clone(),
                     }),
                 });
             }
@@ -3639,6 +3664,7 @@ fn unit_pass_resolver(file: &StepFile, tol: geom_core::Tol) -> Resolver<'_> {
         budget: std::cell::Cell::new(interpret::FileBand::unread()),
         tol,
         next_id: std::cell::Cell::new(0),
+        first_minted: 0,
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
         partial_promotions: std::cell::RefCell::new(BTreeMap::new()),
@@ -3771,6 +3797,7 @@ pub(crate) fn resolve(
         tol,
         // Past every stated id, so minted topology cannot collide.
         next_id: std::cell::Cell::new(greatest + 1),
+        first_minted: greatest + 1,
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
         partial_promotions: std::cell::RefCell::new(BTreeMap::new()),

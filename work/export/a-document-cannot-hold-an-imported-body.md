@@ -2,12 +2,11 @@
 id: a-document-cannot-hold-an-imported-body
 kind: issue
 title: A document cannot hold an imported body, so no verb reaches one from a document or from Python
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: H
 refs: [step-import-discards-the-entity-ids-that-are-its-identity-channel]
-blocked_on: [an-imported-cell-does-not-say-which-entity-of-the-file-states-it]
 ---
 
 Found by the review of PR 10322 (a draft as a document node).

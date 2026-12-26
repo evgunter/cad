@@ -1035,10 +1035,10 @@ BOUND_AS = {
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
-    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` and
-    # the `FaceCensus` pair a normalization maps between — is NOT
-    # mapped here and needs no entry: each crosses as a frozen row
-    # class Python spells identically, so all four are accounted for by
+    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
+    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
+    # between — is NOT mapped here and needs no entry: each crosses as a
+    # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
     # payload gets a word on the exception. Only the two discriminants

@@ -495,7 +495,7 @@ mod tests {
                 .collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: [(20, record(1)), (21, record(2))].into_iter().collect(),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -522,7 +522,7 @@ mod tests {
                 );
                 (id, Surface::Plane { frame })
             })),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         for (k, &(at, record, sense)) in faces.iter().enumerate() {
             let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]

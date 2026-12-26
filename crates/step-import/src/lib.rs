@@ -262,6 +262,7 @@ mod knot_split;
 mod normalize;
 mod on_built;
 mod one_record;
+mod origin;
 mod parse;
 mod reach;
 mod recognize;
@@ -278,6 +279,11 @@ pub use error::{
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
 pub use interpret::{AgreesAt, Rest};
+
+pub use origin::{
+    CellOrigins, Division, EdgeOrigin, EdgeSource, FaceOrigin, FaceSource, KnotDirection, KnotLine,
+    KnotSide, Placed, SingularPoint, VertexOrigin, WholeEdge,
+};
 
 use geom_core::Tol;
 
@@ -320,7 +326,7 @@ impl FaceCensus {
 /// representation the solid resolved under, the placement is the
 /// identity, and there is no occurrence to name — so a consumer never
 /// has to ask whether the record exists.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct PlacedInstance {
     /// Index of this instance's solid in the shipped body, in
     /// [`topo::Body::solids`] order — the bridge from this record back
@@ -345,6 +351,13 @@ pub struct PlacedInstance {
     pub relationship: Option<u64>,
     /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
     pub transform: Option<u64>,
+    /// **The placements of the assemblies that hold this occurrence**, the
+    /// nearest first, up to the file's root: empty where nothing holds it.
+    /// `occurrence` alone does not tell two instances apart where a
+    /// sub-assembly occurs twice, since each copy of the sub-assembly holds
+    /// the one occurrence. `solid`, `relationship` and the relationships
+    /// here together are one instance's alone.
+    pub within: Vec<HeldBy>,
     /// The rigid map actually applied to this copy, through
     /// [`topo::transform_rigid`]. `None` is the identity — the file
     /// stated a placement that is the identity at ε_in, or stated
@@ -357,6 +370,20 @@ pub struct PlacedInstance {
     /// representation context declares. An assembly's parts may each
     /// declare their own.
     pub eps_in: f64,
+}
+
+/// One placement of an assembly that holds an instance
+/// ([`PlacedInstance::within`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HeldBy {
+    /// The `REPRESENTATION_RELATIONSHIP` complex that places the assembly
+    /// in the one that holds it.
+    pub relationship: u64,
+    /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
+    pub transform: u64,
+    /// The `NEXT_ASSEMBLY_USAGE_OCCURRENCE` it is, where the file links
+    /// one.
+    pub occurrence: Option<u64>,
 }
 
 /// The analytic kinds D7 stage-1 surface recognition can promote a
@@ -886,6 +913,11 @@ pub enum StepImport {
         /// here and expensive to retrofit, so it is kept whether or
         /// not the file states an assembly at all.
         instances: Vec<PlacedInstance>,
+        /// **What each cell of `body` is, said of the file**
+        /// ([`CellOrigins`]): the entity that states it, the entities it
+        /// merges or joins, the piece it is of one, or what the import made
+        /// it for, under the instance of `instances` it belongs to.
+        origins: CellOrigins,
         /// **The census's decisions `body`'s contact records cite**
         /// ([`topo::AtRestBody::records`]: one record per touch the at-rest
         /// census found between two of `body`'s solids, minted inside
@@ -1043,7 +1075,7 @@ fn import_bytes(
             // finished copy by it.
             //
             // The copies meet in one arena through
-            // `topo::graft_disjoint` — the disjoint half of the
+            // `topo::graft_disjoint_all_keyed` — the disjoint half of the
             // boolean pipeline's combine door, which transplants a
             // body's solid under a solid of its own with fresh keys in
             // deterministic slot order. Nothing is fused; the shipped
@@ -1067,16 +1099,21 @@ fn import_bytes(
                 usize,
                 (topo::AtRestBody<f64>, Option<geom_core::RigidMotion<f64>>),
             > = std::collections::BTreeMap::new();
+            // What each distinct solid's cells are, by the keys of its own
+            // body, which a finish and a rigid motion both keep.
+            let mut cells: std::collections::BTreeMap<usize, origin::SolidOrigins> =
+                std::collections::BTreeMap::new();
+            let mut placed_cells = Vec::with_capacity(model.instances.len());
             for (index, instance) in model.instances.iter().enumerate() {
                 let spec = &solids[instance.solid];
                 let part_eps_in = model.eps_in[instance.solid];
                 let file = geom_core::FileCoincidence::new(part_eps_in);
-                let motion = match instance.placed {
+                let motion = match &instance.placed {
                     Some(entities::Placed {
                         map: Some(motion),
                         transform,
                         ..
-                    }) => Some((motion, transform)),
+                    }) => Some((*motion, *transform)),
                     _ => None,
                 };
                 // The motion from the copy first finished to this one, a
@@ -1099,7 +1136,7 @@ fn import_bytes(
                                     Some(relative(m).map_err(|_| not_finite(*transform))?)
                                 }
                                 (None, Some(at)) => Some(at.inverse().map_err(|_| {
-                                    not_finite(instance.placed.map_or(0, |p| p.transform))
+                                    not_finite(instance.placed.as_ref().map_or(0, |p| p.transform))
                                 })?),
                             };
                             match relative {
@@ -1118,7 +1155,7 @@ fn import_bytes(
                             // What a miss offers is said for the file, so
                             // the solids not built yet are read for theirs.
                             let built_one = assemble::build_one_solid(spec, tol, file);
-                            let (built, joins, held) = built_one.map_err(|refused| {
+                            let built_one = built_one.map_err(|refused| {
                                 let later: std::collections::BTreeSet<usize> = model.instances
                                     [index + 1..]
                                     .iter()
@@ -1134,8 +1171,15 @@ fn import_bytes(
                                 });
                                 build::widened(refused, shells, tol)
                             })?;
-                            normalizations.extend(joins);
+                            let assemble::Built {
+                                body: built,
+                                origins,
+                                moves,
+                                holders: held,
+                            } = built_one;
+                            normalizations.extend(moves);
                             holders.extend(held);
+                            cells.insert(instance.solid, origins);
                             let one =
                                 match &motion {
                                     Some((m, transform)) => topo::transform_rigid(&built, m)
@@ -1158,13 +1202,14 @@ fn import_bytes(
                             }
                         }
                     };
-                topo::graft_disjoint(&mut body, &one).map_err(|source| {
+                let keys = topo::graft_disjoint_all_keyed(&mut body, &one).map_err(|source| {
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
                         file,
                     }
                 })?;
+                placed_cells.push(cells[&instance.solid].grafted(&keys));
                 // The A7 record, minted where the instance is: `index`
                 // is the graft order, and the graft appends one solid
                 // per call, so it IS the shipped body's `solids()`
@@ -1175,9 +1220,13 @@ fn import_bytes(
                     index,
                     solid: spec.id,
                     component: instance.component,
-                    occurrence: instance.placed.and_then(|p| p.occurrence),
-                    relationship: instance.placed.map(|p| p.relationship),
-                    transform: instance.placed.map(|p| p.transform),
+                    occurrence: instance.placed.as_ref().and_then(|p| p.occurrence),
+                    relationship: instance.placed.as_ref().map(|p| p.relationship),
+                    transform: instance.placed.as_ref().map(|p| p.transform),
+                    within: instance
+                        .placed
+                        .as_ref()
+                        .map_or_else(Vec::new, |p| p.within.clone()),
                     placement: motion.map(|(m, _)| m.to_affine()),
                     eps_in: part_eps_in,
                 });
@@ -1228,11 +1277,13 @@ fn import_bytes(
             // aggregate census sweeps every entity of every instance.
             let (body, coincidences) = gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
             normalizations.retain(|n| promotion_carried(n, &holders));
+            let origins = CellOrigins::of(&body, placed_cells, solids[0].id)?;
             Ok(StepImport::Solid {
                 body,
                 eps_in,
                 normalizations,
                 instances: record,
+                origins,
                 coincidences,
             })
         }

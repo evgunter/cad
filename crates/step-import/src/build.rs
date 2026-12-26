@@ -4545,7 +4545,7 @@ mod tests {
             edges,
             vertices,
             surfaces,
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let mut moves = Vec::new();
         let refused = build_vertices(
@@ -4652,7 +4652,7 @@ mod tests {
                 let frame = geom::Frame::new(Point3::new(c0, 0.0, 0.0), normal, y);
                 (id, Surface::Plane { frame })
             })),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -4986,7 +4986,7 @@ mod tests {
             ]),
             edges,
             vertices,
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -5018,7 +5018,7 @@ mod tests {
             };
             let file = geom_core::FileCoincidence::new(1e-3);
             crate::assemble::build_one_solid(&record, tol, file)
-                .and_then(|(body, _, _)| crate::gate(body, Some(1), tol, file))
+                .and_then(|built| crate::gate(built.body, Some(1), tol, file))
         };
         let done = import(1e-2).unwrap_or_else(|e| panic!("a 1e-2 fold: {e}"));
         assert_eq!((done.faces().count(), done.edges().count()), (5, 7));
@@ -5381,7 +5381,7 @@ mod tests {
             )]),
             vertices: BTreeMap::from([(1, Point3::origin()), (2, line.eval(1.0))]),
             surfaces: crate::entities::records_of(stated.into_iter().map(|(id, s)| (id + 100, s))),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let sides = BTreeMap::from([(1, (0, 1))]);
         let chosen = BTreeMap::from([(1, Chosen::built(Description::Intersection, line))]);

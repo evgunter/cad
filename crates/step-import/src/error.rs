@@ -554,7 +554,7 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// A placed assembly instance refused to graft into the result
-    /// body at the kernel's own [`topo::graft_disjoint`] door — the
+    /// body at the kernel's own [`topo::graft_disjoint_all_keyed`] door — the
     /// transplant found the placed component ill-formed. That is a
     /// kernel-side refusal about a body this reader had already built
     /// and gated, and it is not silently absorbed.
