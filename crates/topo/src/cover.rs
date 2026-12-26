@@ -238,13 +238,13 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// The cover's ([`Cover::nearest_from`]) holds on every face. On a
-/// plane face the reading proves one more constraint: the distance from
-/// a point or a line, restricted to a plane, is strictly convex with its
-/// least at one point (the point's foot, the line's pierce), so where
-/// the face places that point definitely `Out` the face's least is its
-/// boundary's ([`boundary_cover`]), which a convex hull does not bound.
-/// A placement that is not a definite `Out` adds nothing.
+/// Where that bounds the face, it is its boundary's nearest
+/// ([`boundary_nearest`]), and else its cover's ([`Cover::nearest_from`]),
+/// which holds on every face. The two are not both read: where the first
+/// holds it is the face's least, and the second bounds that same least from
+/// a larger region. The greater of the two would be the first, with the
+/// second left in its expression: over a box, the distance of a bore's rim
+/// from its axis would not be seen to be the bore's radius.
 ///
 /// # Panics
 ///
@@ -256,14 +256,18 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> T {
-    let near = cover.nearest_from(site);
-    boundary_nearest(body, face, site, band).map_or(near, |bound| near.max(bound))
+    boundary_nearest(body, face, site, band).unwrap_or_else(|| cover.nearest_from(site))
 }
 
 /// **The nearest a plane face's boundary stands from `site`, where that
 /// bounds the face** ([`face_nearest`]): what topo reads of the nearest past
 /// the cover's own. `None` for any other face, and where the least point is
 /// not placed definitely `Out`.
+///
+/// The distance from a point or a line, restricted to a plane, is strictly
+/// convex with its least at one point (the point's foot, the line's pierce).
+/// So where the face places that point definitely `Out`, the face's least is
+/// its boundary's ([`boundary_cover`]), which a convex hull does not bound.
 ///
 /// # Panics
 ///
