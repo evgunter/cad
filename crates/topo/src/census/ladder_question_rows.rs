@@ -464,7 +464,7 @@ fn a_corner_with_no_point_refuses_two_flat_faces() {
 #[test]
 fn a_fault_met_by_the_search_for_a_place_is_not_passed_on() {
     let asked = std::cell::Cell::new(0);
-    let read = |place: InteriorsUnread| {
+    let read = |place: NoPlace| {
         asked.set(0);
         faces_shared(
             || Err(place),
@@ -474,11 +474,13 @@ fn a_fault_met_by_the_search_for_a_place_is_not_passed_on() {
             },
         )
     };
-    for passed in [InteriorsUnread::Undecided, InteriorsUnread::Unbuilt] {
+    let [undecided, unbuilt] =
+        [InteriorsUnread::Undecided, InteriorsUnread::Unbuilt].map(NoPlace::Unread);
+    for passed in [NoPlace::NoneFound, undecided, unbuilt] {
         assert_eq!((read(passed), asked.get()), (Ok(false), 1), "{passed:?}");
     }
     let fault = InteriorsUnread::NormalFault;
-    assert_eq!((read(fault), asked.get()), (Err(fault), 0));
+    assert_eq!((read(NoPlace::Unread(fault)), asked.get()), (Err(fault), 0));
 }
 
 /// [`halves`], and discs' arcs that touch a unit arc or cross it shallowly.

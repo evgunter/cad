@@ -18794,11 +18794,16 @@ fn face_interiors_meet<T: geom_brep::ScalarLanes>(
 /// finds one or passes on, then `pieces`, whose refusal is the pair's. A
 /// kernel's fault met by the first ends it ([`InteriorsUnread::NormalFault`]).
 fn faces_shared(
-    place: impl Fn() -> Result<SharedInterior, InteriorsUnread>,
+    place: impl Fn() -> Result<SharedInterior, NoPlace>,
     pieces: impl Fn() -> Result<bool, InteriorsUnread>,
 ) -> Result<bool, InteriorsUnread> {
-    let attempts: [&dyn Fn() -> Result<bool, InteriorsUnread>; 2] =
-        [&|| place().map(|SharedInterior| true), &pieces];
+    let place = || match place() {
+        Ok(SharedInterior) => Ok(true),
+        // It built no answer, and is never the last attempt: the pieces are.
+        Err(NoPlace::NoneFound) => Err(InteriorsUnread::Unbuilt),
+        Err(NoPlace::Unread(why)) => Err(why),
+    };
+    let attempts: [&dyn Fn() -> Result<bool, InteriorsUnread>; 2] = [&place, &pieces];
     k_stats::ask_in_turn(
         CensusRead::FacesShared,
         attempts,
@@ -18814,6 +18819,16 @@ fn faces_shared(
 /// A certificate that two faces' interiors meet
 /// ([`shared_interior_witness`]).
 struct SharedInterior;
+
+/// Why [`shared_interior_witness`] certifies no meeting. Neither says that the
+/// faces are apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoPlace {
+    /// Every probe was read, and the faces meet at none.
+    NoneFound,
+    /// The faces meet at no probe that was read, and one was not.
+    Unread(InteriorsUnread),
+}
 
 /// A place two faces' interiors meet at, as [`meeting_witness`] read it:
 /// the point, and where it lies on each face.
@@ -18846,11 +18861,11 @@ enum WitnessProbe<T: Real> {
 /// Every probe is a sufficient witness up to the band, and none is
 /// necessary: a crossing the meeting reader parts holds two cones that
 /// share a sector however shallow the lens beside it, so a lens within
-/// the band reads as a meeting here. A search that finds none is unread
-/// here, and [`arc_interiors_meet`] decides the pair: [`InteriorsUnread::Undecided`]
-/// where a reading escalated (the escalations are dropped with the
-/// search, as [`planar_interiors_meet`] drops its own), and
-/// [`InteriorsUnread::Unbuilt`] otherwise. A cone at a vertex the face
+/// the band reads as a meeting here. A search that finds none says nothing of
+/// the faces, and [`arc_interiors_meet`] decides the pair: every probe was read
+/// ([`NoPlace::NoneFound`]), or one was not ([`NoPlace::Unread`], its
+/// escalations dropped with the
+/// search, as [`planar_interiors_meet`] drops its own). A cone at a vertex the face
 /// meets twice (a seam's end) does not read; a seam's midpoint, which
 /// its face holds on both sides, reads the whole plane.
 fn shared_interior_witness<T: geom_brep::ScalarLanes>(
@@ -18860,13 +18875,12 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     facing: Facing,
     band: Band,
-) -> Result<SharedInterior, InteriorsUnread> {
+) -> Result<SharedInterior, NoPlace> {
     let asked = (CensusRead::PlaceMeets, |_: &MeetingAt<T>| true);
     match meeting_witness(body, geo, (fa, fb), facing, band, asked) {
         Ok(true) => Ok(SharedInterior),
-        // No witness found is no certificate either way.
-        Ok(false) => Err(InteriorsUnread::Unbuilt),
-        Err(why) => Err(why),
+        Ok(false) => Err(NoPlace::NoneFound),
+        Err(why) => Err(NoPlace::Unread(why)),
     }
 }
 
