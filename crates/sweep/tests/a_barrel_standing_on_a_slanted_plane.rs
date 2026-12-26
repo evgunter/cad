@@ -357,13 +357,13 @@ fn a_third_member_folds_in_beside_a_barrels_touch() {
 }
 
 /// The at-rest census's findings on a record of the barrel's wall and the
-/// slab's near face, the two solids side by side in one body, and the
-/// slab's other face on the near face's plane, where it has one.
+/// slab's near face, the two solids side by side in one body, and each of
+/// the slab's faces with its key there.
 fn findings(
     wall_of: &AtRestBody<f64>,
     slab: &AtRestBody<f64>,
     turn: f64,
-) -> (Vec<ValidationError>, Option<FaceKey>) {
+) -> (Vec<ValidationError>, Vec<(FaceKey, FaceKey)>) {
     let (s, c) = turn.to_radians().sin_cos();
     let toward = Vec3::new(c, s, 0.0);
     let mut body: Body<f64> = (**wall_of).clone();
@@ -392,12 +392,12 @@ fn findings(
                 && slab.faces_of_vertex(v).is_some_and(|of| of.contains(&k))
         })
     };
-    let fronts: Vec<_> = (slab.faces().map(|(k, _)| k))
-        .filter(|&k| on_plane(k))
+    let near = (slab.faces().map(|(k, _)| k))
+        .find(|&k| on_plane(k) && from_the_low_side(k))
+        .expect("the slab's near face");
+    let faces = (slab.faces())
+        .map(|(k, _)| (k, keys.face(k).unwrap()))
         .collect();
-    let (near, beyond): (Vec<_>, Vec<_>) = fronts.into_iter().partition(|&k| from_the_low_side(k));
-    let near = *near.first().expect("the slab's near face");
-    let beyond = beyond.first().map(|&k| keys.face(k).unwrap());
     let mut records = ContactRecords::default();
     let record = topo::Contact::new(
         &body,
@@ -408,7 +408,7 @@ fn findings(
     let errors = topo::validate_pseudomanifold(&body, &records, tol())
         .err()
         .unwrap_or_default();
-    (errors, beyond)
+    (errors, faces)
 }
 
 /// [`findings`] by their names, less the pairs in reach that no record
@@ -587,24 +587,34 @@ fn a_face_out_of_the_plane_or_in_the_near_part_is_not_cleared_by_the_touch() {
 /// **A second face on the touched plane is cleared where it stands off the
 /// touch's near part, and not where the near part reaches it.** A groove
 /// through the slab's whole height parts its near face in two, both on the
-/// one plane. The touch is inside the first, and the groove's far edge,
-/// where the second starts, stands inside the near part or past its end.
-/// Close to the end a direction may part the face from the wall with no
-/// record; the pockets above pin where the end is.
+/// one plane. The touch is inside the first. The second and the groove's
+/// far wall start at the groove's far edge: past the near part's end both
+/// are clear of the barrel, and inside it they are not both. (There a
+/// direction may part one of them with no record, as the two are apart.)
 #[test]
 fn a_second_face_on_the_touched_plane_is_read_off_the_near_part() {
     let barrel = barrel();
     let root = Band::linear(tol()).unwrap().escalate().sqrt();
+    let (s, c) = 30f64.to_radians().sin_cos();
     for (from, clear) in [(2.9, false), (4.0, true)] {
         let along = (2.8 * root, from * root);
         let (slab, tool) = slab_and_block((1.3, 1.5), along, (-2.0, 6.0));
         let cut = body("the groove", topo::subtract(&slab, &tool, tol()));
-        let (errors, beyond) = findings(&barrel, &cut, 30.0);
-        let beyond = EntityId::Face(beyond.expect("a second face on the plane"));
+        let (errors, faces) = findings(&barrel, &cut, 30.0);
+        let middle = 0.5 * (along.0 + along.1);
+        let beyond: Vec<_> = (faces.iter())
+            .filter(|(k, _)| {
+                (cut.vertex_points())
+                    .filter(|&(v, _)| cut.faces_of_vertex(v).is_some_and(|of| of.contains(k)))
+                    .all(|(_, p)| (p - Point3::origin()).dot(Vec3::new(-s, c, 0.0)) > middle)
+            })
+            .map(|&(_, k)| EntityId::Face(k))
+            .collect();
+        assert_eq!(beyond.len(), 3, "the slab's far side is the third");
         let named = errors.iter().any(|e| {
             matches!(e, ValidationError::CensusUndecidable { a, b, .. }
-                if *a == beyond || *b == beyond)
+                if beyond.contains(a) || beyond.contains(b))
         });
-        assert_eq!(!named, clear, "the face from {from}: {errors:?}");
+        assert_eq!(!named, clear, "the faces from {from}: {errors:?}");
     }
 }
