@@ -10,9 +10,13 @@
 # a place is handed to an evaluator as an `f64`, data is built at `T`,
 # a constant enters by where it comes from, and a solved value the body
 # stores enters through a door that runs its check at `T`
-# (`geom_core::solved`). So `from_computed` is called by the door and by
-# a scalar's own impl; every other call is a re-entry some open work
-# item still owes, marked at the site until it lands. A place enters
+# (`geom_core::solved`). So `from_computed` is called by the door, by a
+# scalar's own impl, and by an evaluator's private step for a value found
+# by iteration and only read at; every other call is a re-entry some open
+# work item still owes, marked at the site until it lands. No dual comes out
+# of a call, which the type holds and this gate does not: the method
+# answers at `Real::Value`. What is left to the gate is every other
+# scalar, where a caller could take the number for data. A place enters
 # through a method of its own, `from_place` (at `Sym` a node that reads
 # as its point over the box that chose it), so it is no class of
 # `from_computed`: the place step a place-taking evaluator keeps
@@ -237,9 +241,10 @@ from_computed_sites() {
       # `pub extern`) or crate-private (`pub(crate)`, `pub(super)` or
       # none). A `fn` named for the embed of a scalar (`from_computed`,
       # `from_place`) is that embed only as the method of an impl of
-      # `Real` (`fn NAME(x: f64) -> Self`, which no free function can
-      # be); any other is read as `NAME!free`. The view holds no braces,
-      # so where an impl ends is not read.
+      # `Real` (`fn NAME(x: f64) -> Self`, or `-> Self::Value` where the
+      # embed leaves the tangent off, which no free function can be); any
+      # other is read as `NAME!free`. The view holds no braces, so where
+      # an impl ends is not read.
       if (GR_FILE != file) { file = GR_FILE; fn = "-"; vis = "-"; under = 0 }
       if (t ~ /^[ \t]*(#!?\[|macro_rules!|(pub([ \t]*[(][^)]*[)])?[ \t]+)?(static|const|struct|enum|impl|trait|mod|type|use|unsafe[ \t]+impl)([ \t<]|$))/ && t !~ /(^|[^A-Za-z0-9_])fn[ \t]/) { fn = "-"; vis = "-" }
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
@@ -247,7 +252,7 @@ from_computed_sites() {
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); head = substr(t, 1, RSTART)
         sub(/^.*fn[ \t]+/, "", decl); fn = decl
-        if ((fn == "from_computed" || fn == "from_place") && !(under && t ~ /^[ \t]*fn[ \t]+[a-z_]+[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self[ \t]*$/)) fn = fn "!free"
+        if ((fn == "from_computed" || fn == "from_place") && !(under && t ~ /^[ \t]*fn[ \t]+[a-z_]+[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self(::Value)?[ \t]*$/)) fn = fn "!free"
         vis = (head ~ /(^|[^A-Za-z0-9_])pub([ \t]+(const|async|unsafe|extern([ \t]*"[^"]*")?))*[ \t]*$/) ? "pub" : "private"
       }
       at = GR_FILE "\t" GR_LINE
@@ -290,7 +295,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pair_section.rs:run_window
-  crates/geom-brep/src/pair_section/ruling.rs:half_width
+  crates/geom-brep/src/pair_section/ruling.rs:cell_end
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/sweep/src/blend/reach.rs:box_corner
@@ -335,6 +340,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
+  crates/topo/src/link.rs:lowest_on
 )
 
 # The self-test's fixture tree holds none of the files above: it reads
@@ -622,7 +628,7 @@ gate_plant_clean() {
   printf 'fn at_foot<T: Real>(x: f64) -> T {\n    // from_computed: found — a foot, read at\n    T::from_computed(x)\n}\n' > "$1/$found_file"
   {
     printf 'pub fn f<T: Real>(foot: P) -> T {\n    // A note about the foot.\n    // from_computed: owed(owed-row) — a foot, owed\n    T::from_computed(\n        foot.x,\n    )\n}\n'
-    printf 'impl Real for X {\n    fn from_computed(x: f64) -> Self {\n        // from_computed: scalar — the impl forwards\n        X(Y::from_computed(x))\n    }\n    fn from_place(x: f64) -> Self {\n        X(Y::from_place(x))\n    }\n}\n'
+    printf 'impl Real for X {\n    fn from_computed(x: f64) -> Self::Value {\n        // from_computed: scalar — the impl forwards\n        X(Y::from_computed(x))\n    }\n    fn from_place(x: f64) -> Self {\n        X(Y::from_place(x))\n    }\n}\n'
     printf 'pub fn g() {\n    // from_computed: owed(owed-row) — a point-free lift, owed\n    let _ = v.map(T::from_computed);\n}\n'
     printf 'pub fn pair<T: Real>(a: f64, b: f64) -> (T, T) {\n    (\n        // from_computed: owed(owed-row) — the first\n        T::from_computed(a),\n        // from_computed: owed(other-row) — the second, owed elsewhere\n        T::from_computed(b),\n    )\n}\n'
     printf '#[cfg(test)]\nmod tests {\n    fn t() { let _ = T::from_computed(x.lo()); }\n}\n'

@@ -562,7 +562,7 @@ fn loop_edges_split_twice(what: &str, body: &AtRestBody<f64>, t: Tol) {
     let on_a_loop: Vec<_> = (body.edges().map(|(edge, _)| edge))
         .filter(|&edge| {
             matches!(
-                certified(&body, edge).stored_carrier(),
+                **certified(&body, edge).stored_carrier(),
                 geom::Curve3::Periodic(_)
             )
         })
@@ -749,7 +749,7 @@ fn a_loop_beside_the_walls_side_builds_or_is_undecided() {
     );
     let ran = run(BooleanOp::Subtract, (&host.body, &under(3.0).body), t);
     assert!(
-        matches!(ran, Err(BooleanError::Escalated { .. })),
+        matches!(ran, Err(BooleanError::Escalated(..))),
         "3 eps under the rim: {:?}",
         ran.map(|_| "it builds")
     );
@@ -766,7 +766,7 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     let ball = ball(at, 0.25, [0.0, 0.0, 1.0], t);
     let ran = run(BooleanOp::Intersect, (&host.body, &ball.body), t);
     assert!(
-        matches!(ran, Err(BooleanError::Escalated { .. })),
+        matches!(ran, Err(BooleanError::Escalated(..))),
         "{:?}",
         ran.map(|_| "it builds")
     );

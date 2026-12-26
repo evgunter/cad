@@ -119,9 +119,7 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
         unreachable!("the cut face is a plane")
     };
     let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
-    let Some(Surface::Cone {
-        frame, half_angle, ..
-    }) = body
+    let Some(Surface::Cone { frame, slope, .. }) = body
         .faces()
         .map(|(f, _)| surface_of(&body, f))
         .find(|s| matches!(s, Surface::Cone { .. }))
@@ -139,8 +137,7 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
     );
     let d = gap - 0.9 * eps;
     let moved_gap = (apex - (origin + normal * d)).dot(normal);
-    let discr =
-        half_angle.sin() * axis.cross(normal).norm() - half_angle.cos() * axis.dot(normal).abs();
+    let discr = slope.sin() * axis.cross(normal).norm() - slope.cos() * axis.dot(normal).abs();
     assert!(
         moved_gap.abs() <= eps,
         "the moved plane's apex gap {moved_gap:e} is in the zero band"
@@ -216,21 +213,13 @@ fn cone_of(body: &Body<f64>) -> Surface<f64> {
 /// double-double arithmetic off the stored `f64`s
 /// ([`geom_brep::curve_face::conic_oracle::cone_cut`]); it never reads the arm's bound.
 fn cut(cone: &Surface<f64>, origin: Point3<f64>, normal: Vec3<f64>) -> ConeCut {
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = *cone
-    else {
+    let Surface::Cone { frame, slope, .. } = *cone else {
         unreachable!("a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
     let p3 = |q: Point3<f64>| [q.x, q.y, q.z];
     let w3 = |v: Vec3<f64>| [v.x, v.y, v.z];
-    ConeCut::new(
-        p3(apex),
-        w3(axis),
-        half_angle.get(),
-        (p3(origin), w3(normal)),
-    )
+    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
 }
 
 /// Where the section of the plane `(origin, normal)` starts on `cone`'s
@@ -251,10 +240,10 @@ fn pair_miss(
     (origin, normal): (Point3<f64>, Vec3<f64>),
     (lo, hi): (f64, f64),
 ) -> f64 {
-    let Surface::Cone { half_angle, .. } = *cone else {
+    let Surface::Cone { slope, .. } = *cone else {
         unreachable!("a cone")
     };
-    let cos = half_angle.cos();
+    let cos = slope.cos();
     cut(cone, origin, normal).pair_miss((lo / cos, hi / cos))
 }
 
@@ -475,7 +464,7 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
                 // The cap's other edges are against planes: its wall
                 // edge is a generator, a line at the half-angle off the
                 // axis, read here at every height of the wall's span.
-                let geom::Curve3::Line(geom::Line { origin: o, dir }) = spec.carrier else {
+                let geom::Curve3::Line(geom::Line { origin: o, dir }) = *spec.carrier else {
                     continue;
                 };
                 if (dir.get().x.hypot(dir.get().z) - t * dir.get().y.abs()).abs()
@@ -847,11 +836,10 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         let (plus, minus, far) = nappe_starts(&cone, origin, normal);
         let (eps, k) = (tol.eps(), tol.k());
         let rims = [0.25, 1.0].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
-        let Surface::Cone { half_angle, .. } = cone else {
+        let Surface::Cone { slope, .. } = cone else {
             unreachable!("a cone")
         };
-        let d = half_angle.sin() * axis.cross(normal).norm()
-            - half_angle.cos() * axis.dot(normal).abs();
+        let d = slope.sin() * axis.cross(normal).norm() - slope.cos() * axis.dot(normal).abs();
         if d <= k * eps {
             test_utils::vacuity::stood_down(
                 "a box face through a virtual apex",

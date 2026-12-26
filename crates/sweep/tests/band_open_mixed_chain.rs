@@ -129,8 +129,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// **A slanted section's shared row at `Interval` at the tightest ε**:
@@ -725,7 +726,7 @@ where
 /// heading is read off its side (`topo::injective`'s `heading`).
 ///
 /// Red if a pair at that vertex is refused in any pose
-/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// (`work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
 /// at `Interval`, `r = 0.14`, as built, where the heading was the chord
 /// to the strip's middle.
 #[test]

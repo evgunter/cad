@@ -924,7 +924,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier().clone();
+        let old_carrier = curve.carrier_as_read();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -937,7 +937,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let carrier = if held {
             old_carrier.clone()
         } else {
-            mint_carrier(
+            geom_brep::StatedCurve::new(mint_carrier(
                 edge,
                 &old_carrier,
                 (t0_old, t1_old),
@@ -946,7 +946,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 cone_sections.get(&edge),
                 &frame,
                 band,
-            )?
+            )?)
         };
 
         // Both endpoints are READ onto the new carrier and metered. Two
@@ -956,7 +956,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // A hyperbola's arc was minted between the moved corners, so its
         // own domain's ends are the ends, each metered against its
         // moved corner.
-        let arc_ends = match (&carrier, cone_and_cap(ca, cb)) {
+        let arc_ends = match (carrier.curve(), cone_and_cap(ca, cb)) {
             (Curve3::Nurbs(net), Some(_)) if !held => Some(net.knot_values().domain()),
             _ => None,
         };
@@ -1251,7 +1251,7 @@ type Cap<'c, T> = (
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+    reason = "reader door, whole: a cutter's support, read once per cap and held for every pair that asks; the caller splices each run, superseded where no outcome rests on it"
 )]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1759,14 +1759,14 @@ fn classify<T: Decide>(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), apex, ALIGNMENT)? || !on_axis(apex)? {
                 return Err(not_axial("a cone that is not coaxial with the body"));
             }
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             Constraint::Generator {
                 h_apex: frame.station(apex),
                 sin_a,
@@ -3941,7 +3941,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // double-cone reading is symmetric in it).
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let apex = carrier_frame.origin();
@@ -3950,7 +3950,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                half_angle.get(),
+                *slope,
                 None,
                 p,
             )
@@ -3971,11 +3971,11 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let h = frame.station(p) - frame.station(center);
             Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
-        // No edge is moved with a spindle sheet (the offset door mints
-        // none), and the meter answers poison rather than a zero that
-        // would certify an edge it never measured.
-        Surface::Spindle { .. } => geom_core::poison(),
-        _ => T::zero(),
+        // No edge is moved with a spindle sheet or a spheroid (the offset
+        // door mints neither), and the meter answers poison rather than a
+        // zero that would certify an edge it never measured.
+        Surface::Spindle { .. } | Surface::Spheroid { .. } => geom_core::poison(),
+        Surface::Nurbs(_) | Surface::Approx(_) => T::zero(),
     }
 }
 
@@ -4049,7 +4049,7 @@ fn reauthor<T: Decide>(
                         let centre = flat(circle.centre().coordinates());
                         #[expect(
                             clippy::disallowed_methods,
-                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
                         )]
                         let about = flat(circle.frame().origin());
                         let (u, v) = (a - about, b - about);
@@ -6060,6 +6060,27 @@ mod latitude_radius_rows {
             ),
             Band::linear(Tol::witness()).expect("the witness band"),
         )
+    }
+
+    /// **How far a point stands off a spheroid is not read**, neither as
+    /// zero, which is on it, nor as a sphere's distance.
+    #[test]
+    fn a_spheroid_has_no_radial_residual() {
+        let frame = Frame {
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            region: ScopeRegion {
+                cover: None,
+                vertices: Vec::new(),
+            },
+        };
+        let s: Surface<f64> = Surface::Spheroid {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
+        };
+        assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
     }
 
     /// **A latitude past the float range refuses as one, typed**: its

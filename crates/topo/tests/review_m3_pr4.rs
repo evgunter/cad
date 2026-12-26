@@ -463,7 +463,7 @@ fn notch_fill_dense_ties() {
                 assert_eq!(red.contacts.vv().count(), 6, "op {op:?}");
             }
             Err(
-                e @ (BooleanError::ClassificationInvariant { .. } | BooleanError::Escalated { .. }),
+                e @ (BooleanError::ClassificationInvariant { .. } | BooleanError::Escalated(..)),
             ) => {
                 eprintln!(
                     "op {op:?}: refused: {e_at}",
@@ -659,7 +659,7 @@ fn brick_with_cone_face_at(x: (f64, f64)) -> (topo::Body<f64>, topo::FaceKey) {
         topo::construction::FaceSurface::New {
             surface: geom::Surface::Cone {
                 frame: geom::Frame::new(apex, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)),
-                half_angle: geom::HalfAngle::fixture(0.25),
+                slope: geom::ConeSlope::fixture_half_angle(0.25),
             },
             sense: geom_brep::FaceSense::ALONG,
         },

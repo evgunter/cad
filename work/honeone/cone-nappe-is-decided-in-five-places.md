@@ -2,12 +2,13 @@
 id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
-status: open
+status: parked
 opened: 2026-09-08
 priority: P1
 cost: H
 design: true
 pr: 10985
+blocked_on: [10985]
 ---
 
 
@@ -173,3 +174,5 @@ Report, with every site: `cone-nappe.md` on `analysis/honeone/re-read-1225`, by 
 - `offset_nappe::face_nappe_reading` is the nearest to a home. Its five consumers treat an undecided corner in four ways: refuse, read the double cone, call the sheet unread, or skip the corner.
 - **The question that this row carried is narrower than it said.** `split_ring_path_nappe` escalates in band and does not fold. `chart_point_cone_nappe` does fold, and hands out `singular` beside it.
 - Wrong answers that trace to a reader not being told, or not using, the face's nappe: `a-cone-faces-normal-takes-the-raw-sign-of-the-height-where-its-check-reads-the-faces-nappe` (new, not reproduced), and pcert's `a-cone-faces-nappe-is-the-edge-middles-so-an-edge-on-the-other-one-certifies`. Embed's `a-cone-face-whose-whole-height-is-within-the-band-of-its-apex-reads-a-far-point-inside` is close to them.
+
+**A second type for the same fact:** `pcurve_cache.rs` has a private `Nappe { Pos, Neg }`, whose `value` is the sign that `geom_brep::Nappe::turn` gives. It names the side of the apex that a ruling or a rim lies on, where `geom_brep::Nappe { Opening, Mirror }` names it already.

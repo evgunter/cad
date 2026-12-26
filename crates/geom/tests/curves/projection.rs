@@ -350,13 +350,14 @@ fn the_newton_jets_mint_one_unknown_each() {
     );
 }
 
-/// **A restated view's ends are the asked numbers, not constants.** A
-/// view of a periodic loop over a span that moves with a parameter reads
-/// the span through its value, and whole turns off the base turn its ends
-/// are those numbers again. At another value of the parameter a build
-/// would ask another span, so an end there re-values to no number.
+/// **A view's ends move with the span it is asked over.** A view of a
+/// periodic loop over a span that moves with a parameter, whole turns off
+/// the base turn, holds the ends asked for: at another value of the
+/// parameter each re-values to where that span ends. Red where an end is
+/// stated at the number its value was: a constant, or an unknown that
+/// re-values to nothing.
 #[test]
-fn a_restated_views_ends_are_no_constants_of_a_span_that_moves() {
+fn a_views_ends_move_with_the_span_it_is_asked_over() {
     use geom_core::sym::revalue::revalue;
     use geom_core::sym::with_session;
     use geom_core::{ParamSymbol, Real, Sym, SymBudget};
@@ -384,10 +385,10 @@ fn a_restated_views_ends_are_no_constants_of_a_span_that_moves() {
         let (a, b) = view.knot_values().domain();
         let other = |_: ParamSymbol| Some(0.25);
         (
-            revalue(at(5.4).node(), &other),
+            [5.4, 5.7].map(|x| revalue(at(x).node(), &other)),
             [revalue(a.node(), &other), revalue(b.node(), &other)],
         )
     });
-    assert_eq!(asked, Some(5.65), "the asked end moves with the parameter");
-    assert_eq!(ends, [None, None], "a view's end claims to be a constant");
+    assert_eq!(asked, [Some(5.65), Some(5.95)], "the span moves");
+    assert_eq!(ends, asked, "the view's ends are the span's");
 }

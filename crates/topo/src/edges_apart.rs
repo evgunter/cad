@@ -28,13 +28,15 @@ use std::collections::BTreeSet;
 
 use geom::cover::Cover;
 use geom_brep::curve_pair::MeetUnread;
-use geom_core::{Band, Indeterminate, Point3, Real};
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Says, Wanting, ask_of_several};
+use geom_core::{Band, Indeterminate, Point3, Real, Sign};
 
 use crate::body::Body;
 use crate::census::{OffJoints, meet_off_joints};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::proven;
-use crate::separating::{Item, anchor, apart_by, ranges_apart, world_axes};
+use crate::separating::{Item, anchor, parted_by, ranges_apart, world_axes};
+use crate::validate::AtRestRead;
 
 /// Two edges of `face`'s boundary that are not shown to meet at their
 /// corners alone.
@@ -88,14 +90,35 @@ impl<T: geom_brep::ScalarLanes> Reach<T> {
         boxes
             .flat_map(|(a, b)| a.iter().zip(b))
             .any(|(&a, &b)| ranges_apart(a, b, 0.0, band))
-            || apart_by(
+            || parted_by(
                 (body, Item::Edge(self.edge)),
                 (body, Item::Edge(other.edge)),
                 &[],
                 0.0,
                 band,
                 (&|_| self.cover.clone(), &|_| other.cover.clone()),
-            )
+            ) == Some(true)
+    }
+}
+
+/// **What the question answers.** The record says whether two edges meet and
+/// not which: every reader takes one meeting for another but to name it in a
+/// refusal, and nothing is built on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EdgesStand {
+    /// No two meet but at a corner they share.
+    Apart,
+    /// These two of this face do.
+    Meet(FaceKey, [EdgeKey; 2]),
+}
+
+impl Answer for EdgesStand {
+    fn says(self) -> Says {
+        match self {
+            Self::Apart => Sign::Negative,
+            Self::Meet(..) => Sign::Positive,
+        }
+        .says()
     }
 }
 
@@ -104,10 +127,82 @@ impl<T: geom_brep::ScalarLanes> Reach<T> {
 /// decided to meet refuses ahead of one left undecided, and the flat faces
 /// are read ahead of the others.
 ///
+/// It is one question ([`AtRestRead::LoopsMeet`]), and the record holds its
+/// answer and not the pairs that gave it: which pairs a cover clears turns
+/// with the box.
+///
 /// # Errors
 ///
 /// The pair.
 pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    body: &Body<T>,
+    faces: impl IntoIterator<Item = FaceKey>,
+    moved: &BTreeSet<EdgeKey>,
+    band: Band,
+) -> Result<(), EdgesMeet> {
+    let mut faces = Some(faces);
+    let answer = ask_of_several(
+        AtRestRead::LoopsMeet,
+        || match faces
+            .take()
+            .map_or(Ok(()), |faces| first_pair(body, faces, moved, band))
+        {
+            Ok(()) => Ok(Answered::<_, ()>::bare(EdgesStand::Apart)),
+            Err(EdgesMeet {
+                face,
+                edges,
+                how: HowEdgesMeet::Meet,
+            }) => Ok(Answered::bare(EdgesStand::Meet(face, edges))),
+            Err(open) => Err(open),
+        },
+        |open| match open.how {
+            HowEdgesMeet::Undecided(source) => AttemptEnd::Undecided(source),
+            // No margin to record.
+            HowEdgesMeet::Meet | HowEdgesMeet::Unread(_) => AttemptEnd::Unsettled,
+        },
+        |open| match open.how {
+            HowEdgesMeet::Undecided(source) => EdgesMeet {
+                how: HowEdgesMeet::Undecided(source.a_split_may_decide()),
+                ..open
+            },
+            HowEdgesMeet::Meet | HowEdgesMeet::Unread(_) => open,
+        },
+    );
+    match answer?.answer {
+        EdgesStand::Apart => Ok(()),
+        EdgesStand::Meet(face, edges) => Err(EdgesMeet {
+            face,
+            edges,
+            how: HowEdgesMeet::Meet,
+        }),
+    }
+}
+
+/// [`edges_stand_apart`], with what its pairs leave undecided on the record
+/// where it answers no meeting.
+fn first_pair<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    body: &Body<T>,
+    faces: impl IntoIterator<Item = FaceKey>,
+    moved: &BTreeSet<EdgeKey>,
+    band: Band,
+) -> Result<(), EdgesMeet> {
+    let (found, left) = Wanting::reading(
+        "a meeting is definite at every member, and answers whatever another pair does",
+        || pairs_stand_apart(body, faces, moved, band),
+    );
+    let met = |found: &EdgesMeet| matches!(found.how, HowEdgesMeet::Meet);
+    if !found.as_ref().is_err_and(met) {
+        left.rests();
+    }
+    found
+}
+
+/// The pairs of [`edges_stand_apart`], in turn.
+///
+/// # Errors
+///
+/// The pair.
+fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
     moved: &BTreeSet<EdgeKey>,
@@ -141,10 +236,14 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 } else {
                     (b.edge, a.edge)
                 };
-                if !moved.contains(&edge)
-                    || a.apart(b, body, band)
-                    || !read.insert((edge.min(other), edge.max(other)))
-                {
+                if !moved.contains(&edge) {
+                    continue;
+                }
+                let (apart, _) = Wanting::reading(
+                    "two edges whose covers are not shown apart are read against each other, and that reading answers",
+                    || a.apart(b, body, band),
+                );
+                if apart || !read.insert((edge.min(other), edge.max(other))) {
                     continue;
                 }
                 let how = match meet_off_joints(body, edge, other, normal, band) {

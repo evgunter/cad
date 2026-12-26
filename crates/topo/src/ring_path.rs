@@ -57,11 +57,11 @@
 //! (a drum wall's section loop, which goes all the way round) or not,
 //! separates it. Which side of it is the region a curve bounds is the
 //! curve's to say only where it does not wind: there it bounds a disc.
-//! So a parity read as membership of a cylinder face's region (the ring
-//! re-homing's) rests on the face being a disc of the chart, no loop of
-//! it winding round the axis, as on a cone and a torus; a run that
-//! winds (a seamless band's) bounds no disc, and its side would be read
-//! off its orientation, which the parity does not see. On a cone, the paths run on the punctured nappe, an annulus, and
+//! Where it winds (a seamless band's run), its orientation says, which a
+//! path that arrives on the curve reads and a parity between two points
+//! does not see. The ring re-homing reads by arrival
+//! (`chord_join`'s `path_ring_side`), so on a cylinder it needs a curve
+//! that separates and no disc. On a cone, the paths run on the punctured nappe, an annulus, and
 //! the curve bounds a disc of it: it lies on one face, and no loop of the
 //! face winds round the axis, so no curve on it winds round the apex. On
 //! a torus, the paths run anywhere on it and the curve bounds a disc: it
@@ -70,8 +70,13 @@
 //! lifts closed. A loop that does not wind is one whose chart walk closes
 //! on its start, its deck elements composed to the identity
 //! (`pcurves::loop_windings`' `zero`); nothing about how far the loop
-//! spans the chart enters, and the at-rest pass does not yet refuse a
-//! loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
+//! spans the chart enters. The face merge makes no loop that winds: on a
+//! carrier with a period it leaves the run unmerged where a shared edge
+//! that does not dangle may be the cut that keeps the period open
+//! (`merge_faces`' `Doubled::PeriodCut`), and where no loop of the merged
+//! face closes in the chart as its outline (`curved_outline_ring`), each
+//! `MergeCoplanarError::PeriodClosure`. The at-rest pass does not yet
+//! refuse a loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
 //! across a curve that bounds is its ends' sides of the disc, whichever
 //! way round the tube or the axis it goes.
 //!
@@ -153,6 +158,12 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Two edges of a loop run along one curve.
+        OneCurve,
+        /// A loop runs back along itself, within the band.
+        RunsBack,
+        /// A ring stands farther from a piece's edges than the piece is wide.
+        ClearOfThePiece,
     }
 }
 
@@ -175,7 +186,7 @@ pub(crate) enum Quadric<T: Real> {
     /// `axis` from the apex.
     Cone {
         axis: geom::Line<T>,
-        half_angle: T,
+        slope: geom::ConeSlope<T>,
     },
     /// `axis` from the centre.
     Torus {
@@ -201,9 +212,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
+            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle: half_angle.get(),
+                slope,
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -240,10 +251,10 @@ impl<T: Decide> Quadric<T> {
             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
             Self::Cone {
                 axis: line @ geom::Line { dir: axis, .. },
-                half_angle,
+                slope,
             } => {
                 let (h, w) = line.param_and_offset(p);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 w.normalize() * c - axis.get() * h.select_le_zero(-s, s)
             }
             Self::Torus { axis, major, .. } => {
@@ -1238,7 +1249,7 @@ impl<T: Real> LoopArc<T> {
 /// join's edge plane.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn conic_plane<T: Real>(conic: &dyn Conic<T>) -> (Point3<T>, Vec3<T>) {
     conic.plane()
@@ -1676,7 +1687,7 @@ impl<T: Decide> Quadric<T> {
 ///   decided arc length away can still be inside its reach.)
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
@@ -2352,7 +2363,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
 /// rounding its stored semi-axes and far centre amplify.
 #[expect(
     clippy::disallowed_methods,
-    reason = "stored circle centres among the terms a path's readings are charged the spread of, while those readings read them (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
+    reason = "stored circle centres among the terms a path's readings are charged the spread of, while those readings read them (work/curve/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     let mut points = Vec::with_capacity(3 * path.pieces.len() + arcs.len());

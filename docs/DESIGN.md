@@ -233,7 +233,8 @@ question ([one-way.places]):
   ring torus, a spindle's sheet) is decided on the run's band where the
   surface comes to exist, and held as a witness that hands out `Size`s.
   No later reader decides it again.
-- **A cone's half-angle** is an exact type, strictly inside `(0, π/2)`.
+- **A cone's opening** is held as its slope `tan α`, an exact type,
+  positive and short of the slope whose half-angle rounds to a right one.
   Where its band fact lives, and at which lever, is open
   (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
 - **A builder that computes a size returns `Result`**, and poison flows
@@ -358,6 +359,29 @@ its own. A consumer serving fewer pairs matches on the reading's answer
 and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
+
+**Over the region where the answer is used** `[one-way.region]`: a fact
+about two carriers is read over the points that its answer is used for,
+taken from the covers of the cells that use it, and never from where a
+reader stands. What may then be read again depends on what the fact is.
+
+- **A claim is about points.** One about every point (each point of these
+  faces is within ε of that surface) holds over any part of its region,
+  and one about some point (somewhere these faces part) over any region
+  that holds that point. So a claim may be asked of another region, by its
+  one reading. The answers may differ, and each is right for its own
+  region: two faces that part over their whole width can lie on one
+  surface over a strip of it.
+- **A choice is what a result is built from**: which curve stands for a
+  section, how many pieces it has. Two choices do not combine, so it is
+  made once for the pair in an operation, over everywhere that the pair's
+  faces can meet, and is held. A reader that uses less of it takes its
+  part and does not choose again.
+
+So whether one surface holds some faces is read over all of those faces,
+and how two surfaces meet over where their faces can meet. *Not yet*
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
+`work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
 
 **Total**: a reading is one exhaustive match over its kind or kind pair,
 with one method fixed per arm. An unlisted arm refuses typed, naming
@@ -685,15 +709,21 @@ coordinate at fixed δ.
 an enclosure, never a number alone, and its width is part of the value.
 How narrow it must be depends only on what it is for, so there is one
 door, and every caller states its purpose and its work budget at the
-call; there is no default.
+call; there is no default. A question names the one quantity that it is
+about, and its answer holds that quantity alone: a measurement read on the
+way to another is not an answer, since nobody said how narrow it had to
+be. *Today's means:* the quantity is part of the question's type, and the
+closed-form reading, which has no width to state, stands outside the rule. *Not
+yet:* a volume's answer still carries the area, and no question asks for one
+(`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
   ([verdicts]), and closed data at the public doors. A sign is read off
-  the enclosure alone. The door refines where the enclosure is widest
-  until the predicate is decided, no narrower enclosure could decide it,
-  refinement stops paying, or the budget is spent, and records the
-  decision at every round it asks.
+  the enclosure alone. The door refines whatever the answer still waits
+  on, widest first, until the predicate is decided, no narrower enclosure
+  could decide it, refinement stops paying, or the budget is spent, and
+  records the decision at every round it asks.
 - **A claim on a volume states its own tolerance**, a volume, beside its
   bound. ε says how far a point may be out, and how much volume matters
   is for the claim's author to say, claim by claim. So this tolerance is
@@ -708,14 +738,19 @@ call; there is no default.
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
 - **A consumer that wants the number and nothing else passes a
-  resolution**: the boundary displacement that the enclosure's width may
-  amount to. That is a sizing and decides nothing against ε. The model
-  defines a volume only to ε of boundary displacement, so no finer
-  resolution is offered. Whoever would compare the result against
+  resolution**, which for a volume is the boundary displacement that the
+  enclosure's width may amount to. That is a sizing and decides nothing
+  against ε. The model defines a volume only to ε of boundary
+  displacement, so no finer resolution is offered. Whoever would compare the result against
   anything passes that comparison instead, so no decision is made on a
   bracket sized by a guess; the same holds of any bound a kernel
   decision stands on. A reading that only builds such a bound keeps or
   drops what it reads on certified error, and asks no band of its own.
+- **An area's resolution is an area.** A ripple lower than ε can multiply
+  a surface's area, so no displacement of the boundary answers to a width
+  of its area, and ε sets no least one. The area measured is that of the
+  surface as the body describes it. What a claim on an area would mean is
+  open for the same reason, and the door offers none.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
   budget refuses that. The kernel's own questions each state a constant,
@@ -779,11 +814,11 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-a pipe whose two bends have nearly equal rings
-(`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
-a bend that opens on a flare
-(`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
-and a ball a fraction of ε off the circle it shares with a bend
+a bar of straight sides bent on two nearly equal rings, or with a corner or
+a slant just past the band
+(`work/importgate/a-bar-bent-on-nearly-equal-rings-or-with-a-side-or-corner-just-past-the-band-does-not-re-import.md`),
+and a ball or a sloped flare a fraction of ε off the circle it shares
+with a bend
 (`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
 refuse.
 
@@ -970,7 +1005,19 @@ tier 3 kept takes the bundle, never the bare body.
   reading the operand), and material it added that overlaps another
   piece is a new interference finding, never a refusal
   ([operations.operators]). Nor does anything a `⊔` finds between its
-  operands refuse ([assertions]).
+  operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
+  decides its pieces' overlaps again
+  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
+  a blend refuses where another piece rests on the blended one within its
+  fill
+  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
+  a draft refuses where the material it adds overlaps another piece
+  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
+  and nothing quiets an overlap of added material
+  (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
+  A made cell within reach of a curved face of another piece is said
+  undecided
+  (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 - **Its verdict is a fact of the shape**, up to isometry. The session
   box is not, being about where the body lies; nor is which finding the
   embedding question meets first, since it stops there. The refusal
@@ -1088,15 +1135,18 @@ changes their cells, never re-derived at the gate.
   joinable vertices. Merging **never fuses two vertices into one**; the
   record carry rests on it. What member order may decide within one
   n-ary operator is [operations.operators]'s.
-- **An edge ends where the way its two faces meet changes.** Along one
+- **An edge ends where its two faces' crease changes sign.** Along one
   edge they meet as a convex crease, a concave crease or a tangency.
-  Where that changes along a curve that they share, and the faces are
-  tangent there and lie flat, the point is a vertex of the body and no
-  join removes it. Where they do not lie flat, no body is built. A
-  change is between two decided readings. A stretch where the reading is
-  undecided ([edges]) gives no place for a vertex, so it ends no edge by
-  itself. *Not yet:* no door places the vertex, and such an edge refuses
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  Where a crease passes from one side, decided past the band, to the other
+  along a curve that they share, and the faces are tangent there and lie
+  flat, the point is a vertex of the body and no join removes it. Where
+  they do not lie flat, no body is built. A crease that comes within the
+  band along a part of its edge, or goes smooth there, has not changed
+  sign, and ends no edge: where such a stretch begins is known only as
+  well as the band allows, so it has no place for a vertex. Nor has a
+  stretch where the reading is undecided ([edges]). *Not yet:* only a
+  loft's edges are ended so, and from any other door such an edge refuses
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds
@@ -1153,12 +1203,13 @@ The type is `EdgeDescription<T>`
   joins by measurement. A witness requires transversality along the
   locus, or, at a tangency of order k, the k-jet's margin at order k+1,
   transverse to the locus. A witness certifiable as neither fails
-  loudly, at construction exactly as at import. So does any locus that
-  reads definitely transverse at some stations and definitely smooth at
-  others, unless the smooth ones lie beside an end toward which its
-  faces close (`crates/geom-brep/README.md`, C7). A door that makes a
-  locus whose faces change how they meet ends an edge at the change
-  ([topology.conventions]).
+  loudly, at construction exactly as at import. So does any locus along
+  which the faces part past the band to one side at one place and to the
+  other side at another. One that is smooth along a part and creased to
+  one side elsewhere is a crease (`crates/geom-brep/README.md`, C7); a
+  curve that had to be found must still be located along the smooth part.
+  A door that makes a locus along which the crease changes sign ends an
+  edge at the change ([topology.conventions]).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
   order k), and the description keeps no second record of it. An
@@ -1301,6 +1352,32 @@ comparison of printed values decides which record a face wears. Each
 face is certified against its record, and the writer emits one entity
 per record.
 
+**A document holds the file that it imports.** `[import.document]` A
+file is the text of a construction, as a profile's program is, so what a
+document states is the file's content and how to read it. The body is
+built from that content again whenever the document is, and is stored
+nowhere ([topology.body]). Nothing looks for the file outside the
+document ([pure-model]), so a part that is an import builds the same
+wherever it is taken, and a newer file on a disk changes nothing until
+someone puts it in the document. *Today's means:* an `Import` node, with
+its body in a space of its own; a saved document carries the bytes, and
+its hash covers them by their own hash. *Not yet*
+(`work/export/a-document-cannot-hold-an-imported-body.md`).
+
+**Replacing an import's file says that the same part has been revised.**
+`[import.revision]` The edit states which cells of the new file are which
+cells of the old. Those keep their names, wherever they now lie, so what
+selects them goes on, here and in every document that uses the part.
+Whatever the edit does not state is new, and the old name stops and says
+so ([loud-failure]). A file's own numbering keeps nothing, because it is
+the order in which one writer printed. What is the same is the author's
+to say, so nothing is kept unless a person has accepted it, and no check
+afterwards disputes it. To put *another* part there is a different act: a
+new import, with its readers re-pointed. *Today's means* of finding what
+to propose: a new face is offered as an old one where the two lie on one
+surface at the file's band, overlap, and are each other's only match.
+*Not yet* (the same row).
+
 **Non-goal: feature recognition.** Adoption recovers *what each locus
 is*, not *how the body was modeled*. An imported body carries no
 parameters, so error propagation has nothing to vary over it.
@@ -1335,6 +1412,33 @@ nominal). Evaluation reports either as that node's typed error. So the
 edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
 write.
+
+**A read that an edit of something else has left with nothing to read is
+unresolved, and a document may hold it.** `[recipe.unresolved]` What a
+read needs of the variable that it reads (that it is still there, that
+it is one body and not a family, that it takes as many indices as the
+read gives) is a fact about both, so an edit of the variable can make it
+false and never touch the reader. That edit lands and reports each read
+that it left unresolved. Saving and loading accept the document,
+evaluation refuses at the reader for the same reason, and nothing is
+re-pointed (REFERENCES DM6).
+
+- **It is worked out from the document and never stored**, so a read
+  resolves again once what it reads is back. One function says what a
+  read reads, or why it reads nothing, and every door, report and
+  evaluation asks that one.
+- **A read that an edit writes has to resolve.** An edit writes a read
+  where what it stores there differs from what was there, so a list
+  stated again writes only the reads that changed in it.
+- **Loading refuses only what no edit of something else could make
+  false**: today, that ids are minted, that a variable keeps its kind,
+  that names are unique and that nothing reads itself. So every document
+  that edits can reach saves, and loads to itself.
+
+*Not yet*: a changed index, a deleted one and a picked piece that has
+gone leave a document that does not save, and some edits are refused for
+the readers of what they change
+(`work/refs/a-rank-change-leaves-readers-unsaveable.md`).
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may
@@ -1500,9 +1604,7 @@ placement's alone.
   open. Today's means is the cut, by a plane or an axis that crosses what
   it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
   axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross. *Not yet:* the pivot and the
-  frame are not built so
-  (`work/msolve/a-pivot-and-a-frame-are-built-by-a-cut.md`).
+  cut refuses where the two do not cross.
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is
@@ -1543,9 +1645,10 @@ the whole body. The means:
   the change;
 - a name is passed on (`crates/editor-core/src/names/README.md`, N1).
 
-*Not yet:* the index is made whole for each result, and only the
-boolean's crossing sweep and its point-in-solid questions start at it.
-Most stages of an operation still walk the whole body
+*Not yet:* the index is made whole for each result, by its finish. The
+boolean's searches for what meets and its point-in-solid questions start
+at it; the finish's own checks and the other operations do not. Most
+stages of an operation still walk the whole body
 (`work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`
 lists them).
 
@@ -1612,9 +1715,10 @@ finding of its own.
 **Repetition is written.** A document repeats only inside a **binder**
 `{k in D: …}`, a scope in the recipe. Its domain `D` is a range `0..N`,
 `N` any `Count` expression, or a family's own keys (`k in holes`), and
-its index `k` is a `Count` over that domain. A binder may bind several
-indices, `{i in 0..R, j in 0..C(i): …}`. It **yields** names, each a
-**family** of its kind (a `Bodies` is the family of `Body`), flat and
+its index `k` is a `Count` over that domain. *Not yet*: a domain of a
+family's keys (`work/refs/a-binder-cannot-range-over-a-familys-keys.md`).
+A binder may bind several indices, `{i in 0..R, j in 0..C(i): …}`. It
+**yields** names, each a **family** of its kind (a `Bodies` is the family of `Body`), flat and
 keyed by the tuple of indices, outermost first. Inside a binder a step
 repeats exactly when it reads `k`, directly or through another
 definition. No node holds a template, and there is no pattern operation.
@@ -1623,8 +1727,9 @@ A profile's program repeats part of itself with `each k { … }`
 
 **Containment.** A definition that reads `k` may be read only by
 definitions that read `k`, or by its binder's yields. Any other reader
-is refused when written, and on load is unresolved and typed, so no
-reader outside a binder silently becomes plural. A binder with no yield
+is refused when written, and is unresolved where an edit elsewhere makes
+it one ([recipe.unresolved]), so no reader outside a binder silently
+becomes plural. A binder with no yield
 is refused.
 
 **Reading a family.** A read at a full key is one member anywhere:
@@ -1645,10 +1750,22 @@ kind says what is meant:
 - An irregular family is its members written out; there is no list
   literal.
 
+**No edit changes which member a read means.** `[repetition.keys]` A
+read says which member by its key, and the family's indices can be
+nested, dropped or put in another order without the reader being
+touched. So a key holds what each of its counts is a count of. Today it
+stores each count beside the id of its index, as a member's name does,
+and is written and shown by position, `xs[2]`. It resolves where its
+indices are its family's, or, at a list seat, the outermost of them,
+which is a row. *Not yet*: a key stores positions, and can come to mean
+another member with nothing said
+(`work/refs/a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved.md`).
+
 **Where an index enters.** Into a placement, an index enters as a slide
 or a spin that is an expression over it, or through a mate whose target
-is a member of another family (`bolt.axis ≡ holes[k].axis`). No pose is
-constructed from an index. So an `Axis` mate with `spin =
+is a member of another family (`bolt.axis ≡ holes[k].axis`). No 3-D pose
+is constructed from an index; a profile's own points and directions may
+be, since the coordinates that they are written with are expressions. So an `Axis` mate with `spin =
 scalar(k)·turn/N` is a ring and a slide of `scalar(k)·pitch` a row, and
 lockstep is one binder over a family's keys. `Count` arithmetic is exact
 and includes `mod`, so a ring's neighbour relation is one statement
@@ -1770,10 +1887,10 @@ built in the target space defines and that does not read this placement.
 
 - **A mate places and never checks**, and holds no number of its own. A
   standoff along a plane's normal is a construction on the target.
-- **A plane, axis or direction mate holds its sense**, same or opposed,
-  so there is one place to say it: a side flipped an odd number of times
-  in this document is refused, naming the variable and the sense to
-  write. A flip inside a copied source is that pose's own. A point mate
+- **A plane, axis, pivot or direction mate holds its sense**, same or
+  opposed, so there is one place to say it: a side flipped an odd number
+  of times in this document is refused, naming the variable and the sense
+  to write. A flip inside a copied source is that pose's own. A point mate
   has no sense to hold, and a frame turned over is a `Flip`, which is
   another pose. (A flag's `Flip` keeps its side: the half-turn about the
   line in its plane perpendicular to its own.)
@@ -1784,14 +1901,16 @@ measured so that no reference axis is chosen on either side, and so that
 zero says the two spaces agree, up to the orientation, as far as the
 mates allow.
 
-- **Where the mates fix a direction**, the placement writes an
-  **orientation**: one of the 24 ways the source's axes lie along the
-  target's, saying where the copy's mated direction should point. The
-  **least turn** carries that onto the mated direction, and every value
-  beside the mate is read through it. The **spin** is about the target's
-  own direction, whatever the contact's sense. A **slide** runs along
-  the mated direction, along a target axis as the least turn carries it,
-  or along a direction read off a body in the target space.
+- **Where the mates fix one direction and leave the turn about it**, the
+  placement writes an **orientation**: one of the 24 ways the source's
+  axes lie along the target's, saying where the copy's mated direction
+  should point. The **least turn** carries that onto the mated direction,
+  and every value beside the mate is read through it. The **spin** is
+  about the target's own direction, whatever the contact's sense. A
+  **slide** runs along the mated direction, along a target axis as the
+  least turn carries it, or along a direction read off a body in the
+  target space. A flag mate fixes every turn, and its slide runs along
+  the target's line.
 - **Where none is fixed**, the rotation is a written chain of at most
   three spins, no two in a row about one axis. Turns do not commute, so
   the author writes the order.
@@ -1843,7 +1962,7 @@ A plate with a pocket, a rib and a hole, held by a bolt and a nut:
                                 x = hx, y = hy}
     part   = fillet((base − pocket) ∪ rib, edges, r) − hole
     p      = place part     {target world; zeros}
-    bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (flip);
+    bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (opposed);
                              spin = 0}
     nut    = place nut_doc  {target world; axis ≡ bolt.axis;
                              face ≡ p.bottom (opposed); spin = 0}
@@ -1906,8 +2025,12 @@ document's constructions and statements generate:
 - **A mate** states that the two poses it equates, read with its sense,
   are one construction, wherever the placement evaluates. So a wall each
   part builds through the edge of a mated flag, at one angle to it by
-  construction, is one construction read over both. A pose a value moves off the mate's target (a standoff) is
-  not one with it.
+  construction, is one construction read over both. A pose a value moves
+  off the mate's target (a standoff) is not one with it.
+
+  *Not yet:* a corner that such a wall lays on the mated edge, and a wall
+  of a part from another document where an operator reads the two
+  (`work/coincide/a-corner-on-a-mated-edge-is-unproven-where-two-parts-are-glued.md`).
 - **A traced profile** states a tangency: a piece drawn along a face's
   trace and swept by a motion in the symmetry that face's construction
   states is tangent to the face along the swept curve. One whose frame's
@@ -2005,9 +2128,20 @@ one space ([placement.spaces]).
 **An assertion checks and never places.** `Assert { measure, relation,
 bound }` (`≤`, `≥`, `=`, the bound a variable) states a relation the
 author claims and the kernel checks. It is reported, and never refuses
-the build. Its subject may be `clearance(a, b)` between two selections,
+the build. Its subject may be `min distance(a, b)` between two selections,
 decided by ERROR-DESIGN E7's sweep at the bound without computing the
 minimum.
+
+**What a part is for is said by its author, and by nothing else.** Some
+questions about a part have no answer until its author says what is
+meant: which way it leaves its mould, and how much its walls must lean.
+Each is an assertion that carries what was meant, and on a part where
+nobody asserted it nothing is said, since a direction guessed for a part
+that nobody moulds is a finding about nothing ([intrinsic.no-guess]).
+Such a requirement is decided as it stands, with no value computed that
+arithmetic could then read. Today these are a clearance, and DRAFT-DESIGN
+DR6's two: that a body releases along a pull, and that faces have a
+least draft.
 
 **Existence is a claim.** Every body seat takes ∅ as a normal body
 ([topology.conventions]), so that a body exists is something an author
@@ -2038,21 +2172,28 @@ checked all the same.
 **What quiets a finding.** `[assertions.quiet]` A holding assertion
 quiets a finding when it says the same thing, and speaks for nothing
 else, so a new contact or overlap is loud until something says
-otherwise. Saying the same is:
+otherwise. Saying the same is, in the measures of
+ERROR-DESIGN E3:
 
 | Finding | A holding assertion that says it |
 |---|---|
-| contact | `Gap = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie |
-| flush pair | `Gap = 0` over the two faces, read on their sides |
-| interference | `Gap ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, a vertex on a split's plane) | `Distance = 0` between those poses, or for the vertex `Gap = 0` |
+| contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` where one is round, or an edge or a vertex (`max`, where the far side is what touches, as between two rods nested) |
+| flush pair | `offset = 0` over the two faces, read on their sides |
+| interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap (for a round one, the `min` or `max` that its contact is said by), where every face bounding it lies between the carriers of an asserted pair |
+| poses that coincide (a centre on an axis, a vertex on a split's plane) | `offset = 0` between them |
+| two axes that are one | `offset = 0` of either face's stretch of its own axis from the other axis |
+| two axes that meet | `min distance = 0` between the axes |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
-- An assertion about two bodies meeting reads the `Gap`'s output
+- An assertion about two bodies meeting reads the offset's output
   directly and admits only values of the finding's sign. A contact, a
-  flush pair and coinciding poses are quieted by `= 0` alone: a bound
-  there is a tolerance, not the statement.
-- A `Gap` reads each face's material side, so a tangency between opposed
+  flush pair, coinciding poses and meeting axes are quieted by `= 0`
+  alone: a bound there is a tolerance, not the statement. A distance between
+  parts has no sign, so it quiets no contact.
+- Over two flat faces only the bare offset says a finding. A face that
+  leans can have a `min offset` below 0 beside the other, where nothing
+  overlaps.
+- An offset reads each face's material side, so a tangency between opposed
   faces (a rod resting on a plate) is a contact it can state. It reads
   bodies of one space, so it quiets only findings between those.
 - An overlap the kernel cannot bound is loud, and nothing quiets it.
@@ -2410,9 +2551,10 @@ otherwise.
 - **Incremental recompute**: evaluation is memoized per node on content
   and naming keys, so an edit recomputes only what is downstream of it.
   Tessellation is memoized per face the same way
-  (`crates/mesh/src/memo.rs`). *Not yet:*
-  a resident cache (the memo is the prior `Evaluation` the caller hands
-  back; `work/doctail/evaluation-has-no-resident-cache.md`).
+  (`crates/mesh/src/memo.rs`). The results outlive the run that made
+  them, in a store of bounded size that the caller holds for the document
+  (`KeptResults`), and an operation that one run is working out no other
+  starts again.
 - **A cheap result does not wait for a slow one**, and no result, record
   or refusal depends on what finished first. Today a node starts once
   everything it reads has its result, and is handed out as it settles

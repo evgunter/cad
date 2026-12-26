@@ -888,9 +888,10 @@ pub(crate) fn lies_within(
     surface: &geom::Surface<Interval>,
     band: Band,
 ) -> Option<f64> {
-    let (read, _) = geom_core::k_stats::detached(|| {
+    let read = geom_core::k_stats::sealed(|| {
         geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
-    });
+    })
+    .dropped_under("F80");
     matches!(read, Ok(geom_brep::BandReading::Within { .. }))
         .then(|| geom_brep::distance_within(surface, band.zero()))
         .flatten()
@@ -952,6 +953,7 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// spends without passing the part's own. **It only withholds**: a set not
 /// shown clear is read by its cells, whose own floor and budgets say why it
 /// refuses.
+// work-bound: cap — the set is not shown clear, and its cells are read, which refuse by their own bounds
 const NEAR_CUTS: u32 = 64;
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
@@ -1135,7 +1137,7 @@ pub(crate) enum ClearedBy {
 ///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
-/// - **A spindle sheet, a spline, a fitted surface**: not read.
+/// - **A spheroid, a spindle sheet, a spline, a fitted surface**: not read.
 pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,
@@ -1156,7 +1158,9 @@ pub(crate) fn cuts_in_one_piece(
                     clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band)
                 })
         }
-        SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => false,
+        SurfaceKind::Spheroid | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => {
+            false
+        }
     }
 }
 
@@ -2528,7 +2532,7 @@ pub(crate) mod margin_rows {
             Shape::Cone(a) => (
                 Surface::Cone {
                     frame: along(-h / a.sin()),
-                    half_angle: geom::HalfAngle::fixture(a),
+                    slope: geom::ConeSlope::fixture_half_angle(a),
                 },
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),
@@ -2655,16 +2659,20 @@ pub(crate) mod margin_rows {
         let along_x = |d| line(o, [1.0, 0.0, 0.0], d);
         // An arc of the circle about `z` of radius `r` at height `h`.
         let arc = |r: f64, h: f64, key| {
-            EdgeCurveSpec::arc_of_circle(Curve3::circle(at([0.0, 0.0, h]), z, size(r), x), 0.2, 1.7)
-                .unwrap()
-                .at_rest_in_chart(key, false)
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(Curve3::circle(at([0.0, 0.0, h]), z, size(r), x)),
+                0.2,
+                1.7,
+            )
+            .unwrap()
+            .at_rest_in_chart(key, false)
         };
         let section = |a, b, carrier: Curve3<f64>, (t0, t1): (f64, f64)| EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(a, b),
                 selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -2818,7 +2826,9 @@ pub(crate) mod margin_rows {
             );
             let circle =
                 geom::Curve3::circle(Point3::origin(), z, geom_core::Size::fixture(1.0), x);
-            let tilted = EdgeCurveSpec::arc_of_circle(circle, -0.5, 0.5).unwrap();
+            let tilted =
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), -0.5, 0.5)
+                    .unwrap();
             let rise = 1.0 - 0.5_f64.cos();
             let sine = sag / rise;
             let cosine = (1.0 - sine * sine).sqrt();
@@ -2949,7 +2959,7 @@ pub(crate) mod margin_rows {
         let (t0, t1) = curve.params();
         let spec = geom_brep::EdgeCurveSpec {
             description,
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -3320,12 +3330,12 @@ pub(crate) mod margin_rows {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(Point3::new(off - r, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::new(off / 2.0, 0.0, 0.0),
                 circle.axis(),
                 geom_core::Size::fixture(r - off / 2.0),
                 circle.frame().u_ref(),
-            ),
+            )),
             param_start: t0,
             param_end: t1,
         };
@@ -3382,7 +3392,7 @@ pub(crate) mod margin_rows {
                     pair: geom_brep::SurfacePair::new(plane, cylinder),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

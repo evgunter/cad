@@ -125,7 +125,7 @@
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, Vec3};
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
+use profile::{End, Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
@@ -135,7 +135,9 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
-pub use crate::blend::reach::band_reach_for_tests as band_reach;
+pub use crate::blend::reach::{
+    band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
+};
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
 use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
@@ -334,10 +336,15 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -665,9 +672,13 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
     );
     body.mef(
         MefSite::Chords { he1, he2 },
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(surface, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(surface, false),
         FaceSurface::Inherit,
         tol,
     )
@@ -3115,6 +3126,47 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_construction`] matched in order, with no edge read for a
+/// turn: the door to a loft whose walls fold through each other, which
+/// the loft refuses.
+///
+/// # Errors
+///
+/// The door's own, short of reading the turns.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 40 × 30 rectangle at `z = 0` under a centred circle of radius 8
+/// at `z = 10`**, the circle drawn as four arcs, its first joint `phase`
+/// degrees round from `+x`, and matched in order from the rectangle's
+/// lower left corner. How far that corner's joint is turned past it
+/// decides the walls' seams: at -135 no seam turns, at -30 each turns from
+/// convex to concave where its walls lie flat, at 0 a wall pinches there
+/// and at 45 the walls fold.
+#[must_use]
+pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
+    let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
+    (sections.to_vec(), stacked_at(&[0.0, 10.0]))
 }
 
 /// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius

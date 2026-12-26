@@ -142,7 +142,7 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
             let measured = x0 == 0.3 && theta == 0.3 && Tol::witness().eps() == 1e-6;
             assert!(
                 measured
-                    && matches!(e, topo::BooleanError::Escalated { .. })
+                    && matches!(e, topo::BooleanError::Escalated(..))
                     && read.contains("SectorSide")
                     && read.contains(topo::SectorPairRead::FaceDeparture.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
@@ -338,7 +338,11 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "pipe cut on a tilt",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
-            0x2434_bbbc_7caa_4194,
+            // PR 10790's value (every frame a rotation). PR 10738 re-pinned it
+            // on its branch before PR 10790 joined it; on main its root's ulp
+            // no longer moves the bytes: PR 10738's parent and its merge both
+            // read this.
+            0x4a31_2b95_2160_7ee9,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",

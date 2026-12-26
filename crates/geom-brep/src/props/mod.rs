@@ -33,23 +33,22 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's, a cone's and a torus's about
-//!   their anchor's lever, a sphere's about its centre. It is
+//!   of its vertices' box, a curved face's about its anchor's lever. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
-//!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's and a cone's are read at their
-//!   anchor: the curvature term and the anchor's offset term
-//!   (`curved::cylinder_shape`, `cone_shape`). A torus's is read loop by
-//!   loop, each about a point of the torus beside one of its own: the
-//!   curvature term there and that point's offset from the anchor
-//!   (`curved::torus_loop`). A sphere's is read against its centre `c_f`,
+//!   anchor's offset from its record times the projected area, and its
+//!   strip's flux ([`planar_face_about`]). A cylinder's, a cone's and a
+//!   sphere's are read at their anchor: the curvature term and the
+//!   anchor's offset term (`curved::cylinder_shape`, `cone_shape`,
+//!   `curved::sphere_face`). A torus's is read loop by loop, each about a
+//!   point of the torus beside one of its own: the curvature term there
+//!   and that point's offset from the anchor (`curved::torus_loop`). A
+//!   sphere face as wide as its radius is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
-//!   normal, `radius·Area_f`.
-//!   `s_f = ±1` records whether the face's outward normal is the chart
-//!   normal or its negation, recovered from stored boundary data
-//!   (below).
+//!   normal, `radius·Area_f`. `s_f = ±1` records whether the face's
+//!   outward normal is the chart normal or its negation, recovered from
+//!   stored boundary data (below).
 //!
 //! **Where the orientation lives after M5 S10.** `topo::Face` now
 //! carries an explicit `sense` bit, but this module remains almost
@@ -58,9 +57,10 @@
 //! interior-left rule already ties to the *outward* normal; `revert`
 //! reverses loops and flips `sense` in the same step, so feeding the
 //! bit into a winding-derived term would negate the volume twice. The
-//! bit enters only on the sphere, whose Gauss–Bonnet area reads its
-//! arcs' curvature against the outward normal and whose radial term
-//! `s_f` IS the bit (`curved::sphere_face`). There the boundary's own
+//! bit enters only on the sphere, whose area is signed by it, whose
+//! Gauss–Bonnet reading takes its arcs' curvature against the outward
+//! normal and whose radial term `s_f` IS the bit
+//! (`curved::sphere_face`). There the boundary's own
 //! reading of the side (`curved::sphere_loop_side`) is held against
 //! the bit before it is used, and a contradiction refuses; elsewhere
 //! the *agreement* of the two encodings is a tier-3 obligation (check
@@ -69,9 +69,11 @@
 //! Areas of curved faces: a cylinder's, a cone's and a torus's from the
 //! chart Jacobian over the region their loops bound (`−∮ v du` on the
 //! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
-//! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
-//! planar face's `‖A⃗_f‖` (rings subtract automatically via their
-//! stored opposite orientation).
+//! sphere's its outer region's less its holes', each from the curvature
+//! term and `A⃗` at its own loop's anchor, or by Gauss–Bonnet over its
+//! circle arcs where the loop is as wide as the radius; a planar face's
+//! `|A⃗_f·N|/|N|`, its plane's inside the feet of its boundary (rings
+//! subtract automatically via their stored opposite orientation).
 //!
 //! # Boundary closed forms
 //!
@@ -137,11 +139,13 @@
 //! (`SphereFaceRead::LoopClosed`). The vector area reads the loop-local vertex
 //! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
+mod bernstein;
 mod bracket;
 mod closure;
 mod cone_shape;
 mod curved;
 mod loop_area;
+mod planar;
 pub mod quad;
 pub mod rational_rim;
 pub mod spiric;
@@ -168,15 +172,18 @@ pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
-    iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    is_rest_of_torus, iso_rectangle_sides, require_cone_cap, require_iso_rectangle,
+    require_one_chart_branch, seam_loops, sphere_face_at_offset, sphere_offset,
+    sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
-    NoTermAt, SegmentKind, SegmentQ, SegmentTerm, arc_segment_term, chord_bulge,
-    closed_segment_term, closure_vector_area, is_rational, loop_vector_area, segment_kind,
-    vector_area_reads,
+    NoTermAt, PlanarEdgeArea, SegmentKind, SegmentQ, SegmentTerm, StatedPlane, arc_segment_term,
+    chord_bulge, closed_segment_term, closure_vector_area, edge_vector_area, is_rational,
+    loop_vector_area, planar_edge_area, segment_kind, stated_plane, vector_area_reads,
 };
+
+pub use planar::{BoundarySums, PlaneRecord, planar_face, planar_face_about};
 
 /// Whether `predicate` is decided by a face's mass-properties reading:
 /// a name of a family declared in this module or under it.
@@ -391,8 +398,18 @@ impl<T: Real> LoopEdge<T> {
     #[must_use]
     pub fn carried(&self, by: Point3<T>) -> Self {
         let shift = |p: Point3<T>| Point3::origin() + (p - by);
+        Self {
+            carrier: self.carrier_carried(by),
+            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
+            ..self.clone()
+        }
+    }
+
+    /// [`Self::carried`]'s carrier alone.
+    pub(crate) fn carrier_carried(&self, by: Point3<T>) -> Curve3<T> {
+        let shift = |p: Point3<T>| Point3::origin() + (p - by);
         let back = -(by - Point3::origin());
-        let carrier = match self.carrier.clone() {
+        match self.carrier.clone() {
             Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
             Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
             Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
@@ -407,11 +424,6 @@ impl<T: Real> LoopEdge<T> {
             },
             Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
             Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
-        };
-        Self {
-            carrier,
-            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
-            ..self.clone()
         }
     }
 }
@@ -537,6 +549,14 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
+    /// A face on an analytic kind whose area and volume no lane measures
+    /// yet ([`crate::unbuilt_kind`]). The face is valid.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    KindUnbuilt {
+        /// The surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// The boundary shape is outside the M2 iso-rectangle inventory:
     /// a carrier that is no rim or meridian of the face's chart (an
     /// ellipse, a tilted circle, a line off a ruling), a rim away from
@@ -690,9 +710,10 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     SenseInverted,
-    /// **A sphere seam region's faces overlap**: under their sense bits,
-    /// its members claim the region `times` times over (`times ≥ 2`,
-    /// [`sphere_region_cover`]). Tier 3's check 6 refuses the same region
+    /// **A sphere's or a torus's seam region's faces overlap**: under their
+    /// sense bits, its members claim the region `times` times over
+    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]).
+    /// Tier 3's check 6 refuses the same region
     /// (`ValidationError::SeamRegionOvercovered`).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
@@ -700,15 +721,16 @@ pub enum PropsError {
         /// How many times over the members claim the region.
         times: usize,
     },
-    /// **A sphere seam region's cover census is undecided**: in the band
-    /// of a half-sphere threshold, or below its floor of no cover
-    /// ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
+    /// **A sphere's or a torus's seam region's cover census is undecided**:
+    /// on a sphere in the band of a half-sphere threshold, or below its
+    /// floor of no cover; on a torus where faces or a gap too thin to have
+    /// a side would tell it ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
     /// (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     SeamRegionCoverUnresolved,
-    /// **Two faces of one sphere meet with their material on one side of
-    /// their seam**: their sense bits disagree across a shared edge, a
+    /// **Two faces of one sphere or torus meet with their material on one
+    /// side of their seam**: their sense bits disagree across a shared edge, a
     /// lamina there. It is the finding tier 3's check 4 names
     /// (`ValidationError::LaminaWedge`), read here off the seam region
     /// ([`SeamCover::MixedSense`]), since the measurement door runs no
@@ -965,6 +987,7 @@ impl PropsError {
         match self {
             Self::Escalated { cause, .. } => Ok(geom_core::ladder::Refusal::Margin(*cause)),
             Self::Unimplemented
+            | Self::KindUnbuilt { .. }
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. }
@@ -1006,6 +1029,12 @@ impl PropsError {
                 "no closed form here measures a NURBS or Approx carrier. Recourse: state the \
                  face on an analytic surface, where one is",
             ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "a {} face's area and volume are not measured yet; the face is valid. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
+            ),
             Self::NotIsoRectangle { what } => write!(
                 f,
                 "this face's boundary is not one the closed forms here fold ({what}). \
@@ -1045,17 +1074,18 @@ impl PropsError {
             ),
             Self::SeamRegionOvercovered { times } => write!(
                 f,
-                "the faces of one sphere overlap: together they cover their region {times} \
-                 times{defect}"
+                "the faces of one sphere or torus overlap: together they cover their region \
+                 {times} times{defect}"
             ),
             Self::SeamRegionCoverUnresolved => f.write_str(
-                "whether the faces of one sphere overlap cannot be decided at this tolerance. \
+                "whether the faces of one sphere or torus overlap cannot be decided at this \
+                 tolerance. \
                  Recourse: measure at a finer tolerance",
             ),
             Self::SeamRegionSensesDisagree => write!(
                 f,
-                "two faces of one sphere meet with their material on the same side of the edge \
-                 between them, so the body is a sheet there{defect}"
+                "two faces of one sphere or torus meet with their material on the same side \
+                 of the edge between them, so the body is a sheet there{defect}"
             ),
             Self::SenseContradicted => write!(
                 f,
@@ -1264,104 +1294,26 @@ pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<boo
     .ok()
 }
 
-/// The flux and area of a **planar** face from its loops (outer +
-/// rings, all traversed as stored), read at the face ([`face_anchor`])
-/// and through its record, the plane through `origin` normal to
-/// `normal` (`[geom-brep.face-anchored.plane]`): `A⃗ = Σ_loops
-/// (1/2)∮(p−l)×dp`, the loops closed through their vertices
-/// ([`loop_vector_area`]) and summed about `l`, the least corner of their
-/// box (a closed loop's does not depend on it), and
-///
-/// ```text
-/// flux = a·A⃗ − d(a)·(A⃗·N)/(N·N),    d(a) = (a − origin)·N
-/// ```
-///
-/// with `a` the mean of the vertices: the fan the boundary spans from a
-/// point of the face, less the anchor's offset from the record times the
-/// projected area. Over loops on the record `d(a)` is zero; a face whose
-/// loops stand off its record — a face moved onto a record in band of
-/// its own — reads its record. The offset is the one quantity read at
-/// the record origin's distance, and it is read without rounding at that
-/// distance ([`Real::difference_dot`] from the vertex corner `l`, plus
-/// the anchor's offset from `l` along `N`), so the term's lever is the
-/// face's own extent wherever the stored origin stands. A caller that
-/// reads the face about another point carries the loops and reads the
-/// offset from the record as stored ([`planar_face_at_offset`]), never
-/// from an origin carried there, which would round at its own distance.
-/// `area = ‖A⃗‖` (rings
-/// subtract via their stored opposite winding; the loop orientation
-/// convention points `A⃗` along the face's outward normal). Over a closed
-/// shell the fans meet at their shared segments, so the sum is the
-/// volume they bound, about any point. The interval lane encloses this
-/// same flux about the same anchor (`topo`'s
-/// `props::quad_lane::planar_face_about`).
-///
-/// **Sense-invariant by derivation** (M5 S10). This function takes no
-/// sense at all — not the bit its curved sibling takes — and
-/// deliberately must not: `A⃗` is a boundary integral
-/// in the face's STORED traversal order, and the interior-left rule
-/// already points it along the *outward* normal, whichever side that
-/// is; the offset term reads `N` twice, so either sense of the record
-/// gives it. `revert` reverses loops and flips `Face::sense` together;
-/// applying the sense here as well would negate the volume twice.
-///
-/// # Errors
-///
-/// [`PropsError::DegenerateFace`] where no loop has a point;
-/// [`PropsError::Unimplemented`] on a rational `Nurbs` carrier, which
-/// the certified lane reads instead ([`rational_rim`]); non-rational
-/// spline boundaries integrate exactly through
-/// [`loop_vector_area`]'s per-span Gauss closed form (the reachable
-/// at-rest case is a stage-1-promoted plane keeping its parsed spline
-/// boundary carriers).
-pub fn planar_face<T: SpanLocate>(
-    origin: Point3<T>,
-    normal: Vec3<T>,
-    loops: &[Vec<LoopEdge<T>>],
-) -> Result<FaceContribution<T>, PropsError> {
-    let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
-    planar_face_at_offset(plane_offset(&anchor, origin, normal), normal, loops)
-}
-
-/// [`planar_face`] given its anchor's offset from the record along
-/// `normal` ([`plane_offset`]) rather than the record's origin. The
-/// offset does not move with the point the face is read about, so a
-/// caller that carries the face's loops to another point reads it from
-/// the record as stored, before the carry, and the origin is never
-/// rounded at its own distance from that point.
-pub fn planar_face_at_offset<T: SpanLocate>(
-    offset: T,
-    normal: Vec3<T>,
-    loops: &[Vec<LoopEdge<T>>],
-) -> Result<FaceContribution<T>, PropsError> {
-    let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
-    let mut va = Vec3::zero();
-    for lp in loops {
-        va = va + loop_vector_area(lp, anchor.lever)?;
-    }
-    Ok(FaceContribution {
-        flux: anchor.from(Point3::origin()).dot(va) - offset * va.dot(normal) / normal.dot(normal),
-        area: va.norm(),
-    })
-}
-
-/// **The anchor's offset from a plane record along its `normal`**,
-/// `(a − origin)·N`, read without rounding at the origin's distance: the
-/// part from the vertex corner `l` error-free ([`Real::difference_dot`]),
-/// and the anchor's offset from `l`, the face's own extent, plain.
-pub fn plane_offset<T: Real>(anchor: &FaceAnchor<T>, origin: Point3<T>, normal: Vec3<T>) -> T {
-    let l = anchor.lever;
-    T::difference_dot(
-        [l.x, l.y, l.z],
-        [origin.x, origin.y, origin.z],
-        [normal.x, normal.y, normal.z],
-    ) + anchor.offset.dot(normal)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// **Whether a spheroid is closed is not read as "no"**: its measures
+    /// are unbuilt, and the refusal names the kind.
+    #[test]
+    fn a_spheroids_closure_refuses_by_its_kind() {
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        assert!(matches!(
+            closed_surface(&s),
+            Err(PropsError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid
+            })
+        ));
+    }
 
     fn line_edge(a: Point3<f64>, b: Point3<f64>) -> LoopEdge<f64> {
         let d = b - a;
@@ -1493,24 +1445,24 @@ mod tests {
         }
     }
 
-    /// **A plane face reads its record at the mean of its vertices, closed
-    /// through its carriers, the offset from a far origin without
-    /// rounding**, bit for bit against the formula worked by hand
-    /// (`[geom-brep.face-anchored.plane]`, `.closed`, `.anchor`): a square
+    /// **A plane face leaning off its record reads its strip, closed
+    /// through its carriers, the height over a far origin without
+    /// rounding**, bit for bit against the numbers worked by hand
+    /// (`[geom-brep.face-anchored.strip]`, `.closed`): a square
     /// on `z = 0` whose first edge's carrier starts `1/8` along it from
     /// its vertex, whose second runs `1/16` outside it and whose last
     /// starts `1/8` short of its vertex, so the closure polygon spans
-    /// `17/16` and the carriers' starts have another mean than the
-    /// vertices; its record leans `45°`, normal `(0, 1, 1)`,
+    /// `17/16`; its record leans `45°`, normal `(0, 1, 1)`,
     /// through the origin `(0, 2⁶⁰, −2⁶⁰)`, which stands `2⁶⁰` along the
-    /// record from the face. Every quantity is a short dyadic, so the
-    /// formula's value `a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N) = −17/64` is exact.
-    /// Dropping the record term reads `0`; taking the anchor over the
-    /// carriers' starts moves `a` and the offset with it; reading the
-    /// offset as `(a − o)·N` rounds `a`'s coordinates at `2⁶⁰` and reads
+    /// record from the face. A point of `z = 0` stands `y/√2` over the
+    /// record, which passes through the world origin, so the flux is the
+    /// strip's alone, `−∮ h dω/(N·N)`. Every quantity is a short dyadic, so
+    /// its value `−51/64` is exact, and the area `17/16` less its tilt,
+    /// `17/(16√2)`. Dropping the strip reads `0`; reading
+    /// a height as `(x − o)·N` rounds `x`'s coordinates at `2⁶⁰` and reads
     /// `0` for it.
     #[test]
-    fn a_leaning_far_record_reads_at_the_vertex_mean_through_the_closure() {
+    fn a_leaning_far_record_reads_its_strip_through_the_closure() {
         let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
         let corners = [p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)];
         let tagged = |e: LoopEdge<f64>, start: u32, end: u32| LoopEdge { start, end, ..e };
@@ -1528,37 +1480,11 @@ mod tests {
         let origin = Point3::new(0.0, far, -far);
         let normal = Vec3::new(0.0, 1.0, 1.0);
         let got = planar_face(origin, normal, &[edges]).unwrap();
-        // The closure polygon, by hand: the square and the strip the
-        // second carrier stands out by.
-        let ring = [
-            (0.0, 0.0),
-            (0.125, 0.0),
-            (1.0, 0.0),
-            (1.0625, 0.0),
-            (1.0625, 1.0),
-            (1.0, 1.0),
-            (0.0, 1.0),
-            (0.0, 0.875),
-            (0.0, 0.25),
-        ];
-        let area: f64 = 0.5
-            * (0..ring.len())
-                .map(|i| {
-                    let ((x0, y0), (x1, y1)) = (ring[i], ring[(i + 1) % ring.len()]);
-                    x0 * y1 - x1 * y0
-                })
-                .sum::<f64>();
-        assert_eq!(area, 1.0625, "the closure spans 17/16");
-        // `a` = the corners' mean (1/2, 1/2, 0); `A⃗ = (0, 0, area)`;
-        // `(a − o)·N = 1/2 + 0 − (2⁶⁰ − 2⁶⁰) = 1/2`; `A⃗·N = area`,
-        // `N·N = 2`.
-        let (a, offset) = ([0.5, 0.5, 0.0], 0.5);
-        let want = a[2] * area - offset * area / 2.0;
-        assert_eq!(want, -17.0 / 64.0);
+        let (flux, area) = (-51.0 / 64.0, 17.0 / 16.0 / 2f64.sqrt());
         assert_eq!(
             (got.flux.to_bits(), got.area.to_bits()),
-            (want.to_bits(), area.to_bits()),
-            "flux {} and area {} against the formula's {want} and {area}",
+            (f64::to_bits(flux), area.to_bits()),
+            "flux {} and area {} against {flux} and {area}",
             got.flux,
             got.area
         );

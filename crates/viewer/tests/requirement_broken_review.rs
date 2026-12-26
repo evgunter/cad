@@ -165,9 +165,9 @@ fn lifted_fins(rising: bool) -> (String, &'static str, String) {
     session.pump();
     session.pump();
     // Each offer is tried before it is made: asked once, then drawn.
-    let _ = viewer::test_support::finding_offers(session.current());
+    let _ = viewer::test_support::finding_offers(session.whole_run());
     session.pump();
-    let assert = viewer::test_support::finding_offers(session.current())
+    let assert = viewer::test_support::finding_offers(session.whole_run())
         .expect("checked")
         .into_iter()
         .flatten()
@@ -180,7 +180,7 @@ fn lifted_fins(rising: bool) -> (String, &'static str, String) {
         .unwrap_or_else(|| {
             panic!(
                 "the window offers it: {:?}",
-                viewer::test_support::finding_offers(session.current())
+                viewer::test_support::finding_offers(session.whole_run())
             )
         });
     performed(&mut session, assert);

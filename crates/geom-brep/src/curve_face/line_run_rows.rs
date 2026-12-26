@@ -14,7 +14,7 @@ use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
 use super::carrier_distance::{
-    Between, Run, RunReading, between, run_on, run_on_plane, run_reading,
+    Between, Root, Run, RunReading, between, run_on, run_on_plane, run_reading,
 };
 use super::pose::{PoseRefusal, PoseRung};
 use super::{CrossWhy, OnSpan, Pose, cross};
@@ -170,7 +170,7 @@ fn a_run_reads_the_dip_between_its_ends_and_no_other() {
                 end: at(0.9),
             };
             let read = run_reading(&surface, &c, across, band());
-            let stays = between(&surface, &c, (across.root, across.end), band());
+            let stays = between(&surface, &c, (across.root, across.end), Root::Held, band());
             if depth < 1.0 {
                 assert_eq!(read, RunReading::On, "{label}");
                 assert!(matches!(stays, Between::Stays), "{label}: {stays:?}");
@@ -224,7 +224,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
             let lines = [UnitVec3::exact_z(), UnitVec3::squared(step)]
                 .map(|dir| Curve3::line(Point3::new(x, 0.0, 0.0), dir));
             for (c, reach) in lines.iter().flat_map(|c| [(c, 1e-3), (c, 1.0), (c, 100.0)]) {
-                let got = between(&straight, c, (0.0, reach), band());
+                let got = between(&straight, c, (0.0, reach), Root::Held, band());
                 let as_owed = match on {
                     Some(true) => matches!(got, Between::Stays),
                     Some(false) => matches!(got, Between::Leaves),
@@ -240,7 +240,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let wide = |by: f64| Interval::from_bounds(-by, by);
     let dir = Vec3::new(wide(0.01), wide(0.1), one);
     let c = Curve3::line(Point3::new(one, none, none), UnitVec3::squared(dir));
-    let got = between(&lifted, &c, (one, none), band());
+    let got = between(&lifted, &c, (one, none), Root::Held, band());
     assert!(
         matches!(got, Between::Undecided(Some(_))),
         "a direction not told from the axis's: {got:?}"
@@ -273,7 +273,13 @@ fn a_line_not_told_from_the_axis_is_read_by_its_falls() {
     ] {
         let dir = UnitVec3::squared(Vec3::new(point(0.0), dir, point(1.0)));
         let c = Curve3::line(from, dir);
-        let got = between(&straight, &c, (point(run.0), point(run.1)), band());
+        let got = between(
+            &straight,
+            &c,
+            (point(run.0), point(run.1)),
+            Root::Held,
+            band(),
+        );
         assert!(
             matches!(got, Between::Undecided(Some(_))),
             "{run:?}: {got:?}"
@@ -369,8 +375,8 @@ fn a_lines_run_is_read_at_its_root_where_the_reader_does_not_hold_it() {
             assert_ne!(read(asked_far), RunReading::On, "{label}");
             assert!(!run_on(&surface, &c, held_far, band()), "{label}");
             assert!(!run_on(&surface, &c, asked_far, band()), "{label}");
-            let held = between(&surface, &c, (far_off, near), band());
-            let asked = between(&surface, &c, (near, far_off), band());
+            let held = between(&surface, &c, (far_off, near), Root::Held, band());
+            let asked = between(&surface, &c, (near, far_off), Root::Held, band());
             if far < k {
                 assert!(matches!(held, Between::Stays), "{label}: {held:?}");
                 assert!(

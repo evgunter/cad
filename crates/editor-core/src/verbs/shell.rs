@@ -305,10 +305,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::MixedEdge { edge, stations } => R::MixedEdge { edge, stations },
         R::ReanchorPastCarrierEnd { edge, gap } => R::ReanchorPastCarrierEnd {
             edge,
-            gap: match gap {
-                topo::EndGap::Measured(gap) => topo::EndGap::Measured(end(gap, Supremum)),
-                topo::EndGap::Bound(gap) => topo::EndGap::Bound(gap),
-            },
+            gap: end(gap, Supremum),
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.
@@ -392,6 +389,7 @@ fn fold_offset_error<T: Real>(
         },
         O::NotClosedUnderOffset => O::NotClosedUnderOffset,
         O::ApproxNesting => O::ApproxNesting,
+        O::Spheroid => O::Spheroid,
         O::SpindleSheet => O::SpindleSheet,
         O::Escalated { source } => O::Escalated { source },
     }

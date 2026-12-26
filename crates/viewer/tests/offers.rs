@@ -17,7 +17,7 @@
 use crate::common;
 use pncad::document::{
     AssertionRelation, CarriedAssertion, CheckEvidence, CheckFinding, Doc, Node, PairMeasure,
-    ProfileProgram, RecipeNodeId, Speaker,
+    ProfileProgram, ProgramArcData, RecipeNodeId, Speaker,
 };
 use pncad::geom_core::Tol;
 use viewer::combine::AssertionTool;
@@ -54,7 +54,7 @@ pub(crate) fn blocks(tol: Tol, at: f64) -> DocSession {
 /// is the committed document's.
 fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
     let offers = session
-        .tried_out(|session| finding_offers(session.current()))
+        .tried_out(|session| finding_offers(session.whole_run()))
         .expect("the landed run is the committed one");
     let report = session.checks().expect("the registry ran");
     assert!(report.pending.is_empty(), "the inline door settled");
@@ -66,7 +66,7 @@ fn check_rows(session: &mut DocSession) -> Vec<viewer::frame::CheckRow> {
     session.tried_out(|session| {
         let landed = session.landed_pair().expect("landed");
         let report = session.checks().expect("the registry ran");
-        viewer::frame::check_rows(report, landed, session.current())
+        viewer::frame::check_rows(report, landed, session.whole_run())
     })
 }
 
@@ -378,7 +378,7 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     // A run outstanding: the row is the landed one's, said whole.
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
-    assert!(session.current().is_none(), "the run is outstanding");
+    assert!(session.whole_run().is_none(), "the run is outstanding");
     let words = row(&mut session);
     assert!(words.offers.is_empty(), "an outstanding run offers nothing");
     assert!(
@@ -433,15 +433,18 @@ fn a_stale_run_offers_no_document_editing_op() {
         .expect("a Commit");
     let outcome = session.perform(commit);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    assert!(session.current().is_none(), "the edit's run is outstanding");
+    assert!(
+        session.whole_run().is_none(),
+        "the edit's run is outstanding"
+    );
     assert_eq!(
-        session.tried_out(|session| finding_offers(session.current())),
+        session.tried_out(|session| finding_offers(session.whole_run())),
         None,
         "no finding offers"
     );
     assert!(
         session
-            .tried_out(|session| viewer::test_support::product_commits(session.current()))
+            .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))
             .is_empty(),
         "no product fault offers"
     );
@@ -462,10 +465,10 @@ fn a_stale_run_offers_no_document_editing_op() {
         (REEVALUATE, &SessionOp::Reevaluate)
     );
     session.pump();
-    assert!(session.current().is_some(), "landed, the run is current");
+    assert!(session.whole_run().is_some(), "landed, the run is current");
     assert!(
         session
-            .tried_out(|session| finding_offers(session.current()))
+            .tried_out(|session| finding_offers(session.whole_run()))
             .is_some(),
         "and offers are read off it"
     );
@@ -598,7 +601,7 @@ fn the_same_commit_taken_twice_authors_one_assertion() {
 /// own run has landed the session is not busy, but that run is of a
 /// document the history does not hold, so no finding offers an op.
 ///
-/// Red if `DocSession::current` reads only the generations.
+/// Red if `DocSession::whole_run` reads only the generations.
 #[test]
 fn a_previews_run_offers_no_document_editing_op() {
     let tol = Tol::witness();
@@ -627,11 +630,11 @@ fn a_previews_run_offers_no_document_editing_op() {
     session.pump();
     assert!(!session.busy(), "the premise: the preview's run landed");
     assert!(
-        session.current().is_none(),
+        session.whole_run().is_none(),
         "a preview's run is not current"
     );
     assert_eq!(
-        session.tried_out(|session| finding_offers(session.current())),
+        session.tried_out(|session| finding_offers(session.whole_run())),
         None,
         "and nothing offers"
     );
@@ -790,7 +793,7 @@ fn a_failed_node_offers_no_product_door() {
         "and the extrude still has no value"
     );
     let commits =
-        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
+        session.tried_out(|session| viewer::test_support::product_commits(session.whole_run()));
     assert!(
         !commits.is_empty(),
         "the premise: the stranded product's recourse offers the other bodies"
@@ -846,7 +849,7 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
         session.pump();
         assert!(session.run_standing().lacks(profile), "the premise");
         let offers = session.tried_out(|session| {
-            let current = session.current().expect("landed");
+            let current = session.whole_run().expect("landed");
             let ran = current.node(profile).expect("the profile's own failure");
             offers(Failure::Run(ran)).drawn
         });
@@ -854,7 +857,9 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
     };
     let (mut session, profile, offers) = drawn(vec![
         ProgramStep::Turn(Formula::turn_over(2).expect("a half turn")),
-        ProgramStep::TangentArcTo(ProgramTarget::Point(p(5.0, 5.0))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(p(5.0, 5.0)),
+        }),
     ]);
     let commit = offers
         .iter()
@@ -902,6 +907,92 @@ fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
 #[test]
 fn a_face_an_overlap_finding_names_selects_a_resolving_face() {
     each_named_face_resolves(SIDE - 0.002, |row| row.bounds);
+}
+
+/// **An overlap that a fillet's own material makes names its two faces as
+/// buttons**: an L and a block that stands clear in its corner, assembled, and
+/// the corner filled into the block. The row is over the fillet, says that
+/// what it adds overlaps another piece, and each button selects a face that
+/// resolves there. Red where such an overlap draws no face, or names one as
+/// the pieces had it.
+#[test]
+fn an_overlap_a_fillet_adds_names_its_two_faces() {
+    let tol = Tol::witness();
+    let ell = pncad::document::LoopProgram::polygon([
+        (0.0, 0.0),
+        (2.0 * SIDE, 0.0),
+        (2.0 * SIDE, SIDE),
+        (SIDE, SIDE),
+        (SIDE, 2.0 * SIDE),
+        (0.0, 2.0 * SIDE),
+    ])
+    .expect("finite corners");
+    let ell = Node::Profile(ProfileProgram {
+        loops: vec![ell],
+        ids: Vec::new(),
+        on: None,
+    });
+    let near = SIDE * 1.05;
+    let mut doc = Doc::<ProfileProgram>::empty_derived("a-fill-into-a-block", tol);
+    for profile in [ell, rectangle([near, near], 0.5 * SIDE, 0.5 * SIDE)] {
+        let (with, profile) = inserted(&doc, profile, tol);
+        let node = Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.01),
+            slide: pncad::document::straight(),
+        };
+        let (with, block) = inserted(&with, node, tol);
+        doc = placed(&with, block, tol).0;
+    }
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let joined = common::product_assemble(&session);
+    let evaluation = session.evaluation().expect("landed");
+    let corner: Vec<_> = pncad::select::all_edges(evaluation, joined)
+        .into_iter()
+        .filter(|name| {
+            pncad::select::edge_frame(evaluation, joined, name).is_ok_and(|pose| {
+                pose.axis.x.abs() + pose.axis.y.abs() < 1e-9
+                    && (pose.origin.x - SIDE).abs() + (pose.origin.y - SIDE).abs() < 1e-9
+            })
+        })
+        .collect();
+    assert_eq!(corner.len(), 1, "the L's inner corner: {corner:?}");
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: joined,
+            radius: len(0.5 * SIDE),
+            selection: corner,
+        },
+    );
+    session.pump();
+    let row = check_rows(&mut session)
+        .into_iter()
+        .find(|row| viewer::nodes::said(&row.headline).contains("adds to one piece"))
+        .expect("the fillet's own overlap is a row");
+    let [added, reached] = &row.bounds[..] else {
+        panic!("two faces: {:?}", row.bounds)
+    };
+    assert_ne!(added.label, reached.label);
+    for button in [added, reached] {
+        let viewer::session::Selection::Face(face) = &button.select else {
+            panic!("a face: {button:?}")
+        };
+        assert_eq!(face.node, fillet, "a face of the fillet's own output");
+        let outcome = session.perform(SessionOp::Select(button.select.clone()));
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        let viewer::session::Standing::Face { resolution, .. } = session.standing() else {
+            panic!("a face is selected: {:?}", session.standing())
+        };
+        assert!(
+            matches!(
+                resolution.as_deref(),
+                Some(pncad::select::Resolution::Resolved(_))
+            ),
+            "{button:?} resolves: {resolution:?}"
+        );
+    }
 }
 
 /// One block placed into the world twice, the second copy slid by `by`
@@ -997,7 +1088,7 @@ fn each_named_face_resolves(
     let faces: Vec<viewer::session::Selection> = viewer::frame::check_rows(
         session.checks().expect("the registry ran"),
         landed,
-        session.current(),
+        session.whole_run(),
     )
     .into_iter()
     .flat_map(named)
@@ -1044,7 +1135,7 @@ fn the_checks_window_lists_the_most_severe_finding_first() {
         .iter()
         .map(viewer::frame::check_severity)
         .collect();
-    let rows: Vec<_> = viewer::frame::check_rows(report, landed, session.current())
+    let rows: Vec<_> = viewer::frame::check_rows(report, landed, session.whole_run())
         .into_iter()
         .map(|row| row.severity)
         .collect();

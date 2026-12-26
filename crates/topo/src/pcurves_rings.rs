@@ -52,7 +52,7 @@ use geom_core::predicate::Band;
 use geom_core::scalar_map::MapScalar;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign, SpanLocate};
 
-use super::{ChartPeriods, Lift, LiftGap, polar_arm};
+use super::{ChartPeriods, Lift, LiftGap, polar_arm_inf};
 use crate::body::Body;
 use crate::chain_parity::{
     ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side,
@@ -83,19 +83,22 @@ geom_core::decisions! {
     }
 }
 
-/// A work bound, not a fact about the face, on two different counts:
+/// No fact about the face, and read on two different counts:
 /// the shifts one closed channel may try in [`place_ring`], where a
 /// channel past it answers [`RingMiss::Copies`]; and the product of a
 /// query's copies over both channels that the spline trim reads
 /// (`crate::spline_trim`'s `Trim::copies`, which reads it as `COPIES`),
 /// where a product past it stops as [`ChainSideStop::Work`]. Raising it
 /// moves both.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses as `RingMiss::Copies`
 pub(crate) const SHIFTS: usize = 9;
-/// The piece visits one reading may make: a work bound, read as `Near`.
+/// The piece visits one reading may make. Past them it reads `Near`.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses, with the token of the visits
 pub(crate) const PIECE_VISITS: usize = 1 << 14;
-/// How many windows round a point are tried, each half the next wider: a
-/// work bound, read as `Near` where none has arms that gate positive and a
-/// way out past the band.
+/// How many windows round a point are tried, each half the next wider.
+/// Where none has arms that gate positive and a way out past the band, the
+/// point reads `Near`.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses as `ChainSideStop::NoWindow`
 pub(crate) const HALVINGS: u32 = 6;
 /// The widest window round a point is this share of the reach in each
 /// channel.
@@ -544,6 +547,7 @@ pub(crate) fn face_lift_as<T: Decide>(
 /// Eight puts a sample within `π/8` of a whole-circle ring's far side
 /// from a pole, so the pick reaches at least `cos(π/8)` of the ring's
 /// width past its centre (`reference_point`'s rows pin it).
+// work-bound: unspendable — every sample is ranked, and which point is the reference turns on how many
 const REFERENCE_SAMPLES: usize = 8;
 
 /// **The point a ring is placed by**: of its rows' images at the middles
@@ -924,8 +928,8 @@ impl<'a, T: Decide> Outer<'a, T> {
 
     /// The chart's inf-side arms over the `v` window `[v_lo, v_hi]`, each
     /// gated definitely positive: the azimuth's least lever there
-    /// ([`geom_brep::azimuth_lever_inf`]) and the second channel's exact
-    /// rate (the polar radius where `v` is an angle, 1 where it is a
+    /// ([`geom_brep::azimuth_lever_inf`]) and the second channel's least
+    /// rate ([`polar_arm_inf`] where `v` is an angle, 1 where it is a
     /// length); a plane's coordinates are metres.
     fn arms(
         &self,
@@ -940,7 +944,7 @@ impl<'a, T: Decide> Outer<'a, T> {
             }
             _ => (
                 geom_brep::azimuth_lever_inf(self.surface, v_lo, v_hi).get(),
-                polar_arm(self.surface).unwrap_or_else(Real::one),
+                polar_arm_inf(self.surface).unwrap_or_else(Real::one),
             ),
         };
         let floor = |x: T::Value| {
@@ -962,7 +966,7 @@ impl<'a, T: Decide> Outer<'a, T> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -1247,7 +1251,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let wedge = chain(
             &cone,
@@ -1994,6 +1998,37 @@ mod tests {
         let log = bracket.finish();
         assert!(matches!(side, Side::In), "{side:?}");
         assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
+    }
+
+    /// **A window's arms are no more than the chart's speeds on it**, on a
+    /// stretched spheroid, whose latitude's rate runs between the radii:
+    /// the arm that gates a ring's window is the lesser, whichever that is.
+    ///
+    /// Mutant: the second arm the pcurve pass's greater one
+    /// (`pcurves::mint::polar_arm`), ten times over at 10:1.
+    #[test]
+    fn a_stretched_spheroids_arms_are_under_its_charts_speeds() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+            let spheroid = Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+            };
+            let outer: Outer<'_, f64> =
+                Outer::from_pieces(Vec::new(), &spheroid, Some(Period::new(TAU)));
+            let (lo, hi) = (-1.2, 0.9);
+            let (u, v) = outer.arms(lo, hi, band).expect("both arms gate");
+            for i in 0..=16 {
+                let at = lo + (hi - lo) * f64::from(i) / 16.0;
+                let speeds = [spheroid.deriv_u(0.3, at), spheroid.deriv_v(0.3, at)];
+                for (arm, speed) in [u.get(), v.get()].into_iter().zip(speeds) {
+                    assert!(
+                        arm <= speed.norm() * (1.0 + 1e-14),
+                        "({a}, {c}) at {at}: {arm} over {speed:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// **Picking the point a ring is placed by leaves nothing on the

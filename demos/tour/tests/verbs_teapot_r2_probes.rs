@@ -31,7 +31,7 @@ use pncad::authoring::{p2, validated};
 use pncad::geom::{Curve3, Surface};
 use pncad::geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use pncad::prelude::{Open, Start};
-use pncad::profile::{ConstructedLoop, SketchPlane};
+use pncad::profile::{ConstructedLoop, End, SketchPlane};
 
 use pncad::sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc,
@@ -601,7 +601,7 @@ fn r2_oblique_plane_prisms_outside_their_table() {
 
 /// **R2-7: the tangent bullet's second door, and WHICH of its two
 /// `what` strings fires.** The PR attributes the row to the mapped-arc
-/// description authored by `.tangent().tangent_arc_to(..)`. That is one
+/// description authored by `.tangent().arc_to(End { .. })`. That is one
 /// of several `CarrierLaneUnsupported` sites in `replace_face.rs`. The payload
 /// carries the string, so this is measurable and the PR did not
 /// measure it (its table records only the variant).
@@ -617,7 +617,12 @@ fn r2_tangent_bullet_which_door() {
         .line_to(Point2::new(r, top), tol)
         .expect("wall")
         .tangent()
-        .tangent_arc_to(Point2::new(0.0, top + r), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, top + r),
+            },
+            tol,
+        )
         .expect("dome")
         .line_to(Start, tol)
         .expect("axis")

@@ -2,8 +2,11 @@
 id: a-flare-that-runs-into-a-bend-refuses-to-import
 kind: issue
 title: A pipe's bend that opens on a flare, united by our own Boolean, refuses to re-import: two tori tangent along one's meridian circle and the other's parallel
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10659
+branch: importgate/flared-bends
 priority: P0
 cost: M
 ---

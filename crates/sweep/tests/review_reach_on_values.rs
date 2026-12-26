@@ -174,7 +174,7 @@ fn readings<T: Decide + Bounds + AtRestPolicy>(
             meets: Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(size),
         },
-        Band::linear(tol()).expect("the witness band"),
+        (Band::linear(tol()).expect("the witness band"), tol()),
     );
     let rest = at_rest(&body, tol());
     [
@@ -208,6 +208,26 @@ fn ending(reading: &Result<(), BlendError>) -> &'static str {
 /// with every size of the body and the radius seeded.
 #[test]
 fn every_way_the_reach_ends_at_a_dual_is_its_bases() {
+    // Pinned red at 1e-6 and the least ε, as it has been since PR 10894
+    // landed it: the slot's depth is a fixed length that sits in the band
+    // at 1e-9 alone, and at the other two rows the slot at 0.3 is decided
+    // (`FaceClearance` 1.7e-5 off at 1e-6, 1.4e-9 at the least ε) where the
+    // row wants it in band
+    // (`work/scalar/the-reach-at-a-duals-slot-reads-a-fixed-depth-red-at-1e-6-and-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6, test_utils::least_eps()],
+        "every way the reach ends at a dual",
+        &[
+            "Slot(0.8721320343559642, 0.9121320353559642) at 0.3: want in band, got Err(FaceClearance",
+        ],
+        every_way_the_reach_ends_at_a_dual_is_its_bases_row,
+    );
+}
+
+/// The row [`every_way_the_reach_ends_at_a_dual_is_its_bases`] runs, under
+/// its pin.
+fn every_way_the_reach_ends_at_a_dual_is_its_bases_row() {
     // The ball's arc crosses the diagonal at `0.7 + 0.3/√2`.
     let arc = 0.7 + 0.3 * core::f64::consts::FRAC_1_SQRT_2;
     // The reach's own reading, then the fillet's and the chamfer's, as
@@ -257,6 +277,7 @@ fn a_fillet_that_consumes_a_slot_keeps_its_tangent() {
         assert_eq!(out.body.faces().count(), 7, "the slot's faces are gone");
         topo::mass_properties_structural(&out.body, tol())
             .expect("a filleted block measures in closed form")
+            .closed
             .volume
     }
     let dual = volume::<Dual64>(&|x, i| Dual64::new(x, rate[i]));

@@ -2,10 +2,12 @@
 id: the-windows-maps-queue-behind-an-evaluations
 kind: issue
 title: The window's mesh and pick maps queue behind an evaluation's in one thread pool
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-25
+pr: 10917
 ---
 
 The evaluation worker (`crates/viewer/src/evalseam.rs`) runs an
@@ -26,3 +28,7 @@ further node has a pool of its own (`crates/editor-core/README.md`,
 
 A cure to try: the evaluation worker enters a pool of its own for its
 whole life, so that the shared one is the window's.
+
+## Closed (2026-12-25)
+
+Every seat of the evaluator works in threads of its own (`Seats::lent`, `crates/editor-core/src/eval/crew.rs`), so the window's maps have the shared pool to themselves.

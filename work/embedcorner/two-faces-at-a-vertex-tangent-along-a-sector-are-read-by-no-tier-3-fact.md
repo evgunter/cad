@@ -2,10 +2,11 @@
 id: two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact
 kind: issue
 title: Two faces at a vertex whose corners overlap in one tangent plane are the body's tangency, and nothing reads them
-status: open
+status: parked
 opened: 2026-12-13
-priority: P3
+priority: P1
 cost: M
+blocked_on: [tier-3-keeps-no-tie-at-a-lens-node]
 ---
 
 ## What
@@ -34,9 +35,11 @@ Found weighing PR 9070's list of where the body's tangency occurs
 
 ## Open
 
-- Whether any valid body reaches this with a shared vertex, rather
-  than through a point-key touch that tier 3′ records: unsure. No
-  witness is known.
+- Valid bodies reach this with a shared vertex and no shared edge. Two are
+  known: the crossing rims of
+  `sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`
+  (two cylinders; `tier-3-keeps-no-tie-at-a-lens-node`, "With no edge shared at
+  all"), and the cut loft of the last note below (two spline walls).
 - What tier 3 keeps: a side over the sector, legal only where the
   relative curvature is definite across it. That follows from item 3;
   it is unbuilt.
@@ -47,5 +50,44 @@ Found weighing PR 9070's list of where the body's tangency occurs
 A witness that shares edges is common: the lens at the node of two equal
 cylinders (PR 9909, Ev). Its unit,
 `tier-3-keeps-no-tie-at-a-lens-node`, builds one reading over the sector
-that covers this row too. What stays open here is a body that reaches it
+that covers this row too. What stays open here is the reading at a vertex
 with no shared edge.
+
+## Note (EMBEDSMOOTH, 2026-12-25): two spline walls reach it with no shared edge
+
+It builds through the public API. The loft of
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`'s `lune()` through
+three equal sections at heights 0, 0.5 and 1, cut by a plane through
+`(0, 0, 0.5)` leaning 0.2 rad about `y`. The lune's two arcs, of radius 1 and
+2, leave its corner `(0, 0)` along `+x`, and the plane passes through the
+middle section's corners. In the part above, each lower wall keeps a sliver
+between the section and the cut, and the two slivers meet at the vertex
+`(0, 0, 0.5)` alone. Both are upright on the plane `y = 0` there, on one side
+of the section, and their corners are one sector, `x > 0` and
+`-x·tan 0.2 < z < 0` (z from the vertex).
+
+**What parts them.** One wall is `y = x²/2` and the other `y = x²/4` to second
+order, both free of `z`. So their relative second form is `x²/4`, positive on
+every direction of the sector: at its two rims it is `1/2` and `1/2·cos² 0.2`
+per metre. That is the one sign over the shared sector that
+`tier-3-keeps-no-tie-at-a-lens-node` makes tier 3 read and keep, in the
+shape where neither rim is shared. Tier 3 keeps the tie of the two arcs today,
+which is the section's rim of the sector alone, and that does not decide the
+sheets: with a term `x·z` in one of them the same tie holds and the two cross
+inside the sector
+(`spline_quadrant_rows::two_walls_tangent_over_a_sector_are_refused_whether_or_not_they_cross`).
+
+The embedding question refuses the pair at the vertex, by the second order and
+with nothing spent (`injective.rs`, `tangent_sheets`), as it does with no fact.
+The four other pairs of the same body that meet at a vertex alone hold
+(`a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners`). When
+tier 3 keeps the side, that test's one refused pair is the row to turn.
+
+## Parked (2026-12-26, EMBEDCORNER orchestrator)
+
+Ev's ruling on PR 9909 makes one reading for every shape of this contact, "both rims of the sector shared …, one
+shared …, none (this row)", and that reading is the unit `tier-3-keeps-no-tie-at-a-lens-node`, which EMBEDGATE is
+building (PR 10175, `embedgate/tied-faces`). A second build here would make the second reading the ruling forbids,
+so the row waits on that unit. When it lands, the two no-shared-edge bodies above (the crossing rims, the cut lune
+loft) are the rows to read again; what the unit leaves of them (a spline jet, a separator between two spline
+carriers) is this row's.
