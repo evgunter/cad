@@ -89,7 +89,13 @@ About 210,000 arcs aimed as above, over three seeds at the three ε, are
 answered truly or refused, but for one: a turn short by 7e-11 m whose start
 is held at the stop through the gap, which is
 `splice/a-closed-carriers-end-held-by-a-run-across-the-spans-gap-is-not-ruled`.
-Six to eight right answers are refused, all on ellipses that nearly lie on
-the cone (`a-run-that-nearly-lies-on-a-surface-spends-its-pieces`).
+At least six right answers are refused, all on ellipses that nearly lie on
+the cone (`a-run-that-nearly-lies-on-a-surface-spends-its-pieces`, which also
+counts circles that touch it or pass its apex).
+
+*Seen beside it, on main too, and likely rather than shown* (PR 11711's second
+review): at ε 1e-6 a conic that runs by the apex can come within 8.8ε of the
+cone between its meetings and be answered with no window there, five arcs of
+the reviewer's draw, four of them answered so on main.
 
 Rows: `curve_face::cone_end_rows`.

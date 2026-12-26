@@ -182,11 +182,11 @@ pub(crate) enum Held<T> {
     /// The line's parameters a crossing's region on a spline chart spans.
     /// A line's parameter is its length, its direction being a unit.
     Advance(super::line_patch::Advance<T>),
-    /// The slack a conic's root was located to and not settled within
-    /// the band ([`crate::half_angle::Located`]), held only where the root
-    /// and both ends of its slack are one span end's meeting by their runs
-    /// ([`place_past`]). The storing door takes no slack, and is asked for
-    /// none: such a root is its end's, and no reader stores it.
+    /// The two parameters a conic's root was located between and not placed
+    /// ([`crate::half_angle::Located`]), held only where the root and both
+    /// of them are one span end's meeting by their runs ([`place_past`]).
+    /// The storing door takes no such pair, and is asked for none: such a
+    /// root is its end's, and no reader stores it.
     Located(crate::half_angle::Located<T>),
 }
 
@@ -1929,9 +1929,9 @@ fn met<T: crate::ScalarLanes>(
 ///   point in the gap joins neither way;
 /// - decided on, and joined by a run to `apex`, the pose's singular point
 ///   ([`Pose::Through`]), from its copy nearest that end: the span meets
-///   the surface there, and the pose, not a meeting, says so. An end
-///   between the band's zero and its escalation from the apex never comes
-///   here: the pose refuses it;
+///   the surface there, and the pose, not a meeting, says so. The run
+///   to an end between the band's zero and its escalation from the apex is
+///   not proved, so such an end is owed a meeting as any other is;
 /// - otherwise the end is refused, a window of the escalation about it
 ///   (the whole span where it has none, [`super::escalation_reach`]):
 ///   where it is in the gap, as that end's, on its own reading

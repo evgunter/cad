@@ -357,8 +357,9 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
 /// `θ = π/2` where the carrier runs at 20 m/rad. Each depth from 1e-6 m to
 /// 0.5 m is certified, and every root lies within the escalation
 /// threshold, as arc length, of the TRUE crossing. The first harmonic
-/// alone would move a root by `A₂/|R′|` radians, up to twice the threshold at a shallow one, so the arm places
-/// its roots on the surface's own residual.
+/// alone would move a root by `A₂/|R′|` radians, up to twice the threshold
+/// at a shallow one, so the arm places its roots on the surface's own
+/// residual.
 #[test]
 fn the_first_harmonic_arm_places_its_roots_along_the_arc() {
     let band = Band::new(1e-9, 1e-8).expect("a band");

@@ -18,12 +18,24 @@ cut until the budget is spent and reads neither way, and a root whose place
 turns on it is refused (`EndRunRead::Budget`), or its end is
 (`CrossRead::EndOwed`).
 
-**Measured on cones** (`oneround/conic-root-slacks`): of about 210,000 arcs
-aimed at the crossings of circles and ellipses, six to eight right answers are
-refused so, all of ellipses that nearly are plane sections of the cone, at ε
-1e-9 (five) and 1e-6 (one or more). Before that unit a run on a cone was not
-read, and these were answered by the chord. **By reading**, walls and spheres
-have the same limit, and had it before.
+**Measured on cones** (`oneround/conic-root-slacks`), on conics, circles
+included. Before that unit a run on a cone was not read, and these were
+answered by the chord:
+
+- of about 210,000 arcs aimed at the crossings of circles and ellipses, at
+  least six right answers are refused so, all of ellipses that nearly are
+  plane sections of the cone, five of them at ε 1e-9 and the rest at 1e-6;
+- of about 105,000 aimed at a touch, 10 right answers of circles that touch a
+  cone within ε, on an arc with both ends inside the run beside the touch.
+  They spend the 64 pieces and are refused over the whole span
+  (`PoseRung::Kappa` on `EndRunRead::Budget`);
+- of about 105,000 of circles through the apex, 12 right answers, on
+  `CrossRead::EndOwed`: the end is on the cone, and the run to the apex is
+  not proved.
+
+The last two are the counts of PR 11711's second review. No row repeats any
+of these draws. **By reading**, walls and spheres have the same limit, and had
+it before.
 
 ## What would close it
 

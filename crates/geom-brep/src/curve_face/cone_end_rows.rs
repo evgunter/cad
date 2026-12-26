@@ -180,7 +180,9 @@ fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
 /// counterexample search, at ε 1e-6, 1e-9 and the least admitted). A circle
 /// near square to a cone crosses it from 3ε to a third of its radius deep,
 /// and each arc starts or stops at a crossing or up to 20ε off the cone
-/// beside one.
+/// beside one. A third of them at least are answered, for a refusal is not
+/// judged and a door that refused every arc would pass; the least share over
+/// 40 seeds is 58%, so no seed comes near the floor.
 ///
 /// Mutant: a cone's end and run unread, red at each ε.
 #[test]

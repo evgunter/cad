@@ -503,6 +503,10 @@ fn a_root_the_slack_meter_cannot_place_refuses() {
 ///   comes within the zero band of it;
 /// - `On` only for a carrier whose every sampled point lies within
 ///   the zero band of the cone.
+///
+/// Nine tenths at least are answered, for a refusal is not judged and a door
+/// that refused every draw would pass; the least share over 25 seeds at each
+/// ε is 95.7%, so no seed comes near the floor.
 #[test]
 fn certified_answers_hold_against_the_quadric_form() {
     let mut rng = fuzz::start("conic_quadric::cone_answers_hold");
@@ -609,6 +613,9 @@ fn certified_answers_hold_against_the_quadric_form() {
 /// - every certified root on the cone and off the band of the apex, the
 ///   count exactly the oracle's and each root in its place along the arc
 ///   ([`assert_placed`]).
+///
+/// Half at least are answered, for the same reason; the least share over 25
+/// seeds at each ε is 67.7%.
 #[test]
 fn grazes_and_apex_passes_never_certify_what_they_cannot() {
     let mut rng = fuzz::start("conic_quadric::cone_grazes_and_apex");
