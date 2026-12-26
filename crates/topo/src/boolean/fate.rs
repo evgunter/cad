@@ -454,14 +454,14 @@ pub(super) fn departure<T: Decide>(
 /// each other, with none. `None` for null scaffolding.
 ///
 /// The direction, its bend and its reach are the departure record's
-/// ([`crate::star::Departure::of`]): a line's chord, a curved edge's
+/// ([`crate::star::Departure::of_a_cut`]): a line's chord, a curved edge's
 /// departure tangent with its bend, each with its reach off its cover
 /// from the vertex. What is the cut's own is the secant.
 ///
 /// # Errors
 ///
 /// [`BooleanError::EdgeDirectionUnread`]: a spline whose two faces do not
-/// decide which way it leaves.
+/// decide which way it leaves, and that is not merely too short for them to.
 fn leaving<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
@@ -476,7 +476,7 @@ fn leaving<T: Decide>(
         return Ok(None);
     };
     let departure =
-        crate::star::Departure::of(body, h.start, he, band).map_err(|fault| match fault {
+        crate::star::Departure::of_a_cut(body, h.start, he, band).map_err(|fault| match fault {
             crate::star::StarFault::Direction(edge, why) => {
                 super::sectors::direction_unread(why, edge)
             }

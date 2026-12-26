@@ -34,8 +34,13 @@ type Said<T> = Result<Option<Heading<T>>, Unsaid>;
 /// Why a spline edge has no direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unsaid {
+    /// Its faces are of kinds that say it, and the edge is too short for them
+    /// to: over its extent they part by nothing past the band, or it is no
+    /// longer than its ends stand off them. One that its faces are tangent all
+    /// along, and that is not described so, reads the same.
+    Short,
     /// Its faces are of kinds that say it, and the reading of them does not
-    /// decide.
+    /// decide, for another cause.
     Undecided,
     /// It has no certified curve.
     NoCurve,
@@ -49,7 +54,7 @@ impl Unsaid {
     /// What it is to a reading of a touch.
     pub(crate) fn touch(self) -> TouchUnread {
         match self {
-            Self::Undecided => TouchUnread::Curved(CurvedUnread::EdgeDirection),
+            Self::Short | Self::Undecided => TouchUnread::Curved(CurvedUnread::EdgeDirection),
             Self::NoCurve => TouchUnread::Curved(CurvedUnread::Unreadable),
             Self::Corrupt => TouchUnread::Corrupt,
             Self::Pending => TouchUnread::PendingFace,
@@ -111,10 +116,11 @@ impl<'a, T: Decide> Sheet<'a, T> {
 ///
 /// # Errors
 ///
-/// [`Unsaid::Undecided`] where the faces can say and the reading
-/// does not decide: their tangent planes, or the gap between two that are
-/// one, are in band over the edge's extent, or no stretch of the spline tells
-/// which way it runs (it is no longer than its ends stand off its faces).
+/// Where the faces can say and the reading does not decide: [`Unsaid::Short`]
+/// where their tangent planes, or the gap between two that are one, part by
+/// nothing past the band over the edge's extent, or it is no longer than its
+/// ends stand off its faces; else [`Unsaid::Undecided`], no stretch of the
+/// spline telling which way it runs.
 pub(crate) fn edge_direction<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
@@ -310,12 +316,17 @@ fn along_faces<T: Decide>(
             return along_tangency(&sheets, carrier, p, (t, far), (extent, band));
         }
         (Ok(_), Ok(_)) => {}
-        (Err(_), _) | (_, Err(_)) => return Err(Unsaid::Undecided),
+        (Err(_), _) | (_, Err(_)) => return Err(Unsaid::Short),
     }
     let line = UnitVec3::squared(cross);
     let near = |q: Point3<T>| (sheets[0].off(q) + sheets[1].off(q)) * T::from_f64(8.0).sqrt() / sin;
     let here = near(p);
     let start = (carrier.eval(t) - p).norm();
+    // Whether the whole of it is no longer than its two ends stand off the
+    // faces' edge, by the premise below: no stretch of it is, then.
+    let whole = geom::carrier_speed::length_hi(carrier, t, far) + start;
+    let stands_off = (here + near(carrier.eval(far))) * T::from_f64(4.0);
+    let short = structure_ascends(whole, stands_off);
     let mut to = far;
     for _ in 0..HALVINGS {
         let q = carrier.eval(to);
@@ -352,7 +363,11 @@ fn along_faces<T: Decide>(
             error: Some(DirError::Across { turn, lean }),
         }));
     }
-    Err(Unsaid::Undecided)
+    Err(if short {
+        Unsaid::Short
+    } else {
+        Unsaid::Undecided
+    })
 }
 
 /// **The gap between two faces that have one tangent plane at the point**,
@@ -436,9 +451,11 @@ impl<T: Decide> Form<T> {
 /// point, as the band reads it over the edge's extent**: the edge runs along
 /// one of the two lines of the plane on which the [`Gap`] between the faces is
 /// zero, the one that the spline's place a stretch on lies by ([`arm_by`]).
-/// Undecided where the gap is not decided to take both signs over the extent:
-/// an edge too short to tell, or one that two faces are tangent along and that
-/// is not described so ([`edge_direction`]).
+/// [`Unsaid::Short`] where the gap is not decided to take both signs over the
+/// extent: an edge too short to tell, or one that two faces are tangent along
+/// and that is not described so ([`edge_direction`]). So is one over the whole
+/// of which the gap is no more than [`arm_by`] charges it with, its cubic term
+/// aside.
 ///
 /// `λ` is the gap's lesser bulge, `Λ` its slope across either line, `r` the
 /// point's distances off the faces and `τ` the sine between their planes. The
@@ -471,13 +488,26 @@ fn along_tangency<T: Decide>(
     );
     match crosses.map(|d| d.sign) {
         Ok(Sign::Positive) => {}
-        Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(Unsaid::Undecided),
+        Ok(Sign::Zero) | Err(_) => return Err(Unsaid::Short),
+        // The faces part to one side all round the point, so no edge of that
+        // length lies on both.
+        Ok(Sign::Negative) => return Err(Unsaid::Undecided),
     }
     let two = T::from_f64(2.0);
     let here = sheets[0].off(p) + sheets[1].off(p);
     let tilt = m.cross(sheets[1].normal).norm();
-    let by =
-        arm_by(sheets, carrier, p, reach, (bulge, here, tilt, band)).ok_or(Unsaid::Undecided)?;
+    let read = (bulge, here, tilt, band);
+    let by = arm_by(sheets, carrier, p, reach, read).ok_or_else(|| {
+        let (t, far) = reach;
+        let whole = geom::carrier_speed::length_hi(carrier, t, far) + (carrier.eval(t) - p).norm();
+        let charged = here + strays(band) + tilt * whole * two;
+        let gap = bulge * whole.powi(2) * T::from_f64(0.5);
+        if structure_ascends(gap, charged * two) {
+            Unsaid::Short
+        } else {
+            Unsaid::Undecided
+        }
+    })?;
     let form = gap.along(by);
     let across = form.zero_by().ok_or(Unsaid::Undecided)?;
     let slope = form.slope();
@@ -488,6 +518,14 @@ fn along_tangency<T: Decide>(
             length: tilt * two / slope,
         }),
     }))
+}
+
+/// What two faces of one tangent plane can stand apart by along their normal at
+/// a point wherever a spline between them is: it lies within the band's zero of
+/// each, and [`arm_by`]'s `third` keeps the normals within a radian of that one,
+/// whose secant is under two.
+fn strays<T: Decide>(band: Band) -> T {
+    band.zero_width().at::<T>() * T::from_f64(4.0)
 }
 
 /// **The unit of the common plane that the spline leaves `p` by**
@@ -504,10 +542,7 @@ fn arm_by<T: Decide>(
 ) -> Option<Vec3<T>> {
     let (gap, m) = (Gap::of(sheets, p), sheets[0].normal);
     let (half, two) = (T::from_f64(0.5), T::from_f64(2.0));
-    // What the faces can stand apart by along `m` wherever the spline is:
-    // it lies within the band's zero of each, and `third` below keeps the
-    // normals within a radian of `m`, whose secant is under two.
-    let strays = band.zero_width().at::<T>() * T::from_f64(4.0);
+    let strays = strays(band);
     let start = (carrier.eval(t) - p).norm();
     let mut to = far;
     let mut by = None;

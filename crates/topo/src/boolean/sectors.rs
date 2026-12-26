@@ -731,7 +731,7 @@ pub(super) fn star_fault(
 /// ([`crate::star::ground::edge_direction`]).
 pub(super) fn direction_unread(why: Unsaid, edge: EdgeKey) -> BooleanError {
     match why {
-        Unsaid::Undecided => BooleanError::EdgeDirectionUnread { edge },
+        Unsaid::Short | Unsaid::Undecided => BooleanError::EdgeDirectionUnread { edge },
         Unsaid::NoCurve | Unsaid::Corrupt | Unsaid::Pending => {
             BooleanError::ClassificationInvariant {
                 what: "a spline edge's two faces do not resolve where its direction is read",

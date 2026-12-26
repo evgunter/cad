@@ -3771,8 +3771,8 @@ fn face_corner_within_pi<T: Decide>(
                 record.he_plus
             };
             let (Ok(out), Ok(back)) = (
-                crate::star::Departure::of(y, half.start, *he, band),
-                crate::star::Departure::of(y, half.start, back_he, band),
+                crate::star::Departure::of_a_cut(y, half.start, *he, band),
+                crate::star::Departure::of_a_cut(y, half.start, back_he, band),
             ) else {
                 return Ok(false);
             };

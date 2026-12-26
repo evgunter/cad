@@ -10,7 +10,7 @@
 //! each engine's own rows of this name.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::star::{Departure, ground};
+use crate::star::{Departure, StarFault, ground};
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops, prism_z};
 use crate::{AtRestBody, Body, EdgeKey};
 use geom::{Curve3, NurbsCurve3};
@@ -132,6 +132,12 @@ pub(crate) fn roof(length: f64) -> AtRestBody<f64> {
     crate::finish::finish(crate::Built::of(body), tol()).unwrap()
 }
 
+/// The area of [`roof`]'s section under its ridge.
+pub(crate) const ROOF_SECTION: f64 = 0.005;
+
+/// The volume of [`roof`] past either end of its ridge: a pyramid a metre long.
+pub(crate) const ROOF_END: f64 = ROOF_SECTION * 2.0 / 3.0;
+
 /// Lengths of [`roof`]'s ridge: one over which its faces part by half the
 /// band's zero, and one over which they part past the band.
 pub(crate) fn short_and_long() -> [f64; 2] {
@@ -203,6 +209,42 @@ fn a_hooked_edge_leaves_along_its_line() {
             assert!((runs - along).norm() < 1e-12, "at {t}: {runs:?}");
         }
     }
+}
+
+/// **A cut's corner reads the slope of a spline that is too short for its faces
+/// to tell, and tier 3′ reads nothing there**; a longer one's direction is its
+/// faces' at both.
+#[test]
+fn only_a_cut_reads_a_short_edge_by_its_slope() {
+    let band = Band::linear(tol()).unwrap();
+    let [short, long] = short_and_long().map(|length| {
+        let body = roof(length);
+        let ridge = |v| body.get_point(body.get_vertex(v).unwrap().point).unwrap().z == 0.0;
+        let (e, start) = body
+            .edges()
+            .find_map(|(e, _)| {
+                let (a, b) = body.edge_vertices(e)?;
+                (ridge(a) && ridge(b)).then_some((e, a))
+            })
+            .expect("the ridge");
+        let he = body.get_edge(e).unwrap().he_plus;
+        let by_slope = |left: Result<Departure<f64>, _>| left.map(|left| left.by_slope());
+        [
+            by_slope(Departure::of(&body, start, he, band)),
+            by_slope(Departure::of_a_cut(&body, start, he, band)),
+        ]
+    });
+    assert!(
+        matches!(
+            short,
+            [
+                Err(StarFault::Direction(_, ground::Unsaid::Short)),
+                Ok(true)
+            ]
+        ),
+        "{short:?}"
+    );
+    assert!(matches!(long, [Ok(false), Ok(false)]), "{long:?}");
 }
 
 /// **A direction with an error is handed to a reader that charges none only

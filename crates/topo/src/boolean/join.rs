@@ -5621,7 +5621,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
             let d = match crate::star::ground::course(body, e, (mid, tm), || Some(extent), band) {
                 Ok(d) if mate == he_plus => d,
                 Ok(d) => -d,
-                Err(Unsaid::Undecided) => return Rung::InBand(()),
+                Err(Unsaid::Short | Unsaid::Undecided) => return Rung::InBand(()),
                 Err(why) => return Rung::Aborts(Err(super::sectors::direction_unread(why, e))),
             };
             let n_r = match held_normal(body, region, mid, band, REGION_GONE) {

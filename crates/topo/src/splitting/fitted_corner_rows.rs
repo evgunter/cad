@@ -2,8 +2,10 @@
 //! ([`crate::fitted_corner_rows`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{SplitError, SplitPart, SplitReduceError, split};
-use crate::fitted_corner_rows::{V, cuts, hooked, prism, roof, short_and_long, tol, volume, whole};
+use super::{SplitPart, split};
+use crate::fitted_corner_rows::{
+    ROOF_END, ROOF_SECTION, V, cuts, hooked, prism, roof, short_and_long, tol, volume, whole,
+};
 use crate::test_support_fixtures::split_plane;
 use geom_core::Point3;
 
@@ -32,28 +34,21 @@ fn a_corner_of_hooked_splines_splits_as_the_straight_one() {
 }
 
 /// **A split that leaves a stretch of spline too short for its two faces to tell
-/// its direction refuses**, and one that leaves a longer one builds: a roof's
-/// ridge a metre long, cut beside its end.
+/// its direction has the closed form's volumes**, as one that leaves a longer
+/// one has: a roof's ridge a metre long, cut beside its end. Red where the
+/// corner refuses the short one.
 #[test]
-fn a_split_that_leaves_an_edge_with_no_direction_refuses() {
+fn a_split_that_leaves_a_short_spline_edge_builds() {
     let body = roof(1.0);
-    let [short, long] = short_and_long().map(|left| {
+    for left in short_and_long() {
         let at = Point3::new(-left, 0.0, 0.0);
-        split(&body, &split_plane(at, V::unit_x(), tol()), tol())
-    });
-    assert!(
-        matches!(
-            short,
-            Err(SplitError::Reduce(
-                SplitReduceError::EdgeDirectionUnread { .. }
-            ))
-        ),
-        "{short:?}"
-    );
-    let long = long.unwrap();
-    let parts = [&long.below, &long.above].map(|part| part.body().map_or(0.0, volume));
-    assert!(
-        (parts[0] + parts[1] - volume(&body)).abs() < 1e-7,
-        "{parts:?}"
-    );
+        let cut = split(&body, &split_plane(at, V::unit_x(), tol()), tol()).unwrap();
+        let [below, above] = [&cut.below, &cut.above].map(|part| part.body().map_or(0.0, volume));
+        let want = [
+            ROOF_END + ROOF_SECTION * (1.0 - left),
+            ROOF_END + ROOF_SECTION * left,
+        ];
+        assert!((below - want[0]).abs() < 1e-7, "{below}, not {}", want[0]);
+        assert!((above - want[1]).abs() < 1e-7, "{above}, not {}", want[1]);
+    }
 }

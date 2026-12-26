@@ -84,7 +84,7 @@ impl StarFault {
             Self::Lone => SplitReduceError::LoneVertex { vertex },
             Self::NoCarrier(edge) => SplitReduceError::NoCarrierAtVertex { vertex, edge },
             Self::Direction(edge, why) => match why {
-                Unsaid::Undecided => SplitReduceError::EdgeDirectionUnread { edge },
+                Unsaid::Short | Unsaid::Undecided => SplitReduceError::EdgeDirectionUnread { edge },
                 Unsaid::NoCurve => SplitReduceError::NoCarrierAtVertex { vertex, edge },
                 Unsaid::Corrupt | Unsaid::Pending => unreachable!(
                     "{edge:?} at {vertex:?} is described on surfaces that do not resolve: a \

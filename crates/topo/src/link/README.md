@@ -105,25 +105,34 @@ decides, a Zero too, and a bound's side of a face charges it alike
 (`BoundSupport::drift`). A reader with a sign of its own beside the inside of an
 edge takes `ground::course`, which gives a direction only where its error moves
 no such sign past the band's zero. So no side that these decide turns on what
-the error leaves open. A direction that is not decided refuses:
-`EdgeDirectionUnread` in the Boolean and the splitter. *Not charged*: the order
+the error leaves open. A direction that is not decided refuses,
+`EdgeDirectionUnread` in the Boolean and the splitter, but at a corner of theirs
+whose edge is too short (below). *Not charged*: the order
 of germs round a vertex, and which side of a bound's wall is the bound's left,
 which take the direction alone.
 
-**What each reader does at an edge with no direction.** An edge that is short
-against the angle between its two faces has none: over its extent `L` two
-planes `θ` apart part by `L·sin θ`, which is read against the band. So one is
-refused up to about `Kε/sin θ` long, `K` the band's ratio: ten bands long
-between two faces at a right angle, where a corner's arm refuses a line too, and
-a thousand between two at 0.01 rad, where it does not
-([row](../../../../work/splitdoor/a-corner-at-a-short-spline-edge-between-nearly-level-faces-refuses.md)).
+**An edge too short for its two faces to tell its direction**
+(`Unsaid::Short`). Over its extent `L` two planes `θ` apart part by `L·sin θ`,
+which is read against the band. So an edge up to about `Kε/sin θ` long has no
+direction, `K` the band's ratio: ten bands long between two faces at a right
+angle, where a corner's arm refuses a line too, and a thousand between two at
+0.01 rad, where it does not. Nor has one that is no longer than its ends stand
+off its faces. What each reader does there:
 
-- *A corner's sectors and the fate cut* refuse it (`EdgeDirectionUnread`), in
-  the Boolean and the splitter.
+- *Tier 3′* leaves the touch open (`CurvedUnread::EdgeDirection`): a slope that
+  nothing bounds passes no body.
+- *A corner's sectors and the fate cut*, in the Boolean and the splitter, take
+  the spline's own slope, as if it had no error (`Departure::of_a_cut`). *Not
+  yet* a direction with a bound
+  ([row](../../../../work/splitdoor/a-corner-at-a-short-spline-edge-between-nearly-level-faces-refuses.md)).
+  They do so for this cause alone: one that is not decided for another refuses.
+- *A reader beside the inside of an edge*, and a closed seam's, refuses it or
+  leaves it undecided.
 - *A corner at a crease of a spline face* takes its direction as unknown. It
   reads a normal where the two sides of the crease agree, and refuses `Crease`
   where they do not.
-- *The corners that `validate::side` reads* keep the spline's slope. *Not yet*
+- *The corners that `validate::side` reads* keep the spline's slope, here and
+  wherever else its faces do not decide. *Not yet*
   a refusal
   ([row](../../../../work/restfront/a-pinch-corner-at-a-short-spline-edge-is-read-by-its-fitted-slope.md)).
 

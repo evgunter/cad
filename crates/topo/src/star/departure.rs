@@ -98,7 +98,30 @@ impl<T: Decide> Departure<T> {
         band: Band,
     ) -> Result<Self, StarFault> {
         Self::read(body, (vertex, he), band, |why| match why {
-            ground::Unsaid::Undecided => Ok(None),
+            ground::Unsaid::Short | ground::Unsaid::Undecided => Ok(None),
+            why => Err(why),
+        })
+    }
+
+    /// **[`Departure::of`], a spline's own slope standing where it is too short
+    /// for its two faces to tell its direction** ([`ground::Unsaid::Short`]),
+    /// and for no other cause ([`Departure::by_slope`]). For the corners that
+    /// the Boolean and the splitter cut, which read the slope as exact (*not
+    /// yet* a direction with a bound:
+    /// `work/splitdoor/a-corner-at-a-short-spline-edge-between-nearly-level-faces-refuses.md`).
+    /// Tier 3′ takes [`Departure::of`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Departure::of`], but for an edge too short.
+    pub(crate) fn of_a_cut(
+        body: &Body<T>,
+        vertex: VertexKey,
+        he: HalfEdgeKey,
+        band: Band,
+    ) -> Result<Self, StarFault> {
+        Self::read(body, (vertex, he), band, |why| match why {
+            ground::Unsaid::Short => Ok(None),
             why => Err(why),
         })
     }
@@ -173,7 +196,9 @@ impl<T: Real> Departure<T> {
 
     /// **Whether the direction is a spline's own fitted slope**, which its
     /// certificate does not bound: its two faces are of kinds that say none
-    /// ([`ground::edge_direction`]).
+    /// ([`ground::edge_direction`]), or do not decide it and the door taken
+    /// reads the slope there ([`Departure::of_a_cut`],
+    /// [`Departure::or_by_slope`]).
     pub(crate) fn by_slope(&self) -> bool {
         self.by_slope
     }

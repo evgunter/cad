@@ -3,7 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{BooleanError, BooleanResult, intersect, subtract, union};
-use crate::fitted_corner_rows::{V, cuts, hooked, prism, roof, short_and_long, tol, volume, whole};
+use crate::fitted_corner_rows::{
+    ROOF_END, ROOF_SECTION, V, cuts, hooked, prism, roof, short_and_long, tol, volume, whole,
+};
 use crate::test_support_fixtures::brick;
 use crate::{AtRestBody, Body};
 use geom_core::{Affine3, Point3};
@@ -50,31 +52,24 @@ fn a_corner_of_hooked_splines_is_cut_as_the_straight_one() {
 }
 
 /// **A corner that a spline leaves too short for its two faces to tell its
-/// direction refuses**, though the body is certified at rest, and the corner of
-/// a longer one builds: a roof cut through its ridge's end.
+/// direction is cut as a longer one's is**: a roof cut through its ridge's end,
+/// in every operation. Red where the corner refuses the short one.
 #[test]
-fn a_corner_of_an_edge_with_no_direction_refuses() {
+fn a_corner_of_a_short_spline_edge_builds() {
     let brick = under(V::unit_x());
-    let [short, long] = short_and_long().map(|length| {
+    for length in short_and_long() {
         let body = roof(length);
-        [
-            intersect(&body, &brick, tol()),
-            subtract(&body, &brick, tol()),
-            union(&body, &brick, tol()),
-        ]
-    });
-    for got in short {
-        assert!(
-            matches!(got, Err(BooleanError::EdgeDirectionUnread { .. })),
-            "{got:?}"
-        );
-    }
-    // The end past the ridge is a pyramid, and behind it stands the other and
-    // the ridge's own stretch.
-    let end = 0.005 * 2.0 / 3.0;
-    let behind = end + 0.005 * short_and_long()[1];
-    for (got, want) in long.into_iter().zip([behind, end, 108.0 + end]) {
-        let got = volume(&got.unwrap().body().unwrap().body);
-        assert!((got - want).abs() < 1e-7, "{got}, not {want}");
+        let behind = ROOF_END + ROOF_SECTION * length;
+        for (op, got, want) in [
+            ("∩", intersect(&body, &brick, tol()), behind),
+            ("∖", subtract(&body, &brick, tol()), ROOF_END),
+            ("∪", union(&body, &brick, tol()), 108.0 + ROOF_END),
+        ] {
+            let got = volume(&got.unwrap().body().unwrap().body);
+            assert!(
+                (got - want).abs() < 1e-7,
+                "{length:e}, {op}: {got}, not {want}"
+            );
+        }
     }
 }

@@ -296,7 +296,7 @@ impl<T: Decide> Orbit<T> {
         let mut edges = Vec::with_capacity(orbit.len());
         let mut departures = Vec::with_capacity(orbit.len());
         for he in orbit {
-            let departure = Departure::of(body, vertex, he, band)?;
+            let departure = Departure::of_a_cut(body, vertex, he, band)?;
             edges.push(Bound {
                 he,
                 dir: departure.dir(),

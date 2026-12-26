@@ -4834,7 +4834,7 @@ impl<T: Decide> IslandReading<T> {
         let extent = || Some(carrier_lever(curve.carrier()).length());
         let runs = match crate::star::ground::course(body, h.edge, (q, t), extent, band) {
             Ok(runs) => runs,
-            Err(Unsaid::Undecided) => {
+            Err(Unsaid::Short | Unsaid::Undecided) => {
                 let face = body
                     .get_loop(h.parent_loop)
                     .map(|l| l.face)

@@ -395,12 +395,12 @@ fn between_tangent_faces_an_edge_is_read_where_it_first_tells_its_way() {
     }
 }
 
-/// **An edge too short for its faces to tell its direction is undecided**, and
-/// does not go by its spline's slope: two planes that cross at an angle which
+/// **An edge too short for its faces to tell its direction is named so**
+/// ([`Unsaid::Short`]), and does not go by its spline's slope: two planes that cross at an angle which
 /// parts them by nothing over it, and two walls whose gap takes both signs and
 /// is nothing over it. The same faces tell the direction of a longer one.
 #[test]
-fn an_edge_too_short_for_its_faces_to_tell_is_undecided() {
+fn an_edge_too_short_for_its_faces_to_tell_is_named_so() {
     let root = tol().eps().sqrt();
     let at = P::new(1.0, 0.0, 0.0);
     let (n, t) = (V::unit_x(), V::new(0.0, 0.6, 0.8));
@@ -436,7 +436,7 @@ fn an_edge_too_short_for_its_faces_to_tell_is_undecided() {
     ] {
         let got = read(faces, u, short);
         assert!(
-            matches!(got, Err(Unsaid::Undecided)),
+            matches!(got, Err(Unsaid::Short)),
             "{what}, {short:e} long: {got:?}"
         );
         let got = read(faces, u, long);
@@ -445,4 +445,39 @@ fn an_edge_too_short_for_its_faces_to_tell_is_undecided() {
             "{what}, {long:e} long: {got:?}"
         );
     }
+}
+
+/// **Only an edge too short is named so**: one no longer than its ends stand
+/// off its two faces, and one from a point where its faces are tangent over
+/// which their gap passes the band and not what the reading charges it with. A
+/// long one that lies between two of the four ways is undecided, and not short.
+#[test]
+fn an_edge_is_named_short_for_its_length_alone() {
+    let read = |faces: [&Surface<f64>; 2], edge: &Curve3<f64>, p: P, length: f64| {
+        let extent = geom_core::test_support::fixture_lever(length);
+        let band = Band::linear(tol()).unwrap();
+        super::along_faces(faces, edge, p, (0.0, 1.0), (extent, band))
+    };
+    let r = 0.9 * tol().eps();
+    let off = |y: f64| P::new(1.0 + r, y, r);
+    let (wall, floor) = (cylinder(), plane(V::unit_z(), P::origin()));
+    let aside = straight(off(0.0), off(20.0 * r));
+    let got = read([&wall, &floor], &aside, off(0.0), 20.0 * r);
+    assert!(matches!(got, Err(Unsaid::Short)), "off its faces: {got:?}");
+    // The gap of these is `L²/4` over a stretch `L` along either line.
+    let across = Surface::Cylinder {
+        frame: Frame::new(P::new(-1.0, 0.0, 0.0), V::unit_y(), V::unit_x()),
+        radius: Radius::fixture(2.0, tol()),
+    };
+    let zero = V::new(0.0, 1.0, core::f64::consts::SQRT_2).normalize();
+    let along = |at: P, u: V, length: f64| {
+        let edge = straight(at, at + u * length);
+        read([&wall, &across], &edge, at, length)
+    };
+    let root = tol().eps().sqrt();
+    // 10.9 ε, past the band, where what is charged is 11.6 ε.
+    let got = along(P::new(1.0 + r, 0.0, 0.0), zero, 6.6 * root);
+    assert!(matches!(got, Err(Unsaid::Short)), "a saddle: {got:?}");
+    let got = along(P::new(1.0, 0.0, 0.0), V::unit_y(), 100.0 * root);
+    assert!(matches!(got, Err(Unsaid::Undecided)), "between: {got:?}");
 }
