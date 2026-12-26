@@ -23,12 +23,16 @@ fn one(l: &str) -> String {
     if f[5] != "0" { let p = nums(f[5]); body = moved(&body, Affine3::translation(Vec3::new(p[4], p[5], p[6])) * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(p[0], p[1], p[2]).normalize(), p[3].to_radians())); }
     let body = body.into_body();
     let n = *topo::test_support::rotate_shell_faces(&mut body.clone(), 0).iter().max().unwrap();
+    if std::env::var_os("DUMP").is_some() { use std::io::Write as _; let mut f = std::fs::File::create(format!("{}/dump.{}", std::env::var("DUMP").unwrap(), l.split(';').next().unwrap())).unwrap();
+        for (k, _) in body.faces() { match body.face_surface(k).unwrap() { geom::Surface::Plane { frame, .. } => { let (o, n) = (frame.origin(), frame.axis()); writeln!(f, "P {k:?} {:e} {:e} {:e} {:e} {:e} {:e}", o.x, o.y, o.z, n.x, n.y, n.z).unwrap(); } s => writeln!(f, "T {k:?} {s:?}").unwrap() } }
+        for (v, p) in body.vertex_points() { writeln!(f, "V {:e} {:e} {:e} {}", p.x, p.y, p.z, body.faces_of_vertex(v).unwrap().iter().map(|k| format!("{k:?}")).collect::<Vec<_>>().join(" ")).unwrap(); } }
     let mut out = String::new();
     let step = std::env::var("STEP").ok().and_then(|s| s.parse().ok()).unwrap_or(1usize);
     for k in (0..n).step_by(step) {
         let mut b = body.clone(); topo::test_support::rotate_shell_faces(&mut b, k);
-        let regions = topo::test_support::region_carries_of(&b); let carried: usize = regions.iter().map(|(_, r)| r.iter().filter(|(_, c)| c.is_some()).count()).sum(); let all: usize = regions.iter().map(|(_, r)| r.len()).sum();
-        let r = match topo::mass_properties(&finished("m", b, tol()), tol(), match std::env::var("RES") { Ok(r) => topo::test_support::resolution(r.parse().unwrap()), _ => topo::test_support::pinned_resolution(tol()) }) { Ok(m) => { let w = m.stop.word(); let e = m.enclosure; format!("{:.17e},{:.6e},{:.17e},{:.6e},{w}", e.volume, e.volume_pad, e.surface_area, e.area_pad) } Err(e) => format!("ERR {}", format!("{e:?}").chars().take(120).collect::<String>().replace([' ', '\n'], "_")) };
+        let regions = topo::test_support::region_carries_of(&b, geom_core::Band::linear(tol()).unwrap()); let carried: usize = regions.iter().map(|(_, r)| r.iter().filter(|(_, c)| c.is_some()).count()).sum(); let all: usize = regions.iter().map(|(_, r)| r.len()).sum();
+        let r = match topo::mass_properties(&finished("m", b, tol()), tol(), match std::env::var("RES") { Ok(r) => topo::test_support::resolution(r.parse().unwrap()), _ => topo::test_support::pinned_resolution(tol()) }) { Ok(m) => { let w = m.stop.word(); let e = m.enclosure; if std::env::var_os("PARTS").is_some() { use geom_core::test_support::RawEnds as _; let (q0, q1) = m.enclosure.quadrature.as_ref().map_or((0., 0.), |q| (q.volume.lo(), q.volume.hi())); use std::io::Write as _; let mut f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{}/{}", std::env::var("PARTS").unwrap(), l.split(';').next().unwrap())).unwrap(); writeln!(f, "{k} {:e} {:e} {:e}", m.enclosure.closed.volume, q0, q1).unwrap(); }
+            format!("{:.17e},{:.6e},{:.17e},{:.6e},{w}", e.volume, e.volume_pad, e.surface_area, e.area_pad) } Err(e) => format!("ERR {}", format!("{e:?}").chars().take(120).collect::<String>().replace([' ', '\n'], "_")) };
         out += &format!(" {k}:{carried}/{all}:{r}");
     }
     format!("OK{out}")
@@ -47,7 +51,8 @@ fn one_iv(l: &str) -> String {
     for t in it { acc = match topo::union(&acc, &t, tol()) { Ok(r) => r.body().unwrap().body.clone(), Err(e) => return format!("REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>().replace('\n', " ")) }; }
     let got = if f[1] == "U" { topo::union(&acc, &bar, tol()) } else { topo::subtract(&bar, &acc, tol()) };
     let body = match got { Ok(r) => r.body().unwrap().body.clone(), Err(e) => return format!("REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>().replace('\n', " ")) };
-    let regions = topo::test_support::region_carries_of(&body.clone().into_body()); let carried: usize = regions.iter().map(|(_, r)| r.iter().filter(|(_, c)| c.is_some()).count()).sum(); let all: usize = regions.iter().map(|(_, r)| r.len()).sum();
+    let body = if f[5] != "0" { let p = nums(f[5]); finished("moved", topo::transform_rigid(&body, &geom_core::test_support::rigid(&(Affine3::translation(v3(p[4], p[5], p[6])) * Affine3::rotation_about_axis(Point3::origin(), v3(p[0], p[1], p[2]).normalize(), iv(p[3].to_radians()))), tol())).unwrap(), tol()) } else { body };
+    let regions = topo::test_support::region_carries_of(&body.clone().into_body(), geom_core::Band::linear(tol()).unwrap()); let carried: usize = regions.iter().map(|(_, r)| r.iter().filter(|(_, c)| c.is_some()).count()).sum(); let all: usize = regions.iter().map(|(_, r)| r.len()).sum();
     match topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol())) { Ok(m) => { use geom_core::test_support::RawEnds as _; let b = m.enclosure.volume_bracket(); let (lo, hi) = (b.lo(), b.hi()); format!("OK 0:{carried}/{all}:{:.17e},{:.6e},{:.17e},{:.6e},{}", 0.5 * (lo + hi), 0.5 * (hi - lo), m.enclosure.surface_area, m.enclosure.area_pad, m.stop.word()) } Err(e) => format!("ERR {}", format!("{e:?}").chars().take(200).collect::<String>().replace('\n', " ")) }
 }
 #[test]
