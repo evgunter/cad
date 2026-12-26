@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -489,6 +489,8 @@ over all points is not owed. A lever read from another point is known
 only to within the distance between them, and the datum's offset is then
 a term of its reading, in metres. So a record whose verdicts share a
 point and an extent may hold the lever, and any other holds the region.
+This is about verdicts. A number that is reported is not read at a point
+chosen for its lever (ERROR-DESIGN E3).
 
 - *Two directions out of one point*, compared over the part where both
   run, are levered at the lesser of their far distances. A verdict used
@@ -616,10 +618,17 @@ read back from an earlier verdict, the door is handed the erased token as
 
 **The key is held by the escalation, not by what is built from it.**
 `Indeterminate` has public fields, so one can be written by hand under a
-decision no door took. `topo::BooleanError::Escalated` also has public
-fields: a Boolean site can state an escalation under a question other than
-the one its reading was decided under, and nothing refuses it
-(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+decision no door took.
+
+**A Boolean site does not write the question of an escalation it raises.**
+`topo::BooleanError` holds the question and the reading as one
+`topo::AskedReading`, which only the maps of `boolean/refusal_routes.rs` build:
+the question follows from the family that decided, or from the variant a
+lower error refused with. Two things that does not say. A lower error's
+variant holds the reading its own code put there, erased, so whether it is
+the right one rests on that code. And a type that two consumers ask
+different questions of has a map for each, which the site names. Both are
+listed in `work/ciw/census-a-witness-yields-its-own-decision.md`.
 
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.

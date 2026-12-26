@@ -212,10 +212,15 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
     (a + k.powi(2) * b) * w.powi(2) * T::from_f64(0.5)
 }
 
-/// Whether `x` is definitely positive, read exactly
-/// ([`super::super::compare`]).
+/// Whether `x` is definitely positive, read exactly. Each `x` is one side of a
+/// sufficient condition, and one not shown positive says nothing: its piece
+/// is halved, or the window does not answer and the polish does. So at `Sym`
+/// no proof of a zero that the number reads is asked
+/// ([`Margin::zero_as_read`]). One that rounding leaves undecided, as at a
+/// touch, is asked in full, and stays on the record where the window does not
+/// hold ([`Window::answers`]): a drive splits the box for it.
 fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
-    super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
+    super::super::told(row, Margin::of(x).zero_as_read()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an

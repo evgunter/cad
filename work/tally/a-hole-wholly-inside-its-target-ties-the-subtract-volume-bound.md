@@ -2,10 +2,11 @@
 id: a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound
 kind: issue
 title: The tour's cut plate certifies no leaf of its real study (±0.05 mm, 512 leaves), where the uncut plate certifies 211
-status: open
+status: dispatched
 opened: 2026-10-03
 priority: P1
 cost: M
+branch: tally/cut-plate-study
 ---
 
 

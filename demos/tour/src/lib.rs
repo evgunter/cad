@@ -39,7 +39,7 @@
 //!
 //! *Not yet:* some scenes still compute a coordinate or a length at
 //! `f64` and lift the result
-//! (`work/scalar/the-tour-authors-its-numbers-through-the-bare-door.md`).
+//! (`work/demos/the-tour-authors-its-numbers-through-the-bare-door.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

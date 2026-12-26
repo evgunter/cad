@@ -2,7 +2,7 @@
 id: embed
 kind: program
 title: EMBED — the body-level injectivity certificate's readings and their margins
-status: ready
+status: active
 opened: 2026-11-14
 group: api/assembly
 prefix: embed/

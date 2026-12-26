@@ -45,7 +45,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::prove;
-use geom_core::{Decide, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Decide, Lever, Margin, Point3, Sign, SizedPass, Vec3};
 
 use super::pose::WindowBound;
 
@@ -54,6 +54,11 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The way from a meeting to where the curves run level leaves the
+        /// band.
+        LevelDip,
+        /// The curves stand apart where they run level.
+        LevelGap,
         /// The closest pair beside a pair is one.
         Placed,
     }
@@ -335,7 +340,7 @@ impl<T: Decide> Along<T> {
         let left = self.left(gap, curvature, span);
         let why = "the ring of a found meeting is open";
         let placed = geom_core::k_stats::prove_one_sided(PolishRead::Placed, Margin::of(left), why);
-        if placed.shows_positive() {
+        if placed.prunes(SizedPass::Positive).is_some() {
             self.bounded_by(left)
         } else {
             unbounded

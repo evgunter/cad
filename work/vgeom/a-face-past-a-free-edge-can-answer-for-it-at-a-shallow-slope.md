@@ -52,3 +52,11 @@ Decide whether the class is worth a re-pose: for example, reading a
 free edge's side as a distance of the ray from the edge's line at the
 band, rather than an orientation's sign. Pin it with a row: a face B
 just past A's free edge, and rays at slopes below the bound.
+
+## Read 2026-12-26 (nothing run)
+
+The first paragraph's mechanism has moved, and the residual has not.
+- Membership in `crossed` (`crates/editor-core/src/resolve/pick.rs`) is now `side_of`, the exact sign of the orientation on the `f64` inputs (`geom_core::exact::line_side`). The reading beside the edge's lesser endpoint is left for the corner weights only, which place the point and do not decide the hit.
+- So for the `f64` ray and corners in hand, a free edge has no rounding of its own. What remains is what the row calls the residual: the ray (and any carried corner) differs from the caller's by the carry's rounding.
+- This narrows the next step: a pin has to go through a carried ray, not `ray_triangle` on a ray given directly, which is exact there. `a_far_ray_passing_clear_of_a_free_edge_misses_it` is the row beside it.
+- The title's "rounding decides where the ray leaves the face" now reads as the carry's rounding only.

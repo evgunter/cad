@@ -106,7 +106,7 @@ pub use predicate::{
     RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
     SizedWords, StoredCulprit, Story, SupSpeed, SupSpeedEnds, TwoEnds, UNNAMED_DECISION,
     UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE,
-    UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound, floor_note,
+    UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound, ZeroAsRead, floor_note,
     lever_recourse, noted,
 };
 pub use quantity::{self, Notation};

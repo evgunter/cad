@@ -43,7 +43,7 @@ SPIRIC = {
     "axis": [0, 0, 1],
     "normal": [1, 0, 0],
 }
-O, A, B = [0, 0, 0], [2, 0, 0.125], [0.0009765625, 2, 0.25]
+P0, A, B = [0, 0, 0], [2, 0, 0.125], [0.0009765625, 2, 0.25]
 RATIONAL = {
     "degree": 2,
     "knots": [0, 0, 0, 1, 1, 1],
@@ -59,7 +59,7 @@ CAPS = {
     "a rational rim": {
         "origin": [0, 0, 0.5],
         "normal": [0.125, -0.25, 1],
-        "loops": [[line(O, A), rim(RATIONAL, 0, 1, [A, B]), line(B, O)]],
+        "loops": [[line(P0, A), rim(RATIONAL, 0, 1, [A, B]), line(B, P0)]],
     },
 }
 
