@@ -2,8 +2,9 @@
 id: a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading
 kind: issue
 title: A rod less a round pin across it panics in a debug build: an agreeing ladder's debug assertion meets a ring path that searches over boxes of its own
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: E
 ---
@@ -30,6 +31,9 @@ turns about an axis through the origin and then translates, and `less` is
 **A row shows it already**: in `sweep`'s slow set,
 `a_body_on_a_rods_cap_glues_as_its_rim_reads::a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`
 panics with the same words (its way there was not traced).
+So does, in the same set,
+`the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod`
+(a unit ball united with a rod turned across it), by the way below.
 
 **What happens**: `Held::agreed` (`crates/geom-core/src/ladder.rs`) panics
 with "a point ladder's rung left a reading over a box (climb_agreeing says
@@ -64,3 +68,25 @@ search over boxes in a point run.
 
 **Done** when the four poses build at `f64` with debug assertions on, a row in
 the fast set holds one of them, and the doc names what reads so.
+
+## Cured, 2026-12-26
+
+**The assertion was wrong and not the bodies.** `k_stats::straddle` joins two
+bounds of one number, and at a point scalar its margin reads as an enclosure over
+a box. It cannot be told apart there, since the door knows no scalar, and some
+callers hand it the two ends of a true box. So the assertion looks only at
+readings in band throughout a box now, which `straddle` never leaves, and still
+refuses a point ladder over enclosures that has one.
+
+**Without the assertion the bodies were right**, on main at 816dc7d28a3, against
+the orchestrator's quadrature within 2e-7: a pipe less a pin of 0.05, 0.2 and
+0.3, 4.375449144, 4.268363199 and 4.122445004; a cup 4.553462732; a cone
+4.551244730; a rod 6.033120895, each at every seam. BOXFINISH had 18 of 18
+operations on a rod at the closed form.
+
+The row is `ladder::agreeing_rows::a_rung_open_between_two_bounds_of_a_number_is_passed_at_a_point`
+in `geom-core`'s fast set, and the scenes are `sweep`'s
+`a_wall_drilled_through_its_seam` and eleven more of its slow set.
+
+*Not here*: the same caller, `IslandReading::read_paths_from`, over a box of
+parameters against its members. It follows on its own.

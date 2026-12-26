@@ -318,7 +318,7 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                     "in crates/topo/src/loop_winding/turn.rs; the carry is "
                     "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "SplineSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+    "CurvedSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "in crates/topo/src/spline_trim.rs; the carry is "
                       "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
