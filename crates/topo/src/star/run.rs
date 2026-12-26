@@ -850,7 +850,8 @@ mod tests {
             let mut pick = |of: &[f64]| of[(draw() * of.len() as f64) as usize];
             let radii = (pick(&[1e-4, 0.1, 1.0, 30.0, 1e4]), pick(&[0.05, 0.5, 1.0]));
             let radii = (radii.0, radii.0 * radii.1);
-            let tip = pick(&[0.0, 0.7, 1.3, 1.5, 1.5707, 1.570_796_326_7]);
+            let edge_on = core::f64::consts::FRAC_PI_2;
+            let tip = pick(&[0.0, 0.7, 1.3, 1.5, edge_on - 1e-4, edge_on - 1e-10]);
             let half = pick(&[1e-9, 1e-6, 1e-3, 3e-2]);
             let off = pick(&[0.0, 1e-10, 9e-10]);
             let size = radii.0;
@@ -860,12 +861,8 @@ mod tests {
             let at = 6.3 * draw();
             let centre = (far * at.cos(), far * at.sin());
             let (lean, phi, span) = (3.0 * draw(), 6.3 * draw(), 6.2 * draw() + 0.05);
-            let span = if draw() < 0.2 {
-                core::f64::consts::TAU
-            } else {
-                span
-            };
-            let whole = span > 6.283;
+            let whole = draw() < 0.2;
+            let span = if whole { core::f64::consts::TAU } else { span };
             let turn = 6.3 * draw();
             // An arc that leaves the ray's start has its first end there.
             let centre = if leaves {
@@ -929,28 +926,28 @@ mod tests {
                 if s.abs() < 3e-9 {
                     continue;
                 }
-                if let Some((s0, _, i0)) = last {
-                    if (s0 > 0.0) != (s > 0.0) {
-                        let lo = pts[i0..=i]
+                if let Some((s0, _, i0)) = last
+                    && (s0 > 0.0) != (s > 0.0)
+                {
+                    let lo = pts[i0..=i]
+                        .iter()
+                        .map(|p| p.1)
+                        .fold(f64::INFINITY, f64::min);
+                    let hi = pts[i0..=i]
+                        .iter()
+                        .map(|p| p.1)
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let slack = 1e-6 * (1.0 + size);
+                    seen += 1;
+                    let start = leaves
+                        && lo.abs().min(hi.abs()) < 1e-2 * size
+                        && (i0 < 3 || i > n as usize - 3);
+                    if !start
+                        && !got
                             .iter()
-                            .map(|p| p.1)
-                            .fold(f64::INFINITY, f64::min);
-                        let hi = pts[i0..=i]
-                            .iter()
-                            .map(|p| p.1)
-                            .fold(f64::NEG_INFINITY, f64::max);
-                        let slack = 1e-6 * (1.0 + size);
-                        seen += 1;
-                        let start = leaves
-                            && lo.abs().min(hi.abs()) < 1e-2 * size
-                            && (i0 < 3 || i > n as usize - 3);
-                        if !start
-                            && !got
-                                .iter()
-                                .any(|e| e.along.0 <= hi + slack && lo - slack <= e.along.1)
-                        {
-                            lost.push(format!("{k}: r {radii:?} tip {tip} leaves {leaves} whole {whole} off {off} step {lo} {hi} got {got:?}"));
-                        }
+                            .any(|e| e.along.0 <= hi + slack && lo - slack <= e.along.1)
+                    {
+                        lost.push(format!("{k}: r {radii:?} tip {tip} leaves {leaves} whole {whole} off {off} step {lo} {hi} got {got:?}"));
                     }
                 }
                 last = Some((s, t, i));
