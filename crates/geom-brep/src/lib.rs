@@ -71,6 +71,7 @@ pub mod chart_singularity;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
 pub mod contact;
+mod contact_certificate;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;

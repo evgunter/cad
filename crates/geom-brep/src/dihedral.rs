@@ -185,6 +185,7 @@ use geom_core::{
     Band, Decide, Decided, Held, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
 };
 
+use crate::contact_certificate::ContactCertificate;
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
 use crate::reach::{EverySign, Levered, ReachBounds, ReachRows, decide_at_reach};
@@ -2272,6 +2273,24 @@ pub(crate) fn pair_contact_class<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
+    pair_contact_held(&[], [s1, s2], carrier, (t0, t1), tangency, reach, band).0
+}
+
+/// [`pair_contact_class`], the contact read off the first of `kept` that
+/// covers it, with the certificate of it that the edge may hold
+/// ([`crate::contact_certificate`]).
+pub(crate) fn pair_contact_held<T: Decide>(
+    kept: &[&ContactCertificate<T>],
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    tangency: bool,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> (
+    Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal>,
+    Option<ContactCertificate<T>>,
+) {
     let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
     let stations: Vec<_> = interior_stations(carrier, t0, t1)
         .map(|(i, station)| (i, station, faces))
@@ -2280,9 +2299,21 @@ pub(crate) fn pair_contact_class<T: Decide>(
         surface,
         sense: crate::FaceSense::ALONG,
     };
-    crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
-        .contact_class(tangency, &stations, reach, band)
-        .map(|crossed| crossed.map(|c| c.sign))
+    let walk = crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1);
+    let (read, certificate) = ContactCertificate::read_or_derive(
+        kept,
+        crate::contact_certificate::ContactSupport {
+            faces: [s1, s2],
+            carrier,
+            span: (t0, t1),
+            reach,
+            band,
+        },
+    );
+    let class = walk
+        .class_of(read, tangency, &stations, reach, band)
+        .map(|crossed| crossed.map(|c| c.sign));
+    (class, certificate)
 }
 
 /// **What a settled reading of an edge stores**: the one map from a

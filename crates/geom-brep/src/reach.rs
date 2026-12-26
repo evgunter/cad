@@ -166,6 +166,85 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     }
 }
 
+/// **A reach as a certificate holds it**: every number of it that a reading
+/// is levered at while no cover is read, and whether it is known exactly,
+/// which a Zero is decided by ([`decide_past_a_zero`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HeldReach<T> {
+    points: Lever<T>,
+    cap: Option<Lever<T>>,
+    exact: bool,
+}
+
+impl<T: Real> HeldReach<T> {
+    pub(crate) fn of(reach: ReachBounds<'_, T>) -> Self {
+        let ReachBounds { points, cap, above } = reach;
+        Self {
+            points,
+            cap,
+            exact: matches!(above, Above::Exact),
+        }
+    }
+
+    /// Whether `reach` is this one, its cover aside.
+    pub(crate) fn is(&self, reach: &ReachBounds<'_, T>) -> bool {
+        let Self { points, cap, exact } = *self;
+        let asked = Self::of(*reach);
+        let same = |a: Lever<T>, b: Lever<T>| a.length().same_value(b.length());
+        exact == asked.exact
+            && same(points, asked.points)
+            && match (cap, asked.cap) {
+                (None, None) => true,
+                (Some(a), Some(b)) => same(a, b),
+                _ => false,
+            }
+    }
+}
+
+/// **A reach that says whether its cover was asked for**: the same bounds,
+/// for a caller that keeps a reading only where it rests on none. A reach
+/// that no cover bounds counts as asked where a reading comes to that,
+/// since the reading of another whose cover does bound it would differ.
+pub(crate) struct CoverWatch<'r, T: Real> {
+    reach: ReachBounds<'r, T>,
+    asked: core::cell::Cell<bool>,
+}
+
+impl<'r, T: Real> CoverWatch<'r, T> {
+    pub(crate) fn of(reach: ReachBounds<'r, T>) -> Self {
+        Self {
+            reach,
+            asked: core::cell::Cell::new(false),
+        }
+    }
+
+    /// The reach's own bounds, its cover read through this.
+    pub(crate) fn bounds(&self) -> ReachBounds<'_, T> {
+        ReachBounds {
+            above: match self.reach.above {
+                Above::Exact => Above::Exact,
+                Above::Lazy(_) | Above::Missing => Above::Lazy(self),
+            },
+            ..self.reach
+        }
+    }
+
+    /// Whether the cover has been asked for.
+    pub(crate) fn read(&self) -> bool {
+        self.asked.get()
+    }
+}
+
+impl<T: Real> ReadAbove<T> for CoverWatch<'_, T> {
+    fn above(&self) -> Option<Lever<T>> {
+        self.asked.set(true);
+        match self.reach.above {
+            Above::Lazy(read) => read.above(),
+            Above::Exact | Above::Missing => None,
+        }
+    }
+}
+
 /// **A reach read on the value channel**
 /// ([`geom_core::real::Real::without_tangent`]): the same reach, each
 /// bound without its tangent, for a reading whose coefficient is read

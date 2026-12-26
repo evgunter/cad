@@ -367,6 +367,27 @@ impl<T: Decide> EdgeContact<'_, T> {
     }
 }
 
+/// **The contact of two analytic faces along an edge**
+/// ([`EdgeContact::read`]), read from its support and nothing else.
+pub(crate) fn analytic_contact<T: Decide>(
+    support: crate::contact_certificate::ContactSupport<'_, '_, T>,
+) -> crate::contact_certificate::ContactRead<T> {
+    let crate::contact_certificate::ContactSupport {
+        faces: [plus, minus],
+        carrier,
+        span,
+        reach,
+        band,
+    } = support;
+    let edge = EdgeContact {
+        faces: [(plus, None), (minus, None)],
+        carrier,
+        span,
+        arm_reader: None,
+    };
+    edge.read(reach, band)
+}
+
 impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// **An edge's walk**: `plus` is the face of the edge's `he_plus`,
     /// `minus` the face of its `he_minus`, and the stations are the
@@ -1073,6 +1094,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<Option<Crossed>, ContactRefusal> {
+        let read = self.contact().read(reach, band);
+        self.class_of(read, tangency, stations, reach, band)
+    }
+
+    /// [`Self::contact_class`] of a `read` already in hand, the walk's own
+    /// over `reach` at `band`.
+    pub(crate) fn class_of(
+        &self,
+        read: crate::contact_certificate::ContactRead<T>,
+        tangency: bool,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<Option<Crossed>, ContactRefusal> {
         use crate::contact::Contact;
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
@@ -1080,7 +1115,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        match self.contact().read(reach, band) {
+        match read {
             None if tangency => Err(span(crate::dihedral_side::unread(
                 WedgeChartRead::Span,
                 band,

@@ -9,7 +9,8 @@
 //! interval, the surface pair and the band, and nothing else.
 //! Its placement part (the ends on their vertices, the witness at
 //! mid-parameter, the contact over the edge's own reach, the
-//! description) reads the topology around the edge. A door that restates,
+//! description) reads the topology around the edge; the contact, of it the
+//! faces' reach alone, is held with that ([`crate::contact_certificate`]). A door that restates,
 //! copies, rebases, grafts, splits or cuts an edge changes the second and
 //! keeps the first, so the locus part is held apart, as a fact about its
 //! support (`[topology.tiers]`), and read by whatever it covers.
@@ -821,10 +822,13 @@ pub enum Certified {
     Locus,
     /// A pcurve row's certificate.
     Row,
+    /// An edge's contact ([`crate::contact_certificate`]).
+    Contact,
 }
 
 /// **How often each certificate was read and derived on this thread**,
-/// at [`read_or_derive`], in a test build: the witness a row reads to
+/// at [`read_or_derive`] and at the contact's own
+/// ([`crate::contact_certificate`]), in a test build: the witness a row reads to
 /// tell that the doors read what they keep (`(reads, derivations)` per
 /// [`Certified`]).
 #[cfg(any(test, feature = "read-pins-testing"))]
@@ -833,10 +837,10 @@ pub mod counts {
     use core::cell::Cell;
 
     std::thread_local! {
-        static COUNTS: Cell<[(u64, u64); 2]> = const { Cell::new([(0, 0); 2]) };
+        static COUNTS: Cell<[(u64, u64); 3]> = const { Cell::new([(0, 0); 3]) };
     }
 
-    pub(super) fn tally(kind: Certified, read: bool) {
+    pub(crate) fn tally(kind: Certified, read: bool) {
         COUNTS.with(|c| {
             let mut all = c.get();
             let slot = &mut all[kind as usize];
