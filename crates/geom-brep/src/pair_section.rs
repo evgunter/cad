@@ -4738,11 +4738,10 @@ impl<T: Decide> CarriedComponent<T> {
     /// derivative is read. Either parameter witnesses the site, so which one
     /// is no reading, and it is off the record (ledger row F66).
     fn at_its_start(&self, t: T, band: Band) -> T {
-        let Curve3::Periodic(p) = self.carrier.curve() else {
+        let (Some(turn), Some(breaks)) = (self.carrier.period(), self.carrier.knot_breaks()) else {
             return t;
         };
-        let turn = geom_core::period::Period::new(p.period());
-        let start = turn.near(p.base_span_in().0, t);
+        let start = turn.near(breaks[0], t);
         let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, start);
         let arc = Margin::metered_sup(-(t - start).abs(), sup);
         match geom_core::k_stats::steer(

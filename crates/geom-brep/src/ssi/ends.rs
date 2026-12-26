@@ -46,10 +46,10 @@
 use crate::dihedral::decide_nonzero;
 use crate::ssi::march::MarchRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
-use geom_core::k_stats::decide;
+use geom_core::k_stats::one_sided;
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Margin, NonzeroSign, Point2, Point3, Sign, Vec3};
+use geom_core::{Band, Margin, NonzeroSign, Point2, Point3, SizedPass, Vec3};
 
 use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
@@ -668,15 +668,20 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             return false;
         }
         let apart = self.sys.point(&a.state) - self.sys.point(&b.state);
-        let one_point = decide(MarchRead::RingReturn, Margin::norm3(apart), self.band);
-        if !matches!(one_point, Ok(Sign::Zero)) {
+        let one_point = one_sided(
+            MarchRead::RingReturn,
+            Margin::norm3(apart),
+            self.band,
+            "not shown, the branch is the arc between its two crossings, certified as that",
+        );
+        if one_point.answers(SizedPass::Zero).is_none() {
             return false;
         }
         let way = |x: &[f64; N], into| {
             let still = [0.0; N];
             let d = tangent(self.sys, x, (&self.ctx, self.exit), into);
             let [along, ..] = self.sys.carrier_jet(x, &d, &still, &still);
-            along / along.norm()
+            along.normalize()
         };
         let [first, second, .., before, last] = states else {
             return false;
@@ -684,10 +689,13 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let step = |p, q| (self.sys.point(p) - self.sys.point(q)).norm();
         let reach = step(first, second).max(step(before, last));
         let parting = (way(&a.state, true) - way(&b.state, false)) * reach;
-        !matches!(
-            decide(MarchRead::RingTangent, Margin::norm3(parting), self.band),
-            Ok(Sign::Positive | Sign::Negative)
-        )
+        let creased = one_sided(
+            MarchRead::RingTangent,
+            Margin::norm3(parting),
+            self.band,
+            "not shown, the loop is fitted, and a crease refuses its certificate",
+        );
+        creased.prunes(SizedPass::NonZero).is_none()
     }
 
     /// The march from crossing `a`, inward, to the crossing it leaves
