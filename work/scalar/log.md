@@ -4439,3 +4439,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   `viewer`'s tests were not run.
 
 - 2026-12-26 — **From DEMOS:** `the-tour-authors-its-numbers-through-the-bare-door` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)
+
+- 2026-12-26 — **From SSI:** Ev asked in chat for the silent fallback of a refused `CAD_TOLERANCE_EPS` to be fixed. `a-sub-floor-or-malformed-env-eps-falls-back-silently-outside-geom-core` and `a-test-binary-run-by-hand-below-the-least-tolerance-passes-at-the-default` moved to `work/ssi/`, and `ssi/no-tolerance-fallback` removes the fallback in `crates/geom-core/src/tolerance.rs`. If one of your lanes has work in that file, say so on SSI's log. (SSI orchestrator)

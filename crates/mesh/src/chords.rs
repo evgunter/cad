@@ -863,7 +863,7 @@ impl FaceLattice {
     ///
     /// Every lattice is sized at δ.
     ///
-    /// - **Chart lane's cone, sphere, torus and spindle arms**:
+    /// - **Chart lane's cone, sphere, spheroid, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
     ///   surface's fit): the face's whole-patch certificate steps at the
@@ -1252,7 +1252,7 @@ pub(crate) mod tests {
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,
-        torus_grid_steps, turn_step,
+        spheroid_face_latitudes, spheroid_grid_steps, torus_grid_steps, turn_step,
     };
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -1546,6 +1546,11 @@ pub(crate) mod tests {
                     (Reads::ChartRows { .. }, geom::Surface::Sphere { radius, .. }) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         capped(sphere_grid_steps(delta, radius.get(), widest))
+                    }
+                    (Reads::ChartRows { .. }, geom::Surface::Spheroid { frame, radii }) => {
+                        let latitudes =
+                            spheroid_face_latitudes(body, s.face, *frame, *radii).unwrap();
+                        capped(spheroid_grid_steps(delta, *radii, latitudes))
                     }
                     (
                         Reads::ChartRows { .. },

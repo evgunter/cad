@@ -39,7 +39,20 @@ reason, or the change that turned it is put right.
 
 Found by NEARPOINT's sphere lane, PR 10193.
 
-## Closed
+## Closed (2026-12-26): re-blessed to the build, since PR 10971
 
-PR 10478 pins the build in both orders at `±√(R·escalate)`, its volume to
-1e-12 and its census held. Main `48e2430365` builds it as well.
+Red on main `e5036646f6d` at the default ε (GREEN, lane A, round 10,
+locally): `tube ∪ cap` at `apart = √(R·escalate)` builds the tube and the
+half ball, volume `8.377580409572783` (the closed form's), 4 faces, 8 edges,
+6 vertices, one shell, tier 3. It passed on the 12-25 nightly `977a256b551`.
+Bisected on main's first parents from there: green at `ad5741a2947`
+(#10865), red at `9b3929cc23f`, BOXFINISH's PR 10971 ("a half ball on a rod
+certifies"). Its change: an edge whose end is on the shared rim, and which
+does not run along it, leaves to the side that the glue already holds for its
+face (`leaves_the_rim`), in place of `touch_or_departure`'s reading against
+the other wall. That is the second answer SPLICE's row names (the side is
+moot to the result, and the union settles it as ∖ and ∩ do), so this is a
+deliberate move. GREEN's round 10 PR re-pins the two `±√(R·escalate)` rows to
+the build, with the census and the volume held, and drops `Expect::Departure`.
+Not from nearpoint: the row's note that it failed on PR 10193's branch was
+main's merge into that branch.

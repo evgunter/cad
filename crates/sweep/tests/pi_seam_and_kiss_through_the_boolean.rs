@@ -406,13 +406,16 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// by how far its rim vertices sit apart. Inside the zero band it is the
 /// aligned body. Where the rim vertices sit in the sliver band apart,
 /// the glue door reads the shared rim and escalates the seam cover's
-/// order there, under every op and in both operand orders. Further apart it
-/// builds in both, the sphere face's reach in band of the tube's seam
-/// ruling (`apart = ±√(R·escalate)`, the reach `escalate/2` off) or beyond
-/// it: the hemisphere is one sphere face, so the tube's seam ruling ends on
-/// that face's own rim rather than just outside a half-face beside it.
-/// Wherever ∪ builds, ∖ and ∩ part the two at the rim
-/// ([`tube_and_cap_part`]).
+/// order there, under every op and in both operand orders. Where the
+/// sphere face's reach stands in band of the tube's seam ruling
+/// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
+/// builds in both orders, as ∖ and ∩ part the two: since PR 10971 an edge
+/// that leaves the rim goes to the side the glue holds for its face, and
+/// the ruling's departure off the sphere face, which no band verdict
+/// settles, is no longer asked. Further apart it builds: the hemisphere is
+/// one sphere face, so the tube's seam ruling ends on that face's own rim
+/// rather than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
+/// part the two at the rim ([`tube_and_cap_part`]).
 #[test]
 fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
     enum Expect {

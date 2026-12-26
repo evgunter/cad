@@ -50,7 +50,11 @@ row is to find out which:
 The pin goes red when either lands
 (`the_sphere_capped_tube_turned_within_a_hair_of_aligned`, `Expect::Departure`).
 
-## Closed
+## Closed (2026-12-26): the union builds, since PR 10971
 
-The union builds in both orders, as `∖` and `∩` do, on main `48e2430365`, and
-PR 10478 pins it. Which merge settled it is not bisected.
+BOXFINISH's PR 10971 (`9b3929cc23f`, bisected by GREEN's lane A) reads an
+edge that leaves the shared rim to the side the glue holds for its face
+(`leaves_the_rim`), so the union no longer asks the ruling's departure. At
+`apart = ±√(R·escalate)` both orders build the tube and the half ball, with
+the closed form's volume and census 4, 8, 6, 1, as ∖ and ∩ part the two: the
+second answer above. GREEN's round 10 PR re-pins the row to the build.

@@ -11,7 +11,7 @@ crates/geom-brep/src/chart_singularity.rs 1
 crates/geom-brep/src/contact.rs 6
 crates/geom-brep/src/curve_face.rs 1
 crates/geom-brep/src/curve_face/carrier_distance.rs 1
-crates/geom-brep/src/curve_face/circle_torus.rs 2
+crates/geom-brep/src/curve_face/circle_torus.rs 1
 crates/geom-brep/src/curve_face/composite.rs 1
 crates/geom-brep/src/curve_face/conic_oracle/exact.rs 1
 crates/geom-brep/src/curve_face/line_quadric.rs 1
@@ -70,7 +70,6 @@ crates/geom/src/surfaces/radius.rs 1
 crates/geom/src/surfaces/ring.rs 1
 crates/geom/src/surfaces/sheet.rs 1
 crates/geom/src/surfaces/spheroid.rs 1
-crates/mesh/src/sizing.rs 1
 crates/mesh/src/tessellate.rs 2
 crates/profile/src/gate.rs 1
 crates/profile/src/path/prefix.rs 1
@@ -113,7 +112,7 @@ crates/topo/src/injective.rs 4
 crates/topo/src/lib.rs 3
 crates/topo/src/loop_winding/wall_rows.rs 1
 crates/topo/src/merge_faces.rs 1
-crates/topo/src/offset_axial.rs 5
+crates/topo/src/offset_axial.rs 3
 crates/topo/src/pcurves/site.rs 1
 crates/topo/src/pcurves_rings.rs 1
 crates/topo/src/props.rs 5

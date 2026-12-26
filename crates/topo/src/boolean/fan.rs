@@ -341,6 +341,7 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
             None => Ok(Meeting::Parallel(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                predicate: reading.erased(),
             })),
         },
         Err(undecided) => Err(undecided.into()),
