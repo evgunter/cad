@@ -1,3 +1,55 @@
+# Second read of PR 11328, at 8c255b3aff6
+
+**Verdict: APPROVE.** M1, m1, m2 and n1 to n4 are cured. New: 0 MAJOR, 1 MINOR (main's fault, which the PR now lets show), 2 NOTE.
+Rows are in `edge_wedge/tests/carry_rows/review_aims.rs` on `attempts/review-carrier-walk-record`, which has the PR's head merged in. Two are red, both for the MINOR. My first rows are gone from there, since the PR took them.
+
+## 1. What an answering size read past stands at every way out
+
+Yes, by reading `carry` whole, and by the rows. A size answers: its readings go on the record. A cap runs out: they do. Halves refuse, or carry with something open: the span's and theirs go on as one. Halves carry with nothing open: there is nothing to keep but the span's own, which the halves supersede. `carry_halves` has no way out of its own that drops: its caller holds all it reads. The PR's rows pass at 1e-9 (its fast ones, the seam's, the smooth seam's, and the slow draw: 20 clean, 10 across the knot, 5 halved otherwise). The fast ones, the seam's box and the interval's also pass at 1e-6 and 1.37e-12.
+
+## 2. One escalation where main had several
+
+**Nothing the driver acts on is lost or turned round.** `log_read` takes the first alone. The span's own reading was first on main and is first now. It is a bound from below or unread, and neither is ever final, so the merged one is never final. A middle station's `Regular` or `Conditioning`, final or not, stands behind it and cannot refuse the leaf, as on main. By reading, and by a row on 24 boxes: no halved box is led by a final reading. The row did not meet a `Regular` or `Conditioning` in band at a middle.
+
+- **NOTE a. The middle's reading loses its name.** Where the halves carry and a middle leaves, say, `Crossing` open, the record now says `Span` alone. On main it said both. Nothing decides by it, but whoever counts open readings by name is told that the span is open, when it was carried. So a count of `Span` over the 54 documents can rise again for that reason.
+
+## 3. What I had not aimed at
+
+All in `Sym<Interval>` against members, at 1e-9; the first two also at 1e-6 and 1.37e-12.
+
+| aim | boxes | clean | a member refuses, answers otherwise or parts |
+|---|---|---|---|
+| a run that starts about a creased seam | 16 | 4 | none |
+| walks 1 ε to 1e5 ε long, four creases | 72 | 30 | none |
+| a wall that twists, its far end through flat, or through a half turn, by 0.6 ε to 0.06 | 240 | 64 | none |
+| closed rims of 3, 5 and 9 phases, over their own seam | 80 | 80 | **5 with a member that refuses**, all 5 with a witness that agrees |
+
+### MINOR. A closed rim's box certifies over a member that refuses by a rounding
+
+`crates/geom-brep/src/pcurve_cache.rs:1448` (`coefficient_span`), DEMONSTRATED. **The fault is main's. On main the boxes stayed open, since a halved span's readings did.**
+
+- **What happens**: a rim's span reads the box of a single point of its image (`SideImage::windows`). At a crest of a harmonic image `f64` puts the point's value one rounding past the amplitude. The box's upper end is cut to the amplitude and its lower end is not, so the box is empty (`v_min 0.25`, `v_max 0.24999999999999994`). An empty box has no bound of a turn, so every piece that ends at that point refuses. Over a box the ends are rounded outward and it never happens.
+- **How often**: a flat spline floor in a circle, against a cylinder: 3 of 400 seams at 5 phases, 15 at 8, 6 at 32. At 9, the count that `topo`'s rims are read at (`RIM_PHASES`), none against a cylinder, and **6 of 400 against a ring of tube 0.2 or 0.4**, whose spans are halved.
+- **What each side reads**: at 9 phases against the ring, all 32 boxes are clean on the head and open on main. None of those 32 happened on a member that refuses; the 5 that did are at 3 and 5 phases. With 6 seams in 400 refusing, a box ± 1e-3 of the seam holds some.
+- **It is also a wrong refusal at `f64`**, on main and here alike: such a rim reads `ChartUnread` for a rounding.
+- **Cure tried**: `let lo = lo.min(hi);` after `hi` in `coefficient_span`. Every count above goes to 0 and both red rows go green. I did not run the crate's other rows with it.
+- I would file it, or fix it apart. It does not hold this PR: the walk's code is right, and the member's refusal is what is wrong.
+
+- **NOTE b.** With the walk's end or start about a seam most boxes stay open, as they should since M1. A leaf there splits down to its floor.
+
+## Style
+
+Q1 to Q5 on the new code. `carry_halves`, the fixtures and the row's floor on "halved otherwise" answer what I raised. Two small ones:
+- (unsure) Q2: "Its bound holds only where that is so" (`carry`, the answering arm) does not say what "that" is.
+- (likely) the new tracker row `a-search-that-answers-can-drop-what-it-read-past-undecided` is worth its P1, and its proposed cure at the door is better than a sweep alone. I did not check its table of sites.
+
+## Run and not run
+
+Run: the rows above on the head; the rims on main's production code too; the PR's `carry_rows`.
+Not run: the faults that the body says it planted, the rest of `geom-brep`, `topo`, `sweep`, `editor-core`, the 54 documents, clippy, the gates.
+
+---
+
 # Review of PR 11328 at d4a87abc53
 
 **Verdict: NOT-MERGEABLE-AS-IS.** One MAJOR, whose cure is a few lines. 1 MAJOR, 2 MINOR, 4 NOTE.
