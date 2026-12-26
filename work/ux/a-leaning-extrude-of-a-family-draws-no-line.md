@@ -18,3 +18,16 @@ is one per member, each read in the member's own environment
 (`Doc::member_envs`).
 
 By reading and not by a run, on `lathe/document-slides`.
+
+## Read 2026-12-26 (nothing run)
+
+- Confirmed: `slant` (`marks.rs`) calls `extrude_translation(held,
+  doc.nominal_env())` and returns `None` on its failure.
+  `extrude_translation` (`eval/slots.rs`) takes any `VarEnv`, so a member's
+  environment can be handed to it unchanged.
+- There is a second stop after it. `slant` then reads the profile by
+  `eval.read_port` and `eval.value`, one value: where the profile is itself a
+  family this likely gives none, so each member's profile has to be read too.
+- `slant_line` keeps only drawings where `output_of(..) == Some((node, 0))`,
+  body 0. One line per member has to match each drawing's body index to that
+  member's slant, and not map one `(foot, dir)` over them all.

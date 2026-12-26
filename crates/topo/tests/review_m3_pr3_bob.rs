@@ -10,37 +10,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use crate::m3_pr2_reduce::{MIRRORED, NOTCHED};
 
 use common::prism;
 use geom_core::Tol;
 use geom_core::{Point3, Vec3};
 use topo::{Body, SplitPart, SplitPlane, mass_properties, split, validate_closed};
-
-/// The acceptance suite's touching-wedge fixture, verbatim.
-const MIRRORED: &[(f64, f64)] = &[
-    (0.0, 0.0),
-    (3.0, 0.0),
-    (4.0, 1.0),
-    (5.0, 0.0),
-    (6.0, 1.0),
-    (7.0, 1.0),
-    (8.0, 0.0),
-    (8.0, 2.0),
-    (0.0, 2.0),
-];
-
-/// The acceptance suite's notched-block fixture, verbatim.
-const NOTCHED: &[(f64, f64)] = &[
-    (0.0, 0.0),
-    (8.0, 0.0),
-    (8.0, 2.0),
-    (7.0, 1.0),
-    (6.0, 1.0),
-    (5.0, 2.0),
-    (4.0, 1.0),
-    (3.0, 2.0),
-    (0.0, 2.0),
-];
 
 fn plane(c: f64, ny: f64) -> SplitPlane<f64> {
     topo::test_support::split_plane(

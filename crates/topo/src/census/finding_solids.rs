@@ -104,6 +104,7 @@ pub fn census_finding_solids<T: Real>(
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
+        | E::ScrewCertification { .. }
         | E::ApproxLaneUnsupported { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
@@ -132,9 +133,10 @@ pub fn census_finding_solids<T: Real>(
         | E::LoopTurnUncertified { .. }
         | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
-        | E::SplineSideUnread { .. }
+        | E::CurvedSideUnread { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
+        | E::TorusFaceOutsideItsLoops { .. }
         | E::ChartSingularityNotAVertex { .. }
         | E::ChartSingularityUndecided { .. }
         | E::WrapTipOffChartSingularity { .. }
@@ -153,6 +155,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::FaceRegionUnbuilt { .. }
         | E::RingWoundWithFace { .. }
         | E::LoopsNotShownApart { .. }
         | E::LoopPlaceUnread { .. }

@@ -62,3 +62,30 @@ So the fix here is wiring: on `Probe::AllOn`, run the ladder over
 `inner`'s faces with that probe against `outer`'s selection. FUSE left
 that to this row's owner, because it changes which census verdicts
 appear.
+
+## Measured: a dome on its rim, and half a torus on its two (2026-12-25)
+
+`crates/sweep/tests/a_touch_on_record_clears_no_more_of_its_wall.rs`,
+`a_wall_on_the_plate_by_its_whole_boundary_clears`, builds two bodies that
+reach `AllOn` with everything else decided: a ball cut flat below its
+middle, its poles cut away, resting on a plate by its flat, and the upper
+half of a torus resting on its annulus. With the seat's pair on record every
+face pair clears, and the one finding left is the two solids', `AllOn`. The
+row pins that finding, and goes red when this one is mended.
+
+The ladder's three tiers do not place either. Every vertex and every edge is
+on the plate, and the one planar face is the seat. It wants a point inside a
+curved face, of which it has no tier.
+
+## Read 2026-12-26 (nothing run)
+
+- Is the ladder wired yet? No. `census::probe_vertices` still ends
+  `if outside { Probe::Clear } else { Probe::AllOn }` over the vertices alone,
+  and its caller turns `AllOn` into `Undecided::AllOn`.
+- `stands::ladder` now takes a `Route` as well. `Route::Dropped` is for a
+  reader that asks the ladder as one question, `Route::Kept` for one that
+  keeps every reading; the wiring has to pick one.
+- `probe_vertices` counts on its two questions (`CensusRead::VertexInside`,
+  `CensusRead::VertexOutside`), and `Probe::In` names a `VertexKey` that
+  `ValidationError::InstanceInterference` prints. A ladder witness inside a
+  face has no such key, so an `In` it finds needs another witness there.

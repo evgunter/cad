@@ -1726,10 +1726,10 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1947,10 +1947,10 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -3740,10 +3740,10 @@ fn a_refused_certificate_leaves_the_test_open_ahead_of_it() {
         let table = crate::boolean::section_table::SectionTable::reader(None, Some(ball), band());
         let bracket = Bracket::open();
         let _ = ops::section_pairs(
-            &wall,
-            &brick,
+            &crate::face_boxes::Indexed::fresh(&wall, band()),
+            &crate::face_boxes::Indexed::fresh(&brick, band()),
             &table.finish(),
-            &[],
+            crate::boolean::spline_known::SplineSettled::default(),
             band(),
             ops::SectionPath::Crossings,
             ops::Exempt::Nothing,

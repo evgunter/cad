@@ -4,13 +4,13 @@
 //! stands is in the gap at every member, and no smaller box says more.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::corpus::revolved;
+use crate::corpus::{placed_in, revolved};
 use crate::fixture::{self, Recorder, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     Bodies, BodyRead, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, UnitSym, VarDecl, VarName,
+    Operand, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, UnitSym, VarDecl, VarName,
 };
 use geom_core::{Band, Tol};
 
@@ -45,9 +45,8 @@ fn joined() -> ProfileDoc {
     let band = Band::linear(Tol::witness()).unwrap();
     let off = 1.0 + 0.5 * (band.zero() + band.escalate());
     let near = off * core::f64::consts::FRAC_1_SQRT_2;
-    let slid = |y: f64| {
-        Formula::add(len(y), Formula::named(name.clone(), Dimension::Length)).unwrap()
-    };
+    let slid =
+        |y: f64| Formula::add(len(y), Formula::named(name.clone(), Dimension::Length)).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::polygon_expr([
             [len(near), slid(-0.7)],
@@ -63,7 +62,8 @@ fn joined() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    let block = r.in_world_by(block, fixture::turned_to([0.0, 0.0, near], &[]));
+    let at = fixture::turned_to([0.0, 0.0, near], &[]);
+    let block = placed_in(&mut r, &rod.body(), Operand::output(block, 0), at);
     let members = Bodies::spelled(vec![block.into(), BodyRead::plain(rod.body())]);
     r.insert(Node::Union { members });
     r.doc
@@ -82,7 +82,8 @@ fn the_part_that_is_clear_certifies() {
         ..DriveConfig::default()
     };
     let stop = editor_core::Stop::default();
-    let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
+    let verdict =
+        drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
     println!("{:?} {:?}", verdict.accounting(), verdict.receipt());
     let first = verdict.refused().first().map(|leaf| &leaf.reason);
     assert!(verdict.certified().len() > 1, "{first:?}");
