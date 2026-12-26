@@ -48,15 +48,18 @@ pub(super) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
 const STRIDE: f64 = 1.0 / 32.0;
 
 /// The halvings that a place is closed on by: to a part in `2^40` of a step.
+// work-bound: unspendable — it always runs in full, and the place's digits turn on it
 const HALVINGS: usize = 40;
 
 /// The thirds that a rise's top is closed on by: to a part in `10^4` of two
 /// steps, so to one in `10^8` of its height where it is smooth.
+// work-bound: unspendable — it always runs in full, and the top's digits turn on it
 const THIRDS: usize = 24;
 
 /// The most steps of Newton's method to a foot. It has converged from every
 /// start by then, and a foot that has not is still a direction to bound the
 /// distance along.
+// work-bound: construction — the direction reached is taken, and the end is proved along it or not
 const FOOT_STEPS: usize = 40;
 
 /// **A conic that runs beside another**, outside it or inside.
@@ -95,7 +98,7 @@ impl<T: Decide> RunsBeside<'_, T> {
         };
         let ahead = look(&|c| turn.run_from(touch, c));
         let behind = look(&|c| turn.run_from(c, touch));
-        let off = |theta: f64| self.off(placed(theta));
+        let off = |theta: f64| self.off(placed(theta), band);
         let after = first_clear(&|run| off(from + run), widths, (least, whole), &ahead)?;
         // The first end is clear from this side too, so the two never pass
         // each other and the arc is at most a turn.
@@ -110,8 +113,12 @@ impl<T: Decide> RunsBeside<'_, T> {
     /// Its distance from the other at its angle `theta`, on the side it runs
     /// and negative on the far one, at one member of what the scalar holds.
     /// `None` where that is no number.
-    fn off(&self, theta: T) -> Option<f64> {
-        let level = Level::middle_of(self.other, self.other.level_at(self.along.point_at(theta)))?;
+    fn off(&self, theta: T, band: Band) -> Option<f64> {
+        let level = Level::middle_of(
+            self.other,
+            self.other.level_at(self.along.point_at(theta)),
+            band,
+        )?;
         let distance = level.foot().distance;
         let outside = level.value > 0.0;
         let off = if outside == self.outside {
@@ -146,7 +153,7 @@ impl<T: Decide> RunsBeside<'_, T> {
         let (a, b) = self.other.semi_axes();
         let (f, (gx, gy)) = self.other.level_at(self.along.point_at(theta));
         let off = if self.outside {
-            let Some(level) = Level::middle_of(self.other, (f, (gx, gy))) else {
+            let Some(level) = Level::middle_of(self.other, (f, (gx, gy)), band) else {
                 return false;
             };
             let (nx, ny) = level.foot().normal;
@@ -196,19 +203,29 @@ impl Level {
     /// middle of the gradient, which goes as the point does.
     ///
     /// Over a box the middle of `f` need be no member's: beside a thin tip,
-    /// `f` runs up far faster on one side of its foot than it falls. So `f`'s
-    /// own middle, with the digits that a point beside a large conic needs, is
-    /// read where it is that member's to rounding, and else the member's sum
-    /// of squares.
-    fn middle_of<T: Decide>(conic: &dyn Conic<T>, (f, (gx, gy)): (T, (T, T))) -> Option<Self> {
+    /// `f` runs up far faster on one side of its foot than it falls. So it is
+    /// read, with the digits that a point beside a large conic needs, where
+    /// all that `f` spreads over is a distance within the band's zero, and else
+    /// the member's sum of squares is.
+    fn middle_of<T: Decide>(
+        conic: &dyn Conic<T>,
+        (f, (gx, gy)): (T, (T, T)),
+        band: Band,
+    ) -> Option<Self> {
         let (a, b) = conic.semi_axes();
         let axes = (a.middle()?.abs(), b.middle()?.abs());
         let gradient = (gx.middle()?, gy.middle()?);
-        let (u, v) = (gradient.0 * axes.0 / 2.0, gradient.1 * axes.1 / 2.0);
-        let (squares, middle) = (u * u + v * v, f.middle()?);
-        let member = (squares - 1.0 - middle).abs() <= 64.0 * f64::EPSILON * (squares + 1.0);
+        // From zero to the spread, at its middle.
+        let half = geom_core::width(f).abs().middle()?;
+        let rise = (gradient.0.powi(2) + gradient.1.powi(2)).sqrt();
+        let value = if 2.0 * half <= rise * band.zero() {
+            f.middle()?
+        } else {
+            let (u, v) = (gradient.0 * axes.0 / 2.0, gradient.1 * axes.1 / 2.0);
+            u.powi(2) + v.powi(2) - 1.0
+        };
         Some(Self {
-            value: if member { middle } else { squares - 1.0 },
+            value,
             gradient,
             axes,
         })
@@ -227,7 +244,7 @@ impl Level {
     fn foot(&self) -> Foot {
         let (a, b) = self.axes;
         let (gx, gy) = self.gradient;
-        let (a2, b2) = (a * a, b * b);
+        let (a2, b2) = (a.powi(2), b.powi(2));
         // The point in unit coordinates. On the long axis the foot of a point
         // near the centre is where the narrow term divides nothing by
         // nothing, so the point is taken a hair off that axis.
@@ -239,8 +256,8 @@ impl Level {
         let mut t = (a2 * (u - 1.0)).max(b2 * (v - 1.0));
         for _ in 0..FOOT_STEPS {
             let (sa, sb) = (t / a2, t / b2);
-            let fallen = |w: f64, s: f64| w * w * s * (2.0 + s) / ((1.0 + s) * (1.0 + s));
-            let rate = |w: f64, s: f64, r2: f64| 2.0 * w * w / ((1.0 + s).powi(3) * r2);
+            let fallen = |w: f64, s: f64| (w / (1.0 + s)).powi(2) * s * (2.0 + s);
+            let rate = |w: f64, s: f64, r2: f64| 2.0 * w.powi(2) / ((1.0 + s).powi(3) * r2);
             let f = self.value - fallen(u, sa) - fallen(v, sb);
             let step = f / (rate(u, sa, a2) + rate(v, sb, b2));
             let next = t + step;
@@ -256,12 +273,13 @@ impl Level {
                 break;
             }
         }
-        let normal = (
-            (2.0 * u / a / (1.0 + t / a2)).copysign(gx),
-            (2.0 * v / b / (1.0 + t / b2)).copysign(gy),
-        );
+        let along = |g: f64, w: f64, r: f64| {
+            let n = 2.0 * w / r / (1.0 + t / r.powi(2));
+            if g < 0.0 { -n } else { n }
+        };
+        let normal = (along(gx, u, a), along(gy, v, b));
         Foot {
-            distance: t.abs() / 2.0 * (normal.0 * normal.0 + normal.1 * normal.1).sqrt(),
+            distance: t.abs() / 2.0 * (normal.0.powi(2) + normal.1.powi(2)).sqrt(),
             normal,
         }
     }
