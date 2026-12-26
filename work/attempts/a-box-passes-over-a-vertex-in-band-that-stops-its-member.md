@@ -55,12 +55,15 @@ a corner in band of them. The member's count comes to that corner, and the box's
 had turned before the place.
 
 **The cure**, in `topo::solid_contain::ray_crossings`: where a member may be
-inside the end, the place waits at the near bound of the edge's passage, its two
-faces' crossings, and an edge met beside it at one of them. At a point no member
-differs, so it stays where it was, and no `f64` ray changes.
+inside the end, the place waits at the near bound of the edge's passage and its
+two faces' crossings. At a point no member differs, so it stays where it was,
+and no `f64` ray changes.
 
-**What the two rows compared, and no longer do.** 82 of the 83 other records
-stay. They are one ray's own readings: an edge's end that the box leaves waiting,
-and a member decides. No leaf holds a ray's readings, since the reader door keeps
-the side alone, so the rows now compare the record of the whole question at each
-pose, and of a ray its side and whether it answers.
+**What the two rows compared, and no longer do.** One ray's own verdicts still
+part with the cure, and at more members than before: 239 in main's version of
+the two rows at ε = 1e-9, where it was 83. A box may leave an edge's end waiting
+that a member decides, and since the cure it may read one early that its members
+leave waiting. No leaf holds a ray's verdicts: the reader door keeps the side,
+and what the answering ray left open. So the rows now compare the record of the
+whole question at each pose, and of a ray its side, whether it answers, and that
+beside a clean box it leaves nothing open.

@@ -3157,13 +3157,15 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 ///
 /// **A member may be shown inside the end where its box is not**, and then
 /// it meets the edge. A met edge stands for its two faces' crossings, wherever
-/// along the ray they lie, and is marked with an edge met beside it at one of
-/// them; a count that comes to any of these comes to all that lies in band of
-/// them, a corner among it. So where a member may be inside, the place waits
-/// at the near bound of all of these, and not of the passage alone
-/// ([`ray_crossings`]). One member can still refuse beside a box that
-/// answers: an edge met by a gap nothing placed sets the ray aside wherever
-/// along it it lies
+/// along the ray they lie; a count that comes to one of these comes to all that
+/// lies in band of it, a corner among it. So where a member may be inside, the
+/// place waits at the near bound of these and the passage, and not of the
+/// passage alone ([`ray_crossings`]). An edge met beside it, which the two mark
+/// as a wedge, needs no bound of its own: it shares a face, so it stands for
+/// that face's crossing too, where the place already waits, and no cluster that
+/// holds it is shown before the place. One member can still refuse beside a box
+/// that answers: an edge met by a gap nothing placed sets the ray aside
+/// wherever along it it lies
 /// (`work/attempts/a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside.md`).
 #[derive(Debug)]
 pub(crate) struct Waiting<T> {
@@ -4923,8 +4925,6 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     // ---- Each met edge, half a crossing for each face at the crossing it
     // stands for, or nothing. ----
     let lower = |x: T| x.without_tangent();
-    // Each met edge's faces, and how near the start what it stands for lies.
-    let mut from = Vec::new();
     for m in &meets.met {
         let [a, b] = m.faces;
         let (at, span) = (lower(m.at), (lower(m.span.0), lower(m.span.1)));
@@ -5002,8 +5002,6 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             }
         }
         let [(ta, sa, ea), (tb, sb, eb)] = ends;
-        let near = span.0.min(ta - ea).min(tb - eb);
-        from.push((m.faces, near));
         // An edge's half crossings are its faces' crossings of their
         // carriers, which the ray makes through the edge only where both
         // lie ahead of its start: from a start in band of a face's
@@ -5030,7 +5028,10 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 slack: zero,
                 mark: None,
             },
-            (near, span.1.max(ta + ea).max(tb + eb)),
+            (
+                span.0.min(ta - ea).min(tb - eb),
+                span.1.max(ta + ea).max(tb + eb),
+            ),
             false,
         )?;
     }
@@ -5070,10 +5071,8 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
         let at = m.at;
         offer(m, (at, at), true)?;
     }
-    // An edge's end that a member may be shown inside waits as near as what
-    // that member then meets may lie: the edge itself, its faces' crossings,
-    // which the edge stands for, and an edge met beside it at one of them,
-    // which the two mark as a wedge. Where every member's place is an end too,
+    // An edge's end that a member may be shown inside waits as near as its
+    // faces' crossings ([`Waiting`]). Where every member's place is an end too,
     // as at a point, it waits where the ray passes the edge.
     let mut waiting = meets.waiting;
     for (at, place) in &mut waiting {
@@ -5085,13 +5084,9 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             if !open.may_settle() {
                 continue;
             }
-            let bounds = |f: FaceKey| place.faces.contains(&f);
-            let crossed = planes.iter().filter(|c| bounds(c.face)).map(|c| lower(c.t));
-            let beside = from
-                .iter()
-                .filter(|(faces, _)| faces.iter().any(|&f| bounds(f)))
-                .map(|&(_, near)| near);
-            *at = crossed.chain(beside).fold(*at, |at, near| at.min(near));
+            for c in planes.iter().filter(|c| place.faces.contains(&c.face)) {
+                *at = at.min(lower(c.t));
+            }
         }
     }
     // A curved face's crossing at `t`, `outward` its sign there, or what

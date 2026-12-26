@@ -121,8 +121,14 @@ fn whole<T: Decide + topo::AtRestPolicy>(body: &Body<T>, q: Point3<T>, band: Ban
     )
 }
 
-/// How far before its aim, against the ray, [`whole`] is asked.
+/// How far before a pose's aim [`whole`] is asked, along `x`, which a point's
+/// walk casts its first ray along: so that ray runs at the aim.
 const BACK: f64 = 0.25;
+
+/// `aim`, [`BACK`] before it.
+fn before<T: Real>(aim: Point3<T>) -> Point3<T> {
+    aim - Vec3::unit_x() * T::from_f64(BACK)
+}
 
 /// The whole questions of a row: how many boxes answered with nothing open,
 /// and the members beside them that refuse, read another side, or leave
@@ -135,8 +141,7 @@ struct Whole {
 }
 
 impl Whole {
-    fn beside(&mut self, over: &Log, member: impl FnOnce() -> Option<Log>, what: &str) {
-        let Some(member) = member() else { return };
+    fn beside(&mut self, over: &Log, member: &Log, what: &str) {
         self.members += 1;
         if member.0 != over.0 || member.2 != 0 || member.1 != over.1 {
             self.bad
@@ -171,14 +176,19 @@ impl Whole {
 /// ranges on both sides of ε and of K·ε. Where the box answers with no
 /// escalation on its record, no member's ray refuses.
 ///
-/// **A ray's own record is not compared**, and the whole question's is. A
-/// count leaves an edge's end waiting that a member decides, so one ray's
-/// readings part. No leaf holds them: both askers of a ray run it as an
-/// attempt of the reader door (`geom_core::k_stats::read_in_turn`), a point's
-/// walk in `topo`'s `ray_walk::walk` and a selection's aims in
-/// `side_reader::side_at_infinity`, and the door keeps the side alone. So each
-/// pose is also asked whole, from a point before its aim, and there a member
-/// leaves its box's record. Red where the walk lets a ray's readings through.
+/// **A ray's own verdicts are not compared**, and the whole question's are. A
+/// box may leave an edge's end waiting that a member decides, or read one that
+/// its members leave waiting, so one ray's verdicts part. No leaf holds them:
+/// both askers of a ray run it as an attempt of the reader door
+/// (`geom_core::k_stats::read_in_turn`), a point's walk in `topo`'s
+/// `ray_walk::walk` and a selection's aims in `side_reader::side_at_infinity`,
+/// and the door keeps the side alone, with what the ray that answered left
+/// open. So a clean box's member leaves nothing open here either, and each
+/// pose is also asked whole, where a member leaves its box's record.
+///
+/// The whole questions hold the door, and not where a ray reads its places:
+/// they are red where a ray's verdicts get through it, and green where a box
+/// is read past a corner that stops a member's ray.
 #[test]
 fn review_a_box_that_answers_holds_its_members() {
     let tol = Tol::witness();
@@ -259,25 +269,25 @@ fn review_a_box_that_answers_holds_its_members() {
                                 Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(f.into) * w,
                             )
                         };
-                        let over = whole(body, aim + k(n) * iv(BACK), band);
+                        let over = whole(body, before(aim), band);
                         if over.0.is_some() && over.2 == 0 {
                             asked.clean += 1;
                             for g in [0.0, 1.0, 0.5, 0.31] {
                                 let o = lo + g * (hi - lo);
-                                let member = || {
-                                    Some(if tall {
-                                        let b = build::<f64>(poly, h + o, tol)?;
-                                        whole(&b, p(0.0) + n * BACK, band)
-                                    } else {
-                                        whole(&at, p(o) + n * BACK, band)
-                                    })
+                                let member = if tall {
+                                    let Some(b) = build::<f64>(poly, h + o, tol) else {
+                                        continue;
+                                    };
+                                    whole(&b, before(p(0.0)), band)
+                                } else {
+                                    whole(&at, before(p(o)), band)
                                 };
                                 let what = format!(
                                     "{name} tall {tall} at {:.3}ε n {n:?} p {:?}",
                                     o / eps,
                                     f.point
                                 );
-                                asked.beside(&over, member, &what);
+                                asked.beside(&over, &member, &what);
                             }
                         }
                         let of_box = read(body, f.face, aim, k(n), band);
@@ -305,11 +315,13 @@ fn review_a_box_that_answers_holds_its_members() {
                             );
                             // A member that reads nothing on this ray is
                             // no other answer; a certificate asks more.
-                            if member.0 == Some(!said) || (clean && member.0 != Some(said)) {
+                            if member.0 == Some(!said)
+                                || (clean && (member.0 != Some(said) || member.2 != 0))
+                            {
                                 tally[3] += 1;
                                 bad.push(format!(
-                                    "SIDE clean={clean} {what}: box {said} member {}",
-                                    member.3
+                                    "SIDE clean={clean} {what}: box {said} member {}, {} open",
+                                    member.3, member.2
                                 ));
                             }
                         }
@@ -455,7 +467,7 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                             let n = Vec3::new(l, m, k);
                             (
                                 read(boxed, f.face, aim, n, band),
-                                whole(boxed, aim + n * Interval::from_f64(BACK), band),
+                                whole(boxed, before(aim), band),
                             )
                         } else {
                             let (_, poly, h) = &polys[which - 5];
@@ -481,7 +493,7 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                                     let n = Vec3::new(l, m, k);
                                     Some((
                                         read(&body, f.face, aim, n, band),
-                                        whole(&body, aim + n * Boxed::from_f64(BACK), band),
+                                        whole(&body, before(aim), band),
                                     ))
                                 },
                             )
@@ -495,10 +507,10 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                             asked.clean += 1;
                             for g in [0.0, 1.0, 0.5, 0.31] {
                                 let o = lo + g * (hi - lo);
-                                let member = || Some(whole(&at, q + i * o + n * BACK, band));
+                                let member = whole(&at, before(q + i * o), band);
                                 asked.beside(
                                     &over,
-                                    member,
+                                    &member,
                                     &format!("{name} {} at {:.3}e", f.label, o / eps),
                                 );
                             }
@@ -518,11 +530,13 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                                 hi / eps,
                                 o / eps
                             );
-                            if member.0 == Some(!said) || (clean && member.0 != Some(said)) {
+                            if member.0 == Some(!said)
+                                || (clean && (member.0 != Some(said) || member.2 != 0))
+                            {
                                 tally[3] += 1;
                                 bad.push(format!(
-                                    "SIDE clean={clean} {what}: box {said} member {}",
-                                    member.3
+                                    "SIDE clean={clean} {what}: box {said} member {}, {} open",
+                                    member.3, member.2
                                 ));
                             }
                         }

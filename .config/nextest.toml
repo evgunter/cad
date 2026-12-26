@@ -2426,8 +2426,8 @@ failure-output = "immediate-final"
 #    1.9 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_square_prism_is_read_as_its_members_are
 #    1.7 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_wedge_is_read_as_its_members_are
 #    3.3 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::an_ell_is_read_as_its_members_are
-#    2.4 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members
-#    28.2 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic
+#    22 s     sweep::all review_band_rays::review_a_box_that_answers_holds_its_members (opt 0)
+#    186 s    sweep::all review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic (opt 0)
 # A cut whose side's ray passes an edge in band, driven at eight boxes (this
 # box, opt 1, alone):
 #    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole

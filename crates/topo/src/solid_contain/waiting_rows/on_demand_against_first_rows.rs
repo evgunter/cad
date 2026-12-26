@@ -446,15 +446,7 @@ fn read_members<T: Decide + crate::props::AtRestPolicy>(
         for member in members {
             t.beside[k] += 1;
             match one_way(member, ray, schedule, first, band) {
-                Ok(side) => {
-                    t.otherwise[k] += usize::from(Ok(side) != boxed);
-                    if Ok(side) != boxed {
-                        t.shown.insert(
-                            0,
-                            format!("first {first}, {ray:?}, box {boxed:?}: {side:?}"),
-                        );
-                    }
-                }
+                Ok(side) => t.otherwise[k] += usize::from(Ok(side) != boxed),
                 Err(why) => {
                     t.refused[k] += 1;
                     if t.shown.len() < 4 {
@@ -562,6 +554,9 @@ fn a_side_read_over_a_box_is_every_members() {
     }
 }
 
+/// The L as it is stated, not turned.
+const LEVEL: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
 /// An L a few ε thick, 12 to 40, and a box of its stations a few ε wide.
 fn thin_plate(rng: &mut Rng, eps: f64) -> (Stations<f64>, Stations<f64>) {
     let mut middles = MIDDLE;
@@ -589,17 +584,38 @@ fn past_a_corner(rng: &mut Rng, [w, v, e, d, h]: Stations<f64>, eps: f64) -> [[f
     [[at[0], at[1], at[2] + z], [ray.x, ray.y, ray.z]]
 }
 
+/// What `ray`, an aimed one, comes to over the L whose station `moves` lies
+/// within `half` of its place in `at`, with whether it leaves something open.
+fn over_one(
+    at: Stations<f64>,
+    (moves, half): (usize, f64),
+    ray: ([f64; 3], [f64; 3], f64),
+) -> (Came, bool) {
+    let tol = Tol::witness();
+    let halves = core::array::from_fn(|k| if k == moves { half } else { 0.0 });
+    boxes(at, halves, |stations| {
+        let over = ell(stations, LEVEL, tol);
+        let frame = Bracket::open();
+        let read = one_way(&over, ray, false, false, Band::linear(tol).unwrap());
+        (read, !frame.finish().escalations.is_empty())
+    })
+}
+
+/// The L at `at` read at `f64`, as [`over_one`] reads a box of it.
+fn at_one(at: Stations<f64>, ray: ([f64; 3], [f64; 3], f64)) -> Came {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    one_way(&ell(at, LEVEL, tol), ray, false, false, band)
+}
+
 /// **A box is not read past a corner that stops the ray at a member**: a ray
 /// that leaves a plate beside its inner corner, over a plate 24 to 26 ε thick.
 /// At the thinnest, the corner is in band of the ray before the count turns,
-/// so the box must not answer with nothing left open. A pose of the draw
-/// below, whose mutant reds this row too.
+/// so the box must not answer with nothing left open. Red where the waiting
+/// end leaves out the crossing of the second of its faces.
 #[test]
 fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
-    let eps = band.zero();
-    let level: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let eps = Tol::witness().eps();
     let thick = |by: f64| {
         [
             1.0 + 8.0 * eps,
@@ -620,15 +636,51 @@ fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
         0.000_549_336_557_329_950_4,
     ];
     let ray = (at, d, -8.0);
-    let thinnest = one_way(&ell(thick(24.0), level, tol), ray, false, false, band);
+    let thinnest = at_one(thick(24.0), ray);
     assert!(thinnest.is_err(), "{thinnest:?}");
-    boxes(thick(25.0), [0.0, 0.0, 0.0, 0.0, eps], |stations| {
-        let over = ell(stations, level, tol);
-        let frame = Bracket::open();
-        let read = one_way(&over, ray, false, false, band);
-        let left = frame.finish().escalations;
-        assert!(read.is_err() || !left.is_empty(), "{read:?}");
-    });
+    let (read, open) = over_one(thick(25.0), (4, eps), ray);
+    assert!(read.is_err() || open, "{read:?}");
+}
+
+/// A ray by the outer corner of a plate 25 ε thick, on whose place in `x` it
+/// turns whether the corner stops it: at `0` it does, and at `2 ε` not.
+fn by_the_outer_corner(eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3], f64)) {
+    let at = [
+        1.0 - 4.451_138_1 * eps,
+        0.5 + 0.408_892_1 * eps,
+        23.283_915_28 * eps,
+    ];
+    let d = [
+        0.000_264_242_701_225_100_3,
+        0.999_999_617_635_485_2,
+        -0.000_833_609_428_090_835_6,
+    ];
+    ([1.0 + 2.0 * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
+}
+
+/// **The same at a corner whose other face the ray crosses first**: red where
+/// the waiting end leaves out the crossing of the first of its faces.
+#[test]
+fn a_box_is_not_read_past_a_corner_by_its_edges_other_face() {
+    let eps = Tol::witness().eps();
+    let (middle, ray) = by_the_outer_corner(eps);
+    let mut stops = middle;
+    stops[0] = 1.0;
+    let member = at_one(stops, ray);
+    assert!(member.is_err(), "{member:?}");
+    let (read, open) = over_one(middle, (0, 2.0 * eps), ray);
+    assert!(read.is_err() || open, "{read:?}");
+}
+
+/// **A narrower box about the same corner answers**, with nothing open: it is
+/// the member that the box above holds, and no caution of the walk's own,
+/// that keeps that box from answering.
+#[test]
+fn a_narrower_box_by_the_same_corner_answers() {
+    let eps = Tol::witness().eps();
+    let (middle, ray) = by_the_outer_corner(eps);
+    let read = over_one(middle, (0, 0.01 * eps), ray);
+    assert_eq!(read, (Ok(Some(Strict::Out)), false));
 }
 
 /// **One ray by a corner of a thin plate, read over a box, is every
@@ -643,15 +695,14 @@ fn a_ray_by_a_thin_plates_corner_over_a_box_is_every_members() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let eps = band.zero();
-    let level: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     let mut rng = fuzz::start("on demand, a thin plate's corners");
     let mut t = Tally::default();
     for _ in 0..fuzz::scaled(25) {
         let (middles, half) = thin_plate(&mut rng, eps);
         boxes(middles, half, |stations| {
-            let body = ell(stations, level, tol);
+            let body = ell(stations, LEVEL, tol);
             let members: Vec<_> = (0..5)
-                .map(|_| ell(member(&mut rng, middles, half), level, tol))
+                .map(|_| ell(member(&mut rng, middles, half), LEVEL, tol))
                 .collect();
             for _ in 0..40 {
                 let [at, d] = past_a_corner(&mut rng, middles, eps);
@@ -672,7 +723,8 @@ fn a_ray_by_a_thin_plates_corner_over_a_box_is_every_members() {
 /// **The whole walk by a corner of a thin plate, over a box, is every
 /// member's**, the plate turned so that the schedule's first ray passes the
 /// corner. A member whose first ray is set aside may still answer by a later
-/// one, so this is weaker than the row above, and it is what a leaf claims.
+/// one, so this is what a leaf claims, and no row for where an edge's end
+/// waits: it is green where the row above is red.
 /// A member leaves its box's record too: the walk's holds one side, and
 /// nothing of a ray.
 #[test]
