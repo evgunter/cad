@@ -8,7 +8,7 @@
 //! legs in order, a joint between each two, so a chain with no leg, or
 //! with a joint count that disagrees with its legs, cannot be written.
 
-use geom_core::{Decide, Point2, Real, Tol, UnitVec2, Vec2};
+use geom_core::{BandWidth, Decide, Point2, Real, Tol, UnitVec2, Vec2};
 
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
@@ -128,13 +128,14 @@ pub enum Course<T: Real> {
 impl<T: Decide> Course<T> {
     /// The course of `segment` from `from` to `to`, held to `departs` and
     /// `arrives`, whose turn is the segment's own sweep over the reals
-    /// unless it was `checked`.
+    /// unless it was `checked`. `apart` is the least distance that reads as
+    /// one.
     fn of(
         segment: &ConstructedSegment<T>,
         [from, to]: [Point2<T>; 2],
         [departs, arrives]: [UnitVec2<T>; 2],
         checked: bool,
-        tol: Tol,
+        apart: BandWidth,
     ) -> Self {
         let arc = match segment {
             ConstructedSegment::Line { stride } => {
@@ -167,7 +168,7 @@ impl<T: Decide> Course<T> {
         // so nothing is decided, and exactly zero within the allowance, so
         // a box within keeps the arc's own circle.
         let longer = own * (angle - arc.sweep);
-        let allowed = T::from_f64(tol.k() * tol.eps());
+        let allowed = apart.at::<T>();
         let taken =
             |over: T| (T::from_f64(2.0) * (over - allowed).max(T::zero())).min(over.max(T::zero()));
         let back = taken(longer) - taken(T::zero() - longer);
@@ -270,6 +271,7 @@ impl<T: Decide> PlanarChain<T> {
         turns_checked: &[bool],
         tol: Tol,
     ) -> Result<Self, PathError<T>> {
+        let apart = super::linear_band(tol)?.escalate_width();
         let verts = links.len() + 1;
         if joints
             .iter()
@@ -323,7 +325,7 @@ impl<T: Decide> PlanarChain<T> {
                     [from, to],
                     [departs, arrives],
                     turns_checked.get(k).copied().unwrap_or(false),
-                    tol,
+                    apart,
                 ),
             });
         let (start, first) = links.first().map(|link| link.0).zip(legs.next()).ok_or(

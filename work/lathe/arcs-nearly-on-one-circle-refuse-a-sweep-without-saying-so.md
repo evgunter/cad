@@ -5,7 +5,7 @@ title: A sweep past two arcs drawn nearly on one circle refuses without saying t
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 `path_sweep` (`crates/sweep/src/path_sweep.rs`) builds consecutive arcs
