@@ -370,6 +370,8 @@ mod a_sphere_moved_across_a_sphere_and_its_bore;
 mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
 mod a_spheroid_face_refuses_by_its_kind_at_rest;
+#[path = "a_spheroids_body_measures_its_closed_form.rs"]
+mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
