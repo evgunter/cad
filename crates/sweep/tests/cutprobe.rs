@@ -504,3 +504,66 @@ fn s6_far_and_plain() {
     let holed = topo_body(topo::subtract(&thin, &up().bar(R, (-P, P)), tol()));
     println!("the same with a plain bore: {:?}", topo::mass_properties(&holed, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume).map_err(|e| e.to_string()));
 }
+
+/// Is the thread itself sound at this tolerance, before any cut?
+#[test]
+fn s7_bare_thread() {
+    let say = |what: String, b: &AtRestBody<f64>| {
+        let v = topo::validate_geometric(b, tol()).err().map(|e| (e.len(), format!("{:?}", e[0]).chars().take(230).collect::<String>()));
+        let p = topo::validate_pseudomanifold(b, &topo::ContactRecords::default(), tol()).err().map(|e| e.len());
+        println!("{what}: geometric {v:?} census {p:?}");
+    };
+    for (n, pose) in [("upright", up()), ("leaning", posed(Point3::new(0.11, -0.07, 0.05), Vec3::new(2., -2., 1.) / 3.0))] {
+        for slide in [0.0, 0.1, 0.7] { for turns in [1.0, 1.4, 2.2] { for hand in [1.0, -1.0] {
+            say(format!("eps {:e} bare {n} slide {slide} {turns} turns hand {hand}", tol().eps()), &pose.thread((slide * P, hand), (0.0, turns * P)));
+        } } }
+        let th = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
+        for h in [0.6, 1.0, 1.3] {
+            match topo::subtract(&th, &pose.plate((h * P, 3.0 * P)), tol()) { Ok(BooleanResult::Body(b)) => say(format!("cut {n} at {h}"), &b.body), r => println!("cut {n} at {h}: {}", short(&r)) }
+        }
+        match topo::subtract(&pose.plate((0.0, P)), &pose.thread((0.1 * P, 1.0), (-0.6 * P, 1.6 * P)), tol()) { Ok(BooleanResult::Body(b)) => say(format!("tapped {n}"), &b.body), r => println!("tapped {n}: {}", short(&r)) }
+    }
+}
+
+/// Heights at a knot of the wall, a hair off one, and anywhere.
+#[test]
+fn s8_knots() {
+    let mut rng = Rng(5);
+    for (n, pose, hand) in [("right upright", up(), 1.0), ("left leaning", posed(Point3::new(0.11, -0.07, 0.05), Vec3::new(2., -2., 1.) / 3.0), -1.0), ("left upright", up(), -1.0), ("right leaning", posed(Point3::new(0.11, -0.07, 0.05), Vec3::new(2., -2., 1.) / 3.0), 1.0)] {
+        let turns = 2.0;
+        let th = pose.thread((0.1 * P, hand), (0.0, turns * P));
+        let wall = th.faces().map(|(f, _)| th.face_surface(f).unwrap()).find(|s| s.screw().is_some()).unwrap();
+        let kv = wall.spline_chart().unwrap().knot_values_v();
+        let (end, mut ks) = (kv.domain().1, kv.values().to_vec());
+        ks.dedup();
+        let hs: Vec<f64> = ks[1..ks.len() - 1].iter().map(|k| k / end * turns * P).collect();
+        println!("{n}: {} spans in {turns} turns, first heights {:?} of a climb", ks.len() - 1, hs.iter().take(4).map(|h| h / P).collect::<Vec<_>>());
+        let mut ask = |what: &str, hs: Vec<f64>| {
+            let (mut no, mut m) = (0, 0);
+            for h in &hs { m += 1; if topo::subtract(&th, &pose.plate((*h, 3.0 * P)), tol()).is_err() { no += 1; } }
+            println!("   {what}: {no} of {m} refused");
+        };
+        ask("at a knot", hs.iter().copied().step_by(2).take(16).collect());
+        for by in [1.0, 10.0, 100.0, 1000.0] { ask(&format!("{by} eps past a knot"), hs.iter().step_by(2).take(16).map(|h| h + by * tol().eps()).collect()); }
+        ask("between two knots, midway", hs.windows(2).step_by(2).take(16).map(|w| 0.5 * (w[0] + w[1])).collect());
+        ask("anywhere", (0..24).map(|_| rng.range(0.05, 1.95) * P).collect());
+    }
+}
+#[test]
+fn s9_step_spring() {
+    let p = up();
+    let s = spring_of(p, false, 1.0, 1.0);
+    let c = topo_body(topo::subtract(&s, &p.plate_at(9.0e-3, (0., 0.), (0.62 * P, 20.0 * P)), tol()));
+    for (n, b) in [("spring uncut", &s), ("spring cut", &c)] {
+        let t = step_export::step_string(b, &step_export::StepOptions::default(), tol()).unwrap();
+        match step_import::import_step(&t, &step_import::ImportOptions::default(), tol()) { Ok(_) => println!("{n}: read back"), Err(e) => println!("{n}: NOT READ BACK {}", format!("{e}").chars().take(300).collect::<String>()) }
+    }
+}
+/// Which way through a strut's moved statement is ever taken.
+#[test]
+fn s10_first_stage_split() {
+    let p = up();
+    let tap = p.thread((0.1 * P, 1.0), (-0.6 * P, 1.6 * P));
+    let r = topo::subtract(&p.plate((0.0, P)), &tap, tol());
+    println!("{}", short(&r));
+}

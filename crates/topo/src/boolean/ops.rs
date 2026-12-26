@@ -3994,6 +3994,7 @@ fn screw_statement<T: Decide>(
             Some(k) if !on_a_screw(k) => ScrewStatement::None,
             Some(k) if k == c.surface || geom_core::mutant(17) => ScrewStatement::Stands,
             Some(k) => {
+                if geom_core::mutant(90) { eprintln!("REACHED chart moved"); }
                 let mut description = curve.restated_description();
                 if let EdgeDescriptionSpec::Chart { surface, .. } = &mut description {
                     *surface = k;
@@ -4016,6 +4017,7 @@ fn screw_statement<T: Decide>(
                 return ScrewStatement::Stands;
             }
             let (on_a, on_b) = if geom_core::mutant(18) { (on_b, on_a) } else { (on_a, on_b) };
+            if geom_core::mutant(90) { eprintln!("REACHED shared row moved {ka:?} {kb:?} from {pair:?}"); }
             match geom_brep::SharedRow::new(now, (ka, on_a.clone()), (kb, on_b.clone())) {
                 Some(row) => moved(EdgeDescriptionSpec::Intersection {
                     pair: now,
