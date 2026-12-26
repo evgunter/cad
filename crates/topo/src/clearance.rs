@@ -8746,8 +8746,14 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
+    let allowed = depth_gap::swept(band);
+    depth_gap::gaps_in_depth(
+        (x.seat(), x.face, &rx),
+        (y.seat(), y.face, &ry),
+        allowed,
+        band,
+    )
+    .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).

@@ -5,9 +5,11 @@
 //! [`crate::SolidSeparation`]) and the boolean's operand gate read it;
 //! it reads the census's depth and in-plane gaps ([`super::depth_gap`],
 //! [`super::in_plane`]) and the narrow phase's directions
-//! ([`crate::separating`]).
+//! ([`crate::separating`]). What a gap is less is its reader's: the reach
+//! boxes' pad, or for the solids' separation the faces' own error
+//! ([`faces_stand_apart`]).
 
-use geom_core::Band;
+use geom_core::{Band, BandWidth};
 
 use super::{depth_gap, in_plane};
 use crate::body::Body;
@@ -82,10 +84,141 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
 ///
 /// As [`faces_apart`].
 pub(crate) fn faces_parted<T: geom_brep::ScalarLanes>(
+    x: (&Body<T>, FaceKey),
+    y: (&Body<T>, FaceKey),
+    axes: &[geom_core::UnitVec3<T>],
+    pad: f64,
+    band: Band,
+) -> Option<bool> {
+    parted_allowing(x, y, axes, (pad, depth_gap::swept(band)), band)
+}
+
+/// **[`faces_parted`], a gap less the two faces' own error and no more**
+/// ([`face_own_error`]): `[verdicts.apart]`'s reading of a face pair. A pair of
+/// which one face's error is not derived is read as [`faces_parted`] reads it,
+/// at the reach boxes' pad.
+///
+/// # Panics
+///
+/// As [`faces_apart`].
+pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
+    x: (&Body<T>, FaceKey),
+    y: (&Body<T>, FaceKey),
+    band: Band,
+) -> Option<bool> {
+    let own = |(body, f)| face_own_error(body, f, band);
+    let Some((a, b)) = own(x).zip(own(y)) else {
+        return faces_parted(x, y, &[], crate::boxes::sweep_pad(band), band);
+    };
+    // The direction gaps take one width a face, the depth gaps the pair's.
+    let pair = a + b;
+    let each = pair.times(geom_core::lit!(0.5)).get();
+    parted_allowing(x, y, &[], (each, pair), band)
+}
+
+/// **How far a face can stand past what its cover's readings say of it**: 2ε
+/// for a plane, a cylinder, a sphere or a torus, and `None` for a kind of
+/// which it is not derived. `ε` is the zero of the band that the body was
+/// certified on.
+///
+/// **The claim.** Let `m` be a length of a point that changes by no more than
+/// the point moves: a coordinate along a unit direction, or a distance from a
+/// line, a point or a circle. A reading of the face's cover
+/// ([`crate::cover::face_cover`], [`crate::cover::face_cover_toward`], and
+/// [`crate::cover::face_nearest`] where it reads the boundary) that bounds `m`
+/// bounds it over the face to within 2ε.
+///
+/// **The face** is what its record says
+/// (`[geom-brep.face-anchored.closed]`, `.strip`). It is its surface out to the
+/// feet of its boundary, and the strip from each foot to its boundary point.
+/// The boundary runs along each edge's carrier, and by a straight segment from
+/// each end of the carrier's span to the vertex's stored point. The certificate
+/// holds the carrier within ε of the surface, and each end of its span within ε
+/// of its vertex.
+///
+/// **Every boundary point is near the cover's boundary, by what its foot
+/// leaves.** The cover's boundary ([`crate::cover::boundary_cover`]) holds each
+/// vertex, a curved edge's carrier over its span, and the segment between a
+/// straight edge's vertices. Let `b` be a boundary point and `f` its foot. Some
+/// point `q` of the cover's boundary has `|b − q| + |f − b| ≤ 2ε`:
+/// - on a curved edge `q` is `b`, and `|f − b| ≤ ε`;
+/// - on a straight edge the carrier over its span ends within ε of the two
+///   vertices, so it lies within ε of the segment between them, and
+///   `|f − b| ≤ ε`;
+/// - from the carrier's end `c` to the vertex `v`, `q` is `v`. The surface is
+///   within `ε + |b − c|` of `b`, and `|b − c| + |b − v| = |c − v| ≤ ε`.
+///
+/// **One set at a time.** The cover is a meet of sets, and each reading of it
+/// is the tightest of its readings of each. Where every point of the face is
+/// within 2ε of a set, a bound on `m` over the set bounds it over the face to
+/// 2ε. That holds whatever the set's shape, so neither a wall nor a torus needs
+/// to be convex. A ball is convex, so a strip's segment from `f` to `b` is that
+/// near where one point of the set has both within 2ε.
+///
+/// - **The boundary's hull** (a plane, a cylinder). `q` has the strip. A
+///   distance from a convex set is convex, so a point between two others is no
+///   farther than they are. That has a plane's region inside its feet, and a
+///   cylinder's, each point of which is on a ruling between two feet.
+/// - **The boundary**, where a plane face's nearest is read off it. `q` has the
+///   strip. The region inside the feet has its least at a foot, or at the
+///   plane's own least point. That point is read only where it is placed
+///   definitely out of the face, past Kε from a boundary that the feet are
+///   within 2ε of, so it is not in the region.
+/// - **A cylinder's wall over the heights of that hull**. A foot is at its
+///   boundary point's height, which is past the heights by at most `|b − q|`.
+///   That is at most ε, so the region is within ε of the wall. For the strip
+///   take `f′`, the foot brought back to the heights along its ruling, square
+///   to `f − b`. Then `|f′ − f| ≤ |b − q|`, and `|f′ − b|` is at most
+///   `√(|f − b|² + |b − q|²)`, both within 2ε.
+/// - **The whole sphere or torus, and its chart window.** `f` has the strip. A
+///   foot is within 2ε of its row's image on the surface, but for the little by
+///   which bringing a point inside the surface out to it stretches. The window
+///   is widened by `π/2` times that ([`crate::cover::chord_slack`]), so it holds
+///   the feet, and the region.
+/// - **The slab that an aimed cover adds**, between the face's supports along
+///   the aim and as wide as its carrier's ball. The supports are the cover's
+///   boundary's and those of the carrier's crests, less each crest placed
+///   definitely out of the face. The region's greatest is at a crest on it or
+///   at a foot, so it is past the supports by at most 2ε. Neither carrier has a
+///   straight edge, so `b` is within the supports, and the foot brought back to
+///   them along the aim is no farther from `b` than `f` is.
+///
+/// **What this does not say.** ε is a geometric tolerance. `f64`'s rounding is
+/// no part of it (`[simple.conditioned]`), and what is left of a gap is still
+/// held against the band. A cone's two lines are read off two lengths together
+/// (`depth_gap`'s `least_on`), which is no `m`, and only a cone proposes them.
+///
+/// **`None`** for a cone, whose region near its apex this does not bound, for a
+/// spindle, a spheroid and a net, for which no one has argued it, and for a
+/// fit, which stands a further ε off what it describes
+/// (`work/ciw/the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds.md`).
+pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<BandWidth> {
+    // kind-literal: a list of the kinds the argument above is made for
+    match body.proven_face(face).surface().ok()?.kind() {
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus => Some(band.zero_width().times(geom_core::lit!(2.0))),
+        geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Spheroid
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => None,
+    }
+}
+
+/// [`faces_parted`], each direction gap less `pad` a face and each depth gap
+/// less `allowed` the pair. The planes' own reading keeps the pad it is argued
+/// for ([`in_plane`]).
+fn parted_allowing<T: geom_brep::ScalarLanes>(
     (x, fa): (&Body<T>, FaceKey),
     (y, fb): (&Body<T>, FaceKey),
     axes: &[geom_core::UnitVec3<T>],
-    pad: f64,
+    (pad, allowed): (f64, BandWidth),
     band: Band,
 ) -> Option<bool> {
     use crate::separating::{Item, apart, parted_by, planar_axis};
@@ -129,7 +262,7 @@ pub(crate) fn faces_parted<T: geom_brep::ScalarLanes>(
     }
     // A face with no cover was read along no direction.
     let (rx, ry) = reads.as_ref()?;
-    if depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), band) {
+    if depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band) {
         return Some(true);
     }
     let within = if planar(x, fa) && planar(y, fb) {
@@ -145,3 +278,7 @@ pub(crate) fn faces_parted<T: geom_brep::ScalarLanes>(
         along.and(within)
     }
 }
+
+#[cfg(test)]
+#[path = "face_error_rows.rs"]
+mod face_error_rows;

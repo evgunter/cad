@@ -439,3 +439,23 @@ fn a_box_off_a_rods_side_certifies_until_it_touches() {
 fn rod_of(radius: f64) -> Body<f64> {
     revolved(0.0, radius, 1.0)
 }
+
+/// **Two solids certify from a band and their faces' own error, and not
+/// under it** (`docs/DESIGN.md` `[verdicts.apart]`): 2ε a face, so from
+/// `Kε + 4ε`. The cubes are parted by their boxes, and the rod in its bore,
+/// whose boxes meet, by its depth about the axis. Red at the wider gap
+/// where the band is counted in the allowance too.
+#[test]
+fn two_solids_certify_from_a_band_and_their_faces_own_error() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let (block, short) = (cube(), rod_of(0.5));
+    for (over, apart) in [(6.0, true), (3.0, false)] {
+        let gap = band.escalate() + over * band.zero();
+        let here = RigidMotion::identity();
+        let cubes = two_solids(&block, &block, &moved(1.0 + gap, 0.0, 0.0), &here);
+        assert_eq!(certified(&cubes), apart, "cubes {gap:e} apart");
+        let bore = revolved(0.5 + gap, 1.0, 3.0);
+        let nested = two_solids(&bore, &short, &moved(0.0, 1.0, 0.0), &here);
+        assert_eq!(certified(&nested), apart, "a rod {gap:e} inside its bore");
+    }
+}
