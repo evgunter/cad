@@ -2,8 +2,9 @@
 id: a-pinch-carried-through-a-later-fold-step-refuses-naming
 kind: issue
 title: A union whose pinch an earlier fold step made and a later step carries refuses naming: a copy of a corner held as several meets no recorded discard between them
-status: open
+status: closed
 opened: 2026-10-18
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -132,3 +133,25 @@ not matter: the pinch is the half's own, no step of the union made it, and any
 later union meets it. A user is told to report a kernel bug at the next step they
 take. Found in PR 11226's lane and by its review. Where the plane touches at the
 rim's own vertex, a union with the plate builds and is named.
+
+## A `Subtract` with two tools too (2026-12-26)
+
+The pinched half less two notches far from the pinch refused with this message in
+both orders of the tools, as a `Union` with any member did. With one notch it built.
+
+## Closed
+
+The union's end pass found the member's vertices at a point by position alone
+(`Flush::member_vertices` in `crates/editor-core/src/names/emit_union.rs`). A split
+gives the two vertices of a pinch two names, and both stand at the one point, so
+each finished vertex was read as both of them, and the two as one corner held twice.
+Now, where a member's vertices at a point differ in name, a finished vertex is the
+one that the fold's name for it descends from. Position still brings the vertices
+of different members together.
+
+- `name_invariance` holds two fixtures with such a half, in every member and every
+  operand order: one with members clear of the pinch, one with members that hold it.
+- `a_pinched_half_less_two_notches_keeps_its_cusps` holds the `Subtract`.
+- **The pair-subtract witness** above, a pocket and then a moat, builds on main at
+  `979e1c84c`. The same two as the tools of one `Subtract` refuse, for another cause:
+  `work/borders/two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract.md`.
