@@ -2,8 +2,9 @@
 id: a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only
 kind: issue
 title: A flat face divided along a line by several tools cites only the walls of the tool cut last, so its names turn on tool order, silently
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 refs: [a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall]
@@ -63,3 +64,14 @@ and this needs that reading.
 A slit borders one face on both sides until a later step divides it, so its
 stretch has to be read against the finished pieces and not against the face that
 the step saw.
+
+## Closed (2026-12-25)
+
+Every parting's line has a discard row (`name_parted`), whether or not it divided
+its face. A slit that divides nothing borders one piece on both of its sides, so no
+piece cites it. The reader of flat faces took the rows as they are.
+
+On a curved face the kernel refuses a parting that would leave a slit
+(`EdgeInFaceGap`), so none reaches the reader there. The equal slopes still refuse,
+in both orders, so the missing line was not their cause
+(`two-grooves-that-meet-end-to-end-refuse-their-corner`).

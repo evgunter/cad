@@ -4,8 +4,8 @@ kind: issue
 title: The separation reading asks for a split of a box of which no part can be past the band, so a few splits are spent for nothing
 status: open
 opened: 2026-12-25
-priority: P2
-cost: E
+priority: P3
+cost: M
 ---
 
 From the re-check of PR 11047 (branch `review/stand-clear`, 2a5621dbbbf, rows
@@ -42,6 +42,20 @@ part of it is, pays 8 to 15 splits for nothing. Its clear leaves end as
 **What may cure the first:** the separation's arm asks for a split only where
 some part of the box can be past the band, that is where a gap's enclosure
 reaches the clear side, as `corners_clear` does.
+
+**`stand_clear` cannot tell that by itself.** `faces_apart` leaves one
+escalation for each question, and it carries the margin of the first direction
+that ended undecided. A filter on that margin would drop the split where the
+first direction straddles minus 10 eps and a later one reaches the clear side,
+and so refuse a box that divides today.
+
+**The shape that would do it:** `separating::parted_by` keeps beside its answer
+whether any undecided gap reached the clear side (`edge_reach().above`), and
+`face_pair::faces_parted` hands that out with the same of the depth gap and the
+in-plane reading. Only `stand_clear` reads it, and no record and no other
+caller's answer moves. That threads one bit through four files
+(`separating.rs`, `face_pair.rs`, `depth_gap.rs`, `in_plane.rs`), which was
+judged not worth 7 to 13 splits. Nothing that is certified depends on it.
 
 **Done** when the three poses above are refused with no split, and the slide of
 `a_box_is_divided_where_a_part_shows_the_faces_clear` still certifies whole.

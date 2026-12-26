@@ -3654,8 +3654,8 @@ mod tests {
         );
         assert!(
             !crate::boolean::glue::decided_glue(
-                &pa.body,
-                &pb.body,
+                &crate::face_boxes::Indexed::fresh(&pa.body, band),
+                &crate::face_boxes::Indexed::fresh(&pb.body, band),
                 &crate::boolean::Glue::none(),
                 band
             )
@@ -3735,7 +3735,10 @@ mod tests {
         // reads no carrier verdict over them, glues nothing, and leaves
         // the pair to the stage that meets it.
         let none = crate::boolean::Glue::none();
-        let glued = crate::boolean::glue::decided_glue(&ca, &cb, &none, band)
+        let (ia, ib) = [&ca, &cb]
+            .map(|body| crate::face_boxes::Indexed::fresh(body, band))
+            .into();
+        let glued = crate::boolean::glue::decided_glue(&ia, &ib, &none, band)
             .expect("an uncovered pair is left unread, not refused");
         assert!(
             glued.pairs.is_empty(),

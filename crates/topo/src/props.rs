@@ -3488,6 +3488,8 @@ type TorusCover<T> =
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
     faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+    /// Each seam region whose cover census refused, by its first member.
+    unread: Vec<(FaceKey, PropsError)>,
 }
 
 impl<'b, T: Decide> EnteredFaces<'b, T> {
@@ -3496,7 +3498,19 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         Self {
             body,
             faces: slotmap::SecondaryMap::new(),
+            unread: Vec::new(),
         }
+    }
+
+    /// The seam region first read from `face` has a cover census that
+    /// refused: check 7 reports it where nothing else is wrong.
+    pub(crate) fn unread_census(&mut self, face: FaceKey, refusal: PropsError) {
+        self.unread.push((face, refusal));
+    }
+
+    /// The refusals of [`Self::unread_census`].
+    pub(crate) fn unread(&self) -> impl Iterator<Item = (FaceKey, PropsError)> + '_ {
+        self.unread.iter().cloned()
     }
 
     /// The faces a torus region's census entered, kept.
@@ -7220,8 +7234,8 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
                     .then(|| {
                         let boundary: Vec<&[_]> =
                             region.boundary.iter().map(Vec::as_slice).collect();
-                        let held: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
-                        geom_brep::props::seam_loops(surface, &boundary, &held, band).ok()
+                        let loops: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
+                        geom_brep::props::seam_loops(surface, &boundary, &loops, band).ok()
                     })
                     .flatten();
                 let cover = loops
@@ -7409,11 +7423,14 @@ fn seam_refusals<T: AtRestPolicy>(
 }
 
 /// **A face's seam region**: the faces on its surface entity it reaches
-/// across shared edges, every loop of each, and the region's boundary,
-/// the members' half-edges whose mates lie outside it, chained into
-/// cycles ([`seam_region`]).
+/// across shared edges, every loop of each as its chart image
+/// ([`image_of_cycle`]), and the region's boundary, the members'
+/// half-edges whose mates lie outside it, chained into cycles
+/// ([`seam_region`]).
 pub(crate) struct SeamRegion<T: Real> {
     pub(crate) members: Vec<FaceKey>,
+    /// The members' loops that bound area
+    /// ([`geom_brep::chart_image::bounds_area`]).
     pub(crate) loops: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
     /// Each member's sense bit and the run of `loops` that is its own,
     /// in `members` order.
@@ -7421,10 +7438,11 @@ pub(crate) struct SeamRegion<T: Real> {
     pub(crate) boundary: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
     /// Some boundary cycle passes through one vertex twice: the region
     /// touches itself there, and its boundary is no set of simple loops
-    /// the side readers take. No body reaches this today: the face that
-    /// meets the region at the vertex alone would lie on a second sphere
-    /// entity coincident with the first, which `mef` refuses
-    /// (`RechartUnvouched`) and STEP import merges into one entity
+    /// the side readers take. A face whose own loop passes a vertex twice
+    /// is one. No second face pinches a region today: one that met it at
+    /// the vertex alone would lie on a second sphere entity coincident with
+    /// the first, which `mef` refuses (`RechartUnvouched`) and STEP import
+    /// merges into one entity
     /// (`work/measuredoor/a-pinched-seam-region-has-no-witness.md`).
     pub(crate) pinched: bool,
 }
@@ -7469,7 +7487,7 @@ pub(crate) fn seam_region<T: Decide>(
         };
         for (lp, _) in area.cycles() {
             let hes = lp.cycle_loop().cycle();
-            let Ok(edges) = run_edges(body, &hes) else {
+            let Ok((image, _)) = image_of_cycle(body, &hes) else {
                 return Ok(None);
             };
             for &h in &hes {
@@ -7478,7 +7496,9 @@ pub(crate) fn seam_region<T: Decide>(
                     members.push(other);
                 }
             }
-            loops.push(edges);
+            if geom_brep::chart_image::bounds_area(&image) {
+                loops.push(image);
+            }
             half_edges.extend(hes);
         }
         claims.push((view.sense().same_sense(), first..loops.len()));
