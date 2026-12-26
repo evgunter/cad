@@ -94,22 +94,29 @@ fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
 }
 
 /// **Where the budget ends the sharpening, the claim restated under that
-/// same budget holds with what it was told.**
+/// same budget holds with what it was told.** The budget is the least that
+/// says the claim is undetermined, found by raising it from one reading, so
+/// it ends before the bracket is sharp whatever a reading or a round costs.
 #[test]
 fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
     let (body, volume) = rod(1e7, 5e7);
-    let budget = Budget::readings(128.0);
-    let (width, change, least) = match asked(&body, at_most(volume, 0.0), budget) {
-        Err(MassPropsError::Undetermined {
-            volume: (lo, hi),
-            change,
-            holds_at: HoldsAt::Tolerance(least),
-            ..
-        }) => (hi - lo, change, least),
-        other => panic!("undetermined: {other:?}"),
-    };
+    let budgets = core::iter::successors(Some(1.0), |k| Some(k * 1.25));
+    let (budget, width, change, least) = budgets
+        .take_while(|&k| k < 1e6)
+        .map(Budget::readings)
+        .find_map(|budget| match asked(&body, at_most(volume, 0.0), budget) {
+            Err(MassPropsError::Undetermined {
+                volume: (lo, hi),
+                change,
+                holds_at: HoldsAt::Tolerance(least),
+                ..
+            }) => Some((budget, hi - lo, change, least)),
+            Ok(Stop::Wall) | Err(MassPropsError::Undecided { .. }) => None,
+            other => panic!("undetermined, or its budget spent: {other:?}"),
+        })
+        .expect("a budget that says so");
     println!(
-        "bracket {:.4} of the change; told {least:e}",
+        "{budget:?}: bracket {:.4} of the change; told {least:e}",
         width / change
     );
     assert!(width > change / 8.0, "the budget ended first");

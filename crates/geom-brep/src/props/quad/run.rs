@@ -922,20 +922,22 @@ pub fn worth_beside(block: f64, best: f64) -> bool {
 
 /// **How far a batch runs down units ranked widest first**: over
 /// `units`, `(rank, cost)` pairs sorted by [`yield_rank`] most first, the
-/// count a step refines and the work it takes, for a question that has
-/// spent `spent` and has `left` to spend.
+/// count a step refines and the work it takes, for faces that have had
+/// `refined` spent on refining them and a question with `left` to spend.
 ///
 /// The batch takes the ranks in order while the next rank's whole cost
-/// fits `left`, and stops once it holds as much work as `spent`, so each
-/// step about doubles the question's work and a question takes a number
-/// of steps logarithmic in its budget. A rank is the units of one yield,
-/// taken whole or not at all, so the batch depends on the units' yields
-/// and costs alone, never on their order or on how the surface is cut
-/// into faces. `(0, 0)` where nothing can refine or the best rank does
-/// not fit.
+/// fits `left`, and stops once it holds as much work as `refined`, so each
+/// step about doubles that and a question takes a number of steps
+/// logarithmic in its budget. A larger batch would reach down to units that
+/// the answer may not need, and a smaller one would set the lanes up more
+/// often for the same rounds, which the work does not count. A rank is the
+/// units of one yield, taken whole or not at all, so the batch depends on
+/// the units' yields and costs alone, never on their order or on how the
+/// surface is cut into faces. `(0, 0)` where nothing can refine or the best
+/// rank does not fit.
 #[must_use]
-pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, usize) {
-    let target = spent.max(1);
+pub fn batch_end(units: &[(f64, usize)], refined: usize, left: usize) -> (usize, usize) {
+    let target = refined.max(1);
     let (mut taken, mut end) = (0usize, 0usize);
     while end < units.len() && taken < target {
         let rank = units[end].0.to_bits();

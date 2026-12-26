@@ -1713,7 +1713,9 @@ fn refine_batch<T: Real>(
             Err(_) => batch.charge(&runs[*slot], waits, ran),
         };
         spend.spent = spend.spent.saturating_add(spent);
+        let refined = runs[*slot].refined.saturating_add(spent);
         runs[*slot].advance(run);
+        runs[*slot].refined = refined;
     }
     true
 }
@@ -1766,6 +1768,7 @@ pub fn walk_cell_faces(
             contribution: cells.contribution(None),
             state: FaceState::Cells(Box::new(cells)),
             about: ReadAbout::Shell(Point3::origin()),
+            refined: 0,
         }
     };
     let mut runs: Vec<FaceRun<f64>> = faces
@@ -1883,8 +1886,14 @@ impl Unit {
 /// no question fills a batch with an area it does not need; and the batch
 /// runs down the ranks as
 /// [`geom_brep::props::quad::batch_end`] says: whole ranks, about
-/// doubling the question's work, never past its budget. Empty where
-/// nothing can refine or the best rank does not fit.
+/// doubling the work spent refining these faces, never past the question's
+/// budget. Empty where nothing can refine or the best rank does not fit.
+///
+/// **The size is read off the faces and not off the question**
+/// ([`FaceRun::refined`]): what their first reading cost is no reason to
+/// refine more of them, and a question that goes on where another left them
+/// takes the batch that the other would have taken there, so one asked in
+/// two parts is walked as it is asked whole.
 fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Vec<Unit>, usize) {
     let mut open: Vec<Unit> = runs
         .iter()
@@ -1902,7 +1911,8 @@ fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Ve
         .map(|unit| (unit.yield_per_work(), unit.cost))
         .collect();
     let left = spend.left();
-    let (end, taken) = geom_brep::props::quad::batch_end(&ranked, spend.spent, left);
+    let refined = (runs.iter()).fold(0usize, |sum, run| sum.saturating_add(run.refined));
+    let (end, taken) = geom_brep::props::quad::batch_end(&ranked, refined, left);
     open.truncate(end);
     open.sort_unstable_by_key(|unit| (unit.slot, unit.part));
     (open, left - taken)
@@ -3949,6 +3959,7 @@ mod face_walk_composition_tests {
             }),
             state: FaceState::Closed,
             about: ReadAbout::Shell(Point3::origin()),
+            refined: 0,
         }
     }
 
@@ -4009,6 +4020,7 @@ mod face_walk_composition_tests {
                 held: None,
             },
             about: ReadAbout::Shell(Point3::origin()),
+            refined: 0,
         }
     }
 
@@ -4213,6 +4225,7 @@ mod fold_pad_rows {
             },
             state: FaceState::Closed,
             about: ReadAbout::Shell(Point3::origin()),
+            refined: 0,
         }
     }
 
@@ -4639,6 +4652,7 @@ mod continuation_refusal_order_tests {
                 held: None,
             },
             about: ReadAbout::Shell(Point3::origin()),
+            refined: 0,
         }
     }
 
@@ -6304,6 +6318,9 @@ struct FaceRun<T: Real> {
     /// reads it about the same point, with the same carry, and so does an
     /// interval re-derivation.
     about: ReadAbout<T>,
+    /// The work spent on the face past its first reading, by every question
+    /// asked of it: what sizes a walk's next batch ([`widest_first`]).
+    refined: usize,
 }
 
 /// **Where a face's refinement stands**: one state, minted by
@@ -8543,6 +8560,7 @@ fn face_flux_about<T: Decide>(
         contribution,
         state,
         about: ReadAbout::Shell(about),
+        refined: 0,
     })
 }
 
@@ -13632,6 +13650,7 @@ mod closed_sum_rows {
                 contribution,
                 state: FaceState::Closed,
                 about: ReadAbout::Shell(Point3::origin()),
+                refined: 0,
             };
             let measured = Interval::from_f64(p);
             let props = fold_runs(&[

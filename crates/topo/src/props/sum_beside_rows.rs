@@ -11,6 +11,7 @@ fn at<T: Real>(contribution: FaceFlux<T>) -> FaceRun<T> {
         contribution,
         state: FaceState::Closed,
         about: ReadAbout::Shell(Point3::origin()),
+        refined: 0,
     }
 }
 

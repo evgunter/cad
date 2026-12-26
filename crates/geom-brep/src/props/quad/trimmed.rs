@@ -3523,6 +3523,7 @@ mod tests {
             }
             area = trimmed_patch_face_area(net, loops, &area, &picks)
                 .unwrap_or_else(|e| panic!("a face whose area was read reads on: {e:?}"));
+            assert!(area.spent() > 0, "a step that reads nothing never ends");
             spent += area.spent();
         }
     }
