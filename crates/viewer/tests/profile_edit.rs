@@ -24,7 +24,7 @@ use pncad::document::{
     SlotId, StepArg, StepId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind, Verb};
+use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind};
 use viewer::props::Notation;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
@@ -300,8 +300,7 @@ fn every_authored_profile_round_trips_and_an_untouched_apply_is_a_no_op() {
 /// view back over it.
 #[test]
 fn every_verb_the_editor_offers_loads_back_as_itself() {
-    let mut steps: Vec<Step<f64>> = Verb::ALL
-        .iter()
+    let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
         .map(|&verb| sketch::fresh_step(verb))
         .collect();
     steps.extend(

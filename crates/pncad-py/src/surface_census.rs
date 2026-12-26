@@ -440,6 +440,15 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.arc_fillet_arc",
             "PathDirected.arc_fillet_arc",
         ]),
+        Verb::FilletOne => Spelling::NotBound {
+            would_be: &[
+                "PathPoint.fillet_one",
+                "PathDirectedPoint.fillet_one",
+                "PathDirected.fillet_one",
+            ],
+            reason: "the kernel's working name for the one fillet verb, which no document step \
+                     holds yet; Python takes it as `fillet` when the four older verbs go",
+        },
         // The far-end anchor and the close are both `to`: the Rust
         // names distinguish them by the state they are legal at, and
         // in Python the CLASS is that state, so one method name at two

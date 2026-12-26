@@ -1809,7 +1809,7 @@ pub(crate) fn step_rows_ui(
                     ui.set_max_width(VERB_MENU_WIDTH);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let driven = args.driven(place);
-                    for &option in Verb::ALL {
+                    for &option in sketch::offered_verbs() {
                         let picked = || {
                             reverb(
                                 (index, option, state, read),
@@ -2512,7 +2512,7 @@ mod tests {
             let mut grown = Vec::new();
             for chain in &chains {
                 let tip = sketch::tip_state_at(chain, chain.len(), tol);
-                for &verb in Verb::ALL {
+                for &verb in sketch::offered_verbs() {
                     if tip.is_none() || sketch::admits_at(tip, verb).is_err() {
                         continue;
                     }
@@ -3073,7 +3073,7 @@ mod tests {
 
     /// **The verb menu lists every verb by its phrase, its sentence
     /// beside it** — opened on a lone `start at` row, every verb of
-    /// `Verb::ALL` is offered (greyed or live) under
+    /// `sketch::offered_verbs` is offered (greyed or live) under
     /// [`Verb::phrase_at`] at the entry, and its [`Verb::meaning`] is painted with
     /// it (cut to the row with `…`, whole on hover), so a person
     /// choosing reads what each does without hovering.
@@ -3089,7 +3089,7 @@ mod tests {
                 &mut steps,
             );
         });
-        for &verb in Verb::ALL {
+        for &verb in sketch::offered_verbs() {
             let phrase = verb.phrase_at(Some(TipState::Entry));
             assert!(
                 opened.lines().any(|line| line == phrase),
@@ -5260,10 +5260,9 @@ mod tests {
     #[test]
     fn every_field_names_the_argument_the_slot_walk_names() {
         use pncad::document::LoopProgram;
-        use pncad::profile::{ArcMode, Verb};
+        use pncad::profile::ArcMode;
 
-        let mut steps: Vec<Step<f64>> = Verb::ALL
-            .iter()
+        let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         for &mode in ArcMode::ALL {
@@ -6344,8 +6343,7 @@ mod tests {
             length: pncad::quantity::MM,
             angle: pncad::quantity::DEG,
         };
-        let mut kinds: Vec<Step<f64>> = Verb::ALL
-            .iter()
+        let mut kinds: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         kinds.extend([

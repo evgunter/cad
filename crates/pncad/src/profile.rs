@@ -87,6 +87,11 @@ pub use ::profile::path::{
     ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
     TangentIncoming, ViaArrival, ViaArrivalStart,
 };
+// The one fillet verb's two sides, typed and as a step stores them.
+pub use ::profile::{
+    Ahead, Along, Arc, Arriving, ArrivingRadius, ArrivingVia, Bearing, EndsAt, FilletArrival,
+    FilletFrom, FilletIncoming, FilletTo, FromForm, Line, Pose, StartAlong, ToForm,
+};
 // `arc_onto`'s pending states: the target bound, its one director
 // pending.
 pub use ::profile::path::{ArcOnto, ArcOntoStart};

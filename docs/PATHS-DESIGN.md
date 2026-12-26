@@ -215,8 +215,8 @@ among them, and the side is one straight piece.
   cannot be written.
 - **A trim that would pass a written point of the path refuses**
   (`AnchorOutsideTrimmedExtent`): the incoming arc's own endpoint, an
-  arrival's endpoint, or the entry. `along`'s point is not on the path,
-  and is not checked.
+  arrival's endpoint, the `q` of `Arc::Via`, or the entry. `along`'s
+  point is not on the path, and is not checked.
 - **It draws its pieces at its own step**: the incoming run, the arc,
   and, where the arrival has an end, the run to it.
 - **A side through `p` and `q`** is `ends_at(q, toward(q − p))`. There

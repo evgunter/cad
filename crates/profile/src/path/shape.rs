@@ -20,9 +20,10 @@
 
 use super::CoordinateAxis;
 use super::order::{self, OrderFault};
-use super::program::{ArcData, ArcMode, Step, TargetKind, TipState, Verb, arc_specs_at};
+use super::program::{ArcData, ArcMode, PenAt, Step, TargetKind, TipState, Verb, arc_specs_at};
 use super::schedule::{Schedule, Scheduled, Settles};
 use super::verbs::ArcSide;
+use super::{FilletFrom, FilletTo};
 use crate::ArcSweep;
 use crate::structure::{Piece, PieceRole, RoleList, carrier_pieces};
 use crate::{Real, Refused, Vocabulary};
@@ -130,6 +131,105 @@ impl<T: Real> From<&ArcData<T>> for ArcForm {
     }
 }
 
+/// **The side a `fillet_one` leaves the tip along, values erased.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FromForm<K = TargetKind> {
+    /// The ray along the bound bearing.
+    Ahead,
+    /// An arc the step draws.
+    Arc(ArcForm<K>),
+}
+
+/// **The side a `fillet_one` arrives on, values erased.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ToForm<K = TargetKind> {
+    /// `Line::along` a pose.
+    Along,
+    /// `Line::ends_at`, and where it ends.
+    EndsAt(K),
+    /// `Arc::center`, its travel sense and where it ends.
+    Center(ArcSweep, K),
+    /// `Arc::radius`, and the side its centre sits on.
+    Radius(ArcSide),
+    /// `Arc::via`, and where it ends.
+    Via(K),
+}
+
+impl<K> FromForm<K> {
+    fn map<L>(self, f: impl FnOnce(K) -> L) -> FromForm<L>
+    where
+        K: Copy,
+    {
+        match self {
+            Self::Ahead => FromForm::Ahead,
+            Self::Arc(spec) => FromForm::Arc(spec.map(f)),
+        }
+    }
+}
+
+impl<K> ToForm<K> {
+    fn map<L>(self, f: impl FnOnce(K) -> L) -> ToForm<L> {
+        match self {
+            Self::Along => ToForm::Along,
+            Self::EndsAt(t) => ToForm::EndsAt(f(t)),
+            Self::Center(w, t) => ToForm::Center(w, f(t)),
+            Self::Radius(s) => ToForm::Radius(s),
+            Self::Via(t) => ToForm::Via(f(t)),
+        }
+    }
+}
+
+impl ToForm {
+    /// Where the arrival ends.
+    fn target(self) -> TargetKind {
+        match self {
+            Self::Along | Self::Radius(_) => TargetKind::Point,
+            Self::EndsAt(target) | Self::Center(_, target) | Self::Via(target) => target,
+        }
+    }
+
+    /// Whether the arrival reads the direction the chain left its entry
+    /// along: every declared tangent seam does, the seam fillet's among
+    /// them. The first side has then to be another step's (PATHS-DESIGN
+    /// §1b).
+    pub(super) fn reads_the_start(self) -> bool {
+        self.target() == TargetKind::StartArriving
+    }
+
+    /// The kind of the run it draws from the fillet's arc to its end,
+    /// `None` where it ends at the arc.
+    fn run_out(self) -> Option<Seg> {
+        match self {
+            Self::Along => None,
+            Self::EndsAt(_) => Some(Seg::Straight),
+            Self::Center(..) | Self::Radius(_) | Self::Via(_) => Some(Seg::Arc),
+        }
+    }
+}
+
+impl<T: Real> From<&FilletFrom<T>> for FromForm {
+    fn from(from: &FilletFrom<T>) -> Self {
+        match from {
+            FilletFrom::Ahead => Self::Ahead,
+            FilletFrom::Arc(spec) => Self::Arc(spec.into()),
+        }
+    }
+}
+
+impl<T: Real> From<&FilletTo<T>> for ToForm {
+    fn from(to: &FilletTo<T>) -> Self {
+        match to {
+            FilletTo::Along(_) => Self::Along,
+            FilletTo::EndsAt(end) => Self::EndsAt(end.kind()),
+            FilletTo::Center {
+                winding, target, ..
+            } => Self::Center(*winding, target.kind()),
+            FilletTo::Radius { side, .. } => Self::Radius(*side),
+            FilletTo::Via { end, .. } => Self::Via(end.kind()),
+        }
+    }
+}
+
 /// **One step, values erased**: its verb and the structural tags it
 /// carries (target forms, arc modes, sides, senses, a split's count),
 /// which is what [`chain_shape`] reads, and all it can. `K` is the
@@ -172,6 +272,8 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcFillet(ArcForm<K>),
     /// `arc_fillet_arc`, its incoming spec and its arrival spec.
     ArcFilletArc(ArcForm<K>, ArcForm<K>),
+    /// `fillet_one`, the side it leaves along and the side it arrives on.
+    FilletOne(FromForm<K>, ToForm<K>),
     /// `to(anchor)`, the far-end anchor.
     FarEndTo,
     /// `to(Start)`, the seam-fillet close.
@@ -213,6 +315,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::FilletArc(_) => Verb::FilletArc,
             Self::ArcFillet(_) => Verb::ArcFillet,
             Self::ArcFilletArc(..) => Verb::ArcFilletArc,
+            Self::FilletOne(..) => Verb::FilletOne,
             Self::FarEndTo => Verb::FarEndTo,
             Self::CloseTo => Verb::CloseTo,
             Self::Circle => Verb::Circle,
@@ -234,10 +337,14 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
         carrier_pieces(self.verb(), n)
     }
 
-    /// The roles this step may draw: its verb's list.
+    /// The roles this step may draw: its verb's list, but for a
+    /// `fillet_one` that ends at its arc, which draws no run out.
     #[must_use]
     pub fn roles(self) -> RoleList {
-        RoleList::of(self.verb())
+        match self {
+            Self::FilletOne(_, ToForm::Along) => RoleList::Fillet,
+            _ => RoleList::of(self.verb()),
+        }
     }
 
     /// Whether this step may draw `role` ([`RoleList::admits`]).
@@ -250,7 +357,10 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
     #[must_use]
     pub fn specs(self) -> Vec<ArcForm<K>> {
         match self {
-            Self::ArcTo(a) | Self::FilletArc(a) | Self::ArcFillet(a) => vec![a],
+            Self::ArcTo(a)
+            | Self::FilletArc(a)
+            | Self::ArcFillet(a)
+            | Self::FilletOne(FromForm::Arc(a), _) => vec![a],
             Self::ArcFilletArc(a, b) => vec![a, b],
             _ => Vec::new(),
         }
@@ -281,6 +391,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::FilletArc(a) => StepForm::FilletArc(a.map(&target)),
             Self::ArcFillet(a) => StepForm::ArcFillet(a.map(&target)),
             Self::ArcFilletArc(a, b) => StepForm::ArcFilletArc(a.map(&target), b.map(&target)),
+            Self::FilletOne(from, to) => StepForm::FilletOne(from.map(&target), to.map(&target)),
             Self::FarEndTo => StepForm::FarEndTo,
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle => StepForm::Circle,
@@ -317,6 +428,7 @@ impl<T: Real> Step<T> {
             Self::ArcFilletArc { spec, spec2, .. } => {
                 StepForm::ArcFilletArc(spec.into(), spec2.into())
             }
+            Self::FilletOne { from, to, .. } => StepForm::FilletOne(from.into(), to.into()),
             Self::FarEndTo(_) => StepForm::FarEndTo,
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle { .. } => StepForm::Circle,
@@ -687,6 +799,18 @@ impl Walk {
         );
     }
 
+    /// The run from a fillet's arc to its arrival's end.
+    fn run_out(&mut self, step: usize, seg: Seg) {
+        self.emit(
+            Piece {
+                step,
+                role: PieceRole::RunOut,
+            },
+            seg,
+            false,
+        );
+    }
+
     /// Fills what an earlier step left to the step that lands the tip
     /// at `state`: a leg end or a close lands a fused verb's arrival and
     /// an `arc_onto`'s leg.
@@ -702,14 +826,7 @@ impl Walk {
             })) => {
                 self.pending = None;
                 self.fillet_runs(step, run_in, along);
-                self.emit(
-                    Piece {
-                        step,
-                        role: PieceRole::RunOut,
-                    },
-                    Seg::Arc,
-                    false,
-                );
+                self.run_out(step, Seg::Arc);
             }
             Some(Pending::Onto(step)) => {
                 self.pending = None;
@@ -796,10 +913,14 @@ fn arrival_lands(spec: ArcForm) -> TipState {
 }
 
 /// Whether the transition table takes `step` at `state`: a row for its
-/// verb, and each arc spec a form that row's dispatcher admits.
+/// verb, each arc spec a form that row's dispatcher admits, and a bound
+/// bearing for a fillet to run ahead along.
 fn admitted(state: TipState, step: StepForm) -> bool {
     let verb = step.verb();
     if !verb.states().contains(&state) {
+        return false;
+    }
+    if matches!(step, StepForm::FilletOne(FromForm::Ahead, _)) && state.pen() != PenAt::Heading {
         return false;
     }
     let forms = arc_specs_at(verb, state);
@@ -1095,6 +1216,26 @@ fn walk_step(
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.defer(Pending::Arrival(walk.open(i, Seg::Arc, state)));
             arrival_lands(spec2)
+        }
+        (_, StepForm::FilletOne(from, to)) => {
+            fused_leaves_no_open_fillet(walk, state).map_err(order)?;
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            if to.reads_the_start() {
+                order::seam_reads_a_first_leg(walk.drawn()).map_err(order)?;
+            }
+            let run_in = match from {
+                FromForm::Ahead => Seg::Straight,
+                FromForm::Arc(_) => Seg::Arc,
+            };
+            let along = walk.along(state);
+            walk.fillet_runs(i, run_in, along);
+            if let Some(run_out) = to.run_out() {
+                walk.run_out(i, run_out);
+            }
+            if let ToForm::EndsAt(target) = to {
+                walk.arrive_along_the_first_line(target);
+            }
+            reaches(to.target(), S::DirectedPoint)
         }
         (_, StepForm::FarEndTo) => {
             order::far_end_ends_an_open_fillet(walk.corner_open()).map_err(order)?;

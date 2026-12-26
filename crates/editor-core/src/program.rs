@@ -4935,6 +4935,8 @@ pub enum RecordedProgramError {
     /// Unreachable from the algebra: `circle` and `circle_split` are
     /// one-step programs that bind nothing and continue into nothing.
     CarrierInChain,
+    /// A verb no document step holds yet ([`profile::Verb::is_offered`]).
+    NoStepForVerb(profile::Verb),
     /// A [`RecordedNotation`] entry addresses an argument this
     /// recording has no expression at — a step past the program's end,
     /// or a role this verb does not carry.
@@ -4979,6 +4981,9 @@ impl core::fmt::Display for RecordedProgramError {
             }
             Self::CarrierInChain => {
                 write!(f, "a complete-loop carrier step appears inside a chain")
+            }
+            Self::NoStepForVerb(verb) => {
+                write!(f, "a document has no step for the `{verb}` verb")
             }
             Self::NotationOffProgram { step, arg } => write!(
                 f,
@@ -5426,6 +5431,9 @@ impl LoopProgram<Formula> {
                     radius: len_lit(*radius)?,
                     spec2: spec_lit(spec2)?,
                 },
+                Step::FilletOne { .. } => {
+                    return Err(RecordedProgramError::NoStepForVerb(step.verb()));
+                }
                 Step::FarEndTo(p) => ProgramStep::FarEndTo(pt_lit(p)?),
                 Step::CloseTo => ProgramStep::CloseTo,
                 Step::Circle { .. }

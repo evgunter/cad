@@ -138,14 +138,14 @@ use geom_core::{Point2, Real, Sign, Tol};
 use crate::gate::Gate;
 use crate::structure::PieceRole;
 
-use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
+use super::arc_fillet::{self, ArcCarrierScalar, ArrivalSide, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
 use super::verbs::{
-    self, ArcLen, ArcSideRun, Center, DirectedPoint, End, PendingArc, PendingRay, Radius, RaySide,
-    SideStart, Sweep, Via,
+    self, ArcLen, ArcSideRun, BoundSide, Center, DirectedPoint, End, PendingArc, PendingRay,
+    Radius, RaySide, SideStart, Sweep, Via,
 };
 use super::{
-    Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
+    Core, Curve, Drawn, Emitted, Fitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open,
     PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
     leg_end_tip, linear_band, seam_joint,
 };
@@ -185,18 +185,25 @@ fn open_arc<T: ArcCarrierScalar>(
     )
 }
 
+/// A fillet's radius, gated definitely positive.
+pub(super) fn positive_radius<T: geom_core::Decide>(
+    radius: T,
+    tol: Tol,
+) -> Result<(), PathError<T>> {
+    verbs::gate_positive(Gate::PathFilletRadius, radius, linear_band(tol)?, |r| {
+        PathError::NonpositiveFilletRadius {
+            radius: super::authored_length(r),
+        }
+    })
+}
+
 /// Opens `pending`, its radius gated.
 fn open<T: geom_core::Decide>(
     core: &mut Core<T>,
     pending: verbs::Pending<T>,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
-    let band = linear_band(tol)?;
-    verbs::gate_positive(Gate::PathFilletRadius, pending.radius(), band, |r| {
-        PathError::NonpositiveFilletRadius {
-            radius: super::authored_length(r),
-        }
-    })?;
+    positive_radius(pending.radius(), tol)?;
     let bound_at = core.current_step()?;
     core.open_pending(pending, bound_at);
     Ok(())
@@ -212,15 +219,18 @@ pub(super) struct ArrivalCircle<T: Real> {
     pub(super) through: Option<Point2<T>>,
 }
 
-/// Resolves the open fillet against an ARC ARRIVAL about `centre`,
-/// anchored at `anchor` — the interior form (§2c dissolution): the
-/// verb emits its WHOLE arrival side — the fillet arc, then the
-/// carrier run to the authored anchor (the carrier is the verb's own
-/// authored spec, so the emission is axiom-clean) — and the tip lands
-/// as an ordinary directed point at the anchor (a HARD anchor,
-/// uniform with line arrivals). `arrival_radius` is the authored
-/// carrier radius where the arrival mode authors one; the run
-/// stores it, and otherwise the distance from `centre` to `anchor`.
+impl<T: Real> ArrivalCircle<T> {
+    /// The side that arrives on it at `anchor`.
+    fn carrier(&self) -> arc_fillet::SideCarrier<T> {
+        arc_fillet::SideCarrier::Circle {
+            centre: self.centre,
+            winding: self.winding,
+        }
+    }
+}
+
+/// Resolves the open fillet against an ARC ARRIVAL on `circle`,
+/// anchored at `anchor` ([`land_on_circle`]).
 pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
     mut core: Core<T>,
     resolver: verbs::ArcResolver<T>,
@@ -229,44 +239,85 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
     arrival_radius: Option<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+    let (pending, bound_at) =
+        core.take_pending("arc-carrier fillet arrival without an opened fillet")?;
+    let (side, radius) = (pending.side(), pending.radius());
+    let arrival = arriving_on_circle(&core, bound_at, anchor, &circle, tol)?;
+    let fitted = core.resolving(bound_at, false, |core| {
+        let fitted = core.fit_arcs(
+            resolver,
+            bound_at,
+            &side,
+            ArrivalSide::Ending(arrival),
+            radius,
+            tol,
+        )?;
+        core.emit_fillet_in(&fitted, &side)?;
+        Ok(fitted)
+    })?;
+    let tip = land_on_circle(
+        &mut core,
+        &fitted,
+        bound_at,
+        anchor,
+        circle,
+        arrival_radius,
+        tol,
+    )?;
+    Ok(in_state(core, tip))
+}
+
+/// The side that the fillet `step` wrote arrives on: `circle`, at
+/// `anchor`. An anchor at the centre names no circle, and is refused
+/// before the fit.
+pub(super) fn arriving_on_circle<T: geom_core::Decide>(
+    core: &Core<T>,
+    step: usize,
+    anchor: Point2<T>,
+    circle: &ArrivalCircle<T>,
+    tol: Tol,
+) -> Result<arc_fillet::FilletSide<T>, PathError<T>> {
+    let arrival = arc_fillet::FilletSide {
+        anchor,
+        carrier: circle.carrier(),
+    };
+    core.arrival_side(step, arrival);
+    carrier_tangent(anchor, circle.centre, circle.winding, linear_band(tol)?)?;
+    Ok(arrival)
+}
+
+/// **Draws a fitted fillet and the arc it arrives on, to the authored
+/// `anchor`**, its run in drawn already: the fillet arc, then the
+/// carrier's run (the carrier is the verb's own authored spec, so the
+/// emission is axiom-clean). The tip lands as an ordinary directed point
+/// at the anchor (a HARD anchor, uniform with line arrivals).
+/// `arrival_radius` is the authored carrier radius where the arrival mode
+/// authors one; the run stores it, and otherwise the distance from the
+/// centre to `anchor`.
+pub(super) fn land_on_circle<T: geom_core::Decide>(
+    core: &mut Core<T>,
+    fitted: &Fitted<T>,
+    step: usize,
+    anchor: Point2<T>,
+    circle: ArrivalCircle<T>,
+    arrival_radius: Option<T>,
+    tol: Tol,
+) -> Result<Tip<T>, PathError<T>> {
     let ArrivalCircle {
         centre,
         winding,
         through,
     } = circle;
-    core.bound_arrival(arc_fillet::FilletSide {
-        anchor,
-        carrier: arc_fillet::SideCarrier::Circle { centre, winding },
-    });
     let band = linear_band(tol)?;
-    let dir = carrier_tangent(anchor, centre, winding, band)?;
-    let (pending, bound_at) =
-        core.take_pending("arc-carrier fillet arrival without an opened fillet")?;
-    let trims = core.resolving(bound_at, false, |core| {
-        let trims = core.fit_arc_fillet(
-            resolver,
-            bound_at,
-            (
-                pending.side(),
-                arc_fillet::FilletSide {
-                    anchor,
-                    carrier: arc_fillet::SideCarrier::Circle { centre, winding },
-                },
-            ),
-            pending.radius(),
-            tol,
-        )?;
-        core.emit_fillet_in(&trims, &pending)?;
-        // The carrier run to the anchor follows the fillet arc
-        // tangentially by construction, so the arc's outgoing joint is
-        // declared exactly when that run exists; on an exact fit the
-        // fillet arc ends the side at the anchor itself and the
-        // outgoing direction stays free.
-        core.emit_fillet_arc(&trims, trims.fit_out == Sign::Positive, bound_at)?;
-        Ok(trims)
-    })?;
-    let tip = if trims.fit_out == Sign::Positive {
-        let head = core.head()?;
+    // The carrier run to the anchor follows the fillet arc
+    // tangentially by construction, so the arc's outgoing joint is
+    // declared exactly when that run exists; on an exact fit the
+    // fillet arc ends the side at the anchor itself and the
+    // outgoing direction stays free.
+    core.emit_fillet_arc(fitted, fitted.fit_out == Sign::Positive, step)?;
+    let head = core.head()?;
+    if fitted.fit_out == Sign::Positive {
+        let dir = carrier_tangent(anchor, centre, winding, band)?;
         let radius = arrival_radius.unwrap_or_else(|| (anchor - centre).norm());
         // `t2` is on the arrival circle by the resolution's projection,
         // and the anchor by the mode's construction of its centre.
@@ -285,7 +336,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             PieceRole::RunOut,
         )?;
         let chord = (anchor - head).norm_squared().sqrt();
-        leg_end_tip(anchor, dir, radius.min(chord))
+        Ok(leg_end_tip(anchor, dir, radius.min(chord)))
     } else {
         // Exact fit: the fillet arc IS the whole arrival side and ends
         // at the authored anchor (`sugar::arc_fillet_trims` lands a Zero
@@ -295,27 +346,54 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // fillet arc's — the segment actually behind the tip. The two
         // circles are tangent there by construction, so the direction
         // agrees between them to the band.
-        let head = core.head()?;
         core.not_drawn(
             PieceRole::RunOut,
-            PieceEmission::on_side(head, arc_fillet::SideCarrier::Circle { centre, winding }),
+            PieceEmission::on_side(head, circle.carrier()),
         )?;
         let end_dir = carrier_tangent(head, centre, winding, band)?;
-        let chord = (head - trims.t1).norm_squared().sqrt();
-        leg_end_tip(head, end_dir, trims.arc.radius.min(chord))
-    };
-    Ok(in_state(core, tip))
+        let chord = (head - fitted.t1).norm_squared().sqrt();
+        Ok(leg_end_tip(head, end_dir, fitted.arc.radius.min(chord)))
+    }
 }
 
 /// Resolves the open fillet against the ARC ARRIVAL that CLOSES at the
-/// entry (`p: Start`): the
+/// entry (`p: Start`; [`close_on_circle`]).
+pub(super) fn resolve_arc_close<T: geom_core::Decide>(
+    core: &mut Core<T>,
+    resolver: verbs::ArcResolver<T>,
+    circle: ArrivalCircle<T>,
+    seam: SeamArrival,
+    tol: Tol,
+) -> Result<ClosedLoop<T>, PathError<T>> {
+    let start_pos = core.entry_target()?;
+    let (pending, bound_at) = core.take_pending("arc-carrier close without an opened fillet")?;
+    let (side, radius) = (pending.side(), pending.radius());
+    let arrival = arriving_on_circle(core, bound_at, start_pos, &circle, tol)?;
+    let fitted = core.resolving(bound_at, true, |core| {
+        let fitted = core.fit_arcs(
+            resolver,
+            bound_at,
+            &side,
+            ArrivalSide::Ending(arrival),
+            radius,
+            tol,
+        )?;
+        core.emit_fillet_in(&fitted, &side)?;
+        Ok(fitted)
+    })?;
+    close_on_circle(core, &fitted, bound_at, circle, seam, tol)
+}
+
+/// **Draws a fitted fillet and closes the loop along the arc it arrives
+/// on**, its run in drawn already: the
 /// entry vertex is KEPT as a genuine two-carrier junction, the arrival
 /// carrier run (or the fillet arc itself, on an exact fit) becomes the
 /// closing segment, and the seam junction check runs with both
 /// directions known.
-pub(super) fn resolve_arc_close<T: geom_core::Decide>(
+pub(super) fn close_on_circle<T: geom_core::Decide>(
     core: &mut Core<T>,
-    resolver: verbs::ArcResolver<T>,
+    fitted: &Fitted<T>,
+    step: usize,
     circle: ArrivalCircle<T>,
     seam: SeamArrival,
     tol: Tol,
@@ -326,42 +404,17 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         through,
     } = circle;
     let start_pos = core.entry_target()?;
-    core.bound_arrival(arc_fillet::FilletSide {
-        anchor: start_pos,
-        carrier: arc_fillet::SideCarrier::Circle { centre, winding },
-    });
     let start_ang = core.start_ang.ok_or(PathError::UnderdeterminedLeg {
         site: "close before the entry direction is bound",
     })?;
-    let band = linear_band(tol)?;
     // The arrival's END tangent is the carrier's tangent at the entry
     // point — the incoming half of the seam junction.
-    let end_ang = carrier_tangent(start_pos, centre, winding, band)?;
-    let (pending, bound_at) = core.take_pending("arc-carrier close without an opened fillet")?;
-    let trims = core.resolving(bound_at, true, |core| {
-        let trims = core.fit_arc_fillet(
-            resolver,
-            bound_at,
-            (
-                pending.side(),
-                arc_fillet::FilletSide {
-                    anchor: start_pos,
-                    carrier: arc_fillet::SideCarrier::Circle { centre, winding },
-                },
-            ),
-            pending.radius(),
-            tol,
-        )?;
-        core.emit_fillet_in(&trims, &pending)?;
-        Ok(trims)
-    })?;
+    let end_ang = carrier_tangent(start_pos, centre, winding, linear_band(tol)?)?;
     let radius = (start_pos - centre).norm_squared().sqrt();
-    if trims.fit_out == Sign::Positive {
+    if fitted.fit_out == Sign::Positive {
         // The arrival still has carrier run left: the fillet arc is an
         // interior segment and the run itself closes the loop.
-        core.resolving(bound_at, true, |core| {
-            core.emit_fillet_arc(&trims, true, bound_at)
-        })?;
+        core.resolving(step, true, |core| core.emit_fillet_arc(fitted, true, step))?;
         let head = core.head()?;
         let arc = super::side_arc(
             head,
@@ -385,32 +438,16 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             tol,
         )?;
     } else {
-        // Exact fit: the FILLET ARC is the whole arrival side and
-        // closes the loop, ending on the entry vertex, the authored
-        // anchor a Zero fit lands it on. It goes through the shared door like every
-        // other fillet arc, so the close re-reads its STORED form too —
-        // the seam junction check below reads the resolver's computed
-        // carrier and says nothing about what was stored.
-        let leaving = core.resolving(bound_at, true, |core| {
-            let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
-            core.close_leaving(
-                Emitted::ArcLeg(Drawn::Curve(Curve::Arc(trims.fillet().decided()))),
-                PieceRole::Arc,
-            )?;
-            core.not_drawn(
-                PieceRole::RunOut,
-                PieceEmission::on_side(
-                    start_pos,
-                    arc_fillet::SideCarrier::Circle { centre, winding },
-                ),
-            )?;
-            Ok(leaving)
+        // Exact fit: the FILLET ARC is the whole arrival side. The seam
+        // junction check below reads the resolver's computed carrier and
+        // says nothing about what was stored, which the close re-reads.
+        core.resolving(step, true, |core| {
+            core.close_on_fillet_arc(fitted, step, circle.carrier())
         })?;
-        debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");
         seam_joint(
             core,
             seam,
-            &Incoming::fresh(end_ang, trims.arc.radius),
+            &Incoming::fresh(end_ang, fitted.arc.radius),
             start_ang,
             tol,
         )?;
@@ -1092,15 +1129,6 @@ impl<T: ArcCarrierScalar> TangentIncoming<T> for ArcLen<T> {
             len: self.len,
         }
     }
-}
-
-/// **A fused verb's incoming side off a bound heading.**
-#[doc(hidden)]
-pub enum BoundSide<T: Real> {
-    /// The mode's circle.
-    Arc(ArcSideRun<T>),
-    /// The heading's own ray.
-    Ray(RaySide<T>),
 }
 
 /// Opens a fillet of `radius` off `side`.

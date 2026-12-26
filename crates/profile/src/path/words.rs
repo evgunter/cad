@@ -105,6 +105,7 @@ impl Verb {
             Self::FilletArc => "fillet corner onto arc",
             Self::ArcFillet => "arc, then fillet corner",
             Self::ArcFilletArc => "arc, fillet corner, arc",
+            Self::FilletOne => "round corner",
             Self::FarEndTo => "end fillet side at",
             Self::CloseTo => "close with the fillet",
             Self::Circle => "circle",
@@ -112,6 +113,15 @@ impl Verb {
             Self::CircleSplit => "split circle",
             Self::Rectangle => "rectangle",
         }
+    }
+
+    /// **Whether a person is offered the verb**: every one but
+    /// `fillet_one`, which no document step holds yet
+    /// (`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
+    /// Every sentence that lists verbs reads this.
+    #[must_use]
+    pub fn is_offered(self) -> bool {
+        self != Self::FilletOne
     }
 
     /// **The phrase for a step of the verb written at a tip in `state`**:
@@ -237,7 +247,10 @@ impl fmt::Display for Heading {
             let modes: Vec<String> = (self.modes())
                 .map(|mode| Quoted(mode.phrase()).to_string())
                 .collect();
-            f.write_str("for an arc by ")?;
+            f.write_str(match self.verb {
+                Verb::FilletOne => "for a side straight ahead, or an arc by ",
+                _ => "for an arc by ",
+            })?;
             list(f, &modes)?;
             f.write_str(", first ")?;
         }
@@ -347,7 +360,10 @@ impl fmt::Display for Order {
             return write!(f, "comes after the step that closes the {}", read.chain());
         }
         if !arc_specs_at(verb, state).is_empty() {
-            f.write_str("cannot have an arc of this form")?;
+            f.write_str(match verb {
+                Verb::FilletOne => "cannot leave along a side of this form",
+                _ => "cannot have an arc of this form",
+            })?;
         } else if step == 0 {
             return f.write_str("cannot be the first step");
         } else {
@@ -389,6 +405,7 @@ impl Close {
                     .any(|&(_, target)| target == Some(TargetKind::Start))
                     .then_some(Self::EndsAtStart)
             }
+            Verb::FilletOne => Some(Self::EndsAtStart),
             Verb::CloseTo => Some(Self::Itself),
             // An arc already ending at the start waits for its heading.
             Verb::Angle | Verb::Toward => {
@@ -509,7 +526,8 @@ impl fmt::Display for Instead {
             return write!(f, "{heading}");
         }
         let takes: Vec<String> = (state.verbs())
-            .filter(|verb| !verb.is_loop_form() && !(path && *verb == Verb::CloseTo))
+            .filter(|verb| verb.is_offered() && !verb.is_loop_form())
+            .filter(|verb| !(path && *verb == Verb::CloseTo))
             .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
             .collect();
         f.write_str(match (step, verb) {
@@ -596,7 +614,12 @@ mod tests {
     #[test]
     fn a_leg_that_needs_a_direction_is_told_so_at_a_point() {
         let straight = [Verb::Line, Verb::LineToCoordinate];
-        let verbs = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+        let verbs = [
+            Verb::ArcTo,
+            Verb::ArcFillet,
+            Verb::ArcFilletArc,
+            Verb::FilletOne,
+        ];
         let verbs = [&verbs[..], &straight].concat();
         for state in every_state() {
             for &verb in Verb::ALL {
@@ -611,7 +634,8 @@ mod tests {
                     state == TipState::DirectedPoint,
                     "{told}"
                 );
-                let leaves_a_fillet = matches!(verb, Verb::ArcFillet | Verb::ArcFilletArc);
+                let leaves_a_fillet =
+                    matches!(verb, Verb::ArcFillet | Verb::ArcFilletArc | Verb::FilletOne);
                 assert_eq!(told.contains("\"radius\""), leaves_a_fillet, "{told}");
                 let order = Order {
                     step: 2,

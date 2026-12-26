@@ -49,10 +49,11 @@ test_utils::gated_to![
 
 use geom_core::{Point2, Sign, Tol};
 use profile::{
-    ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, CoordinateAxis, PathErrorKind, ReplayErrorKind,
-    Segment, ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState,
-    Verb, arc_specs_at, chain_shape, chain_so_far, path_shape, replay, replay_open,
-    replay_open_recording, replay_recording,
+    ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, Arriving, Bearing, CoordinateAxis, FilletFrom,
+    FilletTo, FromForm, PathErrorKind, Pose, ReplayErrorKind, Segment, ShapeFault, ShapeFaultKind,
+    SpecForms, Step, StepForm, Target, TargetKind, TipState, ToForm, Verb, arc_specs_at,
+    chain_shape, chain_so_far, path_shape, replay, replay_open, replay_open_recording,
+    replay_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -210,6 +211,24 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             radius: r.range(0.2, 1.5),
             spec2: pick_spec(r, specs[1]),
         },
+        Verb::FilletOne => {
+            let from = match specs[0].admits_mode(ArcMode::Radius) && r.below(2) == 0 {
+                true => FilletFrom::Ahead,
+                false => FilletFrom::Arc(pick_spec(r, specs[0])),
+            };
+            let to = [
+                ToForm::Along,
+                ToForm::EndsAt(anyk(r)),
+                ToForm::Center(either_way(r), anyk(r)),
+                ToForm::Radius([ArcSide::Left, ArcSide::Right][r.below(2)]),
+                ToForm::Via(anyk(r)),
+            ][r.below(5)];
+            Step::FilletOne {
+                from,
+                radius: r.range(0.2, 1.5),
+                to: to_of(r, to),
+            }
+        }
         Verb::FarEndTo => Step::FarEndTo(pt(r)),
         Verb::CloseTo => Step::CloseTo,
         Verb::Circle => Step::Circle {
@@ -265,6 +284,48 @@ fn spec_of(r: &mut Rng, form: ArcForm) -> ArcData<f64> {
     }
 }
 
+/// A bearing, written either way.
+fn bearing(r: &mut Rng) -> Bearing<f64> {
+    match r.below(2) {
+        0 => Bearing::Angle((r.below(8) as f64) * std::f64::consts::FRAC_PI_4),
+        _ => Bearing::Toward {
+            dx: r.below(3) as f64 - 1.0,
+            dy: r.below(3) as f64 - 1.0 + 0.5,
+        },
+    }
+}
+
+/// A `fillet_one`'s arrival of form `form`, with fresh values.
+fn to_of(r: &mut Rng, form: ToForm) -> FilletTo<f64> {
+    let pose = |r: &mut Rng| Pose {
+        point: pt(r),
+        dir: bearing(r),
+    };
+    let arriving = |r: &mut Rng, k| match k {
+        TargetKind::Point => Arriving::Point(pose(r)),
+        TargetKind::Start => Arriving::Start(bearing(r)),
+        TargetKind::StartArriving => Arriving::StartArriving,
+    };
+    match form {
+        ToForm::Along => FilletTo::Along(pose(r)),
+        ToForm::EndsAt(k) => FilletTo::EndsAt(arriving(r, k)),
+        ToForm::Center(winding, k) => FilletTo::Center {
+            c: pt(r),
+            winding,
+            target: tgt(r, k),
+        },
+        ToForm::Radius(side) => FilletTo::Radius {
+            r: r.range(0.5, 3.0),
+            side,
+            end: pose(r),
+        },
+        ToForm::Via(k) => FilletTo::Via {
+            q: pt(r),
+            end: arriving(r, k),
+        },
+    }
+}
+
 /// `step` with its values redrawn and its form kept.
 fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
     match step.form() {
@@ -298,6 +359,14 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
             spec: spec_of(r, a),
             radius: r.range(0.2, 1.5),
             spec2: spec_of(r, b),
+        },
+        StepForm::FilletOne(from, to) => Step::FilletOne {
+            from: match from {
+                FromForm::Ahead => FilletFrom::Ahead,
+                FromForm::Arc(a) => FilletFrom::Arc(spec_of(r, a)),
+            },
+            radius: r.range(0.2, 1.5),
+            to: to_of(r, to),
         },
         StepForm::FarEndTo => Step::FarEndTo(pt(r)),
         StepForm::CloseTo => Step::CloseTo,
@@ -402,7 +471,10 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
                 | StepForm::LineTo(_)
                 | StepForm::LineToCoordinate(_)
                 | StepForm::FarEndTo,
-        ) | (R::RunIn, StepForm::Fillet | StepForm::FilletArc(_))
+        ) | (
+            R::RunIn,
+            StepForm::Fillet | StepForm::FilletArc(_) | StepForm::FilletOne(FromForm::Ahead, _),
+        ) | (R::RunOut, StepForm::FilletOne(_, ToForm::EndsAt(_)),)
             | (R::Piece(_), StepForm::Rectangle)
     )
 }
@@ -448,7 +520,7 @@ fn continuing(state: TipState, last: Option<&Step<f64>>) -> &'static [Verb] {
     match (state, last) {
         (TipState::DirectedPoint, _) => &[Verb::Tangent],
         (TipState::DirectedIncoming, Some(Step::Tangent)) => {
-            &[Verb::Line, Verb::Fillet, Verb::FilletArc]
+            &[Verb::Line, Verb::Fillet, Verb::FilletArc, Verb::FilletOne]
         }
         _ => &[],
     }
@@ -2067,7 +2139,7 @@ fn each_chain_the_search_found_is_compared_alike() {
 #[test]
 fn the_random_chains_reach_what_the_searches_hold() {
     let r = &mut Rng::from_seed(0);
-    let chains = 1_000;
+    let chains = 2_000;
     let held = [
         (
             "closed, open, order and window",

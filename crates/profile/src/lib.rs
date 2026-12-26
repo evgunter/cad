@@ -183,9 +183,9 @@ use geom_core::{
 /// than restating the strings.
 #[cfg(any(test, feature = "test-support"))]
 pub use fillet_recourse::{
-    FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_FLATTENED_RECOURSE, FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
-    FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
+    FILLET_ALONG_TURN_RECOURSE, FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE,
+    FILLET_FIT_RECOURSE, FILLET_FLATTENED_RECOURSE, FILLET_HALF_TURN_RECOURSE,
+    FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
 };
 pub use gate::Gate;
@@ -198,14 +198,16 @@ pub use path::program::{
 };
 pub use path::words::ReadAs;
 pub use path::{
-    ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent, AtX, AtY, Bulge, Center,
-    ChainShape, Closer, CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal,
-    CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, End, EscalatedAt, FormLowered,
-    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
-    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
-    PathNoCornerReason, PlanarChain, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, Start, StepForm, StraightTarget, Stretched, Sweep, TurnLever, Via, chain_shape,
-    chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle,
+    Ahead, Along, Arc, ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent,
+    Arriving, ArrivingRadius, ArrivingVia, AtX, AtY, Bearing, Bulge, Center, ChainShape, Closer,
+    CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal, CornerWindow, Deferral,
+    DirectionBoundBy, EllipseLeg, End, EndsAt, EscalatedAt, FilletArrival, FilletFrom,
+    FilletIncoming, FilletTo, FormLowered, FormTarget, FromForm, HalfTurnRadius, Joint, JointKind,
+    Leg, LegFit, LeveredTurn, Line, LineTarget, OntoTarget, Open, OpenPath, OrderFault,
+    PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, Pose,
+    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StartAlong,
+    StepForm, StraightTarget, Stretched, Sweep, ToForm, TurnLever, Via, chain_shape, chain_so_far,
+    chain_states, circle, circle_split, ellipse, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude

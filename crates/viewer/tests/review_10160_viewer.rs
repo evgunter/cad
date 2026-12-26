@@ -461,7 +461,7 @@ mod driven {
     #[test]
     fn every_choice_lands_or_says_why_it_is_greyed() {
         let mut d = begun("rv10160-choices", 4);
-        let verbs: Vec<&str> = (pncad::profile::Verb::ALL.iter())
+        let verbs: Vec<&str> = (viewer::sketch::offered_verbs())
             .map(|verb| verb.phrase_at(Some(pncad::profile::TipState::DirectedPoint)))
             .collect();
         let targets = ["Start (close)", "Start, arriving tangent"];

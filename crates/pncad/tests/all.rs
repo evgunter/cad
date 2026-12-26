@@ -956,7 +956,8 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         PathNoCornerReason::TurnWithinTolerance {
             turn:
                 LeveredTurn {
-                    lever_of: TurnLever::ShorterLeg | TurnLever::AnchorSeparation,
+                    lever_of:
+                        TurnLever::ShorterLeg | TurnLever::AnchorSeparation | TurnLever::FilletRadius,
                     ..
                 },
             ..

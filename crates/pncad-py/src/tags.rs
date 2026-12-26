@@ -290,6 +290,7 @@ pub fn recorded_program_error_tag(err: &RecordedProgramError) -> &'static str {
         RecordedProgramError::Literal(inner) => expr_dimension_error_tag(inner),
         RecordedProgramError::SubdivisionCount(_) => "subdivision_count",
         RecordedProgramError::CarrierInChain => "carrier_in_chain",
+        RecordedProgramError::NoStepForVerb(_) => "no_step_for_verb",
         RecordedProgramError::NotationOffProgram { .. } => "notation_off_program",
         RecordedProgramError::NotationBeforeAnyStep { .. } => "notation_before_any_step",
     }
