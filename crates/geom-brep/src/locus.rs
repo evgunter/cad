@@ -435,9 +435,15 @@ fn plane_cylinder_locus<T: Decide>(
         Err(diag) => {
             return Err(definite_over_in_band(diag, axis_log, || {
                 match ruled_gap(pc, frame, band) {
-                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => {
-                        Some((sign == Sign::Negative, gap, Decided { sign, margin }))
-                    }
+                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => Some((
+                        sign == Sign::Negative,
+                        gap,
+                        Decided {
+                            sign,
+                            margin,
+                            predicate: gap,
+                        },
+                    )),
                     Ok((Sign::Zero, _)) | Err(_) => None,
                 }
             }));
@@ -489,6 +495,7 @@ fn cylinders_locus<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => {
             geom_core::k_stats::splice(axis_log);
             margin
@@ -830,6 +837,7 @@ fn parallel_cylinder_gaps<T: Decide>(
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
+                    predicate: CcDecision::ParallelGap.erased(),
                 },
             });
         }
@@ -851,13 +859,21 @@ fn parallel_cylinder_gaps<T: Decide>(
             (sign @ Sign::Positive, margin) => CylinderGap::NotTangent {
                 apart: true,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
             // |r1 − r2| < d < r1 + r2: the surfaces cross.
             (sign @ Sign::Negative, margin) => CylinderGap::NotTangent {
                 apart: false,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
         },
     )

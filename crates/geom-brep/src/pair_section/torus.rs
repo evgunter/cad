@@ -1486,7 +1486,7 @@ mod unordered_rows {
         let floor = undecided_gap(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         });
         let spent = TorusPoseRefusal::Spent(crate::SpanCap::Halvings.ran_out());

@@ -246,7 +246,7 @@ fn profile(
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         }),
