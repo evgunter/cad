@@ -50,8 +50,9 @@ fn holed(on_datum: bool) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeI
 }
 
 /// A loft of two holed Ds in order, each free or, where `on_datum` says so,
-/// drawn on a turned datum, the second slid and spun: the document, its
-/// profiles, the loft.
+/// drawn on a turned datum, the second slid and spun about two axes: the
+/// document, its profiles, the loft. No two sides are parallel, so no wall is
+/// flat, and a strut part way along any side is a seam of the body.
 fn holed_on(on_datum: [bool; 2]) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
     let tol = pncad::tolerance::witness();
     let mut doc = Doc::<ProfileProgram>::empty_derived("loft-match-places", tol);
@@ -107,6 +108,10 @@ fn holed_on(on_datum: [bool; 2]) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Rec
         StationMove::Spin {
             about: Axis3::X,
             by: turn(0.1),
+        },
+        StationMove::Spin {
+            about: Axis3::Z,
+            by: turn(0.05),
         },
         StationMove::Slide {
             along: Axis3::X,
