@@ -14,6 +14,9 @@
 //!   piece that a way meets are then all joined along it, the two at its ends
 //!   included.
 //!
+//! So a way answers for every two loops that it meets, and not for its ends
+//! alone, and few are read.
+//!
 //! No way is better than another: each that is read gives the one answer, so
 //! none depends on the order in which a part was read. A way that runs along a
 //! stretch, or has a reading in band, is not read, and one between two other
@@ -22,6 +25,8 @@
 //!
 //! A way lies in the part's carrier where that is a plane, and a part on any
 //! other is left whole. A line has no inside, and its loops are its pieces.
+
+use std::collections::BTreeSet;
 
 use geom_brep::curve_pair::{Hit, SpanEnd};
 use geom_core::{Band, Point3, Real, Sign, UnitVec3};
@@ -87,27 +92,56 @@ impl<T: geom_brep::ScalarLanes> Way<T> {
     }
 }
 
+/// What a way says of the loops of an outline: those that it meets are of one
+/// piece where the pairs that it joins make them so, and of two elsewhere.
+struct Answer {
+    met: Vec<usize>,
+    joined: Vec<[usize; 2]>,
+}
+
+/// `of` in ascending order.
+fn pair([a, b]: [usize; 2]) -> [usize; 2] {
+    [a.min(b), a.max(b)]
+}
+
+/// Joins two loops' pieces, and names what is apart from either by the piece
+/// that they make.
+fn join(pieces: &mut Roots<usize>, apart: &mut BTreeSet<[usize; 2]>, [a, b]: [usize; 2]) {
+    if pieces.union(a, b) {
+        *apart = apart
+            .iter()
+            .map(|of| pair(of.map(|l| pieces.find(l))))
+            .collect();
+    }
+}
+
 impl<T: geom_brep::ScalarLanes> HeldPart<T> {
     /// This part, whole as yet, as its pieces.
     pub(super) fn in_pieces(self, band: Band) -> Vec<Self> {
         let loops = self.loops(band);
         let mut pieces = Roots::new();
-        for (b, second) in loops.iter().enumerate() {
-            for (a, first) in loops[..b].iter().enumerate() {
-                if pieces.find(a) == pieces.find(b) {
-                    continue;
-                }
-                let mut ways = first
-                    .iter()
-                    .flat_map(|&s| second.iter().map(move |&t| (s, t)));
-                match ways.find_map(|ends| self.joined_along(ends, &loops, band)) {
-                    Some(joined) => {
-                        for (a, b) in joined {
-                            pieces.union(a, b);
-                        }
-                    }
-                    None => _ = pieces.union(a, b),
-                }
+        // Pairs of loops that a way read as of two pieces, each named by the
+        // least loop of what is joined to it.
+        let mut apart: BTreeSet<[usize; 2]> = BTreeSet::new();
+        // The two farthest apart in the outline first: such a way tends to
+        // cross what lies between, and it answers for every loop that it meets.
+        let pairs = (0..loops.len()).flat_map(|a| (a + 1..loops.len()).rev().map(move |b| (a, b)));
+        for (a, b) in pairs {
+            let of = pair([a, b].map(|l| pieces.find(l)));
+            if of[0] == of[1] || apart.contains(&of) {
+                continue;
+            }
+            let mut ways = (loops[a].iter()).flat_map(|&s| loops[b].iter().map(move |&t| (s, t)));
+            let Some(way) = ways.find_map(|ends| self.joined_along(ends, &loops, band)) else {
+                join(&mut pieces, &mut apart, of);
+                continue;
+            };
+            for joined in way.joined {
+                join(&mut pieces, &mut apart, joined);
+            }
+            let met: BTreeSet<usize> = way.met.into_iter().map(|l| pieces.find(l)).collect();
+            for &one in &met {
+                apart.extend(met.range(..one).map(|&other| [other, one]));
             }
         }
         let roots = (0..loops.len()).filter(|&l| pieces.find(l) == l);
@@ -154,18 +188,23 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
         loops
     }
 
-    /// The pairs of `loops` that the way from the middle of stretch `from` to
-    /// that of `to` finds joined, or `None` where it is not read. A part of a
-    /// line joins none.
+    /// The loops that the way from the middle of stretch `from` to that of `to`
+    /// meets, and the pairs of them that it finds joined, or `None` where it is
+    /// not read. A part of a line joins none.
     fn joined_along(
         &self,
         (from, to): (usize, usize),
         loops: &[Vec<usize>],
         band: Band,
-    ) -> Option<Vec<(usize, usize)>> {
+    ) -> Option<Answer> {
         for region in &self.within {
             match region.region().cell {
-                RegionCell::Line(_) => return Some(Vec::new()),
+                RegionCell::Line(_) => {
+                    return Some(Answer {
+                        met: (0..loops.len()).collect(),
+                        joined: Vec::new(),
+                    });
+                }
                 RegionCell::Face(face) => match region.body().face_surface(face) {
                     Ok(geom::Surface::Plane { .. }) => {}
                     _ => return None,
@@ -182,10 +221,11 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
             let ((t0, a), (t1, b)) = (gap[0], gap[1]);
             let middle = way.line.eval(geom::mid_param(t0, t1));
             if a != b && self.has_inside(middle, band)? {
-                joined.push((a, b));
+                joined.push([a, b]);
             }
         }
-        Some(joined)
+        let met = way.met.iter().map(|&(_, l)| l).collect();
+        Some(Answer { met, joined })
     }
 
     /// Whether `q`, a point between two places of the outline, lies inside the
