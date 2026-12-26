@@ -2,10 +2,12 @@
 id: a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal
 kind: issue
 title: A boolean whose spline edge lies in the other body's face refuses, its walls' normals unread
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-26
+branch: sectarms/image-crosses-the-seam
 ---
 
 A square loft of degree 1 with half-widths 1.4, 1, 1.4 at z = 0, 1, 2,
@@ -41,3 +43,14 @@ The gate at rest had the same gap, and reads such a face now where the edge's
 stored image on it puts the point (`spline_outward_normal_on_image` in
 `crates/topo/src/face_normal.rs`). Whether `bend_across` reads a spline wall
 after that is not known.
+
+## Closed (2026-12-26)
+
+The three intersections of the table build at ε 1e-9, 1.37e-12 and 1e-6, at
+their closed forms: 1.01333 for the waist (the table's 0.8 is the block's
+answer at the edge's own width), 0.1 for the brick, 2.02667 for five
+stations, in three solids. The rows are in
+`crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`.
+
+The two unions stop at the finish, and are
+`work/sectarms/a-face-holding-an-edge-of-a-spline-wall-is-not-read-at-rest.md`.

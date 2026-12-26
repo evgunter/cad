@@ -237,8 +237,10 @@ use crate::rows::SlitRead;
 pub enum EdgeInFaceGap {
     /// The face the edge lies in has no normal at its carrier's foot of
     /// the edge's midpoint, or one of the edge's own faces none at the
-    /// midpoint (a spline or approximating face, which this reading does
-    /// not read, among them), to read the side by.
+    /// midpoint, to read the side by. Among the edge's own faces, an
+    /// approximating one has none, nor has a spline one but where the face
+    /// is a plane and the edge a side of the spline's chart
+    /// ([`spline_wall_inside`]).
     NoNormal,
     /// One of the edge's faces is tangent to the face along the line,
     /// so each of the two edges would bound a cusp, a wedge of no angle
@@ -385,8 +387,8 @@ impl EdgeInFaceGap {
         match self {
             Self::NoNormal => {
                 "the face has no normal at its carrier's foot of the edge's midpoint, or one of \
-                 the edge's own faces none at the midpoint (a spline face among them), to read \
-                 the side by"
+                 the edge's own faces none (a spline face the edge does not bound along a side \
+                 of its chart, or beside a curved face, among them), to read the side by"
             }
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once and the pass it \
@@ -2869,11 +2871,17 @@ mod torus_rows {
 /// tangent to `f` along the line; `None`
 /// where both go out (the edge touches `f` from outside its wedge).
 ///
+/// A spline face of the edge, whose side can change along it, is read all
+/// along the edge instead, from its control net against a plane `f`
+/// ([`spline_wall_inside`]).
+///
 /// # Errors
 ///
 /// [`BooleanError::EdgeInFace`] ([`EdgeInFaceGap::Crossed`]) where they
 /// go to opposite sides, ([`EdgeInFaceGap::NoNormal`]) where `f` or a
-/// face of the edge has no normal there, or ([`EdgeInFaceGap::Tangent`]) where a face is
+/// face of the edge has no normal there or is a spline not read so,
+/// ([`EdgeInFaceGap::SideTurns`]) where a spline face keeps to no one
+/// side, or ([`EdgeInFaceGap::Tangent`]) where a face is
 /// tangent along the line to `f` and goes into its material or, `f`
 /// curved, does not bend away from it ([`bend_across`]);
 /// [`BooleanError::Escalated`] where a side,
@@ -4559,6 +4567,89 @@ fn touches_an_edge(contacts: &ContactRecords, v: VertexKey) -> bool {
 /// 2×1×1 prism whose top face holds a lone-vertex ring, which the door
 /// refuses ([`ContainError::EmptyLoop`]), read against an edge of the
 /// top's boundary, whose carrier lies on the top's plane.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod spline_wall_side_rows {
+    use super::{EdgeInFaceGap, spline_wall_inside};
+    use crate::boolean::BooleanError;
+    use geom_brep::ssi::{ChartAxis, ChartEnd, ChartSide};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// How a wall reads against the floor `z = 0`, its outward normal up:
+    /// the wall runs from its edge, the `x` axis over `[0, 3]` in three
+    /// quadratic spans, to a rim one metre along `y` whose points stand at
+    /// `heights`, asked over `run` of the edge.
+    fn read(heights: [f64; 5], run: (f64, f64)) -> Result<bool, BooleanError> {
+        let along = KnotVector::clamped(vec![0., 0., 0., 1., 2., 3., 3., 3.], 2).unwrap();
+        let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let at = [0.0, 0.5, 1.5, 2.5, 3.0];
+        let points = at
+            .into_iter()
+            .zip(heights)
+            .flat_map(|(x, h)| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, h)])
+            .collect();
+        let net = geom::NurbsSurface::new(along, across, points, vec![1.0; 10]).unwrap();
+        let side = ChartSide {
+            fixed: ChartAxis::V,
+            end: ChartEnd::Low,
+        };
+        let beside = geom_brep::chart_singularity::row_beside(&net, side, run).unwrap();
+        spline_wall_inside(
+            &beside,
+            (Point3::new(1.5, 0.0, 0.0), Vec3::unit_z()),
+            Band::linear(Tol::witness()).unwrap(),
+            |gap| BooleanError::EdgeInFace {
+                edge: crate::EdgeKey::default(),
+                face: crate::FaceKey::default(),
+                gap,
+            },
+        )
+    }
+
+    fn gap(read: Result<bool, BooleanError>) -> EdgeInFaceGap {
+        match read {
+            Err(BooleanError::EdgeInFace { gap, .. }) => gap,
+            other => panic!("a gap: {other:?}"),
+        }
+    }
+
+    /// **A wall is on one side of the floor where every height beside the
+    /// edge says so, and a wall that turns inside the edge's run refuses.**
+    /// The turning wall is below the floor at the edge's middle and rises
+    /// past it at one end: over the whole edge it refuses, over the part
+    /// where it stays below it reads inside. Red where the wall is read at
+    /// the edge's middle or at one point of the row, and where a part of
+    /// the side is asked for all of it.
+    #[test]
+    fn a_wall_that_turns_along_the_edge_refuses() {
+        assert!(read([-0.4; 5], (0.0, 3.0)).unwrap(), "into the material");
+        assert!(!read([0.4; 5], (0.0, 3.0)).unwrap(), "out of it");
+        let turns = [-0.4, -0.4, -0.4, -0.4, 0.4];
+        assert_eq!(gap(read(turns, (0.0, 3.0))), EdgeInFaceGap::SideTurns);
+        assert_eq!(gap(read(turns, (3.0, 0.0))), EdgeInFaceGap::SideTurns);
+        assert!(read(turns, (0.0, 2.0)).unwrap(), "over the part below");
+        // Along the floor at one end: on neither side there.
+        let grazes = [-0.4, -0.4, -0.4, -0.4, 0.0];
+        assert_eq!(gap(read(grazes, (0.0, 3.0))), EdgeInFaceGap::SideTurns);
+    }
+
+    /// **A height within the band is no side, and one in its gap
+    /// escalates.** Red where the sign is read past no band.
+    #[test]
+    fn a_wall_beside_the_floor_is_read_against_the_band() {
+        let eps = Tol::witness().eps();
+        assert_eq!(gap(read([0.0; 5], (0.0, 3.0))), EdgeInFaceGap::Tangent);
+        assert_eq!(
+            gap(read([-0.5 * eps; 5], (0.0, 3.0))),
+            EdgeInFaceGap::Tangent
+        );
+        let near = [-0.4, -0.4, -3.0 * eps, -0.4, -0.4];
+        let got = read(near, (0.0, 3.0));
+        assert!(matches!(got, Err(BooleanError::Escalated(..))), "{got:?}");
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod unread_piece {

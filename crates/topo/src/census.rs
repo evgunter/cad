@@ -4135,10 +4135,10 @@ type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 /// (the Boolean's result gate reports `pairs[i]`'s edges), and a pair
 /// read in band ahead of it does not refuse it ([`wedges_overlap`]).
 /// Each edge's census geometry is read once; its sheets are read per
-/// pair at the shared span, so a partial overlap on a face whose tangent
-/// plane turns along a ruling compares the two wedges at one point
-/// (restread's
-/// `coincident-line-wedges-are-read-at-one-point-of-a-turning-face`).
+/// pair at the shared span. A plane's, a cylinder's and a cone's sheet
+/// stands one way all along a line in it, and a spline's can turn: where
+/// one is beside a pair, wedges disjoint at the middle are proved disjoint
+/// along the whole run ([`run_sheets::keep_apart`]).
 ///
 /// A wedge is the material between an edge's two face sheets, CCW
 /// about the edge's own direction from its minus half's sheet to its
@@ -4164,7 +4164,8 @@ type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 /// ranks first by its standing ([`WedgeRefusal::refusal`]: a limit
 /// ahead of a reading in band), with the index of the pair it was read
 /// at. A refusal of the whole query (`TouchUnread::Curved(_)`) stops
-/// the read where it is met.
+/// the read where it is met. Where none refused and none overlaps, the
+/// first pair whose sheets are not proved apart.
 pub(crate) fn line_wedges<T: Decide>(
     body: &Body<T>,
     pairs: &[CollinearOverlap<T>],
@@ -4185,10 +4186,17 @@ pub(crate) fn line_wedges<T: Decide>(
             }
         }
     }
-    wedges_overlap_at(body, pairs, band, |pair, side| {
+    let overlap = wedges_overlap_at(body, pairs, band, |pair, side| {
         let at = pair.ends[0].mid(pair.ends[1]);
         Ok((line_edge_at(body, &geo[&pair.edges[side]], at), at))
-    })
+    })?;
+    if overlap.is_none() {
+        for (i, pair) in pairs.iter().enumerate() {
+            let [a, b] = pair.edges;
+            run_sheets::keep_apart(body, (a, b), band).map_err(|why| (i, why))?;
+        }
+    }
+    Ok(overlap)
 }
 
 /// **[`wedges_overlap`] over pairs of edges read by [`wedge`]**: `at(pair,
@@ -4274,8 +4282,8 @@ fn is_pending<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// runs along there, the point its reach is read from (its start), and
 /// the arm its sheets are levered at, with where the point lies on the
 /// chart of each spline face beside it (`charts`, plus then minus:
-/// [`spline_charts`]). [`line_edge_at`] makes a line edge's, and
-/// [`curved_edge_at`] a curved one's at a point of its interior.
+/// [`spline_charts`]). [`EdgeAt::line`] and [`line_edge_at`] make a line
+/// edge's, and [`curved_edge_at`] a curved one's at a point of its interior.
 #[derive(Clone)]
 struct EdgeAt<T: Real> {
     key: EdgeKey,
@@ -4287,9 +4295,27 @@ struct EdgeAt<T: Real> {
     charts: [Option<(T, T)>; 2],
 }
 
-/// **Line edge `e` as [`wedge`] reads it at `at`, a point of it**: one
-/// direction and one arm, its length, all along, and a spline face beside
-/// it read where the edge's stored image puts the point.
+impl<T: Real> EdgeAt<T> {
+    /// A line edge, one direction and one arm, its length, all along. It
+    /// names no chart, so a spline face beside it is not read: its sheet
+    /// can turn along the edge, and a reading at one point owes the proof
+    /// that [`line_wedges`] makes.
+    fn line(e: &EdgeGeo<T>) -> Self {
+        Self {
+            key: e.key,
+            f_plus: e.f_plus,
+            f_minus: e.f_minus,
+            dir: e.dir.get(),
+            from: e.p0,
+            arm: e.len,
+            charts: [None; 2],
+        }
+    }
+}
+
+/// **Line edge `e` as [`line_wedges`] reads it at `at`, a point of it**: a
+/// spline face beside it read where the edge's stored image puts the
+/// point.
 fn line_edge_at<T: Decide>(body: &Body<T>, e: &EdgeGeo<T>, at: Point3<T>) -> EdgeAt<T> {
     let curve = body
         .edges
@@ -4308,13 +4334,8 @@ fn line_edge_at<T: Decide>(body: &Body<T>, e: &EdgeGeo<T>, at: Point3<T>) -> Edg
         )
     });
     EdgeAt {
-        key: e.key,
-        f_plus: e.f_plus,
-        f_minus: e.f_minus,
-        dir: e.dir.get(),
-        from: e.p0,
-        arm: e.len,
         charts,
+        ..EdgeAt::line(e)
     }
 }
 
@@ -6425,7 +6446,7 @@ fn floor_and_wedge<T: Decide>(
             });
         }
     };
-    match wedge(body, &line_edge_at(body, e, p), p, band) {
+    match wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => Ok((floor, w)),
         Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => Err(TouchUnread::InBand),
         Err(WedgeRefusal::Unread(_, why)) => Err(why),
@@ -6882,7 +6903,7 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
         Ok(sign != Sign::Negative)
     };
     for e in edges {
-        let w = wedge(body, &line_edge_at(body, e, at), at, band).map_err(|why| match why {
+        let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
             WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_) => TouchUnread::InBand,
             WedgeRefusal::Unread(_, why) => why,
         })?;
@@ -9243,9 +9264,7 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
 /// one line are disjoint (D1), so an overlap refuses whatever backs the
 /// pair, and a reading not taken refuses named, with the edge whose
 /// wedge did not read where one did not ([`WedgeRefusal`]). `None`
-/// where the wedges are disjoint. A face whose tangent plane turns
-/// along the line is read at that one point only (restread's
-/// `coincident-line-wedges-are-read-at-one-point-of-a-turning-face`).
+/// where the wedges are disjoint.
 fn ee_overlap_sides<T: Decide>(
     body: &Body<T>,
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
@@ -9309,8 +9328,8 @@ fn sides_finding(
 /// line (D1), so the pair refuses as [`ee_overlap_sides`]' does, an
 /// overlap at any one point answering.
 ///
-/// A line's sheets are one all along its run, so it is read at one
-/// point. A curve's turn with its faces, so this one is read at the run's
+/// A line's sheets are one all along its run but for a spline's, so it is
+/// read at one point. A curve's turn with its faces, so this one is read at the run's
 /// ends as well as at the meeting the reading found. Between those points
 /// two wedges read disjoint at all three could overlap only where a sheet
 /// of one passes a sheet of the other and back, two of their faces
@@ -29882,6 +29901,56 @@ mod curved_edge_edge {
         let (found, at_a_quarter) = sides(1.0);
         assert!(matches!(at_a_quarter, Ok(None)), "{at_a_quarter:?}");
         assert!(found.is_none(), "{found:?}");
+    }
+
+    /// [`super::line_wedges`] of the pair `(a, b)`, over the run between
+    /// `a`'s ends.
+    fn line_wedges_of(
+        body: &Body<f64>,
+        (a, b): (EdgeKey, EdgeKey),
+    ) -> Result<Option<usize>, (usize, super::WedgeRefusal)> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (from, to) = body.edge_vertices(a).unwrap();
+        let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        let pair = super::CollinearOverlap {
+            edges: [a, b],
+            ends: [at(from), at(to)],
+        };
+        super::line_wedges(body, &[pair], band)
+    }
+
+    /// **The Boolean's reading of two straight edges asks the same proof**:
+    /// disjoint at the middle, the first slab crosses the bulge at its
+    /// quarters and is refused, and the steeper one is read apart, along the
+    /// whole edge and along each piece of it divided off its middle. Red
+    /// where the middle alone answers, and, on a piece, where the image is
+    /// read at the edge's length and not at the parameter it stores.
+    #[test]
+    fn a_line_pair_beside_a_turning_spline_face_is_proved_along_its_run() {
+        let (body, [a, b]) = bulges_under_a_slab(0.1);
+        for (x, y) in [(a, b), (b, a)] {
+            let read = line_wedges_of(&body, (x, y));
+            assert!(
+                matches!(
+                    read,
+                    Err((
+                        0,
+                        super::WedgeRefusal::Unread(
+                            _,
+                            TouchUnread::Curved(crate::CurvedUnread::SheetsNotShownApart)
+                        )
+                    ))
+                ),
+                "{read:?}"
+            );
+        }
+        let (mut body, [a, b]) = bulges_under_a_slab(1.0);
+        assert!(matches!(line_wedges_of(&body, (a, b)), Ok(None)));
+        let made = body.split_edge(a, 0.3, Tol::witness()).unwrap();
+        for piece in [a, made.new_edge] {
+            let read = line_wedges_of(&body, (piece, b));
+            assert!(matches!(read, Ok(None)), "{piece:?}: {read:?}");
+        }
     }
 
     /// **A straight edge that starts off its zero has its sides read at the

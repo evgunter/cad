@@ -370,6 +370,8 @@ mod a_sphere_or_spindle_cover_holds_its_face;
 mod a_spheroid_face_refuses_by_its_kind_at_rest;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
+#[path = "a_spline_edge_lying_in_a_face.rs"]
+mod a_spline_edge_lying_in_a_face;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
 mod a_split_and_reminted_loft_holds_its_volume;
 #[path = "a_split_corner_off_a_merged_faces_plane.rs"]
