@@ -834,8 +834,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> ImageOnChart<'a, T> {
                 .on_image(self.image)
                 .map(|x| x.middle().unwrap_or(f64::NAN)),
         );
-        self.chart
-            .project_from_seed(station.on(self.carrier), u, v)
+        self.chart.project_from_seed(station.on(self.carrier), u, v)
     }
 }
 
