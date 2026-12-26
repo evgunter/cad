@@ -1414,62 +1414,38 @@ fn bound_or_identity<T: Decide>(
 /// every member of the box, so the levered magnitude is zero where the form
 /// is, and there at every reach.
 ///
-/// **It is one question, and its record is the answer alone**: a member
-/// decides by the bound where a box over it needs the identity, so which of
-/// the two answered says nothing of the touch and is left off
-/// ([`geom_core::k_stats::asked_bare`]). Where neither answers, the bound's
-/// own refusal comes back.
-///
-/// What bounds the reach from above is left off the record the same way.
-/// The arm folded into the reach is read first, and a cover only where the
-/// arm does not decide.
+/// **It is one question, and its record is the answer alone**
+/// ([`geom_core::k_stats::asked_bare`]). A member decides by the bound where
+/// a box over it needs the identity, so which of the two answered, and what
+/// bounded the reach from above, say nothing of the touch. Where neither
+/// answers, the bound's own refusal comes back.
 ///
 /// A bound past the band asks no identity: a form that is zero has zero in
 /// every bound of it, so none that is wholly past the band is of one.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: a touch not decided at the arm is read at the cover, and the question records its answer alone (ledger row F84)"
-)]
 pub(crate) fn touch<T: Decide>(
     magnitude: T,
     identity: Option<Identity<'_, T>>,
     touching: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Magnitude, Indeterminate> {
-    use geom_core::k_stats::sealed;
-    let readings = || {
-        let bound = || {
-            let reading = crate::Levered::first_hull_bound(magnitude);
-            let lower = (reading.decide(ContactRead::Touch, touching.below(), band))
-                .map_err(Escalation::erased)?;
-            if lower.sign != Sign::Zero {
-                return Ok(Magnitude::Positive);
-            }
-            let past = |reach| {
-                crate::decide_past_a_zero(CONTACT_TOUCH_ROWS, lower, reading, reach, band)
-                    .map(|_zero| Magnitude::Zero)
-                    .map_err(Escalation::erased)
-            };
-            if let Some(at_its_arm) = touching.at_its_arm() {
-                let read = sealed(|| past(at_its_arm));
-                if read.look().is_ok() {
-                    return read.splice();
-                }
-                let _at_the_cover = read.dropped_under("F84");
-            }
-            past(touching)
-        };
-        let reach = touching.at_its_arm().unwrap_or(touching);
-        let margin = || Some(Margin::levered(magnitude, reach.above()?).value());
-        Ok(
-            match bound_or_identity(ContactRead::Touch, bound, identity, margin, band)? {
-                Magnitude::Zero => Sign::Zero,
-                Magnitude::Positive => Sign::Positive,
-            },
-        )
+    let bound = || {
+        let reading = crate::Levered::first_hull_bound(magnitude);
+        let decided = crate::decide_at_reach(CONTACT_TOUCH_ROWS, reading, touching, band)
+            .map_err(Escalation::erased)?;
+        Ok(match decided.sign {
+            Sign::Zero => Magnitude::Zero,
+            Sign::Positive | Sign::Negative => Magnitude::Positive,
+        })
     };
-    let read = geom_core::k_stats::asked_bare(ContactRead::Touch, readings)?;
-    Ok(match read {
+    let margin = || Some(Margin::levered(magnitude, touching.above(band)?).value());
+    let within = geom_core::k_stats::asked_bare(ContactRead::Touch, || {
+        let read = bound_or_identity(ContactRead::Touch, bound, identity, margin, band)?;
+        Ok(match read {
+            Magnitude::Zero => Sign::Zero,
+            Magnitude::Positive => Sign::Positive,
+        })
+    })?;
+    Ok(match within {
         Sign::Zero => Magnitude::Zero,
         Sign::Positive | Sign::Negative => Magnitude::Positive,
     })
@@ -5913,13 +5889,15 @@ mod tests {
         }
     }
 
-    /// **A box and its member that both cross record alike, and close at the
-    /// same ends**, over drawn covers of one or two pieces whose norms vary,
-    /// a lone piece over a cone's ruling or over none. Each sine is of one
-    /// sign but for a rare coefficient, an end of the edge zero or about the
-    /// band, and the member lies anywhere in the box. Two fixed covers go
-    /// first, one closing at an end and one along a ruling. Red where a
-    /// crossing is recorded beside a closing end.
+    /// **A box and its member that both cross, or both touch, record alike,
+    /// and close at the same ends**, over drawn covers of one or two pieces
+    /// whose norms vary, a lone piece over a cone's ruling or over none. Each
+    /// sine is of one sign but for a rare coefficient, an end of the edge
+    /// zero or about the band, and the member lies anywhere in the box; one
+    /// in three is about the band throughout, and mostly touches. Two fixed
+    /// covers go first, one closing at an end and one along a ruling. Red
+    /// where a crossing is recorded beside a closing end, and where a touch's
+    /// record says which factor decided it.
     #[test]
     fn a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms() {
         struct Drawn {
@@ -5935,9 +5913,9 @@ mod tests {
                 Some(self.0)
             }
         }
-        // The crossing and what was recorded of it; `None` where the cover
-        // reads no one crossing or leaves a decision open.
-        type Said = (Crossed, Vec<(geom_core::Predicate, Sign)>);
+        // The crossing, or none for a touch, and what was recorded of it;
+        // `None` where the cover reads neither or leaves a decision open.
+        type Said = (Option<Crossed>, Vec<(geom_core::Predicate, Sign)>);
         fn read<T: Decide>(d: &Drawn, mut at: impl FnMut((f64, f64)) -> T) -> Option<Said> {
             let lever = |x: f64| geom_core::test_support::fixture_lever(c::<T>(x));
             let above = Reach(lever(d.reach));
@@ -5980,13 +5958,15 @@ mod tests {
             let bracket = geom_core::k_stats::Bracket::open();
             let got = decide_cover(cover, arms, Some(faces), band());
             let log = bracket.finish();
-            match got {
-                Ok(Contact::Crossing(crossed)) if log.escalations.is_empty() => Some((
-                    crossed,
-                    log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
-                )),
-                _ => None,
-            }
+            let crossed = match got {
+                Ok(Contact::Crossing(crossed)) => Some(crossed),
+                Ok(Contact::Touching) => None,
+                _ => return None,
+            };
+            log.escalations.is_empty().then(|| {
+                let said = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+                (crossed, said.collect())
+            })
         }
         // One that closes at its start, and one along a cone's ruling, which
         // closes at its apex: the box and its member both cross.
@@ -6010,7 +5990,9 @@ mod tests {
         }
         let mut rng = test_utils::fuzz::start("contact-box-and-member");
         let (zero, escalate) = (band().zero(), band().escalate());
-        for _ in 0..test_utils::fuzz::scaled(500) {
+        let mut touched = [0; 2];
+        for _ in 0..test_utils::fuzz::scaled(750) {
+            let about_the_band = (rng.below(3) == 0).then_some(2.0 * zero);
             let apex = [None, Some(End::Start), Some(End::Finish)][rng.below(3)];
             let count = if apex.is_some() { 1 } else { 1 + rng.below(2) };
             let near = [rng.below(3) > 0, rng.below(3) == 0];
@@ -6026,7 +6008,7 @@ mod tests {
                         } else {
                             1.0
                         };
-                        lean * size * rng.range(0.2, 1.2)
+                        about_the_band.unwrap_or(lean * size) * rng.range(0.2, 1.2)
                     })
                     .collect();
                 let ends = [near[0] && k == 0, near[1] && k + 1 == count];
@@ -6058,6 +6040,7 @@ mod tests {
             };
             let whole = read(&d, |(lo, hi)| Interval::from_bounds(lo, hi));
             if let Some(whole) = whole {
+                touched[usize::from(apex.is_some())] += u32::from(whole.0.is_none());
                 assert_eq!(
                     whole,
                     member,
@@ -6069,6 +6052,7 @@ mod tests {
                 );
             }
         }
+        assert!(touched.iter().all(|&n| n > 0), "touches drawn: {touched:?}");
     }
 
     /// **A crease that closes at its second order logs its answer alone.**
@@ -6465,7 +6449,7 @@ mod tests {
     /// the arm is shorter than the points or longer. Where both decide, the
     /// two answer and record alike; where one does not, it leaves one
     /// escalation, the one it hands back. Red where the bound or the identity
-    /// is recorded as itself, and where the arm's reading is.
+    /// is recorded as itself, and where what bounds the reach is.
     #[test]
     fn a_touch_records_its_answer_alone_over_a_box_as_at_its_member() {
         struct Drawn {
@@ -6513,7 +6497,7 @@ mod tests {
                         .iter()
                         .map(|e| Some(e.predicate()))
                         .collect();
-                    assert_eq!(left, [cause.predicate], "{}", T::NAME);
+                    assert_eq!(left, [Some(cause.predicate)], "{}", T::NAME);
                     None
                 }
             }

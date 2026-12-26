@@ -1519,7 +1519,7 @@ fn seam_face_reading<'a, T: Decide>(
     // chart, one point, could answer apart. An analytic face's arm may cap
     // the class shorter, and the turn is then read the stricter.
     let turn_over = || {
-        let far = reach.above().unwrap_or_else(|| reach.below());
+        let far = reach.above(band).unwrap_or_else(|| reach.below());
         net_reach.max(far)
     };
     let (normal, _) = crate::dihedral_side::chart_normal_turning(

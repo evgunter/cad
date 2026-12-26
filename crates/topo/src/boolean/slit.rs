@@ -3580,7 +3580,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     let tilt = |x: T| {
         reach_read
             .bounds()
-            .above()
+            .above(band)
             .map(|lever| Margin::levered(x, lever))
             .ok_or_else(|| refused(EdgeInFaceGap::DiscSide))
     };

@@ -214,7 +214,7 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
 /// it is recorded first.
 #[test]
 fn a_clearance_left_open_stands_ahead_of_the_reading_behind_it() {
-    let clearance = Some(EdgeFacePose::Clearance.erased());
+    let clearance = EdgeFacePose::Clearance.erased();
     let edge = band().escalate();
     let about = |middle: f64| at(middle - 0.5 * edge, middle + 0.5 * edge);
     let line = beside_the_wall((about(1.0 + edge), about(1.0 + edge)));

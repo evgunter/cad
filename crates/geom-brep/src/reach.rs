@@ -41,6 +41,15 @@ use geom_core::decision::Names;
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Real, Sign, SizedPass};
 
+geom_core::decisions! {
+    /// What sets a reading's reach.
+    pub enum ReachRead {
+        /// A fold's arm is short of the points' reach, so the arm
+        /// sets the reach at both bounds.
+        FoldBinds,
+    }
+}
+
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
 pub trait ReadAbove<T: Real> {
@@ -203,37 +212,52 @@ impl<T: Real> ReadAbove<T::Value> for TangentFree<'_, T> {
 }
 
 impl<T: Decide> ReachBounds<'_, T> {
-    /// The bound from above: the lesser of the cover's reach, read on
-    /// first ask, and the fold's arm, which bounds the reach whether or not
-    /// a cover is read. `None` where neither bounds the reach.
+    /// The bound from above: the cover's reach, read on first ask, and
+    /// the fold's arm, which bounds the reach whether or not a cover is
+    /// read. Where the arm is short of the points' reach
+    /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
+    /// `None` where neither bounds the reach.
     ///
-    /// Which of the two is the lesser is never decided: a box can leave
-    /// that open where its members do not, and the lesser is the same bound
-    /// either way.
+    /// Only a definite `FoldBinds` is used, and any other reading reads the
+    /// cover, so at `Sym` no proof of a zero is asked
+    /// ([`Margin::zero_as_read`]).
     #[must_use]
-    pub fn above(self) -> Option<Lever<T>> {
-        let cover = match self.above {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a bound from above decides nothing: its escalation is not a cause, its verdicts are kept"
+    )]
+    pub fn above(self, band: Band) -> Option<Lever<T>> {
+        let cover = |above| match above {
             Above::Exact => Some(self.points),
             Above::Lazy(read) => read.above(),
             Above::Missing => None,
         };
-        match (cover, self.cap) {
-            (Some(cover), Some(cap)) => Some(cover.min(cap)),
-            (cover, cap) => cover.or(cap),
-        }
-    }
-
-    /// The reach as its fold's arm alone bounds it from above, no cover
-    /// read; `None` where no arm is folded in, or where the reach is known
-    /// and there is no cover to spare. The arm is no shorter than
-    /// [`Self::above`], so a Zero read at it is one there: a reader that
-    /// keeps off its record which of the two it read may read it first.
-    #[must_use]
-    pub(crate) fn at_its_arm(self) -> Option<Self> {
-        (self.cap.is_some() && !self.is_exact()).then_some(Self {
-            above: Above::Missing,
-            ..self
+        let Some(cap) = self.cap else {
+            return cover(self.above);
+        };
+        // An undecided reading reads the cover, and the nearer of the two
+        // bounds from above stands: it decides nothing, so its escalation
+        // is not logged as a cause; its verdicts are.
+        let binds = geom_core::k_stats::sealed(|| {
+            geom_core::k_stats::decide_reported(
+                ReachRead::FoldBinds,
+                Margin::of(self.points.length() - cap.length()).zero_as_read(),
+                band,
+            )
         })
+        // This verdict is the answer's only record: a splice that dropped
+        // it would let two runs answer differently unseen.
+        .superseded();
+        if matches!(
+            binds,
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            })
+        ) {
+            return Some(cap);
+        }
+        Some(cover(self.above).map_or(cap, |read| read.min(cap)))
     }
 
     fn is_exact(self) -> bool {
@@ -455,7 +479,7 @@ pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
     if reach.is_exact() {
         return Ok(A::answer(lower));
     }
-    let Some(above) = reach.above() else {
+    let Some(above) = reach.above(band) else {
         return Err(geom_core::k_stats::gate_rejection(
             rows.name,
             lower,
@@ -547,26 +571,38 @@ mod reach_rows {
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
     }
 
-    /// **Which of the arm and the cover is the lesser is not decided**: the
-    /// bound from above is read with nothing on the record, at an arm short
-    /// of the points and at one that a box leaves on either side of them.
-    /// Red where the two are weighed: a box leaves that open where its
-    /// members do not, and the two then part.
+    /// **A fold's arm is weighed with no proof of a zero**: short of the points' reach it
+    /// is the reach, and at it the cover is read, with no proof asked that
+    /// the two are one. Red where the arm is weighed as a value.
     #[test]
-    fn a_bound_from_above_decides_nothing() {
-        use geom_core::{Interval, test_support::RawEnds as _};
-        let lever = |lo, hi| fixture_lever(Interval::from_bounds(lo, hi));
-        let bracket = geom_core::k_stats::Bracket::open();
-        for (arm, held) in [(lever(1.0, 1.0), (1.0, 1.0)), (lever(1.0, 3.0), (1.0, 2.0))] {
-            let reach = ReachBounds::exact(lever(2.0, 2.0)).folded(arm);
-            let above = reach.above().expect("the reach is exact").length();
-            assert_eq!((above.lo(), above.hi()), held);
-        }
-        let log = bracket.finish();
-        assert!(
-            log.verdicts.is_empty() && log.escalations.is_empty(),
-            "{log:?}"
-        );
+    fn a_folds_arm_is_weighed_with_no_proof_of_a_zero() {
+        use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let (above, decisions) = with_session(budget, || {
+            let arm = |id, x: f64| {
+                let x = Sym::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+                fixture_lever(x)
+            };
+            let (reach, short) = (arm(1, 2.0), arm(2, 1.0));
+            revalue::record(|| {
+                [short, reach].map(|arm| {
+                    let of = ReachBounds::below_only(reach).folded(arm);
+                    of.above(band()).is_some()
+                })
+            })
+        })
+        .0;
+        assert_eq!(above, [true; 2]);
+        let row = super::ReachRead::FoldBinds.erased();
+        let of = decisions.iter().filter(|d| d.predicate == row);
+        let read: Vec<_> = of
+            .map(|d| (d.sign == Some(Sign::Positive), d.asks))
+            .collect();
+        assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
     }
 
     /// **The greater of two folds holds each of them**: two caps give the
@@ -584,7 +620,7 @@ mod reach_rows {
         for (x, y, held) in [(a, b, 1e2), (b, a, 1e2), (a, reach, 1e3), (reach, a, 1e3)] {
             let both = x.greatest(y);
             assert_eq!(both.below().length(), held, "from below");
-            let above = both.above().expect("the reach is exact");
+            let above = both.above(band()).expect("the reach is exact");
             assert_eq!(above.length(), held, "from above");
         }
         let read =
@@ -695,7 +731,7 @@ mod reach_rows {
             "the arm caps the bound from below"
         );
         assert_eq!(
-            reach.above().map(Lever::length),
+            reach.above(band()).map(Lever::length),
             Some(1.0),
             "the arm bounds the reach from above"
         );
@@ -704,30 +740,37 @@ mod reach_rows {
         assert_eq!(zero.sign, Sign::Zero, "a Zero at the arm stands");
         let loose = ReachBounds::below_only(fixture_lever(1.0)).folded(fixture_lever(3.0));
         assert_eq!(
-            loose.above().map(Lever::length),
+            loose.above(band()).map(Lever::length),
             Some(3.0),
             "an arm past the points bounds the reach from above, with no cover"
         );
     }
 
-    /// **The bound from above is the lesser of the arm and the cover**, and
-    /// the reach at its arm alone reads no cover. A reach with no arm folded
-    /// in, or known exactly, has no such reading.
+    /// **Where the fold's arm is short of the points' reach the arm is the
+    /// reach, and no cover is read**; where it is not, the cover is read
+    /// and capped by the arm.
     #[test]
-    fn an_arm_caps_the_cover_and_reads_none_by_itself() {
+    fn a_binding_fold_reads_no_cover() {
         let above = cover(10.0);
-        let reach = ReachBounds::lazy(fixture_lever(5.0), &above);
-        for (arm, held) in [(1.0, 1.0), (7.0, 7.0), (12.0, 10.0)] {
-            let (folded, read) = (reach.folded(fixture_lever(arm)), above.1.get());
-            let at_its_arm = folded.at_its_arm().expect("an arm is folded in");
-            assert_eq!(at_its_arm.above().map(Lever::length), Some(arm));
-            assert_eq!(above.1.get(), read, "the arm reads no cover");
-            assert_eq!(folded.above().map(Lever::length), Some(held));
-            assert_eq!(above.1.get(), read + 1);
-        }
-        assert!(reach.at_its_arm().is_none(), "no arm");
-        let exact = ReachBounds::exact(fixture_lever(5.0)).folded(fixture_lever(1.0));
-        assert!(exact.at_its_arm().is_none(), "a known reach");
+        let reach = ReachBounds::lazy(fixture_lever(5.0), &above).folded(fixture_lever(1.0));
+        assert_eq!(reach.above(band()).map(Lever::length), Some(1.0));
+        assert_eq!(
+            above.1.get(),
+            0,
+            "an arm short of the points reads no cover"
+        );
+        let loose = ReachBounds::lazy(fixture_lever(1.0), &above).folded(fixture_lever(3.0));
+        assert_eq!(
+            loose.below().length(),
+            1.0,
+            "the points set the bound from below"
+        );
+        assert_eq!(
+            loose.above(band()).map(Lever::length),
+            Some(3.0),
+            "the arm caps the cover"
+        );
+        assert_eq!(above.1.get(), 1, "an arm past the points reads the cover");
     }
 
     /// **Entering a face's material acts on its Zero** (a tangent reads
