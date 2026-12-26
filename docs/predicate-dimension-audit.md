@@ -1533,7 +1533,8 @@ Flagged, NOT fixed here (dispositions):
     place of limb 2's record (`k_stats::step`). So a refusal undecided at
     a station has that one escalation on the log, and a definite one has
     none.
-  - The other stations' and the tell's are not. Logged, one would put a verdict, or in band an escalation, beside the
+  - The other stations' distances and the tell's are not. Logged, one
+    would put a verdict, or in band an escalation, beside the
     certificate's own. A reader that lets the first escalation speak
     for a leaf (`editor_core`'s drive `log_read`) would then charge
     limb 2's refusal to the tell (executed by PR 5160's review: two
