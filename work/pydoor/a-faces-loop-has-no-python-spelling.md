@@ -24,6 +24,13 @@ Done when a Python profile drawn on a face can hold `Outline` and
 `Hole` with an edge, with U2's typed refusals reaching Python as tags, and
 the elbow (a pipe, its end cap's two loops, a revolve) is one doctest.
 
+Meet this too: `keep_grid` (`crates/editor-core/src/step_handle.rs`), which
+makes a `SetProgram`'s ids from a map of kept steps, cannot keep the id of a
+face's loop's step. It keys each kept id by a step's address, and that step
+has no verb and so no address. It answers no id there, the door mints a new
+one, and every wall over the loop is renamed. A caller has to write that
+entry of the grid itself.
+
 P2: library breadth, and the GUI's click (VSEAM's
 `a-click-on-an-edge-of-the-sketched-face-writes-its-loop`) is the
 everyday door.

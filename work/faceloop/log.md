@@ -76,3 +76,12 @@ A profile drawn on a face holds its outline or a hole of it (PR 11597),
 stacked on the entry type's PR 11564. The click (VSEAM) and the Python
 spelling (PYDOOR) are open. Filed: moving a profile that holds a hole to
 another body (here), and the corners that a mirror swaps (REFS). (U2's lane)
+
+## 2026-12-26 — U2's reviews
+
+Two reviews of PR 11597. A closed circle on a face was swept by no sweep, and
+a rounded top's outline was read as having corners: both are fixed there.
+Filed: a face at whose corner another edge ends lends no loop, which takes the
+side walls of a box with its uprights and top rim filleted (here, P1). Noted
+on their rows: a union takes a shortened hole's edge (REFS), and `keep_grid`
+cannot keep a face's loop's id (PYDOOR). (U2's lane)
