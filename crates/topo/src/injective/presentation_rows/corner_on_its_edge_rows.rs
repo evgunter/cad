@@ -785,7 +785,7 @@ fn each_recorded_residual_enters_the_sum_as_its_kind_counts_it() {
 /// **A corner reads alike over a narrow box and over the wide one it was
 /// split from, where its residuals are zero by an identity that only the
 /// ring's attempt proves.** Edge 1 is lifted, and a vertex too, by
-/// `c⁶·x − c³·(c³·x)`, zero at every `x`: tier 3's checks 5 and 3 read them on
+/// `c⁶·x² − c³·(c³·x·x)`, zero at every `x`: tier 3's checks 5 and 3 read them on
 /// the plane, and their records are summed at the corner. Over `x` in `±h`
 /// each number is within `0.6ε`, a zero already, and two of those pass the
 /// band; over `±1` each is open. With the ring in the ladder both boxes hold
@@ -813,7 +813,7 @@ fn a_corner_is_signed_by_an_identity_that_only_the_ring_proves() {
             let x = S::param_over(symbol, over, -half, half);
             let c = || f(1.0 / 3.0);
             let three = || c() * c() * c();
-            let lift = three() * three() * x - three() * (three() * x);
+            let lift = three() * three() * (x * x) - three() * (three() * x * x);
             let plane = Surface::Plane {
                 frame: geom::Frame::new(
                     Point3::new(f(0.0), f(0.0), f(0.0)),
@@ -822,7 +822,7 @@ fn a_corner_is_signed_by_an_identity_that_only_the_ring_proves() {
                 ),
             };
             let at_the_lift = Point3::new(f(0.0), f(0.0), lift);
-            let along = geom_core::UnitVec3::checked(Vec3::new(f(0.6), f(0.8), f(0.0)));
+            let along = geom_core::UnitVec3::along(Vec3::new(f(0.6), f(0.8), f(0.0)));
             let mut facts = crate::Tier3Facts::<S>::default();
             let line = Curve3::line(at_the_lift, along);
             let span = (f(0.0), f(1.0));
@@ -851,7 +851,7 @@ fn a_corner_is_signed_by_an_identity_that_only_the_ring_proves() {
         let p = spelled_from_the_edge(&surface, &rim, five, pin);
         sign_on(&psi, Some(&on), &p, None, band()).is_some()
     };
-    let narrow = 210.0 * eps();
+    let narrow = (250.0 * eps()).sqrt();
     let alone = records(narrow, None);
     for record in alone {
         assert_eq!(record.by(), geom_brep::DecidedBy::Value);
