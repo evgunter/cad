@@ -869,7 +869,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         kind,
         band,
         unclear.asked(ask),
-    )?;
+    )
+    .map_err(|e| super::closing::closes_first(e, source, &verdict.chains, radius.get(), band))?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses
     // (`consume::plan`). ----
@@ -877,6 +878,12 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         Some(consumed) => super::consume::plan(source, consumed)?,
         None => Vec::new(),
     };
+
+    // ---- The trims of the whole request go round every face that they
+    // stand on, read once each corner, each edge and each reach has been:
+    // past the size at which a face closes, every one of those can still
+    // hold ([`super::closing`]). ----
+    super::closing::stay_open(source, &verdict.chains, radius.get(), band)?;
 
     // ---- Mutation, on a clone. From here on every step is an Euler
     // operator or a certified setter; refusals map to Op. ----

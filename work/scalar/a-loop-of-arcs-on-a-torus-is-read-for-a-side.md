@@ -2,12 +2,13 @@
 id: a-loop-of-arcs-on-a-torus-is-read-for-a-side
 kind: issue
 title: A loop of arcs on a torus is read as the side of its disc, so a donut with a notch is refused and measures wrong
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-12-25
 priority: P1
 cost: M
+pr: 11230
 refs: [the-region-door-reads-the-rest-of-a-torus-as-its-hole, 11092]
-branch: scalar/a-loop-of-arcs-on-a-torus-says-no-side
 ---
 
 A torus is closed both ways and has no singular point, so a loop that winds
@@ -45,8 +46,15 @@ ones.
 Such a face then reaches the chart-region door, which refuses it by name
 (`RestOfSurface`, PR 11121) and does not read it as its hole.
 
-Three sound bodies whose torus faces, turned, are refused by the closed form
-alone and not by the count (ε 1e-6, a donut (1.5, 0.5) less a half space
-`x ≥ off` turned by `th` about the donut's axis and tilted first): `th` 0.669,
-`tilt` 0, `off` 1.686; 3.678, 0, 1.625; and 0.669, −0.132, 1.611. Once the
-closed form says nothing of a loop of arcs, the count has to refuse them.
+## Closed by PR 11230
+
+All three. The measure of the notched donut is the closed form's, and a refused
+census is reported by check 7 where nothing else is wrong. The donut itself is
+still refused, by a name of its own and as a limit: with its loops saying no
+side, a fillet with its bit wrong is the same statement, and nothing yet sees
+that one's face cross the body
+(`a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate`).
+
+One loop does say a side: one that runs a seam, an edge used both ways at images
+a whole period apart, has the torus inside it on both sides of that edge. A
+band or a whole torus with its bit turned stays `CurvedSenseInverted` by it.

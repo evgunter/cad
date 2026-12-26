@@ -1454,6 +1454,45 @@ impl Doc {
             .collect())
     }
 
+    /// **The one mate that says what `held` and `by` say together**, or
+    /// `None` where their kinds make none in this order: a flag mate for
+    /// two plane mates, a pivot mate for a plane and an axis mate, a frame
+    /// mate for a flag and a plane mate or an axis and a point mate. `held`
+    /// is held whole, and `by` places only what `held` leaves open. A pivot
+    /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
+    /// flipped where its mate is opposed. Three plane mates are one frame
+    /// mate, asked twice.
+    ///
+    /// It evaluates the document and writes the mate only where every
+    /// place it leaves the copy holds both. Raises `NoFinerMate`: a mate
+    /// that would refuse alone (one with no sense) is refused here in the
+    /// same words; two that do not cross; two that face opposite ways; an
+    /// axis not square to the plane, where a pivot leaves a turn that the
+    /// plane mate does not; two that stand to each other otherwise on the
+    /// copy than on the target. `resolver=` reads an instance's part.
+    #[pyo3(signature = (held, by, *, resolver=None))]
+    fn finer_mate(
+        &self,
+        py: Python<'_>,
+        held: &super::mate::Mate,
+        by: &super::mate::Mate,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<Option<super::mate::Mate>> {
+        let tol = Tol::witness();
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let ran = d::evaluate(&self.inner, None, &d::CancelToken::new(), &opts, tol);
+        let ev: d::Evaluation<f64> = match ran {
+            Ok(ev) => ev,
+            Err(run) => run.reads_settled().into_evaluation(),
+        };
+        d::finer_mate(&self.inner, &ev, (&held.0, &by.0), tol)
+            .map(|one| one.map(super::mate::Mate))
+            .map_err(|refusal| super::mate::no_finer_mate_err(py, &refusal, &self.inner))
+    }
+
     /// **Add `mate` to `placement`'s bundle**, and return the
     /// constraint's address: the gesture over `DocEdit.add_constraint`,
     /// which writes the bundle whole again with the mate, read off the

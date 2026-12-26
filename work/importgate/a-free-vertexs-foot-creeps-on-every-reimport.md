@@ -4,6 +4,8 @@ kind: issue
 title: A free vertex's foot creeps on every re-import: a revolved cone under a hemisphere is no byte fixed point
 status: open
 opened: 2026-11-25
+priority: P3
+cost: M
 ---
 
 

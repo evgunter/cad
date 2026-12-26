@@ -356,6 +356,9 @@ impl Boolean {
                     // result holds; only an n-ary run's judgements are
                     // asked at another body's.
                     dissolved: _,
+                    // Read by the door that ran it, which refuses an
+                    // overlap of two solids that a union joined.
+                    joined: _,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,

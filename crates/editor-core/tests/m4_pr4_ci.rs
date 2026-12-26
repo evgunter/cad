@@ -133,7 +133,19 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// parts at the edge that meets a face in one run alone
 /// (`bool_reduce_edge_faces`), and no longer at the first box query that
 /// handed on another candidate. Every row keeps its shape.
-const DIAGNOSIS_DIGEST: u64 = 0x6799_72f6_9411_5d8d;
+///
+/// **Re-pinned for a search of two trees** (a Boolean's search for face
+/// pairs asks both operands' trees at once, and marks that it ran once;
+/// it marked once for each face of the first operand that it admits): the
+/// flip-vanish row's union parts at the same candidate of the same query,
+/// edge 8 against face 3, standing in the old run and clear in the new,
+/// and `step`, which counts the choices and their marks before it, is 12
+/// and was 21: the glue door's and the point touches' six marks each are
+/// one each, and the section door's search, which no face entered, marks
+/// that it ran. The entries about the parting are the same in both runs.
+/// Nothing else in a row moved: with `step` put back the digest is the
+/// one before.
+const DIAGNOSIS_DIGEST: u64 = 0xea95_4048_e2e2_4d3f;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

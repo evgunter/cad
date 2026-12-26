@@ -669,6 +669,43 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     );
 }
 
+/// [`thin_lune`] walled off a sheet of the sphere, with a bystander in its
+/// middle: the body, the sheet's face and the lune's, the bystander, and the
+/// division's remainder.
+fn lune_off_a_sheet(s: Sph, delta: f64) -> (Body<f64>, [FaceKey; 2], LoopKey, LoopKey) {
+    let (island, _) = thin_lune(s, delta);
+    let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
+    let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
+    assert_island_in_face(&body, face, s, &island);
+    let bystander = empty_ring(&mut body, face, p);
+    let ring = empty_ring(&mut body, face, island.corners[0]);
+    let run_edge = spec(&mut body, key, &island.edge(s, 0));
+    let h = body
+        .mev(
+            MevSite::Lone { r#loop: ring },
+            island.corners[1],
+            run_edge,
+            tol(),
+        )
+        .unwrap()
+        .he_plus;
+    let after = body.get_half_edge(h).unwrap().next;
+    let chord = spec(&mut body, key, &island.reversed().edge(s, 0));
+    let made = body
+        .mef(
+            MefSite::Chords { he1: h, he2: after },
+            chord,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol(),
+        )
+        .unwrap();
+    let remainder = body.get_half_edge(after).unwrap().parent_loop;
+    (body, [face, made.face], bystander, remainder)
+}
+
 /// **Where no path decides a ring's side, re-homing escalates carrying
 /// the first path's reading.** A bystander inside the thin lune, within
 /// the band of both its arcs: every path from it reads in the band, and
@@ -679,77 +716,32 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         f: frames()[0],
         r: 1.0,
     };
-    let surface = s.surface();
-    let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
     for delta in thin_offsets() {
-        let (island, _) = thin_lune(s, delta);
-        let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
-        let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
-        assert_island_in_face(&body, face, s, &island);
-        empty_ring(&mut body, face, p);
-        let ring = empty_ring(&mut body, face, island.corners[0]);
-        let run_edge = spec(&mut body, key, &island.edge(s, 0));
-        let h = body
-            .mev(
-                MevSite::Lone { r#loop: ring },
-                island.corners[1],
-                run_edge,
-                tol(),
-            )
-            .unwrap()
-            .he_plus;
-        let after = body.get_half_edge(h).unwrap().next;
-        let chord = spec(&mut body, key, &island.reversed().edge(s, 0));
-        let made = body
-            .mef(
-                MefSite::Chords { he1: h, he2: after },
-                chord,
-                FaceSurface::Shared {
-                    key,
-                    sense: geom_brep::FaceSense::ALONG,
-                },
-                tol(),
-            )
-            .unwrap();
-        let remainder = body.get_half_edge(after).unwrap().parent_loop;
+        let (mut body, [face, lune], bystander, remainder) = lune_off_a_sheet(s, delta);
         let Err(JoinError::Escalated { diag: got, .. }) =
-            ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())
+            ChordJoiner::new(band()).rehome_rings(&mut body, face, lune, remainder, tol())
         else {
             continue;
         };
-        let cycle = outer_cycle(&body, made.face).unwrap().unwrap();
-        let arcs = run_loop_arcs(
-            &body,
-            made.face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-            &cycle,
-            band(),
-        )
-        .unwrap();
-        let skip: Vec<_> = cycle
-            .iter()
-            .map(|&he| body.get_half_edge(he).unwrap().edge)
-            .collect();
-        let refs = outer_references(&body, face, &skip).unwrap();
-        let reading = |w: Point3<f64>| {
-            let path = quadric.paths((p, w), band()).unwrap().remove(0);
-            path_parity(&path, &arcs, None, band())
-        };
-        let readings: Vec<_> = refs.iter().map(|&w| reading(w)).collect();
+        let readings = super::wall_ring_rows::plain_readings(&body, lune, bystander);
         assert!(
             readings.iter().all(|r| !matches!(r, Ok(Some(_)))),
             "no path decides"
         );
+        // Where every path passes, the lune's own width is what is in band.
+        let Some(first) = readings.iter().find_map(|r| r.err()) else {
+            continue;
+        };
         assert_eq!(
-            readings.iter().find_map(|r| r.err()),
-            Some(PathRefusal::Band(got)),
+            first,
+            PathRefusal::Band(got),
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs
+        distinct |= readings
             .iter()
-            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
+            .any(|r| r.is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,
@@ -848,4 +840,34 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
         Vec::new(),
         "every stored row validates at tier 3 after the re-home"
     );
+}
+
+/// **A piece whose width is read in the escalation band does not hide the
+/// other's** ([`either_has_width`]): a lune thin by an in-band hair, asked
+/// ahead of the sheet it was walled off. *Breaks if* a ladder stops at its
+/// first undecided reading.
+#[test]
+fn a_width_in_band_is_passed_for_the_other_pieces() {
+    let (f, r) = (frames()[0], 1.0);
+    let hair = (band().zero() * band().escalate()).sqrt();
+    let (body, [face, lune], ..) = lune_off_a_sheet(Sph { f, r }, hair);
+    let read = |pieces| either_has_width(&body, pieces, band()).unwrap();
+    assert!(matches!(read([lune, lune]), Err(PathRefusal::Band(_))));
+    assert_eq!(read([lune, face]), Ok(true));
+}
+
+/// **A ring tied to a piece whose division was not decided refuses with that
+/// reading** ([`ChordJoiner::finish`]), where no later one places it.
+#[test]
+fn a_tied_ring_refuses_with_the_width_that_was_in_band() {
+    let (f, r) = (frames()[0], 1.0);
+    let hair = (band().zero() * band().escalate()).sqrt();
+    let (body, [face, lune], ring, _) = lune_off_a_sheet(Sph { f, r }, hair);
+    let mut joiner = ChordJoiner::new(band());
+    joiner.tie(ring, vec![face, lune]);
+    joiner.settle_ties(&body, (lune, lune)).unwrap();
+    assert!(matches!(
+        joiner.finish(&body),
+        Err(JoinError::Escalated { .. })
+    ));
 }

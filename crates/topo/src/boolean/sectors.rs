@@ -84,9 +84,11 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any, climb_every};
+use geom_core::ladder::{
+    Answering, Climb, Refusal, Rung, climb, climb_agreeing, climb_any, climb_every,
+};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
 use super::{
@@ -149,6 +151,9 @@ geom_core::decisions! {
         BoundsParallel,
         /// Two solids' edges are along one ray.
         EdgesCollinear,
+        /// An end of one edge is apart from the end of another that a run
+        /// they share brings it to, asked of both ends together.
+        EndsApart,
     }
 }
 
@@ -196,7 +201,7 @@ impl super::refusal_routes::OneQuestion for SectorPairRead {
             | Self::WallDeparture => Coincide::Sectors,
             Self::GermTiePlane => Coincide::EdgeOnPlane,
             Self::DepartureSense | Self::FaceDeparture => Coincide::SectorSide,
-            Self::EdgesCollinear => Coincide::EdgeOnEdge,
+            Self::EdgesCollinear | Self::EndsApart => Coincide::EdgeOnEdge,
         };
         BooleanDecision::Coincidence(which, DeclarationRead::Moot)
     }
@@ -2601,7 +2606,7 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, MeetRead, Sense, meet};
+    use geom_brep::curve_pair::{MeetKind, Sense, meet};
     let escalated = |diag| BooleanError::Escalated {
         decision: BooleanDecision::CurveMeeting,
         diag,
@@ -2626,21 +2631,38 @@ fn one_run<T: geom::StoresFoot>(
     if sense == Sense::Opposite {
         across.reverse();
     }
-    // One end apart is enough, whatever the other reads.
-    let ends = a.ends().zip(across);
+    let ends = a.ends().map(|(_, p)| p).zip(across);
+    ends_apart(ends, band)
+        .map(|apart| !apart)
+        .map_err(escalated)
+}
+
+/// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
+/// whatever another reads. One question, [`SectorPairRead::EndsApart`],
+/// whose answer is all that [`one_run`] goes on from.
+///
+/// # Errors
+///
+/// A pair read in the band, where none is apart.
+fn ends_apart<T: Decide>(
+    ends: impl IntoIterator<Item = (Point3<T>, Point3<T>)>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
     // any-climb: pin — an_end_apart_answers_past_one_in_the_gap
-    let apart = climb(Answering::Any, ends, |((_, p), q)| {
-        let read = decide(MeetRead::Same, Margin::norm3(p - q), band);
-        Rung::of_reading(match read {
-            Ok(Sign::Zero) => Ok(None),
-            Ok(Sign::Positive | Sign::Negative) => Ok(Some(())),
-            Err(diag) => Err(diag.erased()),
-        })
-    });
-    match apart.into_reading() {
-        Ok(apart) => Ok(apart.is_none()),
-        Err(diag) => Err(escalated(diag)),
-    }
+    climb_any(
+        SectorPairRead::EndsApart,
+        ends,
+        |(p, q)| {
+            decide(
+                geom_brep::curve_pair::MeetRead::Same,
+                Margin::norm3(p - q),
+                band,
+            )
+            .map(|sign| sign != Sign::Zero)
+            .map_err(geom_core::decision::Escalation::erased)
+        },
+        |diag| Ok(Refusal::Margin(*diag)),
+    )
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise
@@ -4011,6 +4033,19 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
 /// ([`climb_agreeing`]). One that decides is enough, over a box only where no
 /// member could decide the other against it, and what the other left open is
 /// superseded. `None` where neither does: the bound then reads its departure.
+///
+/// **Why one face's answer stands for the edge, though not for the other face's
+/// rim.** The answer is a side and no place. A face's carrier is nowhere on the
+/// far side of the partner's (a cone's by the nappe that the rim is on, which is
+/// the face's: its other one may cross a torus), and the edge is within `ε` of it
+/// all along, so no point of the edge is more than `ε` onto that far side, whatever its other
+/// face is. Where the other face's rim runs is another matter: that carrier
+/// parts from the partner's by `s²/2R` at `s` from its rim, `1/R` the two's
+/// relative curvature across it, so a vertex within `ε` of all three can be on
+/// one rim and about `√(4εR)` off the other. That one passes: its rim is not
+/// where the edge leaves, which says nothing of the side. Two that both answer,
+/// and name opposite sides, hold the edge within `ε` of the partner all along,
+/// which an edge that leaves a rim is only where it is about that short.
 ///
 /// # Errors
 ///
@@ -8726,10 +8761,10 @@ mod edge_on_carrier_rows {
 
     /// **Either of an edge's two faces says where it leaves a rim**, in either
     /// order: with one rim that holds the edge and one the edge is nowhere on,
-    /// the side is the first's, and the log is the same both ways round with
-    /// nothing open. Two that name opposite sides are a broken invariant. Red
-    /// where the first face alone is asked, or where what the other left open
-    /// stays.
+    /// a thousand `ε` off it or metres, the side is the first's, and the log is
+    /// the same both ways round with nothing open. Two that name opposite sides
+    /// are a broken invariant. Red where the first face alone is asked, or where
+    /// what the other left open stays.
     #[test]
     fn either_face_of_an_edge_says_where_it_leaves_a_rim() {
         let b = band();
@@ -8737,7 +8772,23 @@ mod edge_on_carrier_rows {
         let (on, off) = ((rim_at(0.0), Sign::Positive), (rim_at(5.0), Sign::Positive));
         // In band of the ruling's end: neither on it nor off it.
         let astride = (rim_at(3.0 * band().zero()), Sign::Positive);
-        for rims in [[on, off], [off, on], [on, astride], [astride, on]] {
+        // A thousand `ε` off, where a rim can be whose carrier is within `ε` of
+        // the vertex: decided off it, and silent on the side.
+        let parted = (rim_at(1e3 * band().zero()), Sign::Positive);
+        let alone = beside(&rod, &ball, &[parted]);
+        assert!(
+            leaves_a_rim(&alone, Which::Start, &ball, b)
+                .unwrap()
+                .is_none()
+        );
+        for rims in [
+            [on, off],
+            [off, on],
+            [on, astride],
+            [astride, on],
+            [on, parted],
+            [parted, on],
+        ] {
             let s = beside(&rod, &ball, &rims);
             let log = geom_core::k_stats::Bracket::open();
             let read = leaves_a_rim(&s, Which::Start, &ball, b).unwrap();

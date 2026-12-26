@@ -1512,6 +1512,11 @@ const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on on
      face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
      graph for a sealed hollow. Its wall is read off the body, and is its row once made";
 
+/// What the draft panel says of its picks.
+const DRAFT_PICKS: &str = "pick the neutral plane first, a face or a datum: the part keeps its size \
+     there. Then pick the walls to lean, on one body. A face picked again is let go. The angle is the \
+     draft's row once made";
+
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
      cut along that one; a box picked in the graph re-picks the body";
@@ -1545,7 +1550,8 @@ pub(crate) const ADD_FEATURE: &str = "Add";
 pub(crate) const COMBINE_BODIES: &str = "Combine";
 
 /// The create bar's menu of the tools that reshape a body that exists:
-/// the blend tool, on its edges, and the shell tool, on its faces.
+/// the blend tool, on its edges, and the shell and draft tools, on its
+/// faces.
 pub(crate) const RESHAPE_BODY: &str = "Reshape";
 
 /// The create bar's menu of the tools that place a body: an instance
@@ -1779,10 +1785,12 @@ impl ViewerBehavior<'_> {
                 self.tool_door(ui, ToolKind::Part);
             });
             // A body that exists, reshaped where its picks say — the
-            // blend at its edges, the shell at the faces it opens.
+            // blend at its edges, the shell at the faces it opens, the
+            // draft at the walls it leans.
             crate::widgets::menu(ui, RESHAPE_BODY, |ui| {
                 self.tool_door(ui, ToolKind::Blend);
                 self.tool_door(ui, ToolKind::Shell);
+                self.tool_door(ui, ToolKind::Draft);
             });
             // The tools that place a body: an instance of a part, and
             // the Place tool, the placement editor.
@@ -1813,6 +1821,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Loft => self.loft_tool_ui(ui),
             ToolKind::Sweep => self.sweep_tool_ui(ui),
             ToolKind::Shell => self.shell_tool_ui(ui),
+            ToolKind::Draft => self.draft_tool_ui(ui),
             ToolKind::Repick => self.repick_tool_ui(ui),
             ToolKind::RevolveAxis => self.axis_tool_ui(ui),
             ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
@@ -3257,11 +3266,16 @@ impl ViewerBehavior<'_> {
                             "the trace: ",
                             pncad::document::Said(fault, by)
                         );
+                        // A wait asks nothing of the person.
+                        let tone = match fault {
+                            crate::session::SketchTraceFault::Unevaluated => Tone::Advisory,
+                            _ => Tone::Actionable,
+                        };
                         let followed = crate::widgets::sentence(
                             ui,
                             &said,
                             self.session.doc(),
-                            Some((&self.theme, Tone::Actionable)),
+                            Some((&self.theme, tone)),
                         );
                         self.ops.extend(followed.map(SessionOp::Follow));
                     }
@@ -3725,7 +3739,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The shell tool's panel**: the body held and the faces it opens
-    /// in their order ([`crate::shelltool::ShellTool::line`]), the freeze
+    /// in their order ([`crate::facelist::FaceList::line`]), the freeze
     /// sentence, and the one committed edit, withheld while no body is
     /// held. The shell is inserted at
     /// [`crate::shelltool::default_thickness`], and its thickness is then
@@ -3744,7 +3758,7 @@ impl ViewerBehavior<'_> {
                     shortest,
                 )?)
             })
-            .and_then(|thickness| formed(tool.op(thickness)));
+            .and_then(|thickness| formed(crate::shelltool::op(tool, thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
         picks_line_ui(
             ui,
@@ -3758,6 +3772,43 @@ impl ViewerBehavior<'_> {
             self.tools.clear_picks();
         }
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
+    }
+
+    /// **The draft tool's panel**: the neutral plane and the walls held
+    /// ([`crate::drafttool::DraftTool::line`]), which way the walls will
+    /// lean, and the one committed edit, withheld while a pick is missing.
+    /// The draft is inserted at [`crate::drafttool::default_angle`], and its
+    /// angle is then its Properties slot row.
+    pub(crate) fn draft_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.draft().cloned() else {
+            return;
+        };
+        crate::widgets::message(ui, ToolKind::Draft.says(&DRAFT_PICKS));
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        super::hold::block(ui, "draft leans", |ui| {
+            // Said of the arrow, so only where one is drawn.
+            if (tool.neutral()).is_some_and(|plane| self.session.plane_taken(&plane).is_some()) {
+                crate::widgets::message(ui, crate::drafttool::LEANS);
+            }
+        });
+        let work = crate::drafttool::default_angle(self.notation.angle)
+            .map_err(CommitFault::from)
+            .and_then(|angle| {
+                self.read_flat(tool.neutral_face())?;
+                self.judged(tool.op(angle, self.session.evaluation()))
+            });
+        let held = Some((tool.count(), Picked::Walls));
+        if self.tool_commit_row(ui, ToolKind::Draft, held, work) {
+            self.tools.clear_picks();
+        }
+        after_a_later_edit(ui, crate::drafttool::FREEZE_NOTE);
     }
 
     /// The shortest edge of `body`, which a default size is taken from
@@ -4573,6 +4624,8 @@ pub(crate) enum Picked {
     Sections,
     /// The shell tool's body and faces.
     Faces,
+    /// The draft tool's neutral plane and walls.
+    Walls,
 }
 
 impl Picked {
@@ -4583,6 +4636,7 @@ impl Picked {
             Self::Bodies => "drop every picked body",
             Self::Sections => "drop every picked section",
             Self::Faces => "drop the body and every picked face, and start on any body",
+            Self::Walls => "drop the neutral plane and every picked wall",
         }
     }
 }

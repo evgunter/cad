@@ -204,6 +204,57 @@ that stops many crossed four-sided walls never fires.
 *Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
+### A seam that turns
+
+**An edge of a loft ends where the corner along it turns from convex to
+concave and its two faces lie flat** (DESIGN `[topology.conventions]`).
+So a strut can be two edges or more, with a vertex between each two, and
+so can a wall's rim on a cap or on an interior section. The loft states
+each edge whole and hands it to the one operation that cuts
+(`topo::construction::Construct::part_at_changes`), whose answer, an
+`EdgeRun`, is what `Lofted` holds for every strut, joint and rim. Each
+piece is then stated as the whole edge was.
+
+**Where the faces do not lie flat there the loft refuses**
+(`MatchError::WallsFold`). At v-degree 1 a wall leaves its strut in a
+blend of the ways its two rims run there, so between two walls the cause
+is the match, a side joined to one that runs opposite to it: the walls
+fold through each other, or at the boundary of that a wall pinches to
+nothing. The refusal names the two sections and those two sides. Through a
+cap the cause is how the section is tilted, and the refusal says so.
+
+**A match that the refusal offers is one that builds.** For a match in
+order it offers the same order counted from another vertex. Each that
+could stand is built over all the sections, and finished, and the first
+that does is named; where none does, none is.
+
+**Beside a vertex, an edge is left whole with its class open only where
+nothing there is larger than the band.** A wall that comes to a point is
+as narrow as one likes beside it, so the reading goes on toward the vertex
+until the corner's sign is told or the walls are within the band of each
+other. A fold that is told is refused however close it is. A turn whose
+kind is not told refuses as undecided (`LoftError::TurnUndecided`), but
+where the wall is decided to lie within the band of the edge all the way
+to its point. A flat turn is cut where the last piece is then a crease by
+itself. Today, with the lean the sine between the two walls at the point:
+a fold is told from a lean of about ten times ε, under which the walls
+pass each other by half the lean squared, and a flat turn is cut from a
+lean of about a thousand.
+
+**Which edges can turn follows from the match.** A seam turns where the
+two ways its walls leave it, read level, change sides going up.
+- Under `in_order` and `struts` a strut may join points where the two
+  sections run different ways, a slanted strut that ends part way along a
+  side among them, so its seam can turn.
+- Under `wrap` no seam does. The sections face one way wherever a strut
+  meets them, so each wall leaves the strut the same way all the way up,
+  and the corner between two walls keeps the side it has. A joint within a
+  wall is smooth for the same reason.
+- An interior section's side can turn under every match: the slab below
+  and the slab above lean by amounts of their own, which vary along it. So
+  three circles wrapped, the middle one aside, have a vertex on two sides
+  of it.
+
 ### What a loft's wall is
 
 **A wall interpolates the points that correspond, and nothing else about
@@ -238,7 +289,7 @@ within the certified bound of the sections' curves.
   budget.
 
 *Not yet*: the kernel interpolates weighted control points, so a wide arc
-creases between its sections and the loft refuses
+creases between its sections
 (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
 And there is no fit, nor the set of lofts that holds the limit to its rule
 (`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
@@ -479,6 +530,21 @@ way the Boolean has to serve that band against that feature, and may
 refuse. A feature born with the edge has no reorder, and the sentence
 says so.
 
+**At a corner each band's own reach ends square to its edge, at the edge's
+end**, and, where two straight bands mitre at a corner that points out, in
+the mitre's plane too, so between two mitres the bands across a short side
+meet only where the face closes. *Not yet* at an overrun, where the walls
+lean unequally: a band's window runs on there past the corner, and a drafted
+plate with a clipped corner refuses far under that size
+(`work/band/a-drafted-plate-with-a-clipped-corner-refuses-at-a-third-of-the-size-that-fits.md`).
+At a corner that points in, solid stands past both ends. What
+the two bands take there is one region: past both ends, under the shared
+face, short of both trims, outside both bands, and no farther from the
+vertex than their seam goes (`reach::turn_reach`, which says why nothing
+else goes). Beside a round rim the other wall bounds a band only near the
+vertex of a corner that points out (`reach::walls_near`), since its carrier
+runs on past the wall, with material on either side.
+
 *Not yet:* a mixed corner's reach holds some air that its patch leaves,
 so a feature there refuses as a bound
 (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).
@@ -561,11 +627,20 @@ where the two walls lean alike off the shared face.
   trims' crossing leaves the vertex, and where the two trims come apart
   there is no corner of that size. The size at which they do is known, and
   the refusal, `BandsApart`, names it. For the segment of a disc it is half
-  the segment's height. *Not yet*: the size is this corner's own, and a face
-  with a third corner may close at a smaller one, past which the request
-  refuses in words that are the kernel's, or gives a body that no mesh
-  accepts
-  (`work/band/a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts.md`).
+  the segment's height.
+- **The trims of the whole request have to go round what is left of a
+  face.** Past the size at which the face between the bands closes, each
+  corner and each band can still be read: a triangle's three bands meet in
+  pairs at any size. So on each flat face where two requested edges meet at
+  a corner the trims are read together, straight and round: each has to run
+  the way that its edge does, and no two may cross but at the corner they
+  share. The refusal, `FaceCloses`, names the size at which they stop doing
+  so, which for a triangle is its incircle's radius, and the least where
+  more faces than one close. `BandsApart` names it too where it is the less.
+  Left out are a face whose requested edges are all tangent to one another
+  or a whole circle, a side that is cut off at an end face or ends at a
+  corner of mixed convexity, and a band that has gone right over a hole,
+  whose trims cross nothing: other checks read those.
 - *Not yet*, beside a round rim: a fillet whose two bands cross at too
   small an angle for the certificate. It refuses at every size tried within
   a degree of tangent and close under the largest size, and at scattered
@@ -609,6 +684,7 @@ site:
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
 | `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `BandsApart` | at a corner with a round rim, the two bands' trims no longer cross on the face they share |
+| `FaceCloses` | the trims on a face no longer go round what is left of it: an edge's runs backwards, or crosses another's |
 | `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
 | `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
