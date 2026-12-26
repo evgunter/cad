@@ -135,5 +135,5 @@ Moved from `work/paths/` to PROFILE (`work/profile/`) when PATHS closed. PATHS's
 ## Claimed by PLANAR (2026-11-22)
 
 Moved from PROFILE by `git mv` when PROFILE cut Ev's plane ruling (PR 7290)
-into PLANAR's units (`work/planar/plan.md`). Its fix is part of
+into PLANAR's units (`work/cpair/plan.md`). Its fix is part of
 `profile-validation-reads-its-pairs-through-the-plane-instance` (`parent:`), which closes it; build nothing for it on its own.

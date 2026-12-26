@@ -6,7 +6,7 @@
 //!
 //! 3′ on a union of two curved solids within reach of each other ends
 //! in the census's cross-solid backstop, which cannot yet decide a
-//! curved pair (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+//! curved pair (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
 //! the check admits that refusal on face pairs across the two solids,
 //! with the solid pair it leaves unexamined, and no other finding.
 
@@ -85,7 +85,7 @@ pub fn only_curved_within_reach(body: &AtRestBody<f64>, errs: &[ValidationError]
 
 /// Whether every 3′ finding on a union of two solids is the census's
 /// cross-solid frontier for curved parts within reach of each other
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
 /// [`only_curved_within_reach`], or that backstop on face pairs across
 /// the two solids beside the solid pair it leaves unexamined.
 pub fn only_the_census_frontier(body: &AtRestBody<f64>, errs: &[ValidationError]) -> bool {
