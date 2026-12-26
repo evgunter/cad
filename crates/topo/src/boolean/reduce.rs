@@ -8275,7 +8275,6 @@ fn apex_on_partner<T: Decide + crate::props::AtRestPolicy>(
     use geom_brep::pair_section::PairSide;
     // Every cone at one apex stands as far from the face, so any one of
     // the vertex's cones answers for it.
-    // question-mark: which — the answer is the first cone's whose pose is held.
     x.vertex_orbit_linked(w).into_iter().find_map(|he| {
         let cone = crate::sector_face::face_of(x, w, he);
         let Ok(&geom::Surface::Cone { frame, .. }) = x.proven_face(cone).surface() else {

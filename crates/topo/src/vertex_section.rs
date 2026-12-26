@@ -280,6 +280,8 @@ pub(crate) fn read_sections<N: geom_core::Decision, T: geom_brep::ScalarLanes>(
     for (face, read_as) in entered {
         if let (ReadAs::Apex, Some(apex_stand)) = (read_as, apex_stand) {
             let stand = apex_stand(face).map_err(VertexRefusal::ApexStandOff)?;
+            // One cone's section off its apex puts the vertex off the plane,
+            // whatever its other faces read.
             if stand == ApexStand::Clear {
                 let dip = apex_dip(body, face, unit);
                 return decide_reported(VertexSectionRead::Side, Margin::of(signed / dip), band)
@@ -288,6 +290,7 @@ pub(crate) fn read_sections<N: geom_core::Decision, T: geom_brep::ScalarLanes>(
             continue;
         }
         if let Some(sine) = section_sine(body, (vertex, at), face, plane, band) {
+            // question-mark: not-a-search — every entered face's reach is read, for the least sine.
             let reach = face_reach(body, face, at, band)
                 .map_err(|why| VertexRefusal::Reach { face, why })?;
             read.push((face, sine, reach));
