@@ -478,12 +478,11 @@ impl SsiLimb {
         std::borrow::Cow::Borrowed(match self {
             Self::OnLocus => "the fitted carrier's on-locus residual is within the tolerance",
             Self::HullSup => {
-                "the bound on the fitted carrier's distance from its surfaces is within the \
-                 tolerance"
+                "the fitted carrier's bounded distance from its surfaces is within the tolerance"
             }
             Self::HullSupChart => {
-                "the bound on the fitted carrier's distance from its surface, read through its \
-                 pcurve, is within the tolerance"
+                "the fitted carrier's bounded distance from its charted surface is within the \
+                 tolerance"
             }
             Self::HullValue => {
                 "the fitted carrier's distance from its surfaces at a break is within the tolerance"
