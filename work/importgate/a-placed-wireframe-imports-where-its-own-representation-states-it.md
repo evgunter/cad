@@ -5,6 +5,7 @@ title: step-import: a wireframe that an assembly places imports unmoved, its pla
 status: closed
 opened: 2026-12-26
 closed: 2026-12-26
+pr: 11408
 priority: P0
 cost: E
 branch: importgate/assembly-placements
