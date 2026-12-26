@@ -319,3 +319,13 @@ may be all that a loft of arcs needs, where its walls' knots are points. Not
 checked: whether the door can be lifted for one without the other. LATHE
 looks into that.
 
+
+## Read 2026-12-26 (nothing run)
+
+Left open above: can the door be lifted for the weights without the knots? At the doors themselves, yes, they are separate:
+- the weights refuse in `weight_channel` (`crates/geom/src/net.rs`) and `Weights::points` (`crates/geom-core/src/spline/weights.rs`);
+- the knots refuse in `carrier_knots` (`net.rs`), which asks `Knots::is_point` and nothing of the weights.
+
+The type below is ready as well: `Weights::new` already admits a wide weight, and `Weights` keeps its `f64` vector as an option.
+
+What would still have to change with the weights alone is each production call of `Weights::points`: the curve's construction and `PlanChain::projective` in `curves/nurbs.rs`, and two in `surfaces/nurbs.rs` (one of them unwraps, so it would panic on a wide weight rather than refuse). The readers of `weights_f64_interim` were not studied in this pass, and they are the larger part.

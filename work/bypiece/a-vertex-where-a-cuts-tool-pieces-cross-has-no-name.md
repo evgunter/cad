@@ -75,3 +75,18 @@ does not, swapping one for the other in a document keeps every reference.
 
 The pinned rows build with every cell named, and the names do not move
 when the bars are listed in the other order.
+
+## Read 2026-12-26 (nothing run)
+
+`FusedToolPoint` is raised at three places, all in
+`crates/editor-core/src/names/emit_topo.rs`, for three different lacks:
+
+1. a row of `naming.edge_classes` whose edge is `topo::OperandEdge::Unread`;
+2. an operand-B edge classed on one side of the vertex only, where
+   `naming.fused_tool` is set ("ends here, at a point the fusing made");
+3. a one-operand seam that `fused_sense` finds no sense for.
+
+The error carries only the vertex and the shape, so the refusal does not say
+which. Not known: which one the pinned row meets. In 1 the kernel did not say
+the edge; in 2 the edge has a name and only the point has none. Next step:
+run the pinned row with the three told apart, since the fix may differ.

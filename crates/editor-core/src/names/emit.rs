@@ -53,7 +53,7 @@ use crate::node::RecipeNodeId;
 ///    legal document fails in the expensive direction. A variant that
 ///    several constructions reach carries a shape naming which.
 /// 5. A PRECISION LIMIT the model controls: [`Self::WayInZeroBand`],
-///    [`Self::JoinedPieceOffRoot`], [`Self::BandVerdictsDisagree`] and
+///    [`Self::BandVerdictsDisagree`] and
 ///    [`Self::PartnerUnread`], a verdict the tolerance band cannot give
 ///    on a sound result. Each ends in the model's lever alone.
 /// 6. An INPUT past the width a name or a record numbers it within:
@@ -392,14 +392,6 @@ pub enum NamingError {
         /// Which comparison decided zero.
         shape: WayShape,
     },
-    /// A split's joined set piece that the cover read as lying along an
-    /// operand edge and the way-along reading finds off it: the cover
-    /// read the piece over its own length, the way along reads it over
-    /// the root's. The lever is the geometry.
-    JoinedPieceOffRoot {
-        /// The joined piece, in the split's half.
-        edge: EdgeKey,
-    },
     /// Two band verdicts about one vertex, made over different lengths,
     /// disagree ([`DisagreeShape`]): edges flush only within the band
     /// read as on one another by one decision and off by the other. The
@@ -666,12 +658,6 @@ impl DisagreeShape {
 /// certified edge spans more zero bands.
 const AMBIGUITY_FACTOR_LEVER: &str = "raise the tolerance's ambiguity factor K";
 
-/// The lever of [`NamingError::JoinedPieceOffRoot`].
-const JOINED_PIECE_LEVER: &str = concat!(
-    geom_core::coincidence_move_arm!(),
-    " so the joined piece lies clearly on or clearly off that operand edge"
-);
-
 /// The lever of [`NamingError::PartnerUnread`].
 const PARTNER_UNREAD_LEVER: &str = concat!(
     geom_core::coincidence_move_arm!(),
@@ -835,11 +821,6 @@ impl crate::spoken::Say for NamingError {
             Self::WayInZeroBand { edge, shape } => {
                 write!(f, "{LIMIT_FRAMING}: edge {edge} {shape}")
             }
-            Self::JoinedPieceOffRoot { edge } => write!(
-                f,
-                "{LIMIT_FRAMING}: a split's joined piece {edge} lies off an operand edge its \
-                 cover holds"
-            ),
             Self::BandVerdictsDisagree { vertex, shape } => {
                 write!(f, "{LIMIT_FRAMING}: vertex {vertex} {shape}")
             }
@@ -1043,7 +1024,6 @@ impl NamingError {
             | Self::HoldingsUnread { .. }
             | Self::LostRegionsUnread(_) => Some(Category::Unruled),
             Self::WayInZeroBand { .. }
-            | Self::JoinedPieceOffRoot { .. }
             | Self::BandVerdictsDisagree { .. }
             | Self::PartnerUnread { .. } => Some(Category::Limit),
             Self::Band(_) | Self::Escalated { .. } | Self::PastWidth { .. } => None,
@@ -1076,11 +1056,10 @@ impl NamingError {
     fn lever(&self) -> &'static str {
         match self {
             Self::WayInZeroBand { .. } => AMBIGUITY_FACTOR_LEVER,
-            Self::JoinedPieceOffRoot { .. } => JOINED_PIECE_LEVER,
             Self::BandVerdictsDisagree { shape, .. } => shape.lever(),
             Self::PartnerUnread { .. } => PARTNER_UNREAD_LEVER,
             other => unreachable!(
-                "{other:?} has no lever: `NamingError::category` puts exactly the four \
+                "{other:?} has no lever: `NamingError::category` puts exactly the three \
                  precision-limit variants in `Category::Limit`, and only those ask for one"
             ),
         }
@@ -1104,6 +1083,23 @@ pub(crate) fn read_held(
         }),
         None => Ok(None),
     }
+}
+
+/// The member faces that the region discard row `row` lost held.
+///
+/// # Errors
+///
+/// As [`read_held`].
+pub(crate) fn lost_held(
+    holdings: &topo::Holdings,
+    row: usize,
+) -> Result<&BTreeSet<topo::MemberFace>, NamingError> {
+    Ok(read_held(holdings.lost(row), None)?.unwrap_or_else(|| {
+        unreachable!(
+            "discard row {row} has no holdings: a boolean's door reads one for every row of its \
+             naming's discards (`topo::BooleanBody::holdings`, `topo::NaryStep::holdings`)"
+        )
+    }))
 }
 
 /// The kernel's reason a face's holdings went unread, in words.
@@ -2317,14 +2313,6 @@ mod display_tests {
                 vec![edge0.as_str(), "runs neither way", "ambiguity factor K"],
             ),
             (
-                NamingError::JoinedPieceOffRoot { edge: edges.1 },
-                vec![
-                    edge1.as_str(),
-                    "lies off an operand edge",
-                    "that operand edge",
-                ],
-            ),
-            (
                 NamingError::BandVerdictsDisagree {
                     vertex: vtx,
                     shape: DisagreeShape::FlushSensesDisagree,
@@ -2536,10 +2524,9 @@ mod display_tests {
                 NamingError::UnsupportedUnionName { .. } => 22,
                 NamingError::WayInZeroBand { .. } => 23,
                 NamingError::BandVerdictsDisagree { .. } => 24,
-                NamingError::JoinedPieceOffRoot { .. } => 25,
-                NamingError::PastWidth { .. } => 26,
+                NamingError::PastWidth { .. } => 25,
                 NamingError::HoldingsUnread { .. } => 11,
-                NamingError::LostRegionsUnread(_) => 27,
+                NamingError::LostRegionsUnread(_) => 26,
             }
         };
         let covered: std::collections::BTreeSet<usize> =
@@ -3088,7 +3075,7 @@ mod walk_tests {
 /// only edge is one closed edge, at both ends, has no identity of its
 /// own, so a table naming it refuses typed — unless the name is a
 /// construction's own rim self-loop vertex. Hand-assembled: no document
-/// reaches a closed join yet (`work/borders/a-conventional-vertex-mints-no-edge-derived-name`).
+/// reaches a closed join yet (`work/orbit/a-conventional-vertex-mints-no-edge-derived-name`).
 #[cfg(test)]
 mod conventional_vertex_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

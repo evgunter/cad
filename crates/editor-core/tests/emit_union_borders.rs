@@ -1260,6 +1260,272 @@ fn the_pair_boolean_names_its_pieces_by_the_same_rule() {
     }
 }
 
+/// `parts` put together as an `Assemble` in `order` and cut from the block
+/// `[x, y, z]`, labelled `block`; and the union that holds the same pieces of
+/// the parts' faces that the cut leaves: the parts, and four slabs that cover
+/// all of the plane but the block, each showing the block's wall on its side
+/// and labelled `block` too. That holds of a face at a height inside `z`.
+struct CutAndUnion {
+    doc: ProfileDoc,
+    labels: BTreeMap<RecipeNodeId, &'static str>,
+    cut: RecipeNodeId,
+    union: RecipeNodeId,
+}
+
+impl CutAndUnion {
+    fn of(parts: &[(&'static str, Mem)], order: &[usize], [x, y, z]: [(f64, f64); 3]) -> Self {
+        let far = (-9.0, 9.0);
+        // Each slab at heights of its own, so that no two share a plane.
+        let slab = |x, y, k: f64| ("block", b(x, y, (z.0 - k, z.1 - z.0 + 3.0 * k)));
+        let mut members = parts.to_vec();
+        members.push(("block", b(x, y, (z.0, z.1 - z.0))));
+        members.extend([
+            slab((far.0, x.0), far, 0.01),
+            slab((x.1, far.1), far, 0.02),
+            slab(far, (far.0, y.0), 0.03),
+            slab(far, (y.1, far.1), 0.04),
+        ]);
+        let doc = ProfileDoc::empty_derived("a_cut_and_its_union", Tol::witness());
+        let (doc, ids) = placed(doc, &members);
+        let labels = ids.iter().zip(&members).map(|(&id, (l, _))| (id, *l));
+        let labels = labels.collect();
+        let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let read = ordered.iter().map(|&id| id.into()).collect();
+        let (doc, seat) = insert(
+            doc,
+            Node::Assemble {
+                members: editor_core::Bodies::spelled(read),
+            },
+        );
+        let (block, slabs) = (ids[parts.len()], &ids[parts.len() + 1..]);
+        let (doc, cut) = insert(doc, PairOp::Subtract.node(block, seat));
+        let all = [&ordered[..], slabs].concat();
+        let (doc, union) = crate::fixture::union_over(doc, &all);
+        Self {
+            doc,
+            labels,
+            cut,
+            union,
+        }
+    }
+
+    /// What `node` holds of the face `of`, as [`splits`] gives it, a wall
+    /// merged of several told as each of them: the cut merges the two halves
+    /// of a rod's wall, and the union cites each.
+    fn pieces(&self, ev: &Evaluation<f64>, node: RecipeNodeId, of: &str) -> Vec<Vec<String>> {
+        assert!(failure(ev, node).is_none(), "{:?}", failure(ev, node));
+        let mut found = splits(ev, &self.doc, node, &self.labels);
+        let mut pieces = found.remove(of).unwrap_or_default();
+        for walls in &mut pieces {
+            let each = walls.iter().flat_map(|w| w.split('+').map(str::to_owned));
+            *walls = each.collect();
+            walls.sort();
+        }
+        pieces.sort();
+        pieces
+    }
+}
+
+/// What the cut of [`CutAndUnion`] leaves of the plate's top is `want`, and
+/// what its union does, in every order of the parts.
+fn check_cut_by_parts(
+    at: &str,
+    parts: &[(&'static str, Mem)],
+    block: [(f64, f64); 3],
+    want: &[&[&str]],
+) {
+    check_cut_faces(at, parts, block, &[("plate:z=0.20", want)]);
+}
+
+/// As [`check_cut_by_parts`], of each face that `want` names.
+fn check_cut_faces(
+    at: &str,
+    parts: &[(&'static str, Mem)],
+    block: [(f64, f64); 3],
+    want: &[(&str, &[&[&str]])],
+) {
+    for order in permutations(&(0..parts.len()).collect::<Vec<_>>()) {
+        let both = CutAndUnion::of(parts, &order, block);
+        let ev = run(&both.doc);
+        for (which, node) in [("union", both.union), ("cut", both.cut)] {
+            for &(face, want) in want {
+                let got = both.pieces(&ev, node, face);
+                assert_eq!(
+                    got,
+                    wall_sets(want),
+                    "{at} {order:?}: {face} of the {which}"
+                );
+            }
+        }
+    }
+}
+
+/// The plate a tool lies on, 2 long, 1 wide and 0.2 high, and a bar on it
+/// from end to end between `y`. The rims at the bar's ends run flush with the
+/// plate's, so none crosses another
+/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+fn bar(label: &'static str, y: (f64, f64)) -> (&'static str, Mem) {
+    (label, b((-1.0, 1.0), y, (0.2, 0.2)))
+}
+
+/// `sets` of walls as [`splits`] gives them.
+fn wall_sets(sets: &[&[&str]]) -> Vec<Vec<String>> {
+    let sorted = |set: &&[&str]| {
+        let mut set = w(set);
+        set.sort();
+        set
+    };
+    let mut sets: Vec<_> = sets.iter().map(sorted).collect();
+    sets.sort();
+    sets
+}
+
+/// The plate of [`bar`].
+fn plate_of_a_tool() -> (&'static str, Mem) {
+    ("plate", b((-1.0, 1.0), (-0.5, 0.5), (0.0, 0.2)))
+}
+
+/// **A face of a cut's tool is divided by what the fusing of its parts took
+/// of it and what the cut left out of it, as one.** A bar lies across a
+/// plate and a block is cut by the two, so the plate's top is left on each
+/// side of the bar. Where the bar's strip runs out past the block, the strip
+/// and all of the top beyond the block touch, and are one obstacle: each piece
+/// cites the bar's side and every wall of the block that it meets. Where the
+/// block holds the plate's length the strip touches nothing beyond it, and
+/// what lies past a wall of the block along the bar borders one piece alone,
+/// which does not cite it.
+///
+/// *Breaks if* the fold that fused the tool is not read (the cut then
+/// refuses, or cites the block's walls alone), or its regions and the cut's
+/// are read apart.
+#[test]
+fn a_tools_face_is_divided_by_the_fusing_and_the_cut_together() {
+    let parts = [plate_of_a_tool(), bar("bar", (-0.2, 0.2))];
+    let (low, high) = ("bar:y=-0.20", "bar:y=0.20");
+    let (along_low, along_high) = ("block:y=-0.40", "block:y=0.40");
+    let block = |x| [x, (-0.4, 0.4), (0.1, 0.3)];
+    check_cut_by_parts(
+        "neither end",
+        &parts,
+        block((-1.2, 1.3)),
+        &[&[low], &[high]],
+    );
+    let end = "block:x=0.30";
+    let want: [&[&str]; 2] = [&[low, end, along_low], &[high, end, along_high]];
+    check_cut_by_parts("one end", &parts, block((-1.2, 0.3)), &want);
+    let (west, east) = ("block:x=-0.90", "block:x=-0.30");
+    let want: [&[&str]; 2] = [
+        &[low, west, east, along_low],
+        &[high, west, east, along_high],
+    ];
+    check_cut_by_parts("both ends", &parts, block((-0.9, -0.3)), &want);
+}
+
+/// **The strips of several bars are one obstacle where each runs out past the
+/// block**, through the plate's top beyond it: with two bars and with three,
+/// in every order of the parts.
+#[test]
+fn a_tools_face_under_several_bars_is_named_in_every_order() {
+    let left = bar("left", (-0.3, -0.2));
+    let right = bar("right", (0.2, 0.3));
+    let block = [(-0.9, 0.8), (-0.4, 0.4), (0.1, 0.3)];
+    let (west, east) = ("block:x=-0.90", "block:x=0.80");
+    let low: &[&str] = &["left:y=-0.30", west, east, "block:y=-0.40"];
+    let high: &[&str] = &["right:y=0.30", west, east, "block:y=0.40"];
+    let two = [plate_of_a_tool(), left.clone(), right.clone()];
+    let mid: &[&str] = &["left:y=-0.20", "right:y=0.20", west, east];
+    check_cut_by_parts("two bars", &two, block, &[low, mid, high]);
+    let three = [plate_of_a_tool(), left, bar("mid", (-0.05, 0.05)), right];
+    let mids: [&[&str]; 2] = [
+        &["left:y=-0.20", "mid:y=-0.05", west, east],
+        &["mid:y=0.05", "right:y=0.20", west, east],
+    ];
+    check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
+}
+
+/// **A tool in two places is fused in each**, and a cut reads each fusing in
+/// its own keys: a plate with a bar on it, and further along another plate,
+/// bare or with a bar of its own. The first plate's top is divided the same
+/// either way, by its own bar and by the block's wall that the bar runs out
+/// past. The second stands inside the block's length, so its bar alone divides
+/// it.
+///
+/// *Breaks if* an edge that one place's fusing ended with is read as another's
+/// of the same key: the cut then refuses, or leaves out the bar's side.
+#[test]
+fn a_tool_in_two_places_is_divided_in_each_by_its_own_bar() {
+    let far = ("far", b((2.0, 4.0), (-0.5, 0.5), (0.0, 0.2)));
+    let its_bar = ("its bar", b((2.0, 4.0), (-0.1, 0.3), (0.2, 0.2)));
+    let bare = [plate_of_a_tool(), bar("bar", (-0.2, 0.2)), far];
+    let barred: Vec<_> = bare.iter().cloned().chain([its_bar]).collect();
+    let block = [(-0.95, 4.05), (-0.4, 0.4), (0.1, 0.3)];
+    let west = "block:x=-0.95";
+    let near: &[&[&str]] = &[
+        &["bar:y=-0.20", west, "block:y=-0.40"],
+        &["bar:y=0.20", west, "block:y=0.40"],
+    ];
+    let whole: &[&[&str]] = &[];
+    let split: &[&[&str]] = &[&["its bar:y=-0.10"], &["its bar:y=0.30"]];
+    for (at, parts, far) in [("bare", &bare[..], whole), ("barred", &barred, split)] {
+        let want = [("plate:z=0.20", near), ("far:z=0.20", far)];
+        check_cut_faces(at, parts, block, &want);
+    }
+}
+
+/// **A round part divides as a bar does.** A post stands on the plate, and the
+/// block is a slot narrower than it: what the post took of the top and all of
+/// the top beyond the block are one obstacle, and each piece cites the post's
+/// wall, both halves of it.
+#[test]
+fn a_tools_face_round_a_post_is_divided_by_it() {
+    let parts = [plate_of_a_tool(), ("post", Mem::Rod(0.3, 0.2, 0.2))];
+    let post = "post:curved";
+    let sides = ["block:y=-0.10", "block:y=0.10"];
+    let want: [&[&str]; 2] = [
+        &[post, post, "block:x=-0.70", sides[0], sides[1]],
+        &[post, post, "block:x=0.80", sides[0], sides[1]],
+    ];
+    let block = [(-0.7, 0.8), (-0.1, 0.1), (0.1, 0.3)];
+    check_cut_by_parts("a post", &parts, block, &want);
+}
+
+/// **A strip that comes to a point.** The bar's end is a point, and the block
+/// is slid along it. With the point past the block's wall the strip runs out
+/// through the wall, and divides. With the point inside the block the top is
+/// in one piece round it. With the point on the wall the strip and the top
+/// beyond the block meet at that point alone, and that is enough to make them
+/// one obstacle, so the union cites the block's walls. The cut makes a vertex
+/// there, which it does not name
+/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+#[test]
+fn a_strip_that_ends_in_a_point_on_the_blocks_wall_touches_what_lies_beyond_it() {
+    let pointed = |x: f64| {
+        let (near, end) = (x + 0.2, 1.0);
+        let ring = vec![(x, 0.0), (near, -0.2), (end, -0.2), (end, 0.2), (near, 0.2)];
+        [plate_of_a_tool(), ("bar", Mem::Prism(vec![ring], 0.2, 0.2))]
+    };
+    let block = [(-0.9, 1.2), (-0.4, 0.4), (0.1, 0.3)];
+    let west = "block:x=-0.90";
+    let want: [&[&str]; 2] = [
+        &["bar:slant", "bar:y=-0.20", west, "block:y=-0.40"],
+        &["bar:slant", "bar:y=0.20", west, "block:y=0.40"],
+    ];
+    check_cut_by_parts("past the wall", &pointed(-0.95), block, &want);
+    check_cut_by_parts("inside", &pointed(-0.8), block, &[]);
+    for order in [[0, 1], [1, 0]] {
+        let on_it = CutAndUnion::of(&pointed(-0.9), &order, block);
+        let ev = run(&on_it.doc);
+        let union = on_it.pieces(&ev, on_it.union, "plate:z=0.20");
+        assert_eq!(union, wall_sets(&want), "{order:?}: the union");
+        let why = ev.node_error(on_it.cut).expect("the cut refuses");
+        let why = why.kind.to_string();
+        assert!(
+            why.contains("where parts of the cutting tool meet"),
+            "{order:?}: {why}"
+        );
+    }
+}
+
 /// The tied-prongs block (`resolve_group_membership`'s fixture): a
 /// 4×4×4 block with a U-shaped fork cut through it, whose two slot
 /// ceilings are ONE face of the fork, so the block's table ties them.
@@ -3354,6 +3620,77 @@ fn a_region_lost_from_two_merged_tops_touches_another_by_each_ones_own_part() {
         b((2.0, 10.0), (5.0, 8.0), (1.0, 2.0)),
         b((3.0, 4.0), (-1.0, 5.0), (1.0, 2.0)),
         [&["e:x=3.00"], &["e:x=4.00"]],
+    );
+}
+
+/// `a` covers all of `c`'s top and a part of `b`'s and of `d`'s, and the two
+/// parts stand 1 apart in the one region that is lost. `d` overlaps `c` there,
+/// so its own region, where it joins last, shares area with `c`'s part and not
+/// with `b`'s. `b`'s part borders the large piece alone: `a`'s wall at `x = 2`
+/// is no divider's.
+#[test]
+fn two_parts_of_one_lost_region_that_stand_apart_are_two_obstacles() {
+    let ell = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        (9.0, 3.0),
+        (9.0, 5.0),
+        (0.0, 5.0),
+    ];
+    right_in_every_order(
+        "parts apart",
+        &labelled(
+            "parts apart",
+            vec![
+                ("b", Mem::Prism(vec![ell], 0.0, 2.0)),
+                ("c", b((4.0, 6.0), (0.0, 3.0), (0.0, 2.0))),
+                ("d", b((5.0, 9.0), (0.0, 3.0), (0.0, 2.0))),
+                ("a", b((2.0, 7.0), (-1.0, 3.0), (1.0, 2.0))),
+                ("e", b((7.0, 8.0), (-1.0, 6.0), (1.0, 3.0))),
+            ],
+        ),
+        &[
+            ("b:z=2.00", vec![w(&["a:y=3.00", "e:x=7.00"])]),
+            ("b:z=2.00+d:z=2.00", vec![w(&["e:x=8.00"])]),
+        ],
+    );
+}
+
+/// `h` and `g` are rods about one axis. `h` covers all of `g`'s top, and parts of
+/// `k`'s and `m`'s that stand 2 apart, each with an arc of the one rim. `a` lies
+/// on `m`'s part alone, so its walls are no divider's. Four of its orders.
+#[test]
+fn two_parts_with_arcs_of_one_rim_are_two_obstacles() {
+    let (doc, ids, labels) = labelled(
+        "arcs of one rim",
+        vec![
+            ("k", b((-4.0, 5.0), (-2.0, -1.0), (0.0, 2.0))),
+            ("g", Mem::Rod(1.75, 0.0, 2.0)),
+            ("m", b((-3.0, 4.0), (1.0, 5.0), (0.0, 2.0))),
+            ("n", b((3.0, 4.0), (-4.0, 2.0), (0.0, 2.0))),
+            ("a", b((-1.0, 3.0), (1.0, 4.0), (1.0, 3.0))),
+            ("h", Mem::Rod(2.25, 1.0, 2.0)),
+        ],
+    );
+    let read: Vec<_> = [
+        [4, 0, 1, 5, 3, 2],
+        [0, 1, 2, 3, 4, 5],
+        [2, 3, 5, 1, 0, 4],
+        [5, 4, 3, 2, 1, 0],
+    ]
+    .into_iter()
+    .map(|order| {
+        let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
+        (order.to_vec(), read_splits(&d, n, &labels))
+    })
+    .collect();
+    let rim = || vec![w(&["h:curved+h:curved"])];
+    assert_right(
+        "arcs of one rim",
+        &read,
+        &[("k:z=2.00", rim()), ("k:z=2.00+m:z=2.00+n:z=2.00", rim())],
     );
 }
 

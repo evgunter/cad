@@ -25,6 +25,18 @@ On `main` at `a72ea3769d` the three orders panic: "internal error: entered
 unreachable code" in `one_operand_chord` or `senses_at`
 (`crates/editor-core/src/names/emit_topo.rs`).
 
+Bars that end flush with the plate under them do the same. Each scene builds
+in the other orders with one set of names and the right volume, and with one
+bar both orders build:
+
+| Plate | Bars, x ±1 × 0.2..0.4 | Cut from | Refuses |
+|---|---|---|---|
+| ±1 × ±0.5 × 0..0.2 | y -0.3..-0.2 and 0.2..0.3 | -1.2..1.3 × ±0.4 × 0.1..0.3 | 2 orders of 6 |
+| ±1 × ±0.5 × 0..0.2 | y -0.3..-0.2 and 0.2..0.5 | -1.2..1.3 × -0.4..0.35 × 0.1..0.3 | 1 order of 6 |
+
+The plate joins last in each that refuses. Not traced. Measured on the cure of
+`a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug`.
+
 P0: whether a plain cut builds follows the order of its tool's parts.
 
 ## Why
@@ -52,3 +64,19 @@ names, and `an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order`
 (`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`) admits no
 refusal. If that changes a name that the three building orders give today, say
 which.
+
+## Read 2026-12-26 (nothing run)
+
+What the "Why" says of `Unread` holds in the code: `Through::of`
+(`crates/topo/src/boolean/material.rs`) puts such an edge in `run_together`, and
+`restate` turns a made edge with no `piece_of` into `FusedEdge::Unread`.
+
+Why the order matters: for two straight edges with no crease, `kept_edge`
+(`edge_join.rs`) always answers the second. `joinable` takes the two from
+`Pass::starts`, filled in half-edge arena order. So the key kept follows the
+arena, not which stretch is a tool edge.
+
+The record a cure needs exists: each step's `BooleanNaming::edge_joins` has both
+`kept` and `gone`, and `join_covers` lists every edge a kept one holds. Of the
+joins themselves, `Through::of` reads `kept` alone, into `many_edges`. Next step:
+whether both stretches' tool edges and seams can be read off `join_covers` there.

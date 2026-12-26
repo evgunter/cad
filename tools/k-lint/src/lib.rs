@@ -13,10 +13,12 @@
 //! # What gets flagged
 //!
 //! 1. **In-band / invalid outcomes** — a recorded `indeterminate` is a
-//!    margin INSIDE the ambiguity band `(ε, Kε)` (maximal fragility;
-//!    the kernel refused typed), an `invalid` is a poisoned margin. So is
-//!    a length read `within` the band and past ε: its margin is in band,
-//!    whatever its reader made of it, and it answered.
+//!    margin INSIDE the ambiguity band `(ε, Kε)` (maximal fragility),
+//!    and an `invalid` is a poisoned margin. So is a length read `within`
+//!    the band and past ε: its margin is in band, whatever its reader
+//!    made of it, and it answered. An `indeterminate` is not by itself a
+//!    refusal: the deciding site may refuse or fold, and
+//!    `docs/K-REPORT.md`'s M11 addendum says how to read a landing.
 //! 2. **Band proximity** (the spec's "within 10^2 of the ambient band
 //!    at ANY supported ε row" — the sweep runs all three supported ε
 //!    rows, so every row is linted at its own recorded band):
@@ -33,11 +35,12 @@
 //!    smaller than [`BASELINE_FLOOR_MARGIN`], the bottom edge of the
 //!    committed baseline's ε-INDEPENDENT distribution (see "Threshold
 //!    provenance").
-//! 4. **Below the ε-coupled floor** — for the ε-coupled families
-//!    ([`EPS_COUPLED_PREDICATES`]), whose margin is a headroom against
-//!    an ε-scaled target rather than a model-scale distance: a definite
-//!    margin below [`EPS_COUPLED_FLOOR_RATIO`] · ε. Those families are
-//!    NOT subject to rules (2) or (3) — see "The ε-coupled families".
+//! 4. **Below the ε-coupled floor** — for the committed eras' ε-coupled
+//!    family ([`ERA_EPS_COUPLED_PREDICATES`]), whose margin is a headroom
+//!    against an ε-scaled target rather than a model-scale distance: a
+//!    definite margin below [`EPS_COUPLED_FLOOR_RATIO`] · ε, in place of
+//!    rules (2) and (3). **No fresh row answers to it**: see "The
+//!    ε-coupled families".
 //!
 //! Ratio rules (2), (3) and (4) apply only to samples deciding against an
 //! AMBIENT band (`band_zero ≥` [`AMBIENT_BAND_MIN`]): the kernel also
@@ -106,7 +109,7 @@
 //! ε-proportional — it is the CONVERGED quadrature's face extent, so it
 //! converges toward a fixed ~0.4025621 m as ε tightens instead of
 //! tracking ε. It therefore belongs under the metre rules, NOT in
-//! [`EPS_COUPLED_PREDICATES`], and at 0.40 m (4 decades above the
+//! [`ERA_EPS_COUPLED_PREDICATES`], and at 0.40 m (4 decades above the
 //! floor, outside the gap) the population count, its P0, and the gap's
 //! emptiness are identical whichever way it is classified.
 //!
@@ -138,17 +141,21 @@
 //!
 //! # The ε-coupled families (rule 4)
 //!
-//! [`EPS_COUPLED_PREDICATES`] lists the predicates whose recorded
-//! margin is a headroom against an ε-SCALED target rather than a
-//! model-scale distance. Today it is empty. Its one member was
+//! [`ERA_EPS_COUPLED_PREDICATES`] lists the predicates of the committed
+//! eras whose recorded margin is a headroom against an ε-SCALED target
+//! rather than a model-scale distance. Its one member is
 //! `props_quad_converged`, the adaptive-quadrature stopping test, which
 //! recorded `1024·ε − width`, so its margin shrank with ε BY
 //! CONSTRUCTION (baseline minima 8.3952e-4 / 1.6467e-7 / 3.3595e-10 at
-//! 1e-6 / 1e-9 / 1e-12). Measure door unit B stopped minting it (a
-//! face's width is compared with the caller's resolution, not decided)
-//! and unit C removed the reporting target it measured against;
-//! [`ERA_EPS_COUPLED_PREDICATES`] keeps it for the committed eras'
-//! samples, which the rest of this section is about.
+//! 1e-6 / 1e-9 / 1e-12). The kernel no longer mints it (a face's width
+//! is compared with the caller's resolution, not decided), and this
+//! section is about its committed samples.
+//!
+//! **A fresh sweep has no ε-coupled family here, so rule (4) judges
+//! none of its rows** ([`lint_csv`], [`lint_sample`]): rules (1) to (3)
+//! judge every one. Which live margins are ε-coupled, and how such a
+//! margin should be judged, is
+//! `work/instr/k-lint-eps-coupled-criterion-unwritten`.
 //!
 //! No fixed metre floor can be both clean at 1e-12 and informative, so
 //! this family is taken out from under rule (3). It is taken out from
@@ -176,14 +183,12 @@
 //! positive: it is the same decision fragility rule (2) exists to name,
 //! measured where this family actually lives.
 //!
-//! Membership is an explicit allow-list, never inferred. A NEW
-//! ε-coupled predicate is not on it, so it stays under rules (2) and
-//! (3) and flags loudly until someone rules on it — the fail-loud
-//! direction.
+//! A live ε-coupled predicate stays under rules (2) and (3) and flags
+//! loudly — the fail-loud direction.
 //!
 //! **That promise is carried by the TIGHT rows, and it is worth being
 //! precise about which** (review NOTE-2, pinned in
-//! `tests/review_probes.rs`): at 1e-9 and 1e-12 a not-yet-ruled
+//! `tests/review_probes.rs`): at 1e-9 and 1e-12 a live
 //! ε-coupled family's margins scale down with ε, land far below
 //! [`BASELINE_FLOOR_MARGIN`], and trip rules (2) and (3) together. At
 //! the 1e-6 row they do not — rule (2)'s cap below leaves most of such
@@ -191,27 +196,6 @@
 //! passes clean). The sweep always runs all three rows, so CI always
 //! has the rows where the promise binds; a single-row run at 1e-6 would
 //! not, and should not be trusted to surface a new ε-coupled family.
-//!
-//! **A name can be ε-coupled and still belong off the roster, and that
-//! ruling is recorded rather than left to the omission's silence**
-//! ([`EPS_COUPLED_UNRULED`]). Rule (4)'s floor is the lower tail of
-//! ONE family's measured `|m|/ε`, so a name that has contributed no
-//! draw to it cannot be put under it: that would be a distribution
-//! ruling with no distribution. Such a name stays under rules (2) and
-//! (3), where the paragraph above says it is loud at the tight rows
-//! — **and only there, and only on the positive side.** Rule (4)'s
-//! own population is two-sided (24 and 48 NEGATIVE draws at the 1e-9
-//! and 1e-12 rows of the committed era, its P0 among them), so a
-//! recorded ε-coupled margin is a signed headroom whose refusal side
-//! nothing bounds, and a large negative one passes both metre rules
-//! clean. An unruled name's rows are therefore a FINDING in their own
-//! right ([`Scan::unruled`]): the CLI counts them per file, prints
-//! them ahead of the flags, and fails the run naming the open ruling
-//! rather than a baseline re-derivation that will not move. Gating on
-//! the NAME is what makes the guard independent of a row's sign.
-//! The list is empty today: its one entry, the quadrature budget exit's
-//! `props_quad_last_round`, retired with the exit (`docs/K-REPORT.md`,
-//! "Maintenance: this roster is a RECORD").
 //!
 //! # Rule (2)'s discrimination floor
 //!
@@ -317,110 +301,13 @@ pub const PROXIMITY_FACTOR: f64 = 1e2;
 /// parted, and it cannot tell you which one moved.
 pub const BASELINE_FLOOR_MARGIN: f64 = 4.0e-5;
 
-/// The ε-coupled families: predicates whose recorded margin is a
-/// headroom against an ε-scaled target, not a model-scale distance.
-/// Exempt from rules (2) and (3), watched by rule (4) instead — the
-/// argument is in the module docs ("The ε-coupled families"). An
-/// explicit allow-list on purpose: a new ε-coupled predicate is NOT on
-/// it and keeps flagging under the metre rules until someone rules.
-///
-/// **PINNED TO ITS MINT SITES' SPELLING — read
-/// `tests/predicate_roster.rs` for what that does and does not
-/// cover**, because the pin's reach is narrower than this sentence can
-/// honestly summarise. It reads the quadrature's mint sources (every
-/// file under `crates/geom-brep/src/props/quad/`) across the cargo-root
-/// boundary
-/// and reds if a name here stops being minted there; if a rostered
-/// mint's margin stops deriving from the whole identifier `target_len`
-/// in its own enclosing function, or that binding stops being
-/// `QUAD_TARGET_LEN_FACTOR * eps` (rule (4)'s premise, not just its
-/// key); if a mint acquires such a margin and is neither rostered nor
-/// excused there by name; or if any `k_stats::decide` in those files drops
-/// out of the parse.
-///
-/// **What no test here can see** is a predicate the kernel adds to this
-/// class by a route that is not `target_len`, or in a file that table
-/// does not list. Membership is a property, that property is written
-/// nowhere a test can evaluate over a name — `target_len` is this one
-/// family's spelling of it, not the criterion — and
-/// `work/instr/k-lint-eps-coupled-criterion-unwritten` is where the
-/// criterion is scheduled. The allow-list's fail-loud posture above is
-/// why the residue is a diagnosis gap and not an open gate.
-///
-/// **A name can satisfy the criterion's spelling and still belong off
-/// this list** — see [`EPS_COUPLED_UNRULED`], which is where that is
-/// recorded and where the CLI reads it from.
-///
-/// **Empty today.** Its one member, `props_quad_converged`, was the
-/// quadrature's convergence test against the reporting target; the
-/// target became a resolution, which is compared and not decided
-/// (`[tolerance.measure]`), so nothing mints it. Rule (4) stays
-/// specified for the next family, and its floor's provenance reads the
-/// committed eras through [`ERA_EPS_COUPLED_PREDICATES`].
-pub const EPS_COUPLED_PREDICATES: [&str; 0] = [];
-
 /// **The ε-coupled family as the committed eras recorded it**: the
 /// names [`EPS_COUPLED_FLOOR_RATIO`] and the metre rules' constants were
 /// cut against, read from those eras' files. A historical fact about
-/// committed data, not the live roster ([`EPS_COUPLED_PREDICATES`]).
+/// committed data: no fresh row is judged by it.
 pub const ERA_EPS_COUPLED_PREDICATES: [&str; 1] = ["props_quad_converged"];
 
-/// **Names ε-coupled by the same reading as [`EPS_COUPLED_PREDICATES`]
-/// that are deliberately NOT on it, each with the reason**, as
-/// `(predicate, why)`.
-///
-/// Rule (4)'s floor is a MEASUREMENT of one family's lower tail
-/// ([`EPS_COUPLED_FLOOR_RATIO`]), not a property of ε-coupling. A name
-/// that has contributed no draw to it cannot be put under it without
-/// ruling on a distribution that does not exist, so the ruling is
-/// recorded here instead of being left to a roster omission's silence.
-/// `docs/K-REPORT.md`, "Maintenance: this roster is a RECORD", carries
-/// the reasoning; this is its machine-readable half.
-///
-/// **Not a mute, and not the same claim as ROSTERING would be.** An
-/// entry's rows stay under rules (2) and (3) and are judged exactly as
-/// any unrostered name's. What the entry adds is that a row of it is
-/// itself a FINDING ([`Scan::unruled`]): the entry is here because the
-/// family has no distribution, so the first row is that premise
-/// expiring, and the CLI fails the run naming the open ruling instead
-/// of the baseline floor's recourse, which did not move. It is a
-/// finding of rules (2)/(3)'s kind rather than rule (1)'s, so
-/// `--gate-rule-1-only` demotes it with them — the E6 driver row's
-/// recorded demotion covers it for the same reason it covers those.
-///
-/// **Why the appearance gates rather than merely printing.** The
-/// metre rules catch a POSITIVE row loudly at the tight ε rows
-/// (`tests/predicate_roster.rs`), and catch nothing on the refusal
-/// side: a large negative margin is decisive, passes both rules clean,
-/// and `crates/topo/src/props.rs` (`walk_set`'s doc: a face a later
-/// round refuses stands at the enclosure it held, and the refusal
-/// surfaces only where the walk runs out undecided) carries such a
-/// refusal on the certificate — so refusals can accumulate on a wholly
-/// green suite. Gating on
-/// the NAME is the one statement that does not depend on a row's sign
-/// or size.
-///
-/// `tests/threshold_provenance.rs` carries the other half, over the
-/// committed era rule (4)'s floor is cut from.
-///
-/// **Empty today.** Its one entry, the budget exit's
-/// `props_quad_last_round`, retired with the exit (PR 5589;
-/// `docs/K-REPORT.md` keeps the ruling's record). The guard stays for
-/// the next such name: [`lint_csv_ruled`] takes the list as an argument,
-/// so `tests/cli_contract.rs` drives it with a synthetic entry.
-pub const EPS_COUPLED_UNRULED: &[(&str, &str)] = &[];
-
-/// The recorded reason `predicate` is ε-coupled and deliberately off
-/// [`EPS_COUPLED_PREDICATES`], if it is.
-#[must_use]
-pub fn eps_coupled_excuse(predicate: &str) -> Option<&'static str> {
-    EPS_COUPLED_UNRULED
-        .iter()
-        .find(|(n, _)| *n == predicate)
-        .map(|(_, why)| *why)
-}
-
-/// Rule (4)'s floor for [`EPS_COUPLED_PREDICATES`], in units of ε:
+/// Rule (4)'s floor for [`ERA_EPS_COUPLED_PREDICATES`], in units of ε:
 /// P0 of the baseline's |m|/ε population (minimum 164.674), rounded
 /// down to 1.5e2 = 15·Kε with 8.9% of headroom.
 ///
@@ -467,12 +354,6 @@ pub fn eps_coupled_excuse(predicate: &str) -> Option<&'static str> {
 /// test is where the move happens.
 pub const EPS_COUPLED_FLOOR_RATIO: f64 = 1.5e2;
 
-/// Whether `predicate` is one of the [`EPS_COUPLED_PREDICATES`].
-#[must_use]
-pub fn is_eps_coupled(predicate: &str) -> bool {
-    EPS_COUPLED_PREDICATES.contains(&predicate)
-}
-
 /// Rule (2)'s definite-side threshold at a row whose escalation
 /// threshold is `band_escalate`: `10²·Kε`, capped at
 /// [`BASELINE_FLOOR_MARGIN`] where the raw ratio stops discriminating
@@ -496,7 +377,7 @@ pub enum Reason {
     NearBandAbove,
     /// Definite margin below [`BASELINE_FLOOR_MARGIN`].
     BelowBaselineFloor,
-    /// An [`EPS_COUPLED_PREDICATES`] margin below
+    /// An [`ERA_EPS_COUPLED_PREDICATES`] margin below
     /// [`EPS_COUPLED_FLOOR_RATIO`] · ε.
     BelowEpsCoupledFloor,
 }
@@ -505,10 +386,10 @@ impl Reason {
     /// **Which RULE this reason belongs to, as the CLI tallies it.**
     ///
     /// The distinction is load-bearing since M10-6: rule 1 detects a
-    /// margin in the band, undecided (`indeterminate`) or a length read as
-    /// within it (`within`), or a poisoned one (`invalid`) — a defect wherever it appears, and
-    /// the trigger ERROR-DESIGN E6 names for re-opening the K
-    /// question. Rules 2 and 3 detect margins that are DECIDED but sit
+    /// margin in the band, classified `indeterminate` or a length read as
+    /// within it (`within`), or a poisoned one (`invalid`) — to be read
+    /// wherever it appears, and the trigger ERROR-DESIGN E6 names for
+    /// re-opening the K question. Rules 2 and 3 detect margins that are DECIDED but sit
     /// near a threshold or below a calibrated floor — a statement
     /// about the distribution, which a population that refines margins
     /// toward zero by construction will make in bulk without anything
@@ -638,25 +519,6 @@ pub struct Scan {
     /// floor. The CLI PRINTS this — the cap is never silent (module
     /// docs, "Rule (2)'s discrimination floor").
     pub proximity_capped: Option<(f64, f64)>,
-    /// How many rows this file carries for each
-    /// [`EPS_COUPLED_UNRULED`] name that appears in it, in roster
-    /// order, entries with no row omitted.
-    ///
-    /// **The ruling's premise, re-read on every scan, and a finding
-    /// when it fails.** Each entry is off rule (4) because it has no
-    /// distribution to cut a floor from; a non-empty count here says
-    /// that is no longer true of this file. The CLI prints it ahead of
-    /// the flags — the ruling is never silent about its own expiry,
-    /// the posture [`Scan::proximity_capped`] already has — and
-    /// FAILS the run on it, on rules (2)/(3)'s demotable side.
-    ///
-    /// Counted for every outcome, because the question is whether the
-    /// family has a distribution at all: a `zero` or in-band row is as
-    /// much of one as a definite row, and neither metre rule would say
-    /// so. The rows are ALSO judged by rules (2) and (3) exactly as
-    /// before; this column is a second, independent statement about
-    /// the same file.
-    pub unruled: Vec<(&'static str, usize)>,
 }
 
 /// The sweep's CSV header: the column order this file's rules are
@@ -798,8 +660,8 @@ pub struct ParseError {
 /// clean. Exposed for the litmus test, which synthesizes the #99
 /// datum against every supported ε row's band.
 ///
-/// `predicate` selects the rule set: the [`EPS_COUPLED_PREDICATES`]
-/// answer to rule (4) instead of rules (2) and (3) — module docs.
+/// A fresh row: rules (1) to (3), whatever its predicate. A committed
+/// era's ε-coupled row is [`lint_sample_under`]'s.
 #[must_use]
 pub fn lint_sample(
     predicate: &str,
@@ -808,19 +670,12 @@ pub fn lint_sample(
     band_escalate: f64,
     outcome: &str,
 ) -> Vec<Reason> {
-    lint_sample_under(
-        &EPS_COUPLED_PREDICATES,
-        predicate,
-        margin,
-        band_zero,
-        band_escalate,
-        outcome,
-    )
+    lint_sample_under(&[], predicate, margin, band_zero, band_escalate, outcome)
 }
 
-/// [`lint_sample`] with `coupled` as the ε-coupled roster in place of
-/// [`EPS_COUPLED_PREDICATES`]: how a committed era's rows lint under the
-/// roster they were recorded against ([`ERA_EPS_COUPLED_PREDICATES`]).
+/// [`lint_sample`] with the `coupled` predicates answering to rule (4)
+/// in place of rules (2) and (3): how a committed era's rows lint under
+/// the roster they were recorded against ([`ERA_EPS_COUPLED_PREDICATES`]).
 #[must_use]
 pub fn lint_sample_under(
     coupled: &[&str],
@@ -889,26 +744,11 @@ pub fn lint_sample_under(
 /// comes back in [`Scan::flags`], and the CLI turns it into its own
 /// failure voice.
 pub fn lint_csv(text: &str) -> Result<Scan, ParseError> {
-    lint_csv_ruled(text, EPS_COUPLED_UNRULED)
-}
-
-/// [`lint_csv`] against an explicit unruled list in place of
-/// [`EPS_COUPLED_UNRULED`]: the scan counts a row of any `ruled` name
-/// into [`Scan::unruled`].
-///
-/// # Errors
-///
-/// As [`lint_csv`].
-pub fn lint_csv_ruled(
-    text: &str,
-    ruled: &'static [(&'static str, &'static str)],
-) -> Result<Scan, ParseError> {
     let mut flags = Vec::new();
     let mut zero_arm: Vec<ZeroArmTally> = Vec::new();
     let mut scanned = 0usize;
     let mut symbolic = 0usize;
     let mut proximity_capped = None;
-    let mut unruled = vec![0usize; ruled.len()];
     if text.is_empty() {
         return Err(ParseError {
             line: 1,
@@ -1011,13 +851,6 @@ pub fn lint_csv_ruled(
         if out == "symbolic" {
             symbolic += 1;
         }
-        // Counted for EVERY outcome, not just the definite arm: the
-        // question this column answers is whether the family has a
-        // distribution at all, and a `zero` or in-band row is as much
-        // of one as a `positive`.
-        if let Some(k) = ruled.iter().position(|(n, _)| *n == pred) {
-            unruled[k] += 1;
-        }
         // Record (once) that rule (2)-above is running capped on this
         // file's ambient rows, so the CLI can say so out loud.
         if band_zero >= AMBIENT_BAND_MIN && proximity_capped.is_none() {
@@ -1067,12 +900,6 @@ pub fn lint_csv_ruled(
         flags,
         zero_arm,
         proximity_capped,
-        unruled: ruled
-            .iter()
-            .zip(unruled)
-            .filter(|(_, n)| *n > 0)
-            .map(|((name, _), n)| (*name, n))
-            .collect(),
     })
 }
 
@@ -1143,7 +970,7 @@ mod tests {
             lint_sample("p", 0.0, 5e-324, 1e-323, "invalid"),
             vec![Reason::Invalid]
         );
-        // …nor does the ε-coupled allow-list: rule (4) replaces the
+        // …nor does the eras' ε-coupled family: rule (4) replaces the
         // two RATIO rules only, never the outcome rule.
         assert_eq!(
             lint_sample_under(
@@ -1255,8 +1082,6 @@ mod tests {
 
     #[test]
     fn eps_coupled_family_answers_to_the_eps_relative_floor_only() {
-        assert!(!is_eps_coupled("props_quad_converged"), "retired");
-        assert!(!is_eps_coupled("volume_backstop"));
         let era = |p, m, zero, esc| {
             lint_sample_under(&ERA_EPS_COUPLED_PREDICATES, p, m, zero, esc, "positive")
         };

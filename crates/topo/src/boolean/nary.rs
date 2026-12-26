@@ -39,6 +39,7 @@
 use std::cell::OnceCell;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Real, Tol};
@@ -935,6 +936,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let members = members.as_slice();
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
+    let mut held_in = HeldIn::new();
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
         let handed = match verdicts {
@@ -978,7 +980,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
-        let parts = lost_parts(op, &body, &holdings, members, band);
+        let parts = lost_parts(op, &body, &holdings, (members, &mut held_in), band);
         steps.push(NaryStep {
             member,
             body,
@@ -1342,13 +1344,17 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
+/// The members, by place, that some region's part stands in ([`lost_parts`]).
+type HeldIn<T> = BTreeMap<usize, Arc<Body<T>>>;
+
 /// The parts of each region that `step` lost, in the order of its discard rows
-/// ([`NaryStep::parts`]), whose member faces `holdings` gives.
+/// ([`NaryStep::parts`]), whose member faces `holdings` gives. `held_in` has
+/// each member that an earlier step's part stands in, for this one's to share.
 fn lost_parts<T: Decide + crate::AtRestPolicy>(
     op: NaryOp,
     step: &BooleanBody<T>,
     holdings: &Holdings,
-    members: &[NaryMember<'_, T>],
+    (members, held_in): (&[NaryMember<'_, T>], &mut HeldIn<T>),
     band: Band,
 ) -> Vec<LostParts<T>> {
     let parts = |(row, held): (&super::DiscardRow, &Held)| {
@@ -1358,9 +1364,12 @@ fn lost_parts<T: Decide + crate::AtRestPolicy>(
         };
         let region = step.lost.of(row);
         let part = |&m: &MemberFace| {
+            let body = held_in
+                .entry(m.0)
+                .or_insert_with(|| Arc::new(Body::clone(members[m.0].body)));
             let cell = RegionCell::Face(m.1);
-            let face = CarrierRegion::new(members[m.0].body, cell, op.holds_turned(m.0));
-            (m, super::HeldPart::of(region.region(), face, band))
+            let face = super::LostRegion::standing(Arc::clone(body), cell, op.holds_turned(m.0));
+            (m, super::HeldPart::of(&region, &face, band))
         };
         faces.iter().map(part).collect()
     };
@@ -1969,7 +1978,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<super::material::AsMaterial<T>>, BooleanError> {
+) -> Result<Option<super::material::Assembled<T>>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
     let Some(parts) = tool_parts::<T>(a, b, records, sweep, tol)? else {
         return Ok(None);
@@ -2062,18 +2071,16 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    let Some((fused, records_b, through)) =
-        tool_material::<T>(a, b, &inputs.records_b, sweep, tol)?
-    else {
+    let Some(material) = tool_material::<T>(a, b, &inputs.records_b, sweep, tol)? else {
         return Ok(None);
     };
     let cut = boolean_op_given(
         BooleanOp::Subtract,
         a,
-        &fused,
+        &material.body,
         &BooleanInputs {
             records_a: inputs.records_a.clone(),
-            records_b,
+            records_b: material.records.clone(),
         },
         None,
         sweep,
@@ -2082,13 +2089,13 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     // Every `B` key the cut cites is the material's: a refusal in the
     // tool's own keys (`ToolSeatUnread`) is raised before it, never by it.
     .map_err(|mut refused| {
-        refused.read_back_b(&through);
+        refused.read_back_b(&material.through);
         refused
     })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
-    through.restate(&mut out, b)?;
+    material.restate(&mut out, b)?;
     Ok(Some(BooleanResult::Body(out)))
 }
 

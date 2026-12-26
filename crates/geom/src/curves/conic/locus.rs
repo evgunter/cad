@@ -309,7 +309,7 @@ impl<T: Real> Statement<T> {
     /// [`Real::same_value`], which a symbolic or recording scalar answers
     /// `false` for any two values, one and itself included, so there an
     /// ellipse of equal semi-axes is read as any ellipse is
-    /// (`work/conic/an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar.md`).
+    /// (`work/curve/an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar.md`).
     fn round(&self) -> bool {
         self.circle || self.semi.0.get().same_value(self.semi.1.get())
     }

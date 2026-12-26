@@ -287,10 +287,48 @@ pub struct MadeRead {
     pub rows: Vec<crate::OwnRow>,
     /// The pairs it could not read. None refuses the door.
     pub unread: Vec<ValidationError>,
+    /// The overlaps that material the door added makes, each once. None
+    /// refuses the door.
+    pub overlaps: Vec<AddedPair>,
+    /// The pairs of that material and another solid whose overlap was not
+    /// decided. None refuses the door.
+    pub undecided: Vec<AddedPair>,
     /// Which operand solids each solid of the result descends from, where
     /// both hold two or more: every pair of solids that share none was
     /// read here, or carried whole. Empty where the gate read nothing.
     pub descent: SolidDescent,
+}
+
+/// **Material a door added, and another solid of its result**: a pair that
+/// overlaps, a new interference finding at that door (`docs/DESIGN.md`
+/// `[topology.tiers]`), or one whose overlap was not decided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AddedPair {
+    /// A face the door made that bounds the material it added.
+    pub added: FaceKey,
+    /// A face of the other solid: where the two overlap, one that reaches into
+    /// that material, or any of the solid that holds it whole.
+    pub reached: FaceKey,
+}
+
+/// **The material a door added to its operand's solids**, which every door
+/// that reads what it made states ([`Made::of`]). An overlap of what the
+/// operand already held is the operand's, and is said nowhere again; one of
+/// added material is new, and only the door knows where that lies. So a door
+/// that adds none says so, and a door that adds some says what it reaches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AddedMaterial {
+    /// None: every solid of the result lies in the operand solid it descends
+    /// from.
+    Nothing,
+    /// Some, read by the door against every other solid of its operand.
+    Reaching {
+        /// Each other solid it certainly overlaps, once.
+        overlaps: Vec<AddedPair>,
+        /// Each other solid it is neither certified clear of nor certified
+        /// to overlap, once.
+        undecided: Vec<AddedPair>,
+    },
 }
 
 /// **What a door hands its gate beside the body** where the gate reads
@@ -302,21 +340,24 @@ pub struct Made {
     pub(crate) cells: Option<MadeCells>,
     /// How many rows of its own the door lists before the gate's.
     pub(crate) rows_before: u32,
+    /// The material it added.
+    pub(crate) added: AddedMaterial,
 }
 
 impl Made {
     /// What `lineage` made of `operand` in `result`, by a door that lists
-    /// `rows_before` rows ahead of its gate's.
+    /// `rows_before` rows ahead of its gate's and added `added`.
     ///
     /// # Panics
     ///
     /// Where `rows_before` is past `u32`, which numbers a door's rows.
     #[must_use]
-    pub(crate) fn of<T: Real>(
+    pub fn of<T: Real>(
         operand: &Body<T>,
         lineage: &Lineage,
         result: &Body<T>,
         rows_before: usize,
+        added: AddedMaterial,
     ) -> Self {
         let several = [operand, result]
             .iter()
@@ -325,6 +366,7 @@ impl Made {
             cells: several.then(|| MadeCells::of(operand, lineage, result)),
             rows_before: u32::try_from(rows_before)
                 .unwrap_or_else(|_| unreachable!("a door's rows are numbered within u32")),
+            added,
         }
     }
 }
@@ -508,6 +550,36 @@ mod rows {
                 descent: std::sync::Arc::new(descent.collect()),
             }),
             rows_before: 0,
+            added: crate::AddedMaterial::Nothing,
+        }
+    }
+
+    /// **What a door says its material reaches is handed on whatever the gate
+    /// has to read**: with cells to read and with none. Red where a gate with
+    /// no cell to read drops it.
+    #[test]
+    fn what_the_added_material_reaches_is_handed_on_with_or_without_cells() {
+        let (body, solids) = bricks(2);
+        let face = |s: SolidKey| body.faces_of_solid(s).unwrap()[0];
+        let pair = |a, b| crate::AddedPair {
+            added: face(a),
+            reached: face(b),
+        };
+        let (sure, unsure) = (pair(solids[0], solids[1]), pair(solids[1], solids[0]));
+        let both = all_made(&[(solids[0], &solids[..1]), (solids[1], &solids[1..])]);
+        for cells in [None, both.cells] {
+            let made = crate::Made {
+                cells,
+                rows_before: 0,
+                added: crate::AddedMaterial::Reaching {
+                    overlaps: vec![sure],
+                    undecided: vec![unsure],
+                },
+            };
+            let what = made.cells.is_some();
+            let read = read(body.clone(), &made);
+            assert_eq!(read.overlaps, [sure], "cells {what}");
+            assert_eq!(read.undecided, [unsure], "cells {what}");
         }
     }
 

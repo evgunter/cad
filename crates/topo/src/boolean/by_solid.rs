@@ -373,7 +373,8 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         Ok(())
     }
 
-    fn assembled(mut self) -> Result<SolidRuns<T>, BooleanError> {
+    /// The runs of `op`, assembled.
+    fn assembled(mut self, op: BooleanOp) -> Result<SolidRuns<T>, BooleanError> {
         if self.runs.is_empty() {
             return Ok(SolidRuns {
                 runs: Vec::new(),
@@ -420,6 +421,15 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         let made = crate::Made {
             cells: several.then(|| MadeCells::of_runs(carried, solids)),
             rows_before: super::reduce::index(rows_before),
+            added: match op {
+                BooleanOp::Subtract | BooleanOp::Intersect => crate::AddedMaterial::Nothing,
+                // A solid that the other operand's overlaps is one with it, so
+                // what a union adds to a solid reaches no other that stands.
+                BooleanOp::Union => crate::AddedMaterial::Reaching {
+                    overlaps: Vec::new(),
+                    undecided: Vec::new(),
+                },
+            },
         };
         let body = core::mem::take(&mut self.body);
         let finished = T::finish_made(crate::Built::of(body).recording(records), &made, self.tol)
@@ -819,5 +829,5 @@ where
             }
         }
     }
-    runs.assembled()
+    runs.assembled(op)
 }
