@@ -49,6 +49,10 @@ needed. (Agreed in outline with BYPIECE's orchestrator, 2026-12-25.)
    that is on no one cell of the tool reaches the document only in coincidence
    rows. The cut publishes the fold beside its result, with which solids of the
    tool each group united.
+   *BORDERS' PR 11316 does this step*: `LostRegions::fused` holds a `ToolFold`
+   for each group, with its steps, their namings and holdings, and each edge of
+   the united tool in the keys of the cut's naming. The namer reads its lost
+   regions from it. What is left of this step is the vertices.
 2. **The document runs the union's namer over the fold**, each member named by
    its piece's own table as the `⊔` spells it, and gets a table that is total
    over the united tool.
