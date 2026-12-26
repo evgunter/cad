@@ -687,7 +687,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         let (x, y) = (&self.solids[ia].1, &self.solids[ib].1);
         let (body, band) = (self.body, self.band);
         let items = |s: &SolidBoxes<T>| s.faces.iter().map(|&f| Item::Face(f)).collect::<Vec<_>>();
-        let frame = |f| body.face_surface(f).ok().and_then(geom::Surface::frame);
+        let frame = |f| body.face(f)?.surface().ok()?.frame();
         let faces = x.faces.iter().chain(&y.faces).map(|&f| (body, f));
         let mut axes = separating::face_axes(faces, band);
         for (b, &fx) in x.boxes.iter().zip(&x.faces) {
