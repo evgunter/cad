@@ -330,5 +330,5 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   (`Route::Kept`), and `ladder_agreeing`, which checks the premise. (BOXFINISH)
 - 2026-12-26 — **`contact_verify`'s table at the two ends of a run is narrowed, not gone**
   (`at_both_ends`): where the two ends answer and record alike the near one is dropped (F99). Where
-  they answer alike and record apart, as where the shorter arm halves the schedule, it is still
+  they answer alike and record apart, as two refusals in band can, it is still
   spliced superseded, so the site keeps its citation of this row. (BOXFINISH)

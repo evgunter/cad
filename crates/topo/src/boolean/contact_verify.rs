@@ -548,9 +548,10 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
 /// the second order's readings and how often the schedule is halved for them,
 /// and a longer arm moves each one way. So where the two ends record one list
 /// of verdicts every member's run between them records it too, once, and the
-/// near one is dropped. Two that agree may still record apart: the nearer
-/// end's shorter arm can need a finer schedule. A member then records either,
-/// so the near one's verdicts stay, and its escalations are superseded.
+/// near one is dropped. Two that agree may still record apart, as where both
+/// refuse in band on one row and a reading ahead of it is decided at one arm
+/// alone. A member then records either, so the near one's verdicts stay, and
+/// its escalations are superseded.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the table's near end read with its far end: dropped where the two record alike, superseded where they only agree, spliced where a refusal rests on both"
@@ -1965,13 +1966,13 @@ mod tests {
     }
 
     /// **Two ends that agree and record apart both stay on the record**: two
-    /// walls whose curvature drifts along the locus, read at the shortest arm
-    /// at which they touch, where the schedule has to be halved, and at a longer
-    /// one, where its first pass settles. A member's run between them may record
-    /// either. Red where the near end's table is dropped for its answer alone:
-    /// nothing then says that a member may halve the schedule.
+    /// walls that cross their locus at a lean, refused in band on their
+    /// parallelism at both ends. Their curvature at the sample is decided zero
+    /// at the short arm and is in band at the long one, so a member's run
+    /// between them may record either. Red where the near end's table is dropped
+    /// for its answer alone. What is open is the far end's.
     #[test]
-    fn ends_that_touch_on_unlike_schedules_both_stay_on_the_record() {
+    fn ends_that_refuse_alike_and_record_apart_both_stay_on_the_record() {
         let eps = band().zero();
         let wall = |x: f64, z: f64, radius: f64| Surface::Cylinder {
             frame: geom::Frame::new(
@@ -1989,34 +1990,18 @@ mod tests {
             line([0.0, 0.0, 0.0], [lean / long, 1.0 / long, 0.0]),
             (-half, half),
         );
-        let touches = |arm: f64| {
-            let table = table_of(&pair, beside(arm * eps));
-            matches!(table, TangentVerdict::Touch(_))
-        };
-        let (mut short, mut near, far) = (13.0, 16.0, 16.0);
-        assert!(!touches(short) && touches(far));
-        for _ in 0..40 {
-            let arm = 0.5 * (short + near);
-            *(if touches(arm) { &mut near } else { &mut short }) = arm;
-        }
-        let [at_near, at_far] =
-            [near, far].map(|arm| recorded(|| table_of(&pair, beside(arm * eps))).0);
-        assert!(
-            at_near.len() > at_far.len(),
-            "the short arm halves the schedule: {} verdicts and {}",
-            at_near.len(),
-            at_far.len()
-        );
-        let run = recorded(|| {
-            let ends = [near, far].map(|arm| beside(arm * eps));
-            at_both_ends(ends, |arm| table_of(&pair, arm))
-        });
-        assert!(matches!(run.2, TangentVerdict::Touch(_)) && run.1 == 0);
+        let ends = [4.4, 5.0].map(|arm| beside(arm * eps));
+        let [near, far] = ends.map(|arm| recorded(|| table_of(&pair, arm)));
+        assert!(same_answer(&near.2, &far.2), "{:?}, {:?}", near.2, far.2);
+        assert_ne!(near.0, far.0);
+        let run = recorded(|| at_both_ends(ends, |arm| table_of(&pair, arm)));
+        assert!(same_answer(&run.2, &far.2));
         assert_eq!(
             run.0,
-            [at_far, at_near].concat(),
+            [far.0, near.0].concat(),
             "the far table, then the near"
         );
+        assert_eq!(run.1, far.1, "what is open");
     }
 
     /// **The contact table and the wedge walk read one crescent**

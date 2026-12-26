@@ -43,7 +43,7 @@ The probe is `probe_n5s` on `boxfinish/probe-n5`, never to be merged.
 
 Where the two ends answer alike and record the same verdicts, the near one is dropped
 (`at_both_ends`, ledger F99), so the box holds the one table that each member holds. Where they
-answer alike and record apart both stay, as before: the shorter arm can need a finer schedule, and
-a member then records either.
+answer alike and record apart both stay, as before: two refusals in band can, and a member then
+records either.
 
 Row: `sweep` `a_prism_touching_a_block_records_over_a_box_as_its_members_do`.
