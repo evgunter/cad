@@ -11402,8 +11402,8 @@ mod spline_face_rows {
     /// one**, where the rest of it is read clear: it leaves the vertex as a chord,
     /// and its other crossing of the cylinder is `past` the wall's side. Where that
     /// crossing is in the band's gap off the side the pair is not answered. Red
-    /// where the vertex that the next wall holds counts as a point of this one, and
-    /// where the pair is clear whatever the rest of the edge read.
+    /// where the vertex that the next wall holds counts as a point of this one,
+    /// and where a crossing in the gap is read clear.
     #[test]
     fn an_edge_from_the_next_walls_vertex_is_clear_of_this_one() {
         use crate::separating::PairHolds;
@@ -11450,6 +11450,69 @@ mod spline_face_rows {
         let gap = 0.5 * (band().zero() + band().escalate());
         let (unread, event) = holds(gap / (0.5 * (from - 1.0)).sin());
         assert_eq!(unread, PairHolds::Unanswered, "{event}");
+    }
+
+    /// **An edge of a kind that no arm reads still rests on the separating test in
+    /// front of it**: a sheet with a spiric edge, its plane `v` past the pads
+    /// beside a unit wall. The arm refuses the edge at every `v`, with nothing read
+    /// of where it lies. The members with the sheet off the wall are clear by the
+    /// test, so over a box where `v` turns sign the test is left open, though the
+    /// refusal leaves nothing. Red where a refusal counts as the pair's answer.
+    #[test]
+    fn an_edge_no_arm_reads_leaves_the_test_open() {
+        use geom_core::{Bounds, Decide, Interval, ParamSymbol, RigidMotion, Sym, SymBudget};
+        fn swept<T: Decide + Bounds + crate::props::AtRestPolicy>(v: T) -> (bool, Vec<String>) {
+            let tol = Tol::witness();
+            let mut wall = Body::<T>::new();
+            let round = CylFrame::canonical(1.0);
+            cyl_wall_sheet(&mut wall, round, (-1.0, 1.0), (0.0, 1.0), tol);
+            // The sheet stands in the plane `x = 1`, before the middle of the wall.
+            let ring = (2.0, 0.5, 1.0);
+            let (sheet, _, _) =
+                crate::test_support_fixtures::spiric_cap_in::<T>(ring, (-1.0, 1.0), &[], tol);
+            let off = v + T::from_f64(2.0 * crate::boxes::sweep_pad(band()));
+            let by = Vec3::new(off, T::from_f64(-2.15), T::from_f64(0.5));
+            let by = RigidMotion::translation(by).unwrap();
+            let mut sheet = crate::transform::transform_rigid(&sheet, &by).unwrap();
+            let tips = crate::sector_shape::SlitTips::of(&sheet);
+            let bracket = geom_core::k_stats::Bracket::open();
+            let swept = crate::boolean::reduce::sweep_direction(
+                (&mut sheet, &tips),
+                &mut wall,
+                Operand::A,
+                &GluedPairs::default(),
+                &mut ContactAcc::default(),
+                band(),
+                crate::boolean::reduce::SweepStrategy::Realized,
+                &crate::boolean::reduce::SweepKnobs::default(),
+                None,
+                &mut Vec::new(),
+                &crate::separating::OperandAxes::new(),
+                tol,
+            );
+            let refused = match swept {
+                Ok(()) => false,
+                Err(BooleanError::EdgeCarrierUnsupported { .. }) => true,
+                Err(other) => panic!("no arm reads a spiric edge here: {other:?}"),
+            };
+            let left = bracket.finish().escalations;
+            let names = left.iter().map(|e| e.predicate().to_string());
+            (refused, names.collect())
+        }
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let (lo, hi) = (-1e-3, 1e-3);
+        let over = || {
+            let v = ParamSymbol::new(test_utils::symbol_id("off"));
+            swept(Sym::param_over(v, Interval::from_bounds(lo, hi), lo, hi))
+        };
+        let (boxed, _) = geom_core::sym::with_session(budget, over);
+        let apart = vec!["topo::SeparatingRead::Apart".to_string()];
+        assert_eq!(boxed, (true, apart), "over the box");
+        assert_eq!(swept(hi), (false, Vec::new()), "off the wall");
+        assert_eq!(swept(lo), (true, Vec::new()), "across the wall");
     }
 
     /// The edge of `body` whose carrier is a circle at height `z`.
