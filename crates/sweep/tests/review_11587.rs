@@ -53,7 +53,7 @@ fn small_balls_on_a_capped_and_a_drilled_ball() {
             let secs = t.elapsed().as_secs_f64();
             for (op, built, want) in runs {
                 let line = judged_within(built, Some(want), tol(), finest_pad(tol(), 14.0)).line;
-                println!("{name} bead {small} {op}: {}", line.chars().take(230).collect::<String>());
+                println!("{name} bead {small} {op}: {}", line.chars().take(700).collect::<String>());
             }
             println!("   six ops {secs:.1} s");
         }
@@ -95,4 +95,48 @@ fn many_beads_and_what_a_reading_costs() {
         }
         say(n, &body);
     }
+}
+
+fn reason(e: &impl core::fmt::Debug) -> String {
+    let s = format!("{e:?}");
+    for (key, name) in [("RingWoundWithFace", "RingWoundWithFace"), ("DegenerateFace", "DegenerateFace"), ("RingWinding", "Escalated RingWinding"), ("AreaSide", "Escalated AreaSide")] {
+        if s.contains(key) { return name.into(); }
+    }
+    s.chars().take(160).collect()
+}
+
+/// Title and claim 2: one small ball taken from the PR's own core, at many
+/// places inside its cap, and what refuses.
+#[test]
+fn a_bead_anywhere_in_the_cap() {
+    let core = core();
+    let mut tally = std::collections::BTreeMap::<(String, String), usize>::new();
+    for small in [0.12, 0.05, 1e-3, 1e-4, 1e-5] {
+        for i in 0..12 {
+            let a = 2.0 * PI * i as f64 / 12.0 + 0.1;
+            let rho = [0.1, 0.2, 0.27][i % 3];
+            let c = Vec3::new(-1.0, 0.1 + rho * a.cos(), 0.05 + rho * a.sin());
+            let c = c / c.norm();
+            let bead = finished("bead", ball_poled(small, c, Vec3::new(0.0, 1.0, 0.0), tol()), tol());
+            let said = |r: &Result<topo::BooleanResult<f64>, topo::BooleanError>| match r { Ok(_) => "builds".to_owned(), Err(e) => reason(e) };
+            let t = std::time::Instant::now();
+            let cut = said(&topo::subtract(&core, &bead, tol()));
+            let secs = t.elapsed().as_secs_f64();
+            let (ab, ba) = if small == 0.05 { (said(&topo::union(&core, &bead, tol())), said(&topo::union(&bead, &core, tol()))) } else { (cut.clone(), cut.clone()) };
+            if ab != ba || cut != "builds" { println!("bead {small} at {c:?}: A - B {cut} ({secs:.1} s), A u B {ab}, B u A {ba}"); }
+            *tally.entry((format!("{small:e}"), cut)).or_default() += 1;
+        }
+    }
+    println!("plant {:?} fix {:?}", std::env::var("REVIEW_PLANT"), std::env::var_os("REVIEW_FIX"));
+    for (k, n) in tally { println!("  {n:3} {k:?}"); }
+}
+
+/// The one bead of `1e-3` that still escalates `RingWinding`: who asks.
+#[test]
+fn who_escalates_at_a_millimetre() {
+    let core = core();
+    let a = 2.0 * PI * 3.0 / 12.0 + 0.1;
+    let c = Vec3::new(-1.0, 0.1 + 0.1 * a.cos(), 0.05 + 0.1 * a.sin());
+    let bead = finished("bead", ball_poled(1e-3, c / c.norm(), Vec3::new(0.0, 1.0, 0.0), tol()), tol());
+    println!("{:?}", topo::subtract(&core, &bead, tol()).err());
 }

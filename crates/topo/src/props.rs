@@ -1047,14 +1047,14 @@ fn round_hook<T: AtRestPolicy>(
             FaceRead::Resume(window, held) => whole(window, Some(held.clone())),
             FaceRead::Zero => match cells(CellRounds::Every(0))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
-                None => whole(RoundWindow::first_enclosure(), None),
+                None => whole(planted("zero"), None),
             },
             FaceRead::Entered(face) => lane
                 .entered_face_rounds(
                     face,
                     sense,
                     band,
-                    RoundWindow::first_enclosure(),
+                    planted("entered"),
                     about,
                     resolution,
                 )
@@ -1067,6 +1067,14 @@ fn round_hook<T: AtRestPolicy>(
                 None => unreachable!("a face its lane read per cell reads per cell again"),
             },
         }
+    }
+}
+
+/// Reviewer's plant: the first reading, or round 0 alone where `REVIEW_PLANT` names `door`.
+fn planted(door: &str) -> RoundWindow {
+    match std::env::var("REVIEW_PLANT") {
+        Ok(p) if p.contains(door) => RoundWindow::at(0),
+        _ => RoundWindow::first_enclosure(),
     }
 }
 

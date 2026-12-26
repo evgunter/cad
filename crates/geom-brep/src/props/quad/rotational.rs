@@ -2699,6 +2699,13 @@ fn require_sphere_sides(
         holes.push((-outside, length));
         holes.push((outside - whole, length));
     }
+    // Reviewer's trial: each loop's outside decided before the whole, which is
+    // read with the spheres those decisions say are the true ones.
+    if std::env::var_os("REVIEW_FIX").is_some() {
+        for &hole in &holes {
+            crate::props::curved::mean_width_side(FaceRead::RingWinding, hole, band)?;
+        }
+    }
     crate::props::curved::require_holes_wound_against(
         FaceRead::AreaSide,
         (face, total),
