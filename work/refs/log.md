@@ -336,3 +336,4 @@ opened in a new process. ux works that part of the row, after PR 10107 lands.
   - PR 11510 (keys by index): changes needed, by reading. A pose read outside evaluation passes the gate by, and a re-pointed list seat turns a left-out member into a row.
   - PR 11503 (chord and piece): changes needed, by reading; its probes decide. It rewrites a sentence of N2 that Ev approved on PR 5306, so Ev signs off its wording before it merges.
   - The mate-side unit waits for PRs 11500 and 11510, whose files it shares.
+- 2026-12-26 — **PR 11357 landed**: a description of an edge can say which way it turns. The hosted gate was green on `d1d7d68299b` but for `test (kernel)`, red on main's three over-time tests (filed on SECTARMS), with the least-eps tour walk unfinished; the merges of main after it were type-checked, and the snowman's scene run. (REFS orchestrator)
