@@ -695,9 +695,12 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `NormalizationKind` and the `FaceCensus` pair it maps between),
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
-// A7 assembly record. `PassedOver` is what the file states beside its
-// shape that was not read, and `PassedOverWhy` why the shape was
-// returned without it.
+// A7 assembly record, with the `HeldBy` rows that say which assemblies
+// hold it. `CellOrigins`, what each cell of the body is of the file, is
+// read by arena key, so no Python door reads it, and its vocabulary is
+// reached at `pncad::step_import` as the `Wireframe` arm's is.
+// `PassedOver` is what the file states beside its shape that was not
+// read, and `PassedOverWhy` why the shape was returned without it.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -724,9 +727,9 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
 pub use step_import::{
-    CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PassedOver, PassedOverWhy,
-    PlacedInstance, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport,
-    StepImportError, StructureNormalization, import_step,
+    CurvePromotion, FaceCensus, HeldBy, ImportOptions, NormalizationKind, PassedOver,
+    PassedOverWhy, PlacedInstance, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+    StepImport, StepImportError, StructureNormalization, import_step,
 };
 // `StlError` is the writers' own refusal type — what `write_ascii` and
 // `write_binary` return. The option errors beside it
@@ -766,7 +769,7 @@ pub use stl::{
 // `VarName::new`, the door a name that arrives as text goes through.
 pub use crate::document::{
     AuthoredNode, CancelToken, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation, Expr,
-    FaceName, Formula, FreeVar, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
+    FaceName, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
     RecordedProgramError, SitedFace, SlotId, StepArg, ValuePayload, VarDecl, VarDef, VarEnv,
     VarName, VarNameFault, apply, evaluate, parse_formula, unparse,

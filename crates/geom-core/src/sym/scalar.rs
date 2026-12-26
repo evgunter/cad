@@ -23,7 +23,7 @@
 
 use super::resting::Rests;
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Against, Decide, Decided, MarginDiag, OpenSign};
+use crate::predicate::{Against, Decide, MarginDiag, OpenSign, SettledSign};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
@@ -934,7 +934,7 @@ impl<T: Real> Sym<T> {
 impl<T: Decide> Sym<T> {
     /// The decision, kept by the re-valuation recorder where one is
     /// installed.
-    fn decide_noted(self, asks: super::Asks, against: Against) -> Result<Decided, OpenSign> {
+    fn decide_noted(self, asks: super::Asks, against: Against) -> Result<SettledSign, OpenSign> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = super::revalue::note(self, asks);
         let decided = self.decide_sign(asks, against);
@@ -1052,7 +1052,7 @@ impl<T: Decide> Decide for Sym<T> {
             )
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let asks = if against.asks_a_pick() {
             super::Asks::Pick
@@ -1062,11 +1062,11 @@ impl<T: Decide> Decide for Sym<T> {
         self.decide_noted(asks, against)
     }
 
-    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.decide_noted(super::Asks::HullBound, against.into())
     }
 
-    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.decide_noted(super::Asks::ZeroAsRead, against.into())
     }
 

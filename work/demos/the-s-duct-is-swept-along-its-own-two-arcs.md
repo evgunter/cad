@@ -2,8 +2,9 @@
 id: the-s-duct-is-swept-along-its-own-two-arcs
 kind: unit
 title: The lily's leaf samples its one arc at 9 points and sweeps along a spline through them (the s_duct now sweeps its own two arcs)
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -20,6 +21,10 @@ The arcs as the comment states them: radius `S_R`, two opposed quarter turns in 
 In `lily.rs`, `leaf` keeps one width from base to tip (its own doc says so), so it is one `Turn` about an axis `len / curl` away. The long leaf (`leaf_a`) is a loft whose sections taper and roll, and `path_sweep` carries one section, so `leaf_a` stays a loft.
 Other text that names the sampled spine and may need a look: `crates/sweep/tests/s393_start_frame_door.rs` and the "s_duct oracle" rows of `crates/geom/tests/curves/compose.rs`, which cite the demo's sampled path as their subject.
 
+## The lily's half (2026-12-26, `demos/lily`)
+
+Done: `SweptLeaf::build` sweeps the leaf's section by `path_sweep` along one `PathLeg::Turn`, and its two walls are exact tori. `lily.rs` has no "open chain" gap comment to correct.
+
 ## Done: the s_duct (2026-12-26)
 
 `skinned.rs`'s `s_duct` is a document: a square, a `Node::Path` of two
@@ -31,5 +36,3 @@ points. `twisted_duct` holds what was said of the fitted sweep.
 
 The narration above the scenes no longer borrows its arc from a closed loop
 either: `Open … .end(tol)` authors the open chain.
-
-What is left is `leaf` in `demos/tour/src/lily.rs`.

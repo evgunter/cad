@@ -858,6 +858,8 @@ class TestStepExport(unittest.TestCase):
         # is `None` rather than absent — a read never raises.
         for absent in ("occurrence", "relationship", "transform", "placement"):
             self.assertIsNone(getattr(instance, absent))
+        self.assertEqual(instance.within, [], "and nothing holds it")
+        self.assertIn("relationship=None, within=[])", repr(instance))
         self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
         self.assertEqual(report.passed_over, [], "the kernel's own export is all read")
 
