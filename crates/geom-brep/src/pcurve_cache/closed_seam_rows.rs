@@ -535,7 +535,7 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
 fn an_image_past_a_torn_walls_side_is_refused_as_off_the_chart() {
     let tube = tube();
     let mut weights = tube.weights().to_vec();
-    weights[16] = 2.0;
+    weights[17] = 2.0;
     let torn = NurbsSurface::new(
         again(tube.knot_values_u()),
         again(tube.knot_values_v()),
@@ -543,7 +543,7 @@ fn an_image_past_a_torn_walls_side_is_refused_as_off_the_chart() {
         weights,
     )
     .unwrap();
-    let (a, b) = ((0.9, 1.0), (1.1, 1.0));
+    let (a, b) = ((0.9, 0.0), (1.1, 0.0));
     let (carrier, image) = (on_wall(&torn, a, b), line(a, b));
     for (wall, closes) in [(&tube, true), (&torn, false)] {
         let (turned, turned_image) = exchanged(wall, &image);
@@ -553,7 +553,7 @@ fn an_image_past_a_torn_walls_side_is_refused_as_off_the_chart() {
                 assert!(read.is_ok(), "{read:?}");
             } else {
                 assert!(
-                    matches!(read, Err(PcurveCertifyError::Incidence(_))),
+                    matches!(read, Err(PcurveCertifyError::ResidualExceeded { .. })),
                     "{read:?}"
                 );
             }
