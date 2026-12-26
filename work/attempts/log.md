@@ -763,3 +763,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11125, the ladders' second group, is mended and read** (7c59be1ec11), and merges on a green run. `blocked`'s row goes to P3: no choice of starts rests on a yes.
 - **PR 10991's M1 is mended**: 0 of 4,098 pairs wrong against 839 of 3,676 on main, and 0 of 56 joined round bars against 24. A union of two whole round bars is named wrongly on main, so the P0 is one for documents. Its reviewer reads the frozen head next.
 - `sweep`'s `all` test binary takes 7 GB to compile at opt 0 and 14 GB at opt 2: builds beside it are killed for memory.
+
+2026-12-26, 03:55Z
+
+- **Merged: PR 11125**, the ladders' second group. Its slow set was red by two rows of main's alone; the flagged census's is filed for GREEN. PR 11268 is next in that line, on the merged main.
