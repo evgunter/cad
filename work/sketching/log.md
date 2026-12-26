@@ -24,3 +24,4 @@ behind blends on curved intersections. Nothing dispatched.
 - 2026-12-26 — **The solver is written: PR 11573**, a draft. Its concurrent pair reads the frozen head 02fedb773c5; the draw is on `analysis/opus-first/PR-11573`.
 - 2026-12-26 — **PR 11420's fix pass** answered its review. CI on it was red twice (a hand-written point equality; one new test at the least tolerance) and main now conflicts in `sketch.rs`, so it goes round once more.
 - 2026-12-26 — **PR 11420 merged**: a step whose verb, arc mode or end is changed keeps its numbers, and as few give way as it needs. It took in main's coordinate leg on the way.
+- 2026-12-26 — **PR 11573's pair is in**: the proof held for both; around it, a small pivot gives a wrong answer as a success (both), a debug assertion panics on good input, and `Stopped` can name bystanders. The fix pass is out. How well a solution must be known is asked of Ev as PR 11601, against ε.

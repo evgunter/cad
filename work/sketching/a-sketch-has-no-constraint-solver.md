@@ -25,6 +25,11 @@ DESIGN `[sketches]`; W1 to W9. This joins the four rows it waits on.
   reached and the value asked. Another solution is offered only where one
   is found and proved, and taking it redraws.
 - It lists each choice that only the drawing made.
+- It uses a solved number only where that is known well enough: the solver
+  reports how far off each may be, and evaluation decides it (asked of Ev in
+  PR 11601: against ε, by a named trilean, naming the relations that nearly
+  repeat). The solver has no `atan2`; a relation on an angle is said by its
+  sine and cosine.
 - A repeat runs at today's count all the way.
 
 ## Done when
