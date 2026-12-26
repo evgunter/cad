@@ -424,7 +424,7 @@ fn retargeted(
         DocEdit::SetParam {
             node: placement,
             slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-            value: pncad::document::SlotValue::Read(pncad::document::Operand::Var(space)),
+            value: pncad::document::Operand::Var(space).into(),
             fresh: Vec::new(),
         },
     ];
