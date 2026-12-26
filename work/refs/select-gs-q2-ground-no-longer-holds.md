@@ -7,6 +7,7 @@ opened: 2026-11-14
 priority: P1
 cost: E
 design: true
+rides_with: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 ---
 
 

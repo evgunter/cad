@@ -1740,8 +1740,8 @@ pub mod test_support {
     }
 
     /// [`crate::point_in_solid`] over `body` read as given, asked twice:
-    /// of a selection that reads every face, and of one that reads what is
-    /// near ([`crate::face_boxes::Indexed::faces`]), in that order. The
+    /// of selections that read every face, and of ones that read what is
+    /// near ([`crate::face_boxes::Indexed::material`]), in that order. The
     /// first is the second's reference.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
     // reads no bracket of its own
@@ -1758,7 +1758,7 @@ pub mod test_support {
     where
         T: crate::props::AtRestPolicy + geom_core::Bounds,
     {
-        let every = crate::solid_contain::operand_faces(body);
+        let every = crate::BodyMaterial::as_given(body);
         let near = crate::face_boxes::Indexed::fresh(body, band);
         points
             .iter()
@@ -1766,10 +1766,10 @@ pub mod test_support {
                 let every = every
                     .as_ref()
                     .map_err(Clone::clone)
-                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                    .and_then(|material| material.place(q, band, tol));
                 let near = near
-                    .faces()
-                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                    .material()
+                    .and_then(|material| material.place(q, band, tol));
                 (every, near)
             })
             .collect()
@@ -1876,7 +1876,7 @@ pub mod test_support {
         let near = crate::face_boxes::Indexed::finished(body, band);
         points
             .iter()
-            .map(|&q| crate::point_in_solid_faces(near.faces()?, q, band, tol))
+            .map(|&q| near.material()?.place(q, band, tol))
             .collect()
     }
 
@@ -1948,7 +1948,9 @@ pub use loop_joints::{
 };
 mod rest_facts;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+mod crease_run;
 mod wedge_reach;
+pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 
@@ -1993,8 +1995,8 @@ pub use lineage::{
 };
 pub use side_reader::{SetAside, SetAsideWhy};
 pub use solid_contain::{
-    PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
-    point_in_solid_of,
+    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid,
+    point_in_solid_faces, point_in_solid_of,
 };
 // The contact vocabulary (C3/C4), defined once at the lowest crate
 // that can hold it: upward layers RE-EXPORT these, never redefine.
