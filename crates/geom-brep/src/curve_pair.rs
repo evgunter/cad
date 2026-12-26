@@ -2317,6 +2317,10 @@ impl From<SpanRefusal> for MeetFault {
 }
 
 #[cfg(test)]
+mod review_c;
+#[cfg(test)]
+mod review_probe;
+#[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
 mod either_way_rows;
