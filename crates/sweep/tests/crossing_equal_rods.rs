@@ -352,7 +352,7 @@ fn a_rim_in_the_gap_off_the_bisector_plane_escalates() {
     // it escalates too, never building or refusing as a node.
     let r = topo::union(&b, &a, tol);
     assert!(
-        matches!(r, Err(BooleanError::Escalated { .. })),
+        matches!(r, Err(BooleanError::Escalated(..))),
         "B ∪ A escalates, got {r:?}"
     );
 }
@@ -483,10 +483,7 @@ fn a_pair_equal_to_within_the_band_escalates_on_the_partner_wall() {
         assert!(
             matches!(
                 r,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Containment { .. },
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), topo::BooleanDecision::Containment { .. })
             ),
             "{what}: {r:?}"
         );

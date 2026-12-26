@@ -71,6 +71,9 @@ pub(crate) struct OpOut<T: topo::AtRestPolicy + Decide> {
     /// The pairs its gate could not read of the cells the op made
     /// (`NodeValue::unread`).
     pub unread: Arc<[(u8, topo::ValidationError)]>,
+    /// What material the op added does to another solid
+    /// (`NodeValue::added`).
+    pub added: Arc<[crate::checks::at_rest::AddedReading]>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
@@ -84,6 +87,7 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
             motion: None,
             need: geom_core::WorkNeed::ONE,
             unread: Arc::new([]),
+            added: Arc::new([]),
         }
     }
 
@@ -189,8 +193,9 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
 
     /// This output with what its door's gate decided of the cells it made,
     /// `made[port]` over output `port`: each touch a row past the op's own,
-    /// its cells named as that output names them, and each pair left
-    /// unread kept for the at-rest check.
+    /// its cells named as that output names them, and each pair left unread
+    /// and each overlap that material the op added makes kept for the at-rest
+    /// check.
     ///
     /// # Errors
     ///
@@ -203,9 +208,13 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
     ) -> Result<Self, NodeErrorKind> {
         let mut rows = self.coincidences.to_vec();
         let mut unread = Vec::new();
+        let mut added = Vec::new();
         for (port, read) in (0u8..).zip(made) {
             unread.extend(read.unread.into_iter().map(|finding| (port, finding)));
-            if read.rows.is_empty() {
+            let sure = read.overlaps.into_iter().map(|pair| (pair, true));
+            let unsure = read.undecided.into_iter().map(|pair| (pair, false));
+            let pairs: Vec<_> = sure.chain(unsure).collect();
+            if read.rows.is_empty() && pairs.is_empty() {
                 continue;
             }
             let output = doc.output(id, port).unwrap_or_else(|| {
@@ -219,10 +228,16 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
                 )
                 .map_err(NodeErrorKind::Naming)?,
             );
+            let table = self.outputs[usize::from(port)].table();
+            for pair in pairs {
+                let reading = crate::checks::at_rest::AddedReading::of((id, output), table, pair);
+                added.push(reading.map_err(NodeErrorKind::Naming)?);
+            }
         }
         Ok(Self {
             coincidences: rows.into(),
             unread: unread.into(),
+            added: added.into(),
             ..self
         })
     }
@@ -3264,18 +3279,19 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         b: None,
         tool: None,
     };
+    let groups = grouped_past(target_value, &operand, &out.made);
     OpOut::plain(
-        ValuePayload::Body(super::Framed::in_frame(
-            Arc::new(out.body),
-            operand.frame().clone(),
-        )),
+        ValuePayload::Body(
+            super::Framed::in_frame(Arc::new(out.body), operand.frame().clone()).grouped(groups),
+        ),
         table,
     )
     .holding(
         super::Citing::Own,
         vec![crate::coincide::CitedInput::Read(target_read)],
     )
-    .recording(&out.coincidences, &inputs)
+    .recording(&out.coincidences, &inputs)?
+    .reading_made(doc, id, vec![out.made])
 }
 
 /// **The groups of what a door that reads the cells it made hands back**
@@ -4520,7 +4536,6 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         target,
         &target_table,
         &body,
-        tol,
     )
     .map_err(NodeErrorKind::Naming)?;
     // Each half is its own output with its own names (N1, the scope).

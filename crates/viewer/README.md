@@ -1411,9 +1411,10 @@ What follows:
   missing.
 
 What each tool asks for, takes and writes is in its own module:
-`onface.rs`, `blend.rs`, `shelltool.rs`, `combine.rs` (split, mirror,
-pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
-`pane::create`. These choices are not to be read off the rule above:
+`onface.rs`, `blend.rs`, `shelltool.rs` and `drafttool.rs` (both over
+`facelist.rs`), `combine.rs` (split, mirror, pattern, loft, sweep,
+assertion), `placement.rs`, and for tubes and datums `pane::create`. These
+choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
@@ -1427,6 +1428,11 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A draft** asks for no pull: it follows from the neutral plane, and is
+  then a read of the node. **Flip** beside its angle leans the walls the
+  other way, by negating the angle. The pull is re-picked by the same rule.
+  *Not yet* onto a datum or another body's face:
+  [the slot door writes no role](../../work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md).
 - **A loft says how its sections match before it is committed**
   (`loftmatch.rs`), since which points join is the author's to say and no
   property of the profiles
@@ -1626,9 +1632,9 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
-**The plane that a split or a mirror takes is drawn the same way, across
-the body that it is taken for** and a little past it, wherever the plane
-is, since the body is what it cuts or reflects. It is read as the commit
+**The plane that a split, a mirror or a draft takes is drawn the same way,
+across the body that it is taken for** and a little past it, wherever the
+plane is, since the body is what it cuts or reflects. It is read as the commit
 reads it, off the document that the picture is of, so it goes with the
 body through a drag. A body that is drawn as its copies has it on each
 of them. It is not drawn where a face has no plane, or where the plane
@@ -1636,7 +1642,11 @@ is in another space than the body. It is drawn about a pattern, though
 the commit refuses one, since it shows where the plane lies.
 
 **An arrowhead stands at the tip of a normal, as at the end of an axis**:
-the two sides of a plane are named by the way that it points.
+the two sides of a plane are named by the way that it points. A draft's
+points along its pull, which from a face of the drafted body runs into the
+body, so a person sees which way the walls will close in before the
+commit. It is drawn again while the draft's pull or neutral plane is
+re-picked.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
