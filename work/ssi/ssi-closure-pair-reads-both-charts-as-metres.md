@@ -40,6 +40,8 @@ test reads `O(1)` angles. The margins are mis-stated, not yet wrong.
 
 ## Fix
 
+(For `back` this was tried and is wrong: see the last section.)
+
 Read `back`, and the pop's distance, as the carrier's
 `(point(a) − point(b)).norm()` against a length in metres, and the angle
 between the carrier's tangents (`carrier_jet`'s `C′`, the chart-A
@@ -60,5 +62,7 @@ reading answers 32 and that one answered 4.
 - **A return needs the chart state to return as well as the carrier.**
   Metres on the carrier cannot tell a closure from a lap.
 - `a_plane_across_a_closed_walls_seam_is_one_lap` and
-  `a_sheet_across_a_closed_walls_seam_is_one_lap` (`ssi/pair.rs`) hold it.
+  `a_sheet_across_a_closed_walls_seam_is_one_lap` (`ssi/pair.rs`, slow set)
+  hold it. The march alone is held in the fast set on each lane
+  (`…_march_round_a_closed_wall_reaches_the_seam`).
 - The angle between the carrier's tangents had no test of its own.

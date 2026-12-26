@@ -39,3 +39,15 @@ Its cost:
 Rows owed:
 - a wide loft past the reach refuses the new variant with a margin straddling zero and one recourse;
 - a point-singular system still refuses `LsqDegenerate`.
+
+## Read 2026-12-26 (nothing run)
+
+Is the last pivot check the only place that mints the refusal? No. `banded::factor` has four `LsqDegenerate` returns outside its tests:
+- a diagonal outside the row's band (`pivot: 0.0`), a true structural degeneracy;
+- a multiplier `s / pivot` that is not bounded, which reports `pivot_index: q`, an earlier row's pivot;
+- an updated entry of `U` that is not bounded;
+- the pivot that `structure_nonzero` does not hold nonzero.
+
+The last three can each be reached by a wide enclosure, and all three report `value_channel()`. A new variant minted at the last site alone would leave the other two misnamed. A pivot passes `structure_nonzero` when it is certainly of one sign, so the multiplier's site is met by a pivot whose end is very near zero, and likely seldom.
+
+`factor` has two callers, both in `curves/fit.rs`, and both map its error by the same `lsq` closure. The one place that branches on `LsqDegenerate` to go on (`RefitSkip::DegenerateSystem`) reads `lsq::solve_normal`, not `banded::factor`, so splitting the variant here does not change that skip.
