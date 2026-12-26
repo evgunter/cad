@@ -64,3 +64,4 @@ names the head `h2` and main `m2`.
 - `cap/`: a box under a spline cap, sides moved in with the cap held or moved.
   `cap-mut2.txt` is the head, `cap-m2.txt` main, `cap-seed-inside.txt` the head
   with fault 18: the trace's seed runs from the old corner on, not both ways.
+- `cap <lo> <hi> 1`: uncut lofts, the end cap and one flat side moved in, against the direct cut (`loft-*.txt`). `*-6eecff7da.txt` are the head with the cap's cure.
