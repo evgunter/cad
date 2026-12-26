@@ -4,7 +4,7 @@ kind: issue
 title: step-import: DEGENERATE_TOROIDAL_SURFACE has no arm; it is one sheet of a spindle torus, Surface::Spindle with R signed by select_outer
 status: open
 opened: 2026-11-03
-priority: P3
+priority: P0
 cost: M
 ---
 
@@ -35,3 +35,13 @@ A fourth, since a curved face may hold rings:
 `models/STEP/STI/piston/piston.stp` (ST-ACIS; US-Gov PD as asserted by NIST;
 sha256 `53e51989a305`), whose `#265` is a `TOROIDAL_SURFACE` of radii 0.498
 and 38.202 mm.
+
+## Met by our own bodies (2026-12-26)
+
+The STEP round-trip survey met this more than any other cause: at ε 1e-9, 77 of
+its bodies wait on this and its export twin (38 full revolves, 34 part revolves,
+3 pairs and 2 filleted caps). The smallest is a **pointed dome**: the half
+profile (0, 0), (10 mm, 0), an arc to (0, 30 mm), turned once. Any arc that a
+revolve turns about an axis nearer to its centre than its radius makes one: a
+bullet, a lens, a domed cap. That is a normal verb on normal geometry, so the
+band is P0.
