@@ -243,9 +243,9 @@ fn a_window_off_the_face_refuses_as_outside() {
 
 /// Check 6's refusal of a face whose loops bound no one region.
 fn no_one_region(face: topo::FaceKey) -> ValidationError {
-    ValidationError::SplineSideUnread {
+    ValidationError::CurvedSideUnread {
         face,
-        why: topo::SplineSideWhy::NoOneRegion,
+        why: topo::CurvedSideWhy::NoOneRegion,
     }
 }
 

@@ -135,9 +135,11 @@ pub enum LineageError {
 
 /// **One op's lineage** (D1): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
-/// is held by itself. The carry lands a record on held cells unread, relying on each image being on its input
-/// cell's carrier and holding its old interior; an op that writes new
-/// geometry under kept keys hands its input's geometry over
+/// is held by itself. The carry lands a record on held cells unread,
+/// relying on each image being on its input cell's carrier and holding its
+/// old interior, except that a point touch on an edge or a face that the op
+/// grew ([`Self::grew`]) is read, since that edge's end may own it; an op
+/// that writes new geometry under kept keys hands its input's geometry over
 /// ([`Self::from_source`]), and the carry then reads every image that
 /// does not hold its cell's geometry. Where the result does not hold a
 /// cell no row names, the lineage does not cover it and the carry
@@ -148,6 +150,9 @@ pub struct Lineage {
     fusions: Fusions,
     merged: BTreeMap<Cell, Cell>,
     joins: Vec<EdgeJoin>,
+    /// Cells of the result that took others in, where the fates are stated
+    /// in the result's own cells ([`Self::with_grown`]).
+    grown: BTreeSet<Cell>,
     meeting: MintedBacking,
     glues: bool,
     source: Option<SourceGeometry>,
@@ -160,6 +165,7 @@ impl Default for Lineage {
             fusions: Fusions::new(LineageRows::Fusions),
             merged: BTreeMap::new(),
             joins: Vec::new(),
+            grown: BTreeSet::new(),
             meeting: MintedBacking::Refused,
             glues: false,
             source: None,
@@ -270,6 +276,25 @@ impl Lineage {
     pub fn through_merges(mut self, merged: impl IntoIterator<Item = (Cell, Cell)>) -> Self {
         self.merged.extend(merged);
         self
+    }
+
+    /// The lineage of an op that states its fates in the result's own cells,
+    /// past its merges and joins, `grown` the cells that those took others
+    /// into.
+    #[must_use]
+    pub(crate) fn with_grown(mut self, grown: impl IntoIterator<Item = Cell>) -> Self {
+        self.grown.extend(grown);
+        self
+    }
+
+    /// **Whether the op grew `cell` into `image`**: whether `image` holds
+    /// more than `cell` did, a cell that a join or a merge took others into,
+    /// or a larger cell than `cell` ([`larger`]).
+    pub(crate) fn grew(&self, cell: Cell, image: Cell) -> bool {
+        larger(image, cell)
+            || self.grown.contains(&image)
+            || self.merged.values().any(|&by| by == image)
+            || self.joins.iter().any(|j| Cell::Edge(j.kept) == image)
     }
 
     /// The lineage read through `fusions`, the vertex fusions the op
@@ -404,6 +429,17 @@ impl Fate {
     pub(crate) fn removes(&self) -> bool {
         matches!(self, Self::Removed)
     }
+}
+
+/// Whether `image` is a cell of more dimensions than `cell`, so that it took
+/// `cell` in: an edge a vertex, or a face an edge or a vertex.
+pub(crate) fn larger(image: Cell, cell: Cell) -> bool {
+    let dimension = |c: Cell| match c {
+        Cell::Vertex(_) => 0,
+        Cell::Edge(_) => 1,
+        Cell::Face(_) => 2,
+    };
+    dimension(image) > dimension(cell)
 }
 
 /// One cell's geometry, as keys: what the carry compares an image

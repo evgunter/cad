@@ -125,7 +125,7 @@ rungs.
 ## Built (`sectarms/rim-pad-cells`)
 
 The carry reads a fitted arc on its cells
-(`pair_section::spline_implicit::cells`): each tube window cut to the
+(`pair_section::cells`): each tube window cut to the
 knot rectangle, halved to cells a rung wide, the cells the partner's
 form clears of the band dropped, each read against the whole carrier.
 The section's arcs are held apart on those cells, each widened by the

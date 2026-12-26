@@ -35,3 +35,11 @@ row? Two candidates:
 
 The answer has to square with review 6302's rule, so read where that
 rule was decided (`git log -S'review_6302'`) before changing it.
+
+## Read 2026-12-26 (nothing run)
+
+- `review_6302_a_fresh_row_lands_in_the_notation_it_was_made_in`
+  (`pane/profile.rs`) makes a blank row and replaces its step, both under mm,
+  and checks that the target's x lands in mm. It has no row with one field
+  typed in another unit than the notation. So it does not pin the mixed case
+  asked about here. Why PR 9033's first cut broke it was not traced.

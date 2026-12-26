@@ -17,8 +17,9 @@
 //! # The exact/decided split survives the crossing
 //!
 //! `GeomPred`'s Rust docs split the atoms into EXACT (tag reads —
-//! total, no funnel, cannot refuse) and DECIDED (`plane_distance`, a
-//! funnel site whose in-band candidates REFUSE). The split crosses as
+//! total, no funnel, cannot refuse), DECIDED (`plane_distance`, a
+//! funnel site whose in-band candidates REFUSE) and KEPT (`edge_turn`,
+//! `pncad::topo::query`'s module docs). The split crosses as
 //! TYPED structure, not as a boolean: a decided in-band margin raises
 //! `SelectRefusal` with `reason="in_band"`, a tied name whose
 //! candidates disagree raises `reason="tied_disagrees"` — exactly the
@@ -122,6 +123,7 @@ pub(crate) enum SegTag {
     AtFacing,
     SubArc,
     SubArcJoint,
+    Turn,
     // Path sweep
     Leg,
     LegJoint,
@@ -193,6 +195,7 @@ impl SegTag {
             Self::AtFacing => s::SegTag::AtFacing,
             Self::SubArc => s::SegTag::SubArc,
             Self::SubArcJoint => s::SegTag::SubArcJoint,
+            Self::Turn => s::SegTag::Turn,
             Self::Leg => s::SegTag::Leg,
             Self::LegJoint => s::SegTag::LegJoint,
             Self::Band => s::SegTag::Band,
@@ -392,6 +395,7 @@ pub(crate) enum SurfaceKind {
     Cylinder,
     Cone,
     Sphere,
+    Spheroid,
     Torus,
     Spindle,
     Nurbs,
@@ -411,6 +415,7 @@ pub(crate) fn surface_kind(kind: KSurfaceKind) -> SurfaceKind {
         KSurfaceKind::Cylinder => SurfaceKind::Cylinder,
         KSurfaceKind::Cone => SurfaceKind::Cone,
         KSurfaceKind::Sphere => SurfaceKind::Sphere,
+        KSurfaceKind::Spheroid => SurfaceKind::Spheroid,
         KSurfaceKind::Torus => SurfaceKind::Torus,
         KSurfaceKind::Spindle => SurfaceKind::Spindle,
         KSurfaceKind::Nurbs => SurfaceKind::Nurbs,
@@ -425,6 +430,7 @@ impl SurfaceKind {
             Self::Cylinder => KSurfaceKind::Cylinder,
             Self::Cone => KSurfaceKind::Cone,
             Self::Sphere => KSurfaceKind::Sphere,
+            Self::Spheroid => KSurfaceKind::Spheroid,
             Self::Torus => KSurfaceKind::Torus,
             Self::Spindle => KSurfaceKind::Spindle,
             Self::Nurbs => KSurfaceKind::Nurbs,
@@ -487,6 +493,30 @@ impl Lean {
     }
 }
 
+/// Which way an edge turns, by the angle its material fills there:
+/// `GeomPred.edge_turn` matches on it.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(
+    missing_docs,
+    reason = "each variant mirrors the documented `topo::EdgeTurn` variant of the same name"
+)]
+pub(crate) enum EdgeTurn {
+    Convex,
+    Smooth,
+    Concave,
+}
+
+impl EdgeTurn {
+    fn to_kernel(self) -> s::EdgeTurn {
+        match self {
+            Self::Convex => s::EdgeTurn::Convex,
+            Self::Smooth => s::EdgeTurn::Smooth,
+            Self::Concave => s::EdgeTurn::Concave,
+        }
+    }
+}
+
 /// A set-of-kinds argument: one kind, or a list of them. Mirrors the
 /// Rust pair `CurveKindSet::just` / `CurveKindSet::of` as one door —
 /// the SET semantics is the kernel's (an empty list matches nothing).
@@ -540,6 +570,25 @@ impl Leans {
         match self {
             Self::One(k) => s::LeanSet::just(k.to_kernel()),
             Self::Many(ks) => s::LeanSet::of(ks.iter().map(|k| k.to_kernel())),
+        }
+    }
+}
+
+/// A set-of-turns argument: one turn, or a list of them, as
+/// [`CurveKinds`] takes kinds.
+#[derive(FromPyObject)]
+pub(crate) enum EdgeTurns {
+    /// The set of one turn.
+    One(EdgeTurn),
+    /// The set of exactly these turns.
+    Many(Vec<EdgeTurn>),
+}
+
+impl EdgeTurns {
+    fn to_kernel(&self) -> s::EdgeTurnSet {
+        match self {
+            Self::One(k) => s::EdgeTurnSet::just(k.to_kernel()),
+            Self::Many(ks) => s::EdgeTurnSet::of(ks.iter().map(|k| k.to_kernel())),
         }
     }
 }
@@ -600,7 +649,7 @@ impl SegPat {
 }
 
 /// A pattern over a whole stable name: entity kind, minting node, and
-/// the exact shape of the role path.
+/// the shape of the role path.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct NamePat(pub(crate) s::NamePat);
@@ -624,13 +673,19 @@ impl NamePat {
         Self(self.0.clone().node(node.0))
     }
 
-    /// Constrains the role path (exact length, segment-for-segment; a
-    /// seam junction's lines, a set, in any order).
+    /// Constrains the role path, segment for segment. Which piece of a
+    /// thing a name is may be left out: `[LoftWall]` matches every piece
+    /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
+    /// arcs alone. A rim or a seam cut where its crease turns is not
+    /// covered yet
+    /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {
         Self(self.0.clone().path(path.into_iter().map(|p| p.0)))
     }
 
-    /// Constrains the role path to ONE segment — the common case.
+    /// Constrains the role path to ONE segment, or to the pieces of what
+    /// that segment names.
     fn seg(&self, seg: &SegPat) -> Self {
         Self(self.0.clone().seg(seg.0.clone()))
     }
@@ -699,7 +754,7 @@ impl Selector {
 /// `adjacent_kinds` read the carrier's enum tag — total, no funnel,
 /// cannot refuse. `plane_distance` and `face_lean` are real length
 /// comparisons — `k_stats` funnel sites whose in-band candidates refuse
-/// typed.
+/// typed. `edge_turn` is neither (KEPT).
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct GeomPred(pub(crate) s::GeomPred);
@@ -779,6 +834,12 @@ impl GeomPred {
             pull: super::doc::name_from_text(pull)?,
             leans: leans.to_kernel(),
         }))
+    }
+
+    /// KEPT: the edge turns one of these ways (`GeomPred::EdgeTurn`).
+    #[staticmethod]
+    fn edge_turn(turns: EdgeTurns) -> Self {
+        Self(s::GeomPred::EdgeTurn(turns.to_kernel()))
     }
 
     fn __repr__(&self) -> String {
@@ -908,7 +969,7 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } | R::LeanUnread { name, .. } => {
+        R::Frame { name, .. } | R::LeanUnread { name, .. } | R::TurnUnread { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -936,6 +997,7 @@ pub(crate) fn select_refusal(
              selected from"
                 .to_string()
         }
+        R::NoTurnAsked => err.spoken(doc, evaluation).to_string(),
         R::NotALength { dim } => {
             fill(&mut fields, "dim", text(dimension_tag(*dim)));
             "the comparand of a distance must be a length".to_string()
@@ -999,7 +1061,8 @@ pub(crate) fn resolve_refusal(
 )]
 mod growth_tripwire {
     use super::{
-        CapEnd, Cmp, CurveKind, Lean, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg, s,
+        CapEnd, Cmp, CurveKind, EdgeTurn, Lean, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg,
+        s,
     };
 
     // `EntityKind`'s and `SurfaceKind`'s tripwires are
@@ -1025,6 +1088,7 @@ mod growth_tripwire {
             s::SegTag::AtFacing => SegTag::AtFacing,
             s::SegTag::SubArc => SegTag::SubArc,
             s::SegTag::SubArcJoint => SegTag::SubArcJoint,
+            s::SegTag::Turn => SegTag::Turn,
             s::SegTag::Leg => SegTag::Leg,
             s::SegTag::LegJoint => SegTag::LegJoint,
             s::SegTag::Band => SegTag::Band,
@@ -1112,6 +1176,14 @@ mod growth_tripwire {
             s::Lean::Against => Lean::Against,
             s::Lean::Parallel => Lean::Parallel,
             s::Lean::Both => Lean::Both,
+        }
+    }
+
+    fn edge_turn(k: s::EdgeTurn) -> EdgeTurn {
+        match k {
+            s::EdgeTurn::Convex => EdgeTurn::Convex,
+            s::EdgeTurn::Smooth => EdgeTurn::Smooth,
+            s::EdgeTurn::Concave => EdgeTurn::Concave,
         }
     }
 
@@ -1209,6 +1281,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<SurfaceKind>()?;
     m.add_class::<Cmp>()?;
     m.add_class::<Lean>()?;
+    m.add_class::<EdgeTurn>()?;
     m.add_class::<SegPat>()?;
     m.add_class::<NamePat>()?;
     m.add_class::<Selector>()?;

@@ -80,8 +80,8 @@ fn cylinder_step() -> String {
 ///
 /// Both routes below make the eccentric-anomaly `atan2` answer NaN.
 /// Without the refusal each reaches the adoption gate instead and is
-/// declined there as `Adoption { attempts: [.. ParamSpan Indeterminate
-/// ..] }`, which names an interval span rather than the vertex data
+/// declined there as an `Adoption` over a `ParamSpan` in band, which
+/// names an interval span rather than the vertex data
 /// that is actually wrong.
 #[test]
 fn a_conic_self_loop_with_a_nonfinite_angle_refuses_typed() {

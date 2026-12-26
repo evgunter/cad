@@ -11,7 +11,7 @@ branch: ovoid/spans-apart
 ---
 
 
-PLANAR's first unit (`work/planar/plan.md`). It helps every reader of
+PLANAR's first unit (`work/cpair/plan.md`). It helps every reader of
 `meet` today, so it lands first and on its own.
 
 ## The ruled text
@@ -135,7 +135,7 @@ every curve-pair consumer shares, argued from an interval enclosure; a
 wrong one silently passes bodies.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
-- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/cpair/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
 
 ## Closed (2026-12-24, PR 10340)
 

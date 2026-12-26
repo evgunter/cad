@@ -29,7 +29,7 @@ nothing and they build or refuse as they pin. By predicate, variant
 - `curve_pair_pose_root_gap` (6 rows, 1e-6):
   `self_intersection_proves_injectivity`'s cut-cone rows
   (`a_cone_cut_out_through_its_base_holds_in_every_placement` and five
-  more). `work/conic/a-chord-of-one-far-centred-conic-is-decided-on-two-points-each-summed-from-the-centre.md`
+  more). `work/curve/a-chord-of-one-far-centred-conic-is-decided-on-two-points-each-summed-from-the-centre.md`
   holds the predicate at 1e-12 far from the origin, not this.
 - `curve_pair_span_end_chord`, `curve_carrier_gap`, `curve_pair_pose_offset`
   (2 rows, every ε): `crates/topo/tests/a_doubled_line_does_not_revert.rs`
