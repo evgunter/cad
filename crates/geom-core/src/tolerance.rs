@@ -178,7 +178,7 @@ pub fn k_clears_floor(k: f64) -> bool {
 /// [admissible](k_clears_floor), and `eps ≥ eps_min(k)` ([`eps_min`]), so
 /// ε is positive and its headroom `(k − 1)·eps` covers the
 /// [`ADMISSION_FLOOR`]. The one admission rule, asked by every door that
-/// commits or records a tolerance, at the K in force ([`k_admitted`]).
+/// commits or records a tolerance, at the K in force.
 #[must_use]
 pub fn admissible(eps: f64, k: f64) -> bool {
     eps.is_finite() && k_clears_floor(k) && eps >= eps_min(k)

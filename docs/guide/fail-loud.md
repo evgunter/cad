@@ -29,8 +29,7 @@ use pncad::profile::PathError;
 let tol = Tol::try_witness()?;
 // Arrive heading east, then declare a departure that is also east.
 // That is not a corner; it is a tangency nobody asked for.
-let refused = Open
-    .at(p2(0.0, 0.0))
+let refused = start(p2(0.0, 0.0))
     .line_to(p2(1.0, 0.0), tol)
     .expect("the leg is fine")
     .toward(1.0, 0.0, tol);
@@ -57,8 +56,7 @@ use pncad::profile::PathError;
 use pncad::profile::path::PathNoCornerReason;
 
 let tol = Tol::try_witness()?;
-let refused = Open
-    .at(p2(0.0, 0.0))
+let refused = start(p2(0.0, 0.0))
     .line_to(p2(1.0, 0.0), tol)
     .expect("the leg is fine")
     .toward(0.0, 1.0, tol)          // departure ray: north. A real corner.
@@ -107,8 +105,7 @@ use pncad::profile::ProfileError;
 let tol = Tol::try_witness()?;
 // A bowtie: the two diagonals cross. Every corner is locally fine —
 // which is exactly why the lattice AUTHORS it without complaint.
-let bowtie: ClosedLoop<f64> = Open
-    .at(p2(0.0, 0.0))
+let bowtie: ClosedLoop<f64> = start(p2(0.0, 0.0))
     .line_to(p2(1.0, 1.0), tol)?
     .line_to(p2(1.0, 0.0), tol)?
     .line_to(p2(0.0, 1.0), tol)?
@@ -133,8 +130,7 @@ let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::try_witness()?;
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
+#     let rect: ClosedLoop<f64> = start(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #         .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
 #     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
@@ -351,13 +347,13 @@ second is usually the one that tells you the repair.
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Formula, Node, Open, Pose2Def, Start, evaluate, m, rad
+from pncad import Doc, EvaluationError, Formula, Node, start, Pose2Def, Start, evaluate, m, rad
 
 
 def revolved(x0, angle):
     doc = Doc()
     square = (
-        Open.at((x0 * m, 0 * m))
+        start((x0 * m, 0 * m))
         .line_to(((x0 + 1) * m, 0 * m))
         .line_to(((x0 + 1) * m, 1 * m))
         .line_to((x0 * m, 1 * m))
@@ -389,8 +385,7 @@ real problem usually shows several symptoms:
 use pncad::prelude::*;
 let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
-# let rect: ClosedLoop<f64> = Open
-#     .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
+# let rect: ClosedLoop<f64> = start(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #     .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
 # let body = extrude(&validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol)?, Extrusion::straight(real(1.0), ExtrudeSide::Along), tol)?.body;
 match validate_geometric(&body, tol) {

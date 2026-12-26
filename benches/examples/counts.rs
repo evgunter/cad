@@ -51,7 +51,7 @@ fn run_tol() -> Tol {
 }
 
 fn rect(x: (f64, f64), y: (f64, f64)) -> ClosedLoop<f64> {
-    Open.at(p2(x.0, y.0))
+    start(p2(x.0, y.0))
         .line_to(p2(x.1, y.0), run_tol())
         .and_then(|t| t.line_to(p2(x.1, y.1), run_tol()))
         .and_then(|t| t.line_to(p2(x.0, y.1), run_tol()))
