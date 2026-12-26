@@ -1,0 +1,28 @@
+diff --git a/crates/step-export/src/writer.rs b/crates/step-export/src/writer.rs
+index 5460c677f7..9328d3d098 100644
+--- a/crates/step-export/src/writer.rs
++++ b/crates/step-export/src/writer.rs
+@@ -554,18 +554,16 @@ impl<'a> Writer<'a> {
+         frame: &geom::Frame<f64>,
+         (equatorial, polar): (f64, f64),
+     ) -> Result<u64, StepExportError> {
+-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2)
+-            .unwrap_or_else(|e| unreachable!("two quadratic spans are a knot vector: {e}"));
++        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
++            .unwrap_or_else(|e| unreachable!("one cubic span is a knot vector: {e}"));
+         let control = [
+             (0.0, -polar),
+-            (equatorial, -polar),
+-            (equatorial, 0.0),
+-            (equatorial, polar),
++            (2.0 * equatorial, -polar),
++            (2.0 * equatorial, polar),
+             (0.0, polar),
+         ]
+         .map(|(off, along)| frame.at_local((off, 0.0, along)));
+-        let shoulder = core::f64::consts::FRAC_1_SQRT_2;
+-        self.b_spline_curve(&knots, &control, &[1.0, shoulder, 1.0, shoulder, 1.0])
++        self.b_spline_curve(&knots, &control, &[1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0])
+     }
+ 
+     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as
