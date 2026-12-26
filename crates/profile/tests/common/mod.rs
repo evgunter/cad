@@ -658,7 +658,7 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                     FilletFrom::Arc(spec) => Some(*spec),
                 },
                 match *to {
-                    FilletTo::Along(_) | FilletTo::AlongStart | FilletTo::EndsAt(_) => None,
+                    FilletTo::Along(_) | FilletTo::EndsAt(_) => None,
                     FilletTo::Center { c, winding, target } => {
                         Some(ArcData::Center { c, winding, target })
                     }
@@ -1514,7 +1514,7 @@ pub fn rounded_square() -> ClosedLoop<f64> {
         .fillet_one(Ahead, r, side(-2.0, 0.0, 0.0, -1.0), t)
         .unwrap()
         .tangent()
-        .fillet_one(Ahead, r, Line::along(Start), t)
+        .fillet_one(Ahead, r, Line::ends_at(Start.arrives_tangent()), t)
         .unwrap()
 }
 

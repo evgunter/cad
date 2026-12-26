@@ -1715,3 +1715,26 @@ fn lifting_then_erasing_is_erasing_the_recording() {
         );
     }
 }
+
+/// **A recording that holds a verb no document step holds does not lift**,
+/// and is refused by the verb's name.
+#[test]
+fn a_recorded_round_corner_has_no_document_step() {
+    let steps = [
+        profile::Step::At(geom_core::Point2::new(0.0, 0.0)),
+        profile::Step::Angle(0.0),
+        profile::Step::FilletOne {
+            from: profile::FilletFrom::Ahead,
+            radius: 0.5,
+            to: profile::FilletTo::EndsAt(profile::Arriving::StartArriving),
+        },
+    ];
+    let refused = LoopProgram::from_recorded(&steps).expect_err("no step holds it");
+    assert!(
+        matches!(
+            refused,
+            editor_core::RecordedProgramError::NoStepForVerb(profile::Verb::FilletOne)
+        ),
+        "{refused}"
+    );
+}

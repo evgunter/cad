@@ -8,9 +8,9 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::{
     Ahead, ArcData, ArcSide, ArcSweep, Arriving, Bearing, Center, ClosedLoop, CornerReason,
-    CornerWindow, FilletFrom, FilletTo, Line, Open, PathError, PathErrorKind, PieceRole, Pose,
-    Profile, ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, replay,
-    replay_open_recording, replay_recording,
+    CornerWindow, FilletFrom, FilletLeg, FilletTo, Line, Open, OverrunLegs, PathError,
+    PathErrorKind, PieceRole, Pose, Profile, ReplayErrorKind, Segment, SketchPlane, Start, Step,
+    Target, TargetKind, replay, replay_open_recording, replay_recording,
 };
 
 fn tol() -> Tol {
@@ -30,6 +30,13 @@ fn pose(x: f64, y: f64, dir: Bearing<f64>) -> Pose<f64> {
 
 const NORTH: Bearing<f64> = Bearing::Toward { dx: 0.0, dy: 1.0 };
 const WEST: Bearing<f64> = Bearing::Toward { dx: -1.0, dy: 0.0 };
+
+/// The seam fillet's arrival.
+const SEAM: FilletTo<f64> = FilletTo::EndsAt(Arriving::StartArriving);
+
+fn ends_at(end: Pose<f64>) -> FilletTo<f64> {
+    FilletTo::EndsAt(Arriving::Point(end))
+}
 
 fn at(point: Point2<f64>) -> Target<f64> {
     Target::Point(point)
@@ -140,8 +147,13 @@ fn arrivals() -> Vec<(&'static str, bool, FilletTo<f64>)> {
     let via = |end| FilletTo::Via { q, end };
     vec![
         ("along", false, FilletTo::Along(pose(0.0, 4.0, WEST))),
-        ("along(Start)", true, FilletTo::AlongStart),
-        ("ends_at", false, FilletTo::EndsAt(pose(-1.0, 4.0, WEST))),
+        ("ends_at", false, ends_at(pose(-1.0, 4.0, WEST))),
+        (
+            "ends_at(Start)",
+            false,
+            FilletTo::EndsAt(Arriving::Start(WEST)),
+        ),
+        ("ends_at(token)", true, SEAM),
         ("center", false, center(at(end))),
         ("center(Start)", false, center(Target::Start)),
         ("center(token)", true, center(Target::StartArriving)),
@@ -182,14 +194,9 @@ fn pair(
         steps[fillet].form(),
         profile::StepForm::FilletOne(
             _,
-            profile::ToForm::AlongStart
-                | profile::ToForm::Center(
-                    _,
-                    profile::TargetKind::Start | profile::TargetKind::StartArriving
-                )
-                | profile::ToForm::Via(
-                    profile::TargetKind::Start | profile::TargetKind::StartArriving
-                )
+            profile::ToForm::EndsAt(TargetKind::Start | TargetKind::StartArriving)
+                | profile::ToForm::Center(_, TargetKind::Start | TargetKind::StartArriving)
+                | profile::ToForm::Via(TargetKind::Start | TargetKind::StartArriving)
         )
     ) {
         steps.push(Step::LineTo(at(p(-4.5, 6.0))));
@@ -243,7 +250,7 @@ fn every_pair_of_sides_draws() {
                 let one = one.get_or_insert_with(|| v.to_vec());
                 assert_eq!(one.len(), v.len(), "{what}");
                 for (a, b) in one.iter().zip(v) {
-                    assert!(a.distance(*b) < 1e-9, "{what}: {a:?} beside {b:?}");
+                    assert!(a.distance(*b) < tol().eps(), "{what}: {a:?} beside {b:?}");
                 }
             }
             let lifted: Vec<Step<Interval>> = (steps.iter())
@@ -262,7 +269,7 @@ fn every_pair_of_sides_draws() {
             drawn += 1;
         }
     }
-    assert_eq!(drawn, 10 * 11);
+    assert_eq!(drawn, 11 * 11);
 }
 
 /// **`along`'s point only fixes its line**: anywhere on it, behind the
@@ -288,7 +295,7 @@ fn a_point_along_a_line_may_lie_anywhere_on_it() {
             .unwrap_or_else(|e| panic!("along y = {y}: {e}"));
         assert!(path.end().distance(p(4.0, 1.0)) < 1e-12, "{:?}", path.end());
         assert_eq!(path.legs().count(), 2);
-        let ends = replay_open_recording(&chain(FilletTo::EndsAt(end)), tol());
+        let ends = replay_open_recording(&chain(ends_at(end)), tol());
         assert_eq!(ends.is_ok(), y >= 1.0, "ends_at y = {y}: {ends:?}");
     }
 }
@@ -323,7 +330,7 @@ fn a_point_along_a_line_does_not_pick_between_two_corners() {
         let off = (slid.x - one.x).hypot(slid.y - one.y);
         assert!(off < 1e-12, "along y = {y}: {slid:?} is not {one:?}");
     }
-    let first = fitted(FilletTo::EndsAt(pose(1.0, 0.0, NORTH)));
+    let first = fitted(ends_at(pose(1.0, 0.0, NORTH)));
     assert!((first.y + 3.0_f64.sqrt()).abs() < 0.5, "{first:?}");
 }
 
@@ -332,13 +339,16 @@ fn a_point_along_a_line_does_not_pick_between_two_corners() {
 #[test]
 fn a_trim_past_a_written_point_refuses() {
     let refused = |steps: &[Step<f64>]| match replay(steps, tol()).map_err(|e| e.kind) {
-        Err(ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. })) => corners
-            .iter()
-            .map(|c| match &c.reason {
-                CornerReason::AnchorOutsideTrimmedExtent { overrun, .. } => format!("{overrun:?}"),
-                other => format!("{other:?}"),
-            })
-            .collect::<Vec<_>>(),
+        Err(ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. })) => {
+            let [corner] = &corners[..] else {
+                panic!("{corners:?}");
+            };
+            corner.reason.clone()
+        }
+        other => panic!("{other:?}"),
+    };
+    let overrun = |steps: &[Step<f64>]| match refused(steps) {
+        CornerReason::AnchorOutsideTrimmedExtent { overrun, .. } => overrun,
         other => panic!("{other:?}"),
     };
     let with = |west, from, bearing, radius, to| {
@@ -352,11 +362,14 @@ fn a_trim_past_a_written_point_refuses() {
     let ahead = Some(Step::Toward { dx: 1.0, dy: 1.0 });
     // The corner is (4, 4): the arrival ends 0.1 past it, and the entry is
     // 9 past it.
-    let ends = FilletTo::EndsAt(pose(3.9, 4.0, WEST));
+    let ends = ends_at(pose(3.9, 4.0, WEST));
     let steps = with(false, FilletFrom::Ahead, ahead, 0.3, ends);
-    assert_eq!(refused(&steps), ["One(Outgoing)"]);
-    let steps = with(true, FilletFrom::Ahead, ahead, 5.0, FilletTo::AlongStart);
-    assert!(refused(&steps)[0].contains("Outgoing") || refused(&steps)[0].contains("Both"));
+    assert_eq!(overrun(&steps), OverrunLegs::One(FilletLeg::Outgoing));
+    // Heading north-west the corner is (−4, 4), 1 short of the entry, and the
+    // setback is r·tan(22.5°).
+    let north_west = Some(Step::Toward { dx: -1.0, dy: 1.0 });
+    let steps = with(true, FilletFrom::Ahead, north_west, 3.0, SEAM);
+    assert_eq!(overrun(&steps), OverrunLegs::One(FilletLeg::Outgoing));
     // The arc's own end stands just short of the corner with y = 4.
     let [bulge, ..] = crate::common::self_aiming_arcs(
         p(0.0, 3.0),
@@ -364,14 +377,256 @@ fn a_trim_past_a_written_point_refuses() {
         FRAC_PI_2 + 0.3,
         at(on_circle(p(0.0, 3.0), 3.0, 0.3)),
     );
-    let line = FilletTo::EndsAt(pose(0.0, 4.0, WEST));
+    let line = ends_at(pose(0.0, 4.0, WEST));
     let steps = with(false, FilletFrom::Arc(bulge), None, 0.3, line);
-    assert_eq!(refused(&steps), ["One(Incoming)"]);
+    assert_eq!(overrun(&steps), OverrunLegs::One(FilletLeg::Incoming));
     // A corner behind the arrival's end is no corner of it.
-    let ends = FilletTo::EndsAt(pose(5.0, 4.0, WEST));
+    let ends = ends_at(pose(5.0, 4.0, WEST));
     let steps = with(false, FilletFrom::Ahead, ahead, 0.3, ends);
-    let behind = CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor);
-    assert_eq!(refused(&steps), [format!("{behind:?}")]);
+    assert!(matches!(
+        refused(&steps),
+        CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor)
+    ));
+}
+
+/// **`Arc::via`'s through-point is a written point of the path**: a trim
+/// past it refuses, with the numbers of the stretch from the corner to it,
+/// and so does a corner that lies past it. Short of the trim it is on the
+/// run out.
+#[test]
+fn a_trim_past_a_through_point_refuses() {
+    // West along y = −1 onto the circle of radius 2 about the origin,
+    // counter-clockwise to (0, 2): the corner is at angle −30°.
+    let centre = p(0.0, 0.0);
+    let corner = -FRAC_PI_6;
+    let fitted = |past: f64, end: Arriving<f64>| {
+        let steps = [
+            Step::At(p(5.0, -1.0)),
+            Step::Toward { dx: -1.0, dy: 0.0 },
+            Step::FilletOne {
+                from: FilletFrom::Ahead,
+                radius: 0.3,
+                to: FilletTo::Via {
+                    q: on_circle(centre, 2.0, corner + past),
+                    end,
+                },
+            },
+        ];
+        replay_open_recording(&steps, tol())
+    };
+    let top = Arriving::Point(pose(0.0, 2.0, WEST));
+    let (path, _) = fitted(1.0, top).unwrap();
+    let foot = path.legs().nth(1).unwrap().to;
+    let setback = foot.y.atan2(foot.x) - corner;
+    assert!(setback > 0.1, "{setback}");
+    let window = 20.0 * tol().eps();
+    fitted(setback + window, top).unwrap();
+    for past in [setback - window, 0.02] {
+        let e = fitted(past, top).unwrap_err();
+        let ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. }) = &e.kind else {
+            panic!("{e}");
+        };
+        let [one] = &corners[..] else {
+            panic!("{corners:?}")
+        };
+        assert!(one.at.distance(on_circle(centre, 2.0, corner)) < 1e-9);
+        let CornerReason::AnchorOutsideTrimmedExtent { overrun, legs, .. } = &one.reason else {
+            panic!("{e}");
+        };
+        assert_eq!(*overrun, OverrunLegs::One(FilletLeg::Outgoing));
+        let available = crate::common::told(&legs[1].available);
+        assert!((available - 2.0 * past).abs() < 1e-9, "{available}");
+    }
+    let e = fitted(-0.2, top).unwrap_err();
+    assert!(
+        matches!(&e.kind, ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. })
+            if matches!(corners[0].reason, CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor))),
+        "{e}"
+    );
+}
+
+/// **Two lines that `along` meets turn over the fillet's own radius**, so
+/// sliding the point along its line never changes whether the corner
+/// builds; and a refusal there does not send its author to the point.
+#[test]
+fn a_shallow_corner_onto_a_line_reads_no_point_of_it() {
+    // A line crossing the axis at x = 1 mm, at 1e-3 rad.
+    let fitted = |turn: f64, back: f64, radius: f64| {
+        let steps = [
+            Step::At(p(0.0, 0.0)),
+            Step::Angle(0.0),
+            Step::FilletOne {
+                from: FilletFrom::Ahead,
+                radius,
+                to: FilletTo::Along(pose(
+                    1e-3 + back * turn.cos(),
+                    back * turn.sin(),
+                    Bearing::Angle(turn),
+                )),
+            },
+        ];
+        replay_open_recording(&steps, tol()).map(|(path, _)| path.end())
+    };
+    let one = fitted(1e-3, 0.0, 1.0);
+    for back in [-1e-3, -1.0, 5e-4, 1.0, 30.0] {
+        match (&one, fitted(1e-3, back, 1.0)) {
+            (Ok(one), Ok(slid)) => assert!(one.distance(slid) < tol().eps(), "{back}"),
+            (Err(one), Err(slid)) => assert_eq!(one.to_string(), slid.to_string(), "{back}"),
+            (one, slid) => panic!("{back}: {one:?} beside {slid:?}"),
+        }
+    }
+    if test_utils::eps_row(tol().eps()) != "1e-6" {
+        one.unwrap();
+    }
+    let flat = 0.1 * tol().eps();
+    for back in [0.0, 1.0, 100.0] {
+        let said = fitted(flat, back, 1.0).unwrap_err().to_string();
+        assert!(said.contains(profile::FILLET_ALONG_TURN_RECOURSE), "{said}");
+        assert!(!said.contains("anchor"), "{said}");
+    }
+}
+
+/// **A fillet's foot can stand far down a line that has no end**, here one
+/// and a half radii of the incoming circle from the corner, and is no
+/// overrun of it.
+#[test]
+fn a_foot_far_along_a_line_is_no_overrun() {
+    // The unit circle about the origin from (0, 1), counter-clockwise, onto
+    // the line y = −0.9 heading west: the first corner is at x = −√0.19.
+    let steps = [
+        Step::At(p(0.0, 1.0)),
+        Step::FilletOne {
+            from: FilletFrom::Arc(ArcData::Center {
+                c: p(0.0, 0.0),
+                winding: ArcSweep::Ccw,
+                target: at(on_circle(p(0.0, 0.0), 1.0, FRAC_PI_2 + 0.1)),
+            }),
+            radius: 1.0,
+            to: FilletTo::Along(pose(0.0, -0.9, WEST)),
+        },
+    ];
+    let (path, _) = replay_open_recording(&steps, tol()).unwrap();
+    let foot = path.end();
+    assert!(-0.19_f64.sqrt() - foot.x > 1.5, "{foot:?}");
+}
+
+/// **A radius that is not positive refuses**, whatever the sides.
+#[test]
+fn a_radius_that_is_not_positive_refuses() {
+    let arc = incoming_arcs()[2];
+    for (_, west, to) in arrivals() {
+        for (bearing, from) in [
+            (Some(Step::Toward { dx: 1.0, dy: 1.0 }), FilletFrom::Ahead),
+            (None, FilletFrom::Arc(arc)),
+        ] {
+            for radius in [0.0, -RADIUS] {
+                let (mut steps, fillet) = pair(west, bearing, from, to);
+                steps[fillet] = Step::FilletOne { from, radius, to };
+                assert_eq!(
+                    refusal(&steps[..=fillet]),
+                    PathErrorKind::NonpositiveFilletRadius,
+                    "{radius}: {from:?} to {to:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The kind `steps` refuses with, drawn as a path.
+fn refusal(steps: &[Step<f64>]) -> PathErrorKind {
+    match replay_open_recording(steps, tol())
+        .map(|_| ())
+        .unwrap_err()
+        .kind
+    {
+        ReplayErrorKind::Path(e) => e.refusal().kind(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// **The token checks a direction the arrival's own data fix, and supplies
+/// one they leave open**: at an entry left by the diagonal, `Arc::center`
+/// arrives off it and refuses, and `Line::ends_at` runs along it.
+#[test]
+fn the_token_checks_a_centre_and_supplies_a_line() {
+    let from = FilletFrom::Arc(incoming_arcs()[2]);
+    let token = FilletTo::Center {
+        c: p(-5.0, -6.0),
+        winding: ArcSweep::Ccw,
+        target: Target::StartArriving,
+    };
+    let (steps, _) = pair(false, None, from, token);
+    let refused = replay(&steps, tol()).unwrap_err();
+    assert!(
+        matches!(&refused.kind, ReplayErrorKind::Path(e)
+            if e.refusal().kind() == PathErrorKind::SeamArrivalOffDirection),
+        "{refused}"
+    );
+    // From the right of the entry's diagonal, x − y = −9.
+    let steps = [
+        Step::At(p(0.0, 0.0)),
+        Step::LineTo(at(p(-1.0, -1.0))),
+        Step::LineTo(at(p(3.0, -1.0))),
+        Step::LineTo(at(p(3.0, 2.0))),
+        Step::Toward { dx: -1.0, dy: 0.0 },
+        Step::FilletOne {
+            from: FilletFrom::Ahead,
+            radius: RADIUS,
+            to: SEAM,
+        },
+    ];
+    let lp = replay(&steps, tol()).unwrap();
+    assert!(lp.constructed_joints().contains(&0));
+    validates(lp, "the diagonal seam");
+}
+
+/// **`Line::ends_at` the entry along a written direction closes at a
+/// corner**, and one that turns by nothing there refuses.
+#[test]
+fn a_line_that_ends_at_the_entry_makes_a_corner_there() {
+    let close = |west, dir| {
+        let to = FilletTo::EndsAt(Arriving::Start(dir));
+        let (steps, _) = pair(west, None, FilletFrom::Arc(incoming_arcs()[2]), to);
+        replay(&steps, tol())
+    };
+    let lp = close(false, WEST).unwrap();
+    assert!(!lp.constructed_joints().contains(&0));
+    validates(lp, "the corner at the entry");
+    let smooth = close(true, WEST).unwrap_err();
+    assert!(
+        matches!(&smooth.kind, ReplayErrorKind::Path(e)
+            if e.refusal().kind() == PathErrorKind::SeamTurnWithinTolerance),
+        "{smooth}"
+    );
+}
+
+/// **`Arc::radius`'s run out stores the radius that was written**, and not
+/// one read back off its end.
+#[test]
+fn a_written_arrival_radius_is_stored_as_written() {
+    let c = p(-5.0, -6.0);
+    let mut rounded = 0;
+    for k in 0..40 {
+        let angle = 1.3 + 0.01 * f64::from(k);
+        let r = 10.0;
+        let end = Pose {
+            point: on_circle(c, r, angle),
+            dir: Bearing::Angle(angle + FRAC_PI_2),
+        };
+        let to = FilletTo::Radius {
+            r,
+            side: ArcSide::Left,
+            end,
+        };
+        let (steps, fillet) = pair(false, None, FilletFrom::Arc(incoming_arcs()[2]), to);
+        let (path, _) = replay_open_recording(&steps[..=fillet], tol()).unwrap();
+        let Segment::Arc(run) = path.legs().last().unwrap().segment.segment() else {
+            panic!("the run out is no arc");
+        };
+        assert_eq!(run.radius.to_bits(), r.to_bits(), "{angle}");
+        rounded += usize::from((end.point - run.centre).norm().to_bits() != r.to_bits());
+    }
+    assert!(rounded > 0, "no end reads its radius back rounded");
 }
 
 /// **An exact fit draws no run**: the arc is the whole side, and the step
@@ -393,7 +648,7 @@ fn an_exact_fit_draws_no_run() {
     let steps = [
         Step::At(p(0.0, 0.0)),
         Step::Angle(0.0),
-        fillet(FilletTo::EndsAt(pose(1.0, 1.0, NORTH))),
+        fillet(ends_at(pose(1.0, 1.0, NORTH))),
     ];
     let (path, record) = replay_open_recording(&steps, tol()).unwrap();
     assert_eq!(roles(&record, 2), [PieceRole::Arc]);
@@ -406,7 +661,7 @@ fn an_exact_fit_draws_no_run() {
         Step::LineTo(at(p(3.0, 3.0))),
         Step::LineTo(at(p(-1.0, 3.0))),
         Step::Toward { dx: 0.0, dy: -1.0 },
-        fillet(FilletTo::AlongStart),
+        fillet(SEAM),
     ];
     let (lp, record) = replay_recording(&steps, tol()).unwrap();
     assert_eq!(roles(&record, 6), [PieceRole::RunIn, PieceRole::Arc]);
@@ -437,7 +692,7 @@ fn a_seam_fillet_closes_on_a_first_side_that_is_an_arc() {
         .unwrap()
         .toward(0.0, -1.0, tol())
         .unwrap()
-        .fillet_one(Ahead, 0.5, Line::along(Start), tol())
+        .fillet_one(Ahead, 0.5, Line::ends_at(Start.arrives_tangent()), tol())
         .unwrap();
     let lp = pinned_constructed(closed);
     assert_eq!(lp.vertices().len(), 5);
@@ -481,6 +736,67 @@ fn a_leg_after_along_leaves_the_tangent_point() {
     );
 }
 
+/// **After `along` the tip holds the written line, and its own arc's arm**:
+/// a straight continuation is checked against the line as the pose states
+/// it, and a corner there is read over the fillet's arc.
+#[test]
+fn along_leaves_the_written_line_and_the_arcs_arm() {
+    let mut told_apart = 0;
+    for k in 1..30 {
+        let theta = 0.5 + 0.07 * f64::from(k);
+        let at_line = p(4.0 + 0.3 * theta.cos(), 0.3 * theta.sin());
+        let lead = [
+            Step::At(p(0.0, 0.0)),
+            Step::Angle(0.0),
+            Step::FilletOne {
+                from: FilletFrom::Ahead,
+                radius: 0.25,
+                to: FilletTo::Along(Pose {
+                    point: at_line,
+                    dir: Bearing::Angle(theta),
+                }),
+            },
+        ];
+        let kind = |rest: &[Step<f64>]| {
+            let e = replay_open_recording(&[&lead[..], rest].concat(), tol()).unwrap_err();
+            match e.kind {
+                ReplayErrorKind::Path(e) => e.refusal().clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let target = p(
+            at_line.x + 3.0 * theta.cos(),
+            at_line.y + 3.0 * theta.sin() + 0.5,
+        );
+        let side = |from: Point2<f64>| {
+            let dir = geom_core::UnitVec2::of_angle(theta).get();
+            geom_core::Line2 { origin: from, dir }.side(target)
+        };
+        let PathError::ContinuationTargetOffRay { across, .. } =
+            kind(&[Step::Tangent, Step::LineTo(at(target))])
+        else {
+            panic!("{theta}");
+        };
+        let across = crate::common::told(&across);
+        assert_eq!(across.to_bits(), side(at_line).to_bits(), "{theta}");
+        let (path, _) = replay_open_recording(&lead, tol()).unwrap();
+        told_apart += usize::from(side(path.end()).to_bits() != across.to_bits());
+        let PathError::JunctionTurnWithinTolerance { turn } =
+            kind(&[Step::Angle(theta), Step::Line(1.0)])
+        else {
+            panic!("{theta}");
+        };
+        let arc = path.legs().last().unwrap();
+        let chord = path.legs().next().unwrap().to.distance(arc.to);
+        let lever = crate::common::told(&turn.lever);
+        assert!((lever - chord.min(0.25)).abs() < 1e-12, "{theta}: {lever}");
+    }
+    assert!(
+        told_apart > 0,
+        "no tangent point reads off the written line"
+    );
+}
+
 /// **An incoming arc that fixes its own departure is held to a bound
 /// bearing as `arc_to` holds it**: off it refuses, in reverse refuses as a
 /// cusp, and one within tolerance over the arc as it is written is read
@@ -519,6 +835,57 @@ fn an_incoming_arc_is_held_to_the_bearing_bound() {
     // whose arm is its radius.
     let tilt = 0.5 * tol().eps() / 0.03;
     assert_eq!(kind(tilt, 0.01), [None, Some(DepartureOffDirection)]);
+    // The other way about: a written arc past half a turn has its radius for
+    // an arm, and the run in comes round nearly to the tip, so its chord is
+    // 1000 times shorter. Only the reading of the written arc is off.
+    let round = |tilt: f64| {
+        let turn = PI + 0.3;
+        let centre = p(0.0, 3.0);
+        let arc = ArcData::Center {
+            c: centre,
+            winding: ArcSweep::Ccw,
+            target: at(on_circle(centre, 3.0, turn - FRAC_PI_2)),
+        };
+        let fillet = Step::FilletOne {
+            from: FilletFrom::Arc(arc),
+            radius: 3e-4,
+            to: FilletTo::Along(pose(-3e-3, -1.0, Bearing::Toward { dx: 0.0, dy: -1.0 })),
+        };
+        [Step::ArcTo(arc), fillet].map(|step| {
+            let steps = [Step::At(p(0.0, 0.0)), Step::Angle(tilt), step];
+            replay_open_recording(&steps, tol())
+                .err()
+                .map(|e| match e.kind {
+                    ReplayErrorKind::Path(e) => e.kind(),
+                    other => panic!("{other:?}"),
+                })
+        })
+    };
+    assert_eq!(round(0.0), [None, None]);
+    assert_eq!(round(20.0 * tol().eps()), [Some(DepartureOffDirection); 2]);
+}
+
+/// **From a leg end an incoming arc's joint is read as `arc_to`'s is**: one
+/// that turns by nothing, undeclared, refuses, and one that doubles back is
+/// a cusp.
+#[test]
+fn an_incoming_arc_from_a_leg_end_is_read_as_a_joint() {
+    let arc = incoming_arcs()[2];
+    let line = FilletTo::Along(pose(0.0, 4.0, WEST));
+    for (from, kind) in [
+        (-2.0, PathErrorKind::JunctionTurnWithinTolerance),
+        (2.0, PathErrorKind::JunctionCusp),
+    ] {
+        let leg = [Step::At(p(from, 0.0)), Step::LineTo(at(p(0.0, 0.0)))];
+        let fillet = Step::FilletOne {
+            from: FilletFrom::Arc(arc),
+            radius: RADIUS,
+            to: line,
+        };
+        for step in [Step::ArcTo(arc), fillet] {
+            assert_eq!(refusal(&[&leg[..], &[step]].concat()), kind, "{step:?}");
+        }
+    }
 }
 
 /// **An arrival that reads the direction the chain left its entry along
@@ -553,7 +920,7 @@ fn an_arrival_that_reads_the_entry_needs_a_side_drawn() {
         target,
     };
     for reads in [
-        FilletTo::AlongStart,
+        SEAM,
         center(Target::StartArriving),
         FilletTo::Via {
             q: p(-0.5, 0.0),
@@ -602,7 +969,7 @@ fn it_leaves_no_older_fillets_arrival() {
 fn each_radius_is_credited_with_its_arc() {
     use profile::RadiusRole::{Carrier, Carrier2, Fillet};
     let [.., radius] = incoming_arcs();
-    let to = arrivals()[6].2;
+    let to = arrivals()[7].2;
     let bearing = Some(Step::Angle(0.0));
     let (steps, fillet) = pair(false, bearing, FilletFrom::Arc(radius), to);
     let (_, record) = replay_recording(&steps, tol()).unwrap();

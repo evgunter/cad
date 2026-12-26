@@ -61,6 +61,25 @@ pub const FILLET_ANCHOR_TURN_RECOURSE: &str = "if the angle is real, move both a
      from the corner; if smooth, continue smoothly (`tangent`) instead; if the rays exactly double back, the cusp is refused; otherwise move the \
      geometry";
 
+/// The lever of a straight pair's corner turn where the arrival has no end
+/// (`Gate::PathAlongTurn`), undecided or zero at tolerance
+/// ([`crate::PathNoCornerReason::TurnWithinTolerance`] on the fillet's
+/// radius). The margin is the length of the arc the fillet would draw, so
+/// at a real angle it is short only when the radius is. The arrival's
+/// point only fixes its line, and moving it changes nothing.
+/// Gates: `Gate::PathAlongTurn`.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    allow(
+        unreachable_pub,
+        reason = "re-exported by the crate root only under \
+     `test-support`; interior in every other build"
+    )
+)]
+pub const FILLET_ALONG_TURN_RECOURSE: &str = "if the angle is real, use a larger radius; if smooth, \
+     continue smoothly (`tangent`) instead; if the lines exactly double back, the cusp is refused; \
+     otherwise turn one of them";
+
 /// The lever where no corner of the requested radius may exist: the
 /// three offset-carrier clearances and the corner-side reach gate
 /// (`Gate::FilletOffsetLineCircle`, `Gate::FilletOffsetCirclesExternal`,

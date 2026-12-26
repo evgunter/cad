@@ -117,6 +117,7 @@ impl Verb {
     /// **Whether a person is offered the verb**: every one but
     /// `fillet_one`, which no document step holds yet
     /// (`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
+    /// Every sentence that lists verbs reads this.
     #[must_use]
     pub fn is_offered(self) -> bool {
         self != Self::FilletOne

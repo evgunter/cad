@@ -10,9 +10,10 @@ use geom_core::decision::Decision;
 use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, EndingKind, Sign};
 
 use crate::fillet_recourse::{
-    FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
+    FILLET_ALONG_TURN_RECOURSE, FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE,
+    FILLET_FIT_RECOURSE, FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
+    FILLET_NO_CORNER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
+    JUNCTION_TURN_LEVER,
 };
 use crate::validate::{
     ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE,
@@ -221,6 +222,8 @@ gates! {
     PathCornerAdvanceArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies ahead of its anchor on an arc side";
     /// The swept extent from the corner forward to a circular arrival's anchor, levered to metres.
     PathCornerReachArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies short of an arc arrival's anchor";
+    /// The turn between two straight sides at the corner, where the arrival has no end, levered by the fillet's radius: the length of the arc it draws.
+    PathAlongTurn => Sized(FILLET_ALONG_TURN_RECOURSE), "whether the path turns from the incoming line onto the arrival's";
     /// The turn BETWEEN the two carriers at the corner, levered by the anchor separation.
     PathCornerTurn => Sized(FILLET_ANCHOR_TURN_RECOURSE), "whether the two carriers turn at the corner";
     /// The sine of the angle from the direction bound at a tip to the start tangent of a leg whose own data fix it, levered by that leg's arm. Decided at the path door alone.

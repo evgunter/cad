@@ -1091,7 +1091,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
         unclosed.to_string(),
         "step 2: the program ends at tip state DirectedPoint without closing the loop. \
          Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, LineTo, ArcTo, EllipseTo, ArcOnto, \
-         ArcFillet, ArcFilletArc or FilletOne"
+         ArcFillet or ArcFilletArc"
     );
 }
 

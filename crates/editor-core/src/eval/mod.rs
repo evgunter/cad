@@ -11135,20 +11135,28 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         f(h, p.point.y);
         bearing(h, &p.dir);
     }
+    fn arriving(h: &mut KeyHasher, end: &Arriving<f64>) {
+        match end {
+            Arriving::Point(p) => {
+                h.write_tag(tag::target::POINT);
+                pose(h, p);
+            }
+            Arriving::Start(dir) => {
+                h.write_tag(tag::target::START);
+                bearing(h, dir);
+            }
+            Arriving::StartArriving => h.write_tag(tag::target::START_ARRIVING),
+        }
+    }
     fn arrival(h: &mut KeyHasher, to: &FilletTo<f64>) {
         match to {
             FilletTo::Along(p) => {
                 h.write_tag(tag::fillet_side::ALONG);
-                h.write_tag(tag::target::POINT);
                 pose(h, p);
             }
-            FilletTo::AlongStart => {
-                h.write_tag(tag::fillet_side::ALONG);
-                h.write_tag(tag::target::START);
-            }
-            FilletTo::EndsAt(p) => {
+            FilletTo::EndsAt(end) => {
                 h.write_tag(tag::fillet_side::ENDS_AT);
-                pose(h, p);
+                arriving(h, end);
             }
             FilletTo::Center {
                 c,
@@ -11171,17 +11179,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
                 h.write_tag(tag::fillet_side::VIA);
                 f(h, q.x);
                 f(h, q.y);
-                match end {
-                    Arriving::Point(p) => {
-                        h.write_tag(tag::target::POINT);
-                        pose(h, p);
-                    }
-                    Arriving::Start(dir) => {
-                        h.write_tag(tag::target::START);
-                        bearing(h, dir);
-                    }
-                    Arriving::StartArriving => h.write_tag(tag::target::START_ARRIVING),
-                }
+                arriving(h, end);
             }
         }
     }
@@ -11364,6 +11362,13 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
         pt(h, &p.point);
         bearing(h, &p.dir);
     }
+    fn arriving<T: ContentBits>(h: &mut KeyHasher, end: &Arriving<T>) {
+        match end {
+            Arriving::Point(p) => pose(h, p),
+            Arriving::Start(dir) => bearing(h, dir),
+            Arriving::StartArriving => {}
+        }
+    }
     match step {
         Step::FilletOne { from, radius, to } => {
             if let FilletFrom::Arc(s) = from {
@@ -11371,8 +11376,8 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             }
             f(h, radius);
             match to {
-                FilletTo::Along(p) | FilletTo::EndsAt(p) => pose(h, p),
-                FilletTo::AlongStart => {}
+                FilletTo::Along(p) => pose(h, p),
+                FilletTo::EndsAt(end) => arriving(h, end),
                 FilletTo::Center { c, target: t, .. } => {
                     pt(h, c);
                     target(h, t);
@@ -11383,11 +11388,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
                 }
                 FilletTo::Via { q, end } => {
                     pt(h, q);
-                    match end {
-                        Arriving::Point(p) => pose(h, p),
-                        Arriving::Start(dir) => bearing(h, dir),
-                        Arriving::StartArriving => {}
-                    }
+                    arriving(h, end);
                 }
             }
         }

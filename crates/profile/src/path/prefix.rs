@@ -344,7 +344,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
     if let Step::FilletOne {
-        to: FilletTo::Via { end, .. },
+        to: FilletTo::Via { end, .. } | FilletTo::EndsAt(end),
         ..
     } = &mut last
         && let Arriving::Point(pose) = *end
@@ -368,7 +368,8 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         // No target the step ends on: a binder, a leg by length, a
         // pending fillet, a fused step whose spec is its INCOMING arc,
         // a close, a complete loop; or one with no `Start` spelling, a
-        // far-end anchor. `arc_onto`'s target is landed by the director
+        // far-end anchor, a round corner ending at its arc or on an arc
+        // of written radius. `arc_onto`'s target is landed by the director
         // after it, so retargeting it alone closes nothing.
         Step::ArcOnto(_)
         | Step::At(_)
@@ -447,10 +448,10 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
 mod prefix_rule_rows {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{Drawn, drawable_prefix, geometry};
-    use crate::path::PathErrorKind;
+    use super::{Drawn, closed_on_start, drawable_prefix, geometry};
     use crate::path::program::{ArcData, Step, Target, replay, replay_open};
     use crate::path::verbs::ArcSide;
+    use crate::path::{Arriving, Bearing, FilletFrom, FilletTo, PathErrorKind, Pose};
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_core::{ArcSweep, Point2, Tol};
 
@@ -601,6 +602,101 @@ mod prefix_rule_rows {
             radius: 0.1,
         }];
         assert!(drawn(&entry).is_none(), "it starts at the point it names");
+    }
+
+    /// **A round corner the fit refuses draws its incoming arc**, whose far
+    /// end its spec names, as an older fused step's does.
+    #[test]
+    fn a_refused_round_corner_draws_its_incoming_arc() {
+        let steps = [
+            at(0.0, 0.0),
+            to(2.0, 0.0),
+            Step::Tangent,
+            Step::FilletOne {
+                from: FilletFrom::Arc(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: FRAC_PI_2,
+                }),
+                radius: 0.1,
+                to: FilletTo::Along(west(0.0, 9.0)),
+            },
+        ];
+        assert_drawn(&steps, &[[0.0, 0.0], [2.0, 0.0], [3.0, 1.0]], &[1, 3]);
+    }
+
+    fn west(x: f64, y: f64) -> Pose<f64> {
+        Pose {
+            point: Point2::new(x, y),
+            dir: Bearing::Toward { dx: -1.0, dy: 0.0 },
+        }
+    }
+
+    /// **A round corner that ends on the start, written as a point, is
+    /// closed there** where closing it draws: each arrival with an end and
+    /// a `Start` spelling is retargeted, and the others are left.
+    #[test]
+    fn a_round_corner_ending_on_the_start_is_retargeted() {
+        use core::mem::discriminant;
+        let start = Point2::new(0.0, 0.0);
+        let step = |to| Step::FilletOne {
+            from: FilletFrom::Ahead,
+            radius: 0.1,
+            to,
+        };
+        let ending = |point| {
+            Arriving::Point(Pose {
+                point,
+                ..west(0.0, 0.0)
+            })
+        };
+        let center = |target| FilletTo::Center {
+            c: Point2::new(0.0, -1.0),
+            winding: ArcSweep::Ccw,
+            target,
+        };
+        let via = |end| FilletTo::Via {
+            q: Point2::new(1.0, -1.0),
+            end,
+        };
+        let off = Point2::new(0.0, 0.5);
+        for (written, elsewhere) in [
+            (center(Target::Point(start)), center(Target::Point(off))),
+            (via(ending(start)), via(ending(off))),
+            (
+                FilletTo::EndsAt(ending(start)),
+                FilletTo::EndsAt(ending(off)),
+            ),
+        ] {
+            let closed = closed_on_start(&[step(written)], start).unwrap();
+            let [Step::FilletOne { to, .. }] = closed[..] else {
+                panic!("{closed:?}");
+            };
+            assert_eq!(discriminant(&to), discriminant(&written));
+            let at_start = match to {
+                FilletTo::Center { target, .. } => matches!(target, Target::Start),
+                FilletTo::Via { end, .. } | FilletTo::EndsAt(end) => matches!(
+                    end,
+                    Arriving::Start(Bearing::Toward { dx, dy }) if dx == -1.0 && dy == 0.0
+                ),
+                _ => false,
+            };
+            assert!(at_start, "{to:?}");
+            assert!(closed_on_start(&[step(elsewhere)], start).is_none());
+        }
+        for other in [
+            FilletTo::Along(west(0.0, 0.0)),
+            FilletTo::Radius {
+                r: 1.0,
+                side: ArcSide::Left,
+                end: west(0.0, 0.0),
+            },
+        ] {
+            assert!(
+                closed_on_start(&[step(other)], start).is_none(),
+                "{other:?}"
+            );
+        }
     }
 
     /// **What is drawn does not depend on where a close would go**: a

@@ -1901,7 +1901,8 @@ transition_table! {
             /// never written. A trim that would pass a written point of
             /// the path refuses
             /// ([`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)):
-            /// the incoming arc's own, the arrival's end, or the entry.
+            /// the incoming arc's own, the arrival's end, a `via`'s
+            /// through-point, or the entry.
             on [T: ArcCarrierScalar, F: Flavor, A] PartialPath<T, HasPos<F>, A>;
             fn fillet_one [<I: FilletIncoming<T, F, A>, O: FilletArrival<T>>(
                 mut self,
@@ -2428,10 +2429,14 @@ impl<T: Real> FilletTo<T> {
             point: pose.point.map(&f),
             dir: bearing(pose.dir),
         };
+        let arriving = |end: Arriving<T>| match end {
+            Arriving::Point(p) => Arriving::Point(pose(p)),
+            Arriving::Start(dir) => Arriving::Start(bearing(dir)),
+            Arriving::StartArriving => Arriving::StartArriving,
+        };
         match *self {
             FilletTo::Along(p) => FilletTo::Along(pose(p)),
-            FilletTo::AlongStart => FilletTo::AlongStart,
-            FilletTo::EndsAt(p) => FilletTo::EndsAt(pose(p)),
+            FilletTo::EndsAt(end) => FilletTo::EndsAt(arriving(end)),
             FilletTo::Center { c, winding, target } => FilletTo::Center {
                 c: c.map(&f),
                 winding,
@@ -2444,11 +2449,7 @@ impl<T: Real> FilletTo<T> {
             },
             FilletTo::Via { q, end } => FilletTo::Via {
                 q: q.map(&f),
-                end: match end {
-                    Arriving::Point(p) => Arriving::Point(pose(p)),
-                    Arriving::Start(dir) => Arriving::Start(bearing(dir)),
-                    Arriving::StartArriving => Arriving::StartArriving,
-                },
+                end: arriving(end),
             },
         }
     }
@@ -2762,7 +2763,9 @@ impl core::fmt::Display for Takes {
         let mut takes = state
             .verbs()
             .filter(|verb| {
-                !(matches!(vocabulary, Vocabulary::Chain | Vocabulary::Path) && verb.is_loop_form())
+                verb.is_offered()
+                    && !(matches!(vocabulary, Vocabulary::Chain | Vocabulary::Path)
+                        && verb.is_loop_form())
             })
             .peekable();
         if takes.peek().is_none() {
@@ -3622,12 +3625,17 @@ where
     let lands = |p| Applied::Tip(DynTip::DirectedPoint(p));
     Ok(match to {
         FilletTo::Along(pose) => lands(p.fillet_one(from, radius, Line::along(pose), tol)?),
-        FilletTo::AlongStart => {
-            Applied::Closed(p.fillet_one(from, radius, Line::along(Start), tol)?)
-        }
-        FilletTo::EndsAt(end) => {
-            lands(p.fillet_one(from, radius, Line::ends_at(end.point, end.dir), tol)?)
-        }
+        FilletTo::EndsAt(end) => match end {
+            Arriving::Point(pose) => lands(p.fillet_one(from, radius, Line::ends_at(pose), tol)?),
+            Arriving::Start(dir) => {
+                let to = Line::ends_at(Start.arriving(dir));
+                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+            }
+            Arriving::StartArriving => {
+                let to = Line::ends_at(Start.arrives_tangent());
+                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+            }
+        },
         FilletTo::Center { c, winding, target } => match target {
             Target::Point(t) => {
                 lands(p.fillet_one(from, radius, Arc::center(c, winding, t), tol)?)

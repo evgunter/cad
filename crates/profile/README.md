@@ -80,7 +80,9 @@ verifies that structure instead of choosing (the profile-parameter lift,
   leave the pen. The profile itself reads no surface.
 - **`prefix_emission` says what a prefix has drawn**, each piece by step
   and role. No later step moves an emitted piece's start or carrier, but
-  for a seam fillet's close, which retrims the first.
+  for the close of an open fillet (`to(Start)`), which retrims the first.
+  `fillet_one`'s seam fillet draws its own run to the entry, and moves
+  none.
 - **What is written and what is finished are two types.** A
   `ProfileProgram` is the steps as they are written, closed or not, and
   its type promises nothing of their order. A `ValidatedProfile` is a
@@ -195,8 +197,8 @@ clockwise, which no step draws.
   and the one mint makes it where only two points are known. A segment
   that starts at a fillet's tangent point mints its own from its chord,
   since the point is off the ray by a rounding. A side that still has
-  both ends on its ray, as the first side a line–line seam fillet
-  retrims, keeps the ray.
+  both ends on its ray, as the first side that `to(Start)` retrims at a
+  line–line corner, keeps the ray.
 - **Winding is invisible to a user.** Roles come from containment.
 
 The form is redundant, and its consistency is never trusted (below).
@@ -410,7 +412,8 @@ bracket is never listed beside the one they did.
 
 **A line that has no end has no anchor to pass.** `Line::along`'s pose
 fixes the line and is no point of the path, so its point refuses no corner
-and no trim, and has no say between two corners. Every corner ahead on the
+and no trim, and has no say between two corners. Nor does it lever the
+turn between two lines, which is read over the fillet's radius. Every corner ahead on the
 incoming side stands, and the ladder above ranks their fillets.
 
 **Order is presentation.** Entries are sorted by distance to the two

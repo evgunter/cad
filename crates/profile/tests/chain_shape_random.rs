@@ -203,12 +203,11 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             };
             let to = [
                 ToForm::Along,
-                ToForm::AlongStart,
-                ToForm::EndsAt,
+                ToForm::EndsAt(anyk(r)),
                 ToForm::Center(either_way(r), anyk(r)),
                 ToForm::Radius([ArcSide::Left, ArcSide::Right][r.below(2)]),
                 ToForm::Via(anyk(r)),
-            ][r.below(6)];
+            ][r.below(5)];
             Step::FilletOne {
                 from,
                 radius: r.range(0.2, 1.5),
@@ -287,10 +286,14 @@ fn to_of(r: &mut Rng, form: ToForm) -> FilletTo<f64> {
         point: pt(r),
         dir: bearing(r),
     };
+    let arriving = |r: &mut Rng, k| match k {
+        TargetKind::Point => Arriving::Point(pose(r)),
+        TargetKind::Start => Arriving::Start(bearing(r)),
+        TargetKind::StartArriving => Arriving::StartArriving,
+    };
     match form {
         ToForm::Along => FilletTo::Along(pose(r)),
-        ToForm::AlongStart => FilletTo::AlongStart,
-        ToForm::EndsAt => FilletTo::EndsAt(pose(r)),
+        ToForm::EndsAt(k) => FilletTo::EndsAt(arriving(r, k)),
         ToForm::Center(winding, k) => FilletTo::Center {
             c: pt(r),
             winding,
@@ -303,11 +306,7 @@ fn to_of(r: &mut Rng, form: ToForm) -> FilletTo<f64> {
         },
         ToForm::Via(k) => FilletTo::Via {
             q: pt(r),
-            end: match k {
-                TargetKind::Point => Arriving::Point(pose(r)),
-                TargetKind::Start => Arriving::Start(bearing(r)),
-                TargetKind::StartArriving => Arriving::StartArriving,
-            },
+            end: arriving(r, k),
         },
     }
 }
@@ -456,10 +455,8 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
         ) | (
             R::RunIn,
             StepForm::Fillet | StepForm::FilletArc(_) | StepForm::FilletOne(FromForm::Ahead, _),
-        ) | (
-            R::RunOut,
-            StepForm::FilletOne(_, ToForm::AlongStart | ToForm::EndsAt),
-        ) | (R::Piece(_), StepForm::Rectangle)
+        ) | (R::RunOut, StepForm::FilletOne(_, ToForm::EndsAt(_)),)
+            | (R::Piece(_), StepForm::Rectangle)
     )
 }
 

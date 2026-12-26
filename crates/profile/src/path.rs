@@ -450,7 +450,6 @@ pub mod words;
 
 pub use arc_fillet::ArcCarrierScalar;
 pub use ellipse::EllipseLeg;
-#[doc(hidden)]
 pub use family::{
     ArcLeg, ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt,
     RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
@@ -500,7 +499,8 @@ mod sealed {
         /// (`seam_arrival_check`) and the joint constructed.
         Checked,
         /// `Start::arrives_tangent` on a leg whose end direction the
-        /// token SUPPLIED (`arc_onto`, the `Via` arrival): the joint is
+        /// token SUPPLIED (`arc_onto`, the `Via` and straight arrivals of
+        /// a fillet): the joint is
         /// tangent by construction, and nothing is checked.
         Supplied,
     }
@@ -721,6 +721,7 @@ impl Tell for LeveredTurn {
         let lever_name = match self.lever_of {
             TurnLever::ShorterLeg => "the shorter leg's arm",
             TurnLever::AnchorSeparation => "the anchors' separation",
+            TurnLever::FilletRadius => "the fillet's radius",
         };
         write!(
             f,
@@ -742,6 +743,10 @@ pub enum TurnLever {
     /// The separation of the incoming ray's start from the arrival
     /// anchor (the straight pair).
     AnchorSeparation,
+    /// The fillet's own radius (a straight pair whose arrival has no end,
+    /// `Line::along`): the margin is then the arc the fillet draws, and no
+    /// point that only fixes a line has a say in it.
+    FilletRadius,
 }
 
 /// Which of the two anchor windows a derived corner falls outside.
@@ -788,7 +793,8 @@ pub enum CornerReason {
     PointOffTrimmedRun,
     /// A fillet trim at this corner would eat a side's anchoring
     /// on-path point (the authored anchor, the incoming ray's origin,
-    /// or — under a seam fillet — the entry point): the #101
+    /// or — under a seam fillet — the entry point; or the through-point of
+    /// an `Arc::via` arrival, whose numbers are then its own): the #101
     /// `TangentJointOutOfRange` fit-gating generalized (PATHS-DESIGN
     /// §3). This is also where a too-large radius lands: the setback
     /// exceeds the extent the anchor pins.
@@ -2897,6 +2903,9 @@ impl<T: Real> Tell for PathError<T> {
                             }
                             TurnLever::AnchorSeparation => {
                                 crate::fillet_recourse::FILLET_ANCHOR_TURN_RECOURSE
+                            }
+                            TurnLever::FilletRadius => {
+                                crate::fillet_recourse::FILLET_ALONG_TURN_RECOURSE
                             }
                         };
                         let at = corner.map_or_else(String::new, |at| {
@@ -5966,8 +5975,8 @@ impl<T: Decide> Core<T> {
     /// **Fits a fillet of `radius` between two straight sides**, for the
     /// fillet that `step` wrote. The corner is where the two lines meet,
     /// and the trims are the shared [`line_line_fillet_trims`]'s. An
-    /// arrival with no end holds neither to its point, whose distance from
-    /// the incoming anchor is still the turn's lever.
+    /// arrival with no end holds neither to its point, and its turn is
+    /// levered by the fillet's radius, so the point has no say in the fit.
     fn fit_lines(
         &mut self,
         step: usize,
@@ -5991,9 +6000,19 @@ impl<T: Decide> Core<T> {
         let u1 = dir.get();
         let u2 = arr_ang.get();
         let w = arr_pos - origin;
-        let wn = w.norm_squared().sqrt();
+        let (turn_gate, lever, lever_of) = if ends {
+            let separation = w.norm_squared().sqrt();
+            (
+                Gate::PathCornerTurn,
+                separation,
+                TurnLever::AnchorSeparation,
+            )
+        } else {
+            (Gate::PathAlongTurn, radius, TurnLever::FilletRadius)
+        };
         // (1) a turn zero at tolerance admits no corner: the turn
-        // margin sin φ levered by the anchor separation, and only a turn
+        // margin sin φ levered by the anchor separation, or by the
+        // fillet's radius where the arrival has no end, and only a turn
         // decided nonzero places the corner (`Line2::meet`).
         let incoming = geom_core::Line2 { origin, dir: u1 };
         let arriving = geom_core::Line2 {
@@ -6003,10 +6022,10 @@ impl<T: Decide> Core<T> {
         let meet = incoming
             .meet(&arriving, |cross| {
                 decide(
-                    Gate::PathCornerTurn,
-                    // Unsourced lever: the two anchors' separation, a length of the consumed path
-                    // with no 2D point door (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
-                    Margin::levered(cross, geom_core::Lever::unsourced(wn)),
+                    turn_gate,
+                    // Unsourced lever: the two anchors' separation, or the written radius, a length
+                    // of the consumed path with no 2D point door (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
+                    Margin::levered(cross, geom_core::Lever::unsourced(lever)),
                     band,
                 )
             })
@@ -6026,8 +6045,8 @@ impl<T: Decide> Core<T> {
                     turn: LeveredTurn {
                         sin_turn: ratio(cross),
                         align: ratio(u1.dot(u2)),
-                        lever: length(wn),
-                        lever_of: TurnLever::AnchorSeparation,
+                        lever: length(lever),
+                        lever_of,
                     },
                     corner: None,
                 },

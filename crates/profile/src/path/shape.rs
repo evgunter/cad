@@ -22,7 +22,7 @@ use super::order::{self, OrderFault};
 use super::program::{ArcData, ArcMode, PenAt, Step, TargetKind, TipState, Verb, arc_specs_at};
 use super::schedule::{Schedule, Scheduled, Settles};
 use super::verbs::ArcSide;
-use super::{Arriving, FilletFrom, FilletTo};
+use super::{FilletFrom, FilletTo};
 use crate::ArcSweep;
 use crate::structure::{Piece, PieceRole, RoleList, carrier_pieces};
 use crate::{Real, Refused, Vocabulary};
@@ -144,10 +144,8 @@ pub enum FromForm<K = TargetKind> {
 pub enum ToForm<K = TargetKind> {
     /// `Line::along` a pose.
     Along,
-    /// `Line::along(Start)`.
-    AlongStart,
-    /// `Line::ends_at`.
-    EndsAt,
+    /// `Line::ends_at`, and where it ends.
+    EndsAt(K),
     /// `Arc::center`, its travel sense and where it ends.
     Center(ArcSweep, K),
     /// `Arc::radius`, and the side its centre sits on.
@@ -172,8 +170,7 @@ impl<K> ToForm<K> {
     fn map<L>(self, f: impl FnOnce(K) -> L) -> ToForm<L> {
         match self {
             Self::Along => ToForm::Along,
-            Self::AlongStart => ToForm::AlongStart,
-            Self::EndsAt => ToForm::EndsAt,
+            Self::EndsAt(t) => ToForm::EndsAt(f(t)),
             Self::Center(w, t) => ToForm::Center(w, f(t)),
             Self::Radius(s) => ToForm::Radius(s),
             Self::Via(t) => ToForm::Via(f(t)),
@@ -185,9 +182,8 @@ impl ToForm {
     /// Where the arrival ends.
     fn target(self) -> TargetKind {
         match self {
-            Self::Along | Self::EndsAt | Self::Radius(_) => TargetKind::Point,
-            Self::AlongStart => TargetKind::StartArriving,
-            Self::Center(_, target) | Self::Via(target) => target,
+            Self::Along | Self::Radius(_) => TargetKind::Point,
+            Self::EndsAt(target) | Self::Center(_, target) | Self::Via(target) => target,
         }
     }
 
@@ -204,7 +200,7 @@ impl ToForm {
     fn run_out(self) -> Option<Seg> {
         match self {
             Self::Along => None,
-            Self::AlongStart | Self::EndsAt => Some(Seg::Straight),
+            Self::EndsAt(_) => Some(Seg::Straight),
             Self::Center(..) | Self::Radius(_) | Self::Via(_) => Some(Seg::Arc),
         }
     }
@@ -223,17 +219,12 @@ impl<T: Real> From<&FilletTo<T>> for ToForm {
     fn from(to: &FilletTo<T>) -> Self {
         match to {
             FilletTo::Along(_) => Self::Along,
-            FilletTo::AlongStart => Self::AlongStart,
-            FilletTo::EndsAt(_) => Self::EndsAt,
+            FilletTo::EndsAt(end) => Self::EndsAt(end.kind()),
             FilletTo::Center {
                 winding, target, ..
             } => Self::Center(*winding, target.kind()),
             FilletTo::Radius { side, .. } => Self::Radius(*side),
-            FilletTo::Via { end, .. } => Self::Via(match end {
-                Arriving::Point(_) => TargetKind::Point,
-                Arriving::Start(_) => TargetKind::Start,
-                Arriving::StartArriving => TargetKind::StartArriving,
-            }),
+            FilletTo::Via { end, .. } => Self::Via(end.kind()),
         }
     }
 }
@@ -1235,8 +1226,8 @@ fn walk_step(
             if let Some(run_out) = to.run_out() {
                 walk.run_out(i, run_out);
             }
-            if to == ToForm::AlongStart {
-                walk.arrive_along_the_first_line(TargetKind::StartArriving);
+            if let ToForm::EndsAt(target) = to {
+                walk.arrive_along_the_first_line(target);
             }
             reaches(to.target(), S::DirectedPoint)
         }

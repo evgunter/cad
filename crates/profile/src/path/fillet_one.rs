@@ -36,7 +36,7 @@
 //!     .tangent()
 //!     .fillet_one(Ahead, 0.5, side(-2.0, 0.0, 0.0, -1.0), tol)?
 //!     .tangent()
-//!     .fillet_one(Ahead, 0.5, Line::along(Start), tol)?;
+//!     .fillet_one(Ahead, 0.5, Line::ends_at(Start.arrives_tangent()), tol)?;
 //! assert_eq!(square.loop_.vertices().len(), 9);
 //! assert!(square.loop_.vertices()[0].equals_exactly(Point2::new(0.0, -2.0)));
 //! # Ok(())
@@ -57,7 +57,7 @@ use geom_core::{Decide, Point2, Real, Sign, Tol};
 
 use super::arc_fillet::{self, ArcCarrierScalar, ArrivalSide, FilletSide, SideCarrier};
 use super::family::{self, ArrivalCircle, DirectedIncoming, PointIncoming};
-use super::program::{ArcData, ClosedLoop, Target};
+use super::program::{ArcData, ClosedLoop, Target, TargetKind};
 use super::verbs::{
     self, ArcLen, ArcSide, BoundSide, Bulge, Center, DirectedPoint, End, Radius, RaySide,
     SideStart, Sweep, Via,
@@ -65,7 +65,7 @@ use super::verbs::{
 use super::{
     ArrivesTangent, BoundDeparture, Core, Departs, Emitted, Fitted, Flavor, HasAng, HasPos,
     Incoming, LineFrom, NoAng, PartialPath, PathError, Run, SeamArrival, Start, UnitVec2,
-    WithIncoming, departure_check, directed_tip, in_state, linear_band, order, sealed,
+    WithIncoming, departure_check, directed_tip, in_state, linear_band, order, sealed, seam_joint,
 };
 use crate::structure::PieceRole;
 use crate::sugar::ArcSweep;
@@ -132,10 +132,8 @@ pub enum FilletFrom<T: Real> {
 pub enum FilletTo<T: Real> {
     /// [`Line::along`] a pose.
     Along(Pose<T>),
-    /// [`Line::along`]`(Start)`, the seam fillet.
-    AlongStart,
     /// [`Line::ends_at`].
-    EndsAt(Pose<T>),
+    EndsAt(Arriving<T>),
     /// [`Arc::center`].
     Center {
         /// The arc's centre.
@@ -163,7 +161,7 @@ pub enum FilletTo<T: Real> {
     },
 }
 
-/// **Where an arc ends, and the direction it arrives along.**
+/// **Where an arrival ends, and the direction it arrives along.**
 #[derive(Clone, Copy, Debug)]
 pub enum Arriving<T: Real> {
     /// At a pose.
@@ -173,6 +171,17 @@ pub enum Arriving<T: Real> {
     /// At the entry, along [`Start`]'s own direction: closes, the seam's
     /// joint tangent.
     StartArriving,
+}
+
+impl<T: Real> Arriving<T> {
+    /// Where it ends, values erased.
+    pub(super) fn kind(&self) -> TargetKind {
+        match self {
+            Self::Point(_) => TargetKind::Point,
+            Self::Start(_) => TargetKind::Start,
+            Self::StartArriving => TargetKind::StartArriving,
+        }
+    }
 }
 
 // ------------------------------------------------------------------
@@ -198,19 +207,21 @@ impl Line {
     /// on it. The pose's point only fixes the line: it need not be on the
     /// path, no trim is held to it, and it has no say in which corner is
     /// rounded where the line meets an incoming arc's circle at two.
-    ///
-    /// `Line::along(`[`Start`]`)` is the seam fillet: it runs on along the
-    /// entry's line to the entry, which is a written point, so a trim past
-    /// it refuses.
     #[must_use]
-    pub fn along<L>(line: L) -> Along<L> {
+    pub fn along<T: Real>(line: Pose<T>) -> Along<T> {
         Along(line)
     }
 
-    /// The line through `p` along `dir`, which stops at `p`.
+    /// The line that arrives as `end` says, and stops there: at a
+    /// [`Pose`], at [`Start::arriving`]`(dir)`, or at
+    /// [`Start::arrives_tangent`]. The end is a written point of the path,
+    /// so a trim past it refuses.
+    ///
+    /// The last is the seam fillet: it runs on along the entry's line to
+    /// the entry, whose joint is tangent by construction.
     #[must_use]
-    pub fn ends_at<T: Real>(p: Point2<T>, dir: Bearing<T>) -> EndsAt<T> {
-        EndsAt(Pose { point: p, dir })
+    pub fn ends_at<E>(end: E) -> EndsAt<E> {
+        EndsAt(end)
     }
 }
 
@@ -255,11 +266,11 @@ impl Start {
 
 /// [`Line::along`]'s arrival.
 #[derive(Clone, Copy, Debug)]
-pub struct Along<L>(L);
+pub struct Along<T: Real>(Pose<T>);
 
 /// [`Line::ends_at`]'s arrival.
 #[derive(Clone, Copy, Debug)]
-pub struct EndsAt<T: Real>(Pose<T>);
+pub struct EndsAt<E>(E);
 
 /// [`Arc::radius`]'s arrival.
 #[derive(Clone, Copy, Debug)]
@@ -279,9 +290,18 @@ pub struct ArrivingVia<T: Real, E> {
 #[derive(Clone, Copy, Debug)]
 pub struct StartAlong<T>(Bearing<T>);
 
+impl<T: ArcCarrierScalar> StartAlong<T> {
+    fn directed(self, corner: &Corner<T>, tol: Tol) -> Result<DirectedPoint<T>, PathError<T>> {
+        Ok(DirectedPoint {
+            at: corner.core.entry_target()?,
+            dir: self.0.unit(tol)?,
+        })
+    }
+}
+
 impl sealed::Sealed for Ahead {}
-impl<L> sealed::Sealed for Along<L> {}
-impl<T: Real> sealed::Sealed for EndsAt<T> {}
+impl<T: Real> sealed::Sealed for Along<T> {}
+impl<E> sealed::Sealed for EndsAt<E> {}
 impl<T: Real> sealed::Sealed for ArrivingRadius<T> {}
 impl<T: Real, E> sealed::Sealed for ArrivingVia<T, E> {}
 
@@ -499,7 +519,7 @@ impl<T: ArcCarrierScalar> Corner<T> {
         tol: Tol,
     ) -> Result<LegEnd<T>, PathError<T>> {
         let arrival = family::arriving_on_circle(&self.core, self.step, end, &circle, tol)?;
-        let fitted = self.round(ArrivalSide::Ending(arrival), tol)?;
+        let fitted = self.round(ArrivalSide::on_circle(arrival, circle.through), tol)?;
         let tip =
             family::land_on_circle(&mut self.core, &fitted, self.step, end, circle, radius, tol)?;
         Ok(in_state(self.core, tip))
@@ -514,8 +534,41 @@ impl<T: ArcCarrierScalar> Corner<T> {
     ) -> Result<ClosedLoop<T>, PathError<T>> {
         let entry = self.core.entry_target()?;
         let arrival = family::arriving_on_circle(&self.core, self.step, entry, &circle, tol)?;
-        let fitted = self.round(ArrivalSide::Ending(arrival), tol)?;
+        let fitted = self.round(ArrivalSide::on_circle(arrival, circle.through), tol)?;
         family::close_on_circle(&mut self.core, &fitted, self.step, circle, seam, tol)
+    }
+
+    /// Closes along the line that arrives at the entry as `end`, moving no
+    /// earlier piece.
+    fn close_on_line(
+        mut self,
+        end: DirectedPoint<T>,
+        seam: SeamArrival,
+        tol: Tol,
+    ) -> Result<ClosedLoop<T>, PathError<T>> {
+        let side = self.line(end);
+        let fitted = self.round(ArrivalSide::Ending(side), tol)?;
+        let Self { mut core, step, .. } = self;
+        let start_ang = core.start_ang.ok_or(PathError::UnderdeterminedLeg {
+            site: "close before the entry direction is bound",
+        })?;
+        if fitted.fit_out == Sign::Positive {
+            core.emit_fillet_arc(&fitted, true, step)?;
+            let line = if fitted.on_its_rays {
+                LineFrom::Along(end.dir)
+            } else {
+                LineFrom::Chord
+            };
+            let held = core.head_stride(line, end.at)?;
+            let arriving = Incoming::fresh(end.dir, held.get().length());
+            seam_joint(&mut core, seam, &arriving, start_ang, tol)?;
+            core.close_leaving(Emitted::Line(LineFrom::Held(held)), PieceRole::RunOut)?;
+        } else {
+            core.close_on_fillet_arc(&fitted, step, side.carrier)?;
+            let arriving = Incoming::fresh(end.dir, fitted.arc.radius);
+            seam_joint(&mut core, seam, &arriving, start_ang, tol)?;
+        }
+        core.build(tol)
     }
 
     /// The entry, along the direction the chain left it.
@@ -529,7 +582,7 @@ impl<T: ArcCarrierScalar> Corner<T> {
     }
 }
 
-impl<T: ArcCarrierScalar> FilletArrival<T> for Along<Pose<T>> {
+impl<T: ArcCarrierScalar> FilletArrival<T> for Along<T> {
     type Out = LegEnd<T>;
     fn written(&self) -> FilletTo<T> {
         FilletTo::Along(self.0)
@@ -554,38 +607,10 @@ impl<T: ArcCarrierScalar> FilletArrival<T> for Along<Pose<T>> {
     }
 }
 
-impl<T: ArcCarrierScalar> FilletArrival<T> for Along<Start> {
-    type Out = ClosedLoop<T>;
-    fn written(&self) -> FilletTo<T> {
-        FilletTo::AlongStart
-    }
-    /// The run out closes the loop along the entry's own line, so the
-    /// seam's joint is tangent by construction and no earlier piece moves.
-    fn arrive(self, mut corner: Corner<T>, tol: Tol) -> Result<Self::Out, PathError<T>> {
-        let entry = corner.entry_pose()?;
-        let side = corner.line(entry);
-        let fitted = corner.round(ArrivalSide::Ending(side), tol)?;
-        let Corner { mut core, step, .. } = corner;
-        if fitted.fit_out == Sign::Positive {
-            core.emit_fillet_arc(&fitted, true, step)?;
-            let line = if fitted.on_its_rays {
-                LineFrom::Along(entry.dir)
-            } else {
-                LineFrom::Chord
-            };
-            core.close_leaving(Emitted::Line(line), PieceRole::RunOut)?;
-        } else {
-            core.close_on_fillet_arc(&fitted, step, side.carrier)?;
-        }
-        core.construct_seam();
-        core.build(tol)
-    }
-}
-
-impl<T: ArcCarrierScalar> FilletArrival<T> for EndsAt<T> {
+impl<T: ArcCarrierScalar> FilletArrival<T> for EndsAt<Pose<T>> {
     type Out = LegEnd<T>;
     fn written(&self) -> FilletTo<T> {
-        FilletTo::EndsAt(self.0)
+        FilletTo::EndsAt(Arriving::Point(self.0))
     }
     fn arrive(self, mut corner: Corner<T>, tol: Tol) -> Result<Self::Out, PathError<T>> {
         let dp = self.0.directed(tol)?;
@@ -595,6 +620,30 @@ impl<T: ArcCarrierScalar> FilletArrival<T> for EndsAt<T> {
         core.emit_fillet_arc(&fitted, fitted.fit_out == Sign::Positive, step)?;
         let tip = core.straight_run_out(&fitted, (dp.at, dp.dir), PieceRole::RunOut)?;
         Ok(in_state(core, tip))
+    }
+}
+
+impl<T: ArcCarrierScalar> FilletArrival<T> for EndsAt<StartAlong<T>> {
+    type Out = ClosedLoop<T>;
+    fn written(&self) -> FilletTo<T> {
+        FilletTo::EndsAt(Arriving::Start(self.0.0))
+    }
+    fn arrive(self, corner: Corner<T>, tol: Tol) -> Result<Self::Out, PathError<T>> {
+        let end = self.0.directed(&corner, tol)?;
+        corner.close_on_line(end, SeamArrival::Undeclared, tol)
+    }
+}
+
+/// The token supplies the direction the line arrives along: the seam
+/// fillet.
+impl<T: ArcCarrierScalar> FilletArrival<T> for EndsAt<ArrivesTangent> {
+    type Out = ClosedLoop<T>;
+    fn written(&self) -> FilletTo<T> {
+        FilletTo::EndsAt(Arriving::StartArriving)
+    }
+    fn arrive(self, corner: Corner<T>, tol: Tol) -> Result<Self::Out, PathError<T>> {
+        let end = corner.entry_pose()?;
+        corner.close_on_line(end, SeamArrival::Supplied, tol)
     }
 }
 
@@ -708,10 +757,7 @@ impl<T: ArcCarrierScalar> FilletArrival<T> for ArrivingVia<T, StartAlong<T>> {
         }
     }
     fn arrive(self, corner: Corner<T>, tol: Tol) -> Result<Self::Out, PathError<T>> {
-        let end = DirectedPoint {
-            at: corner.core.entry_target()?,
-            dir: self.end.0.unit(tol)?,
-        };
+        let end = self.end.directed(&corner, tol)?;
         let circle = through(self.q, end, tol)?;
         corner.close_on_circle(circle, SeamArrival::Undeclared, tol)
     }
