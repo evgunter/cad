@@ -59,7 +59,10 @@ fn duplicate_elbow(tol: Tol) -> topo::AtRestBody<f64> {
 }
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let options = StepOptions {
         product_name: "swept_elbow".to_owned(),
         uncertainty_m: Some(1e-9),

@@ -30,6 +30,7 @@ use crate::spoken::{Said, SaidNode, Say, Sentence, Speaker, SpokenName, SpokenNo
 use crate::var::{FreshEntry, Var, VarDecl, VarDef, VarId, VarKind, VarRef, WrittenDef};
 use crate::witness::{BranchCertification, WitnessDatum};
 use geom_core::Tol;
+use geom_core::tolerance::{ENV_K, EpsFloor};
 
 /// **What [`DocEdit::SetParam`] writes into a slot**: a formula at a
 /// scalar slot, a read at an operand ([`SlotId::kind`] says which a
@@ -3888,10 +3889,9 @@ pub enum EditError {
     InvalidTolerance {
         /// The refused value.
         value: f64,
-        /// The K the value was asked at, captured when refused
-        /// (`geom_core::tolerance::k_admitted`), so the refusal's text
-        /// does not depend on when it is rendered.
-        k: f64,
+        /// What is admissible, captured when refused, so the refusal's
+        /// text does not depend on when it is rendered.
+        floor: EpsFloor,
     },
     /// A `SetAppearanceMeta` value violating the D7 producer
     /// convention (a map carrying an integer `"v"` version field).
@@ -4628,7 +4628,7 @@ impl EditError {
                 expected: _,
                 found: _,
             }
-            | Self::InvalidTolerance { value: _, k: _ }
+            | Self::InvalidTolerance { value: _, floor: _ }
             | Self::PlacementAxis { error: _ } => {}
         }
         again
@@ -6001,18 +6001,21 @@ impl EditError {
                 )?;
                 tail.recourse(f, format_args!("clear only an attribute the name carries"))
             }
-            Self::InvalidTolerance { value, k } => {
-                use geom_core::tolerance::{EpsFloor, eps_min};
-                let floor = EpsFloor { k: *k };
+            Self::InvalidTolerance { value, floor } => {
                 write!(f, "tolerance {value:e} is not admissible: {floor}")?;
-                tail.recourse(
-                    f,
-                    format_args!(
-                        "keep the tolerance the document records, or offer a length in metres of \
-                         at least {:.2e}",
-                        eps_min(floor.k)
+                match floor.least() {
+                    Some(least) => tail.recourse(
+                        f,
+                        format_args!(
+                            "keep the tolerance the document records, or offer a length in \
+                             metres of at least {least:.2e}"
+                        ),
                     ),
-                )
+                    None => tail.recourse(
+                        f,
+                        format_args!("set {ENV_K} to a K the kernel admits, or unset it"),
+                    ),
+                }
             }
             Self::MetaUnversioned { name, key, error } => {
                 say!(
@@ -11652,7 +11655,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             if !crate::doc::epsilon_admissible(*eps) {
                 return Err(EditError::InvalidTolerance {
                     value: *eps,
-                    k: geom_core::tolerance::k_admitted(*eps),
+                    floor: EpsFloor::for_eps(*eps),
                 });
             }
             new.epsilon = *eps;

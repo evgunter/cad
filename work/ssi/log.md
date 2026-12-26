@@ -120,3 +120,17 @@ Sequencing, with the alternative that I did not take:
 - **One cloud session runs two lanes** (the walk's cost; the edge reads its row), and this one runs the other two, since the account holds many sessions.
 
 Review tiers: the edge reads its row, and the region bounds the search, are single FULL (what is proved, and what is searched, change). The walk's cost is single FULL if a proof's reading changes and STYLE otherwise. The easy rows on readings are single FULL, those on words STYLE. (SSI orchestrator)
+
+- 2026-12-26 — **A refused `CAD_TOLERANCE_EPS` ran at the default without a word**, which my own briefs walked into with 1e-12. Ev, in chat: "yikes, can you fix this?" Two rows taken from SCALAR, unit `ssi/no-tolerance-fallback`. Tier: single FULL, since every program and test starts by that door. The walk-cost lane's step 1 is in: on `sect/fitted-spans` the narrow rung is 22 to 66 % of an operation, because `NARROW_LINK` and not the stored spans sets its links; told SECT on PR 11224. (SSI orchestrator)
+
+- 2026-12-26 — **The refused tolerance, before and after** (unit `ssi/no-tolerance-fallback`), each at `CAD_TOLERANCE_EPS=1e-12`, below the least ε, 1.37e-12:
+
+  | Run | Before | After |
+  |---|---|---|
+  | geom's test binary, by plain `cargo` | 465 passed, exit 0 | 21 failed, exit 101, each naming the least ε; the 444 that take no tolerance pass |
+  | `pncad.circle(...)` from Python | answered | `ToleranceError` naming the least ε |
+  | the wild demo | wrote its 8 cells, exit 0, its last line naming the refused value | the error, exit 1, nothing written |
+
+  geom's binary passes all 465 at 1.37e-12, 1e-9 and 1e-6. (SSI lane)
+
+- 2026-12-26 — **`review_blend_k_rk_probes` and `fillet_h6_cap_rim`'s K row hold at an ε their K admits**: at the least-ε row the children run at 1.23e-11 m (K = 2.001), 1.12e-11 (2.1) and 6.15e-12 (3), and every rim is transverse and every body valid at rest there, as at 1e-9 and 1e-6. (SSI lane)

@@ -24,7 +24,10 @@ use geom_core::Tol;
 use step_export::{StepOptions, write_step};
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let outdir = std::env::args()
         .nth(1)
         .expect("usage: export_fixtures <outdir>");

@@ -26,7 +26,7 @@ usual source of bad geometry that nobody sees:
 use pncad::prelude::*;
 use pncad::profile::PathError;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // Arrive heading east, then declare a departure that is also east.
 // That is not a corner; it is a tangency nobody asked for.
 let refused = Open
@@ -39,6 +39,7 @@ let Err(refusal @ PathError::JunctionTurnWithinTolerance { .. }) = refused else 
     panic!("a tangent departure is refused");
 };
 assert!(refusal.to_string().contains("sin φ = 0 (cos φ = 1) over the shorter leg's arm of 1 m"));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 The refusal tells the **turn**, the sine of the angle between the two
@@ -55,7 +56,7 @@ use pncad::prelude::*;
 use pncad::profile::PathError;
 use pncad::profile::path::PathNoCornerReason;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let refused = Open
     .at(p2(0.0, 0.0))
     .line_to(p2(1.0, 0.0), tol)
@@ -82,6 +83,7 @@ else {
 };
 assert!(refusal.to_string().contains("sin φ = 0 (cos φ = 1)"));
 assert!(refused.to_string().starts_with("step 3's fillet, not resolved at step 5: "));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 A fillet is fitted by the step that fixes its arrival, so the refusal
@@ -102,7 +104,7 @@ for you, sees the whole loop:
 use pncad::prelude::*;
 use pncad::profile::ProfileError;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // A bowtie: the two diagonals cross. Every corner is locally fine —
 // which is exactly why the lattice AUTHORS it without complaint.
 let bowtie: ClosedLoop<f64> = Open
@@ -127,10 +129,10 @@ Two boxes stacked so that they share a plane:
 ```
 use pncad::prelude::*;
 use pncad::topo::BooleanError;
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = Open
 #         .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #         .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
@@ -177,7 +179,7 @@ Here an extrude is given a body where it reads a profile:
 use pncad::prelude::*;
 use pncad::document::{EditError, straight};
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
     .expect("finite corners");
@@ -385,7 +387,7 @@ real problem usually shows several symptoms:
 
 ```
 use pncad::prelude::*;
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # let rect: ClosedLoop<f64> = Open
 #     .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?

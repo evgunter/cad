@@ -156,7 +156,7 @@ pub fn v3<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 /// use geom_core::Tol;
 /// use pncad::prelude::*;
 ///
-/// let tol = Tol::witness();
+/// let tol = Tol::try_witness()?;
 /// let square: ConstructedLoop<f64> =
 ///     polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], tol)?;
 /// assert_eq!(square.vertices().len(), 4);
@@ -212,7 +212,7 @@ pub fn polygon<T: Decide>(
 /// use geom_core::Tol;
 /// use pncad::prelude::*;
 ///
-/// let tol = Tol::witness();
+/// let tol = Tol::try_witness()?;
 /// let square: ClosedLoop<f64> = Open
 ///     .at(p2(0.0, 0.0))
 ///     .line_to(p2(1.0, 0.0), tol)?

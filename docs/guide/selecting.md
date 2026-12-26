@@ -48,7 +48,7 @@ after the body moves.
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // v4: the profile payload is its PROGRAM.
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
     .expect("finite corners");
@@ -161,6 +161,7 @@ assert!(matches!(
     ),
     Err(SelectRefusal::NotALength { .. }),
 ));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## The whole of it: evaluate, select, store
@@ -171,7 +172,7 @@ The rim of an extruded square's top face, with no coordinate written:
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // A unit box, authored through the document layer (v4: the
 // profile payload is its PROGRAM — a chain of Formula-bearing steps).
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
@@ -215,6 +216,7 @@ assert_eq!(names.len(), 4);
 
 // What comes back is a frozen, canonical set — ready to STORE.
 assert!(names.windows(2).all(|w| w[0] < w[1]));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## The forms a pattern takes
@@ -354,7 +356,7 @@ count and not a list.
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // v4: the profile payload is its PROGRAM — a chain
 // of Formula-bearing steps.
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
@@ -418,6 +420,7 @@ assert!(matches!(
     face_frame(&ev, cube, edge),
     Err(InterrogateError::WrongKind { .. })
 ));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## Faces that touch are glued
@@ -431,7 +434,7 @@ A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 use pncad::prelude::*;
 use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis, straight};
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let mut insert = |doc: &Doc<ProfileProgram>, node| {
     let applied = apply(doc, &DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, tol).expect("the edit applies");
     (applied.doc, applied.record.minted.expect("a minted id"))
@@ -483,4 +486,5 @@ assert_eq!(
     5,
     "the one resting pair of faces, and the block's four corners on the cap"
 );
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```

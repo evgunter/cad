@@ -133,9 +133,9 @@ pub fn report(case: &str, outcome: &Outcome) {
 ///
 /// # Panics
 ///
-/// If `eps` is below [`FLOOR_EPS`], which the child's run would refuse
-/// and replace with its default, or the child cannot run, fails, or
-/// prints no report: a broken harness, never an outcome.
+/// If `eps` is below [`FLOOR_EPS`], which the child's run would refuse, or the
+/// child cannot run, fails, or prints no report: a broken harness, never
+/// an outcome.
 #[must_use]
 pub fn run(row: &str, eps: f64) -> Outcome {
     assert!(

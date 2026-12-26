@@ -648,6 +648,43 @@ pyo3::create_exception!(
      of its index, so the handle names no one piece of it."
 );
 
+pyo3::create_exception!(
+    pncad,
+    ToleranceError,
+    PncadError,
+    "The environment sets a tolerance the kernel refuses, so this \
+     process has none to decide at. Every door that decides geometry \
+     raises it. Carries `variant` (`unparsable`, `invalid` or \
+     `below_floor`), `variable` (the environment variable, \
+     `CAD_TOLERANCE_EPS` or `CAD_AMBIGUITY_K`) and `raw` \
+     (the text it holds).\n\n\
+     Unset the variable to run at the default. Nothing is committed \
+     by a refusal, so a corrected environment is read by the next \
+     call."
+);
+
+/// **The run's tolerance, for a door Python calls**: Python cannot hold
+/// a [`Tol`](pncad::tolerance::Tol), so each door that decides geometry
+/// takes the run's here, and raises `ToleranceError` where the
+/// environment's is refused.
+pub(crate) fn run_tol() -> PyResult<pncad::tolerance::Tol> {
+    pncad::tolerance::try_witness().map_err(|e| {
+        Python::attach(|py| {
+            let text = |s: &str| pyo3::types::PyString::new(py, s).into_any().unbind();
+            typed_err(
+                py,
+                ErrorClass::Tolerance,
+                e.to_string(),
+                &[
+                    ("variant", text(crate::tags::tolerance_env_error_tag(&e))),
+                    ("variable", text(e.var)),
+                    ("raw", text(&e.raw)),
+                ],
+            )
+        })
+    })
+}
+
 /// Raise the exception class [`ErrorClass`] names, with `fields`
 /// attached as instance attributes.
 ///
@@ -791,6 +828,7 @@ fn raise_typed(
         ErrorClass::Mc => McRefusal::new_err(message),
         ErrorClass::Range => RangeRefusal::new_err(message),
         ErrorClass::StepHandle => StepHandleError::new_err(message),
+        ErrorClass::Tolerance => ToleranceError::new_err(message),
     };
     // Attaching attributes needs the instance, which materialises the
     // exception value; a failure here would itself be a Python error,
@@ -898,7 +936,8 @@ fn class_discriminant(class: ErrorClass) -> Option<ClassDiscriminant> {
         | ErrorClass::AnalysisPolicy
         | ErrorClass::Mc
         | ErrorClass::Range
-        | ErrorClass::StepHandle => None,
+        | ErrorClass::StepHandle
+        | ErrorClass::Tolerance => None,
     }
 }
 
@@ -966,6 +1005,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("McRefusal", py.get_type::<McRefusal>())?;
     m.add("RangeRefusal", py.get_type::<RangeRefusal>())?;
     m.add("StepHandleError", py.get_type::<StepHandleError>())?;
+    m.add("ToleranceError", py.get_type::<ToleranceError>())?;
 
     quantity::register(m)?;
     path::register(m)?;

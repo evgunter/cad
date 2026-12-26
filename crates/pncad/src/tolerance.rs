@@ -23,26 +23,36 @@
 //! }
 //! ```
 //!
-//! which prints one line naming ε, its [`EpsilonSource`], K, and any
-//! environment value that was **rejected** on the way (a rejected
-//! value never reaches a predicate — the run is at the compiled
-//! default, and the line says both halves).
+//! which prints one line naming ε, its [`EpsilonSource`] and K.
+//!
+//! # A program's first line
+//!
+//! [`try_witness`] is the door a program's `main` takes the run's
+//! tolerance at. It answers a [`ToleranceEnvError`] where the environment
+//! holds a tolerance the kernel refuses, and commits nothing then: a run
+//! is never quietly given another. `main` prints the error and exits
+//! nonzero:
+//!
+//! ```
+//! let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {
+//!     eprintln!("{e}");
+//!     std::process::exit(1)
+//! });
+//! println!("deciding at {:e} m", tol.eps());
+//! ```
 //!
 //! # Report without deciding
 //!
 //! [`committed_report`] is the door to reach for. It does **not**
 //! commit: asking is not deciding. [`report`] does commit (exactly as
-//! [`Tol::witness`] does), so calling it at the top of a program
-//! that later loads a document would bootstrap ε from the ambient
-//! environment and turn that load into a `ToleranceConflict`. Reach
-//! for [`report`] only where the ambient value is already the answer.
+//! [`try_witness`] does), so calling it at the top of a program that
+//! later states a document's ε would commit the environment's first and
+//! turn that into a conflict. Reach for [`report`] only where the
+//! environment's value is already the answer.
 //!
 //! # This decides nothing
 //!
-//! Provenance is a channel, not a decision. The ranking is unchanged —
-//! a document's recorded ε outranks an unread `CAD_TOLERANCE_EPS`,
-//! disagreement refuses at load, a malformed env value is recorded and
-//! fails the suite loudly — and no kernel predicate reads
+//! Provenance is a channel, not a decision: no kernel predicate reads
 //! [`EpsilonSource`] at all.
 
 pub use geom_core::tolerance::{
@@ -60,35 +70,52 @@ pub fn committed_report() -> Option<ToleranceReport> {
     Tolerance::committed_report()
 }
 
-/// The same report, committing the ambient bootstrap if nothing has —
-/// exactly [`Tol::witness`]'s behaviour, and the same hazard: a
-/// program that later loads a document should use [`committed_report`]
-/// instead.
-pub fn report() -> ToleranceReport {
+/// The same report, committing the environment's tolerance if nothing
+/// has — exactly [`try_witness`]'s behaviour, and the same hazard: a
+/// program that later states a document's ε should use
+/// [`committed_report`] instead.
+///
+/// # Errors
+///
+/// [`try_witness`]'s.
+pub fn report() -> Result<ToleranceReport, ToleranceEnvError> {
     Tolerance::report()
 }
 
-/// Which channel supplied the run's committed ε. Commits the ambient
-/// bootstrap if nothing has, as [`report`] does.
-pub fn eps_source() -> EpsilonSource {
+/// Which channel supplied the run's committed ε. Commits the
+/// environment's tolerance if nothing has, as [`report`] does.
+///
+/// # Errors
+///
+/// [`try_witness`]'s.
+pub fn eps_source() -> Result<EpsilonSource, ToleranceEnvError> {
     Tolerance::eps_source()
 }
 
-/// The run's tolerance witness — [`Tol::witness`] through the façade.
+/// The run's tolerance witness — [`Tol::try_witness`] through the façade.
 ///
-/// Minting the witness is an **entry-point act**: it commits the run's
-/// ε, so it belongs in a `main`, a test, or here, and library code
-/// takes `tol: Tol` as a parameter from its caller
+/// Taking the witness is an **entry-point act**: it commits the run's
+/// ε, so it belongs in a `main`, or here, and library code takes
+/// `tol: Tol` as a parameter from its caller
 /// (`scripts/gates/witness-not-ambient.sh` is the enforcement, and
-/// this crate is the door it names). A program inside this workspace
-/// — a binary target under `crates/*/src/bin`, say — has no other
-/// place to start from, and reaching for `Tol::witness` directly there
-/// is the ambient read the gate exists to catch. This is a thin
-/// wrapper in the façade's own sense: one kernel call, no behaviour.
+/// this crate is the door it names).
 ///
-/// Same hazard as [`report`]: a program that later loads a document
-/// should let the load commit ε rather than bootstrapping the ambient
-/// value here first.
+/// # Errors
+///
+/// A [`ToleranceEnvError`] naming the environment variable that holds a
+/// tolerance the kernel refuses. Nothing is committed then.
+pub fn try_witness() -> Result<Tol, ToleranceEnvError> {
+    Tol::try_witness()
+}
+
+/// A test's door to the same witness: `Tol::witness` through the façade,
+/// which stops the test where [`try_witness`] refuses.
+///
+/// # Panics
+///
+/// With the [`ToleranceEnvError`]'s text.
+#[cfg(any(test, feature = "test-support"))]
+#[track_caller]
 pub fn witness() -> Tol {
     Tol::witness()
 }

@@ -131,13 +131,11 @@
 //!
 //! # ε wiring (spec D4)
 //!
-//! The document records its ε. On load, [`load`] commits the recorded
-//! ε as the process tolerance if the process has not committed one
-//! (the document wins over an unread environment; K still resolves
-//! from the environment — [`Tolerance::init_document_eps`]); if the
-//! process HAS committed (bootstrap `get()` or an earlier document),
-//! a bit-different recorded ε refuses loudly
-//! ([`PersistError::ToleranceConflict`]) — one process, one ε.
+//! The document records its ε, and one process has one ε. Whoever calls
+//! [`load`] holds the run's [`Tol`], so the run has committed its ε
+//! already, and a bit-different recorded ε refuses loudly
+//! ([`PersistError::ToleranceConflict`]). A program that means to run at
+//! a document's ε commits it first ([`Tolerance::init_document_eps`]).
 //! [`crate::eval::evaluate`] enforces the same invariant per run.
 
 mod canon;
@@ -157,7 +155,7 @@ use crate::Said;
 use crate::say;
 use std::collections::BTreeMap;
 
-use geom_core::tolerance::{Tolerance, ToleranceError};
+use geom_core::tolerance::{EpsFloor, Tolerance, ToleranceError};
 
 use crate::ident::DocumentId;
 use crate::node::{Node, RecipeNodeId};
@@ -449,8 +447,8 @@ pub enum PersistError {
     ToleranceInvalid {
         /// The recorded value.
         value: f64,
-        /// The K it was asked at, captured when refused.
-        k: f64,
+        /// What is admissible, captured when refused.
+        floor: EpsFloor,
     },
 }
 
@@ -565,12 +563,8 @@ impl PersistError {
                 "document ε {document:e} conflicts with the process ε {process:e} \
                  (one process, one ε)"
             ),
-            Self::ToleranceInvalid { value, k } => {
-                write!(
-                    f,
-                    "recorded ε {value:e} is not admissible: {}",
-                    geom_core::tolerance::EpsFloor { k: *k }
-                )
+            Self::ToleranceInvalid { value, floor } => {
+                write!(f, "recorded ε {value:e} is not admissible: {floor}")
             }
         }
     }
@@ -698,7 +692,7 @@ fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
         // inadmissible ε as `SnapshotError::EpsilonInvalid` first.
         Err(_) => Err(PersistError::ToleranceInvalid {
             value: eps,
-            k: geom_core::tolerance::k_admitted(eps),
+            floor: EpsFloor::for_eps(eps),
         }),
     }
 }

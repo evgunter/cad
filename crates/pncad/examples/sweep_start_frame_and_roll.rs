@@ -29,7 +29,10 @@ pncad::geom_core::decisions! {
 }
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     // Every volume below is read at 1.024e-6 m — 1024·ε at this
     // tolerance, the resolution the suites' pinned numbers are stated at.
     // Spelled as a literal: an example reaches the kernel only through

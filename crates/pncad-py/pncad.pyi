@@ -1355,6 +1355,20 @@ class StepHandleError(PncadError):
     index: Optional[int]
     role: Optional[Role]
 
+class ToleranceError(PncadError):
+    """The environment sets a tolerance the kernel refuses, so this
+    process has none to decide at. Every door that decides geometry
+    raises it.
+
+    `variant` is `unparsable`, `invalid` or `below_floor`;
+    `variable` is the environment variable (`CAD_TOLERANCE_EPS` or
+    `CAD_AMBIGUITY_K`) and `raw` the text it holds. Unset the variable to
+    run at the default."""
+
+    variant: str
+    variable: str
+    raw: str
+
 # --- quantities -------------------------------------------------------
 # Canonical metres and radians underneath. The arithmetic is
 # exactly `crates/quantity`'s infallible subset; anything else raises
