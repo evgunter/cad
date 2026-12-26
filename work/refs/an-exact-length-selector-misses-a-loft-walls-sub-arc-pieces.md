@@ -8,6 +8,7 @@ priority: P1
 cost: E
 branch: reads/loft-piece-selector
 closed: 2026-12-26
+pr: 11392
 ---
 
 Found by LATHE's review of `lathe/skin-sub-arc-walls`
