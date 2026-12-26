@@ -4184,3 +4184,10 @@ build and takes ten seconds.
 - **PR 11286 merged** (`cf882029ce9`): PR 11230's row `a_refused_census_is_reported_where_nothing_else_is` called `validate_geometric_certified` with two arguments, and main had given it a third in the meantime. The two merged with no conflict, and `topo`'s unit tests did not compile on main for half an hour. My clippy run was of a tree with an older main. **When main has moved in a file of the PR since the last compile, the merged head is compiled again before the merge, and not after.**
 - **`a-union-that-built-refuses-joined-rest-unread-at-a-touching-boundary` (P1, filed by SPLICE)** is dispatched on branch `scalar/a-joined-pair-that-only-touches`: twelve orders of two unions of plain leaning solids refuse since PR 11129. The lane first says what the pairs are, then what to mend.
 - **PR 11219 is held for two rows**, both wrong about the body and never run before: a ring's row that asked every wall to be refused where only the wall with the lowest point can be, and a split's row that asked for one record where the cut's own two edges touch as well. The code's verdicts are right in both.
+
+### 2026-12-26 00:51Z: PR 11219 is merged, and the P0 is closed (SCALAR orchestrator)
+
+- **PR 11219 merged** (`1659bda4d4d`): a corner on record clears its touch, and not the wall that leaves it. A wall that goes through the plate and comes up again is refused whatever is on record. `topo`'s rows pass 64 of 64 and `sweep`'s 47 of 47 at ε 1e-6 and 1.37e-12.
+- **PR 11291 merged** (`9f493d04389`): the one mutant of PR 11092's count that no row caught has a row.
+- Running on main since: import, editor and the four fast sets with the count of newly refused sound bodies (PR 11219's lane); the demos, the viewer and the slow sets of `topo` and `sweep` (PR 11230's lane).
+- **A row that was written and never run** is no evidence, and its author has to say so: two of PR 11219's were both wrong about the body, and the first run of them held the merge an hour.
