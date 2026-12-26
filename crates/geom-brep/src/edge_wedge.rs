@@ -1871,6 +1871,7 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    #[cfg(test)]
     mod carry_rows;
 
     use super::*;
