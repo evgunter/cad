@@ -9,14 +9,14 @@
 use geom::cover::Site;
 use geom_core::sym::with_session;
 use geom_core::{
-    Band, Decide, Interval, ParamSymbol, Point2, Point3, Sign, Sym, SymBudget, Tol, UnitVec3,
+    Band, Decide as _, Interval, ParamSymbol, Point2, Point3, Sign, Sym, SymBudget, Tol, UnitVec3,
 };
 use profile::{ConstructedProfile, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 
 /// Each cap's least distance from the axis of the bore, less the bore's
 /// `radius`: a ring of outer radius 0.75 about the world's `z`.
-fn past_the_bore<T: Decide + topo::AtRestPolicy>(radius: T) -> [T; 2] {
+fn past_the_bore<T: profile::ArcCarrierScalar + topo::AtRestPolicy>(radius: T) -> [T; 2] {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     // Each circle as a document authors it: one step, its radius stored.
