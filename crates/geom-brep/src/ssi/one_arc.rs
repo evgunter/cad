@@ -1161,6 +1161,8 @@ struct Isolated {
     /// The solution's enclosure, as the isolation left it. A reader whose
     /// question that leaves open narrows it ([`Isolated::narrow`]).
     root: Box3,
+    /// Whether `root` is narrowed.
+    narrowed: bool,
     /// The region holding it and no other solution: a face piece, or a
     /// fold's image of a box of its plane.
     region: Region,
@@ -1171,6 +1173,9 @@ impl Isolated {
     /// image that did, until it stalls ([`narrow`]). A slice's isolation,
     /// which no reader compares, stays.
     fn narrow<T: CertifiedBounds>(&mut self, (s1, s2): (&Surface<T>, &Surface<T>)) {
+        if core::mem::replace(&mut self.narrowed, true) {
+            return;
+        }
         self.root = match &self.region {
             Region::Face(_, Some((k, _))) => {
                 narrowed(s1, s2, self.root, ((k + 1) % 3, (k + 2) % 3))
@@ -1280,8 +1285,6 @@ struct Crossings {
     found: Vec<Isolated>,
     /// The solutions' enclosures ([`distinct`]).
     roots: Vec<Box3>,
-    /// Whether `found` is narrowed.
-    narrowed: bool,
 }
 
 impl Crossings {
@@ -1308,26 +1311,20 @@ impl Crossings {
                 face_walk(s1, s2, face, &mut walk)?;
             }
         }
-        let mut narrowed = false;
         let roots = distinct(&found, r).or_else(|| {
-            narrowed = true;
             found.iter_mut().for_each(|iso| iso.narrow((s1, s2)));
             distinct(&found, r)
         })?;
-        Some(Self {
-            r,
-            found,
-            roots,
-            narrowed,
-        })
+        Some(Self { r, found, roots })
     }
 
-    /// Every enclosure narrowed, once.
-    fn narrow<T: CertifiedBounds>(&mut self, s: (&Surface<T>, &Surface<T>)) {
-        if core::mem::replace(&mut self.narrowed, true) {
-            return;
-        }
-        self.found.iter_mut().for_each(|iso| iso.narrow(s));
+    /// Each enclosure that meets the box `b` narrowed, and the solutions'
+    /// formed again: all that may show a solution in `b`, since one there
+    /// is in every enclosure of it.
+    fn narrow_in<T: CertifiedBounds>(&mut self, s: (&Surface<T>, &Surface<T>), b: Box3) {
+        (self.found.iter_mut())
+            .filter(|iso| !iso.root.definitely_disjoint(b))
+            .for_each(|iso| iso.narrow(s));
         if let Some(roots) = distinct(&self.found, self.r) {
             self.roots = roots;
         }
@@ -1459,6 +1456,7 @@ fn fold_piece<T: CertifiedBounds>(
         fold::Read::None => {}
         fold::Read::One(at, root) => walk.found.push(Isolated {
             root,
+            narrowed: false,
             region: Region::Fold {
                 fold: f,
                 over: w,
@@ -1510,6 +1508,7 @@ fn face_walk<T: CertifiedBounds>(
             Some(Krawczyk::One(root)) => {
                 walk.found.push(Isolated {
                     root,
+                    narrowed: false,
                     region: Region::Face(x, face),
                 });
                 return Step::Settled;
@@ -1525,6 +1524,7 @@ fn face_walk<T: CertifiedBounds>(
                 Some(Krawczyk::One(root)) => {
                     walk.found.push(Isolated {
                         root,
+                        narrowed: false,
                         region: Region::Face(grow(x, whole, (i, j)), face),
                     });
                     Step::Settled
@@ -1867,23 +1867,21 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
     }
     // Whether a solution on one box's boundary lies in the other box. A
     // node's cube has none of its own, so two cubes share no piece.
-    let into = |from: &Option<Crossings>, to: Box3| {
-        (from.iter().flat_map(|c| &c.roots)).any(|q| q.contained_in(to))
+    let mut into = |from: usize, to: usize, narrowed: bool| {
+        roots[from].as_mut().is_some_and(|c| {
+            if narrowed {
+                c.narrow_in((s1, s2), cut[to]);
+            }
+            c.roots.iter().any(|q| q.contained_in(cut[to]))
+        })
     };
     for k in 1..cut.len() {
-        let [a, b] = &mut roots[k - 1..=k] else {
-            return Err(Shortfall::Undecided);
-        };
-        let shared = |a: &_, b: &_| into(a, cut[k]) || into(b, cut[k - 1]);
-        // The enclosures as found show most links; the rest ask them
-        // narrowed.
-        if !shared(a, b) {
-            for c in [&mut *a, &mut *b].into_iter().flatten() {
-                c.narrow((s1, s2));
-            }
-            if !shared(a, b) {
-                return Err(Shortfall::Unlinked);
-            }
+        // As the enclosures were found, then narrowed.
+        let shared = [false, true]
+            .into_iter()
+            .any(|narrowed| into(k - 1, k, narrowed) || into(k, k - 1, narrowed));
+        if !shared {
+            return Err(Shortfall::Unlinked);
         }
     }
     let reaches = |r: Box3, end: ChainEnd| match end {
@@ -2555,6 +2553,7 @@ mod tests {
         let r = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         let on = |root: Box3, piece: Box3| Isolated {
             root,
+            narrowed: false,
             region: Region::Face(piece, Some((2, false))),
         };
         let a = || {
