@@ -162,11 +162,8 @@ pub struct Replaced {
     /// The body its entry reads.
     pub was: VarId,
     /// What that body has become, in place of the entry: itself among
-    /// them where a feature took only members of it.
+    /// them where the lists have some of it still.
     pub now: Vec<VarId>,
-    /// Of a family that stays among them, the members that the lists show no
-    /// more, by their place.
-    pub gone: BTreeSet<u32>,
 }
 
 /// **A body that has become several**, none of which was clicked: which
@@ -206,6 +203,8 @@ pub struct Group {
     /// What it shows once the press is made, member by member, by their place;
     /// of one body, 0.
     shown: BTreeSet<(VarId, u32)>,
+    /// What its `⊔` shows before the press, in the same way.
+    before: BTreeSet<(VarId, u32)>,
     /// The lists that hold them, as they are to be written.
     pub rewrites: Vec<Rewrite>,
     /// The bodies it does not list yet, in document order.
@@ -377,47 +376,29 @@ impl Group {
                 members,
             })
         });
-        // Of the bodies that a list had, and not of a step on the way from one;
-        // itself among what it has become, where an entry has some of it still, or
-        // again after the add.
-        let entries = now
-            .lists
-            .iter()
-            .flat_map(|&list| crate::lists::entries(doc, list));
-        let had: BTreeSet<VarId> = entries
-            .filter_map(|entry| drawn_as(doc, entry.var()))
-            .collect();
+        // Of the bodies that a list had, and not of a step on the way from one.
+        let mut had: BTreeSet<VarId> = BTreeSet::new();
+        let mut before: BTreeSet<(VarId, u32)> = BTreeSet::new();
+        for &list in &now.lists {
+            for entry in crate::lists::entries(doc, list) {
+                let Some(var) = drawn_as(doc, entry.var()) else {
+                    continue;
+                };
+                had.insert(var);
+                let nested = doc.operation_of(var).and_then(|at| doc.node(at));
+                if !matches!(nested, Some(Node::Assemble { .. })) {
+                    before.extend(shown_of(doc, var, entry.shown(doc, list).as_ref()));
+                }
+            }
+        }
         let passed = now.replaced.iter().map(|replaced| replaced.was).collect();
         now.replaced.retain(|replaced| had.contains(&replaced.was));
         for replaced in &mut now.replaced {
-            // An entry that leaves out all of a step on the way brings none of it.
-            let comes = |made: &VarId| now.shown.iter().any(|(var, _)| var == made);
-            if replaced.now.iter().any(comes) {
-                replaced.now.retain(comes);
-            }
             let was = replaced.was;
-            let again = brings.as_ref().filter(|brings| brings.family == was);
-            if again.is_none() && !now.held.contains(&was) {
-                continue;
-            }
-            if !replaced.now.contains(&was) {
+            if now.held.contains(&was) && !replaced.now.contains(&was) {
                 replaced.now.push(was);
                 replaced.now.sort();
             }
-            let before = now.lists.iter().flat_map(|&list| {
-                let listed = listed_by_list(doc, list, was);
-                listed.and_then(|listed| listed.members)
-            });
-            let shows = |at: &u32| {
-                let of = now
-                    .met
-                    .iter()
-                    .filter(|met| Some(met.node) == doc.operation_of(was));
-                let back = again.is_some_and(|brings| brings.members.contains(at));
-                back || { of }.any(|met| !met.bodies_of(doc, MemberAt(*at)).is_empty())
-            };
-            let before: BTreeSet<u32> = before.flat_map(|(_, shown)| shown).collect();
-            replaced.gone = before.into_iter().filter(|at| !shows(at)).collect();
         }
         let stays = match asked {
             Asked::Shown(_) => Some(mated_as_listed(doc, standing, space, &now.held)),
@@ -505,6 +486,7 @@ impl Group {
             space,
             list,
             shown,
+            before,
             listed: now.listed,
             replaced: now.replaced,
             passed,
@@ -527,6 +509,7 @@ impl Group {
         let joining = one_asked(doc, standing, body, asked);
         Some(Self {
             shown: shown_by_members(doc, &joining).collect(),
+            before: BTreeSet::new(),
             space: doc.space_of(body).filter(|&space| space != VarId::WORLD)?,
             list: None,
             listed: Vec::new(),
@@ -539,50 +522,54 @@ impl Group {
         })
     }
 
-    /// **`bodies` of the group by name**, once the press has landed: a family
-    /// of which the group's `⊔` leaves members out is named by the members
-    /// that are in, or, where more are in than out, by those that are not.
-    /// Where `gained`, a family that the `⊔` has is named by the members that
-    /// the press puts in it.
-    pub(crate) fn said(&self, doc: &Doc<ProfileProgram>, bodies: &[VarId], gained: bool) -> String {
-        let entries = self.list.map(|list| crate::lists::entries(doc, list));
-        let some_of = |var: VarId| -> Option<Vec<String>> {
-            let drawn = drawn_as(doc, var);
-            let is_it = |held| drawn_as(doc, held) == drawn;
-            let joins = self.joining.iter().find(|member| is_it(member.read));
-            let (count, mut shown) = if let Some(member) = joins {
-                let nothing = (RecipeNodeId::WORLD, &[][..]);
-                let (count, _) = crate::lists::members_shown(doc, nothing, var, &is_it)?;
-                let family = doc.operation_of(doc.through_sources(var).read)?;
-                let keys = (0u32..).zip(crate::world::members_of(doc, family)?);
-                let has = keys.filter(|(_, key)| member.of.has(key));
-                (count, has.map(|(at, _)| at).collect())
-            } else {
-                let of = (self.list?, &entries.as_ref()?[..]);
-                crate::lists::members_shown(doc, of, var, &is_it)?
-            };
-            if let Some(brings) = self.brings.as_ref().filter(|brings| is_it(brings.family)) {
-                if gained {
-                    shown.clear();
-                }
-                shown.extend(&brings.members);
-            }
-            let member = |&at: &u32| member_named_at(doc, var, at);
-            let out: Vec<u32> = (0..count).filter(|at| !shown.contains(at)).collect();
-            if shown.is_empty() || out.is_empty() {
-                None
-            } else if shown.len() <= out.len() {
-                shown.iter().map(member).collect()
-            } else {
-                let out: Vec<String> = out.iter().map(member).collect::<Option<_>>()?;
-                Some(vec![format!("{} but {}", named(doc, &[var]), joined(&out))])
-            }
-        };
-        let said: Vec<String> = bodies
+    /// **What a press brings, member by member**: all that the group shows after
+    /// it, but what its `⊔` shows before, where that is `there`.
+    pub(crate) fn comes(&self, there: bool) -> BTreeSet<(VarId, u32)> {
+        let before = |shown: &&(VarId, u32)| there && self.before.contains(shown);
+        self.shown
             .iter()
-            .flat_map(|&var| some_of(var).unwrap_or_else(|| vec![named(doc, &[var])]))
-            .collect();
-        joined(&said)
+            .filter(|at| !before(at))
+            .copied()
+            .collect()
+    }
+
+    /// What of the body `was` a press takes out of the lists, by their words,
+    /// and whether they keep some of it; `None` where all of it stays.
+    pub(crate) fn goes(&self, doc: &Doc<ProfileProgram>, was: VarId) -> Option<(String, bool)> {
+        let of = |set: &BTreeSet<(VarId, u32)>| -> BTreeSet<(VarId, u32)> {
+            set.iter().filter(|(var, _)| *var == was).copied().collect()
+        };
+        let (had, has) = (of(&self.before), of(&self.shown));
+        let gone: BTreeSet<(VarId, u32)> = had.difference(&has).copied().collect();
+        if gone.is_empty() {
+            None
+        } else if has.is_empty() {
+            Some((named(doc, &[was]), false))
+        } else {
+            let each = gone
+                .iter()
+                .filter_map(|&(var, at)| member_named_at(doc, var, at));
+            Some((joined(&each.collect::<Vec<_>>()), true))
+        }
+    }
+
+    /// Whether it shows member `at` of `var` after the press, or any of it.
+    pub(crate) fn shows_after(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        var: VarId,
+        at: Option<u32>,
+    ) -> bool {
+        let drawn = drawn_as(doc, var);
+        let mut shown = self.shown.iter();
+        shown.any(|&(var, of)| Some(var) == drawn && at.is_none_or(|at| at == of))
+    }
+
+    /// The group, as it is after a list of it took back what this press
+    /// [`Self::brings`], of a press on `was`.
+    pub(crate) fn pressed_on(self, was: &Self) -> Self {
+        let before = was.before.clone();
+        Self { before, ..self }
     }
 
     /// Every body of the group, those its `⊔` lists first.
@@ -613,14 +600,15 @@ impl Group {
         body.is_some() && listed.any(|listed| drawn_as(doc, listed) == body)
     }
 
-    /// Whether a press would have a body stand twice in the product that lists
-    /// `product`: one that an entry shows which the press leaves, neither the
-    /// group's copy nor a body that the group takes in.
+    /// Whether a press on the body `read` would have something stand twice in the
+    /// product that lists `product`, with what the entries show that the press
+    /// leaves, which are neither the group's copy nor of a body that the group
+    /// takes in: a body, or a member of `read` in what was made of it.
     pub(crate) fn doubles(
         &self,
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
-        product: &[crate::lists::Entry],
+        (product, read): (&[crate::lists::Entry], VarId),
     ) -> bool {
         let stays = |entry: &&crate::lists::Entry| {
             let copy = matches!(&self.in_world, InWorld::Copies { one, .. } if *one == entry.var());
@@ -629,7 +617,13 @@ impl Group {
         let others: Vec<crate::lists::Entry> = product.iter().filter(stays).cloned().collect();
         let others = Shows::by_the_product(doc, standing, &others);
         let mut shown = self.shown.iter();
-        shown.any(|&(var, at)| others.stands(var, at))
+        if shown.any(|&(var, at)| others.stands(var, at)) {
+            return true;
+        }
+        let of = |shown| Shows::by_members(doc, standing, shown).of(read);
+        let (had, has, others) = (of(&self.before), of(&self.shown), others.of(read));
+        has.keys()
+            .any(|at| others.contains_key(at) && !had.contains_key(at))
     }
 
     /// Whether its `⊔` holds every body of it, as it is now.
@@ -640,76 +634,35 @@ impl Group {
             && self.brings.is_none()
     }
 
-    /// The bodies a press lists that nothing listed: those joining, a family
-    /// that gets members back, and those a feature made of members of one
-    /// that stays.
-    pub fn arriving(&self) -> Vec<VarId> {
-        let made = self
-            .replaced
-            .iter()
-            .filter(|replaced| replaced.now.contains(&replaced.was))
-            .flat_map(|replaced| {
-                let was = replaced.was;
-                replaced.now.iter().copied().filter(move |&now| now != was)
-            });
-        let all = made
-            .chain(self.joining.iter().map(|member| member.read))
-            .chain(self.brings.iter().map(|brings| brings.family));
-        let mut arriving: Vec<VarId> = Vec::new();
-        for var in all {
-            if !arriving.contains(&var) {
-                arriving.push(var);
-            }
-        }
-        arriving
-    }
-
-    /// The members a press replaces whole, each with what replaces it.
-    pub fn swapped(&self) -> impl Iterator<Item = &Replaced> {
-        self.replaced
-            .iter()
-            .filter(|replaced| !replaced.now.contains(&replaced.was))
-    }
-
-    /// The families that a press takes members out of the lists of, each with
-    /// what replaces those.
-    pub(crate) fn swapped_in_part(&self) -> impl Iterator<Item = &Replaced> {
-        self.replaced.iter().filter(|replaced| {
-            let others = replaced.now.iter().any(|&now| now != replaced.was);
-            others && !replaced.gone.is_empty()
-        })
-    }
-
     /// **The bodies a press puts into the world**, where none of them
     /// stands yet: every one where the world holds the group nowhere, all
     /// but the one whose copy it re-points, or those the copies gain,
     /// what a member has become among them.
     pub fn entering(&self, doc: &Doc<ProfileProgram>) -> Vec<VarId> {
         match &self.in_world {
-            InWorld::Nowhere => self.every(),
+            InWorld::Nowhere => self.bodies_of(doc, &self.comes(false)),
             InWorld::OfOneMember(at) => {
                 let there = doc.copied_read(*at).and_then(|read| drawn_as(doc, read));
-                let mut every = self.every();
+                let mut every = self.bodies_of(doc, &self.comes(false));
                 every.retain(|&member| drawn_as(doc, member) != there);
                 every
             }
-            InWorld::Copies { one, .. } => {
-                // The list may hold what a member has become already, as an
-                // entry of its own.
-                let there: BTreeSet<_> = bodies_of(doc, *one)
-                    .into_iter()
-                    .filter_map(|body| drawn_as(doc, body))
-                    .collect();
-                let stands = |now| drawn_as(doc, now).is_some_and(|now| there.contains(&now));
-                let mut gained = self.arriving();
-                for &now in self.swapped().flat_map(|replaced| &replaced.now) {
-                    if !gained.contains(&now) && !stands(now) {
-                        gained.push(now);
-                    }
-                }
-                gained
-            }
+            InWorld::Copies { .. } => self.bodies_of(doc, &self.comes(true)),
         }
+    }
+
+    /// The bodies of the group that `some` has a member of, in its order.
+    pub(crate) fn bodies_of(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        some: &BTreeSet<(VarId, u32)>,
+    ) -> Vec<VarId> {
+        let mut bodies = self.every();
+        bodies.retain(|&body| {
+            let drawn = drawn_as(doc, body);
+            some.iter().any(|&(var, _)| Some(var) == drawn)
+        });
+        bodies
     }
 
     /// Which placements a press changes, by name: the one it re-points
@@ -762,6 +715,38 @@ pub fn named(doc: &Doc<ProfileProgram>, bodies: &[VarId]) -> String {
         })
         .collect();
     joined(&said)
+}
+
+/// **`bodies` by name, each by those of its members that `some` has**: by
+/// the members that it has, or, where it has more than it lacks, by those that
+/// it lacks.
+pub(crate) fn said(
+    doc: &Doc<ProfileProgram>,
+    bodies: &[VarId],
+    some: &BTreeSet<(VarId, u32)>,
+) -> String {
+    let in_part = |var: VarId| -> Option<Vec<String>> {
+        let count = crate::lists::member_count(doc, var)?;
+        let drawn = drawn_as(doc, var)?;
+        let (has, lacks): (Vec<u32>, Vec<u32>) =
+            (0..count).partition(|&at| some.contains(&(drawn, at)));
+        let member = |&at: &u32| member_named_at(doc, var, at);
+        if has.is_empty() || lacks.is_empty() {
+            None
+        } else if has.len() <= lacks.len() {
+            has.iter().map(member).collect()
+        } else {
+            let lacks: Vec<String> = lacks.iter().map(member).collect::<Option<_>>()?;
+            Some(vec![format!(
+                "{} but {}",
+                named(doc, &[var]),
+                joined(&lacks)
+            )])
+        }
+    };
+    let said = bodies.iter();
+    let said = said.flat_map(|&var| in_part(var).unwrap_or_else(|| vec![named(doc, &[var])]));
+    joined(&said.collect::<Vec<_>>())
 }
 
 /// `said` as a sentence lists it: "A, B and C".
@@ -829,6 +814,13 @@ pub(crate) fn listed_by_list(
 /// ([`Listed::shows`] says that it shows none).
 pub fn in_product(doc: &Doc<ProfileProgram>, var: VarId) -> Option<Listed> {
     listed_by(doc, &crate::lists::of_the_product(doc), var)
+}
+
+/// [`in_product`], of body `body` of `var` where it is a family: by the list
+/// that shows that member, where one does.
+pub fn in_product_for(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> Option<Listed> {
+    let at = body.and_then(|body| crate::lists::member_at(doc, var, body));
+    listed_for(doc, &crate::lists::of_the_product(doc), (var, at))
 }
 
 /// [`in_product`], of a product that lists `product`.
@@ -1098,18 +1090,6 @@ pub(crate) fn beside_what_took(
     }
 }
 
-/// The members at `members` of the family `var` reads, by name: "A, B and C".
-pub(crate) fn members_named(
-    doc: &Doc<ProfileProgram>,
-    var: VarId,
-    members: &BTreeSet<u32>,
-) -> String {
-    let named = members
-        .iter()
-        .filter_map(|&at| member_named_at(doc, var, at));
-    joined(&named.collect::<Vec<_>>())
-}
-
 /// The member at `at` of the family `var` reads, by name.
 fn member_named_at(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<String> {
     let family = doc.operation_of(doc.through_sources(var).read)?;
@@ -1131,7 +1111,7 @@ fn member_named_at(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<Str
 /// One member of a family, clicked, is named: the press takes it alone.
 pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> String {
     if let Some(member) = member_said(doc, var, body) {
-        let copies = in_product(doc, var)
+        let copies = in_product_for(doc, var, body)
             .and_then(|listed| listed.group())
             .map(|list| in_each(doc, &copies_in_world(doc, list)))
             .unwrap_or_default();
@@ -1434,7 +1414,6 @@ impl AsNow {
             self.replaced.push(Replaced {
                 was,
                 now: Vec::new(),
-                gone: BTreeSet::new(),
             });
             self.replaced.len() - 1
         });
@@ -2456,6 +2435,8 @@ pub(crate) struct Shows<'a> {
     doc: &'a Doc<ProfileProgram>,
     standing: &'a RunStanding,
     lists: Vec<(RecipeNodeId, Vec<crate::lists::Entry>)>,
+    /// What is shown beside those, member by member, as a group has it.
+    members: BTreeSet<(VarId, u32)>,
     /// What is answered already.
     known: RefCell<BTreeMap<VarId, BTreeMap<u32, How>>>,
 }
@@ -2484,6 +2465,22 @@ impl<'a> Shows<'a> {
             lists: std::iter::once((RecipeNodeId::WORLD, product.to_vec()))
                 .chain(groups)
                 .collect(),
+            members: BTreeSet::new(),
+            known: RefCell::default(),
+        }
+    }
+
+    /// What is shown where `members` are, of drawn bodies.
+    fn by_members(
+        doc: &'a Doc<ProfileProgram>,
+        standing: &'a RunStanding,
+        members: &BTreeSet<(VarId, u32)>,
+    ) -> Self {
+        Self {
+            doc,
+            standing,
+            lists: Vec::new(),
+            members: members.clone(),
             known: RefCell::default(),
         }
     }
@@ -2569,7 +2566,9 @@ impl<'a> Shows<'a> {
     /// one body, 0.
     fn listed(&self, var: VarId) -> BTreeSet<u32> {
         let doc = self.doc;
-        let mut found = BTreeSet::new();
+        let drawn = drawn_as(doc, var);
+        let of_it = self.members.iter().filter(|(of, _)| Some(*of) == drawn);
+        let mut found: BTreeSet<u32> = of_it.map(|&(_, at)| at).collect();
         for (list, entries) in &self.lists {
             let is_it = |held| reads_alike(doc, *list, held, var);
             match crate::lists::members_shown(doc, (*list, entries), var, &is_it) {

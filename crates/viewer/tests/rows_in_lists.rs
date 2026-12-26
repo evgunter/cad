@@ -7,7 +7,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{self, drawn, len, session_insert};
 use pncad::document::{
@@ -1571,4 +1571,292 @@ fn no_add_is_advised_where_any_has_a_box_twice() {
     holds(&landed(doc.clone()), 3.0, "the boxes");
     let (used, why) = said_missing(&doc, layers, "the boxes in").expect("the shells");
     assert!(used.stands && why.ends_with("does not have"), "{why}");
+}
+
+/// The members of each family of `doc`, by the family's name; none where two
+/// nodes that are not alike have one name.
+fn members_by_name(doc: &Doc<ProfileProgram>) -> Option<BTreeMap<String, Vec<String>>> {
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for node in doc.ids() {
+        for var in doc.outputs(node) {
+            if !viewer::lists::is_a_family(doc, var) {
+                continue;
+            }
+            let name = viewer::group::named(doc, &[var]);
+            let keys = viewer::world::members_of(doc, node)?;
+            let member = |key: &Vec<i64>| {
+                let key: Vec<String> = key.iter().map(i64::to_string).collect();
+                format!("{name}[{}]", key.join(", "))
+            };
+            let members: Vec<String> = keys.iter().map(member).collect();
+            if found.insert(name, members).is_some() {
+                return None;
+            }
+        }
+    }
+    let alone = |node: &RecipeNodeId| {
+        let vars = doc.outputs(*node).into_iter();
+        let alone = vars.filter(|&var| !viewer::lists::is_a_family(doc, var));
+        alone
+            .map(|var| viewer::group::named(doc, &[var]))
+            .collect::<Vec<_>>()
+    };
+    let both = doc
+        .ids()
+        .iter()
+        .flat_map(alone)
+        .any(|name| found.contains_key(&name));
+    (!both).then_some(found)
+}
+
+/// What the product of `doc` shows, by name and how often: each body, and each
+/// member of a family; under its own list and every group's, a copy in the
+/// world by what it is of.
+fn shown_by_name(doc: &Doc<ProfileProgram>) -> BTreeMap<String, usize> {
+    let mut found = BTreeMap::new();
+    let mut next = vec![(RecipeNodeId::WORLD, viewer::lists::of_the_product(doc))];
+    while let Some((list, entries)) = next.pop() {
+        for entry in &entries {
+            let mut var = entry.var();
+            let one = (list, std::slice::from_ref(entry));
+            let is_it = |held| held == entry.var();
+            let shown = viewer::lists::members_shown(doc, one, var, &is_it);
+            let copied = |var| doc.operation_of(var).and_then(|at| doc.copied_read(at));
+            while doc.space_of(var) == Some(VarId::WORLD)
+                && let Some(of) = copied(var)
+            {
+                var = of;
+            }
+            let node = doc.operation_of(var).expect("made by a node");
+            if matches!(doc.node(node), Some(Node::Assemble { .. })) {
+                next.push((node, viewer::lists::entries(doc, node)));
+                continue;
+            }
+            let name = viewer::group::named(doc, &[var]);
+            let names = match shown {
+                Some((_, shown)) => {
+                    let keys = viewer::world::members_of(doc, node).expect("a family");
+                    let keys = (0u32..).zip(keys).filter(|(at, _)| shown.contains(at));
+                    let of = |key: Vec<i64>| {
+                        let key: Vec<String> = key.iter().map(i64::to_string).collect();
+                        format!("{name}[{}]", key.join(", "))
+                    };
+                    keys.map(|(_, key)| of(key)).collect()
+                }
+                None => vec![name],
+            };
+            for name in names {
+                *found.entry(name).or_default() += 1;
+            }
+        }
+    }
+    found
+}
+
+/// The bodies that `said` lists, "A, B[1] and C but C[0] and C[2]", each member
+/// of a family by itself.
+fn listed_by_name(said: &str, members: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+    // The comma of a key is no comma of the list.
+    let (mut items, mut item, mut depth) = (Vec::new(), String::new(), 0);
+    for word in said.split_inclusive(' ') {
+        depth += word.matches('[').count();
+        depth -= word.matches(']').count();
+        if depth == 0 && (word == "and " || word == "with ") {
+            items.push(std::mem::take(&mut item));
+        } else if depth == 0 && word.ends_with(", ") {
+            item += word.trim_end_matches(", ");
+            items.push(std::mem::take(&mut item));
+        } else {
+            item += word;
+        }
+    }
+    items.push(item);
+    let mut found: Vec<String> = Vec::new();
+    // The family whose members are being left out.
+    let mut but: Option<String> = None;
+    for item in items {
+        let item = item.trim();
+        let (item, out) = match item.split_once(" but ") {
+            Some((family, out)) => (family, Some(out)),
+            None => (item, None),
+        };
+        let of_it = but.as_ref().is_some_and(|but| {
+            item.strip_prefix(&**but)
+                .is_some_and(|rest| rest.starts_with('['))
+        });
+        if of_it {
+            found.retain(|held| held != item);
+            continue;
+        }
+        but = out.map(|_| item.to_owned());
+        match members.get(item) {
+            Some(members) => found.extend(members.iter().cloned()),
+            None => found.push(item.to_owned()),
+        }
+        if let Some(out) = out {
+            found.retain(|held| held != out);
+        }
+    }
+    found.retain(|name| !name.is_empty());
+    found
+}
+
+/// **Whether the button `label` names what its press does**, from the product of
+/// `before` to that of `after`: each body that it says comes is there and was
+/// not, and each such body is named; and so for each that goes. What it says
+/// wrong, else `None`; `None` too where two bodies have one name that are not
+/// alike.
+fn said_wrong(
+    before: &Doc<ProfileProgram>,
+    after: &Doc<ProfileProgram>,
+    label: &str,
+) -> Option<String> {
+    let members = members_by_name(before)?;
+    let (had, has) = (shown_by_name(before), shown_by_name(after));
+    let more = |a: &BTreeMap<String, usize>, b: &BTreeMap<String, usize>| {
+        let of = |name: &String| b.get(name).copied().unwrap_or(0);
+        let more = a.iter().filter(|(name, many)| **many > of(name));
+        let more = more.map(|(name, many)| (name.clone(), many - of(name)));
+        more.collect::<BTreeMap<String, usize>>()
+    };
+    let (comes, goes) = (more(&has, &had), more(&had, &has));
+    let label = label.split(" beside ").next().unwrap_or(label);
+    if let Some(rest) = label.strip_prefix("Add the rest of ") {
+        let family = rest.split(" to the product").next().unwrap_or(rest);
+        let of = members.get(family)?;
+        let right =
+            goes.is_empty() && !comes.is_empty() && comes.keys().all(|name| of.contains(name));
+        return (!right).then(|| format!("{label}: comes {comes:?}, goes {goes:?}"));
+    }
+    let label = label
+        .replacen("Add ", "add ", 1)
+        .replacen("Replace ", "replace ", 1);
+    let (placed, then) = match label.split_once(" into the world and ") {
+        Some((placed, then)) => (placed.split_once(' ')?.1, then),
+        None => ("", &label[..]),
+    };
+    let placed = listed_by_name(placed, &members);
+    let (added, swapped) = match then.split_once(" the product") {
+        Some((acts, rest)) if acts.starts_with("replace ") => ("", (acts, rest)),
+        Some((acts, rest)) => (acts, ("", rest)),
+        None => return Some(format!("{label}: of no product")),
+    };
+    let added = match added.strip_prefix("add ") {
+        Some("to") => placed.clone(),
+        Some(added) => listed_by_name(added.strip_suffix(" to")?, &members),
+        None => Vec::new(),
+    };
+    let swapped = match swapped {
+        ("", rest) => rest
+            .split_once(", replacing ")
+            .map_or("", |(_, swapped)| swapped),
+        (acts, _) => acts.strip_prefix("replace ")?.strip_suffix(" in")?,
+    };
+    let swapped = listed_by_name(swapped, &members);
+    let many = |said: &[String], name: &String| said.iter().filter(|said| *said == name).count();
+    let named =
+        |(name, times): (&String, &usize)| many(&added, name) + many(&swapped, name) >= *times;
+    let right = comes.iter().all(named)
+        && goes.iter().all(|(name, _)| swapped.contains(name))
+        && added
+            .iter()
+            .chain(&placed)
+            .all(|name| comes.contains_key(name))
+        && swapped
+            .iter()
+            .all(|name| comes.contains_key(name) || !has.contains_key(name));
+    (!right).then(|| format!("{label}: comes {comes:?}, goes {goes:?}"))
+}
+
+/// **A button names what its press brings and what it takes out, and nothing
+/// else**: for lists of a pattern, in the product and not, and of a row of a
+/// grid, with nothing, one or several features made of it, each press on the
+/// pattern, on each member and on each feature. Red if the words are of the
+/// family where what was made of it comes, of members that stay out, or of a
+/// body that is there already.
+#[test]
+fn a_button_names_what_its_press_brings() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let (_, g, _) = a_group_of(None, (true, Made::Nothing, false));
+    let lists = [
+        (false, vec![cells(f, &[], &[])]),
+        (false, vec![cells(f, &[], &[&[1]])]),
+        (true, vec![cells(g, &[0], &[])]),
+    ];
+    let features: [&[Made]; 6] = [
+        &[],
+        &[Made::Split(0)],
+        &[Made::Union(0, 1), Made::Shell(2)],
+        &[Made::EachShell],
+        &[Made::EachPattern],
+        &[Made::EachPattern, Made::ShellOfLast],
+    ];
+    let mut read = 0;
+    for (grid, entries) in lists {
+        for made in features {
+            for held in [false, true] {
+                let what = format!("{entries:?}, {made:?}, held: {held}");
+                let (session, family, made) =
+                    a_group_with(Some(entries.clone()), (grid, made, held));
+                let doc = session.committed_doc();
+                let presses = [None, Some(0), Some(1)].map(|body| (family, body));
+                let presses = presses.into_iter().chain(made.iter().map(|&at| (at, None)));
+                for (node, body) in presses {
+                    let mut session = landed(doc.clone());
+                    let act = session.tried_out(|session| session.product_act(node, body));
+                    // A split has a button for each half, and none for both.
+                    let Some(label) = act.answer.map(|act| act.label) else {
+                        continue;
+                    };
+                    let add = SessionOp::AddToProduct { node, body };
+                    if session.perform(add).refusal.is_some() {
+                        continue;
+                    }
+                    assert!(members_by_name(doc).is_some(), "{what}: one name for two");
+                    let wrong = said_wrong(doc, session.committed_doc(), &label);
+                    assert_eq!(wrong, None, "{what}, {body:?}");
+                    read += 1;
+                }
+            }
+        }
+    }
+    assert!(read > 100, "{read} presses that land");
+}
+
+/// **A box in a union that the product has is not brought again by another
+/// union of it**: with a union of 0 and 1 in, and box 2 beside it, an add of
+/// the pattern does not swap box 2 for a union of 2 and 0. Red if it does.
+#[test]
+fn a_union_does_not_bring_a_box_that_another_has() {
+    let unions = [Made::Union(2, 0), Made::Union(0, 1)];
+    for (made, first) in [(unions, 1), ([unions[1], unions[0]], 0)] {
+        let (session, f, made) = a_group_with(None, (false, &made, false));
+        let adds = [(made[first], None), (f, Some(2))];
+        let doc = after_adds(session.committed_doc(), &adds);
+        holds(&landed(doc.clone()), 3.0, "a union and a box");
+        an_add(&doc, (f, None), None, "each box is there");
+    }
+}
+
+/// **A member goes out of the group that shows it**: with shell 1 in by one
+/// group and shell 0 by another, each is taken out by itself, and the other
+/// stays. Red if one group answers for both.
+#[test]
+fn a_member_is_taken_out_of_the_group_that_shows_it() {
+    let (session, f, made) = a_group_with(None, (false, &[Made::EachShell], false));
+    let shell = made[0];
+    let adds = [(shell, Some(1)), (f, Some(0)), (f, None)];
+    let doc = after_adds(session.committed_doc(), &adds);
+    for at in [0, 1] {
+        let mut session = landed(doc.clone());
+        let body = Some(at);
+        does(
+            &mut session,
+            SessionOp::TakeFromProduct { node: shell, body },
+        );
+        holds(&session, SHELL, "one shell is left");
+        let doc = session.committed_doc();
+        an_add(doc, (shell, Some(1 - at)), None, "the other is there");
+        an_add(doc, (shell, body), Some(2.0 * SHELL), "and it comes back");
+    }
 }

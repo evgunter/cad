@@ -265,7 +265,7 @@ impl Door {
         let group = group.filter(|group| !used_up || group.has_listed(doc, body));
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
-            if asked == Asked::AsListed && group.doubles(doc, standing, product) {
+            if asked == Asked::AsListed && group.doubles(doc, standing, (product, body)) {
                 return already(node);
             }
             return match &group.in_world {
@@ -413,9 +413,9 @@ impl Door {
         match self {
             Self::Group(group) => {
                 // What the world holds of the group already is not placed.
-                let gained = matches!(group.in_world, InWorld::Copies { .. });
+                let placed = group.comes(matches!(group.in_world, InWorld::Copies { .. }));
                 let named = |of: &BodyRead<Formula>| match world::read_var(doc, &of.read) {
-                    Some(var) => group.said(doc, &[var], gained),
+                    Some(var) => group::said(doc, &[var], &placed),
                     None => crate::nodes::said_in(doc, &crate::combine::operand_said(doc, of)),
                 };
                 crate::combine::into_words_naming(doc, &relations, &then, &named)
@@ -479,36 +479,42 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     let product = world::product_reads(doc);
     let held = matches!(&group.in_world, InWorld::Copies { one, .. }
         if product.contains(one));
+    let (comes, shown) = (group.comes(held), group.comes(false));
     // What goes from the product is said, also where the rest of a family
-    // stays.
-    let in_part: Vec<&Replaced> = group.swapped_in_part().filter(|_| held).collect();
-    let mut added = if held {
-        group.arriving()
-    } else {
-        group.every()
-    };
-    added.retain(|var| !in_part.iter().any(|replaced| replaced.now.contains(var)));
-    let swapped = group.swapped().chain(in_part);
-    let swapped: Vec<String> = swapped
-        .map(|Replaced { was, now, gone }| {
-            let goes = if gone.is_empty() {
-                group::named(doc, &[*was])
-            } else {
-                group::members_named(doc, *was, gone)
+    // stays; of a group that comes in, only what its list has no more.
+    let swapped: Vec<(String, Vec<VarId>)> = (group.replaced.iter())
+        .filter_map(|Replaced { was, now: becomes }| {
+            let (goes, stays) = group.goes(doc, *was)?;
+            let by = |body: &VarId| {
+                let body = group::drawn_as(doc, *body);
+                body != Some(*was) && becomes.iter().any(|&by| Some(by) == body)
             };
-            let now: Vec<VarId> = now.iter().copied().filter(|now| now != was).collect();
-            format!("{goes} with {}", group::named(doc, &now))
+            // By what comes, or where that is there already, by that.
+            let mut now = group.bodies_of(doc, &comes);
+            now.retain(by);
+            if now.is_empty() {
+                now = group.bodies_of(doc, &shown);
+                now.retain(by);
+            }
+            (held || !stays).then_some((goes, now))
         })
+        .collect();
+    let mut added = group.bodies_of(doc, &comes);
+    added.retain(|var| !held || !swapped.iter().any(|(_, now)| now.contains(var)));
+    let swapped: Vec<String> = swapped
+        .into_iter()
+        .map(|(goes, now)| format!("{goes} with {}", group::said(doc, &now, &shown)))
         .collect();
     let swapped = swapped.join(" and ");
     let changed = group.placements_changed(doc);
     if added.is_empty() && !swapped.is_empty() {
         return format!("replace {swapped} in the product{changed}");
     }
-    let mut words = if added == group.entering(doc) {
+    let placed = group.comes(matches!(group.in_world, InWorld::Copies { .. }));
+    let mut words = if added == group.entering(doc) && (placed == comes) {
         format!("add to the product{changed}")
     } else {
-        let added = group.said(doc, &added, held);
+        let added = group::said(doc, &added, &comes);
         format!("add {added} to the product{changed}")
     };
     if !swapped.is_empty() {
@@ -939,6 +945,24 @@ impl Bench {
         }
     }
 
+    /// The document and `group` as they are once a list has taken back what
+    /// the group [`group::Group::brings`]; `None` where it brings nothing back.
+    fn with_what_it_brings(
+        &self,
+        group: &Group,
+        (read, asked): (VarId, Asked),
+    ) -> Option<(Doc<ProfileProgram>, Group)> {
+        let brings = group.brings.as_ref()?;
+        let mut run = Recording::start(&self.doc, self.tol);
+        brought_back(&mut run, brings, asked).ok()?;
+        let doc = run.doc();
+        let product = lists::of_the_product(doc);
+        match Door::of(doc, &self.standing, &product, (read, asked)).ok()? {
+            Door::Group(after) => Some((doc.clone(), after.pressed_on(group))),
+            _ => None,
+        }
+    }
+
     /// **The product door on the body `node` draws**, as its controls
     /// say it, and the act's own refusal where it does not land. `None`
     /// for a node with no body.
@@ -954,9 +978,9 @@ impl Bench {
         // What is listed already is not what the press adds.
         let beside = match way {
             Way::Back(..) | Way::Door(Asked::Member(_) | Asked::Whole) => {
-                group::beside_what_took(doc, &self.standing, read, body)
+                Some(group::beside_what_took(doc, &self.standing, read, body))
             }
-            Way::Door(_) | Way::There(_) => String::new(),
+            Way::Door(_) | Way::There(_) => None,
         };
         if let Way::There(_) = &way {
             let label = crate::recourse::ADD_TO_THE_PRODUCT.to_owned();
@@ -977,6 +1001,7 @@ impl Bench {
                     format!("the rest of {family}")
                 }
             });
+            let beside = beside.unwrap_or_default();
             let label = format!("Add {of} to the product{beside}");
             return Some(ProductAct {
                 named: label.clone(),
@@ -996,7 +1021,25 @@ impl Bench {
             (read, asked),
         )
         .map(|door| door.of_one_body(doc, &self.standing, asked));
+        // A list that takes members back is written first, and what comes then
+        // is what the button says.
+        let written = match &door {
+            Ok(Door::Group(group)) => self.with_what_it_brings(group, (read, asked)),
+            _ => None,
+        };
+        let beside = match &door {
+            Ok(Door::Group(group)) => {
+                let group = written.as_ref().map_or(&**group, |(_, group)| group);
+                let member = body.and_then(|body| lists::member_at(doc, read, body));
+                let stands = group.shows_after(doc, read, member);
+                beside.filter(|_| stands)
+            }
+            _ => beside,
+        };
         let mut named = match &door {
+            Ok(_) if written.is_some() => written.map_or_else(String::new, |(doc, group)| {
+                Door::Group(Box::new(group)).says(&doc, (read, body), false)
+            }),
             Ok(door) => {
                 let rest = asked == Asked::Whole
                     && lists::is_a_family(doc, read)
@@ -1005,7 +1048,7 @@ impl Bench {
             }
             Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
-        named += &beside;
+        named += &beside.unwrap_or_default();
         // One of a family is named, and so is the family: which of the two
         // the press is of is what a person cannot see.
         let of_a_family = lists::is_a_family(doc, read);
@@ -1974,7 +2017,7 @@ fn taken_out(
         product.retain(|entry| entry.var() != read);
         product
     };
-    let listed = group::in_product(doc, var)
+    let listed = group::in_product_for(doc, var, body)
         .filter(|listed| listed.shows(doc, body))
         .ok_or_else(not_there)?;
     let member = body.and_then(|body| lists::member_at(doc, var, body));
