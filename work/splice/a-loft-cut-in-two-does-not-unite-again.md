@@ -176,7 +176,9 @@ Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the readings of 8 at the merge and of 14, no stop stepped past: three
 lofts of three stations (half widths 1, 1.2, 1, square and with bulged
 sides, and a square turned 0.2 rad a station), each cut in z, in y and by a
-notch, both operand orders. At 1e-6 and 1e-9 all 18 unite and at 1.37e-12
+notch, both operand orders. The notch is the brick x > 0.5, −0.2 < y < 0.3,
+z > 0.6 of a loft from z = 0 to 2, which runs out through the top: a notch
+that opens through one side wall alone is another cut, and not measured here. At 1e-6 and 1e-9 all 18 unite and at 1.37e-12
 16, each to the loft's volume, 6 faces, 12 edges and 8 vertices, with a
 closed mesh. The other two are the twist's notch, at 17. Without 14's
 answer the twist's notch at 1e-9 and the round barrel's at 1.37e-12 refuse

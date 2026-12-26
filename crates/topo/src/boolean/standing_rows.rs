@@ -34,7 +34,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 22] = [
         (
             "an escalation",
             BooleanError::escalated_on(
@@ -127,6 +127,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "a line's faces unplaced",
             line(LineUnread::Unplaced),
+            Ok(Refusal::InBand),
+        ),
+        (
+            "an edge too near the line for its tangent",
+            line(LineUnread::EdgeByLine),
             Ok(Refusal::InBand),
         ),
         (
