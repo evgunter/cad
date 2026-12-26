@@ -9,6 +9,8 @@
 //!   ([`WorkAllowance::of`]).
 //! - [`Allowed`] is a cap as one question holds it, and [`Counter`] the
 //!   same spent round by round.
+//! - [`WorkNeed`] is the least factor at which a question that answered
+//!   would have, which goes back beside its answer.
 //! - [`RanOut`] is the token left when it runs dry. It is a payload and
 //!   no standing: when a loop may say that more work might have answered
 //!   is [`crate::descent`]'s ("A cap reached").
@@ -16,6 +18,12 @@
 //! Not every bound on work is here yet: `geom-brep`'s and `topo`'s
 //! searches with a budget and no stall rule keep counters of their own
 //! ([`crate::bisect::Budget`] among them).
+//!
+//! **A search's floor and its cap.** Its floor is where what is left is
+//! too small for more work to change what it says; its cap is where it may
+//! do no more. A search that ends at both says the floor where what stands
+//! at it refuses whatever the rest would say, and the cap otherwise: the
+//! test is what more work could change.
 //!
 //! **A cap decides whether there is an answer, never which**, so nothing
 //! here can be read for a value, and the allowance enters no key.
@@ -66,6 +74,59 @@ impl WorkAllowance {
 impl Default for WorkAllowance {
     fn default() -> Self {
         Self::ONE
+    }
+}
+
+/// **The least work factor at which an answer would have been given**:
+/// what a question returns beside its answer, as the allowance came to it
+/// as an argument.
+///
+/// It is a function of the question's input and not of the factor in
+/// force: a cap never picks an answer (the module docs), so a question
+/// that answers at one factor spends the same at every larger one, and at
+/// a smaller one than this it is refused. That refusal is a cap reached
+/// ([`crate::descent::Capped`]), or, after a round that had stopped
+/// narrowing, the kernel's limit with the cap as its payload.
+///
+/// Answers taken together need the largest of their needs
+/// ([`Self::and`]), so no order of asking moves it. It is of answers
+/// alone: a refusal names its own cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WorkNeed {
+    factor: NonZeroU32,
+}
+
+impl WorkNeed {
+    /// Every cap as its question states it is enough: an answer that
+    /// asked no question the factor reaches needs this too.
+    pub const ONE: Self = Self {
+        factor: NonZeroU32::MIN,
+    };
+
+    /// The factor.
+    #[must_use]
+    pub const fn factor(self) -> NonZeroU32 {
+        self.factor
+    }
+
+    /// What this answer and `other` need together: the larger.
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        self.max(other)
+    }
+}
+
+/// An answer that nothing was asked for needs [`WorkNeed::ONE`].
+impl Default for WorkNeed {
+    fn default() -> Self {
+        Self::ONE
+    }
+}
+
+/// What several answers need together ([`WorkNeed::and`]).
+impl FromIterator<WorkNeed> for WorkNeed {
+    fn from_iter<I: IntoIterator<Item = WorkNeed>>(needs: I) -> Self {
+        needs.into_iter().fold(Self::ONE, Self::and)
     }
 }
 
@@ -147,6 +208,23 @@ impl Allowed {
         self.cap.size.saturating_mul(factor)
     }
 
+    /// **The need of a question that answered with `spent` of this cap
+    /// used** ([`WorkNeed`]): `spent` over the cap's size, rounded up. For
+    /// a cap on one round's object `spent` is the largest object built. A
+    /// cap that no factor reaches needs none.
+    #[must_use]
+    pub fn need(self, spent: usize) -> WorkNeed {
+        if self.factor.is_none() {
+            return WorkNeed::ONE;
+        }
+        let times = spent.div_ceil(self.cap.size.max(1));
+        // Work past `u32::MAX` caps was allowed only by a saturated limit.
+        let times = u32::try_from(times).unwrap_or(u32::MAX);
+        WorkNeed {
+            factor: NonZeroU32::new(times).unwrap_or(NonZeroU32::MIN),
+        }
+    }
+
     /// The token of this cap run dry, with `spent` of it used
     /// ([`RanOut::spent`]).
     #[must_use]
@@ -190,6 +268,15 @@ impl Counter {
     #[must_use]
     pub const fn spent(&self) -> usize {
         self.spent
+    }
+
+    /// The need of a question that answered on this counter
+    /// ([`Allowed::need`]). It is exact where every charge was admitted
+    /// ([`Self::admits`]), and may be too large for a loop that charges
+    /// work it did not ask for.
+    #[must_use]
+    pub fn need(&self) -> WorkNeed {
+        self.allowed.need(self.spent)
     }
 
     /// The token of this counter run dry.
@@ -255,7 +342,7 @@ impl core::fmt::Display for RanOut {
 
 #[cfg(test)]
 mod tests {
-    use super::{Allowed, Cap, Counted, Counter};
+    use super::{Allowed, Cap, Counted, Counter, WorkNeed};
     use crate::test_support::work_factor as times;
     use core::num::NonZeroU32;
 
@@ -301,5 +388,28 @@ mod tests {
     fn a_fixed_cap_reads_no_factor() {
         let fixed = Allowed::fixed(CAP);
         assert_eq!((fixed.limit(), fixed.ran_out(3).factor()), (10, None));
+    }
+
+    /// The need is the least factor whose limit holds what was spent,
+    /// whatever factor was in force, and none for a cap that no factor
+    /// reaches. Mutant: rounded down, 11 of 10 needs 1.
+    #[test]
+    fn the_need_is_the_least_factor_that_allows_what_was_spent() {
+        for (spent, need) in [(0, 1), (1, 1), (10, 1), (11, 2), (20, 2), (21, 3)] {
+            for factor in [3, 7] {
+                let got = times(factor).of(CAP).need(spent).factor();
+                assert_eq!(got.get(), need, "{spent} at {factor}");
+                assert!(times(need).of(CAP).limit() >= spent);
+                assert!(need == 1 || times(need - 1).of(CAP).limit() < spent);
+            }
+            assert_eq!(Allowed::fixed(CAP).need(spent), WorkNeed::ONE);
+        }
+        let most = times(u32::MAX).of(CAP).need(usize::MAX);
+        assert_eq!(most.factor().get(), u32::MAX);
+        let of = |spent| times(9).of(CAP).need(spent);
+        assert_eq!(
+            [of(5), of(31), of(12)].into_iter().collect::<WorkNeed>(),
+            of(31)
+        );
     }
 }

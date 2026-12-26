@@ -44,7 +44,7 @@ use std::collections::VecDeque;
 
 use geom::NurbsSurface;
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::Escalation;
 use crate::body::Body;
@@ -68,11 +68,17 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most, a backstop behind
-/// the band's own floor ([`Patch::extent`]).
+/// How many times a kept cell is quartered at most. It stands
+/// behind the band's own floor ([`Patch::extent`]): it is met first only
+/// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
+/// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
+/// unsettled with no word of which: its callers hold one `None` for a
+/// reading that stopped on no decision in band.
+// work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).
+// work-bound: unsettled — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_VISITS: usize = 1 << 13;
 
 /// The work one reading may do before it stands unsettled: bounds on
@@ -107,7 +113,7 @@ impl Caps {
 pub(super) fn spline_face_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<(CurvedPlacement, Option<Foot>), ContainError> {
     // Reached on a face the caller read as a spline chart (the curved
@@ -214,10 +220,72 @@ pub(crate) fn read<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Reading {
     read_capped(body, face, chart, q, band, Caps::READ)
+}
+
+/// **The farthest `off` puts a point inside a spline face, its edges
+/// aside.** The points are, in each Bézier cell of its chart, cut to the
+/// window the trim lies in, a grid of one more point a side than the
+/// chart's degree; each counts where the trim places it `In`, so past the
+/// band from every edge. The cells are asked in turn, and no further once a
+/// point stands past `band` on its value: one is enough to say the face
+/// leaves what `off` measures from. `None` where no point is placed so, or
+/// the trim is not read ([`Trim::of`]).
+///
+/// The degrees set the grid: over one cell, a polynomial of the chart's own
+/// degrees that is zero at every point of it is zero. So a whole cell's
+/// points miss how it parts from another patch on its basis only where the
+/// two agree. That is a reason to look there, and not a claim that a reader
+/// makes: points that all lie on another surface do not show the face to.
+pub(crate) fn farthest_inside<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    off: impl Fn(Point3<T>) -> T,
+) -> Option<T> {
+    let chart = body.proven_face(face).expect_described().spline_chart()?;
+    let cells = bezier_cells(&chart.value_view())?;
+    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
+    let window = trim.window();
+    let mut far: Option<T> = None;
+    for cell in &cells {
+        let Some(Rect { u, v }) = cell.rect.overlap(window) else {
+            continue;
+        };
+        let mut grid = Vec::new();
+        for i in 1..cell.pu + 2 {
+            for j in 1..cell.pv + 2 {
+                let at = (
+                    u.0 + (u.1 - u.0) * (i as f64 / (cell.pu + 2) as f64),
+                    v.0 + (v.1 - v.0) * (j as f64 / (cell.pv + 2) as f64),
+                );
+                let p = chart.eval(grid_place(at.0), grid_place(at.1));
+                grid.push((at, off(p)));
+            }
+        }
+        // The farthest first, so the trim is asked of no more points than
+        // it takes to find one inside.
+        grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
+        let inside = grid
+            .into_iter()
+            .find(|&((u, v), _)| matches!(trim.place(&cells, Rect::point(u, v), band), Side::In));
+        if let Some((_, here)) = inside {
+            far = Some(far.map_or(here, |far| far.max(here)));
+            if here.value_channel() > band.escalate() {
+                break;
+            }
+        }
+    }
+    far
+}
+
+/// A coordinate of [`farthest_inside`]'s grid, a place it chose, at the
+/// chart's scalar.
+fn grid_place<T: Decide>(x: f64) -> T {
+    T::from_place(x)
 }
 
 /// The first in-band decision a walk stops on is the one it reports.
@@ -232,7 +300,7 @@ fn read_capped<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
     caps: Caps,
 ) -> Reading {
@@ -243,14 +311,9 @@ fn read_capped<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    carrier_walk(
-        &on_chart,
-        &cells,
-        q.map(Real::without_tangent),
-        band,
-        caps,
-        |rect| trim.place(&cells, rect, band),
-    )
+    carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+        trim.place(&cells, rect, band)
+    })
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,
@@ -350,6 +413,7 @@ fn carrier_walk<T: Decide<Value = T>>(
 }
 
 /// The cells [`none_within`] may visit before it proves nothing.
+// work-bound: cap — nothing is proved: a point in a solid refuses as `RegionRayExhausted`, and a ray is left to another ray, each of which that answers agrees
 const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within

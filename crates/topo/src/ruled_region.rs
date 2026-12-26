@@ -21,7 +21,9 @@
 //! 1. Walk a PATH from `p`: along its ruling either way, or round its
 //!    parallel either way; or, where none settles, a ruling then a
 //!    parallel (or the mirror) through a corner, aimed at a point of the
-//!    boundary. A cone's generator toward the apex ENDS there: past it the
+//!    boundary. Beside points already placed in the same region, a path to
+//!    one of them that every edge stands clear of comes first
+//!    ([`region::Path::Joined`]). A cone's generator toward the apex ENDS there: past it the
 //!    line runs on the other nappe, which a path reaches only through the
 //!    apex, and nothing about a face's side carries across that point.
 //! 2. A line edge beside a ruling leg is read first for standing on one
@@ -29,7 +31,9 @@
 //!    ([`region::Course::clear_of`]): two rulings of a cone cross at its
 //!    apex at a small angle, where no crossing's place is told, and an edge
 //!    that stands clear crosses nothing. So is a parallel beside a parallel
-//!    leg, by the distance between the two. Every other edge meets a leg where
+//!    leg, by the distance between the two, and any edge by the region it
+//!    can occupy, clear of the leg by more than twice the band
+//!    ([`region::Leg::clear_of`]). Every other edge meets a leg where
 //!    it crosses a surface through the leg square to the face
 //!    ([`region::meetings`]), so an edge that stands off the face is met
 //!    where its foot meets the leg. For a cylinder's parallel that is the
@@ -147,6 +151,7 @@ use crate::body::Body;
 use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, LegFamily, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal,
     Round, circle_edge_hit, in_band, spline_edge_hit, targets,
@@ -160,6 +165,8 @@ geom_core::decisions! {
     /// Where a point lies against a cylinder or cone face's boundary, in
     /// its chart.
     pub enum RuledRegionRead {
+        /// A point is on the face's boundary, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the boundary is in the face, whichever ray
         /// read it.
         Read,
@@ -221,11 +228,11 @@ enum Ruled<T: geom_core::Real> {
         /// The frame the fields are read from, held as stored.
         frame: geom::Frame<T>,
     },
-    /// Generators through `apex` at `half_angle` to the axis.
+    /// Generators through `apex` at `slope` off the axis.
     Cone {
         apex: Point3<T>,
         axis: Vec3<T>,
-        half_angle: T,
+        slope: geom::ConeSlope<T>,
         u_ref: Vec3<T>,
         /// The frame the fields are read from, held as stored.
         frame: geom::Frame<T>,
@@ -275,12 +282,12 @@ impl<T: Decide> Ruled<T> {
                     frame,
                 }
             }
-            geom::Surface::Cone { frame, half_angle } => {
+            geom::Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 Self::Cone {
                     apex,
                     axis,
-                    half_angle: half_angle.get(),
+                    slope,
                     u_ref,
                     frame,
                 }
@@ -306,6 +313,30 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     /// about the apex. Its scale is the lever of the crossing's sine.
     reach: RuledReach<T>,
     edges: Vec<Edge<T>>,
+}
+
+#[cfg(test)]
+impl RuledFaceRegion<f64> {
+    /// The region on `surface`, a cylinder or a cone, that `edges` bound, a
+    /// cone's within `scale` of its apex.
+    #[allow(clippy::unwrap_used)]
+    pub(crate) fn fixture(surface: &geom::Surface<f64>, edges: Vec<Edge<f64>>, scale: f64) -> Self {
+        let charted = Charted::record(Default::default(), surface);
+        let surface = Ruled::of(surface).unwrap();
+        let reach = match surface {
+            Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
+            Ruled::Cone { apex, .. } => {
+                RuledReach::Apex(geom_brep::ExtentBall::fixture(apex, scale))
+            }
+        };
+        Self {
+            charted,
+            surface,
+            sense: geom_brep::FaceSense::ALONG,
+            reach,
+            edges,
+        }
+    }
 }
 
 /// **A ruled face's reach** ([`RuledFaceRegion`]): the cylinder's
@@ -453,21 +484,38 @@ pub(crate) fn ruled_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<RuledFaceRegion<T>>, PointInSolidError> {
+    ruled_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`ruled_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`ruled_face_region`].
+///
+/// # Panics
+///
+/// As [`ruled_face_region`].
+pub(crate) fn ruled_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<RuledFaceRegion<A::At>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
     let stored = f
         .surface()
         .map_err(|_| PointInSolidError::PendingFace { face })?;
+    let stored = &*A::surface(stored);
     let surface = Ruled::of(stored).ok_or_else(corrupt)?;
-    let Some(edges) = region::boundary(body, face, &ADMITS)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, &ADMITS)? else {
         return Ok(None);
     };
+    // Read for a cone alone: a wall's reach is its radius.
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
-    let covers: Vec<_> = edges
+    let covers = edges
         .iter()
-        .map(|e| crate::cover::edge_cover(body, e.edge))
-        .collect();
-    let reach = reach_bound(&surface, &covers);
+        .map(|e| crate::cover::edge_cover_as::<A, T>(body, e.edge));
+    let reach = reach_bound(&surface, covers);
     Ok(Some(RuledFaceRegion {
         charted: Charted::record(f.record().surface, stored),
         surface,
@@ -487,14 +535,12 @@ pub(crate) fn ruled_face_region<T: Decide>(
 /// edge of it is null scaffolding.
 fn reach_bound<T: Decide>(
     surface: &Ruled<T>,
-    covers: &[Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>],
+    covers: impl Iterator<Item = Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>>,
 ) -> RuledReach<T> {
     match *surface {
         Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
         Ruled::Cone { apex, .. } => {
             let hull = covers
-                .iter()
-                .cloned()
                 .collect::<Result<Vec<_>, _>>()
                 .ok()
                 .and_then(|covers| covers.into_iter().reduce(geom::cover::Cover::hull));
@@ -516,6 +562,24 @@ impl<T: Decide> RuledFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let esc = RegionRefusal::Escalated;
         // A point on a cylinder's axis has no foot of its own: every
         // azimuth names one, so it is refused before any foot is read.
@@ -526,7 +590,7 @@ impl<T: Decide> RuledFaceRegion<T> {
                 .map_err(|e| esc(e.erased()))?;
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
-        if self.on_boundary(foot.at(), band)? {
+        if self.on_boundary(RuledRegionRead::OnBoundary, foot.at(), band)? {
             return Ok(None);
         }
         let exhausted = || RegionRefusal::RayExhausted;
@@ -559,7 +623,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         {
             return Ok(Some(false));
         }
-        region::walk(self, foot, band).map(Some)
+        region::walk(self, foot, placed, band).map(Some)
     }
 
     /// A cone face's ball about the apex, which holds the face; `None`
@@ -597,7 +661,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         let dir = radial / rho.select_le_zero(T::one(), rho) + self.surface.u_ref() * on_axis;
         let at = match self.surface {
             Ruled::Cylinder { radius, .. } => radius,
-            Ruled::Cone { half_angle, .. } => h.abs() * half_angle.tan(),
+            Ruled::Cone { slope, .. } => h.abs() * slope.get(),
         };
         Some(base + axis * h + dir * at)
     }
@@ -794,11 +858,11 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     ) -> Result<(LegShape<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
         let opening = self.opening(p, band)?;
-        let target = QueryFoot::read(surface, target, band);
-        let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
+        let (up, vp) = (p.uv().x, p.uv().y);
         // Both corners lie on `p`'s nappe, so the path does too, wherever
         // the target lies: it only steers.
         let (leg, end, corner) = if first == LegFamily::Parallels {
+            let ut = QueryFoot::read(surface, target, band).uv().x;
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp));
             let LegShape::Parallel(round) = self.parallel(p, first_forward)?.course else {
                 unreachable!("a parallel leg is round")
@@ -808,6 +872,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             // Along `p`'s ruling to `target`'s parallel: the side it lies
             // is decided, and a target on `p`'s own parallel is the
             // parallel's to read.
+            let vt = region::level(surface, target, band);
             let (v, gap) = match self.surface {
                 Ruled::Cylinder { .. } => (vt, vt - vp),
                 Ruled::Cone { .. } => {

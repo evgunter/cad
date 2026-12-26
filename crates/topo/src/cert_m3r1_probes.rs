@@ -122,7 +122,7 @@ pub(crate) fn m7_8_cube() -> (
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -329,6 +329,14 @@ fn m3_the_plain_names_report_the_corrupt_m7_8_wall_edge_by_edge_and_nothing_else
                         expect.contains(edge),
                         "{door}: an edge off the wall reads no image: {edge:?}"
                     );
+                    None
+                }
+                // Check 6 reads the wall's side off its rows, and it stores none.
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: crate::SplineSideWhy::Unlifted,
+                } => {
+                    assert_eq!(body.get_face(*face).unwrap().surface, wall, "{door}");
                     None
                 }
                 other => panic!(

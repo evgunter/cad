@@ -776,7 +776,9 @@ fn a_carried_region_at_the_certified_scalar_holds_its_volume() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .enclosure()
+        .volume
+        .expect("a certified volume");
     assert!(
         volume.lo() <= truth && truth <= volume.hi(),
         "{volume:?} holds {truth}"

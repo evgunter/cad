@@ -52,6 +52,7 @@ fn cube(doc: ProfileDoc, x0: f64, side: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     )
 }

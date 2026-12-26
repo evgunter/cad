@@ -12,7 +12,7 @@ use crate::fixture::{self, len};
 use editor_core::test_support::evaluate_to_a_stop;
 use editor_core::{
     Advisory, CancelToken, ChecksConfig, Coord, DocEdit, EvalOptions, Evaluation, Formula, Halted,
-    Node, Operand, Owed, PriorRun, ProfileDoc, RecipeNodeId, Severity, SlotId, Subject, TargetAxis,
+    Node, Operand, PriorRun, ProfileDoc, RecipeNodeId, Severity, SlotId, Subject, TargetAxis,
     Underway, VarId, evaluate, product_recorded, run_checks_at_rest_on,
 };
 use geom_core::Tol;
@@ -301,10 +301,11 @@ fn shares(ev: &Evaluation<f64>, log: &Log, id: RecipeNodeId) -> bool {
 /// **A stopped run's work is the next run's to reuse, and so is what
 /// stood before it.** The run in the middle stops at the row, out of a
 /// budget of one listing step, as a cancel stops one between two nodes:
-/// it has rebuilt the block before the row, and never reached the block
-/// after it. Red at the first if only a completed run primes the next,
-/// at the second if the stopped one does alone, and at the third if its
-/// result stands in the way of the older one with the document's keys.
+/// it has rebuilt the block before the row, and hands out the block after
+/// it as the first run made it. Red at the first if only a completed run
+/// primes the next, at the second if the stopped one does alone, and at the
+/// third if its result stands in the way of the older one with the
+/// document's keys.
 #[test]
 fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
     let Row {
@@ -321,8 +322,11 @@ fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
         "the row passes one step"
     );
     assert!(stopped.stand(before).is_ok());
-    assert_eq!(stopped.owed(after), Some(Owed::Stopped));
     let at_first = |id| &first.value(id).expect("it evaluated").verdicts;
+    assert!(std::sync::Arc::ptr_eq(
+        built(&stopped, after),
+        at_first(after)
+    ));
 
     let next = run(&deeper, Some(&stopped));
     assert!(
@@ -371,7 +375,7 @@ fn cancelled(doc: &ProfileDoc, prior: &dyn PriorRun<f64>) -> Underway<f64> {
         Tol::witness(),
     );
     assert_eq!(stopped.halted(), Some(Halted::Canceled));
-    assert!(stopped.stands().next().is_none(), "it reached no node");
+    assert_eq!(stopped.recomputed(), 0, "it worked nothing out");
     stopped
 }
 
@@ -414,12 +418,13 @@ fn a_kept_gather_answers_for_its_own_sources() {
     assert_ne!(said[0], said[1], "the two pieces are two products");
 }
 
-/// **A run cancelled before its first node leaves its prior whole.**
+/// **A run cancelled before its first node leaves its prior whole**, where
+/// an edit left it something to work out.
 #[test]
 fn a_run_cancelled_at_once_hands_its_prior_on() {
-    let Row { doc, .. } = row();
+    let Row { doc, before, .. } = row();
     let first = run(&doc, None);
-    let stopped = cancelled(&doc, &first);
+    let stopped = cancelled(&deepened(&doc, before, 0.75), &first);
     let next = run(&doc, Some(&stopped));
     assert_eq!(next.recomputed, 0);
 }

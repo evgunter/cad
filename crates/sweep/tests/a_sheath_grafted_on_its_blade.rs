@@ -72,7 +72,7 @@ fn blade(
                 .expect("the station's two directions span a plane"),
         ));
     }
-    let lofted = loft_body::<f64>(&sections, &places, 3, tol)
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body;
     topo::test_support::finished("a lens blade", lofted, tol)
@@ -232,18 +232,21 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
 /// pair of blade × sheath, as if the sweep had found no event: each wall
 /// of one body against the wall of the other that shares its rim reads
 /// that rim, the `v = 0` row of both, as a row handed in
-/// (`boolean::spline_known`). On rim 1, where the walls are tangent at
-/// two points, the row's cover reads the crossing changing sign along
-/// it, the same finding the rim's certificate makes, and the pair refuses
-/// as tangent (`PairTangency::Row`). On rim 2 the cover is clear, the section
-/// there is the row, a `Side` region on a side of both charts, and the
-/// pair clears by W1′. The walls that share no rim meet at the lens's
+/// (`boolean::spline_known`). On rim 2 the walls cross at an angle all
+/// along it. On rim 1 they are tangent at two points, and about each they
+/// run on smoothly into one another, which the cover reads as the walls
+/// apart but for the rim (`geom_brep`'s `ssi::apart`). So on both the
+/// section there is the row, a `Side` region on a side of both charts, and
+/// the pair clears by W1′. The union still stops on rim 1, at the
+/// description of its edge
+/// ([`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`]). The walls that share no rim meet at the lens's
 /// tips, corners of both charts handed in as corners
 /// (`boolean::spline_known::corners`, read from the loops' lifts), and
 /// clear; so do the plane caps. Red against no corner handed in (the two
 /// pairs that meet at the tips refuse `PairTangency::Boundary`), against no row handed in
 /// (rim 2 refuses `PairTangency::Boundary`), against the cover's width
-/// dropped (likewise), and against a `Side` region read as a loop (rim 2
+/// dropped (likewise), against the walls never read apart (rim 1 refuses
+/// `PairTangency::Row`), and against a `Side` region read as a loop (rim 2
 /// is placed nowhere: R-undec).
 #[test]
 fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
@@ -258,21 +261,14 @@ fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
         tol,
     );
     let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
-    let report = topo::test_support::no_event_section_report(&leaf, &sheath, tol)
+    let report = topo::test_support::no_event_section_report(&leaf, &sheath, &[], tol)
         .expect("the bodies' boxes build");
     let refused: Vec<&str> = report
         .iter()
         .filter(|(_, _, v)| !v.starts_with("Ok("))
         .map(|(_, _, v)| v.as_str())
         .collect();
-    assert_eq!(
-        refused,
-        [format!(
-            "Err(Tangent({:?}))",
-            geom_brep::PairTangency::Row.key()
-        )],
-        "one pair, rim 1's, refuses as tangent along its row: {report:?}"
-    );
+    assert!(refused.is_empty(), "every pair clears: {report:?}");
     let spline = |b: &topo::AtRestBody<f64>, f| {
         b.face_surface(f)
             .is_ok_and(|s| s.kind() == geom::SurfaceKind::Nurbs)

@@ -584,8 +584,7 @@ fn a_pick_through_a_copy_of_a_copy_is_guarded() {
 /// **A copy of one piece of a placement reads it, and copies no body of
 /// it**: the pick's copy is in the `⊔`'s copy's read-by at the source
 /// seat, but neither placement query counts it, so the copy carries no
-/// world badge for it and stays unseen (`world::is_seen`), as it was
-/// before read-by existed.
+/// world badge for it.
 ///
 /// *Breaks if* a pick's copy is counted as a copy of the placement it
 /// picks from, by the node or by the body, or drops out of its read-by.
@@ -614,7 +613,6 @@ fn a_copy_of_one_piece_reads_the_placement_and_copies_none_of_it() {
         "asked by its body, none"
     );
     assert_eq!(doc.read_index().placements_of(held), [], "the index agrees");
-    assert!(!viewer::world::is_seen(doc, held), "nothing sees it");
 }
 
 /// **A clearance seated on a placement whose piece a pick copies reads

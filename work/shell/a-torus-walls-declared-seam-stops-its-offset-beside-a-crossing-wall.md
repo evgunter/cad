@@ -2,10 +2,12 @@
 id: a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall
 kind: issue
 title: a ring united with a rod cannot be shelled: the torus wall's split edges keep a declared sketch record its offset cannot carry
-status: open
+status: review
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: shell/torus-declared-seam
+pr: 10954
 ---
 
 Found by `shell/marched-moved-edge`.

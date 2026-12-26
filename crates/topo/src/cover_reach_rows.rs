@@ -196,7 +196,7 @@ fn a_minted_cone_faces_cover_holds_its_apex() {
     );
     let cone = geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
     assert!(

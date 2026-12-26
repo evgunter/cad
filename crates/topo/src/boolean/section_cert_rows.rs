@@ -518,7 +518,7 @@ fn a_marched_witness_is_placed_padded() {
         ("marched", pad, band().zero() + 2.0 * pad),
         ("closed form", 0.0, band().zero()),
     ] {
-        let s = Section::Components {
+        let s: Section<f64> = Section::Components {
             parts: vec![Component {
                 unbounded: false,
                 essential_f: false,
@@ -556,7 +556,7 @@ fn a_marched_witness_is_placed_padded() {
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
     for (what, f, g) in [
@@ -585,7 +585,7 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(angle),
+        slope: geom::ConeSlope::fixture_half_angle(angle),
     };
     for (what, s, essential) in [
         (
@@ -1446,7 +1446,7 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
 /// pair).
 #[test]
 fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
-    let s = Section::Touch(Touch {
+    let s: Section<f64> = Section::Touch(Touch {
         name: geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
         at: p(0.0, 0.0, 1.0),
         apex: false,
@@ -1475,7 +1475,7 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
         SectionCertRead::ConeApexes.erased(),
         FanRead::ShareApex.erased(),
     ] {
-        let apex = Section::Touch(Touch {
+        let apex: Section<f64> = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
             apex: true,
@@ -1631,12 +1631,12 @@ fn full_rim(
             pair: SurfacePair::new(cyl, rim_plane),
             selector: geom_brep::CurveSelector::Witness(p(-1.0, 0.0, z)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             p(0.0, 0.0, z),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -1726,9 +1726,10 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1946,9 +1947,10 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -2047,7 +2049,12 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
             pair: SurfacePair::new(key, cut_plane),
             selector: geom_brep::CurveSelector::Witness(c - u_ref * rho),
         },
-        carrier: Curve3::circle(c, k, geom_core::Size::fixture(rho), u_ref),
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
+            c,
+            k,
+            geom_core::Size::fixture(rho),
+            u_ref,
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -2100,13 +2107,13 @@ fn w2_asked_of_a_sphere_or_a_plane_face_is_a_defect() {
 /// The mutant that drops the count lifts such a face.
 #[test]
 fn at_most_one_loop_meets_the_singular_set() {
-    use crate::pcurves::LoopWinding;
-    let off = |zero| LoopWinding {
+    use crate::pcurves::ChartWinding;
+    let off = |zero| ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: false,
         zero,
     };
-    let on = LoopWinding {
+    let on = ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: true,
         zero: false,
@@ -2239,7 +2246,7 @@ fn a_glued_pair_exempts_itself_only() {
 pub(super) fn unit_cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(PI / 4.0),
+        slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
     }
 }
 
@@ -2274,12 +2281,12 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
                 pair: SurfacePair::new(cone, rim_plane),
                 selector: geom_brep::CurveSelector::Witness(rim_at(0.5 * (t0 + t1))),
             },
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 p(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: t0,
             param_end: t1,
         }
@@ -2515,7 +2522,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                     },
                     // A descending arc runs forward on the reversed
                     // axis, its seam moved to `t0`.
-                    carrier: Curve3::circle(
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
                         p(0.0, 0.0, h),
                         if t1 > t0 {
                             Vec3::unit_z()
@@ -2528,7 +2535,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                         } else {
                             v(t0.cos(), t0.sin(), 0.0)
                         },
-                    ),
+                    )),
                     param_start: if t1 > t0 { t0 } else { 0.0 },
                     param_end: if t1 > t0 { t1 } else { t0 - t1 },
                 };
@@ -2697,10 +2704,10 @@ fn torus_iso(
             pair: SurfacePair::new(torus, cut),
             selector: geom_brep::CurveSelector::Witness(torus_at((major, minor), mid)),
         },
-        carrier: Curve3::Circle(geom::Circle::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
             geom_core::Size::fixture(radius),
-        )),
+        ))),
         param_start: 0.0,
         param_end: sweep,
     }
@@ -3692,7 +3699,7 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
                 Vec3::new(0.0, -t.sin(), t.cos()),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(PI / 4.0),
+            slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
         };
         let got = classify(&unit_cone(), &turned);
         assert!(

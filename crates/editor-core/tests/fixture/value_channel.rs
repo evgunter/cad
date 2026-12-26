@@ -58,7 +58,7 @@
 //!
 //! # What it does NOT read, per entry point
 //!
-//! [`props_digest`] reads all four fields of the certificate. The
+//! [`props_digest`] reads every field of the certificate. The
 //! evaluation walks read the payload's STORED geometry only: no curve
 //! carriers, no surface geometry, no pcurves, and nothing outside the
 //! payload — a `NodeValue`'s name table, verdict and escalation logs,
@@ -213,7 +213,7 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     d.u64(u64::from(id.0.ordinal()));
     d.u64(id.0.digest());
     match ev.stand(id) {
-        Err(NodeStanding::NotInDocument { .. }) => d.u64(0),
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => d.u64(0),
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
         // A refusal by its class: which arm refused, without the
         // payload (whose numbers are a lane's), so a differential sees a
@@ -397,8 +397,9 @@ pub fn body_digest<T: Decide + ValueChannelBits>(body: &Body<T>) -> (u64, usize)
 }
 
 /// One mass-properties certificate, as a word and the count of words
-/// fed: the two measured quantities through the lane's own value
-/// channel, the two certified pads as the raw `f64` words they are at
+/// fed: the closed-form faces' two sums through the lane's own value
+/// channel, the quadrature's two enclosures by their ends, and the two
+/// reported numbers and their pads as the raw `f64` words they are at
 /// every scalar.
 ///
 /// It lives here and not in its caller because "compare a
@@ -408,8 +409,13 @@ pub fn body_digest<T: Decide + ValueChannelBits>(body: &Body<T>) -> (u64, usize)
 /// says it does.
 pub fn props_digest<T: Decide + ValueChannelBits>(m: &MassProperties<T>) -> (u64, usize) {
     let mut d = Digest::new();
-    d.scalar(m.volume);
-    d.scalar(m.surface_area);
+    d.scalar(m.closed.volume);
+    d.scalar(m.closed.surface_area);
+    for enclosure in m.quadrature.iter().flat_map(|q| [q.volume, q.surface_area]) {
+        d.scalar(enclosure);
+    }
+    d.u64(m.volume.to_bits());
+    d.u64(m.surface_area.to_bits());
     d.u64(m.volume_pad.to_bits());
     d.u64(m.area_pad.to_bits());
     (d.hash(), d.fed())

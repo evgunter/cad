@@ -12,7 +12,7 @@
 use geom_core::SpanLocate;
 use std::sync::{Arc, OnceLock};
 
-use super::{NurbsCurve3, proved_below};
+use super::{NurbsCurve3, proved_below, spans_met};
 
 /// One knot span's speed pieces, read, in piece order: each piece's
 /// [`geom_core::spline::QuotientPiece::sup_norm`] and its
@@ -39,6 +39,39 @@ pub(super) struct SpeedSpans<T> {
     pub(super) rational: bool,
     /// Each nonempty span's knot index and its cell, ascending.
     pub(super) cells: Vec<(usize, SpeedCell<T>)>,
+}
+
+/// **A spline's speed bound over each of its knot spans, read out of its
+/// table once** ([`NurbsCurve3::speeds_by_span`]), for a walk that asks a
+/// bound of every piece it reads. Its spans are the curve's own, so they
+/// ascend and tile the domain.
+#[derive(Clone, Debug)]
+pub struct SpeedsBySpan<T>(Vec<((T, T), T)>);
+
+impl<T: SpanLocate> SpeedsBySpan<T> {
+    /// **A bound on the speed at every parameter between `a` and `b`**, in
+    /// either order: the greatest of the bounds over the knot spans that
+    /// the run is not proved clear of. The bound over a knot span bounds
+    /// the speed at each of its parameters, and the spans tile the domain,
+    /// so every parameter of the run lies in one that is read, and a run
+    /// across a knot reads the spans on both sides. "Proved clear" compares
+    /// brackets, so an undecided order reads the span. `None` for a run
+    /// proved clear of them all, and where the net states no bound.
+    #[must_use]
+    pub fn over(&self, (a, b): (T, T)) -> Option<T> {
+        (spans_met(&self.0, |&(ends, _)| ends, (a.min(b), a.max(b))).iter())
+            .map(|&(_, bound)| bound)
+            .reduce(T::max)
+    }
+}
+
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// The curve's speed bounds by knot span
+    /// ([`Self::span_speed_upper_bounds`]), none where the net states none.
+    #[must_use]
+    pub fn speeds_by_span(&self) -> SpeedsBySpan<T> {
+        SpeedsBySpan(self.span_speed_upper_bounds().unwrap_or_default())
+    }
 }
 
 /// **How many knot spans this thread has cut into their speed pieces**: a
@@ -86,6 +119,9 @@ pub(crate) mod speed_cuts {
         rational: bool,
         values: impl Iterator<Item = T>,
     ) {
+        if geom_core::k_stats::held_check::running() {
+            return;
+        }
         TAKEN.with(|n| n.set(n.get() + 1));
         RUN.with_borrow_mut(|run| {
             if let Some((cuts, seen)) = run {

@@ -9,6 +9,7 @@ use super::{Glue, GluedPairs, glue, verify_glued_contacts};
 use crate::AtRestBody;
 use crate::boolean::fan::FanRead;
 use crate::contact::GlueClass;
+use crate::face_boxes::Indexed;
 use crate::face_normal::face_carrier_desc;
 use crate::test_support::finished;
 use crate::test_support_fixtures::{
@@ -25,11 +26,16 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
+/// `body` as the door reads it.
+fn indexed(body: &crate::Body<f64>) -> Indexed<'_, f64> {
+    Indexed::fresh(body, band())
+}
+
 /// The glue door over `a` and `b`, as a boolean runs it: the pairs it
 /// decided, and the index the consuming sites read them through.
 fn door(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> (Glue<f64>, GluedPairs<f64>) {
     let none = Glue::none();
-    let decls = glue::decided_glue(a, b, &none, band())
+    let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
         .unwrap()
         .into_owned();
     let verified = verify_glued_contacts(a, b, &decls, band()).unwrap();
@@ -403,7 +409,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
     let x = 1.0 + 0.3 * band().zero();
     let b = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol());
     let none = Glue::none();
-    let decls = glue::decided_glue(&a, &b, &none, band())
+    let decls = glue::decided_glue(&indexed(&a), &indexed(&b), &none, band())
         .unwrap()
         .into_owned();
     let tangent: Vec<_> = decls
@@ -496,7 +502,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
         tol(),
     );
     let none = Glue::none();
-    let decls = glue::decided_glue(&lower, &upper, &none, band())
+    let decls = glue::decided_glue(&indexed(&lower), &indexed(&upper), &none, band())
         .unwrap()
         .into_owned();
     let rest: Vec<_> = decls
@@ -654,7 +660,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     ));
     for (what, a, wall, b) in &cases {
         let none = Glue::none();
-        let decls = glue::decided_glue(a, b, &none, band())
+        let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
             .unwrap()
             .into_owned();
         let tangent: Vec<_> = decls
@@ -715,7 +721,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
 fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
     let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
     let b = &wall;
-    let decls = glue::decided_glue(&brick, b, &Glue::none(), band())
+    let decls = glue::decided_glue(&indexed(&brick), &indexed(b), &Glue::none(), band())
         .unwrap()
         .into_owned();
     let decided = decls.one_carrier_faces();
@@ -1028,4 +1034,58 @@ fn the_settled_pairs_are_no_use_on_a_face_that_wears_another_record() {
         "the settled pairs are uses on the operands read"
     );
     let _ = declared.settled(&lower, &rekeyed).count();
+}
+
+/// **A pair on one carrier whose faces are shown apart is a fact and no
+/// coincidence** ([`super::Glued::Parted`]). A post stands in the notch of a
+/// U, both on one ground plane and equally tall, so their boxes meet and no
+/// direction parts their caps. The door holds the two cap pairs. No glue
+/// leaves either on one record, so neither turns the side a glue keeps, and
+/// neither leaves a row; the declaration door holds both as one carrier,
+/// which the crossing layer asks.
+#[test]
+fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
+    let prism = |sides: &[(f64, f64)]| {
+        finished(
+            "a prism",
+            prism_z::<f64>(sides, 0.0, 1.0, tol()).body,
+            tol(),
+        )
+    };
+    let u = prism(&[
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (2.0, 3.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ]);
+    let post = prism(&[(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)]);
+    let (decls, declared) = door(&u, &post);
+    let parted = |p: &&super::GluedPair| matches!(p.decided(), Some(super::Glued::Parted(_)));
+    let pairs: Vec<_> = decls.pairs.iter().filter(parted).collect();
+    assert_eq!(pairs.len(), 2, "both cap pairs: {:?}", decls.pairs);
+    assert!(
+        decls
+            .one_carrier_faces()
+            .iter()
+            .all(|faces| faces.is_empty()),
+        "no glue leaves a face of a parted pair on another's record"
+    );
+    let verified = verify_glued_contacts(&u, &post, &decls, band()).unwrap();
+    for pair in pairs {
+        let faces = Some((pair.a, pair.b));
+        assert!(
+            (verified.coincidences.iter()).all(|row| row.face_pair() != faces),
+            "a parted pair leaves no row"
+        );
+        assert!(declared.verified_one_carrier(
+            super::Operand::A,
+            pair.a,
+            super::Operand::B,
+            pair.b
+        ));
+    }
 }

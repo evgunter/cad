@@ -470,6 +470,7 @@ impl Poly {
 
 /// The term pairs past which [`Poly::mul`] sorts its products once
 /// rather than inserting each.
+// work-bound: unspendable — no loop: a larger product is sorted once, to the same form
 const SORTED_PRODUCT_PAIRS: usize = 1024;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in
@@ -1378,6 +1379,7 @@ std::thread_local! {
 }
 
 /// The entries [`SETTLE_GCDS`] holds before it is emptied.
+// work-bound: unspendable — no loop: the size of a memo, past which the same gcd is taken again
 const SETTLE_GCDS_CAP: usize = 1 << 14;
 
 /// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd reads

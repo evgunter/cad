@@ -2,11 +2,14 @@
 id: a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph
 kind: issue
 title: Where a level or slanted cut ends the seam of two loft walls, the seam side runs an ulp past the seam's end and is read under no graph, so a cut loft refuses Departure
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
 refs: [a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner, edge-piece-misses-a-chart-sides-stored-carrier-by-the-charts-rounding]
+closed: 2026-12-24
+pr: 10808
+branch: embedsmooth/seam-ulp
 ---
 
 ## Finding
@@ -45,14 +48,37 @@ pair's cell counts the vertex as out of reach.
 **No door asks it today**: a draft asks no two curved faces, and the shell does
 not ask at `f64`. A cut loft is an ordinary body, so the gate at rest will.
 
-## The ulp is not the cause (EMBED, 2026-12-24, on main `bece6ee156`)
+## Closed (2026-12-24, PR 10808)
 
-The same loft cut at half its height, where the vertex reads exactly
-`[0.5, 0.5]` and no side runs past the seam by an ulp, is refused too, across
-the same seam. What answers no is `Along::under_graph`, on a side that
-`present_line_corner` makes: it writes `on_edges: false` as a constant and
-presents the cell's whole span along the seam, past the seam's end. Forced to
-yes, all three poses are embedded, which is a trace and no sound reading.
-Computing `on_edges` there from the joint's enclosure does not clear it (1,862
-splits become 1,514, still refused). So the fix is in how far that side is
-presented. The probes are on `embed/joint-probes`.
+**The side ran past the seam's end by a real length, not by an ulp.** Traced on
+the level cut: the reading in a cell that reaches 14v1 is
+`present_line_corner`'s, whose side is the seam's chart line over the whole
+cell, so it ran past the vertex by what the cell does (`v` to `0.60000038` at
+the depth floor), in every cell that holds it. That reading never said
+its side lay on its edge, so on a spline chart it was read under no graph at
+any depth. The ulp is only the width of the joint's one enclosure
+(`Use::image`), and no reader compared two values of it.
+
+The corner's rectangle now carries a second cover of the same part of the face,
+the wedge at the vertex whose side is the seam's own edge (`injective.rs`'s
+`wedge_on_edge`): the side starts at the joint's reading and ends short of the
+edge's far end, and the wedge's other side leans past the vertex by the slope
+the cut leans at. The planes and graphs through the shared cell read the wedge,
+since they need a side that is the edge; every other reader reads the rectangle
+(`Presented::on_its_edge`). The gap was not a rounding, and nothing is
+conceded for one. What is conceded is the vertex's own band: where the cut's
+stored edge starts within ε of the vertex and not at it, the wedge starts at
+the vertex, as `present_plane_corner`'s does.
+
+The wedge is not presented in the rectangle's place, because the quadric
+between two spline walls reads a rectangle of the chart: the lofted wedge-0
+kiss, cut across, refused `SecondOrder` under the wedge alone.
+
+`Embedded` at f64, ε 1e-9, as built and moved half a metre, below the cut and
+above it: the degree-1 loft cut level at `0.6z` and leaning 0.3 rad at `0.5z`,
+and the degree-2 loft turned 0.2, 0.5 and 0.78 rad cut level at `0.6z`. None
+stops at another refusal. Pinned by
+`self_intersection_proves_injectivity::a_ruled_loft_cut_across_its_seams_is_embedded`
+and `a_flared_loft_cut_across_its_seams_is_embedded`, the kiss by
+`a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end`, and in the chart by
+`presentation_rows::a_spline_charts_line_corner_is_read_by_its_edges_own_side`.

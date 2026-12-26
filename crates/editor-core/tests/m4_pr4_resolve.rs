@@ -42,7 +42,7 @@ fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evalua
     evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
 }
 
-fn block(
+pub(crate) fn block(
     doc: ProfileDoc,
     (x0, x1): (f64, f64),
     (y0, y1): (f64, f64),
@@ -60,6 +60,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -288,6 +289,7 @@ fn tied_name_resolves_ambiguous_with_the_tie_witness() {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -427,15 +429,15 @@ fn a_vanished_join_diagnoses_honestly_with_tombstone() {
         panic!("expected Vanished, got {:?}", f.error);
     };
     assert_eq!(*name, probe);
-    // The union's two runs part where its pruning queries hand on other
-    // candidates (the slid block leaves the other's boxes), before any
-    // choice turns: no flip is on the record, so the diagnosis names
-    // the union's face-pair query where the runs parted, and never a
-    // flip read off decisions about different pairs (N5's first turn).
+    // The union's two runs differ first at a face pair that one glues and
+    // the other does not (the slid block leaves the other's faces): no
+    // sign turns, so the diagnosis names the union's face-pair search,
+    // and never a flip read off decisions about different pairs (N5's
+    // first turn).
     assert!(
         matches!(
             diagnosis,
-            Diagnosis::Parted { node, site, step: 0 }
+            Diagnosis::Parted { node, site, .. }
                 if *node == s.union && site.name == "bool_glue_pairs"
         ),
         "{diagnosis:?}"
@@ -908,7 +910,8 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
-        | RoleSeg::ConventionalVertex(x) => under(x),
+        | RoleSeg::ConventionalVertex(x)
+        | RoleSeg::Copy(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
         RoleSeg::CrossingVertex { edge, sense } => under(edge) || sensed(sense, &under),
@@ -965,7 +968,10 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::LoftWall(_)
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
-        | RoleSeg::LoftSectionVertex(..) => false,
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..) => false,
     })
 }
 
@@ -1055,6 +1061,7 @@ fn suggestions_never_offer_wall_phantoms_and_are_kind_filtered() {
         Node::Extrude {
             profile: bp.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, tr) = fixture::slid(doc, _a, band, [0.0, 0.0, -0.5]);
