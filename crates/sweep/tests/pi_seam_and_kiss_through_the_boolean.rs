@@ -837,7 +837,7 @@ fn a_rim_in_band_of_the_partners_wall_escalates() {
     let dome = dome_on_the_cap();
     for (order, r) in unions_both_ways(&tube, &dome).into_iter().enumerate() {
         assert!(
-            matches!(r, Err(BooleanError::Escalated { .. })),
+            matches!(r, Err(BooleanError::Escalated(..))),
             "order {order}: an in-band rim escalates: {:?}",
             r.err()
         );
@@ -915,7 +915,7 @@ fn a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders() {
             assert!(
                 matches!(
                     e,
-                    BooleanError::Escalated { .. } | BooleanError::CurvedPierceEscalated { .. }
+                    BooleanError::Escalated(..) | BooleanError::CurvedPierceEscalated { .. }
                 ),
                 "{label}: in band: {e:?}"
             );

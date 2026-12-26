@@ -1979,7 +1979,7 @@ pub(crate) mod tests {
     /// (its centre `0.05 + d` down a meridian turned 0.7 off the seam),
     /// unioned at `d` of `10⁻²` and `10⁻⁵`, δ `10⁻²` (at `10⁻⁶` the
     /// boolean's march trips its coverage check,
-    /// `work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
+    /// `work/ssi/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
     /// speed grows as `1/ρ` toward its apex as a sphere's does toward its
     /// pole, and the same halving closes in on it: the busiest edge's count
     /// at `10⁻⁵` is under twice its count at `10⁻²`, where a schedule
@@ -2042,7 +2042,7 @@ pub(crate) mod tests {
             assert!(
                 matches!(
                     &refused,
-                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { diag, .. })
+                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
                         if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",

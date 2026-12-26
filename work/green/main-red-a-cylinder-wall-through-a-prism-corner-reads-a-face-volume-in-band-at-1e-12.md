@@ -28,7 +28,7 @@ at `CAD_TOLERANCE_EPS=1e-12`:
       escalate 1e-11 }, predicate: "props_chart_junction_closed" } } } }] } }
 
 (`crates/sweep/tests/a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta.rs:118`).
-The row it pins (`work/tesslie/the-trimmed-lanes-nu-2-seam-assertion-fires-on-cylinder-booleans-at-a-coarse-delta.md`)
+The row it pins (`work/tesslane/the-trimmed-lanes-nu-2-seam-assertion-fires-on-cylinder-booleans-at-a-coarse-delta.md`)
 is closed; the default and 1e-6 rows pass.
 
 ## Owed
@@ -38,4 +38,4 @@ at that ε fixed or the row re-pinned with its cause.
 
 ## Closed
 
-Held (PR 8085, GREEN U27). The test is `test_utils::pinned_red::row` at 1e-12 on `VolumeUncomputable` at `props_chart_junction_closed`, the same face and predicate as TESSLIE's existing row. Probe run 47049820759 read margin 2.813857544654365e-12 on main `d21a7a0eb7`. No twin was filed. The fix stays with `work/tesslie/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`, which has a dated note and is cited by the pin.
+Held (PR 8085, GREEN U27). The test is `test_utils::pinned_red::row` at 1e-12 on `VolumeUncomputable` at `props_chart_junction_closed`, the same face and predicate as TESSLIE's existing row. Probe run 47049820759 read margin 2.813857544654365e-12 on main `d21a7a0eb7`. No twin was filed. The fix stays with `work/tesslane/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`, which has a dated note and is cited by the pin.
