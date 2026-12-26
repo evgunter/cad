@@ -2701,9 +2701,10 @@ class Node:
         pull: _PoseRead,
         angle: _AngleArg,
     ) -> Node:
-        """Tilt plane walls of `target` so that each makes `angle` with
-        the `pull`, turning about the line it meets the `neutral` plane
-        in.
+        """Tilt walls of `target` so that each makes `angle` with the
+        `pull`, turning about the line it meets the `neutral` plane in.
+        A cylinder along the pull becomes a cone, so the rounds on the
+        upright edges are drafted with the walls beside them.
 
         `walls` is face names as TEXT, in any order; a repeat keeps its
         first occurrence. `neutral` is a plane, or a frame's coordinate
@@ -2721,8 +2722,8 @@ class Node:
         The drafted body keeps `target`'s names for every face, edge and
         vertex. A name of the wrong kind, or a plane or pull of the wrong
         kind, refuses at the insert; an unresolvable name
-        (`select_resolve`), an empty selection, a curved wall or
-        neighbour, a plane that misses a wall, or walls that run into
+        (`select_resolve`), an empty selection, any other curved
+        wall, a wall without the round it runs into, a plane that misses a wall, or walls that run into
         each other (`draft`) refuse typed at `evaluate`, each naming its
         walls as the document does. `angle` mints a literal in the node's
         `draft_angle` slot, and the plane and the pull are its `neutral`

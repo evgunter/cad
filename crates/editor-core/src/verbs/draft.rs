@@ -46,26 +46,36 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
         E::NoWalls => E::NoWalls,
         E::WallStale { wall } => E::WallStale { wall },
         E::WallRepeated { wall } => E::WallRepeated { wall },
-        E::NotPlanar { wall, kind } => E::NotPlanar { wall, kind },
+        E::WallKind { wall, kind } => E::WallKind { wall, kind },
         E::NeighbourTangent {
             wall,
             neighbour,
             kind,
+            can_turn,
         } => E::NeighbourTangent {
             wall,
             neighbour,
             kind,
+            can_turn,
+        },
+        E::RoundLeans { wall, lean } => E::RoundLeans { wall, lean },
+        // The radius lasts at least this far.
+        E::RunsOut { wall, height } => E::RunsOut {
+            wall,
+            height: end(height, Infimum),
         },
         E::LeavesNeighbour { wall, neighbour } => E::LeavesNeighbour { wall, neighbour },
         E::NeighbourUnserved {
             wall,
             neighbour,
             kind,
+            round,
             why,
         } => E::NeighbourUnserved {
             wall,
             neighbour,
             kind,
+            round,
             why,
         },
         // Either sign refuses: the end farther from zero.

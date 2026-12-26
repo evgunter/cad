@@ -1,18 +1,18 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
 Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
-(`crates/topo/src/draft.rs`), which drafts plane walls, whose neighbours
-may be planes or curved faces that they cross (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
-angle with the pull direction afterwards, whatever the wall leaned by
-before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
+(`crates/topo/src/draft.rs`), which drafts plane walls, and cylinders whose axis
+runs along the pull, whose neighbours may be planes or curved faces that
+they cross (DR1, DR2, DR4, DR5). A wall that runs smoothly into a round is
+drafted with it. The angle that it takes is the wall's own angle with the
+pull direction afterwards, whatever the wall leaned by before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
 the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
 asks for beyond them:
 
 | *Not yet* | row |
 |---|---|
-| a drafted cylinder, and so a wall that runs smoothly into a fillet, which has to be drafted with it (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
-| any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
-| a plane wall that would cut a cone in a parabola or a hyperbola, or uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
+| any other curved wall, and a cylinder that leans from the pull or that the neutral plane cuts askew (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
+| a drafted wall and the face beside it that would meet in a parabola or a hyperbola, such as a drafted cylinder and a flat on its side, and a plane wall that would uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |

@@ -17,7 +17,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Variable-radius fillet** | the canal surface, (f) below | |
 | **A fillet that ends in the middle of an edge** | nobody has needed one yet. A ball's cap is the presumptive first form (`crates/sweep/README.md`, A3-3) | fillet the whole edge |
 | **Asymmetric chamfer** | `chamfer_edges` takes one distance, and would take two | |
-| **Draft of a curved wall**, or of a plane wall that runs smoothly into one | the cone that a drafted cylinder becomes, and its sections with tilted planes (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls, through holes and bosses too; fillet after drafting |
+| **Draft of a curved wall** other than a cylinder along the pull | a wall of any other kind, and the open sections of a cone (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls and on cylinders along the pull, with the rounds between them |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
 | **Exact helix, thread** | no helix among the curve kinds, and no door. Designed (`crates/sweep/README.md` `[sweep.screw]`) | sweep along an interpolated helix, of any number of turns |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |

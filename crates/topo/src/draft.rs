@@ -1,4 +1,4 @@
-//! `draft_faces`: tilting a solid's plane walls away from a pull
+//! `draft_faces`: tilting a solid's plane and round walls away from a pull
 //! direction (`docs/DRAFT-DESIGN.md`, DR1, DR2, DR4, DR5).
 //!
 //! **Draft** gives each selected wall one angle with the **pull
@@ -38,10 +38,17 @@
 //! pull has a steepest angle it can reach, since the line stays in it,
 //! and an angle past that is refused ([`DraftError::TooSteep`]).
 //!
+//! **A round wall**, a cylinder whose axis runs along the pull and square
+//! to the neutral plane, becomes the cone about its axis through the
+//! circle it meets the neutral plane in. Its angle with the pull is then
+//! the one asked for all the way round. A plane that it ran smoothly into
+//! runs smoothly into the cone where both are drafted, so a wall, the
+//! round on its edge and the next wall are selected together.
+//!
 //! # What it builds
 //!
 //! It is one pass that changes geometry alone. A drafted wall gets a new
-//! plane, the edges and vertices at it new carriers and new points, and
+//! surface, the edges and vertices at it new carriers and new points, and
 //! **every key survives**: a drafted face keeps its key and has no birth
 //! row (DR5). Everything is decided before a clone of the body is
 //! written, and the clone is finished once.
@@ -53,7 +60,11 @@
 //!
 //! # What it serves, and what it refuses
 //!
-//! - A **selected wall** is a plane ([`DraftError::NotPlanar`]).
+//! - A **selected wall** is a plane or a cylinder
+//!   ([`DraftError::WallKind`]). A cylinder that leans from the pull, or
+//!   that the neutral plane cuts askew, has no cone
+//!   ([`DraftError::RoundLeans`]), and one that reaches where its radius
+//!   comes to nothing refuses ([`DraftError::RunsOut`]).
 //! - A **curved face that a drafted wall crosses**, along an edge or at a
 //!   vertex, holds, and the wall's edge on it is derived as an offset
 //!   derives one (`crate::offset_derive`). Where the wall at the asked
@@ -61,9 +72,9 @@
 //!   ([`DraftError::LeavesNeighbour`]), and where their section or a
 //!   corner of it is one the kernel makes no edge of, such as a parabola
 //!   on a cone, it says which ([`DraftError::NeighbourUnserved`]).
-//! - A **curved face that a drafted wall runs smoothly into**, as into a
-//!   fillet, is refused ([`DraftError::NeighbourTangent`]): it would have
-//!   to turn with the wall.
+//! - A **face that a drafted wall runs smoothly into**, as into a fillet,
+//!   has to be drafted with it. One that was not selected is refused
+//!   ([`DraftError::NeighbourTangent`]).
 //! - A **wall split in several faces** is one wall: faces on one surface
 //!   with one outward side turn together about one pivot line, and the
 //!   line has to cross one of them, or the span between them. A face on
@@ -159,6 +170,14 @@ geom_core::decisions! {
         FeatureSide,
         /// A wall crosses a spline face beside it at an angle.
         WallCrosses,
+        /// A round wall's axis runs along the pull.
+        RoundAlongPull,
+        /// The neutral plane is square to a round wall's axis.
+        RoundAcrossNeutral,
+        /// The angle moves a round wall, and which way.
+        RoundTurns,
+        /// A round wall keeps a radius at its ends.
+        RoundRadius,
     }
 }
 
@@ -227,6 +246,13 @@ pub enum DraftQuestion {
     Crosses,
     /// Whether two faces meet away from where they are joined.
     Interference,
+    /// Whether a round wall stands square on the neutral plane, along the
+    /// pull.
+    Upright,
+    /// Whether the angle moves a round wall at all.
+    Turns,
+    /// Whether a round wall keeps a radius to its ends.
+    Radius,
 }
 
 impl DraftQuestion {
@@ -243,6 +269,11 @@ impl DraftQuestion {
             Self::Smooth => "whether a wall to draft runs smoothly into a curved face beside it",
             Self::Crosses => "whether a drafted wall still crosses a curved face beside it",
             Self::Interference => "whether a drafted wall stays clear of the other faces",
+            Self::Upright => {
+                "whether a round wall to draft runs along the pull and square to the neutral plane"
+            }
+            Self::Turns => "whether the draft angle moves a round wall at all",
+            Self::Radius => "whether a drafted round wall keeps a radius up to its ends",
         }
     }
 
@@ -266,6 +297,14 @@ impl DraftQuestion {
                  through it"
             }
             Self::Smooth => WALL_FIRST,
+            Self::Upright => {
+                "leave that wall out, or pull along its axis with the neutral plane square to it"
+            }
+            Self::Turns => "use an angle of zero, or one farther from it",
+            Self::Radius => {
+                "use an angle nearer to zero or a larger radius, move the neutral plane toward the \
+                 narrow end, or draft the flat walls first and round their edges afterwards"
+            }
             Self::Sweep | Self::Crosses | Self::Interference => {
                 "use an angle nearer to zero, or move the neutral plane closer to where the walls \
                  come together"
@@ -278,6 +317,10 @@ impl DraftQuestion {
 /// wall is drafted while it meets only flat ones.
 const WALL_FIRST: &str = "draft the wall first, and make the curved face afterwards";
 
+/// The way through where a cone meets a face in a curve no edge is made
+/// of: a cylinder that holds meets a turned plane in an ellipse.
+const ROUND_OUT: &str = "leave the round wall out";
+
 /// Why the edge or a corner between a drafted wall and a curved face is
 /// one the draft does not build ([`DraftError::NeighbourUnserved`]).
 #[derive(Clone, Debug)]
@@ -288,6 +331,15 @@ pub enum NeighbourLimit {
     Scalar(&'static str),
     /// Anything else the pass does not do, in its own words.
     Method(&'static str),
+}
+
+/// What of a round wall's pose gives it no cone ([`DraftError::RoundLeans`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoundLean {
+    /// Its axis leans from the pull.
+    Axis,
+    /// The neutral plane is not square to its axis.
+    Neutral,
 }
 
 /// Why planes give a drafted corner no point ([`DraftError::Corner`]).
@@ -321,22 +373,40 @@ pub enum DraftError<T: Real> {
         /// The wall.
         wall: FaceKey,
     },
-    /// A selected wall is not a plane.
-    NotPlanar {
+    /// A selected wall is neither a plane nor a cylinder.
+    WallKind {
         /// The wall.
         wall: FaceKey,
         /// Its kind.
         kind: geom::SurfaceKind,
     },
-    /// A selected wall runs smoothly into a curved face, which would have
-    /// to turn with it.
+    /// A selected wall runs smoothly into a face that was not selected,
+    /// which would have to turn with it.
     NeighbourTangent {
         /// The wall.
         wall: FaceKey,
-        /// The curved face.
+        /// The face beside it.
         neighbour: FaceKey,
-        /// The curved face's kind.
+        /// That face's kind.
         kind: geom::SurfaceKind,
+        /// Whether it can be drafted with the wall.
+        can_turn: bool,
+    },
+    /// A round wall's axis leans from the pull, or the neutral plane is
+    /// not square to it, so no cone about the axis has one angle with the
+    /// pull.
+    RoundLeans {
+        /// The wall.
+        wall: FaceKey,
+        /// What leans.
+        lean: RoundLean,
+    },
+    /// A round wall reaches where its radius would come to nothing.
+    RunsOut {
+        /// The wall.
+        wall: FaceKey,
+        /// How far from the neutral plane its radius comes to nothing.
+        height: T,
     },
     /// At the angle a wall no longer crosses a curved face that it met.
     LeavesNeighbour {
@@ -345,15 +415,17 @@ pub enum DraftError<T: Real> {
         /// The curved face.
         neighbour: FaceKey,
     },
-    /// A wall would meet a curved face along an edge, or in a corner, that
-    /// this pass does not build.
+    /// A wall would meet a face beside it along an edge, or in a corner,
+    /// that this pass does not build.
     NeighbourUnserved {
         /// The wall.
         wall: FaceKey,
-        /// The curved face.
+        /// The face beside it.
         neighbour: FaceKey,
-        /// The curved face's kind.
+        /// That face's kind.
         kind: geom::SurfaceKind,
+        /// Whether the wall is a round one, turned into a cone.
+        round: bool,
         /// What stops it.
         why: NeighbourLimit,
     },
@@ -559,11 +631,11 @@ impl<T: Real> DraftError<T> {
                     " was selected to draft twice. Recourse: select each wall once"
                 )
             }
-            Self::NotPlanar { wall, kind } => {
+            Self::WallKind { wall, kind } => {
                 f.cell(Face(*wall))?;
                 write!(
                     f,
-                    " is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
+                    " is {}, and only a flat or a cylindrical wall can be drafted. {NOT_YET_ENDING}",
                     kind.adjective()
                 )
             }
@@ -571,14 +643,39 @@ impl<T: Real> DraftError<T> {
                 wall,
                 neighbour,
                 kind,
+                can_turn,
             } => {
                 f.cell(Face(*wall))?;
                 f.write_str(" runs smoothly into ")?;
                 f.cell(Face(*neighbour))?;
                 write!(
                     f,
-                    ", which is {} and would have to turn with it. Recourse: {WALL_FIRST}",
-                    kind.adjective()
+                    ", which is {} and would have to turn with it. Recourse: {}{WALL_FIRST}",
+                    kind.adjective(),
+                    if *can_turn { "select it too, or " } else { "" }
+                )
+            }
+            Self::RoundLeans { wall, lean } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " is round about an axis that {}, so no cone fits it at one angle. Recourse: {}",
+                    match lean {
+                        RoundLean::Axis => "leans from the pull",
+                        RoundLean::Neutral => "is not square to the neutral plane",
+                    },
+                    Q::Upright.lever()
+                )
+            }
+            Self::RunsOut { wall, height } => {
+                f.write_str("at the draft angle the radius of ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " comes to nothing {} from the neutral plane, before the wall ends. \
+                     Recourse: {}",
+                    length(height),
+                    Q::Radius.lever()
                 )
             }
             Self::LeavesNeighbour { wall, neighbour } => {
@@ -592,6 +689,7 @@ impl<T: Real> DraftError<T> {
                 wall,
                 neighbour,
                 kind,
+                round,
                 why,
             } => {
                 f.write_str("at the draft angle ")?;
@@ -612,10 +710,11 @@ impl<T: Real> DraftError<T> {
                 }
                 // A cutter meets the turned wall in the same open conic.
                 let recourse = match why {
+                    NeighbourLimit::Scalar(_) => "draft the body at f64",
+                    _ if *round => ROUND_OUT,
                     NeighbourLimit::Section(crate::SectionVerdict::OpenConic { .. }) => {
                         Q::Crosses.lever()
                     }
-                    NeighbourLimit::Scalar(_) => "draft the body at f64",
                     _ => WALL_FIRST,
                 };
                 write!(f, ". Recourse: {recourse}")
@@ -880,9 +979,11 @@ impl<T: Real> DraftError<T> {
             | Self::NotValid { .. } => Vec::new(),
             Self::WallStale { wall }
             | Self::WallRepeated { wall }
-            | Self::NotPlanar { wall, .. }
+            | Self::WallKind { wall, .. }
             | Self::ParallelToNeutral { wall }
             | Self::PivotMissesWall { wall, .. }
+            | Self::RoundLeans { wall, .. }
+            | Self::RunsOut { wall, .. }
             | Self::FacesPull { wall }
             | Self::TooSteep { wall, .. }
             | Self::MeetsNeutral { wall } => vec![Face(*wall)],
@@ -935,8 +1036,9 @@ impl<T: Real> DraftError<T> {
 impl<T: Real> std::error::Error for DraftError<T> {}
 
 /// **Drafts `walls` of `body`**: each selected plane wall turned about
-/// the line it meets `draft.neutral` in, to `draft.angle` with
-/// `draft.pull` (module docs). It takes a finished body and returns one,
+/// the line it meets `draft.neutral` in, and each cylinder made the cone
+/// through the circle it meets it in, to `draft.angle` with `draft.pull`
+/// (module docs). It takes a finished body and returns one,
 /// since the angle's sign is about the side the material is on.
 ///
 /// # Errors
@@ -961,9 +1063,24 @@ where
 }
 
 /// One wall as the plan holds it: the selected faces on one surface with
-/// one outward side, and the plane they turn onto.
+/// one outward side, and the surface they turn onto.
 struct Wall<T: Real> {
     faces: Vec<FaceKey>,
+    turn: Turn<T>,
+    /// The surface after, oriented as the stored chart was.
+    surface: geom::Surface<T>,
+    /// How far the wall's far end moves, at most.
+    travel: T,
+}
+
+/// How a wall turns.
+enum Turn<T: Real> {
+    Flat(Hinge<T>),
+    Round(Taper<T>),
+}
+
+/// A plane wall's turn about its pivot line.
+struct Hinge<T: Real> {
     /// A point of the pivot line.
     pivot: Point3<T>,
     /// The pivot line's direction.
@@ -972,10 +1089,49 @@ struct Wall<T: Real> {
     was: Vec3<T>,
     /// The outward normal after.
     outward: UnitVec3<T>,
-    /// The plane after, oriented as the stored chart was.
-    surface: geom::Surface<T>,
-    /// How far the wall's far end moves, at most.
-    travel: T,
+}
+
+/// A cylinder wall's turn about the circle it meets the neutral plane in.
+struct Taper<T: Real> {
+    /// Where its axis meets the neutral plane.
+    foot: Point3<T>,
+    /// The pull, which its axis runs along.
+    pull: Vec3<T>,
+    /// Its radius at the foot.
+    radius: T,
+    /// One where its material is inside it, and minus one where it is
+    /// outside.
+    side: T,
+    /// The draft angle's sine and cosine.
+    sin_cos: (T, T),
+}
+
+impl<T: Real> Taper<T> {
+    /// The ruling that `old`, a ruling of the cylinder, becomes: through
+    /// the point of it in the neutral plane, and running the same way.
+    fn ruling(&self, old: &geom::Line<T>) -> geom::Line<T> {
+        let climb = old.dir.get().dot(self.pull);
+        let origin = old.origin + old.dir.get() * ((self.foot - old.origin).dot(self.pull) / climb);
+        let outward = (origin - self.foot).normalize() * self.side;
+        let (sin, cos) = self.sin_cos;
+        let up = self.pull * cos - outward * sin;
+        geom::Line {
+            origin,
+            dir: UnitVec3::squared(up * (climb / climb.abs())),
+        }
+    }
+
+    /// How far `x` stands outside the cylinder, and outside the cone.
+    fn stands_off(&self, x: Point3<T>) -> [T; 2] {
+        let from = x - self.foot;
+        let height = from.dot(self.pull);
+        let out = (from - self.pull * height).norm();
+        let (sin, cos) = self.sin_cos;
+        [
+            out - self.radius,
+            out - (self.radius - self.side * height * sin / cos),
+        ]
+    }
 }
 
 /// A plane at a corner: its outward normal and a point of it, and what
@@ -1003,10 +1159,16 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 
     // ---- Decide: the walls, their neighbours and their new planes. ----
     let groups = selection(body, selected)?;
-    neighbours_crossed(body, selected, band)?;
+    neighbours_crossed(body, selected, draft.pull, band)?;
     let walls = groups
         .into_iter()
-        .map(|faces| turned(body, faces, &draft, band))
+        .map(|faces| {
+            if is_flat(body, faces[0]) {
+                turned(body, faces, &draft, band)
+            } else {
+                tapered(body, faces, &draft, band)
+            }
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let plan = Plan::of(body, walls, draft.neutral, band, tol)?;
     untouched_records(
@@ -1098,6 +1260,7 @@ fn not_finished<T: Real>(
                 wall: wall_beside(face)?,
                 neighbour: face,
                 kind: body.proven_face(face).expect_described().kind(),
+                round: plan.wall_of(wall_beside(face)?).is_some_and(Wall::is_round),
                 why: NeighbourLimit::Method(
                     "a pole or an apex of it comes out from behind the wall",
                 ),
@@ -1117,7 +1280,7 @@ fn not_finished<T: Real>(
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.
-/// Every face named is live, named once and a plane, and none on the same
+/// Every face named is live, named once and a plane or a cylinder, and none on the same
 /// surface that touches one was left out.
 fn selection<T: Decide>(
     body: &Body<T>,
@@ -1135,8 +1298,8 @@ fn selection<T: Decide>(
             return Err(DraftError::WallRepeated { wall });
         }
         let kind = body.proven_face(wall).expect_described().kind();
-        if kind != geom::SurfaceKind::Plane {
-            return Err(DraftError::NotPlanar { wall, kind });
+        if !matches!(kind, geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder) {
+            return Err(DraftError::WallKind { wall, kind });
         }
         match groups
             .iter_mut()
@@ -1165,10 +1328,9 @@ fn selection<T: Decide>(
     Ok(groups.into_iter().map(|(.., faces)| faces).collect())
 }
 
-/// **Every selected wall crosses the curved faces beside it.** One that
-/// runs smoothly into a curved face, as a wall does into the round on its
-/// edge, leaves the face when it turns, so the face would have to turn
-/// too, and it holds.
+/// **Every selected wall crosses the faces beside it that hold.** One that
+/// runs smoothly into a face, as a wall does into the round on its edge,
+/// leaves the face when it turns, so the face has to turn too.
 ///
 /// The edge between two smooth faces is not named as their crossing: an
 /// intersection is a corner. The one other corner is a spline face's own
@@ -1177,6 +1339,7 @@ fn selection<T: Decide>(
 fn neighbours_crossed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     selected: &[FaceKey],
+    pull: UnitVec3<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
     use geom_brep::EdgeDescription as D;
@@ -1191,19 +1354,27 @@ fn neighbours_crossed<T: geom_brep::ScalarLanes>(
         };
         let curved = body.proven_face(neighbour).expect_described();
         let kind = curved.kind();
-        if kind == geom::SurfaceKind::Plane {
+        // Two planes that meet in an edge cross, and two walls that run
+        // smoothly into each other turn together.
+        if selected.contains(&neighbour) || (is_flat(body, wall) && is_flat(body, neighbour)) {
             continue;
         }
         let curve = curve_of(view);
+        let (t0, t1) = curve.params();
         let crosses = match curve.description() {
             D::Intersection { .. } => true,
             D::Chart(image) if curved.spline_chart().is_some() => {
-                let (t0, t1) = curve.params();
                 let at = image.pcurve.eval(geom::mid_param(t0, t1));
                 let sine = curved
                     .normal(at.x, at.y)
                     .normalize()
-                    .cross(plane_frame(body, wall).axis())
+                    .cross(
+                        geom_brep::implicit_gradient(
+                            body.proven_face(wall).expect_described(),
+                            curve.carrier().mid_point(t0, t1),
+                        )
+                        .normalize(),
+                    )
                     .norm();
                 let arm = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
                 let read = decide(DraftRead::WallCrosses, Margin::levered(sine, arm), band);
@@ -1222,6 +1393,19 @@ fn neighbours_crossed<T: geom_brep::ScalarLanes>(
                 wall,
                 neighbour,
                 kind,
+                can_turn: match curved {
+                    geom::Surface::Plane { .. } => true,
+                    geom::Surface::Cylinder { frame, .. } => {
+                        let arm = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
+                        let lean = frame.axis().cross(pull.get()).norm();
+                        // question-mark: not-a-search — it words a refusal that is decided, and an open reading offers less
+                        matches!(
+                            decide(DraftRead::RoundAlongPull, Margin::levered(lean, arm), band),
+                            Ok(Sign::Zero)
+                        )
+                    }
+                    _ => false,
+                },
             });
         }
     }
@@ -1406,12 +1590,160 @@ fn turned<T: geom_brep::ScalarLanes>(
     };
     Ok(Wall {
         faces,
-        pivot,
-        along: t,
-        was: n,
-        outward,
+        turn: Turn::Flat(Hinge {
+            pivot,
+            along: t,
+            was: n,
+            outward,
+        }),
         surface,
         travel: (after - n).norm() * arm.length(),
+    })
+}
+
+/// **A cylinder wall made the cone of the draft angle.**
+///
+/// At a height `z` along the pull from the neutral plane the cone's
+/// radius is `r − z·tan α` where the material is inside the wall, and
+/// `r + z·tan α` where it is outside, so its apex is on the axis, `r / tan α`
+/// from the neutral plane. The radius is linear between the wall's ends,
+/// so a radius at both ends is one all along it. An angle that moves the
+/// wall by nothing leaves it the cylinder it is.
+fn tapered<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: Vec<FaceKey>,
+    draft: &Draft<T>,
+    band: Band,
+) -> Result<Wall<T>, DraftError<T>> {
+    let wall = faces[0];
+    let record = proven(&body.faces, wall, EntityId::Face);
+    let was = body.proven_face(wall).expect_described();
+    let &geom::Surface::Cylinder { frame, radius } = was else {
+        unreachable!(
+            "{wall:?} was selected as a cylinder and is {:?}",
+            was.kind()
+        )
+    };
+    let radius = radius.get();
+    let (p, m, o) = (
+        draft.pull.get(),
+        draft.neutral.normal.get(),
+        draft.neutral.origin,
+    );
+    let undecided = |question| {
+        move |source: geom_core::decision::Escalation<DraftRead>| DraftError::Undecided {
+            wall: Some(wall),
+            question,
+            source: source.erased(),
+        }
+    };
+
+    // ---- The neutral plane crosses the wall. ----
+    // cover-reader: conservative-out — how far the wall reaches along the pull on each side of the neutral plane, off its faces' covers: a wider range levers the leans by a longer arm and holds the radius farther out than the wall goes, so it only refuses more; and it serves a neutral plane beside the wall, whose cone is the same
+    let covered = |&face: &FaceKey| {
+        crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
+            unreachable!("{face:?} is a cylinder face at rest, so its boundary covers it")
+        })
+    };
+    let cover = faces
+        .iter()
+        .map(covered)
+        .reduce(geom::cover::Cover::hull)
+        .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
+    let (low, high) = cover.range_along(o, p);
+    for past in [low, -high] {
+        // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
+        let side = decide(DraftRead::PivotGap, Margin::of(past), band)
+            .map_err(undecided(DraftQuestion::Pivot))?;
+        if side == Sign::Positive {
+            return Err(DraftError::PivotMissesWall { wall, gap: past });
+        }
+    }
+    let farthest = low.abs().max(high.abs());
+    let foot = frame.origin() + p * ((o - frame.origin()).dot(m) / p.dot(m));
+    // As far as the wall reaches from the axis's foot, along it and across.
+    let (u, v) = (frame.u_ref(), frame.axis().cross(frame.u_ref()));
+    let arm = [-p, u, -u, v, -v].into_iter().fold(
+        geom_brep::extent::cover_run_from(&cover, foot, p),
+        |arm, dir| arm.max(geom_brep::extent::cover_run_from(&cover, foot, dir)),
+    );
+
+    // ---- The angle is one a wall can have. ----
+    let angle = draft.angle.get();
+    let short = T::pi() / T::integer(2) - angle.abs();
+    if !geom_core::is_finite_length(angle)
+        || decide(DraftRead::AngleRange, Margin::levered(short, arm), band)
+            .map_err(undecided(DraftQuestion::Angle))?
+            != Sign::Positive
+    {
+        return Err(DraftError::Angle { angle });
+    }
+
+    // ---- The wall runs along the pull and square to the neutral plane. ----
+    for (read, dir, lean) in [
+        (DraftRead::RoundAlongPull, p, RoundLean::Axis),
+        (DraftRead::RoundAcrossNeutral, m, RoundLean::Neutral),
+    ] {
+        let sine = frame.axis().cross(dir).norm();
+        // question-mark: not-a-search — both have to hold, and a refusal is the wall's
+        let leans = decide(read, Margin::levered(sine, arm), band)
+            .map_err(undecided(DraftQuestion::Upright))?;
+        if leans != Sign::Zero {
+            return Err(DraftError::RoundLeans { wall, lean });
+        }
+    }
+
+    // ---- Its cone, and that it keeps a radius. ----
+    let (sin, cos) = draft.angle.sin_cos();
+    let tan = sin / cos;
+    let convex = record.sense.same_sense();
+    let side = if convex { T::one() } else { -T::one() };
+    let turns = decide(DraftRead::RoundTurns, Margin::levered(tan, arm), band)
+        .map_err(undecided(DraftQuestion::Turns))?;
+    let surface = if turns == Sign::Zero {
+        was.clone()
+    } else {
+        for height in [low, high] {
+            let left = radius - side * height * tan;
+            // question-mark: not-a-search — both ends are needed, and a refusal is the wall's
+            if decide(DraftRead::RoundRadius, Margin::of(left), band)
+                .map_err(undecided(DraftQuestion::Radius))?
+                != Sign::Positive
+            {
+                return Err(DraftError::RunsOut {
+                    wall,
+                    height: radius / tan.abs(),
+                });
+            }
+        }
+        // The cone opens away from its apex, over the wall, so the chart's
+        // normal points away from the axis as the cylinder's does.
+        let opens = if convex == (turns == Sign::Positive) {
+            -p
+        } else {
+            p
+        };
+        let slope = geom::ConeSlope::new(tan.abs()).map_err(|_| DraftError::Angle { angle })?;
+        geom::Surface::Cone {
+            frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(
+                foot + p * (side * radius / tan),
+                UnitVec3::squared(opens),
+                frame.u_ref(),
+            )),
+            slope,
+        }
+    };
+    Ok(Wall {
+        faces,
+        turn: Turn::Round(Taper {
+            foot,
+            pull: p,
+            radius,
+            side,
+            sin_cos: (sin, cos),
+        }),
+        surface,
+        travel: farthest * tan.abs(),
     })
 }
 
@@ -1550,12 +1882,14 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
         let plane = |face: FaceKey| {
             let record = proven(&body.faces, face, EntityId::Face);
             if let Some(i) = wall_index(face) {
-                let wall = &plan.walls[i];
+                let Turn::Flat(hinge) = &plan.walls[i].turn else {
+                    unreachable!("{face:?} is at a corner whose every face was read a plane")
+                };
                 return Plane {
                     key: record.surface,
                     wall: Some(i),
-                    normal: wall.outward.get(),
-                    at: wall.pivot,
+                    normal: hinge.outward.get(),
+                    at: hinge.pivot,
                 };
             }
             let geom::Surface::Plane { frame } = body.proven_face(face).expect_described() else {
@@ -1766,6 +2100,71 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         self.walls.iter().find(|w| w.faces.contains(&face))
     }
 
+    /// The ruling that `edge` becomes, where it is one of a round wall and
+    /// both its sides turn: the seam of the wall, or the line that the wall
+    /// runs smoothly into the next one along. The section of the two cannot
+    /// say where a tangency goes, and the round wall's own ruling does.
+    fn ruling(
+        &self,
+        edge: crate::EdgeView<'b, T>,
+        [a, b]: [FaceKey; 2],
+        (start, end): (VertexKey, VertexKey),
+    ) -> Result<Option<crate::replace_face::EdgePlan<T>>, DraftError<T>> {
+        use geom_brep::{EdgeDescription as D, EdgeDescriptionSpec};
+        let (body, key) = (self.body, edge.key());
+        let (Some(wa), Some(wb)) = (self.wall_of(a), self.wall_of(b)) else {
+            return Ok(None);
+        };
+        let Some(taper) = [wa, wb].into_iter().find_map(|wall| match &wall.turn {
+            Turn::Round(taper) => Some(taper),
+            Turn::Flat(_) => None,
+        }) else {
+            return Ok(None);
+        };
+        let curve = curve_of(edge);
+        let Some(old) = curve.carrier().as_line() else {
+            return Ok(None);
+        };
+        if matches!(curve.description(), D::Intersection { .. }) {
+            return Ok(None);
+        }
+        let (t0, t1) = curve.params();
+        let line = taper.ruling(&old);
+        let along = |t| (curve.carrier().eval(t) - line.origin).dot(line.dir.get());
+        let span = (along(t0), along(t1));
+        let carrier = geom::Curve3::Line(line);
+        let worn = |f| proven(&body.faces, f, EntityId::Face).surface;
+        let sides = [worn(a), worn(b)];
+        let description = if sides[0] == sides[1] {
+            EdgeDescriptionSpec::Chart {
+                surface: sides[0],
+                image: None,
+                wrap: matches!(curve.description(), D::Chart(image) if image.wrap),
+                declared: None,
+            }
+        } else {
+            crate::offset_restate::re_ask_on_pair(
+                key,
+                [(sides[0], &wa.surface), (sides[1], &wb.surface)],
+                &carrier,
+                span,
+                crate::wedge_reach(body, [a, b], curve.carrier(), (t0, t1), self.band).bounds(),
+                || Ok(None),
+                self.band,
+            )
+            .map_err(|error| self.refusal(Cell::Edge(key), error))?
+        };
+        Ok(Some(crate::replace_face::EdgePlan::stated(
+            (key, start, end, sides),
+            EdgeCurveSpec {
+                description,
+                carrier: geom_brep::StatedCurve::new(carrier),
+                param_start: span.0,
+                param_end: span.1,
+            },
+        )))
+    }
+
     /// The section that `edge` becomes, of the drafted wall on it and the
     /// face across. Its ends are its corners'.
     fn section(
@@ -1774,6 +2173,9 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         [a, b]: [FaceKey; 2],
         (start, end): (VertexKey, VertexKey),
     ) -> Result<crate::replace_face::EdgePlan<T>, DraftError<T>> {
+        if let Some(ruling) = self.ruling(edge, [a, b], (start, end))? {
+            return Ok(ruling);
+        }
         let (body, band, key) = (self.body, self.band, edge.key());
         let at = Cell::Edge(key);
         let surface = |f| {
@@ -1965,10 +2367,20 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         }
     }
 
-    /// The drafted wall and the curved face at `cell`, an edge or one of
-    /// its ends, that a refusal there names.
+    /// The drafted wall and the face beside it at `cell`, an edge or one of
+    /// its ends, that a refusal there names: the two sides of an edge where
+    /// one is drafted, and a curved face ahead of a flat one otherwise.
     fn pair_at(&self, cell: Cell) -> Option<(FaceKey, FaceKey)> {
         let mut faces = faces_at(self.body, cell);
+        if let (Cell::Edge(_), &[a, b]) = (cell, faces.as_slice()) {
+            let round = |f| self.wall_of(f).is_some_and(Wall::is_round);
+            if round(a) || (self.wall_of(a).is_some() && !round(b)) {
+                return Some((a, b));
+            }
+            if self.wall_of(b).is_some() {
+                return Some((b, a));
+            }
+        }
         if let Cell::Edge(edge) = cell {
             let (start, end) = crate::query::edge_ends(self.body, edge);
             for v in [start, end] {
@@ -1976,13 +2388,14 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             }
         }
         let wall = faces.iter().find(|&&f| self.wall_of(f).is_some())?;
-        let curved = faces.iter().find(|&&f| !is_flat(self.body, f))?;
-        Some((*wall, *curved))
+        let mut beside = faces.iter().filter(|&f| f != wall);
+        let curved = beside.clone().find(|&&f| !is_flat(self.body, f));
+        Some((*wall, *curved.or_else(|| beside.next())?))
     }
 
     fn named_at(&self, cell: Cell) -> (FaceKey, FaceKey) {
         self.pair_at(cell).unwrap_or_else(|| {
-            unreachable!("{cell:?} was derived, so a drafted wall and a curved face are at it")
+            unreachable!("{cell:?} was derived, so a drafted wall and another face are at it")
         })
     }
 
@@ -1993,6 +2406,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             wall,
             neighbour,
             kind,
+            round: self.wall_of(wall).is_some_and(Wall::is_round),
             why,
         }
     }
@@ -2407,6 +2821,13 @@ const PAIR_MAX_CELL_PAIRS: usize = 65_536;
 /// Whether a wall turned over a point is left open.
 struct TurnOpen;
 
+impl<T: Real> Wall<T> {
+    /// Whether the wall was a cylinder.
+    fn is_round(&self) -> bool {
+        matches!(self.turn, Turn::Round(_))
+    }
+}
+
 impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// The face of this wall that turned over `x`, a point that did not
     /// move: `x` is between the wall's two planes, and the wall's face,
@@ -2431,14 +2852,26 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
     ) -> Result<Option<FaceKey>, TurnOpen> {
         use crate::containment::{LoopContainment, point_in_loop};
         let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band);
-        let from = x - self.pivot;
-        let along = from.dot(self.along);
-        let off = from - self.along * along;
+        let hinge = match &self.turn {
+            Turn::Flat(hinge) => hinge,
+            // Whether the wall's face reaches `x` is not asked of a round
+            // wall, so one that `x` is between the two surfaces of is open.
+            Turn::Round(taper) => {
+                let sides = geom_core::k_stats::unlogged("F75", || taper.stands_off(x).map(sign));
+                return match sides {
+                    [Ok(a), Ok(b)] if a == b || a == Sign::Zero || b == Sign::Zero => Ok(None),
+                    _ => Err(TurnOpen),
+                };
+            }
+        };
+        let from = x - hinge.pivot;
+        let along = from.dot(hinge.along);
+        let off = from - hinge.along * along;
         // Each plane's direction square to the pivot line, both on one side
         // of it.
-        let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
+        let out = [hinge.was, hinge.outward.get()].map(|n| hinge.along.cross(n));
         let [was, is, side] = geom_core::k_stats::unlogged("F75", || {
-            [self.was, self.outward.get(), out[0] + out[1]].map(|n| sign(off.dot(n)))
+            [hinge.was, hinge.outward.get(), out[0] + out[1]].map(|n| sign(off.dot(n)))
         });
         match (was, is) {
             // Off both planes, between them.
@@ -2475,7 +2908,7 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
             }
             holds
         };
-        let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
+        let at = |out: Vec3<T>| hinge.pivot + hinge.along * along + out * reach;
         geom_core::k_stats::unlogged("F75", || {
             for &face in &self.faces {
                 let was = holds(before, face, at(out[0]));

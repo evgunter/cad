@@ -1953,6 +1953,29 @@ pub(crate) struct EdgePlan<T: Real> {
     marched: bool,
 }
 
+impl<T: Real> EdgePlan<T> {
+    /// The plan of an edge whose new curve the caller states: its ends
+    /// are its corners', read on that curve once they are solved.
+    pub(crate) fn stated(
+        (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
+        spec: EdgeCurveSpec<T>,
+    ) -> Self {
+        Self {
+            edge,
+            spec,
+            start,
+            end,
+            ends: None,
+            hold: None,
+            sides,
+            refused: None,
+            apex_pair: None,
+            read_over: None,
+            marched: false,
+        }
+    }
+}
+
 /// Replaces `face`'s surface with its certified offset at signed
 /// distance `d` and re-describes the face's boundary against the moved
 /// chart (module docs).
@@ -6104,7 +6127,7 @@ fn read_across<T: Real>(
 /// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
 /// edge's middle and `θ` the angle between their normals there; the whole
-/// `wide` times over ([`region_widths`]). A plane's `r` is the farthest
+/// `wide` times over ([`region_widths`]), and twice the band past that. A plane's `r` is the farthest
 /// any of the old edge stands from it: a plane that turned can pass
 /// through the middle and stand off the rest.
 ///
@@ -6159,7 +6182,10 @@ fn moved_region<T: Decide>(
         _ => geom_brep::implicit_residual(s, mid).abs(),
     };
     let slide = (stands_off(a) + stands_off(b)) / sine;
-    let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide;
+    // An edge that the move leaves in place reaches the old ball's own
+    // rim, so the ball is wider by what decides it inside.
+    let pad = T::from_f64(2.0 * band.escalate());
+    let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide + pad;
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.
     if !geom_core::is_finite_length(radius) {

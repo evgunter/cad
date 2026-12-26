@@ -571,7 +571,7 @@ fn a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind() {
         .unwrap();
     assert!(matches!(
         draft_faces(&operand, &[round], from_level(0.0, TWO), tol()),
-        Err(DraftError::NotPlanar { wall, kind: geom::SurfaceKind::Cylinder }) if wall == round
+        Err(DraftError::WallKind { wall, kind: geom::SurfaceKind::Cylinder }) if wall == round
     ));
     // A quarter-round on one upright edge: its two walls meet a cylinder.
     let plain = at_rest(block::<f64>());

@@ -329,12 +329,22 @@ impl OnFaceTool {
 /// for it yet; one that does not read counts as flat, and the read that
 /// takes it as a plane says why it does not.
 pub(crate) fn is_flat(face: &FaceSelection, evaluation: &Evaluation<f64>) -> Option<bool> {
+    is_of(face, evaluation, &[pncad::prelude::SurfaceKind::Plane])
+}
+
+/// Whether `face`'s surface is of one of `kinds` in `evaluation`, as
+/// [`is_flat`] answers.
+pub(crate) fn is_of(
+    face: &FaceSelection,
+    evaluation: &Evaluation<f64>,
+    kinds: &[pncad::prelude::SurfaceKind],
+) -> Option<bool> {
     if crate::world::is_owed(evaluation, face.node) {
         return None;
     }
-    // standing-read: admitted — asks only whether a picked face is flat, for the tool that
-    // takes it as a plane; one that does not read is taken, and the tool's own read of it says why
+    // standing-read: admitted — asks only what kind a picked face is, for the tool that
+    // takes it as a plane or a wall; one that does not read is taken, and the tool's own read of it says why
     let kind = crate::marks::named_at(evaluation, crate::nodes::PickedEntity::on(face))
         .and_then(|at| pncad::select::face_carrier_kind(evaluation, at, &face.name).ok());
-    Some(kind.is_none_or(|kind| kind == pncad::prelude::SurfaceKind::Plane))
+    Some(kind.is_none_or(|kind| kinds.contains(&kind)))
 }

@@ -3734,8 +3734,10 @@ impl Node {
         })
     }
 
-    /// Tilt plane walls of `target` so that each makes `angle` with the
-    /// `pull`, turning about the line it meets the `neutral` plane in.
+    /// Tilt walls of `target` so that each makes `angle` with the
+    /// `pull`, turning about the line it meets the `neutral` plane in. A
+    /// cylinder along the pull becomes a cone, so the rounds on the
+    /// upright edges are drafted with the walls beside them.
     ///
     /// `walls` is face names as TEXT, as `Node.shell`'s `open` is, in
     /// any order; a repeated name keeps its first occurrence. `neutral`
@@ -3756,8 +3758,8 @@ impl Node {
     ///
     /// A name of the wrong kind, and a plane or pull of the wrong kind,
     /// refuse at the insert. A name that resolves to nothing
-    /// (`select_resolve`), an empty selection, a wall or a neighbour
-    /// that is curved, a plane that misses a wall, walls that run into
+    /// (`select_resolve`), an empty selection, any other curved
+    /// wall, a wall without the round it runs into, a plane that misses a wall, walls that run into
     /// each other (`draft`) are typed refusals at `evaluate`, and each
     /// names its walls as the document does.
     ///

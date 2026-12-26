@@ -2275,9 +2275,10 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// ([`crate::OperandSlot::Open`]).
         open: S::Read,
     },
-    /// **Tilt plane walls of a body away from a pull direction**
-    /// (`docs/DRAFT-DESIGN.md`): each wall turns about the line it meets
-    /// the neutral plane in, to `angle` with the pull.
+    /// **Tilt walls of a body away from a pull direction**
+    /// (`docs/DRAFT-DESIGN.md`): each plane wall turns about the line it
+    /// meets the neutral plane in, and each cylinder becomes the cone
+    /// through the circle it meets it in, to `angle` with the pull.
     ///
     /// The op is the verb seat's `verbs::Draft` over
     /// `topo::draft_faces`. The angle is the wall's own with the pull

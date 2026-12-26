@@ -224,56 +224,109 @@ fn a_draft_from_a_datum_narrows_along_its_normal() {
     assert_eq!(draft(&tools).neutral(), None);
 }
 
-/// The box with its four upright edges rounded, and one round's face: the
-/// sides between them stand.
-fn rounded(session: &mut DocSession) -> (RecipeNodeId, FaceSelection) {
+/// The radius [`rounded`] rounds by.
+const ROUND: f64 = 0.004;
+
+/// The box with its edges rounded, the four upright ones or `all` of them:
+/// the sides between them stand.
+fn rounded(session: &mut DocSession, all: bool) -> RecipeNodeId {
     let block = block(session);
-    let upright = |edge: &pncad::prelude::StableName| {
-        matches!(edge.path[..], [pncad::select::RoleSeg::LateralEdge(_)])
+    let wanted = |edge: &pncad::prelude::StableName| {
+        all || matches!(edge.path[..], [pncad::select::RoleSeg::LateralEdge(_)])
     };
     let edges = pncad::select::all_edges(session.evaluation().expect("landed"), block);
-    let selection: Vec<_> = edges.into_iter().filter(upright).collect();
-    assert_eq!(selection.len(), 4, "the premise");
+    let selection: Vec<_> = edges.into_iter().filter(wanted).collect();
+    assert_eq!(selection.len(), if all { 12 } else { 4 }, "the premise");
     let fillet = session_insert(
         session,
         SessionOp::AddFillet {
             target: block,
-            radius: common::len(0.004),
+            radius: common::len(ROUND),
             selection,
         },
     );
     session.pump();
-    let corner = SIDE / 2.0 - 0.001;
-    let round = under(session, &common::along_x(-1.0, corner, HEIGHT / 2.0));
-    (fillet, round)
+    fillet
 }
 
-/// **A curved face is declined, as a wall and as the neutral plane, by
-/// name**, and what is held stands. One taken while nothing was landed is
+/// The faces of `node` of one kind.
+fn of_kind(
+    session: &DocSession,
+    node: RecipeNodeId,
+    kind: pncad::prelude::SurfaceKind,
+) -> Vec<FaceSelection> {
+    let eval = session.evaluation().expect("landed");
+    pncad::select::all_faces(eval, node)
+        .into_iter()
+        // standing-read: admitted — a test names a face by its kind
+        .filter(|name| {
+            pncad::select::face_carrier_kind(eval, node, name).is_ok_and(|its| its == kind)
+        })
+        .map(|name| FaceSelection {
+            name,
+            node,
+            body: 0,
+        })
+        .collect()
+}
+
+/// **The rounds on a box's upright edges are drafted with its walls**: a
+/// round is taken as a wall, and each section is the rounded square moved
+/// in all round. Breaks if a cylinder is declined at the pick.
+#[test]
+fn a_rounded_box_is_drafted_with_its_rounds() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let body = rounded(&mut session, false);
+    let floor = under(&session, &common::up_at(0.0, 0.0));
+    let rounds = of_kind(&session, body, pncad::prelude::SurfaceKind::Cylinder);
+    assert_eq!(rounds.len(), 4, "the premise");
+    let picks = core::iter::once(floor).chain(sides(&session)).chain(rounds);
+    let tools = holding(&session, picks.map(Selection::Face));
+    assert_eq!(draft(&tools).walls().faces().len(), 8);
+    let op = draft(&tools)
+        .op(ang(LEAN), session.evaluation())
+        .expect("a neutral plane and walls are held");
+    let made = session_insert(&mut session, op);
+    let volume = body_volume(&mut session, made, tol);
+    // What the rounds take off the four corners at each height.
+    let corners = |z: f64| (4.0 - core::f64::consts::PI) * (ROUND - z * LEAN.tan()).powi(2);
+    let off = HEIGHT / 6.0 * (corners(0.0) + 4.0 * corners(HEIGHT / 2.0) + corners(HEIGHT));
+    assert!(near(volume, leaned(LEAN) - off), "{volume}");
+}
+
+/// **A face that is no plane is declined as the neutral plane, and one
+/// that is no plane or cylinder as a wall, by name**, and what is held stands. One taken while nothing was landed is
 /// refused at the commit. Breaks if it is taken and only the commit fails,
 /// or if that commit then goes through.
 #[test]
 fn a_curved_face_is_declined() {
     let mut session = session(Tol::witness());
-    let (_, round) = rounded(&mut session);
+    let body = rounded(&mut session, true);
     let floor = under(&session, &common::up_at(0.0, 0.0));
     let [east, ..] = sides(&session);
-    let round = Selection::Face(round);
-    for (held, picked_as, why) in [
+    let [round, ball] = [
+        pncad::prelude::SurfaceKind::Cylinder,
+        pncad::prelude::SurfaceKind::Sphere,
+    ]
+    .map(|kind| Selection::Face(of_kind(&session, body, kind)[0].clone()));
+    for (held, picked, picked_as, why) in [
         (
             None,
+            &round,
             PickedAs::Neutral,
             "only a flat face can be the neutral plane",
         ),
         (
             Some(floor),
+            &ball,
             PickedAs::Wall,
-            "only a flat wall can be drafted",
+            "only a flat or a cylindrical wall can be drafted",
         ),
     ] {
         let mut tools = holding(&session, held.map(Selection::Face));
         let count = draft(&tools).count();
-        let said = pick(&session, &mut tools, round.clone());
+        let said = pick(&session, &mut tools, picked.clone());
         let [ToolNotice::Draft(event @ DraftEvent::Curved { picked_as: at, .. })] = &said[..]
         else {
             panic!("{said:?}")
@@ -350,7 +403,7 @@ fn a_refused_draft_lights_its_wall() {
         let body = if steep {
             block(&mut session)
         } else {
-            rounded(&mut session).0
+            rounded(&mut session, false)
         };
         let floor = under(&session, &common::up_at(0.0, 0.0));
         let [east, ..] = sides(&session);

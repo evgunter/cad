@@ -27,7 +27,7 @@ use super::draft_plane_walls::{
 };
 
 /// The round bar of radius `r` whose axis runs from `from` to `to`.
-fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
+pub(super) fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
     let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
     let along = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let length = along.iter().map(|x| x * x).sum::<f64>().sqrt();

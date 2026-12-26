@@ -22,11 +22,11 @@
 //! panel says what happens along it ([`LEANS`]). A negative
 //! angle leans them the other way, and the pull is a read of the node.
 //!
-//! # A curved face is declined at the pick
+//! # A face that cannot serve is declined at the pick
 //!
-//! Only a flat wall drafts (DR1) and only a flat face has a plane, and the
-//! landed evaluation knows a flat one, so a curved face is not taken and
-//! the tool says so ([`DraftEvent::Curved`]). What the kernel alone can judge, such as
+//! A flat wall drafts and so does a cylinder (DR1), and only a flat face
+//! has a plane. The landed evaluation knows each kind, so any other curved
+//! face is not taken and the tool says so ([`DraftEvent::Curved`]). What the kernel alone can judge, such as
 //! a wall that runs into a fillet or an edge that would turn, is the node's
 //! failure, drawn where it stands as every node's is.
 //!
@@ -85,7 +85,8 @@ pub enum DraftEvent {
     NeutralLost(PlaneEvent),
     /// The walls' event.
     Walls(FaceListEvent),
-    /// A curved face was not taken, as the neutral plane or as a wall.
+    /// A curved face was not taken: any as the neutral plane, and any but
+    /// a cylinder as a wall.
     Curved {
         /// What it was picked as.
         picked_as: PickedAs,
@@ -123,7 +124,8 @@ impl Say for DraftEvent {
                          taken"
                     }
                     PickedAs::Wall => {
-                        " is curved, and only a flat wall can be drafted, so it was not taken"
+                        " is curved, and only a flat or a cylindrical wall can be drafted, so it was \
+                         not taken"
                     }
                 }
             ),
@@ -199,7 +201,7 @@ impl DraftTool {
     }
 
     /// **Feed one selection**, by the pick order (module docs). `eval` is
-    /// the landed evaluation, which says whether a face is flat; with none
+    /// the landed evaluation, which says what kind a face is; with none
     /// it is taken, and the commit or the node says why it will not do.
     pub fn feed(
         &mut self,
@@ -216,9 +218,14 @@ impl DraftTool {
             }
             _ => None,
         };
+        use pncad::prelude::SurfaceKind::{Cylinder, Plane};
+        let kinds: &[_] = match wall {
+            Some(_) => &[Plane, Cylinder],
+            None => &[Plane],
+        };
         if let Selection::Face(face) = selection
             && !self.holds(face)
-            && eval.is_some_and(|eval| crate::onface::is_flat(face, eval) == Some(false))
+            && eval.is_some_and(|eval| crate::onface::is_of(face, eval, kinds) == Some(false))
         {
             return Some(DraftEvent::Curved {
                 picked_as: wall.map_or(PickedAs::Neutral, |_| PickedAs::Wall),
