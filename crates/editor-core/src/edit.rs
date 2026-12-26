@@ -1307,13 +1307,15 @@ fn lower_node<P: crate::program::ProfilePayload>(
     // The operands first, each against the document as it stands: the
     // slot lowering below mints only anonymous scalars, which no
     // operand reads.
-    let mut reads = lower_reads(new, lowering, node, None, &spoken)?.into_iter();
+    let reads = lower_reads(new, lowering, node, None, &spoken)?;
+    let reads = core::cell::RefCell::new(reads);
     lower_value(new, lowering, &rows, |f| {
-        node.try_map_slots(|p, g, r| P::lower(p, g, r), &mut |e| f(e), &mut |_, _| {
-            Ok(reads
-                .next()
-                .unwrap_or_else(|| unreachable!("one read per operand, walked in one order")))
-        })
+        node.try_map_slots(
+            |p, g, r| P::lower(p, g, r),
+            &mut |e| f(e),
+            &mut |_, _| Ok(reads.borrow_mut().read()),
+            &mut |_, _| Ok(reads.borrow_mut().key()),
+        )
     })
     .map_err(|unlowered| {
         unlowered.refuse(
@@ -1389,18 +1391,27 @@ fn zero_at(slot: Option<Dimension>, formula: &mut Formula) {
 /// walk order of [`Node::try_map_slots`] ([`lower_operand`] each). A
 /// placer re-pointed in place keeps its output's kind: `fixed` is that
 /// kind, which its operand must have.
+///
+/// And, in that order too, the indices that each key of a member read
+/// counts ([`Doc::key_indices`]): a key written by position says its
+/// family's from here on (DESIGN `[repetition.keys]`).
 fn lower_reads<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     lowering: &Lowering,
     node: &Node<P::Authored, Formula>,
     fixed: Option<VarKind>,
     spoken: &impl Fn() -> SpokenNode,
-) -> Result<Vec<VarId>, EditError> {
+) -> Result<LoweredReads, EditError> {
     let mut reads = Vec::new();
+    let mut keys = Vec::new();
+    // What the seat walked last reads, which a key there is a key of.
+    let last = core::cell::Cell::new(None);
+    let doc = core::cell::RefCell::new(doc);
     node.try_map_slots(
         |p, g, r| P::lower(p, g, r),
         &mut |_| Ok::<_, EditError>(VarId::new(0, 0)),
         &mut |slot, read| {
+            let doc = &mut **doc.borrow_mut();
             let expected = match (slot, fixed) {
                 (crate::OperandSlot::Input, Some(kind)) => crate::SlotKind::Is(kind),
                 _ => node.seat_kind(slot),
@@ -1425,10 +1436,67 @@ fn lower_reads<P: crate::program::ProfilePayload>(
                 });
             }
             reads.push(var);
+            last.set(Some(var));
             Ok(var)
         },
+        &mut |at, key| {
+            let read = last
+                .get()
+                .unwrap_or_else(|| unreachable!("a key follows the read it is a key of"));
+            let authored = node
+                .body_read(at.seat)
+                .unwrap_or_else(|| unreachable!("only a body seat's read has a key"));
+            let site = (spoken, SlotId::Operand(at.seat), &authored.read);
+            let indices = key_indices(&doc.borrow(), read, key, site)?;
+            keys.push(indices.clone());
+            Ok(indices)
+        },
     )?;
-    Ok(reads)
+    Ok(LoweredReads {
+        reads: reads.into_iter(),
+        keys: keys.into_iter(),
+    })
+}
+
+/// **An authored node's reads and keys, lowered** ([`lower_reads`]): each
+/// handed out in the order of the walk that lowered them, which is the walk
+/// that writes them.
+struct LoweredReads {
+    reads: std::vec::IntoIter<VarId>,
+    keys: std::vec::IntoIter<Vec<VarId>>,
+}
+
+impl LoweredReads {
+    /// The next operand's read.
+    fn read(&mut self) -> VarId {
+        self.reads
+            .next()
+            .unwrap_or_else(|| unreachable!("one read per operand, walked in one order"))
+    }
+
+    /// The next key's indices.
+    fn key(&mut self) -> Vec<VarId> {
+        self.keys
+            .next()
+            .unwrap_or_else(|| unreachable!("one list of indices per key, walked in one order"))
+    }
+}
+
+/// [`Doc::key_indices`] of a key written at `seat`, whose `read` was
+/// written `authored`: refused as a read of nothing where the document
+/// cannot say them.
+fn key_indices<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    read: VarId,
+    key: &[crate::KeyCount<Formula>],
+    (spoken, slot, authored): (&impl Fn() -> SpokenNode, SlotId, &crate::Operand),
+) -> Result<Vec<VarId>, EditError> {
+    doc.key_indices(read, key)
+        .ok_or_else(|| EditError::OperandUnresolved {
+            node: spoken(),
+            slot,
+            read: Box::new(authored.clone()),
+        })
 }
 
 /// **One operand as the door writes it** (DM6): the variable `read`
@@ -1821,7 +1889,7 @@ pub(crate) fn selection_body_fault<P: crate::program::ProfilePayload>(
     }
     body.at
         .iter()
-        .position(|&index| written_count(doc, index).is_none())
+        .position(|at| written_count(doc, at.count).is_none())
         .map(|k| crate::var::SelectionFault::SideIndex { k })
 }
 
@@ -1855,15 +1923,22 @@ pub(crate) fn written_index<P>(doc: &Doc<P>, index: &Formula) -> Option<u32> {
 
 /// **The index values a stored member read writes**
 /// ([`written_count`] each), one per index, outermost first; `None`
-/// where an index is no written count or no `u32` holds it.
-pub(crate) fn written_member<P>(doc: &Doc<P>, body: &crate::BodyRead<VarId>) -> Option<Vec<u32>> {
+/// where a count is not written or no `u32` holds it, or the key names no
+/// member of what is read ([`Doc::key_fits`]).
+pub(crate) fn written_member<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    body: &crate::BodyRead<VarId>,
+) -> Option<Vec<u32>> {
+    if !doc.key_fits(body.read, &body.at, false) {
+        return None;
+    }
     written_key(doc, &body.at)
 }
 
-/// The index values the stored key `at` writes ([`written_member`]).
-pub(crate) fn written_key<P>(doc: &Doc<P>, at: &[VarId]) -> Option<Vec<u32>> {
-    at.iter()
-        .map(|&index| u32::try_from(written_count(doc, index)?).ok())
+/// The index values the stored key `key` writes ([`written_member`]).
+pub(crate) fn written_key<P>(doc: &Doc<P>, key: &[crate::KeyCount<VarId>]) -> Option<Vec<u32>> {
+    key.iter()
+        .map(|at| u32::try_from(written_count(doc, at.count)?).ok())
         .collect()
 }
 
@@ -1904,6 +1979,8 @@ fn mint_selection<P: crate::program::ProfilePayload>(
         };
         at.push(lower_index(doc, &spoken(), index, formula)?);
     }
+    let of = key_indices(doc, read, &body.at, (spoken, slot, &body.read))?;
+    let at = keyed(of, at);
     let body = crate::BodyRead { read, at };
     let shape = |fault| EditError::SelectionShape {
         node: spoken(),
@@ -2043,6 +2120,8 @@ fn mint_source<P: crate::program::ProfilePayload>(
         };
         at.push(lower_index(doc, &spoken(), index, formula)?);
     }
+    let of = key_indices(doc, read, &body.at, (spoken, slot, &body.read))?;
+    let at = keyed(of, at);
     mint_anonymous(doc, WrittenDef::Source(crate::BodyRead { read, at }))
 }
 
@@ -2117,7 +2196,16 @@ fn lower_source_decl<P: crate::program::ProfilePayload>(
             None => mint_anonymous(doc, WrittenDef::Defined(expr))?,
         });
     }
+    let of = doc.key_indices(read, &body.at).ok_or_else(unresolved)?;
+    let at = keyed(of, at);
     Ok(WrittenDef::Source(crate::BodyRead { read, at }))
+}
+
+/// A stored key: each of `counts` of its place in `of`.
+fn keyed(of: Vec<VarId>, counts: Vec<VarId>) -> Vec<crate::KeyCount<VarId>> {
+    (of.into_iter().zip(counts))
+        .map(|(of, count)| crate::KeyCount { of, count })
+        .collect()
 }
 
 /// **Why `of` names no piece of the copy `copy`**, or `None`: `Some(None)`
@@ -2362,15 +2450,13 @@ pub fn lower_node_into<P: crate::program::ProfilePayload>(
     node: &Node<P::Authored, Formula>,
 ) -> Result<Node<P>, EditError> {
     let spoken = || SpokenNode::absent(RecipeNodeId::new(0, 0));
-    let mut reads = lower_reads(doc, &Lowering::none(), node, None, &spoken)?.into_iter();
+    let reads = lower_reads(doc, &Lowering::none(), node, None, &spoken)?;
+    let reads = core::cell::RefCell::new(reads);
     node.try_map_slots(
         |p, g, r| P::lower(p, g, r),
         &mut |f| lower_slot_into(doc, f),
-        &mut |_, _| {
-            Ok(reads
-                .next()
-                .unwrap_or_else(|| unreachable!("one read per operand, walked in one order")))
-        },
+        &mut |_, _| Ok(reads.borrow_mut().read()),
+        &mut |_, _| Ok(reads.borrow_mut().key()),
     )
 }
 
@@ -8354,60 +8440,25 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     })
 }
 
-/// **Every member that a list of `new` leaves out, asked of its family
-/// again** ([`Node::input_fault`]), on every arm: an index nested under
-/// another changes how many indices key the family, and a key's index set
-/// at its slot, or its variable's number written, can make two keys one.
-/// No door that writes a list sees either.
+/// **Every keyed splice of `new`, asked its input rules again**
+/// ([`Node::input_fault`]), on every arm: an index dropped from the
+/// family's binder can leave a key more counts than its family has
+/// indices, and a key's count set at its slot, or its variable's number
+/// written, can make two keys one. No door that writes a list sees either.
 ///
-/// A key written for a family of one rank is refused once the family has
-/// another, though it is short enough to be a row's of the new one
-/// ([`crate::Spell`]): what was member 0 is not row 0.
+/// A key whose family changes and still has indices enough is not
+/// refused: its counts say what they are of, so it names no other member,
+/// and evaluation answers where it names none (DESIGN
+/// `[repetition.keys]`).
 ///
 /// *Not yet*: a member that is read is not asked again
 /// (work/refs/a-rank-change-leaves-readers-unsaveable.md).
-fn check_left_out<P: crate::program::ProfilePayload>(
-    old: &Doc<P>,
-    new: &Doc<P>,
-) -> Result<(), EditError> {
+fn check_left_out<P: crate::program::ProfilePayload>(new: &Doc<P>) -> Result<(), EditError> {
     for (&id, node) in new.nodes.iter() {
-        let mut keyed = false;
-        for (seat, read) in node.body_reads() {
-            let Some(less) = node.family_read(seat) else {
-                continue;
-            };
-            let row = read.at.len();
-            if row == 0 && less.is_empty() {
-                continue;
-            }
-            keyed = true;
-            let ranks = (old.member_rank(read.read), new.member_rank(read.read));
-            let (Some(was), Some(rank)) = ranks else {
-                continue;
-            };
-            if old.var(read.read).is_none() || was == rank {
-                continue;
-            }
-            let fault = if row > 0 {
-                crate::node::InputFault::IndexRank {
-                    seat,
-                    found: row,
-                    rank,
-                }
-            } else {
-                // Every key was written for the old rank: the first is said.
-                crate::node::InputFault::LeftOutRank {
-                    seat,
-                    key: 0,
-                    found: less.first().map_or(0, Vec::len),
-                    rank,
-                }
-            };
-            return Err(EditError::IndexedRead {
-                node: written(new, id, node),
-                fault,
-            });
-        }
+        let keyed = node.body_reads().into_iter().any(|(seat, read)| {
+            node.family_read(seat)
+                .is_some_and(|less| read.is_indexed() || !less.is_empty())
+        });
         if keyed {
             check_node_inputs(new, id, node)?;
         }
@@ -8685,7 +8736,7 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
             slot: SlotId::Operand(slot),
         });
     }
-    // The read as written, a body seat's indices kept.
+    // The read as written, a body seat's counts kept.
     let mut rewritten = current;
     // A re-point replaces the read whole, so a role the old read was
     // read through goes with it.
@@ -8700,6 +8751,37 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
             *held = var;
         }
     }
+    // The counts are a key of what is now read, by position as they stand,
+    // unless they were none of what was read: those name no member still.
+    let named = doc.node(node).is_none_or(|held| {
+        (held.body_read(slot)).is_none_or(|read| {
+            let less = held.family_read(slot);
+            let keys = less.into_iter().flatten().map(Vec::as_slice);
+            doc.key_fits(read.read, &read.at, less.is_some())
+                && (keys.into_iter()).all(|key| doc.key_fits(read.read, key, true))
+        })
+    });
+    let unresolved = || EditError::OperandUnresolved {
+        node: spoken(),
+        slot: SlotId::Operand(slot),
+        read: Box::new(read.clone()),
+    };
+    let rewritten = rewritten.try_map_slots(
+        |payload, _, _| Ok(payload.clone()),
+        &mut |&slot| Ok::<_, EditError>(slot),
+        &mut |_, &read| Ok(read),
+        &mut |at, key| {
+            if at.seat != slot || !named {
+                return Ok(key.iter().map(|at| at.of).collect());
+            }
+            let by_place = |at: &crate::KeyCount<VarId>| crate::KeyCount {
+                of: None,
+                count: Formula::var(at.count, Dimension::Count),
+            };
+            let key: Vec<_> = key.iter().map(by_place).collect();
+            new.key_indices(var, &key).ok_or_else(unresolved)
+        },
+    )?;
     write_reads(doc, new, reported, node, rewritten)
 }
 
@@ -10064,7 +10146,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
-    check_left_out(doc, &new)?;
+    check_left_out(&new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.
@@ -10861,10 +10943,23 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                             unreachable!("one variable per read and per index, in one order")
                         }))
                     };
+                    // What the entry walked last reads, which a key there is
+                    // a key of.
+                    let last = core::cell::Cell::new(None);
                     *list = members.try_map_slots(
                         seats,
                         &mut |_| next(indices.next()),
-                        &mut |_, _| next(reads.next()),
+                        &mut |_, _| {
+                            last.set(reads.next());
+                            next(last.get())
+                        },
+                        &mut |at, key| {
+                            let authored = members
+                                .read_in(seats, at.seat)
+                                .unwrap_or_else(|| unreachable!("a key is its entry's read's"));
+                            let site = (&spoken, SlotId::Operand(at.seat), &authored.read);
+                            key_indices(new, next(last.get())?, key, site)
+                        },
                     )?;
                 }
                 Node::Loft { first, then, .. } => {
@@ -12195,7 +12290,31 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
         return Err(EditError::UnknownSlot { id: spoken, slot });
     };
     *target = var;
+    count_by_place(new, id, slot);
     lowering.finish(new)
+}
+
+/// **A key's count written at `slot` is of its family's index there**
+/// (DESIGN `[repetition.keys]`), as a read written whole has it: so that a
+/// person who writes each count of a key that names no member again reads
+/// the member it then shows. Any other slot is no key's.
+fn count_by_place<P: Clone + crate::program::ProfilePayload>(
+    new: &mut Doc<P>,
+    id: RecipeNodeId,
+    slot: SlotId,
+) {
+    if !matches!(slot, SlotId::Index { .. } | SlotId::LeftOut { .. }) {
+        return;
+    }
+    let read = (new.nodes_mut().get_mut(&id))
+        .and_then(|node| node.key_count_mut(slot))
+        .map(|(read, k, _)| (read, k));
+    let Some(index) = read.and_then(|(read, k)| new.family_indices(read)?.get(k).copied()) else {
+        return;
+    };
+    if let Some((_, _, at)) = (new.nodes_mut().get_mut(&id)).and_then(|n| n.key_count_mut(slot)) {
+        at.of = index;
+    }
 }
 
 /// **The door of [`DocEdit::SetBoundShape`]**: `id`'s claim in `shape`.

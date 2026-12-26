@@ -3226,7 +3226,7 @@ impl<P> Node<P> {
             if doc.member_rank(read.read) == Some(read.at.len()) {
                 return Some(InputFault::SplicedMember { seat });
             }
-            let all = |key: &Vec<VarId>| crate::key_covers(key, &read.at, &one);
+            let all = |key: &Vec<_>| crate::key_covers(key, &read.at, &one);
             let key = less.iter().position(all)?;
             Some(InputFault::LeftOutRow { seat, key })
         })
@@ -3338,19 +3338,24 @@ where
 type Splice<'n> = (
     crate::OperandSlot,
     &'n crate::BodyRead<VarId>,
-    &'n [Vec<VarId>],
+    &'n [Vec<crate::KeyCount<VarId>>],
 );
 
-/// Whether two indices are one as they are written: one variable, or two
-/// literals of one number.
-fn same_index<P>(doc: &crate::doc::Doc<P>) -> impl Fn(&VarId, &VarId) -> bool + '_ {
+/// Whether two counts of a key are one as they are written: of one index,
+/// and one variable, or two literals of one number.
+fn same_index<P>(
+    doc: &crate::doc::Doc<P>,
+) -> impl Fn(&crate::KeyCount<VarId>, &crate::KeyCount<VarId>) -> bool + '_ {
     let literal = |index: VarId| {
         doc.var_name(index)
             .is_none()
             .then(|| crate::edit::written_count(doc, index))
             .flatten()
     };
-    move |&a, &b| a == b || literal(a).is_some_and(|n| literal(b) == Some(n))
+    move |a, b| {
+        let written = || literal(a.count).is_some_and(|n| literal(b.count) == Some(n));
+        a.of == b.of && (a.count == b.count || written())
+    }
 }
 
 /// **The first key of `less`, a splice's at `seat`, that names a member
@@ -3359,10 +3364,10 @@ fn same_index<P>(doc: &crate::doc::Doc<P>) -> impl Fn(&VarId, &VarId) -> bool + 
 fn left_out_twice<P>(
     doc: &crate::doc::Doc<P>,
     seat: crate::OperandSlot,
-    less: &[Vec<VarId>],
+    less: &[Vec<crate::KeyCount<VarId>>],
 ) -> Option<InputFault> {
     let one = same_index(doc);
-    let twice = |(at, key): (usize, &Vec<VarId>)| {
+    let twice = |(at, key): (usize, &Vec<_>)| {
         let mut before = less[..at].iter();
         before.any(|before| crate::operand::keys_meet(before, key, &one))
     };
@@ -3632,14 +3637,16 @@ impl<P, S: Slot> Node<P, S> {
     /// **This node in another slot form** — the one conversion between
     /// the authored and the stored node: every slot and every payload
     /// expression rewritten by `f`, every operand by `read` (handed its
-    /// address), the profile's payload by `payload` (handed both for
-    /// its own slots and reads), and every other field kept. Lowering is this with the
+    /// address), the indices of a key by `keys` (handed its seat, after
+    /// the read it is a key of), the profile's payload by `payload`
+    /// (handed `f` and `read` for its own slots and reads), and every
+    /// other field kept. Lowering is this with the
     /// door's lowerings; re-authoring is this with
     /// [`crate::Formula::from`] and [`crate::Operand::Var`].
     ///
     /// # Errors
     ///
-    /// The first refusal of `f`, `read` or `payload`.
+    /// The first refusal of `f`, `read`, `keys` or `payload`.
     #[allow(clippy::type_complexity)]
     pub fn try_map_slots<P2, S2: Slot, E>(
         &self,
@@ -3650,6 +3657,7 @@ impl<P, S: Slot> Node<P, S> {
         ) -> Result<P2, E>,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(crate::OperandSlot, &S::Read) -> Result<S2::Read, E>,
+        keys: &mut impl FnMut(crate::KeySeat, &[crate::KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<Node<P2, S2>, E> {
         use crate::OperandSlot as O;
         Ok(match self {
@@ -3746,32 +3754,32 @@ impl<P, S: Slot> Node<P, S> {
                 angle: f(angle)?,
             },
             Node::Split { target, tool } => Node::Split {
-                target: target.try_map(O::Target, f, read)?,
+                target: target.try_map(O::Target, f, read, keys)?,
                 tool: tool.try_map(|tool| read(O::Tool, tool))?,
             },
             Node::Mirror { body, plane } => Node::Mirror {
-                body: body.try_map(O::Body, f, read)?,
+                body: body.try_map(O::Body, f, read, keys)?,
                 plane: plane.try_map(|plane| read(O::Plane, plane))?,
             },
             Node::Subtract { from, tool } => Node::Subtract {
-                from: from.try_map(O::From, f, read)?,
-                tool: tool.try_map_slots(crate::operand::Seats::CUTS, f, read)?,
+                from: from.try_map(O::From, f, read, keys)?,
+                tool: tool.try_map_slots(crate::operand::Seats::CUTS, f, read, keys)?,
             },
             Node::Union { members } => Node::Union {
-                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read, keys)?,
             },
             Node::Intersect { members } => Node::Intersect {
-                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read, keys)?,
             },
             Node::Assemble { members } => Node::Assemble {
-                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read, keys)?,
             },
             Node::Place {
                 source,
                 target,
                 constraints,
             } => Node::Place {
-                source: source.try_map(O::Source, f, read)?,
+                source: source.try_map(O::Source, f, read, keys)?,
                 target: read(O::Space, target)?,
                 constraints: map_constraints(constraints, f, read)?,
             },
@@ -3868,7 +3876,7 @@ impl<P, S: Slot> Node<P, S> {
     /// key: `Some` where the seat reads a family, spliced into the list
     /// (`…xs`, `…xs less xs[k]`) or as the whole argument, `None` where
     /// it reads one body or is no list seat.
-    pub fn family_read(&self, seat: crate::OperandSlot) -> Option<&[Vec<S>]> {
+    pub fn family_read(&self, seat: crate::OperandSlot) -> Option<&[Vec<crate::KeyCount<S>>]> {
         use crate::operand::Seats;
         match self {
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
@@ -3900,6 +3908,39 @@ impl<P, S: Slot> Node<P, S> {
                 .into_iter()
                 .find_map(|(at, read)| (at == seat).then_some(read)),
             (Node::Place { source, .. }, O::Source) => Some(source),
+            _ => None,
+        }
+    }
+
+    /// **The read whose key `slot` is a count of, and that count's place in
+    /// it**: a member read's ([`SlotId::Index`]) or a left-out member's
+    /// ([`SlotId::LeftOut`]). `None` for any other slot.
+    pub(crate) fn key_count_mut(
+        &mut self,
+        slot: SlotId,
+    ) -> Option<(S::Read, usize, &mut crate::KeyCount<S>)> {
+        match slot {
+            SlotId::Index { seat, k } => {
+                let body = self.body_read_mut(seat)?;
+                Some((body.read.clone(), k, body.at.get_mut(k)?))
+            }
+            SlotId::LeftOut { entry, key, k } => {
+                let (Node::Union { members }
+                | Node::Intersect { members }
+                | Node::Assemble { members }
+                | Node::Subtract { tool: members, .. }) = self
+                else {
+                    return None;
+                };
+                let crate::Bodies::Spelled(entries) = members else {
+                    return None;
+                };
+                let crate::Spell::All { family, less } = entries.get_mut(entry as usize)? else {
+                    return None;
+                };
+                let count = less.get_mut(key as usize)?.get_mut(k as usize)?;
+                Some((family.read.clone(), k as usize, count))
+            }
             _ => None,
         }
     }
@@ -4037,9 +4078,12 @@ impl<P: crate::program::ProfilePayload> Node<P> {
     /// bound are read at their variables' dimensions.
     #[must_use]
     pub fn authored(&self, doc: &crate::Doc<P>) -> Node<P::Authored, crate::Formula> {
-        self.authored_with(doc, &mut crate::Formula::var, &mut |var| {
-            crate::Operand::Var(var)
-        })
+        self.authored_with(
+            doc,
+            &mut crate::Formula::var,
+            &mut |var| crate::Operand::Var(var),
+            &mut |index| index,
+        )
     }
 
     /// **This node as it was written**: each slot the formula its
@@ -4065,18 +4109,22 @@ impl<P: crate::program::ProfilePayload> Node<P> {
             doc,
             &mut |var, dim| crate::Formula::from(doc.written(&crate::Expr::var(var, dim))),
             &mut |var| doc.written_operand(var),
+            &mut |index| index,
         )
     }
 
     /// [`Self::authored`], each slot's variable written by `reader`
     /// (handed the variable and the dimension the slot reads it at),
     /// and each operand's read by `operand`. A profile's arguments are
-    /// written by the same `reader`.
+    /// written by the same `reader`. Each count of a key stays a count of
+    /// the index it was of, as `index` says it, so that a key which names
+    /// no member comes to name none.
     pub(crate) fn authored_with(
         &self,
         doc: &crate::Doc<P>,
         reader: &mut dyn FnMut(VarId, Dimension) -> crate::Formula,
         operand: &mut dyn FnMut(VarId) -> crate::Operand,
+        index: &mut dyn FnMut(VarId) -> VarId,
     ) -> Node<P::Authored, crate::Formula> {
         let dims: BTreeMap<VarId, Dimension> = self
             .slot_reads(doc)
@@ -4105,6 +4153,7 @@ impl<P: crate::program::ProfilePayload> Node<P> {
             },
             &mut read,
             &mut |_, var| Ok(operand(*var)),
+            &mut |_, key| Ok(key.iter().map(|at| Some(index(at.of))).collect()),
         );
         let Ok(authored) = reauthored;
         authored

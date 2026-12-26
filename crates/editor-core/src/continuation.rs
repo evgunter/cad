@@ -217,13 +217,13 @@ pub(crate) fn spelled<P: crate::program::ProfilePayload>(
 /// member rejoins the family** (DM6): each entry of `kept` marked handed
 /// that is one member of a family, where a splice of that family leaves
 /// that member out, goes, and the splice leaves it out no more. The same
-/// member is one written at the same index values
+/// member is one written at the same values of the same indices
 /// ([`crate::edit::written_index`]), or by the same expressions.
 fn rejoin<P>(doc: &Doc<P>, kept: Vec<Kept>) -> Vec<Kept> {
-    let one = |a: &Formula, b: &Formula| {
-        a == b
-            || crate::edit::written_index(doc, a)
-                .is_some_and(|value| crate::edit::written_index(doc, b) == Some(value))
+    let one = |a: &crate::KeyCount<Formula>, b: &crate::KeyCount<Formula>| {
+        let value = |at: &crate::KeyCount<Formula>| crate::edit::written_index(doc, &at.count);
+        a.of == b.of
+            && (a.count == b.count || value(a).is_some_and(|value_a| value(b) == Some(value_a)))
     };
     let mut out: Vec<Kept> = Vec::with_capacity(kept.len());
     let (back, stay): (Vec<_>, Vec<_>) = (kept.into_iter().enumerate())
@@ -331,7 +331,7 @@ impl<P: crate::program::ProfilePayload + Clone> Splice<P> {
 #[derive(Debug, Clone)]
 struct Continued {
     read: VarId,
-    at: Vec<Formula>,
+    at: Vec<crate::KeyCount<Formula>>,
 }
 
 impl Continued {
@@ -686,7 +686,7 @@ fn source_handover<P: crate::program::ProfilePayload>(
 /// (`None` keeps the seat's own).
 struct Seat {
     read: Operand,
-    at: Option<Vec<Formula>>,
+    at: Option<Vec<crate::KeyCount<Formula>>>,
 }
 
 /// **How a surviving reader is handed over**: each seat it reads a

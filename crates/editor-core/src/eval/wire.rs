@@ -1916,7 +1916,8 @@ pub(super) fn memberless_rows<T: topo::AtRestPolicy + Decide>(
 ) -> Vec<bool> {
     let mut rows = Vec::new();
     for (seat, read) in node.body_reads() {
-        let keyed = |less: &[Vec<crate::VarId>]| read.is_indexed() || !less.is_empty();
+        let keyed =
+            |less: &[Vec<crate::KeyCount<crate::VarId>>]| read.is_indexed() || !less.is_empty();
         if !node.family_read(seat).is_some_and(keyed) {
             continue;
         }
@@ -1989,7 +1990,7 @@ fn spliced_family<'v, T: topo::AtRestPolicy + Decide>(
 fn left_out_values<T>(
     vals: &SlotValues<T>,
     seat: crate::OperandSlot,
-    less: &[Vec<crate::VarId>],
+    less: &[Vec<crate::KeyCount<crate::VarId>>],
 ) -> Result<Vec<Vec<i64>>, NodeErrorKind> {
     let (crate::OperandSlot::Member(i) | crate::OperandSlot::Cut(i)) = seat else {
         return Ok(Vec::new());
@@ -4662,9 +4663,10 @@ fn seat_indices<T>(
 }
 
 /// **The member of `of`'s family at the index values `at`**: its place
-/// among the family's members, and its own value. A read of another
-/// rank, or at values no member stands at, refuses as one out of range
-/// ([`NodeErrorKind::MemberOutOfRange`]).
+/// among the family's members, and its own value. A read at values no
+/// member stands at refuses as one out of range
+/// ([`NodeErrorKind::MemberOutOfRange`]). A read of another rank did not
+/// come this far ([`NodeErrorKind::MemberKeyUnfit`]).
 fn member_at<'v, T: topo::AtRestPolicy + Decide>(
     of: RecipeNodeId,
     members: &'v super::members::Members<T>,
@@ -4675,7 +4677,9 @@ fn member_at<'v, T: topo::AtRestPolicy + Decide>(
         at: at.to_vec(),
     };
     if at.len() != members.over.len() {
-        return Err(out());
+        unreachable!(
+            "a read at a key of other indices than its family's is refused before it is made"
+        )
     }
     let narrow: Vec<u32> = at
         .iter()
@@ -4706,8 +4710,8 @@ pub(super) fn selection_member<T: Decide>(
         .at
         .iter()
         .enumerate()
-        .map(|(k, &index)| {
-            crate::expr::eval_var_count(index, params).map_err(|source| NodeErrorKind::Expr {
+        .map(|(k, at)| {
+            crate::expr::eval_var_count(at.count, params).map_err(|source| NodeErrorKind::Expr {
                 slot: SlotId::Index { seat: slot, k },
                 source,
             })
@@ -4726,8 +4730,8 @@ fn source_indices<T: Decide>(
     body.at
         .iter()
         .enumerate()
-        .map(|(k, &index)| {
-            crate::expr::eval_var_count(index, params).map_err(|source| NodeErrorKind::Expr {
+        .map(|(k, at)| {
+            crate::expr::eval_var_count(at.count, params).map_err(|source| NodeErrorKind::Expr {
                 slot: SlotId::Index { seat, k },
                 source,
             })
@@ -4909,7 +4913,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
                     .outputs(member.at)
                     .iter()
                     .find_map(|&out| doc.yielding(out))
-                    .is_some_and(|binder| doc.binder_indices(binder) == written.at);
+                    .is_some_and(|binder| written.is_at(&doc.binder_indices(binder)));
             if let Some(names) = held.filter(|_| own).and_then(|held| held.output(port)) {
                 member.value.outputs = Arc::from([names.clone()]);
             }

@@ -1285,11 +1285,15 @@ fn copied_from<P: crate::program::ProfilePayload>(
         _ => return None,
     };
     let through = doc.through_sources(source.read);
-    let (read, at) = if through.is_indexed() {
-        (doc.source_root(through.read)?, through.at.clone())
+    let (read, key) = if through.is_indexed() {
+        (doc.source_root(through.read)?, &through.at)
     } else {
-        (through.read, source.at.clone())
+        (through.read, &source.at)
     };
+    if !doc.key_fits(read, key, false) {
+        return None;
+    }
+    let at: Vec<VarId> = key.iter().map(|at| at.count).collect();
     if doc.pick_path(read).is_some() {
         return None;
     }

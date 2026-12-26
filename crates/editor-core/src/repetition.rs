@@ -367,13 +367,13 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
             // A member read reads the family whole: the selection reaches
             // what its indices reach.
             Some(VarDef::Select(select)) if select.body.is_indexed() => {
-                for &index in &select.body.at {
-                    out.extend(self.of_read(index));
+                for at in &select.body.at {
+                    out.extend(self.of_read(at.count));
                 }
             }
             Some(VarDef::Source(body)) if body.is_indexed() => {
-                for &index in &body.at {
-                    out.extend(self.of_read(index));
+                for at in &body.at {
+                    out.extend(self.of_read(at.count));
                 }
             }
             Some(
@@ -575,8 +575,8 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
     }
 
     /// **Whether `read` is a member read at its binder's own key**,
-    /// `xs[k]` inside `{k in xs: …}`: `xs` a yield and its indices
-    /// exactly its binder's, outermost first (D10 `[repetition]`). Such a
+    /// `xs[k]` inside `{k in xs: …}`: `xs` a yield, and each count of the
+    /// read its binder's index itself, outermost first (D10 `[repetition]`). Such a
     /// read is the member the reader stands at, as a plain read of a
     /// k-reader is.
     #[must_use]
@@ -584,7 +584,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         read.is_indexed()
             && self
                 .yielding(read.read)
-                .is_some_and(|binder| self.binder_indices(binder) == read.at)
+                .is_some_and(|binder| read.is_at(&self.binder_indices(binder)))
     }
 
     /// **The list entry reading `var` as `read`**: spliced in whole,

@@ -540,7 +540,7 @@ impl From<crate::SitedFace> for Operand {
     }
 }
 
-/// **A `Bodies` argument** (REFERENCES DM4; D10): the one argument a
+/// **A `Bodies` argument** (&e.countERENCES DM4; D10): the one argument a
 /// union, an intersect and an assemble take, and a subtract's tool,
 /// defined by index or by enumeration.
 /// Every reader of a `Bodies` takes either form. A family inside a
@@ -559,6 +559,95 @@ pub enum Bodies<S: crate::expr::Slot> {
 }
 
 impl<S: crate::expr::Slot + Eq> Eq for Bodies<S> where S::Read: Eq {}
+
+/// **One count of a key, and the index it is a count of** (DESIGN
+/// `[repetition.keys]`). A key says which member of a family is meant,
+/// and the family's indices can be nested, dropped or put in another
+/// order without its reader being touched. So each count holds its index,
+/// and the key names a member only where its indices are the family's, or
+/// a row where they are the outermost of them ([`crate::Doc::key_fits`]).
+///
+/// A person writes a key by position, `xs[2]`, and the door that writes
+/// the read fills each index in.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(bound(serialize = "", deserialize = ""))]
+pub struct KeyCount<S: crate::expr::Slot> {
+    /// The index: its id, or as authored `None` for the family's index at
+    /// this count's place.
+    pub of: S::Index,
+    /// The count.
+    pub count: S,
+}
+
+impl<S: crate::expr::Slot + Eq> Eq for KeyCount<S> {}
+
+/// A count as a person writes it, by its place.
+impl From<crate::Formula> for KeyCount<crate::Formula> {
+    fn from(count: crate::Formula) -> Self {
+        Self { of: None, count }
+    }
+}
+
+impl<S: crate::expr::Slot> KeyCount<S> {
+    /// This count in another slot form, its index by `index`.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s.
+    fn try_map<S2: crate::expr::Slot, E>(
+        &self,
+        index: S2::Index,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<KeyCount<S2>, E> {
+        Ok(KeyCount {
+            of: index,
+            count: f(&self.count)?,
+        })
+    }
+}
+
+/// **Where a key stands in a node** ([`crate::Node::try_map_slots`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct KeySeat {
+    /// The body seat.
+    pub seat: OperandSlot,
+    /// Which key the splice there leaves out, from 0; `None` for the key
+    /// of what is read.
+    pub left_out: Option<usize>,
+}
+
+impl BodyRead<VarId> {
+    /// **Whether this reads a member at `indices` themselves**, `xs[k]` with
+    /// `k` the family's index: each count one of them, in their order, and of
+    /// that index.
+    #[must_use]
+    pub(crate) fn is_at(&self, indices: &[VarId]) -> bool {
+        self.at.len() == indices.len()
+            && (self.at.iter().zip(indices)).all(|(at, &index)| (at.of, at.count) == (index, index))
+    }
+}
+
+/// `key` in another slot form: the indices of its counts by `keys`, handed
+/// its seat, and then each count by `f`.
+fn try_map_key<S: crate::expr::Slot, S2: crate::expr::Slot, E>(
+    at: KeySeat,
+    key: &[KeyCount<S>],
+    f: &mut impl FnMut(&S) -> Result<S2, E>,
+    keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
+) -> Result<Vec<KeyCount<S2>>, E> {
+    if key.is_empty() {
+        return Ok(Vec::new());
+    }
+    let indices = keys(at, key)?;
+    assert_eq!(
+        indices.len(),
+        key.len(),
+        "one index for each count of a key"
+    );
+    (key.iter().zip(indices))
+        .map(|(count, index)| count.try_map(index, f))
+        .collect()
+}
 
 /// **Whether the key `key` covers the key `other` of one family**: it is a
 /// prefix of it, outermost index first (D10 `[repetition]`: "`xs[i, j]` of a
@@ -610,7 +699,7 @@ pub enum Spell<S: crate::expr::Slot> {
         /// of what is spliced leaves the reader unresolved. No key is
         /// written twice, by itself or within a row
         /// ([`crate::InputFault::LeftOutTwice`]).
-        less: Vec<Vec<S>>,
+        less: Vec<Vec<KeyCount<S>>>,
     },
 }
 
@@ -620,16 +709,9 @@ impl<S: crate::expr::Slot> Spell<S> {
     /// A family's every member, `…family`.
     #[must_use]
     pub fn all(family: impl Into<BodyRead<S>>) -> Self {
-        Self::less(family, Vec::new())
-    }
-
-    /// **A family less the members at `less`**, `…xs less xs[k]`, each
-    /// key one `Count` per index of the family, or fewer for a row.
-    #[must_use]
-    pub fn less(family: impl Into<BodyRead<S>>, less: Vec<Vec<S>>) -> Self {
         Self::All {
             family: family.into(),
-            less,
+            less: Vec::new(),
         }
     }
 
@@ -666,7 +748,7 @@ impl<S: crate::expr::Slot> Spell<S> {
 
     /// The keys of the members a splice leaves out; none for one body.
     #[must_use]
-    pub fn left_out(&self) -> &[Vec<S>] {
+    pub fn left_out(&self) -> &[Vec<KeyCount<S>>] {
         match self {
             Self::One(_) => &[],
             Self::All { less, .. } => less,
@@ -677,8 +759,10 @@ impl<S: crate::expr::Slot> Spell<S> {
     /// `member`** of the family it reads: the one a member read names, and
     /// every one of a family, or of a row of it, but those left out
     /// ([`key_covers`]). `value` answers a key's index values, as its reader
-    /// knows them: evaluated, at a document's nominal, or as written. `None`
-    /// where a key that has none decides it.
+    /// knows them: evaluated, at a document's nominal, or as written, and
+    /// none for a key that names no member of the family
+    /// ([`crate::Doc::key_fits`]). `None` where a key that has none decides
+    /// it.
     ///
     /// The one answer to "which members does this entry list", for the
     /// at-rest checks, the walk of a mate's names and the viewer.
@@ -687,13 +771,15 @@ impl<S: crate::expr::Slot> Spell<S> {
     pub fn lists<V: PartialEq>(
         &self,
         member: &[V],
-        value: impl Fn(&[S]) -> Option<Vec<V>>,
+        value: impl Fn(&[KeyCount<S>]) -> Option<Vec<V>>,
     ) -> Option<bool> {
         match self {
             Self::One(read) if read.is_indexed() => value(&read.at).map(|at| at == member),
             Self::One(_) => Some(true),
             Self::All { family, less } => {
-                let under = |key: &[S]| value(key).map(|at| key_covers(&at, member, |a, b| a == b));
+                let under = |key: &[KeyCount<S>]| {
+                    value(key).map(|at| key_covers(&at, member, |a, b| a == b))
+                };
                 let row = under(&family.at);
                 let out: Vec<Option<bool>> = less.iter().map(|key| under(key)).collect();
                 if row == Some(false) || out.contains(&Some(true)) {
@@ -719,7 +805,7 @@ impl<S: crate::expr::Slot> Spell<S> {
         let less = (0u32..).zip(self.left_out()).flat_map(|(key, at)| {
             (0u32..)
                 .zip(at)
-                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, e))
+                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, &e.count))
         });
         (self.read().rows().into_iter())
             .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
@@ -736,7 +822,7 @@ impl<S: crate::expr::Slot> Spell<S> {
         let less = (0u32..).zip(less).flat_map(|(key, at)| {
             (0u32..)
                 .zip(at)
-                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, e))
+                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, &mut e.count))
         });
         (read.rows_mut().into_iter())
             .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
@@ -746,24 +832,30 @@ impl<S: crate::expr::Slot> Spell<S> {
 
     /// This entry in another slot form, by [`BodyRead::try_map`]'s rule:
     /// its read's variable by `read`, then each index and each left-out
-    /// key's by `f`, in [`Self::rows`]' order.
+    /// key's by `f`, in [`Self::rows`]' order, the index that each is a
+    /// count of by `keys`.
     ///
     /// # Errors
     ///
-    /// The first refusal of `read` or `f`.
+    /// The first refusal of `read`, `f` or `keys`.
     pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         seat: OperandSlot,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
+        keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<Spell<S2>, E> {
         Ok(match self {
-            Self::One(one) => Spell::One(one.try_map(seat, f, read)?),
+            Self::One(one) => Spell::One(one.try_map(seat, f, read, keys)?),
             Self::All { family, less } => Spell::All {
-                family: family.try_map(seat, f, read)?,
+                family: family.try_map(seat, f, read, keys)?,
                 less: less
                     .iter()
-                    .map(|key| key.iter().map(&mut *f).collect())
+                    .enumerate()
+                    .map(|(i, key)| {
+                        let left_out = Some(i);
+                        try_map_key(KeySeat { seat, left_out }, key, f, keys)
+                    })
                     .collect::<Result<_, _>>()?,
             },
         })
@@ -851,11 +943,17 @@ impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for Spell<S> {
                     if key != left_out {
                         return Err(A::Error::unknown_field(&key, &SPLICE));
                     }
-                    if less.replace(map.next_value::<Vec<Vec<S>>>()?).is_some() {
+                    if less
+                        .replace(map.next_value::<Vec<Vec<KeyCount<S>>>>()?)
+                        .is_some()
+                    {
                         return Err(A::Error::duplicate_field(left_out));
                     }
                 }
-                Ok(Spell::less(family, less.unwrap_or_default()))
+                Ok(Spell::All {
+                    family,
+                    less: less.unwrap_or_default(),
+                })
             }
         }
 
@@ -977,7 +1075,7 @@ impl<S: crate::expr::Slot> Bodies<S> {
     /// **The members the family read at `seat` under `seats` leaves
     /// out**, by key: `Some` where a family is read there, as the whole
     /// argument or spliced in, and `None` where one body is.
-    pub(crate) fn family_in(&self, seats: Seats, seat: OperandSlot) -> Option<&[Vec<S>]> {
+    pub(crate) fn family_in(&self, seats: Seats, seat: OperandSlot) -> Option<&[Vec<KeyCount<S>>]> {
         match self {
             Self::Family(_) => (seat == seats.whole).then_some(&[][..]),
             Self::Spelled(_) => self
@@ -1051,20 +1149,21 @@ impl<S: crate::expr::Slot> Bodies<S> {
     ///
     /// # Errors
     ///
-    /// The first refusal of `read` or `f`.
+    /// The first refusal of `read`, `f` or `keys`.
     pub(crate) fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         seats: Seats,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
+        keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<Bodies<S2>, E> {
         Ok(match self {
-            Self::Family(family) => Bodies::Family(family.try_map(seats.whole, f, read)?),
+            Self::Family(family) => Bodies::Family(family.try_map(seats.whole, f, read, keys)?),
             Self::Spelled(entries) => Bodies::Spelled(
                 entries
                     .iter()
                     .enumerate()
-                    .map(|(i, entry)| entry.try_map_slots((seats.each)(i), f, read))
+                    .map(|(i, entry)| entry.try_map_slots((seats.each)(i), f, read, keys))
                     .collect::<Result<_, _>>()?,
             ),
         })
@@ -1072,9 +1171,9 @@ impl<S: crate::expr::Slot> Bodies<S> {
 }
 
 /// **A read at a body seat** (REFERENCES DM3): the variable read, and
-/// one `Count` index per index of the family it reads (VR4) when the
-/// read picks one member. `xs[i]` is `BodyRead { read: xs, at: [i] }`;
-/// a plain read carries no index. An indexed read is not a variable:
+/// one `Count` per index of the family it reads (VR4), each with the index
+/// it is for ([`KeyCount`]), when the read picks one member: `xs[i]`.
+/// A plain read carries no index. An indexed read is not a variable:
 /// it reads the family `xs`, and an operation keys the member's names
 /// by `xs` (DM4).
 ///
@@ -1090,8 +1189,9 @@ impl<S: crate::expr::Slot> Bodies<S> {
 pub struct BodyRead<S: crate::expr::Slot> {
     /// The variable read: a body, or for an indexed read the family.
     pub read: S::Read,
-    /// One `Count` per index of the family, empty for a plain read.
-    pub at: Vec<S>,
+    /// One `Count` per index of the family, outermost first, empty for a
+    /// plain read.
+    pub at: Vec<KeyCount<S>>,
 }
 
 impl<S: crate::expr::Slot> BodyRead<S> {
@@ -1104,10 +1204,10 @@ impl<S: crate::expr::Slot> BodyRead<S> {
         }
     }
 
-    /// One member of the family `read`, at one index per index of the
-    /// family: `xs[i]` is `BodyRead::indexed(xs, vec![i])`.
+    /// One member of the family `read`, at one count per index of the
+    /// family, each with its index.
     #[must_use]
-    pub fn indexed(read: impl Into<S::Read>, at: Vec<S>) -> Self {
+    pub fn keyed(read: impl Into<S::Read>, at: Vec<KeyCount<S>>) -> Self {
         Self {
             read: read.into(),
             at,
@@ -1140,34 +1240,65 @@ impl<S: crate::expr::Slot> BodyRead<S> {
 
     /// The indices, each with its position, shared.
     pub fn rows(&self) -> Vec<(usize, &S)> {
-        self.at.iter().enumerate().collect()
+        self.at.iter().map(|at| &at.count).enumerate().collect()
     }
 
     /// The indices, each with its position, exclusive.
     pub fn rows_mut(&mut self) -> Vec<(usize, &mut S)> {
-        self.at.iter_mut().enumerate().collect()
+        (self.at.iter_mut().map(|at| &mut at.count))
+            .enumerate()
+            .collect()
     }
 
     /// This read in another slot form: the read by `read` (handed its
-    /// seat), each index by `f`.
+    /// seat), each count by `f` and the index that it is for by `keys`.
     ///
     /// # Errors
     ///
-    /// The first refusal of `read` or `f`.
+    /// The first refusal of `read`, `f` or `keys`.
     pub fn try_map<S2: crate::expr::Slot, E>(
         &self,
         seat: OperandSlot,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
+        keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<BodyRead<S2>, E> {
         Ok(BodyRead {
             read: read(seat, &self.read)?,
-            at: self.at.iter().map(&mut *f).collect::<Result<_, _>>()?,
+            at: {
+                let left_out = None;
+                try_map_key(KeySeat { seat, left_out }, &self.at, f, keys)?
+            },
         })
     }
 }
 
+impl Spell<crate::Formula> {
+    /// **A family less the members at `less`**, `…xs less xs[k]`, each
+    /// key one `Count` per index of the family, or fewer for a row, as a
+    /// person writes it: by position.
+    #[must_use]
+    pub fn less(
+        family: impl Into<BodyRead<crate::Formula>>,
+        less: Vec<Vec<crate::Formula>>,
+    ) -> Self {
+        let written = |key: Vec<crate::Formula>| key.into_iter().map(KeyCount::from).collect();
+        Self::All {
+            family: family.into(),
+            less: less.into_iter().map(written).collect(),
+        }
+    }
+}
+
 impl BodyRead<crate::Formula> {
+    /// One member of the family `read`, at one index per index of the
+    /// family, as a person writes it, by position: `xs[i]` is
+    /// `BodyRead::indexed(xs, vec![i])`.
+    #[must_use]
+    pub fn indexed(read: impl Into<Operand>, at: Vec<crate::Formula>) -> Self {
+        Self::keyed(read, at.into_iter().map(KeyCount::from).collect())
+    }
+
     /// **One member of the family `read`, at the index values `member`**
     /// written as counts (`xs[i]`); the plain read where `member` is
     /// empty. The one spelling of a member read at known values.
@@ -1191,7 +1322,7 @@ impl BodyRead<crate::Formula> {
     pub fn written_member<P>(&self, doc: &crate::doc::Doc<P>) -> Option<Vec<u32>> {
         self.at
             .iter()
-            .map(|index| crate::edit::written_index(doc, index))
+            .map(|at| crate::edit::written_index(doc, &at.count))
             .collect()
     }
 }
@@ -1395,7 +1526,7 @@ impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for BodyRead<S> {
                 while let Some(k) = next {
                     match k.as_str() {
                         "read" if read.is_none() => read = Some(map.next_value::<S::Read>()?),
-                        "at" if at.is_none() => at = Some(map.next_value::<Vec<S>>()?),
+                        "at" if at.is_none() => at = Some(map.next_value::<Vec<KeyCount<S>>>()?),
                         "read" | "at" => {
                             return Err(A::Error::duplicate_field("read or at"));
                         }
@@ -1406,7 +1537,7 @@ impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for BodyRead<S> {
                     next = map.next_key::<String>()?;
                 }
                 let read = read.ok_or_else(|| A::Error::missing_field("read"))?;
-                let at: Vec<S> = at.ok_or_else(|| A::Error::missing_field("at"))?;
+                let at: Vec<KeyCount<S>> = at.ok_or_else(|| A::Error::missing_field("at"))?;
                 if at.is_empty() {
                     return Err(A::Error::invalid_length(
                         0,

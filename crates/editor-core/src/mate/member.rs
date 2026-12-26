@@ -200,7 +200,11 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                     _ => None,
                 };
                 let lists = |entry: &crate::Spell<crate::VarId>| {
-                    let value = |key: &[crate::VarId]| crate::edit::written_key(doc, key);
+                    let value = |key: &[crate::KeyCount<crate::VarId>]| {
+                        doc.key_fits(*read, key, true)
+                            .then(|| crate::edit::written_key(doc, key))
+                            .flatten()
+                    };
                     named
                         .as_ref()
                         .is_none_or(|at| entry.lists(at, value) != Some(false))
@@ -384,14 +388,18 @@ pub(crate) fn spelled_in_member<P: crate::program::ProfilePayload>(
     if !body.is_indexed() {
         return Some(name.clone());
     }
+    // A key that names no member spells none.
+    if !doc.key_fits(body.read, &body.at, false) {
+        return None;
+    }
     let values: Vec<u32> = body
         .at
         .iter()
-        .map(|&index| match crate::edit::written_count(doc, index) {
+        .map(|key| match crate::edit::written_count(doc, key.count) {
             Some(count) => u32::try_from(count).ok(),
             None => at
                 .iter()
-                .find(|&&(held, _)| held == index)
+                .find(|&&(held, _)| held == key.count)
                 .map(|&(_, value)| value),
         })
         .collect::<Option<_>>()?;

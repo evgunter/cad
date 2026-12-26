@@ -1071,10 +1071,12 @@ fn one_body<T: topo::AtRestPolicy + Decide>(
             .at
             .iter()
             .enumerate()
-            .map(|(k, &index)| {
-                crate::expr::eval_var_count(index, params).map_err(|source| NodeErrorKind::Expr {
-                    slot: crate::SlotId::Index { seat: slot, k },
-                    source,
+            .map(|(k, at)| {
+                crate::expr::eval_var_count(at.count, params).map_err(|source| {
+                    NodeErrorKind::Expr {
+                        slot: crate::SlotId::Index { seat: slot, k },
+                        source,
+                    }
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -1517,8 +1519,8 @@ fn walk<T: Decide>(
                 false => doc.through_sources(select.body.read),
             };
             out.push(PoseWord::Count(body.at.len() as u64));
-            for (k, &index) in body.at.iter().enumerate() {
-                let value = crate::expr::eval_var_count(index, env).map_err(|source| {
+            for (k, at) in body.at.iter().enumerate() {
+                let value = crate::expr::eval_var_count(at.count, env).map_err(|source| {
                     NodeErrorKind::Expr {
                         slot: crate::SlotId::Index { seat, k },
                         source,
@@ -1590,8 +1592,8 @@ fn walk<T: Decide>(
             let body = doc.through_sources(var);
             out.push(PoseWord::Tag(w::SOURCE));
             out.push(PoseWord::Count(body.at.len() as u64));
-            for (k, &index) in body.at.iter().enumerate() {
-                let value = crate::expr::eval_var_count(index, env).map_err(|source| {
+            for (k, at) in body.at.iter().enumerate() {
+                let value = crate::expr::eval_var_count(at.count, env).map_err(|source| {
                     NodeErrorKind::Expr {
                         slot: crate::SlotId::Index { seat, k },
                         source,

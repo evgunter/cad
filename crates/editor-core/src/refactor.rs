@@ -852,6 +852,20 @@ fn remap_with_selects(
         None => rd_output(slot, var),
     };
     let mut carried = remap_node(node, &rd)?;
+    // The index that a count of a key is of crosses with its binder.
+    let crossing = |slot: crate::OperandSlot, index: VarId| {
+        vars.map.get(&index).copied().ok_or(RemapMiss::Read {
+            slot,
+            var: index,
+            output: false,
+        })
+    };
+    for (seat, read) in node.body_reads() {
+        let less = node.family_read(seat).unwrap_or_default();
+        for at in read.at.iter().chain(less.iter().flatten()) {
+            crossing(seat, at.of)?;
+        }
+    }
     // A strut's end crosses at the piece the carried profile draws: the
     // step its insert minted, in the member of the carried index.
     if let Some(matching) = carried.loft_match_mut() {
@@ -929,7 +943,13 @@ fn remap_with_selects(
             .written_body(&select.body, crate::Operand::Var(body))
             .at
             .into_iter()
-            .map(|index| mapped(slot, var, index))
+            .map(|at| {
+                carried_count(
+                    at,
+                    |of| crossing(slot, of),
+                    |count| mapped(slot, var, count),
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let names = select
             .names
@@ -937,7 +957,7 @@ fn remap_with_selects(
             .map(|n| carried_name(n, select.body.read))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(crate::Operand::select(
-            crate::BodyRead::indexed(crate::Operand::Var(body), at),
+            crate::BodyRead::keyed(crate::Operand::Var(body), at),
             crate::var::Select::canonical(selection_kind(source, var), names),
         ))
     };
@@ -1066,13 +1086,33 @@ fn resourced(
         return rd_output(slot, var).map(crate::Operand::Var);
     };
     let read = resourced(source, vars, slot, body.read, rd_output, mapped, out_map)?;
+    let crossing = |of: VarId| {
+        vars.map.get(&of).copied().ok_or(RemapMiss::Read {
+            slot,
+            var: of,
+            output: false,
+        })
+    };
     let at = source
         .written_body(body, read.clone())
         .at
         .into_iter()
-        .map(|index| mapped(slot, var, index))
+        .map(|at| carried_count(at, crossing, |count| mapped(slot, var, count)))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(crate::Operand::source(crate::BodyRead::indexed(read, at)))
+    Ok(crate::Operand::source(crate::BodyRead::keyed(read, at)))
+}
+
+/// **One count of a member read's key, as a carry writes it in the
+/// target**: its index by `crossing`, its formula by `mapped`.
+fn carried_count(
+    at: crate::KeyCount<Formula>,
+    crossing: impl Fn(VarId) -> Result<VarId, RemapMiss>,
+    mapped: impl Fn(Formula) -> Result<Formula, RemapMiss>,
+) -> Result<crate::KeyCount<Formula>, RemapMiss> {
+    Ok(crate::KeyCount {
+        of: at.of.map(crossing).transpose()?,
+        count: mapped(at.count)?,
+    })
 }
 
 /// **Each selection and pose a carried edit minted stands for its
@@ -3363,6 +3403,8 @@ impl<'s> VarCarry<'s> {
                     .cloned()
                     .unwrap_or(crate::Operand::Var(var))
             },
+            // An index that the carry did not move is the target's own.
+            &mut |index| self.map.get(&index).copied().unwrap_or(index),
         );
         (authored, carried)
     }
@@ -5460,7 +5502,13 @@ pub fn inline(
             read: spliced,
             at: yielding
                 .map(|binder| current.doc().binder_indices(binder))
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_iter()
+                .map(|index| crate::KeyCount {
+                    of: index,
+                    count: index,
+                })
+                .collect(),
         },
         target: *target,
         constraints: bundle.clone(),
@@ -7241,10 +7289,9 @@ fn unwound_selection(
     names: Vec<StableName>,
 ) -> Option<crate::Operand> {
     let member = |name: &StableName| match name.path.as_slice() {
-        [RoleSeg::Member { at: values, of }] if name.node == at => Some((
-            values.iter().map(|&(_, value)| value).collect::<Vec<u32>>(),
-            (**of).clone(),
-        )),
+        [RoleSeg::Member { at: values, of }] if name.node == at => {
+            Some((values.clone(), (**of).clone()))
+        }
         _ => None,
     };
     let members: Vec<_> = names.iter().filter_map(member).collect();
@@ -7254,9 +7301,14 @@ fn unwound_selection(
     if members.len() != names.len() || members.iter().any(|(other, _)| other != values) {
         return None;
     }
-    let values = values.clone();
+    let key = (values.iter())
+        .map(|&(index, value)| crate::KeyCount {
+            of: Some(index),
+            count: Formula::count(i64::from(value)),
+        })
+        .collect();
     Some(crate::Operand::select(
-        crate::BodyRead::member(read, &values),
+        crate::BodyRead::keyed(read, key),
         members.into_iter().map(|(_, own)| own).collect(),
     ))
 }
