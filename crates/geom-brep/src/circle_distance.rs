@@ -30,7 +30,7 @@ use geom_core::Real;
 /// Over a box each term encloses its value at every member.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a circle is placed by the centre it stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<T> {
     let Curve3::Circle(circle) = carrier else {
