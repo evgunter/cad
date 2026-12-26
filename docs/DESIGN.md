@@ -1237,7 +1237,19 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the three less usual ones:
+a curve kind that exists.
+
+**An analytic kind's locus is one sheet.** It stays in one piece where
+its singular points are taken out. A face does not run through a singular
+point ([topology.tiers]), so its surface alone says which sheet it lies
+on, and no reader works that out from the face's boundary or from where a
+point stands. *Today's means*: a cone is one nappe, one of the two halves
+of a double cone, with its axis running from the apex into it, and the
+other nappe is another surface. A spindle is one sheet of its torus.
+*Not yet*: the stored cone is both nappes
+(`work/honeone/cone-nappe-is-decided-in-five-places.md`).
+
+The less usual kinds:
 
 - a **spheroid** is a sphere stretched along one axis; a revolve mints it
   from an ellipse arc centred on its axis with a principal direction
