@@ -127,6 +127,7 @@ use crate::locus_certificate::LocusCertificate;
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 use crate::stated_curve::StatedCurve;
 
+mod cells;
 pub mod closed_door;
 pub mod coaxial;
 pub mod cone_torus;
@@ -1152,9 +1153,6 @@ pub enum NoCarrier {
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
     RowRegion,
-    /// A spline pair's section is read whole for its certificate alone,
-    /// which carries none of its components.
-    SplinePairWhole,
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
@@ -1191,10 +1189,6 @@ impl NoCarrier {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
                  row, or leaves the domain at the corner, and no carrier is minted for it"
             }
-            Self::SplinePairWhole => {
-                "a spline pair's section is read whole for the section certificate alone, which \
-                 carries none of its components"
-            }
             Self::ApexTouch => {
                 "a cone's apex touches the other surface at one point, an isolated point of the \
                  section, and no carrier is minted for it"
@@ -1222,7 +1216,6 @@ impl NoCarrier {
             | Self::Touch
             | Self::WallRegion
             | Self::RowRegion
-            | Self::SplinePairWhole
             | Self::ApexTouch => None,
         }
     }
@@ -1230,21 +1223,18 @@ impl NoCarrier {
     /// **The recourse every rendering of this reason ends with.** A
     /// tangency, an inner pinch and a touch are each a meeting the
     /// surfaces can be moved off, to cross or to part clearly.
-    /// A spline pair's section is a component the kernel does not carry
-    /// yet, and a section leaving a wall at its
-    /// corner or along a handed-in row, or a plane × cone parabola or
-    /// hyperbola, is one it mints no carrier for yet.
+    /// A section leaving a wall at its corner or along a handed-in row, or
+    /// a plane × cone parabola or hyperbola, is one it mints no carrier for
+    /// yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
             Self::Tangent | Self::Pinch | Self::Touch | Self::ApexTouch => {
                 geom_core::move_recourse!("so the surfaces clearly cross or clearly part")
             }
-            Self::WallRegion
-            | Self::RowRegion
-            | Self::SplinePairWhole
-            | Self::Parabola
-            | Self::Hyperbola => geom_core::NOT_YET_ENDING,
+            Self::WallRegion | Self::RowRegion | Self::Parabola | Self::Hyperbola => {
+                geom_core::NOT_YET_ENDING
+            }
         }
     }
 }
@@ -3398,15 +3388,10 @@ fn march_over_the_ball(
         }
         // Its whole reading marches it and lists every component with
         // its carrier or why it has none, so no component asks the march.
-        PairPose::SplineImplicit(_) => {
+        PairPose::SplineImplicit(_) | PairPose::SplinePair(_) => {
             return Err(CarryError::Desync(
-                "a spline × implicit section's march asked past its whole reading",
+                "a spline section's march asked past its whole reading",
             ));
-        }
-        PairPose::SplinePair(_) => {
-            return Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::SplinePairWhole,
-            )));
         }
         // Every component is a closed form, so none asks the march.
         PairPose::PlaneSphere(_)
@@ -4139,7 +4124,7 @@ impl CarryError {
 }
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
-/// `spline_implicit::cells::apart`): the two a refining loop stops on
+/// `cells::apart`): the two a refining loop stops on
 /// short of its target (`geom_core::descent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::VariantArray))]
@@ -4278,11 +4263,11 @@ pub struct CarriedComponent<T: Real> {
     /// [`pad_and_reach`]'s over the boxes of its narrow chain, the
     /// narrowest rung limb 3 proves one arc over, and for an open arc
     /// over its tube's two end boxes as well ([`Tube::of`]). A fitted
-    /// spline × implicit arc's is the widest of its cells'
+    /// arc's, of a section with a spline wall, is the widest of its cells'
     /// ([`Self::boxes`]): the farthest from its carrier that the cells of
-    /// its chart tube's windows stand, cut to the knot rectangle, less
-    /// those the partner's form clears of the band, imaged on the wall,
-    /// each read against the whole carrier (`spline_implicit::cells`).
+    /// its chart tube's windows stand, cut to the knot rectangles, less
+    /// those cleared because the two surfaces stand past the band there,
+    /// each read against the whole carrier (`cells`).
     /// Two facts make it the pad, each a limb of the C2 certificate.
     ///
     /// - **Closeness**: every point of the component lies within `pad`
@@ -4336,8 +4321,8 @@ pub struct CarriedComponent<T: Real> {
     /// is read by.
     pub witness: Point3<T>,
     /// **The cells a site is read in** (C5's carry), empty for a marched
-    /// loop and a closed form, which are read whole: a fitted spline ×
-    /// implicit arc's surviving cells (`spline_implicit::cells`), each an
+    /// loop and a closed form, which are read whole: a fitted
+    /// arc's surviving cells (`cells`), each an
     /// enclosure of the cell's image on the wall with the farthest it
     /// stands from the carrier. Every point of the component lies in one,
     /// so a site reads the pad of the boxes it lies in, and a site in

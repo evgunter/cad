@@ -105,9 +105,10 @@ mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
+#[path = "a_swept_bar_round_trips.rs"]
+mod a_swept_bar_round_trips;
 #[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
 mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
-
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
@@ -134,6 +135,8 @@ mod corpus_fold;
 mod curve_promotion_report;
 #[path = "cusp_round_trip.rs"]
 mod cusp_round_trip;
+#[path = "each_length_is_read_in_its_own_contexts_unit.rs"]
+mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
 #[path = "freecad.rs"]

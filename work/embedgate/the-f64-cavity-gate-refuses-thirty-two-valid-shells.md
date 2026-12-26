@@ -359,3 +359,15 @@ So until the switch lands, a shelled document's witness cannot
 certify at its own nominal. The parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
 pins `vessel` and `cup` to this row; the switch removes both pins.
+
+## Read 2026-12-26 (nothing run)
+
+What does the switch still wait on? On main `CavityGate::at` (`crates/topo/src/shell.rs`) still answers
+`WaitsOnTheEngineRows` wherever `clearance_lane` is `None`, and both f64 pins are still in place
+(`shell5_r2_probes`, `a_move_through_a_neighbour_inverts_the_body`). But of the six rows in `refs`, five are
+closed: the thin torus, the eight tour bodies, the plane cap, the departure corner and the cavity ask's
+cost. Only `the-at-rest-gate-certifies-embedding` is open. The 32 in the title is the first count of
+November; the section measured on 2026-12-06 above replaces it. What stands between is the 2026-12-06
+residue, asked again now that the thin torus's row is closed, and the slow-set moves that section lists.
+Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
+at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.
