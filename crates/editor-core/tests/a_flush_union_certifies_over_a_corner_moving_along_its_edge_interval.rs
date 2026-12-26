@@ -81,7 +81,7 @@ fn extruded(
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let profile = ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr(profile)],
+        loops: vec![LoopProgram::polygon_expr(profile).into()],
         ids: Vec::new(),
         on: None,
     };

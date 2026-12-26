@@ -43,7 +43,7 @@ the floor is either the band's own count or a row per band.
 
 PR 7776 also moves this row's cost at 1e-6, on the carries it runs after
 the count
-(`work/ssiarith/a-near-critical-plane-torus-pose-proves-its-tube-and-then-spends-the-cell-budget-at-1e-6.md`).
+(`work/ssi/a-near-critical-plane-torus-pose-proves-its-tube-and-then-spends-the-cell-budget-at-1e-6.md`).
 
 ## Re-read on main (PICKUP, 2026-12-15)
 

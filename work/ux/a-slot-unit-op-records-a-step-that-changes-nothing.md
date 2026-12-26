@@ -32,3 +32,17 @@ A fix drops the edits that `writes_nothing` answers for, as
 edits need care: that rule cannot see a change of unit in one
 (`work/ux/a-slot-retyped-in-another-unit-keeps-the-old-one.md`), so settle that
 row first.
+
+## Read 2026-12-26 (nothing run)
+
+Is the order with `a-slot-retyped-in-another-unit-keeps-the-old-one` needed? Less than the
+row says. `props::slot_unit_edit` (`crates/viewer/src/props.rs`) writes a `SetVarUnit`, and not a
+`SetParam`, wherever the slot reads a typed value (`Doc::is_typed_value`), and `writes_nothing`
+compares units in its `SetVarUnit` arm. So the repeated unit is already seen there.
+A `SetParam` comes only for a slot that `slot_literal` admits and that holds no typed value of its
+own, which is likely only the constant zero.
+Both faults still stand: `set_slot_unit` goes to `commit_action` unfiltered, and `stage_run` still
+has the `unreachable!`.
+Next step: filter the edits by `writes_nothing` in `set_slot_unit` and return
+`OpOutcome::default()` when none is left, which covers the empty list too. Check the constant-zero
+arm by a row: a unit given to a bare `0` must still be written.

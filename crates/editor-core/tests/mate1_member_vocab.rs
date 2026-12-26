@@ -480,6 +480,7 @@ fn a_second_plane_mate_on_one_copy_refuses_overconstrained_at_the_door() {
         placement,
         constraints,
         free,
+        ..
     } = fault
     else {
         panic!("a second plane mate on one copy fixes what the first does: {fault:?}");

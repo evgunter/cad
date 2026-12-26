@@ -71,6 +71,7 @@ fn read<T: crate::props::AtRestPolicy>(body: &Body<T>, (fa, fb): (FaceKey, FaceK
         DoorOne::Undecided(_) => "undecided",
         DoorOne::Neither => "neither",
         DoorOne::Clear => "clear",
+        DoorOne::Splines => "splines",
         DoorOne::Unread(_) => "unread",
     };
     let mut balls = FaceBalls::of_a_search(body, band());

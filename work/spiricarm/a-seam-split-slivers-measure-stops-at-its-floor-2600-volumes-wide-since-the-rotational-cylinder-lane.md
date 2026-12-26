@@ -85,3 +85,10 @@ nothing else needs it).
 Reproduce (red before the pin):
 
     cargo nextest run -p sweep --test all -E 'test(=an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out)'
+
+## Four more poses stop so (2026-12-24, SECTARMS, PR 10478)
+
+The same azimuth at `ψ = 1e-6`, at both offsets and either normal, refused
+the split on a divider of the wall's corner and now builds. Its sliver
+stops at its floor as well, 2.4911e-7 m³ wide, the brackets holding π. The
+census pins these four beside the first four (`FLOOR_STOPS`).
