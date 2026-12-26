@@ -1716,7 +1716,7 @@ impl crate::spline::SpanLocate for Interval {
     }
 
     fn structure_positive(self) -> bool {
-        self.ends().is_some_and(|x| x.lo() > 0.0)
+        crate::spline::algebra::certainly_positive(&[self])
     }
 
     fn plain_constant(self) -> Option<f64> {

@@ -561,14 +561,14 @@ fn span_restrict(
 /// **The ratios of a recurrence's levels at one end**, entry `j` of level
 /// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
 /// the row, so they are formed once for every row restricted there.
-struct LevelRatios<T> {
+struct LevelRatios {
     degree: usize,
-    table: Vec<T>,
+    table: Vec<Interval>,
 }
 
-impl<T: Copy> LevelRatios<T> {
+impl LevelRatios {
     /// The table of `ratio(j, r)`.
-    fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
+    fn of(degree: usize, ratio: impl Fn(usize, usize) -> Interval) -> Self {
         let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
         for r in 1..=degree {
             table.extend((r..=degree).map(|j| ratio(j, r)));
@@ -577,7 +577,7 @@ impl<T: Copy> LevelRatios<T> {
     }
 
     /// Entry `j`'s ratio at level `r`.
-    fn at(&self, j: usize, r: usize) -> T {
+    fn at(&self, j: usize, r: usize) -> Interval {
         // Level `s` has `p + 1 − s` entries.
         self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
     }

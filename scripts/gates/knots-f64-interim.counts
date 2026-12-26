@@ -48,8 +48,13 @@ crates/geom 200
 # collapse, which borrows its knots, and not through a reader of its own.
 # geom-brep 218 -> 216: the seam's LINE limb reads its hull off the
 # held knots, and a test of an interior column its knots once.
-crates/geom-brep 216
-crates/geom-core 18
+# geom-brep 216 -> 214: a net's pieces over a range come from geom-core's
+# one loop (spline/window.rs).
+crates/geom-brep 214
+# geom-core 18 -> 19: the one loop over a window's knot spans
+# (spline/window.rs) reads them for every curve reader, where geom-brep and
+# geom each located their own.
+crates/geom-core 19
 # mesh 27 -> 26: a rational carrier's second-order bound has no degree
 # ceiling to read the knots for (QUAD, the quotient statement).
 crates/mesh 26

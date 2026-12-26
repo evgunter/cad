@@ -68,8 +68,7 @@ homogeneous channels restricted by the scalar's door, a weight check).
   locating the window's `T` ends; a window end not a knot is the
   caller's own `T` (at `Dual` it carries the derivative channel); a
   held knot wider than a point answers `None`; weights by
-  `structure_positive`, which at `Interval` admits an uncertified
-  (`Trv`) weight whose lower end is positive.
+  `structure_positive`, which at `Interval` refuses an uncertified weight.
 - `geom/src/curves/nurbs.rs` `NurbsCurve3::restricted`, `Interval` only:
   each span's channels about a per-span origin
   (`net::homogeneous_about`), the value rows and the derivative rows
@@ -82,7 +81,37 @@ homogeneous channels restricted by the scalar's door, a weight check).
 `geom` cannot call into `geom-brep`, so a single curve door has to sit
 in `geom_core::spline` (beside `Knots`) or on `geom`'s curve types.
 
-### The forks
+### The rulings
+
+The four forks below were decided by the CURVE orchestrator on
+2026-12-26, on this row's lane's recommendations and measurements.
+
+1. **One plain step, `x·(1 − α) + y·α`, in one body.**
+   `pieces::span_row` is the generic recurrence, for `restrict_windows`
+   at every scalar but `Interval` and for the span rows; the difference
+   step, the body by whole levels and both degree switches go. Why: the
+   difference step reads `x` twice, so an enclosure widens about threefold
+   a level, and the body by levels cost the degree's cube for the same
+   answer. `SpanRow::restrict` stays as the `Interval` body, since its
+   certified step leaves a row about half as wide as the plain step does.
+2. **The curve door is in `geom_core::spline`, in two layers.**
+   `Knots::pieces_over` yields a window's pieces and
+   `KnotPiece::restrict` one piece's net. Why: `geom` cannot call into
+   `geom-brep`, and `NurbsCurve3::restricted` needs its own origin for
+   each piece and a derivative's row that only `Interval` has, so it takes
+   the first layer alone.
+3. **The weight guard is `structure_positive` at every scalar.** At
+   `Interval` it is the test `certainly_positive` makes, a certified
+   enclosure whose lower end is above zero, and `certainly_positive` now
+   calls it. Why: a net divided by an unchecked weight bounds nothing. So
+   a reader of a net gets a refusal, never an empty net.
+4. **A window is cut as `span_stretches` cut it.** No piece of no width at
+   an interior knot, one piece for a window that is one point, and none
+   for a window that leaves the domain. Why: a piece of no width is a
+   piece of the wrong span, and past the domain the span's polynomial is
+   not the curve.
+
+### The forks, as they stood
 
 1. **Which step the generic recurrence keeps.** `x·(1 − α) + y·α`
    (exact at `α ∈ {0, 1}` at every scalar) or `x + (y − x)·α`. Either
@@ -103,9 +132,8 @@ in `geom_core::spline` (beside `Knots`) or on `geom`'s curve types.
 3. **What the door certifies of the weights at `Interval`.**
    `certainly_positive` (the documented one spelling of the
    dehomogenization licence) or `structure_positive` (the generic
-   positivity, which `piece_nets` reads). Folding `piece_nets` onto a
-   door that reads `certainly_positive` at `Interval` would refuse a
-   `Trv` weight it admits today.
+   positivity, which `piece_nets` reads). The two are one test at
+   `Interval`.
 4. **Behaviour that moves under the curve fold even with forks 1 to 3
    settled:** `piece_nets` with a window end wider than a point visits
    spans outside the window's `f64` range, whose ends cross and refuse,

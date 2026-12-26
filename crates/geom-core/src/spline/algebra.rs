@@ -61,6 +61,7 @@ use super::projective::{ProjectivePoint, ProjectiveScalar};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::readable::Readable;
+use crate::real::Bounds;
 
 /// A typed knot-algebra refusal (fail-loud; the kernel never panics).
 #[derive(Clone, Debug, PartialEq)]
@@ -1029,14 +1030,15 @@ impl RingRefinement {
 
 /// Every weight certified and its enclosure strictly positive: the
 /// weights a de-homogenization may divide by, and the convex-combination
-/// licence of a rational net's hulls. It is
-/// [`SpanLocate::structure_positive`](crate::spline::SpanLocate::structure_positive)
-/// of each, the guard at every scalar.
+/// licence of a rational net's hulls. The one spelling of that guard at
+/// `Interval`, whose
+/// [`SpanLocate::structure_positive`](crate::spline::SpanLocate::structure_positive),
+/// the guard at every scalar, is this.
 #[must_use]
 pub fn certainly_positive(weights: &[Interval]) -> bool {
     weights
         .iter()
-        .all(|w| crate::spline::SpanLocate::structure_positive(*w))
+        .all(|w| w.ends().is_some_and(|w| w.lo() > 0.0))
 }
 
 /// A refined homogeneous channel `w·x` read back as `x`: the quotient by
