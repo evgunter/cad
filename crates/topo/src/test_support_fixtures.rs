@@ -1028,11 +1028,13 @@ fn unit_cube<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// boundary edge so the two cap side edges cross it properly at
 /// `(0.30, 0.30, 0.5)` and `(0.60, 0.30, 0.5)`.
 ///
-/// ONE builder, shared: `mate4a_ef_bound_rung` (the re-blessed (b)
-/// fence and its bare byte-pin) and `mate9_crossing_rung` (the
-/// crossing rung's rows) assert COMPLEMENTARY things about this same
-/// seat, and two hand-copies would let a drift silently decouple
-/// them.
+/// `mate4a_ef_bound_rung` (the re-blessed (b) fence and its bare
+/// byte-pin) and `mate9_crossing_rung` (the crossing rung's rows)
+/// assert COMPLEMENTARY things about this same seat, and a copy in
+/// either would let a drift silently decouple them. A row that wants a
+/// third solid beside the seat grafts it onto this body. A row that
+/// wants the post at another height, a solid grafted between the two,
+/// or another scalar builds its own.
 pub struct StraddleSeat {
     pub body: Body<f64>,
     /// The cap's top face (the resting pair's post side).
@@ -1070,6 +1072,94 @@ pub fn straddle_seat(tol: Tol) -> StraddleSeat {
         post_top: post.top_face,
         post_side_x030,
         shelf_bottom: keys.face(shelf.bottom_face).expect("shelf bottom maps"),
+        shelf_side_y030: keys.face(shelf.side_faces[2]).expect("shelf side maps"),
+        body,
+    }
+}
+
+/// A post (z 0 to 0.5) under the shelf `[0, 0.9] x [0, 0.30]` (z 0.5 to
+/// 0.54), contact plane `z = 0.5`, as one body: [`overhang_seat`],
+/// [`spike_overhang_seat`] and [`flush_seat`].
+pub struct ShelfSeat {
+    pub body: Body<f64>,
+    /// The cap's top face (the resting pair's post side).
+    pub post_top: crate::FaceKey,
+    /// The post's side faces, one per cap segment `i → i+1` (cyclic).
+    pub post_sides: Vec<crate::FaceKey>,
+    /// The cap's vertices, one per corner.
+    pub post_top_vertices: Vec<crate::VertexKey>,
+    /// The shelf's underside (the resting pair's shelf side).
+    pub shelf_bottom: crate::FaceKey,
+    pub shelf_top: crate::FaceKey,
+    /// The shelf's `y = 0.30` side face.
+    pub shelf_side_y030: crate::FaceKey,
+}
+
+/// **The thin overhang seat**: the cap has positive-area overlap with
+/// the shelf's underside on the left alone (the triangle H-A-B, about
+/// 7.5e-3 m²), and lies past the shelf's edge elsewhere. Its boundary
+/// meets the line `y = 0.30` only at vertices, crossing at H and B and
+/// touching at T, so no two edges cross properly, and the shelf's edge
+/// dives through the cap's interior over the cell `H..B`, both of whose
+/// ends are in that edge's interior.
+pub fn overhang_seat(tol: Tol) -> ShelfSeat {
+    shelf_over(
+        &[
+            (0.20, 0.20), // A (below the line)
+            (0.40, 0.30), // B (crossing vertex, on the shelf edge)
+            (0.60, 0.42), // C1 (above)
+            (0.70, 0.30), // T (tangent vertex, on the shelf edge)
+            (0.80, 0.42), // C2 (above)
+            (0.85, 0.50), // G2 (above, clears the spikes)
+            (0.15, 0.50), // G (above)
+            (0.25, 0.30), // H (crossing vertex, on the shelf edge)
+        ],
+        tol,
+    )
+}
+
+/// **The fat overhang seat**: the cap is mostly under the shelf, with
+/// one spike past the shelf's `y = 0.30` edge between two crossing
+/// vertices in that edge's interior.
+pub fn spike_overhang_seat(tol: Tol) -> ShelfSeat {
+    shelf_over(
+        &[
+            (0.10, 0.10),
+            (0.70, 0.10),
+            (0.70, 0.20),
+            (0.55, 0.30), // crossing vertex, on the shelf edge interior
+            (0.45, 0.40), // spike top (overhangs)
+            (0.35, 0.30), // crossing vertex, on the shelf edge interior
+            (0.10, 0.20),
+        ],
+        tol,
+    )
+}
+
+/// **The flush seat**: the cap is under the shelf with its `x = 0` end
+/// flush with the shelf's, and inset in y.
+pub fn flush_seat(tol: Tol) -> ShelfSeat {
+    shelf_over(&[(0.0, 0.09), (0.12, 0.09), (0.12, 0.21), (0.0, 0.21)], tol)
+}
+
+/// The post on `cap` (z 0 to 0.5) with the shelf grafted second.
+fn shelf_over(cap: &[(f64, f64)], tol: Tol) -> ShelfSeat {
+    let post: Prism<f64> = prism_z(cap, 0.0, 0.5, tol);
+    let shelf: Prism<f64> = prism_z(
+        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
+        0.5,
+        0.54,
+        tol,
+    );
+    let mut body = post.body;
+    let keys = crate::graft_disjoint_all_keyed(&mut body, &shelf.body).expect("the shelf graft");
+    ShelfSeat {
+        post_top: post.top_face,
+        post_sides: post.side_faces,
+        post_top_vertices: post.top,
+        shelf_bottom: keys.face(shelf.bottom_face).expect("shelf bottom maps"),
+        shelf_top: keys.face(shelf.top_face).expect("shelf top maps"),
+        // Segment [2] is (0.9, 0.30) → (0, 0.30), the plane y = 0.30.
         shelf_side_y030: keys.face(shelf.side_faces[2]).expect("shelf side maps"),
         body,
     }
@@ -2467,6 +2557,101 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
 }
 
+/// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
+/// spheres centred there restated as the spheroids they become, with its
+/// topology and its pcurves kept: a sphere's images are its spheroid's, the
+/// stretch being affine in the chart's own terms. Its curves are circles
+/// round the axis, circles through it whose seam is on or square to it, and
+/// lines on or square to it; its other surfaces are planes on or square to
+/// it, whose images are left as found and may be stale. Nothing is
+/// certified, so the result is a body for the mesher and not at rest.
+///
+/// # Panics
+///
+/// On a curve or a surface that is none of these.
+#[cfg(feature = "test-support")]
+#[allow(clippy::panic)] // a fixture's own misuse
+pub fn stretched_along(
+    body: &Body<f64>,
+    (o, k): (Point3<f64>, Vec3<f64>),
+    ratio: f64,
+    tol: Tol,
+) -> Body<f64> {
+    use geom::Curve3;
+    let mut out = body.clone();
+    let lift = |p: Point3<f64>| k * ((ratio - 1.0) * (p - o).dot(k));
+    let on = |x: f64| (x.abs() - 1.0).abs() < 1e-12;
+    let square = |x: f64| x.abs() < 1e-12;
+    for (_, p) in &mut out.points {
+        *p = *p + lift(*p);
+    }
+    for (_, curve) in &mut out.curves {
+        let crate::CurveGeom::Certified(edge) = curve else {
+            continue;
+        };
+        let (t0, t1) = edge.params();
+        let restated = match edge.carrier().clone() {
+            Curve3::Circle(c) if on(c.axis().dot(k)) => {
+                let by = lift(c.frame().origin());
+                (Curve3::Circle(c.translated(by)), (t0, t1))
+            }
+            Curve3::Circle(c) => {
+                let r = c.radius();
+                let (u, v) = if on(c.u_ref().dot(k)) {
+                    (ratio * r, r)
+                } else {
+                    assert!(
+                        square(c.u_ref().dot(k)),
+                        "a meridian's seam is a principal one, and not {:?}",
+                        c.u_ref()
+                    );
+                    (r, ratio * r)
+                };
+                let size = |x| geom_core::Size::new(x).unwrap();
+                let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
+                (Curve3::Ellipse(ellipse), (t0, t1))
+            }
+            Curve3::Line(l) => {
+                let along = if on(l.dir.get().dot(k)) {
+                    ratio
+                } else {
+                    assert!(
+                        square(l.dir.get().dot(k)),
+                        "a line on or square to the axis"
+                    );
+                    1.0
+                };
+                let origin = l.origin + lift(l.origin);
+                (Curve3::line(origin, l.dir), (along * t0, along * t1))
+            }
+            other => panic!("no such curve is stretched: {other:?}"),
+        };
+        edge.restate_on(restated.0, restated.1);
+    }
+    let keys: Vec<_> = out.surfaces.keys().collect();
+    for key in keys {
+        let restated = match *body.get_surface(key).unwrap() {
+            Surface::Sphere { frame, radius } => {
+                assert!(on(frame.axis().dot(k)) && (frame.origin() - o).norm() < 1e-12);
+                let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
+                Surface::Spheroid { frame, radii }
+            }
+            Surface::Plane { frame } => {
+                assert!(on(frame.axis().dot(k)) || square(frame.axis().dot(k)));
+                let at = frame.origin() + lift(frame.origin());
+                Surface::Plane {
+                    frame: geom::Frame::new(at, frame.axis(), frame.u_ref()),
+                }
+            }
+            ref other => panic!("no such surface is stretched: {:?}", other.kind()),
+        };
+        assert!(crate::test_support::restate_surface(
+            &mut out, key, restated
+        ));
+    }
+    out
+}
+
 /// The first half-edge of `lk`'s cycle; `None` for a lone vertex.
 fn cycle_first<T: Real>(body: &Body<T>, lk: crate::LoopKey) -> Option<crate::HalfEdgeKey> {
     match body.get_loop(lk).expect("the loop").boundary {
@@ -3227,9 +3412,24 @@ pub fn spiric_cap(
     big_r: f64,
     r: f64,
     offset: f64,
-    (v0, v1): (f64, f64),
+    span: (f64, f64),
     tol: Tol,
 ) -> (Body<f64>, EdgeKey) {
+    let (body, arc, _) = spiric_cap_by_way_of(big_r, r, offset, span, &[], tol);
+    (body, arc)
+}
+
+/// [`spiric_cap`] with its way back running from the arc's stop through
+/// `via`, points `(y, z)` of its plane, to the arc's start: with the way's
+/// edges in that order.
+pub fn spiric_cap_by_way_of(
+    big_r: f64,
+    r: f64,
+    offset: f64,
+    (v0, v1): (f64, f64),
+    via: &[(f64, f64)],
+    tol: Tol,
+) -> (Body<f64>, EdgeKey, Vec<EdgeKey>) {
     let spiric = Curve3::Spiric {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
@@ -3283,21 +3483,37 @@ pub fn spiric_cap(
             tol,
         )
         .unwrap();
-    body.mef(
+    let (mut last, mut at, mut way) = (e.he_minus, p1, Vec::new());
+    for &(y, z) in via {
+        at = Point3::new(offset, y, z);
+        let on = body
+            .mev_line(
+                MevSite::Fan {
+                    he1: last,
+                    he2: last,
+                },
+                at,
+                tol,
+            )
+            .unwrap();
+        last = on.he_minus;
+        way.push(on.edge);
+    }
+    let close = body.mef(
         MefSite::Chords {
-            he1: e.he_minus,
+            he1: last,
             he2: e.he_plus,
         },
-        EdgeCurveSpec::line_between(p1, p0),
+        EdgeCurveSpec::line_between(at, p0),
         FaceSurface::Shared {
             key: plane,
             sense: geom_brep::FaceSense::ALONG,
         },
         tol,
-    )
-    .unwrap();
+    );
+    way.push(close.unwrap().edge);
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    (body, e.edge)
+    (body, e.edge, way)
 }
 
 /// The biquadratic net over the unit square (`x = u`, `y = v`) with its

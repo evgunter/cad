@@ -2008,6 +2008,7 @@ pub(crate) mod tests {
                         geom::Surface::Cylinder { .. } => "cylinder",
                         geom::Surface::Cone { .. } => "cone",
                         geom::Surface::Sphere { .. } => "sphere",
+                        geom::Surface::Spheroid { .. } => "spheroid",
                         geom::Surface::Torus { .. } => "torus",
                         _ => return None,
                     };

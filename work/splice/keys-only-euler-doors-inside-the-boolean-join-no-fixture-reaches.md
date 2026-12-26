@@ -25,7 +25,7 @@ and the vouch do not read `tol` (PR 8653's review). But no fixture
 reaches any of the four with rows owed on the face it writes:
 
 - `chord_join::ChordJoiner::rehome_rings`, the `RingSide::Undecided`
-  arm: `strut_in_run` → `Some(true)` → `ring_move_minting`.
+  arm: `ring_in_run` → `Some(true)` → `ring_move_minting`.
 - `chord_join::ChordJoiner::place_pending`: `ring_move_minting(ring, to,
   tol)`, which places a pending pierce ring onto the face of the ring
   its join meets. Callers: `boolean::join::bool_connect`,

@@ -2,10 +2,11 @@
 id: an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing
 kind: issue
 title: An azimuth read over a box that reaches zero length answers the angle 0, which no member may have, and leaves nothing undecided
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: curve/azimuth
 ---
 
 `crates/geom/src/azimuth.rs`, `read_in_as`: a direction whose components'

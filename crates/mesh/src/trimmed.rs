@@ -32,7 +32,7 @@
 //!
 //! Every chart constructs here, from the face's chart row
 //! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
-//! **sphere**, **torus** and **spindle sheet** — and, since M7's montage
+//! **sphere**, **spheroid**, **torus** and **spindle sheet** — and, since M7's montage
 //! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
 //! faces since M8-5, whose Hessian bound is the second-order quotient
 //! statement over the homogeneous nets).
@@ -57,7 +57,7 @@
 //! each image's UV step by the arm's lattice steps
 //! (`geom_brep::Pcurve::speed_bound`) — except the cylinder arm's, which
 //! is chorded at its target alone — and each triangle's certificate is
-//! the row's. A singular row the loop passes (a sphere's pole, a cone's
+//! the row's. A singular row the loop passes (a sphere's or a spheroid's pole, a cone's
 //! apex, a spindle sheet's apex) is a side of the trim polygon
 //! ([`singular_row_shape`]): the loop's lift (`topo::Body::loop_lift`)
 //! runs along the row through the face's turn there, so each run of the
@@ -5966,6 +5966,24 @@ pub(super) mod tests {
                     },
                 ),
                 (
+                    Surface::Spheroid {
+                        frame: geom::Frame::new(far, axis, u_ref),
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                    },
+                    Analytic::Spheroid {
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                        latitudes: (1.0, 0.0),
+                    },
+                ),
+                (
                     Surface::Spindle {
                         frame: geom::Frame::new(far, axis, u_ref),
                         sheet: geom::SpindleSheet::fixture(
@@ -6046,8 +6064,8 @@ pub(super) mod tests {
         }
         assert_eq!(
             seen,
-            3 * (1 + 2 + 2),
-            "the cone's apex, the sphere's poles, the sheet's apexes"
+            3 * (1 + 2 + 2 + 2),
+            "the cone's apex, the sphere's and the spheroid's poles, the sheet's apexes"
         );
     }
 
@@ -7068,14 +7086,19 @@ pub(super) mod tests {
             .map(|t| (pa.x + t * (pb.x - pa.x), pa.y + t * (pb.y - pa.y)))
             .map(|(x, y)| (x.atan2(y) / sin_alpha, x.hypot(y)))
             .collect();
+        assert!(samples.is_sorted_by(|p, q| p.0 <= q.0));
         // A quarter of a step, whatever the lane ships: the row is about
         // which plane the box is read in.
         let c = 0.25;
         let step = (0.11, 0.03);
         let holds = |n: &Node, grow: f64| {
             let half = (c * step.0 * grow, c * step.1 * grow);
-            samples
+            // The samples run in order of `u`: those a step either side of the
+            // rectangle hold every one in it.
+            let from = samples.partition_point(|&(u, _)| u < n.u - step.0);
+            samples[from..]
                 .iter()
+                .take_while(|&&(u, _)| u <= n.u + step.0)
                 .any(|&(u, v)| (u - n.u).abs() <= half.0 && (v - n.v).abs() <= half.1)
         };
         let (mut met, mut bowed) = (0, 0);

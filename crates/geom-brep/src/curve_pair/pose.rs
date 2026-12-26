@@ -673,7 +673,7 @@
 //! **Held to the spans.** The polish is held to the two spans
 //! ([`super::polish::pair_held`]; an endless span holds nothing), as the
 //! walk's is, from the crossing and its foot each put on the turn about
-//! its span's middle ([`Span::branch`]), so a hold clamps a parameter
+//! its span's middle ([`Span::turn_about_middle`]), so a hold clamps a parameter
 //! into its own span and not a turn away from it. **A whole turn holds
 //! nothing either** ([`Span::search_run`]): its seam is where its two ends
 //! meet, and the crossing can stand across it from the start. The start is
@@ -1950,7 +1950,10 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         let region = (self.reach + e) * two;
         // The start on the turn about each span's middle, so a hold
         // clamps a parameter to its own span, not a turn away from it.
-        let (s0, t0) = (self.span_a.branch(s0), self.span_b.branch(t0));
+        let (s0, t0) = (
+            self.span_a.turn_about_middle(s0),
+            self.span_b.turn_about_middle(t0),
+        );
         // Every pair of the window within the band's escalation has its
         // first point within `ℓ` of the crossing along the first carrier,
         // and its second within the escalation of that: both within
@@ -3326,7 +3329,7 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
     // A parameter's point, held to the span.
     let held = |s: &Span<'_, T>, t: T| {
         let (t0, t1) = s.params();
-        let t = s.branch(t);
+        let t = s.turn_about_middle(t);
         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
     };
     let beside = ends.iter().map(|c| held(b, c.tb) - held(a, c.ta));

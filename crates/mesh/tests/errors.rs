@@ -123,6 +123,7 @@ const TESSELLATE_ERROR_FIELDS: &[&str] = &[
     "note:",
     "edge:",
     "what:",
+    "kind:",
     "count:",
     "bound:",
     "requested:",

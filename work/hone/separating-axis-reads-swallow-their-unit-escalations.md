@@ -44,3 +44,25 @@ results, needs the same look.
 - Moved to HONEPAIR (`work/honepair/`) by `git mv`, id and body unchanged: the P2 track opened for one verdict decided on one margin at its own reach: rows that decide two margins one at a time, compose two readings, or lever a reading at the wrong extent. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Read 2026-12-26 (nothing run)
+
+The file is now `crates/topo/src/separating.rs`, and the two reads differ.
+
+- **The anchor axis is answered.** `parted_by` (which `apart` calls) tries
+  its directions inside `k_stats::read_in_turn(SeparatingRead::Apart, ..)`,
+  the `UnitVec3::new(q - p, SeparatingRead::Axis, band).ok()` read among
+  them. Its doc says the record holds the answer and none of the directions
+  tried, and the escalation only where none parts the two: the behaviour
+  this row proposes.
+- **`planar_axis` still ends in `.ok()`**, outside any such turn, since the
+  axes are made before the pair is read. `OperandAxes::of` wraps
+  `face_axes` in `unlogged_but_escalations("F61", ..)`, so a normal's
+  escalation stays on the record on purpose (its doc: a narrower box may
+  read it and offer the direction), whether or not a pair is then parted.
+- `touching_axes` has the same `.ok()` on `SeparatingRead::Axis`; the row
+  does not list it.
+
+What is left is whether `planar_axis`'s escalation can arise: the doc on
+`a_planar_faces_normal_is_levered_at_its_extent_from_below` argues that on
+a built face it cannot (unit normal, certified edge longer than the band).

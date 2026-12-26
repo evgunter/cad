@@ -2,10 +2,11 @@
 id: limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness
 kind: issue
 title: Limb 2 logs other decisions at an enclosure scalar than at the f64 witness
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: curve/edge-nurbs
 ---
 
 Found by reading, in the sweep PR 7716 ran for checks logged at one
