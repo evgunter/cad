@@ -276,6 +276,7 @@ mod tests {
     /// and the next read still forms and holds its value. Red where the lock
     /// is held over `compute`, or where a poisoned one is refused.
     #[test]
+    #[allow(clippy::panic)]
     fn a_panic_leaves_a_shared_memo_readable() {
         static MEMO: LazyLock<Mutex<Memo<u8, u8>>> = LazyLock::new(|| Mutex::new(Memo::new()));
         assert!(catch_unwind(|| read_shared(&MEMO, 1, || panic!("forming"))).is_err());

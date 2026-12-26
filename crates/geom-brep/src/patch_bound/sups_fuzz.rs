@@ -73,13 +73,8 @@ fn a_drawn_charts_sups_are_its_cells() {
     let mut g = fuzz::start("a_drawn_charts_sups_are_its_cells");
     for case in 0..fuzz::scaled(12) {
         let chart = draw_chart(&mut g);
-        let want = patch_cells_across_creases(&chart).map(|cells| {
-            let sups = |c: &PatchCell| {
-                let boxes = [c.s_u, c.s_v, c.s_uu, c.s_uv, c.s_vv];
-                bits(&CellSups::of((c.u, c.v), boxes))
-            };
-            cells.iter().map(sups).collect::<Vec<_>>()
-        });
+        let want = patch_cells_across_creases(&chart)
+            .map(|cells| cells.iter().map(|c| bits(&c.sups())).collect::<Vec<_>>());
         let got = form_chart_sups(&chart.included())
             .map(|sups| sups.iter().map(bits).collect::<Vec<_>>());
         assert!(
