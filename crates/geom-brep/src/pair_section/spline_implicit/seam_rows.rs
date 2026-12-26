@@ -21,7 +21,8 @@ use geom_core::{Point3, Vec3};
 
 use super::carry_rows::{band, listed, pt};
 use crate::pair_section::{
-    CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, PairSection, SsiLane,
+    CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, PairSection,
+    SectionJoint, SiteReading, SpanEnd, SsiLane, Unjoined,
 };
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
@@ -243,4 +244,225 @@ fn a_wall_not_decided_closed_keeps_its_two_sides() {
             "{what}: {refused:?}"
         );
     }
+}
+
+/// The joints of `section`: the ends joined at each, or why they are not.
+fn joints(section: &PairSection<f64>) -> Vec<Result<[(usize, SpanEnd); 2], Unjoined>> {
+    let of = |j: &SectionJoint<f64>| j.joined.map(|at| at.ends);
+    section.joints().iter().map(of).collect()
+}
+
+/// The plane `z = h`, leaned about the seam's point there so that its
+/// normal is `(0, lean, 1)`: it holds `(1, 0, h)` whatever `lean` is.
+fn across(h: f64, lean: f64) -> Surface<f64> {
+    let normal = Vec3::new(0.0, lean, 1.0).normalize();
+    Surface::Plane {
+        frame: geom::Frame::new(pt(1.0, 0.0, h), normal, Vec3::unit_x()),
+    }
+}
+
+/// **A section across a closed wall's seam is joined there**, in either
+/// operand order: a level plane's one arc goes once round, its start and its
+/// end the one point, and a germ at it rides the start one way and the end
+/// the other.
+///
+/// Red against: joints not listed; the two ends listed the other way round.
+#[test]
+fn a_section_across_the_seam_is_joined_at_it() {
+    let (p, w) = (across(0.4, 0.0), tube(SIDES, 0.0, 1.0));
+    for (what, section) in [
+        ("the plane first", listed(&p, &w)),
+        ("the wall first", listed(&w, &p)),
+    ] {
+        assert_eq!(
+            joints(&section),
+            [Ok([(0, SpanEnd::Start), (0, SpanEnd::End)])],
+            "{what}"
+        );
+        let carried = carried(&section).unwrap_or_else(|e| panic!("{what}: it carries: {e:?}"));
+        let Ok(SiteReading::AtJoint(ends)) = carried.site(pt(1.0, 0.0, 0.4), band()) else {
+            panic!("{what}: the seam's point is read at the joint");
+        };
+        let up = |dir| {
+            let (foot, up) = carried.leaving(&ends, dir, band()).unwrap();
+            let on = carried.components()[foot.component].carrier().eval(foot.t);
+            let near = foot.t + if up { 1e-3 } else { -1e-3 };
+            let next = carried.components()[foot.component].carrier().eval(near);
+            assert!(
+                (on - pt(1.0, 0.0, 0.4)).norm() < 1e-6 && (next - on).dot(dir) > 0.0,
+                "{what}: the arc leaves the seam along {dir:?}"
+            );
+            up
+        };
+        assert_ne!(up(Vec3::unit_y()), up(-Vec3::unit_y()), "{what}");
+        assert!(
+            carried.leaving(&ends, Vec3::unit_z(), band()).is_err(),
+            "{what}: no arc leaves along the seam"
+        );
+    }
+}
+
+/// **A wall closed both ways joins a section on one of its seams across the
+/// other**: the ring's two level circles each cross its `u` seam once.
+///
+/// Red against: the ends of a line along a seam not asked.
+#[test]
+fn a_line_along_one_seam_is_joined_at_the_other() {
+    let section = listed(&level(), &torus());
+    let mut joined: Vec<_> = joints(&section)
+        .into_iter()
+        .map(|j| j.unwrap_or_else(|e| panic!("a circle is joined: {e:?}")))
+        .collect();
+    joined.sort_by_key(|ends| ends[0].0);
+    assert_eq!(
+        joined,
+        [0, 1].map(|k| [(k, SpanEnd::Start), (k, SpanEnd::End)])
+    );
+}
+
+/// **A wall not decided closed has no joints**: its sides are rims.
+///
+/// Red against: sides matched by distance alone.
+#[test]
+fn an_open_wall_has_no_joints() {
+    let gap = 3.0 * band().zero();
+    for (what, w) in [
+        ("half a ring", tube(SIDES / 2, 0.0, 1.0)),
+        ("a gap", tube(SIDES, gap, 1.0)),
+        ("a weight", tube(SIDES, 0.0, 2.0)),
+    ] {
+        let section = listed(&across(0.4, 0.0), &w);
+        assert_eq!(joints(&section), [], "{what}");
+    }
+}
+
+/// **A section that leaves the seam nearly along it is not joined**, since
+/// which side it leaves on is in doubt: the plane that holds the seam,
+/// turned about its middle. The two ends are handed to the rule here, since
+/// the march refuses such a section before it lists one
+/// (`work/ssi/a-section-that-crosses-a-closed-walls-seam-at-a-small-angle-refuses-as-a-short-branch.md`).
+///
+/// Red against: the seam's direction not asked.
+#[test]
+fn a_section_nearly_along_the_seam_is_not_joined() {
+    let w = tube(SIDES, 0.0, 1.0);
+    let read = |by: f64| {
+        let normal = Vec3::new(0.0, 1.0, -by).normalize();
+        let p = Surface::Plane {
+            frame: geom::Frame::new(pt(1.0, 0.0, 0.5), normal, Vec3::unit_x()),
+        };
+        let pose = super::SplineImplicitPose::of(&p, &w).unwrap();
+        let end = |k, sense: f64| super::SeamEnd {
+            at: (k, SpanEnd::Start),
+            point: pt(1.0, 0.0, 0.5),
+            leaves: Vec3::new(0.0, by, 1.0).normalize() * sense,
+            along: 0.5,
+        };
+        let lever = pose.ball().lever();
+        super::joined(
+            &pose,
+            ChartAxis::U,
+            (&end(0, 1.0), &end(1, -1.0)),
+            lever,
+            band(),
+        )
+        .map(|joined| joined.ends)
+    };
+    let e = band().zero();
+    for by in [0.0, 0.3 * e, 3.0 * e] {
+        assert_eq!(read(by), Err(Unjoined::Along), "turned by {by:e}");
+    }
+    for by in [100.0 * e, 0.5] {
+        assert_eq!(
+            read(by),
+            Ok([(0, SpanEnd::Start), (1, SpanEnd::Start)]),
+            "turned by {by:e}"
+        );
+    }
+}
+
+/// **Two arcs that cross the seam beside each other are each joined to
+/// itself or not at all**, from nought to thirty of the band's zero apart,
+/// each arc's own two ends apart by a third of it: never the one to the
+/// other, nor either where the other's end is not decided apart.
+///
+/// Red against: the first end within the band taken as the partner; an
+/// in-band end taken as apart.
+#[test]
+fn two_arcs_side_by_side_at_the_seam_are_never_joined_to_each_other() {
+    let e = band().zero();
+    let band_end = band().escalate() / e;
+    let slip = Vec3::new(0.3 * e, 0.0, 0.0);
+    for k in 0..=120 {
+        let apart = 0.25 * f64::from(k);
+        let low = [pt(1.0, 0.0, 0.4), pt(1.0, 0.0, 0.4 + apart * e)];
+        let high = low.map(|p| p + slip);
+        let want = if apart > band_end {
+            [Some(0), Some(1)]
+        } else {
+            [None; 2]
+        };
+        for (order, h, want) in [
+            ("in order", high, want),
+            ("turned round", [high[1], high[0]], [want[1], want[0]]),
+        ] {
+            assert_eq!(
+                super::partners(&low, &h, band()),
+                want,
+                "{apart} of the band's zero apart, {order}"
+            );
+        }
+    }
+}
+
+/// **A third arc that comes in at a joint leaves nothing joined**: two ends
+/// on one side are one point with the one on the other.
+///
+/// Red against: a pairing read from one side alone.
+#[test]
+fn a_third_arc_at_the_seam_leaves_nothing_joined() {
+    let at = pt(1.0, 0.0, 0.4);
+    let other = pt(1.0, 0.0, 0.6);
+    assert_eq!(
+        super::partners(&[at, at, other], &[at, other], band()),
+        [None, None, Some(1)]
+    );
+    assert_eq!(
+        super::partners(&[at, other], &[at, at, other], band()),
+        [None, Some(2)]
+    );
+}
+
+/// **A section that bends at the seam is not joined**: a drop's two sides
+/// meet at a corner there.
+///
+/// Red against: the turn between the two directions not asked.
+#[test]
+fn a_section_that_bends_at_the_seam_is_not_joined() {
+    let ring = [(1.0, 0.0), (0.2, 0.8), (-1.0, 0.0), (0.2, -0.8), (1.0, 0.0)];
+    let ku =
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = ring
+        .iter()
+        .flat_map(|&(x, y)| [pt(x, y, 0.0), pt(x, y, 1.0)])
+        .collect();
+    let drop = Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap(),
+    ));
+    let section = listed(&across(0.4, 0.0), &drop);
+    assert_eq!(joints(&section), [Err(Unjoined::Bend)]);
+}
+
+/// **Two arcs that leave the seam either way are joined at it**: a plane
+/// that leans far enough to run off the wall's rims before it is once round.
+///
+/// Red against: joints read off one arc's two ends alone.
+#[test]
+fn two_arcs_that_meet_at_the_seam_are_joined() {
+    let section = listed(&across(0.4, 2.0), &tube(SIDES, 0.0, 1.0));
+    assert_eq!(
+        joints(&section),
+        [Ok([(0, SpanEnd::Start), (1, SpanEnd::Start)])]
+    );
 }

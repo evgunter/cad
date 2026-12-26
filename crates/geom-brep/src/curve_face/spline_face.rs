@@ -841,7 +841,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         match self.met_with_its_image(x) {
             Met::Still(x) => x,
             Met::Shrinking(x) => self.narrow_by_parts(x),
-            Met::Missed => x,
+            Met::Missed => {
+                debug_assert!(false, "{PROVED_AND_MISSED}");
+                x
+            }
         }
     }
 
@@ -891,6 +894,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 Met::Missed => false,
             });
             let Some(all) = parts.iter().copied().reduce(Cell::round) else {
+                debug_assert!(false, "{PROVED_AND_MISSED}");
                 return held;
             };
             idle = if all == held { idle + 1 } else { 0 };
@@ -1766,6 +1770,10 @@ fn held(found: &[Found], ends: &[Cell], x: Cell, turns: Turns) -> bool {
 fn an_ends(ends: &[Cell], x: Cell, turns: Turns) -> bool {
     ends.iter().any(|e| turns.covers(*e, x))
 }
+
+/// A box proved to hold a solution whose image misses it: every solution in
+/// a box is in its image, so one of the two readings is wrong.
+const PROVED_AND_MISSED: &str = "spline face: no part of a proved box holds its solution";
 
 /// A meeting's box that does not hold its own middle: the walk's fault.
 const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";

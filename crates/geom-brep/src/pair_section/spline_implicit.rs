@@ -1383,7 +1383,7 @@ fn listed(
     let mut at_node: Vec<Vec<(usize, bool, usize)>> = vec![Vec::new(); nodes.len()];
     // Each branch with its shape and the nodes its ends stand at, its
     // carrier minted once the listing has named its rays.
-    let mut read: Vec<(SsiBranch, ComponentShape, Minted)> = Vec::with_capacity(out.branches.len());
+    let mut read: Vec<Branched> = Vec::with_capacity(out.branches.len());
     let extent = pose.ball().certified_diameter();
     for b in out.branches {
         let (shape, minted) = match b.end {
@@ -1421,6 +1421,7 @@ fn listed(
         };
         read.push((b, shape, minted));
     }
+    let marched = read.len();
     let mut unread = Vec::new();
     for (RegionRow { region, row }, reach) in on_the_wall(regions, pose.net(), band) {
         match row {
@@ -1463,7 +1464,7 @@ fn listed(
             });
         }
     }
-    let joints = joints(&pose, &read, band);
+    let joints = joints(&pose, read.split_at(marched), band);
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
     let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
@@ -1545,21 +1546,25 @@ fn listed(
 /// ([`SectionJoint`]), of the branches `read` as they are listed: each
 /// arc end on a side of a channel the wall closes in, and the one end
 /// that stands at it on the opposite side. The two are one point where
-/// their distance is decided zero and each is so of no other end; their
+/// their distance is decided zero and each is so of no other end
+/// ([`partners`]); their
 /// directions are one where the turn between them, levered at the
 /// section's scale, is decided zero, and leave the seam where their turn
-/// off it is decided positive. A section along the seam ends on the other
-/// channel's sides alone, and is joined there where the wall closes in
-/// that one too.
+/// off it is decided positive.
+///
+/// `read` is the marched arcs, then the lines along a side of the chart. A
+/// marched arc's end names the side it is on. A line's end names the side
+/// it lies along, whose whole length it is, so it stands on the side of the
+/// other channel at that end.
 fn joints(
     pose: &SplineImplicitPose<f64>,
-    read: &[(SsiBranch, ComponentShape, Minted)],
+    (marched, lines): (&[Branched], &[Branched]),
     band: Band,
 ) -> Vec<SectionJoint<f64>> {
     let net = pose.net();
     let lever = pose.ball().lever();
     let mut tips: Vec<(ChartSide, SeamEnd)> = Vec::new();
-    for (k, (b, ..)) in read.iter().enumerate() {
+    for (k, (b, ..)) in marched.iter().chain(lines).enumerate() {
         let (from, to) = match b.end {
             BranchEnd::Rim { from, to } => (BranchTip::Rim(from), BranchTip::Rim(to)),
             BranchEnd::Node { from, to } => (from, to),
@@ -1573,14 +1578,34 @@ fn joints(
             let BranchTip::Rim(at) = tip else {
                 continue;
             };
+            let (side, along) = if k < marched.len() {
+                (at.side, at.t)
+            } else {
+                let (fixed, (lo, hi)) = match at.side.fixed {
+                    ChartAxis::U => (ChartAxis::V, net.knot_values_u().domain()),
+                    ChartAxis::V => (ChartAxis::U, net.knot_values_v().domain()),
+                };
+                let across = ChartSide {
+                    fixed,
+                    end: match end {
+                        SpanEnd::Start => ChartEnd::Low,
+                        SpanEnd::End => ChartEnd::High,
+                    },
+                };
+                let along = match at.side.end {
+                    ChartEnd::Low => lo,
+                    ChartEnd::High => hi,
+                };
+                (across, along)
+            };
             let (point, tangent) = b.carrier().ders1(t);
             let end = SeamEnd {
                 at: (k, end),
                 point,
                 leaves: (tangent * sense).normalize(),
-                along: at.t,
+                along,
             };
-            tips.push((at.side, end));
+            tips.push((side, end));
         }
     }
     if tips.is_empty() {
@@ -1601,38 +1626,8 @@ fn joints(
             continue;
         }
         let (low, high) = (on(channel, ChartEnd::Low), on(channel, ChartEnd::High));
-        // How each low end stands to each high one: apart, one point, or
-        // in the band.
-        let stands: Vec<Vec<Option<bool>>> = low
-            .iter()
-            .map(|l| {
-                high.iter()
-                    .map(|h| {
-                        let gap = Margin::norm3(l.point - h.point);
-                        match decide(NurbsSectionRead::SeamEnds, gap, band) {
-                            Ok(Sign::Zero) => Some(true),
-                            Ok(Sign::Positive | Sign::Negative) => Some(false),
-                            Err(_) => None,
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
-        // The one entry of a row or a column that is not apart, where it
-        // is one point.
-        let sole = |stands: &mut dyn Iterator<Item = Option<bool>>| {
-            let mut near = stands.enumerate().filter(|(_, s)| *s != Some(false));
-            match (near.next(), near.next()) {
-                (Some((i, Some(true))), None) => Some(i),
-                _ => None,
-            }
-        };
-        let partner: Vec<Option<usize>> = (0..low.len())
-            .map(|i| {
-                sole(&mut stands[i].iter().copied())
-                    .filter(|&j| sole(&mut stands.iter().map(|row| row[j])) == Some(i))
-            })
-            .collect();
+        let at = |ends: &[SeamEnd]| ends.iter().map(|e| e.point).collect::<Vec<_>>();
+        let partner = partners(&at(&low), &at(&high), band);
         for (l, &partner) in low.iter().zip(&partner) {
             out.push(SectionJoint {
                 point: l.point,
@@ -1651,6 +1646,35 @@ fn joints(
         }
     }
     out
+}
+
+/// **The one point of `high` that each of `low` is**, where there is one:
+/// decided one point with it, and every other pairing of either decided
+/// apart. A third arc that comes in at the seam leaves none.
+fn partners(
+    low: &[geom_core::Point3<f64>],
+    high: &[geom_core::Point3<f64>],
+    band: Band,
+) -> Vec<Option<usize>> {
+    // Whether a pair is one point, or `None` where that is in the band.
+    let one = |l: usize, h: usize| {
+        let gap = Margin::norm3(low[l] - high[h]);
+        match decide(NurbsSectionRead::SeamEnds, gap, band) {
+            Ok(sign) => Some(sign == Sign::Zero),
+            Err(_) => None,
+        }
+    };
+    let sole = |reads: Vec<Option<bool>>| {
+        let mut near = (0..reads.len()).filter(|&i| reads[i] != Some(false));
+        let first = near.next()?;
+        (near.next().is_none() && reads[first] == Some(true)).then_some(first)
+    };
+    (0..low.len())
+        .map(|l| {
+            let h = sole((0..high.len()).map(|h| one(l, h)).collect())?;
+            (sole((0..low.len()).map(|l| one(l, h)).collect()) == Some(l)).then_some(h)
+        })
+        .collect()
 }
 
 /// An arc's end on a side of the wall's chart ([`joints`]).
@@ -1775,6 +1799,9 @@ fn on_the_wall(
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
 /// why it has none ([`listed`]).
 type Minted = Result<[Option<usize>; 2], super::NoCarrier>;
+
+/// A branch as it is listed: its shape and its carrier to mint.
+type Branched = (SsiBranch, ComponentShape, Minted);
 
 /// **The ray an arc end leaves its node along** (C5), by index in
 /// [`SectionNode::RAYS`]: the ray whose sector holds the last box of the
