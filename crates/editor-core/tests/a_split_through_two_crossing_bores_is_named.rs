@@ -12,7 +12,7 @@ use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::test_support::{axes_at, evaluate, in_world, len, moves_at};
 use editor_core::{
     Bodies, CancelToken, EvalOptions, Formula, Frame, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, SplitHalf,
+    ProfileProgram, RecipeNodeId, RoleSeg, SplitHalf, StableName,
 };
 use geom_core::Tol;
 
@@ -43,10 +43,8 @@ fn solid(
 }
 
 /// The block 4 square and 2 high on `z = 0`, less a bore of radius 0.6 about
-/// `z` and one of 0.4 along `y` at `z = 1`, split by the plane that holds the
-/// tangent at azimuth 0.4 of the circle of `radius` about `z` on `z = 0`, and
-/// leans 0.3 in over it.
-fn split(radius: f64) -> (ProfileDoc, RecipeNodeId) {
+/// `z` and one of 0.4 along `y` at `z = 1`.
+fn bored_block() -> (ProfileDoc, RecipeNodeId) {
     let disc = |r| LoopProgram::Circle {
         centre: [len(0.0), len(0.0)],
         radius: len(r),
@@ -58,13 +56,18 @@ fn split(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, block) = solid(doc, block, 2.0, &axes_at([0.0; 3], x, y));
     let (doc, up) = solid(doc, disc(0.6), 4.0, &axes_at([0.0, 0.0, -1.0], x, y));
     let (doc, across) = solid(doc, disc(0.4), 6.0, &axes_at([0.0, -3.0, 1.0], z, x));
-    let (doc, bored) = insert(
+    insert(
         doc,
         Node::Subtract {
             from: block.into(),
             tool: Bodies::spelled(vec![Operand::Node(up).into(), Operand::Node(across).into()]),
         },
-    );
+    )
+}
+
+/// `bored` split by the plane that holds the tangent at azimuth 0.4 of the
+/// circle of `radius` about `z` on `z = 0`, and leans 0.3 in over it.
+fn split(doc: ProfileDoc, bored: RecipeNodeId, radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let ((sp, cp), (sf, cf)) = (0.3_f64.sin_cos(), 0.4_f64.sin_cos());
     let on = [radius * cf, radius * sf, 0.0];
     let at = axes_at(on, [-sf, cf, 0.0], [-sp * cf, -sp * sf, cp]);
@@ -81,23 +84,48 @@ fn split(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-/// **Both halves are named, and agree at every crossing**: where the edge
-/// enters one half by a face it leaves the other, so the two halves say the
-/// same senses, a touch aside, of every line that the plane crosses. The plane
-/// crosses the first bore's rim, touches it, or clears it, and cuts the arcs
-/// that the bores meet in each time. *Breaks if* the way along a spline is
-/// asked of the spline.
+/// `sense` of the crossing of `edge` read against the other half: a seam names
+/// its other side, and any other line runs out where it ran in.
+fn other_half(edge: &StableName, sense: Sense) -> Sense {
+    let Sense::Through { entering } = &sense else {
+        return sense.flipped();
+    };
+    let sides = edge.path.iter().find_map(|seg| match seg {
+        RoleSeg::Seam { a, b } => Some([a, b]),
+        _ => None,
+    });
+    let [a, b] = sides.expect("a line of two things is a seam");
+    let other = if entering.as_slice() == [a.clone()] {
+        b
+    } else {
+        a
+    };
+    Sense::Through {
+        entering: vec![other.clone()],
+    }
+}
+
+/// **Both halves are named, and agree at every crossing**: where a line runs
+/// into one half it runs out of the other. The plane crosses the first bore's
+/// rim, touches it, or clears it, and cuts the arcs that the bores meet in each
+/// time. *Breaks if* the way along a spline is asked of the spline.
 #[test]
 fn a_plane_through_the_bores_meeting_names_both_halves() {
+    let (mut doc, bored) = bored_block();
+    let mut splits = Vec::new();
     for (radius, touches) in [(0.3, false), (0.58, false), (0.6, true), (0.62, false)] {
-        let (doc, split) = split(radius);
-        let ev = evaluate::<f64>(
-            &doc,
-            None,
-            &CancelToken::new(),
-            &EvalOptions::default(),
-            Tol::witness(),
-        );
+        let (next, node) = split(doc, bored, radius);
+        doc = next;
+        splits.push((radius, touches, node));
+    }
+    let ev = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    for (radius, touches, split) in splits {
         if let Some(e) = ev.node_error(split) {
             panic!("a plane at {radius}: {}", e.kind);
         }
@@ -122,7 +150,12 @@ fn a_plane_through_the_bores_meeting_names_both_halves() {
             (said, touch)
         };
         let (below, no_touch) = senses(SplitHalf::Below);
-        let (mut above, touch) = senses(SplitHalf::Above);
+        let (above, touch) = senses(SplitHalf::Above);
+        let above = above.into_iter().map(|((line, sense), held)| {
+            let sense = other_half(&line, sense);
+            ((line, sense), held)
+        });
+        let mut above: BTreeMap<_, usize> = above.collect();
         assert_eq!(no_touch, [], "a plane at {radius}");
         if touches {
             assert_eq!(touch, [Sense::Outside], "a plane at {radius}");
