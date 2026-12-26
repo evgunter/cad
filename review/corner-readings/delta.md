@@ -20,7 +20,7 @@ New findings: 1 MAJOR, 0 MINOR, 2 NOTE.
 
 | | what became of it, and how I know |
 |---|---|
-| N1 MAJOR, `rect_corners` at any width | **cured.** `CornerAt::of_lines` asks a `JointEnd` of both lines' box unless the cell is beside both. My probe, same cases: at `±5ε`, `±1e-6`, `±1e-3` and `±0.05` the head certifies 0 crossing pairs (it was 64, 48, 48, 42 per row). Case 18678 of seed 11 no longer certifies; with the width unasked it does again. |
+| N1 MAJOR, `rect_corners` at any width | **cured.** `CornerAt::of_lines` asks a `JointEnd` of both lines' box unless the cell is beside both. My probe, same cases: at `±5ε`, `±1e-6`, `±1e-3` and `±0.05` the head certifies 0 crossing pairs (at `83a679031f` it was 64, 48, 48 and 42). Case 18678 of seed 11 no longer certifies; with the width unasked it does again. |
 | N2, the sphere's whole turn | **cured.** `within_turn`'s doc and `window_of`'s comment now say that `turn_start` may move it. |
 | N3, `vacuous`'s width | **cured.** It asks the width, and the README line is true of what is left. |
 | N4, joints at a large radius | **answered** in `JointEnd`'s doc. |
@@ -59,9 +59,9 @@ Probe `zz_open2`, 348 crossing pairs at each width, default ε:
 
 | `d` | certified, head | certified, main | head with this use of `ThinLine` withdrawn |
 |---|---|---|---|
-| `0.001ε` (`1e-12`) | **210** | 0 | @@A |
-| `0.1ε` | **210** | 0 | @@B |
-| `0.5ε` | **162** | 0 | @@C |
+| `0.001ε` (`1e-12`) | **210** | 0 | 0 |
+| `0.1ε` | **210** | 0 | 0 |
+| `0.5ε` | **162** | 0 | 0 |
 | `1ε`, `1.9ε` | 0 | 0 | 0 |
 | `2.1ε`, `10ε` | 0 | 0 | 0 |
 
@@ -80,7 +80,7 @@ happens inside an enclosure `4ε` wide "is a meeting at the vertex". That is
 true of an end, whose enclosure is small on both axes. A line's is small
 across it alone. What is conceded is a strip as long as the cell.
 
-**What limits it.** The crossing is as deep as the line is wide. I reached no
+**What limits it.** The crossing is never deeper than the line is wide. I reached no
 body with it. A line `1e-12` wide needs no parameter box, though: it is a few
 thousand roundings.
 
@@ -91,7 +91,10 @@ thousand roundings.
 | open-side use withdrawn, touch kept | 8 of 8 pass |
 | touch use withdrawn, open side kept | 2 fail: `the_coaxial_seam_at_interval`, `the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex` |
 
-@@BODIES
+My own bodies, with the open-side use withdrawn, at the default ε and
+`1.37e-12`: 261 of them, the same ones hold. Notched bends at `Interval` take
+more splits (5,569 against 5,436, and 9,070 against 8,391). I did not run the
+lane's fast and slow sets with it withdrawn.
 
 ### NOTE
 
@@ -163,8 +166,9 @@ as inside the partner between those runs. The random check does not find M1.
 It draws no partner that leaves the line by less than ε.
 
 **3. Lost answers.** None. My 501 bodies and poses, at both scalars and the
-three ε: the same ones hold as at `83a679031f`, and nothing that main
-(`8199263fc2`, my earlier run) certifies is lost. Splits are equal or fewer.
+three ε, against my logs of both earlier heads: the same ones hold as at `83a679031f`, and nothing that main
+(`8199263fc2`, my earlier run) certifies is lost. Splits are equal to
+`83a679031f`'s or fewer.
 
 **4. The README and the BODY.** M2 is what I found untrue. The *Not yet* list
 is true by reading. I did not check the BODY's counts of what the lane ran.
