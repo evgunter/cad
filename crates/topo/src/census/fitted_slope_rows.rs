@@ -456,17 +456,16 @@ fn a_pocket_that_arches_inside_its_block_passes_interval() {
 /// on the faces beside it.
 fn net_floor(tool: &mut Body<f64>) {
     let up = Vec3::new(0.0, -1.0, 1.0).normalize();
-    let floor = tool
-        .faces()
-        .map(|(f, _)| f)
-        .find(|&f| faces(tool, f, -up))
-        .unwrap();
-    let face = tool.get_face(floor).unwrap();
-    let Ok(&geom::Surface::Cylinder { frame, radius }) = tool.get_surface(face.surface) else {
-        panic!("a cylinder for a floor");
-    };
-    let (centre, radius) = (frame.origin(), radius.get());
     let axis = Vec3::new(0.0, 1.0, 1.0).normalize();
+    let (floor, centre, radius) = tool
+        .faces()
+        .find_map(|(f, face)| match face.surface() {
+            Ok(geom::Surface::Cylinder { frame, radius }) => {
+                (frame.axis().dot(axis) > 0.99).then(|| (f, frame.origin(), radius.get()))
+            }
+            _ => None,
+        })
+        .expect("a cylinder for a floor");
     let toward = (P::origin() - centre).normalize();
     // The arc past the keel's two ends, by its end points and the meet of
     // its tangents there.
