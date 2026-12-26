@@ -3,7 +3,7 @@
 **Verdict: NOT-MERGEABLE-AS-IS.** Head `8678d38e87`. The split half (`EdgeCurveSpec::placed`) held up
 under everything I tried. The Boolean's half (`describe_edges`) leaves bodies
 with edges that main joins, against DESIGN `[topology.conventions]`, maximal edges.
-The fix looks small, and the rest can land as it is.
+The rest can land as it is.
 
 "Main" below is `261d6812d4`, the PR's base ref; the merge base is `f30eea0b35`.
 "Control" is that main plus the PR's `geom-brep` and `topo` diff without `ops.rs`.
@@ -38,9 +38,8 @@ none can. Its unit test uses a cylinder and a ball that cross.
 *Witness.* `a_square_bar_cut_and_united_is_the_bar_again` in `probes.patch`,
 0.1 s: green on main and the control, red on the PR.
 
-*Two ways out.* Keep the row only where the tangency has no certificate, or
-teach `joinable` a smooth row. The first alone would still leave a torus joint
-unjoinable, once the elbow unions of the PR's last section build.
+*Two ways out.* Keep the row only where the tangency has no certificate (a torus
+joint then still never joins), or teach `joinable` a smooth row.
 
 ## MINOR 2: `face_loop_joints` now calls those smooth joints corners (sure, demonstrated)
 
@@ -72,8 +71,8 @@ row.
    new interval. I built no axial solid with a smooth row whose arc moves. The
    planar and draft doors hold lines only. The general door (`replace_face`)
    states a witness for a moved wall. 243 shell runs on the PR gave no row refusal.
-5. **An existing red, not the PR's** (sure): the mirrored `three-l` pipe of my
-   draw does not validate, on main and on the PR alike. I did not look into it.
+5. **An existing red, not the PR's** (sure): my mirrored `three-l` pipe does not
+   validate, on main and on the PR alike. I did not look into it.
 
 ## The claims
 
