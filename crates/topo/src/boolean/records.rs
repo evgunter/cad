@@ -685,6 +685,48 @@ impl ContactRecords {
         Ok(out)
     }
 
+    /// The records at `kept`, their places among these, carried onto `result`
+    /// as [`Self::carried_through`] carries them, each cited and refused by
+    /// its place here. An op leaves out a touch that its gate reads again
+    /// ([`crate::Made`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::carried_through`].
+    ///
+    /// # Panics
+    ///
+    /// Where `kept` names a place past the last record.
+    pub fn carried_through_only<T: crate::props::AtRestPolicy>(
+        &self,
+        kept: &[usize],
+        input: u32,
+        lineage: &crate::Lineage,
+        result: &Body<T>,
+        band: geom_core::Band,
+        region: Option<T::RegionLane>,
+    ) -> Result<Self, CarryRefusal> {
+        let place = |k: u32| super::reduce::index(kept[k as usize]);
+        let some: Self = kept.iter().map(|&k| self.rows[k].clone()).collect();
+        let carried = some
+            .carried_through(input, lineage, result, band, region)
+            .map_err(|refusal| {
+                let at = place(refusal.record());
+                refusal.renumbered(at)
+            })?;
+        Ok(carried
+            .recited(|backing| {
+                vec![match backing {
+                    Backing::Carried { input, record } => Backing::Carried {
+                        input,
+                        record: place(record),
+                    },
+                    decided @ Backing::Decided(_) => decided,
+                }]
+            })
+            .unwrap_or_else(|k| unreachable!("record {k} cites a record, renumbered")))
+    }
+
     /// These records carried onto `result` as [`Self::carried_through`]
     /// carries them, the members each division names removed being
     /// cells of `removed` (the op's input, or a body the op cut it in),

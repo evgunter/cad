@@ -975,8 +975,6 @@ tier 3 kept takes the bundle, never the bare body.
   a blend refuses where another piece rests on the blended one within its
   fill
   (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
-  a draft refuses where the material it adds overlaps another piece
-  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
   and nothing quiets an overlap of added material
   (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said

@@ -1210,6 +1210,121 @@ fn a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own() {
     }
 }
 
+/// The names of `node`'s faces on the plane with outward normal `n` through
+/// `at`.
+fn faces_on(doc: &ProfileDoc, node: RecipeNodeId, n: [f64; 3], at: [f64; 3]) -> Vec<StableName> {
+    let ev = crate::blocks::run(doc);
+    let body = fixture::in_space(framed(&ev, node, 0));
+    let there = |f| {
+        topo::face_normal::face_plane(&body, f).is_some_and(|p| {
+            let to = Point3::new(at[0], at[1], at[2]) - p.origin;
+            (p.normal - geom_core::Vec3::new(n[0], n[1], n[2])).norm() < 1e-9
+                && to.dot(p.normal).abs() < 1e-9
+        })
+    };
+    fixture::table(&ev, node)
+        .iter()
+        .filter_map(|(name, entry)| match entry {
+            Entry::Unique(r) => match r.key {
+                EntityKey::Face(f) => there(f).then(|| name.clone()),
+                _ => None,
+            },
+            Entry::Tied(_) => None,
+        })
+        .collect()
+}
+
+/// `walls` of `of` drafted by `slope` along +z from the level at `z0`: a wall
+/// is `slope·(z − z0)` further into its material at height `z`.
+fn drafted(
+    doc: ProfileDoc,
+    of: RecipeNodeId,
+    walls: Vec<StableName>,
+    z0: f64,
+    slope: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let read = Operand::output(of, 0);
+    let level = |z| plane_on(&doc, read.clone(), [0.0, 0.0, z], [0.0, 0.0, 1.0]);
+    let node = Node::draft(
+        read.clone(),
+        walls,
+        level(z0),
+        editor_core::pose::RoleRead::through(level(0.0).read, editor_core::pose::PoseRole::Normal),
+        fixture::ang(slope.atan()),
+    );
+    insert(doc, node)
+}
+
+/// **A draft that leans a wall into another piece builds, and says so once**,
+/// as a fillet does. The L's wall at `x = 2`, 1 wide and 1 high, leans out by
+/// `z/2`, at f64 and at Interval, over a second piece that it runs into, that
+/// lies whole in what it adds, that holds that whole, and that it stops short
+/// of. A piece seated on the wall drafts too: leaning in leaves it, and
+/// leaning out runs into it. Red where the draft refuses for another piece,
+/// or an overlap goes unsaid.
+#[test]
+fn a_draft_leaning_into_another_piece_builds_with_a_finding_of_its_own() {
+    let across =
+        |x: (f64, f64), y: (f64, f64)| vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+    let (within, tall) = ((0.25, 0.75), (0.0, 1.0));
+    for (what, ring, z, slope, before, new) in [
+        ("into it", across((2.2, 3.0), within), tall, -0.5, 0, 1),
+        (
+            "round it",
+            across((2.1, 2.2), within),
+            (0.6, 0.8),
+            -0.5,
+            0,
+            1,
+        ),
+        (
+            "within it",
+            across((1.5, 3.0), (-0.5, 1.5)),
+            (-0.5, 1.5),
+            -0.5,
+            1,
+            1,
+        ),
+        ("short of it", across((2.6, 3.0), within), tall, -0.5, 0, 0),
+        (
+            "into its seat",
+            across((2.0, 3.0), within),
+            tall,
+            -0.5,
+            0,
+            1,
+        ),
+        ("off its seat", across((2.0, 3.0), within), tall, 0.5, 0, 0),
+    ] {
+        let (doc, _, asm) = ell_and("draft-reaches", ring, z);
+        assert_eq!(interference(&doc, asm, 0), before, "{what}: the ⊔'s own");
+        let mut wall = faces_on(&doc, asm, [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
+        assert_eq!(wall.len(), 1, "{what}: the L's wall");
+        let (doc, d) = drafted(doc, asm, vec![wall.remove(0)], 0.0, slope);
+        assert_eq!(at_interval(&doc, d, 0), Ok(2), "{what}, at Interval");
+        assert_eq!(told_at_both(&doc, d), [(new, 0); 2], "{what}");
+        assert_eq!(interference(&doc, d, 0), before + new, "{what}");
+    }
+}
+
+/// **Each drafted piece says its own overlaps**: the L and a third piece lean
+/// one wall each into the piece between them, in one request.
+#[test]
+fn two_drafted_pieces_each_say_their_overlap_with_a_third() {
+    let block = |x: (f64, f64)| vec![(x.0, 0.0), (x.1, 0.0), (x.1, 1.0), (x.0, 1.0)];
+    let (doc, asm) = ell_and_two("two-drafts-into-one", block((3.0, 4.0)), {
+        vec![(2.3, 0.25), (2.7, 0.25), (2.7, 0.75), (2.3, 0.75)]
+    });
+    let walls = [([1.0, 0.0, 0.0], 2.0), ([-1.0, 0.0, 0.0], 3.0)]
+        .map(|(n, x)| faces_on(&doc, asm, n, [x, 0.0, 0.0]).remove(0));
+    for wall in &walls {
+        let (doc, d) = drafted(doc.clone(), asm, vec![wall.clone()], 0.0, -0.45);
+        assert_eq!(told_at_both(&doc, d), [(1, 0); 2], "one wall");
+    }
+    let (doc, d) = drafted(doc, asm, walls.to_vec(), 0.0, -0.45);
+    assert_eq!(told_at_both(&doc, d), [(2, 0); 2], "both walls");
+}
+
 /// The L with its concave edge at `(1, 1)`, a second piece on `ring`, and a
 /// third on `bar`, assembled.
 fn ell_and_two(

@@ -5682,7 +5682,7 @@ pub(crate) fn walls_cross<T: Decide>(
 /// its boundary edges, its vertices and the box holding its boundary.
 pub(crate) struct MovedWall<T: Real> {
     pub(crate) face: FaceKey,
-    solid: SolidKey,
+    pub(crate) solid: SolidKey,
     origin: geom_core::Point3<T>,
     normal: geom_core::Vec3<T>,
     /// Every boundary edge as its two ends and its carrier: a line, a
