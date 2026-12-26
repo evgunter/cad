@@ -32,21 +32,25 @@ The bar: "is cut by a plane".
   `an-ellipse-with-equal-semi-axes-is-a-second-circle` is the general
   defect). A tangent plane is a point, refused as a carrier, as the
   sphere's is. `route`'s `(Plane, Spheroid)` rows flip to implemented.
-- Every reader a plane cut reaches learns the spheroid, each composed
-  with the stretch: the line × spheroid crossing is the line pulled
-  back against `line_sphere_roots` (`curve_face/line_quadric.rs`) with
-  its root metered in true space; the section bounds
-  (`intersect/section_bounds.rs`); the germ arm (`topo/src/boolean/join.rs`'s
-  `(Plane, Sphere)` → `KindArm::PlaneWall` row, its spheroid twin);
-  containment of a trimmed spheroid face (`topo/src/sphere_region.rs`'s
-  door, composed); the point-in-solid ray's spheroid arm.
-- Through the public boolean, ∪, ∖ and ∩ of a full spheroid (prolate
-  and oblate) with three bricks build, at rest, and measure inside
-  their certified bounds: a brick crossing the wall at the equator, a
-  slab over a pole, a brick wholly inside. A body cut by a plane
-  oblique to the axis has an ellipse rim.
-- Every other curved pair against a spheroid refuses typed, naming the
-  pair (unit 1's refusals unchanged).
+- The plane's gap to the spheroid is the support function's,
+  `√(a²(1 − n_z²) + c²n_z²)` less the plane's distance from the centre,
+  exact in metres.
+- The sector's face at a vertex reads a spheroid's normal
+  (`topo::sector_face`), and the boolean's doors take the line × spheroid
+  crossing.
+- Through the public boolean, ∪, both ∖ and ∩ of a full spheroid (prolate
+  and oblate) build, at rest, and measure inside their certified bounds,
+  with a slab square to the axis over a pole and a brick wholly inside.
+- A cut whose rim is neither a parallel nor a meridian refuses typed, as
+  does every other curved pair against a spheroid.
+
+**Where the rest went** (split 2026-12-26, on the measurement below). The
+point-in-solid ray's spheroid arm and the line × spheroid crossing are
+PR 11690's, whose final check needs them. The brick across the wall, the
+aslant rim and its face's measure are
+`a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`. The poses
+that a sphere builds beyond those are
+`a-spheroid-meets-a-plane-wherever-a-sphere-does`.
 
 ## Check first
 
@@ -75,7 +79,7 @@ by that door, and if it grows past H, **stop and report**.
   - **The residual's size is no distance.** At the band it is the distance `δ` to first order. Farther outside it is between `δ/(a/c + c/a)` and `δ`. Farther inside it is at least `δ`, so as a clearance it is on the unsafe side.
   - **The inverse is no foot.** A point `δ` off the surface reads the place on its ray from the centre, up to `(a/c + c/a)/2 · δ` from it: 5δ at 10:1. So a point within ε can read a place outside ε. The azimuth is exact. A door that needs a foot brings its own.
 
-- 2026-12-26 — What this unit owes for an edge aslant on a spheroid (PR 11690):
+- 2026-12-26 — What is owed for an edge aslant on a spheroid (PR 11690), now by `a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`:
   - **Such an edge has no pcurve.** The rim of a cut that is neither a parallel nor a meridian is refused by `PcurveCertifyError::UnsupportedChart`, whose words are that only those two are imaged yet and that the geometry is valid. `an_edge_aslant_on_a_spheroid_is_refused_as_unbuilt` (`sweep`) holds it. The body of an oblique cut is not at rest until its rim is imaged, so this unit brings the image, and turns that row into one that builds. `geom_brep::unprojected` goes then.
   - **The point-in-face door is built.** `topo::spheroid_region` reads a face bounded by any plane sections, aslant ones too, so "containment of a trimmed spheroid face" is owed nothing.
 
