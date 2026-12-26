@@ -5358,11 +5358,11 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
             assert!(
                 shown.contains("held short by the curvature against the tolerance")
                     && shown.contains(
-                        "Recourse: name a domain around just the feature traced, or loosen \
-                         the tolerance",
+                        "Recourse: move the surfaces so the branch where they meet is shorter \
+                         or bends less sharply",
                     )
-                    && shown.ends_with(geom_core::KERNEL_LIMIT_LAST_RESORT)
-                    && !shown.contains("feature extent"),
+                    && !shown.contains("loosen")
+                    && !shown.contains("domain"),
                 "{shown}"
             );
         }

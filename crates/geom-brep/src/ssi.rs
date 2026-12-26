@@ -1888,9 +1888,7 @@ impl SsiError {
             // The idealized step is the extent's. The diagonal ends an
             // open branch in one step, so its spending the budget is the
             // kernel's. A curvature-held count
-            // goes as the curvature against the tolerance: the domain
-            // shortens an open branch, and the tolerance is the last
-            // resort.
+            // goes as the curvature against the tolerance.
             Self::StepBudget { bound, .. } => step_budget_end(*bound),
             // The certifying doors read a seed that will not settle as no
             // branch; only a door seeded by its caller reports it.
@@ -2743,7 +2741,13 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
         }
         StepBound::Cap(StepCap::Diagonal) => End::Defect,
         StepBound::Curvature | StepBound::Both(StepCap::Diagonal) => {
-            End::last_resort(STEP_BUDGET_CURVATURE_RECOURSE)
+            // The count goes as the branch's length and its curvature,
+            // which the geometry moves. It is still the kernel's budget
+            // that stopped, so it stands as a limit.
+            End::Text(
+                STEP_BUDGET_CURVATURE_RECOURSE.into(),
+                Ok(Refusal::Unsettled),
+            )
         }
     }
 }
@@ -2760,11 +2764,9 @@ const STEP_BUDGET_STALL_RECOURSE: &str = concat!(
 );
 
 /// [`SsiError::StepBudget`]'s ending where the curvature held the
-/// steps short: the domain still shortens an open branch.
-const STEP_BUDGET_CURVATURE_RECOURSE: &str = concat!(
-    "Recourse: name a domain around just the feature traced, or loosen the tolerance, ",
-    geom_core::kernel_limit_last_resort!()
-);
+/// steps short: a branch that is shorter, or that bends less, takes fewer.
+const STEP_BUDGET_CURVATURE_RECOURSE: &str = "Recourse: move the surfaces so the branch where they \
+     meet is shorter or bends less sharply";
 
 /// [`SsiError::StepBudget`]'s ending where the idealized step held the
 /// steps short: it is a thousandth of the caller's feature extent.
@@ -5701,8 +5703,8 @@ mod ending_tests {
     /// and the geometry; the march's budget by the rungs that held its
     /// steps (the geometry for the crossing cap, the extent for the
     /// idealized step, the kernel for a re-march or the diagonal, the
-    /// domain and the last resort for the curvature, the crossing's and
-    /// the curvature's together for both); a refinement the certificate
+    /// geometry for the curvature, the crossing's and the curvature's
+    /// together for both); a refinement the certificate
     /// exhausted by its stop (the tolerance at the step budget, the
     /// limb's own ending at the band); a caller's
     /// seed by the seed, and one settled off the domain by the seed and
