@@ -4384,16 +4384,19 @@ the lanes report.
 waits on EMBEDGATE's gate; `a-torus-face-outside-its-loops-…`,
 `two-regions-of-one-surface-…` and `the-pcurve-door-…` are parked.
 
-**`topo`'s slow set on main** (`02e2b622d81`): red so far are
-`the_public_surface_door_is_read_only_outside_the_crate` (it names
-`census.rs`, `census/standing_rows.rs`, `spline_trim/side/revolved_rows.rs` and
-`tier3_tests.rs`; find out which PR of ours put a read there, and mend it),
-`production_reads_an_edges_curve_only_through_the_view` (`live.rs`, `read_loop`),
-`every_withdrawn_tolerance_stays_withdrawn`
-(`transverse_frame_reach_past_tangency` now passes) and
-`the_square_wall_arm_agrees_with_the_traced_section` (seed
-`0x3c56888f1693264b`). GREEN has rows by these names; whether each covers this
-red was not checked.
+**`topo`'s slow set on main** (`02e2b622d81`), as far as it got (see the last
+lines of this entry): nine reds, all on file. One is SCALAR's to mend, and easy:
+`main-red-topos-own-code-reads-a-faces-surface-through-the-public-door`. The
+others have open rows of GREEN's, GERM's or EMBEDCORNER's by the tests' names:
+`every_withdrawn_tolerance_stays_withdrawn`,
+`the_square_wall_arm_agrees_with_the_traced_section` (seed `0x3c56888f1693264b`),
+`production_reads_an_edges_curve_only_through_the_view`,
+`every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_…` and
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex_…` at `Interval` (one cause),
+`a_post_in_band_of_its_holes_wall_is_not_shown_apart`, and the two slit rows of
+`a_keel_on_the_floor_subtracts_as_a_slit`. `every_door_s_slit_…` now stops on
+`Refused(Sliver { predicate: "topo::ClearanceRead::SelfGap" })`, and its row
+says `Budget`.
 
 **What this sitting learnt, for briefs.** A PR that makes the kernel refuse
 more was wrong about sound bodies four times (PRs 11092, 11129, 11204, 11219):
