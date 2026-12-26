@@ -389,7 +389,7 @@ fn net(seed: u64, tol: Tol) {
         // by up to `by`·ε: past the limit unless the nudges are forgiven.
         let by: f64 = by.parse().unwrap();
         let n = 4 + d.pick(5);
-        let few = [d.of(0.3, 1.6), d.of(1.7, 3.0), d.of(-0.9, -0.3)];
+        let few = [d.of(0.3, 1.6), if std::env::var_os("RV_WIDE").is_some() { d.of(3.3, 4.8) } else { d.of(1.7, 3.0) }, d.of(-0.9, -0.3)];
         let few = if d.pick(3) == 0 { [few[0], few[0] * 0.7, few[2]] } else { few };
         let chain = d.pick(4) == 0;
         l.zs = vec![0.0]; for _ in 1..n { let z = l.zs.last().unwrap() + d.of(0.3, 1.5); l.zs.push(z) }
