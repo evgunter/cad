@@ -71,6 +71,11 @@
 //! `docs/predicate-dimension-audit.md`). topo's own door drops more, the answer
 //! among it (the same row).
 //!
+//! *Not yet*: two conics that all but touch beside an arc's end. Where the walk
+//! cut says whether that touch is on the arc, so a box can answer no meeting,
+//! which is so, where a member refuses
+//! (`work/attempts/a-refused-touch-is-on-or-off-the-arc-by-where-the-walk-cut.md`).
+//!
 //! **This is the one list of the readings that leave nothing.** Most are taken
 //! on the log, where an undecided one leaves its escalation. The others are
 //! found by their doors: `proved(`, `prove_one_sided(`, `first_road(`,

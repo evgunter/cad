@@ -237,6 +237,33 @@ fn either_order_gives_one_answer() {
     }
 }
 
+/// **A look for a run that no member shares leaves nothing on the record**: two
+/// segments a metre apart, their ends boxed by a millimetre. The box does not
+/// answer beside them, and so looks for a run that some member may share; its
+/// middle has no need to. Red where that look's verdicts stay.
+#[test]
+fn a_look_for_a_run_that_is_not_there_leaves_no_verdict() {
+    let read = |half: f64| {
+        let wide = |x: f64| Interval::from_bounds(x - half, x + half);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let pair = (
+            (
+                Point3::new(at(0.0), at(0.0), at(0.0)),
+                Point3::new(at(0.5), wide(2.0), at(0.0)),
+            ),
+            (
+                Point3::new(at(1.0), wide(2.0), at(1.0)),
+                Point3::new(at(0.0), at(1.0), wide(0.0)),
+            ),
+        );
+        let (verdicts, open) = record(pair);
+        let overlap = EdgePairPose::Overlap.erased();
+        let asked = verdicts.iter().filter(|v| v.0 == overlap).count();
+        (asked, open)
+    };
+    assert_eq!(read(1.336_976_969e-3), read(0.0));
+}
+
 /// **An answer over a box is every drawn member's**: drawn pairs whose ends
 /// are boxes, up to 500 m out. Whether they overlap is one of the answers
 /// where the box records it. A question that asks a bare reading and a charged
