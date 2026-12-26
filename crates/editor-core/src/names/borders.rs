@@ -793,7 +793,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         answers.walls(boundaries.len(), &mut wall)
     }
 
-    /// Whether two of a face's obstacles have a point in common.
+    /// Whether two of a face's losses have a point in common.
     ///
     /// *Not yet:* one member's part of a region is read as one, though it can be
     /// in several pieces
