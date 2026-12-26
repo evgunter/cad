@@ -394,6 +394,26 @@ impl<T: Real> UnitVec3<T> {
         self.get().orthonormal_basis()
     }
 
+    /// **`u × v` of this direction and `other`**, good to a few roundoffs of
+    /// its own length at any angle: along their common normal, and as long as
+    /// their sine.
+    ///
+    /// At a point scalar it is read as `(u + v) × (v − u) / 2`, equal to
+    /// `u × v` over the reals. Between unit vectors the sum and the
+    /// difference are square to each other, so nothing cancels in it, where
+    /// [`Vec3::cross`] cancels near parallel and tilts the normal by a
+    /// roundoff over the sine. At an enclosure scalar it is `u × v` as
+    /// written: a stated direction is there every unit vector that rounds to
+    /// it, whose normals spread as far whatever the form.
+    #[must_use]
+    pub fn cross(self, other: Self) -> Vec3<T> {
+        let (u, v) = (self.0, other.0);
+        match T::WITNESS {
+            crate::Witness::Inexact => (u + v).cross(v - u) * T::from_f64(0.5),
+            crate::Witness::Exact => u.cross(v),
+        }
+    }
+
     /// **The direction along `v`**, a vector of any length over it
     /// ([`Real::unit_along`]), nothing decided. A `v` with no direction,
     /// zero or not finite, is poison. A construction that can decide its

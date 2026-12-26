@@ -2,7 +2,8 @@
 //! calls its site's own generic formula, at `f64` and at `Interval`, on
 //! inputs a diagonal apart, and holds the `f64` value within the
 //! admission floor of both ends of the enclosure (the geom-core README,
-//! "Float rounding"). The draws, the measure and the budget are the
+//! "Float rounding"). Two crossing lines' gap is held against exact
+//! arithmetic instead ([`crossing_gap`]). The draws, the measure and the budget are the
 //! shared harness's ([`test_utils::admission`]); a change at a site moves
 //! its row.
 //!
@@ -274,10 +275,24 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
     vec![ruled.discriminant(&cell), ruled.discriminant_slope(&cell)]
 }
 
+/// `d` with its second direction leaned off its first, either way along it,
+/// by a sine between `least` and one, log-uniform by the draw's angle.
+fn nearly_parallel(d: &Draw, least: f64) -> Draw {
+    let sine = least.powf(d.cs.0.abs());
+    let (a, off) = (vector::<f64>(d.a), vector::<f64>(d.b));
+    let b = a * d.cs.1.signum() + a.cross(off).normalize() * sine;
+    let b = b.normalize();
+    Draw {
+        b: [b.x, b.y, b.z],
+        ..*d
+    }
+}
+
 /// **Two crossing cylinders' gap** ([`crate::Reach::common_perpendicular`],
 /// by [`crate::pair_section::CylinderCylinderPose::decide`]): axes through
-/// `p` along `a` and `q` along `b`, radii `l0`, `l1`. A draw whose pose
-/// does not decide at both scalars reads nothing.
+/// `p` along `a` and `q` along `b`, radii `l0`, `l1`, against the stored
+/// axes' own in exact arithmetic ([`geom_core::test_support::exact_pass`]).
+/// Where a decision on the gap is in band the draw reads nothing.
 fn crossing_gap(d: &Draw) -> Vec<Reading> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -289,37 +304,21 @@ fn crossing_gap(d: &Draw) -> Vec<Reading> {
         }
     };
     let (a, b) = (wall(d.p, d.a, d.lengths[0]), wall(d.q, d.b, d.lengths[1]));
-    let (ai, bi) = (
-        a.fixture_at(geom_core::lift::Stated(iv)),
-        b.fixture_at(geom_core::lift::Stated(iv)),
-    );
-    let whole = floor().diagonal;
-    let region = crate::ExtentBall::fixture(Point3::origin(), whole);
-    let region_i = crate::ExtentBall::fixture(Point3::origin(), iv(whole));
-    let ruled = crate::pair_section::CylinderCylinderPose::decide(
-        &a,
-        &b,
-        &crate::Reach::Ball(region),
-        band,
-    )
-    .and_then(Result::ok)
-    .and_then(|p| p.ruled());
-    let ruled_i = crate::pair_section::CylinderCylinderPose::decide(
-        &ai,
-        &bi,
-        &crate::Reach::Ball(region_i),
-        band,
-    )
-    .and_then(Result::ok)
-    .and_then(|p| p.ruled());
-    let (Some(f), Some(i)) = (ruled, ruled_i) else {
+    let region = crate::ExtentBall::fixture(Point3::origin(), floor().diagonal);
+    let reach = crate::Reach::Ball(region);
+    let Some(Ok(pose)) = crate::pair_section::CylinderCylinderPose::decide(&a, &b, &reach, band)
+    else {
         return Vec::new();
     };
-    vec![Reading {
-        value: f.gap,
-        lo: i.gap.lo(),
-        hi: i.gap.hi(),
-    }]
+    let crate::pair_section::CcStance::Crossing { gap, .. } = pose.stance() else {
+        return Vec::new();
+    };
+    let [one, other] = pose.axes().map(|axis| {
+        let axis = axis.get();
+        [axis.x, axis.y, axis.z]
+    });
+    let [(lo, hi), ..] = geom_core::test_support::exact_pass((d.p, one), (d.q, other), 0.0);
+    vec![Reading { value: gap, lo, hi }]
 }
 
 /// **The sites' families hold the floor at the diagonal**, each read by
@@ -428,14 +427,12 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
                 .collect()
         },
     );
-    // The gap the discriminant is read off is printed, not held: it
-    // divides by the axes' sine.
-    print(
-        "crossing_gap",
-        |rng| [tilt(rng), tilt(rng), 0.0],
-        |[one, other, _]| [one, other],
-        crossing_gap,
-    );
+    let walls = |rng: &mut test_utils::fuzz::Rng| [tilt(rng), tilt(rng), 0.0];
+    let kept: Radii = |[one, other, _]| [one, other];
+    read("crossing_gap", walls, kept, crossing_gap);
+    read("crossing_gap near parallel", walls, kept, |d| {
+        crossing_gap(&nearly_parallel(d, band().escalate() / floor().diagonal))
+    });
 }
 
 /// **Each site reads its exact pose**: at integer poses whose readings

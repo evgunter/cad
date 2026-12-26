@@ -44,11 +44,6 @@ re-posing that empties a file lowers or drops its row in the same change.
   `pair_section::gap` and `solid_contain`'s `charged`. Each re-posing
   deletes one helper's site. `ruling`'s `before` is band-derived, not a
   rounding charge.
-- `topo::census`, `gap_from_ends` / `reach_from_end`: a quotient by a
-  decided sine, charged as it reads; the pierce and the span readings
-  beside them are re-posed and charge nothing. These two are not
-  re-posable by reading them plainly
-  (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
 - `profile::seg`'s `on_one_line_charged`: the one-line reading of
   `gaps_apart` and the collinear arm, charged at the spans' lengths,
   because `profile` bounds no coordinate by the session box
@@ -66,7 +61,13 @@ re-posing that empties a file lowers or drops its row in the same change.
   and `lane`'s first-harmonic extremes, each within the harmonics'
   noise plus the second harmonic's amplitude (`extreme`).
 - `geom_brep::pair_section::gap` (`e_r1`, `e_r2` over `rho`) and
-  `pair_section::ruling` (`tilt`).
+  `pair_section::ruling` (`tilt`). Two crossing cylinders' charge there is
+  sized by how far off their common perpendicular's foot stands, and is
+  needed near parallel: the foot is good to a roundoff of that distance,
+  which divides by the axes' sine. It stood off its axis by up to 2e-8 m at
+  a sine of 1e-8 between axes 1 m apart, and 7e-8 m at 1e-6 in a box of
+  300 m (300 poses each, against exact arithmetic). A re-posing would
+  read the meetings from a point of the axis near the region.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 

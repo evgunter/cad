@@ -172,12 +172,12 @@ fn explain(body: &Body<f64>, (q, d): ([f64; 3], [f64; 3]), band: Band) -> String
     let whole = point_in_solid_faces(&sel, q, band, Tol::witness());
     let passes = crate::census::line_passes(
         body,
-        (q, d, ball.radius() * 2.0),
+        (&geom::Ray::new(q, d), ball.radius() * 2.0),
         body.edges().map(|(e, _)| e),
     )
     .into_iter()
-    .map(|p| (p.faces, p.gap, p.along, p.reach))
-    .filter(|p| p.1[0] < 100.0 * band.zero())
+    .map(|p| (p.faces, p.read))
+    .filter(|p| p.1.gap < 100.0 * band.zero())
     .collect::<Vec<_>>();
     match ray_crossings(
         body,
@@ -608,68 +608,52 @@ fn at_one(at: Stations<f64>, ray: ([f64; 3], [f64; 3], f64)) -> Came {
     one_way(&ell(at, LEVEL, tol), ray, false, false, band)
 }
 
+/// A ray by a corner of a plate, the plate's stations and the station that a
+/// box moves, by how much.
+type ByACorner = (Stations<f64>, (usize, f64), ([f64; 3], [f64; 3], f64));
+
+/// A ray out of the notch of a plate 16 ε thick, beside its corner at
+/// `(0.4, 1.2)`: at 17 ε the corner is in band of it, and at 16 ε not.
+fn by_a_rising_corner(eps: f64) -> ByACorner {
+    let d = Vec3::new(1e4, 8.0, -9.0).normalize();
+    let at = [0.4 - 1.67 * eps, 1.2 + 1.53 * eps, 4.5 * eps];
+    (
+        [1.0, 0.4, 0.5, 1.2, 16.0 * eps],
+        (4, eps),
+        (at, [d.x, d.y, d.z], -8.0),
+    )
+}
+
 /// **A box is not read past a corner that stops the ray at a member**: a ray
-/// that leaves a plate beside its inner corner, over a plate 24 to 26 ε thick.
-/// At the thinnest, the corner is in band of the ray before the count turns,
-/// so the box must not answer with nothing left open. Red where the waiting
-/// end leaves out the crossing of the second of its faces.
+/// beside a corner of a thin plate, over a box of the plate one station wide.
+/// At some member the corner stops the ray before the count turns, so the box
+/// must not answer with nothing left open. Red where the waiting end leaves out
+/// a crossing of its faces: the first one's by the height, the second's by the
+/// notch.
 #[test]
 fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
     let eps = Tol::witness().eps();
-    let thick = |by: f64| {
-        [
-            1.0 + 8.0 * eps,
-            0.4 + 4.0 * eps,
-            0.5 + 4.0 * eps,
-            1.2 - eps,
-            by * eps,
-        ]
-    };
-    let at = [
-        0.4 - 1.466_537_7 * eps,
-        1.2 - 8.409_618 * eps,
-        18.410_829_3 * eps,
-    ];
-    let d = [
-        0.999_999_709_503_419_1,
-        -0.000_528_415_011_234_688_4,
-        0.000_549_336_557_329_950_4,
-    ];
-    let ray = (at, d, -8.0);
-    let thinnest = at_one(thick(24.0), ray);
-    assert!(thinnest.is_err(), "{thinnest:?}");
-    let (read, open) = over_one(thick(25.0), (4, eps), ray);
-    assert!(read.is_err() || open, "{read:?}");
-}
-
-/// A ray by the outer corner of a plate 25 ε thick, on whose place in `x` it
-/// turns whether the corner stops it: at `0` it does, and at `2 ε` not.
-fn by_the_outer_corner(eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3], f64)) {
-    let at = [
-        1.0 - 4.451_138_1 * eps,
-        0.5 + 0.408_892_1 * eps,
-        23.283_915_28 * eps,
-    ];
-    let d = [
-        0.000_264_242_701_225_100_3,
-        0.999_999_617_635_485_2,
-        -0.000_833_609_428_090_835_6,
-    ];
-    ([1.0 + 2.0 * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
-}
-
-/// **The same at a corner whose other face the ray crosses first**: red where
-/// the waiting end leaves out the crossing of the first of its faces.
-#[test]
-fn a_box_is_not_read_past_a_corner_by_its_edges_other_face() {
-    let eps = Tol::witness().eps();
-    let (middle, ray) = by_the_outer_corner(eps);
-    let mut stops = middle;
-    stops[0] = 1.0;
-    let member = at_one(stops, ray);
-    assert!(member.is_err(), "{member:?}");
-    let (read, open) = over_one(middle, (0, 2.0 * eps), ray);
-    assert!(read.is_err() || open, "{read:?}");
+    let along_y = Vec3::new(8.0, 1e4, 4.0).normalize();
+    let by_the_notch = (
+        [1.0, 0.4, 0.5, 1.2, 14.0 * eps],
+        (1, 2.0 * eps),
+        (
+            [0.4 - 11.02 * eps, 1.2 - 0.91 * eps, 2.35 * eps],
+            [along_y.x, along_y.y, along_y.z],
+            -8.0,
+        ),
+    );
+    for (what, (plate, (moves, half), ray), by) in [
+        ("a height", by_a_rising_corner(eps), 1.0),
+        ("the notch's wall", by_the_notch, 0.0),
+    ] {
+        let mut stops = plate;
+        stops[moves] += by * half;
+        let member = at_one(stops, ray);
+        assert!(member.is_err(), "{what}: {member:?}");
+        let (read, open) = over_one(plate, (moves, half), ray);
+        assert!(read.is_err() || open, "{what}: {read:?}");
+    }
 }
 
 /// **A narrower box about the same corner answers**, with nothing open: it is
@@ -678,8 +662,8 @@ fn a_box_is_not_read_past_a_corner_by_its_edges_other_face() {
 #[test]
 fn a_narrower_box_by_the_same_corner_answers() {
     let eps = Tol::witness().eps();
-    let (middle, ray) = by_the_outer_corner(eps);
-    let read = over_one(middle, (0, 0.01 * eps), ray);
+    let (plate, (moves, half), ray) = by_a_rising_corner(eps);
+    let read = over_one(plate, (moves, 0.01 * half), ray);
     assert_eq!(read, (Ok(Some(Strict::Out)), false));
 }
 

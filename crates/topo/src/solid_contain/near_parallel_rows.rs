@@ -1,6 +1,5 @@
-//! **Rays nearly along a line edge** ([`edge_meets`]): the gap between the
-//! two lines is enclosed by its rounding over the sine of their angle, so
-//! the edge may be passed some bands off by an enclosure that reaches zero.
+//! **Rays nearly along a line edge** ([`edge_meets`]), where a reading
+//! divided by the sine of the two lines' angle carries its rounding over it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -318,75 +317,10 @@ fn the_points_a_lower_bound_misread_are_outside_over_a_box() {
     }
 }
 
-/// **A line edge is passed on its distance's lower bound, met on the
-/// upper, and else unplaced** ([`Reach::of_line`]), and only the unplaced
-/// one leaves an escalation. At every ε. Red where either bound is read
-/// alone, and where the distance is asked for its sign (5 ε is met and
-/// leaves one).
-#[test]
-fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
-    let band = Band::linear(Tol::witness()).unwrap();
-    let read = |lo: f64, hi: f64| {
-        let ends = [lo, hi].map(|m| m * band.zero());
-        match Reach::of_line(ends, SCHEDULE_ROWS, band) {
-            Reach::Past => "past",
-            Reach::Within(gap) if gap.is_zero() => "zero",
-            Reach::Within(_) => "in band",
-            Reach::Unplaced(_) => "unplaced",
-        }
-    };
-    for (lo, hi, want) in [
-        (11.0, 32.0, "past"),
-        (0.0, 0.5, "zero"),
-        (0.5, 5.0, "in band"),
-        (5.0, 5.0, "in band"),
-        (0.0, 32.0, "unplaced"),
-        (5.0, 32.0, "unplaced"),
-    ] {
-        let frame = geom_core::k_stats::Bracket::open();
-        assert_eq!(read(lo, hi), want, "{lo} to {hi}");
-        let open = frame.finish().escalations.len();
-        assert_eq!(open, usize::from(want == "unplaced"), "{lo} to {hi}");
-    }
-}
-
-/// **A line edge whose one bound places it over a box leaves no
-/// escalation of the other** ([`Reach::of_line`]). An enclosure is met
-/// ends by ends, so a loose reading of one pair widens the lower bound
-/// upwards and the upper one downwards: a box of cut heights read
-/// `[0.5 ε, 0.17]` and `[0, 0.5 ε]` for an edge half an ε off. At every ε.
-/// Red where the two bounds are two decisions.
-#[test]
-fn a_loose_bound_beside_the_one_that_places_the_edge_leaves_nothing() {
-    use geom_core::Interval;
-    let band = Band::linear(Tol::witness()).unwrap();
-    let eps = band.zero();
-    let of = |lo: f64, hi: f64| Interval::from_bounds(lo * eps, hi * eps);
-    for (near, far, want) in [
-        (of(0.5, 1e6), of(0.0, 0.5), "met"),
-        (of(5.0, 1e6), of(0.0, 5.0), "met"),
-        (of(20.0, 1e6), of(0.0, 21.0), "past"),
-        (of(0.5, 1e6), of(0.0, 21.0), "unplaced"),
-    ] {
-        let frame = geom_core::k_stats::Bracket::open();
-        let read = match Reach::of_line([near, far], SCHEDULE_ROWS, band) {
-            Reach::Past => "past",
-            Reach::Within(_) => "met",
-            Reach::Unplaced(_) => "unplaced",
-        };
-        let left = frame.finish();
-        assert_eq!(read, want, "{near:?}, {far:?}");
-        let open = usize::from(want == "unplaced");
-        assert_eq!(left.escalations.len(), open, "{near:?}, {far:?}");
-        assert_eq!(left.verdicts.len(), 1 - open, "{near:?}, {far:?}");
-    }
-}
-
 /// The unit brick, and the ray from `(x, 0, 1)`, a point of the line of its
 /// edge along `x`, back along that edge and into the brick, leaning off the
-/// edge so little that where the two come closest is enclosed some bands
-/// wide about the ray's start. At ε 1e-6 no lean does that and still crosses
-/// the brick's planes, and the start is only near the edge's line.
+/// edge by a few bands over the brick, so that a rounding over the sine of
+/// the two lines' angle is some bands along the ray at the finer ε.
 fn from_the_edges_line(x: f64) -> Result<Option<Strict>, RayFault<PointInSolidError>> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -402,42 +336,24 @@ fn from_the_edges_line(x: f64) -> Result<Option<Strict>, RayFault<PointInSolidEr
     let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
     let lean = (5e-17 / eps).max(50.0 * eps);
     let d = UnitVec3::along(Vec3::new(-1.0, lean, -lean));
-    if eps < 1e-7 {
-        let kept = 10.0 * eps;
-        let straddles = crate::census::line_passes(
-            &body,
-            (q, d, ball.radius() * 2.0),
-            body.edges().map(|(e, _)| e),
-        )
-        .iter()
-        .any(|p| p.gap[0] < kept && p.along[0] < -kept && p.along[1] > kept);
-        assert!(straddles, "the edge's line is passed about the start");
-    }
     cast_ray(&body, &RayFaces::every(&geos), ball, d, band)
 }
 
-/// **An edge whose line the ray may pass at its start, two metres past the
+/// **An edge whose line the ray passes at its start, two metres past the
 /// edge's end, costs the ray nothing**: it goes on into the brick, and reads
-/// its start outside. Red at ε 1e-9 and at the least ε where a straddling
-/// start is asked before the edge's ends.
+/// its start outside. Red where the start's place against the line is asked
+/// before the edge's ends.
 #[test]
-fn a_start_straddling_an_edges_line_past_its_end_still_reads_its_side() {
+fn a_start_on_an_edges_line_past_its_end_still_reads_its_side() {
     let read = from_the_edges_line(3.0);
     assert!(matches!(read, Ok(Some(Strict::Out))), "{read:?}");
 }
 
-/// **A ray that may meet an edge at its own start ends unsettled**, since a
-/// narrower box may place the passage. Red at ε 1e-9 and at the least ε where
-/// it ends as a graze, which claims that no member reads a side.
+/// **A ray that meets an edge at its own start reads no side.**
 #[test]
-fn a_start_straddling_an_edge_it_may_meet_ends_the_ray_unsettled() {
+fn a_ray_that_starts_on_an_edge_reads_no_side() {
     let read = from_the_edges_line(0.5);
-    let straddles = Band::linear(Tol::witness()).unwrap().zero() < 1e-7;
-    match read {
-        Err(RayFault::Unsettled) => {}
-        Err(_) if !straddles => {}
-        other => panic!("{other:?}"),
-    }
+    assert!(read.is_err(), "{read:?}");
 }
 
 /// A brick, a start a few bands from one of its edges, and the ray of the
@@ -469,9 +385,7 @@ fn beside_a_bricks_edge(
 /// about the passage of an edge**: an edge that the first ray runs nearly along,
 /// its start from inside the band of the edge to past it, and before the
 /// passage, in it and after; and an edge of a brick
-/// ([`beside_a_bricks_edge`]). A member's ray that starts in the passage ends
-/// unsettled ([`edge_gap::start`]), and another of its rays then has to read
-/// the side: a member that none served would refuse inside a box that answers.
+/// ([`beside_a_bricks_edge`]).
 #[test]
 fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
     use geom_core::Interval;
@@ -543,147 +457,4 @@ fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
         );
     }
     tally.holds("a start about a brick's edge", 50);
-}
-
-/// One ray of the schedule cast from `q`, every face read: its side, or
-/// which fault ended it, and whether it left an escalation.
-fn one_ray<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    q: Point3<T>,
-    k: usize,
-) -> (Result<Option<Strict>, &'static str>, bool) {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
-    let sel = SolidFaces::of_body(body).unwrap();
-    let geos: Vec<_> = sel
-        .faces()
-        .iter()
-        .map(|&f| (f, face_geo(body, f, &sel.charts, band).unwrap()))
-        .collect();
-    let ball = selection_ball(body, sel.faces(), q, band).unwrap();
-    let d = UnitVec3::along(SCHEDULE[k].map(T::from_f64));
-    let frame = geom_core::k_stats::Bracket::open();
-    let read = cast_ray(body, &RayFaces::every(&geos), ball, d, band).map_err(|e| match e {
-        RayFault::Graze => "graze",
-        RayFault::Unread => "unread",
-        RayFault::Unsettled => "unsettled",
-        RayFault::InBand(_) => "in band",
-        RayFault::Blocked(_) => "blocked",
-        RayFault::Fatal(_) => "fatal",
-    });
-    (read, !frame.finish().escalations.is_empty())
-}
-
-/// **No ray answers over a box where the same ray of a member ends at an edge
-/// its start straddles.** Each ray is cast alone, over the box and at
-/// members placed to a few units in the last place about where the passage's
-/// near end turns. So a member that ends there goes on to its next ray as the
-/// box does.
-#[test]
-fn a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
-    use geom_core::Interval;
-    use geom_core::test_support::members::Draw;
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
-    let eps = band.zero();
-    let c = Interval::from_f64;
-    let mut draw = Draw(0x11_234);
-    // How the box's ray ended, where a member's ended unsettled; and the
-    // other ways that a member refuses a ray the box's answers.
-    let mut ends = std::collections::BTreeMap::<String, usize>::new();
-    let mut bad = Vec::new();
-    let bricks = {
-        let b = [(0.0, 1.0), (0.0, 0.7), (0.0, 0.4)];
-        (
-            crate::test_support_fixtures::brick::<f64>(b[0], b[1], b[2], tol),
-            crate::test_support_fixtures::brick::<Interval>(b[0], b[1], b[2], tol),
-        )
-    };
-    for turn_no in 0..200 {
-        let leaning = turn_no % 2 == 0;
-        // The body, the start, the ray's direction, which ray.
-        let (member, over, q, k) = if leaning {
-            let mut lean =
-                || draw.pick(&[-1.0, 1.0]) * draw.pick(&[3e-18, 1e-17, 1e-16, 1e-15]) / eps;
-            let lean = (lean(), lean());
-            let slope = f64::hypot(lean.0, lean.1);
-            // Closest ahead of the start or behind it, nearer than the start is.
-            let off = draw.pick(&[0.5, 3.0, 6.0, 9.0, 10.5, 14.0]) * eps;
-            let side = draw.pick(&[-1.0, 1.0]) * core::f64::consts::FRAC_PI_2;
-            let (turn, [x, y, z]) = beside_the_edge(lean, (0.5, off, lean.1.atan2(lean.0) + side));
-            let along = draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.0, 5.0, 10.0, 15.0]) * eps
-                / slope.max(1e-9);
-            (
-                ell(MIDDLE, turn, tol),
-                ell(MIDDLE.map(c), turn, tol),
-                [x + 1.5 + along.clamp(-0.4, 0.4), y, z],
-                0,
-            )
-        } else {
-            let k = usize::try_from(draw.word() % 16).unwrap();
-            let d = SCHEDULE[k].normalize();
-            let axis = draw.pick(&[0usize, 1, 2]);
-            let far = [1.0, 0.7, 0.4];
-            let mut at = [0.0, 1.0, 2.0].map(|_: f64| draw.pick(&[0.0, 1.0]));
-            at[axis] = draw.pick(&[0.2, 0.5, 0.37]);
-            let at: [f64; 3] = core::array::from_fn(|i| at[i] * far[i]);
-            let e = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][axis];
-            let n = d.cross(e);
-            if n.norm() < 1e-3 {
-                continue;
-            }
-            let n = n.normalize() * (draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.5, 4.0, 8.0, 9.9]));
-            let q = Point3::new(at[0], at[1], at[2]) + (n + d * 10.0) * eps;
-            (bricks.0.clone(), bricks.1.clone(), [q.x, q.y, q.z], k)
-        };
-        let d = SCHEDULE[k].normalize();
-        // Where a passage's near end stands at the band's edge behind the start.
-        let sel = SolidFaces::of_body(&member).unwrap();
-        let start = Point3::new(q[0], q[1], q[2]);
-        let reach = selection_ball(&member, sel.faces(), start, band)
-            .unwrap()
-            .radius();
-        let dir = UnitVec3::along(SCHEDULE[k]);
-        let turns: Vec<f64> = crate::census::line_passes(
-            &member,
-            (start, dir, reach * 2.0),
-            member.edges().map(|(e, _)| e),
-        )
-        .iter()
-        .filter(|p| p.gap[0] < 10.0 * eps && p.along[0].is_finite())
-        .map(|p| p.along[0] + 10.0 * eps)
-        .filter(|p| p.abs() < 0.3)
-        .collect();
-        for p0 in turns {
-            for half in [1e-6, 0.1, 1.0, 5.0] {
-                let half = half * eps;
-                let p = Interval::from_bounds(p0 - half, p0 + half);
-                let boxed = Point3::new(
-                    c(q[0]) + c(d.x) * p,
-                    c(q[1]) + c(d.y) * p,
-                    c(q[2]) + c(d.z) * p,
-                );
-                let (got, open) = one_ray(&over, boxed, k);
-                let ulps = (-10..=10).map(|j| f64::from(j) * 3e-16);
-                let wide = (-4..=4).map(|j| f64::from(j) * half / 4.0);
-                for off in ulps.chain(wide).filter(|o| o.abs() <= half) {
-                    let p = p0 + off;
-                    let at = Point3::new(q[0] + d.x * p, q[1] + d.y * p, q[2] + d.z * p);
-                    let (own, _) = one_ray(&member, at, k);
-                    let settled = got.is_ok() && !open;
-                    if own == Err("unsettled") {
-                        *ends
-                            .entry(format!("lean {leaning}: box {got:?} open {open}"))
-                            .or_default() += 1;
-                    }
-                    if settled && own != got && bad.len() < 4 {
-                        bad.push(format!(
-                            "lean {leaning} ray {k} q {q:?} p {p:e} ±{half:e}: {got:?} / {own:?}"
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    assert!(ends.keys().all(|k| !k.contains("Ok(")), "{ends:?}, {bad:?}");
 }

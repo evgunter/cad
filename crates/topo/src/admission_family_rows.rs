@@ -1,4 +1,6 @@
-//! **The admission floor's family at the ray's reach site**: the row
+//! **The admission floor's families at the ray's sites**: how a ray passes
+//! a line edge ([`crate::census::RayPass::of`]), against exact arithmetic,
+//! and its reach. The reach's row
 //! calls [`crate::solid_contain::reach_reading`], the formula
 //! `reach_margin` decides on, at `f64` and at `Interval`, for a ray from
 //! a corner of the session box to a sphere through it, and holds each length it reads (the incidence, the
@@ -145,6 +147,76 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
         held,
     );
+}
+
+/// **How a ray passes an edge** ([`crate::census::RayPass::of`]): the ray
+/// from `p` along `a`, and `l0` of the line from `q` along `b`, against the
+/// stored lines' own in exact arithmetic
+/// ([`geom_core::test_support::exact_pass`]). Its lengths are read, and not
+/// its place along the ray, which is a quotient by the lines' sine.
+fn ray_pass(d: &Draw) -> Vec<Reading> {
+    let unit = |v: V| geom_core::UnitVec3::along(vector::<f64>(v));
+    let (dir, to) = (unit(d.a), unit(d.b));
+    let ray = geom::Ray::new(point::<f64>(d.p), dir);
+    let line = geom::Line {
+        origin: point::<f64>(d.q),
+        dir: to,
+    };
+    let length = d.lengths[0];
+    let read = crate::census::RayPass::of((&ray, floor().diagonal), (line, (0.0, length)));
+    let [dir, to] = [dir, to].map(|u| [u.get().x, u.get().y, u.get().z]);
+    let exact = |t| geom_core::test_support::exact_pass((d.p, dir), (d.q, to), t);
+    let ([gap, ahead, start], [.., end]) = (exact(0.0), exact(length));
+    let gap = if gap.1 < 0.0 { (-gap.1, -gap.0) } else { gap };
+    [
+        (read.gap, gap),
+        (read.ahead, ahead),
+        (read.inside[0], start),
+        (read.inside[1], (-end.1, -end.0)),
+    ]
+    .map(|(value, (lo, hi))| Reading { value, lo, hi })
+    .to_vec()
+}
+
+/// **How a ray passes an edge is read within the floor at any angle**, by
+/// the site's own formula, at the corners of the box the session-box door
+/// admits and anywhere in it: with the directions drawn apart, and with the
+/// edge's leaned off the ray's by a sine down to the band's over the box.
+/// Red where the lines' normal is the plain cross product's.
+#[test]
+fn a_rays_pass_of_an_edge_is_read_within_the_floor_at_any_angle() {
+    let f = floor();
+    let least = band().escalate() / f.diagonal;
+    let leaned = |d: &Draw| {
+        let sine = least.powf(d.cs.0.abs());
+        let (a, off) = (vector::<f64>(d.a), vector::<f64>(d.b));
+        let b = (a * d.cs.1.signum() + a.cross(off).normalize() * sine).normalize();
+        ray_pass(&Draw {
+            b: [b.x, b.y, b.z],
+            ..*d
+        })
+    };
+    let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 2e2), 0.0, 0.0];
+    let radii = |[length, _, _]: [f64; 3]| [0.0, length];
+    for (label, near) in [("ray_pass", false), ("ray_pass near parallel", true)] {
+        let read = |d: &Draw| if near { leaned(d) } else { ray_pass(d) };
+        family(
+            &f,
+            label,
+            Held::ToTheBudget,
+            lengths,
+            |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
+            read,
+        );
+        family(
+            &f,
+            &format!("{label} in the box"),
+            Held::ToTheBudget,
+            up_to_the_box(lengths),
+            |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
+            read,
+        );
+    }
 }
 
 /// **The ray's reach reads its exact pose** at both scalars: a sphere of

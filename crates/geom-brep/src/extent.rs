@@ -2308,19 +2308,25 @@ impl<T: Real> Reach<T> {
         }
     }
 
-    /// **The common perpendicular of two crossing lines**, read at the
-    /// reach's pivots on them ([`Self::foot_on`]): its unit direction
-    /// `a₁ × a₂`, the lines' sine, its signed length, and its foot on
-    /// `l1`, stepped along `l1` from the pivot there. For lines decided
-    /// to cross: it divides by the sine's square.
+    /// **The common perpendicular of two crossing lines**: its unit
+    /// direction `a₁ × a₂`, the lines' sine, its signed length, and its
+    /// foot on `l1`, stepped along `l1` from the reach's pivot there
+    /// ([`Self::foot_on`]). For lines decided to cross.
+    ///
+    /// The gap's rounding is a short chain's whatever the sine, since the
+    /// normal's is ([`UnitVec3::cross`]). It is read between the
+    /// lines' stored origins: any two points of them read it, and a pivot
+    /// would add its own rounding. The foot is a place along `l1`, a
+    /// quotient by the sine: it moves along it by the rounding over the
+    /// sine, and far out its coordinates round by as much of its distance.
     #[must_use]
     pub(crate) fn common_perpendicular(&self, l1: Line<T>, l2: Line<T>) -> CommonPerpendicular<T> {
         let (a1, a2) = (l1.dir.get(), l2.dir.get());
-        let cross = a1.cross(a2);
+        let cross = l1.dir.cross(l2.dir);
         let (normal, sin) = cross.direction_and_length();
+        let gap = (l2.origin - l1.origin).dot(normal);
         let f1 = self.foot_on(l1);
         let w = self.foot_on(l2) - f1;
-        let gap = w.dot(normal);
         let foot = f1 + a1 * (w.cross(a2).dot(cross) / sin.powi(2));
         CommonPerpendicular {
             foot,
