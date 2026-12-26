@@ -133,6 +133,10 @@ search.
 - **It goes one way.** The boss at the end of a beam has an offset from
   the beam, and the beam may have none from the boss. Who means both writes
   both.
+- **It does not ask that `b` lies over `a`.** A boss's top has a height
+  over the face around it, though that face ends where the boss stands, and
+  two faces can be flush side by side. Who means "over it" as well asserts
+  the `clearance` too: an offset and a clearance of the same size say both.
 - **Where `a` or `b` is round**, `b` is tangent, all along, to the surface
   that lies `h` off `a`, as a flat face lies in it. So `q` runs over the
   points of `b` where the two would be tangent.
