@@ -1808,8 +1808,10 @@ fn cite_member_edges<T: geom_core::Decide>(
     let rows = t
         .iter()
         .map(|(name, entry)| (name.clone(), entry.clone()))
-        .chain(vertex_rows);
-    for (name, entry) in rows {
+        .chain(vertex_rows)
+        .flat_map(|(name, entry)| apart_on_seams(name, entry, body, flush, lines));
+    for row in rows {
+        let (name, entry) = row?;
         // The vertex a row names, when it names one vertex, and its
         // row's entity.
         let one = match &entry {
@@ -1905,6 +1907,48 @@ fn cite_member_edges<T: geom_core::Decide>(
     })?;
     tie.flush(&mut out)?;
     Ok(out)
+}
+
+/// **A row the fold tied, as one row per vertex where only seams meet**, so
+/// that each is read from the finished body ([`Flush::meeting`]) as a vertex
+/// the fold told apart is. Such a tie is a fold step's: a line that crosses
+/// one face several times gives its crossings one name there, spelled by
+/// which member the step folded in. Those that the finished body names alike
+/// tie again. Any other row stands: a vertex on a member edge may be tied
+/// because that edge is, and one at a member corner is the fold's
+/// ([`at_member_corners`]).
+fn apart_on_seams<T: geom_core::Decide>(
+    name: StableName,
+    entry: Entry,
+    body: &topo::Body<T>,
+    flush: &Flush<'_, T>,
+    lines: &EdgeLines<'_>,
+) -> Vec<Result<(StableName, Entry), NamingError>> {
+    let Entry::Tied(es) = &entry else {
+        return vec![Ok((name, entry))];
+    };
+    let mut on_seams = true;
+    for e in es {
+        let EntityKey::Vertex(v) = e.key else {
+            return vec![Ok((name, entry))];
+        };
+        let meets = flush
+            .inc
+            .vertex_edges
+            .get(&v)
+            .map_or(&[][..], Vec::as_slice);
+        on_seams &= !meets.is_empty()
+            && meets.iter().all(|k| lines.seam.contains_key(k))
+            && !super::emit::is_named_conventional(body, v, Some(&name));
+    }
+    match on_seams.then(|| at_member_corners(flush, es)) {
+        Some(Ok(false)) => es
+            .iter()
+            .map(|e| Ok((name.clone(), Entry::Unique(*e))))
+            .collect(),
+        Some(Err(refusal)) => vec![Err(refusal)],
+        Some(Ok(true)) | None => vec![Ok((name, entry))],
+    }
 }
 
 /// Whether every one of `es` is a finished vertex at a member corner

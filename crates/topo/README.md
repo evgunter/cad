@@ -1141,12 +1141,12 @@ there stays, and its run with it.
 
 *Not yet:*
 
-- **A wall on a torus** keeps the cuts that its authors wrote, though it
-  does not wind. Nearly any face there can hold a section that crosses no
-  edge, a small oval on the ring's outside. The Boolean has no way into one
-  but the edges that stay. A tube that is one face has no
-  such cut, and keeps its own seam along the ring in its place; its seam
-  across the tube goes
+- **A wall on a torus** keeps every edge that its members had there, the
+  cuts that its authors wrote and the tube's own wrap edges, though it does
+  not wind. Nearly any face there can hold a section that crosses no edge, a
+  small oval on the ring's outside, and the Boolean has no way into one but
+  the edges that stay. No step glues any of them, so they turn on no order,
+  though they do turn on where each ring's own seam stood
   (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
 - **Two members' walls that meet along a full rim** stay two faces, though
   no author wrote the rim as a cut

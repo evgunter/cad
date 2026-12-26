@@ -2763,15 +2763,22 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
         let edge_order = self.edge_order();
-        // The edges that no author wrote ([`Body::one_face_parts`]). Read
+        // The edges that go whatever else stays ([`Body::one_face_parts`]):
+        // those no author wrote, but for a torus's own wrap edges, which
+        // its walls keep with their cuts ([`Body::held_cuts`]). Read
         // before any act: one that moves a run onto its class's record
         // describes a parted wrap edge where it rests, without the flag.
         let parted: BTreeSet<EdgeKey> = self
             .adjacent_pairs()
             .filter(|(edge, plus, minus)| {
-                (crate::validate::wraps(self, *edge)
-                    || one_input_face(holds, plus.face, minus.face))
-                    && !self.along_the_ring(*edge)
+                if crate::validate::wraps(self, *edge) {
+                    !matches!(
+                        self.proven_face(plus.face).surface(),
+                        Ok(Surface::Torus { .. })
+                    )
+                } else {
+                    one_input_face(holds, plus.face, minus.face)
+                }
             })
             .map(|(edge, ..)| edge)
             .collect();
@@ -3798,32 +3805,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         false
     }
 
-    /// **Whether `edge` is a torus's wrap edge along the ring**, a parallel,
-    /// across which a tube of one face closes round itself: its image winds in
-    /// `u`, and the one across the tube, a meridian, does not. On a wall that
-    /// is cut open it stands for the edge between the two bands of a tube
-    /// drawn as two arcs, and is kept as that one is ([`Body::held_cuts`]).
-    fn along_the_ring(&self, edge: EdgeKey) -> bool {
-        let Some(curve) = self.proven_edge(edge).certified() else {
-            return false;
-        };
-        let geom_brep::EdgeDescription::Chart(chart) = curve.description() else {
-            return false;
-        };
-        chart.wrap
-            && matches!(self.get_surface(chart.surface), Ok(Surface::Torus { .. }))
-            && matches!(
-                *chart.pcurve,
-                geom_brep::Pcurve::Harmonic {
-                    u: geom_brep::Channel::Angle { winding, .. },
-                    ..
-                } if winding != 0
-            )
-    }
-
     /// **Why the run `rep` and `rest` keeps the cuts that authors wrote on
     /// it, though it may not wind**, or `None` where the merge asks the
-    /// surgery. `parted` are the edges that no author wrote, which go
+    /// surgery. `parted` are the edges that go whatever else stays
     /// ([`Body::one_face_parts`]).
     ///
     /// - They wait for a fold's last step ([`WallCuts::Wait`]). On a carrier
@@ -3832,9 +3816,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// - The run is on a torus. A plane near the tangent plane at a point of
     ///   its outer half cuts a small oval, so nearly any face there can hold a
     ///   section that crosses no edge, and the Boolean cannot yet start one.
-    ///   It starts from the cuts that stay, a one-face tube's own seam along
-    ///   the ring among them ([`Body::along_the_ring`]). This goes when the
-    ///   Boolean has the section
+    ///   It starts from the edges that stay, so the tube's own wrap edges stay
+    ///   with the cuts: they are not `parted`. This goes when the Boolean has
+    ///   the section
     ///   (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
     ///
     /// Read without a write, so check 12, which asks the merge of the
