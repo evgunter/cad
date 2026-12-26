@@ -4,6 +4,7 @@ kind: issue
 title: an inline of an instance that is a piece of an assembly leaves every pick of that piece naming nothing
 status: closed
 closed: 2026-12-26
+pr: 11500
 opened: 2026-12-25
 priority: P2
 branch: reads/inline-carries-picks

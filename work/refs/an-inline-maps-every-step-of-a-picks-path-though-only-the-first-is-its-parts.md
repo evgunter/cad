@@ -4,6 +4,7 @@ kind: issue
 title: an inline maps every step of a pick's path into the document, though only the first is an id of the part, so a later step that meets one strands the pick
 status: closed
 closed: 2026-12-26
+pr: 11500
 opened: 2026-12-25
 priority: P2
 branch: reads/inline-carries-picks

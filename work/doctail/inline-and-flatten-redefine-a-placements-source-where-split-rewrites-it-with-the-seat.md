@@ -4,6 +4,7 @@ kind: issue
 title: inline and flatten redefine a node seat's anonymous source (a placement's, or a kept ⊔'s member) with DefineVar, which refuses a source over a pick of the copy as a kernel defect; split and the product slot rewrite it with the seat
 status: closed
 closed: 2026-12-26
+pr: 11500
 opened: 2026-11-17
 priority: P2
 cost: M

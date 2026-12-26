@@ -4,6 +4,7 @@ kind: issue
 title: inline and flatten write each reader of a copy's pick afresh and leave the pick's name behind, on a pick of a copy that is gone
 status: closed
 closed: 2026-12-26
+pr: 11500
 opened: 2026-12-26
 priority: P1
 cost: M
