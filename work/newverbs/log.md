@@ -584,3 +584,12 @@ Nothing dispatched.
   check. Both designers came to it apart. On a yes, the kernel question
   being built is what they read. Filed on UX beside it:
   `a-claim-about-a-part-stays-with-the-body-from-before-a-feature`.
+- 2026-12-26 — **The cost of a screw with symbolic numbers is left as it
+  is** (`a-screw-with-its-numbers-as-symbols-costs-eight-seconds-a-turn`,
+  to P2). The lane profiled it: nine tenths is the struts' speed bounds,
+  cut again by every reader. No document reaches it, since the census
+  records no contact on a threaded face yet. The way to take then is one
+  bound for all the spans that the screw turns into each other; it moves
+  the strut certificate's margins, so it was not worth taking for a wait
+  that nobody can meet. The lane is measuring whether keeping the bounds
+  for a session helps lofts that do reach it.
