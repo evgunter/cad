@@ -96,7 +96,7 @@ fn a_datum_moved_into_the_space_of_what_is_drawn_on_it_is_refused() {
             DocEdit::SetParam {
                 node: datum,
                 slot: SlotId::Operand(editor_core::OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(space)),
+                value: SlotValue::from(Operand::Var(space)),
                 fresh: Vec::new(),
             },
         );
@@ -218,7 +218,7 @@ fn the_load_door_refuses_a_trace_step_past_the_traced_faces() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());

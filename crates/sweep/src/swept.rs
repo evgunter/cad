@@ -980,9 +980,8 @@ pub(crate) fn sketch_right_normal<T: Real>(stride: profile::Stride<T>) -> UnitVe
 /// radius included.
 ///
 /// The premise is that `radial` is a unit, which its type holds
-/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node.
-/// Where the placement is not rigid the door's own witness refuses
-/// typed.
+/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node. A
+/// placement is a rigid motion by its type.
 ///
 /// **Why they are stated.** A frame's axes are atoms to the symbolic
 /// tier, which does not know they are orthonormal, so the carrier at a
@@ -3352,7 +3351,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3366,7 +3365,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+                predicate: geom_brep::WedgeChartRead::Span.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3398,7 +3397,7 @@ pub(crate) mod undecided_fixtures {
         let value = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let straddle = geom_core::k_stats::straddle(

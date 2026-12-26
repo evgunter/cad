@@ -2312,6 +2312,7 @@ fn node_error_tags_are_the_published_words() {
         Skin => "skin",
         Loft => "loft",
         PathSweep => "path_sweep",
+        ScrewSweep => "screw_sweep",
         MissingInput => "missing_input",
         ToleranceConflict => "tolerance_conflict",
         ParamBox => "param_box",
@@ -2483,6 +2484,16 @@ fn inner_arm_tags_are_stable() {
         )),
         ("path_sweep", Some("no_legs"))
     );
+    assert_eq!(
+        pair(&NodeErrorKind::ScrewSweep(Box::new(
+            pncad::document::ScrewSweepRefusal {
+                source: pncad::sweep::ScrewSweepError::OutlineOpen,
+                section: pncad::document::RecipeNodeId::new(0, 1),
+                segments: Vec::new(),
+            }
+        ))),
+        ("screw_sweep", Some("outline_open"))
+    );
     // The blend's carrier word is the VERB, so the two words here are
     // "which blend" and "what it refused about" — the clearest case
     // for keeping them apart.
@@ -2598,7 +2609,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
+        FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -3160,8 +3171,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["param"],
     );
     let band = pncad::geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let axis = Frame::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
-        .expect_err("a zero axis has no definite direction");
+    let refused =
+        pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band);
+    let Err(pncad::document::PlacementRefusal::Axis(axis)) = refused else {
+        panic!("a zero axis has no definite direction: {refused:?}");
+    };
     carries(&E::from(axis), &[]);
     carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the
@@ -3320,11 +3334,18 @@ fn import_report_row_tags_are_stable() {
             "face_split_at_c0_knot",
         ),
         (
-            NormalizationKind::PlacementReMinted {
+            NormalizationKind::PlacementSnappedToIdentity {
                 transform: 9002,
                 moved_by: 4.5e-9,
             },
-            "placement_re_minted",
+            "placement_snapped_to_identity",
+        ),
+        (
+            NormalizationKind::PlacementReadAsStated {
+                transform: 9002,
+                moved_by: 4.5e-9,
+            },
+            "placement_read_as_stated",
         ),
         (
             NormalizationKind::OneRecord {
@@ -3529,7 +3550,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
-                predicate: Some(decision.predicate()),
+                predicate: decision.predicate(),
                 terminal_sliver: false,
             },
         };
@@ -4104,7 +4125,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         },
@@ -4336,7 +4357,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4351,7 +4372,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4828,7 +4849,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
+            predicate: pncad::topo::EdgeJoinRead::RegularPoint.erased(),
             terminal_sliver: false,
         }),
     });
