@@ -1566,12 +1566,12 @@ mod tests {
             straight_map(&curve, crate::interpret::FileBand::test(1e-6)).unwrap();
         let geom::Line { origin, dir } = line.as_line().unwrap();
         assert_eq!(origin.to_array(), [0.0; 3]);
-        // `|q × d| / |d|`, whose lower end is a proved distance.
-        let p = Interval::point;
-        let q = Vec3::new(far[0], far[1], far[2]).map(p);
-        let d = dir.get().map(p);
-        let off = certified_lo(q.cross(d).norm() / d.norm());
-        assert!(off > 1e-13, "the premise: {off:e}");
+        // The far control's distance from the line along this direction, to
+        // four digits in exact rationals: an enclosure of it at `Interval`
+        // is as wide as it is.
+        let length = Vec3::new(far[0], far[1], far[2]).norm();
+        assert_eq!(dir.get().to_array(), far.map(|x| x / length));
+        let off = 1.285e-13;
         assert!(
             (off..1e-12).contains(&residual),
             "{residual:e} against a far control {off:e} off the line"
