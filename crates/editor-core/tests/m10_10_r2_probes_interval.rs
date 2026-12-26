@@ -67,7 +67,7 @@ fn signature(set: &[OverBand]) -> String {
         format!(
             "{{{}}}",
             set.iter()
-                .map(|e| e.predicate)
+                .map(|e| e.predicate.to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
         )
@@ -192,7 +192,7 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
         *signatures.entry(signature(&set)).or_default() += 1;
         if let Some(e) = set
             .iter()
-            .find(|e| e.predicate == editor_core::AssertionRead::Bound.key())
+            .find(|e| e.predicate == editor_core::AssertionRead::Bound.erased())
         {
             assert_lo = assert_lo.min(e.enclosure.0);
             assert_hi = assert_hi.max(e.enclosure.1);
@@ -228,7 +228,7 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
             if shown < 12
                 && set
                     .iter()
-                    .any(|e| e.predicate != editor_core::AssertionRead::Bound.key())
+                    .any(|e| e.predicate != editor_core::AssertionRead::Bound.erased())
             {
                 shown += 1;
                 println!("   -- child of refused leaf #{i} bounded by something else:");
@@ -345,6 +345,7 @@ pub(crate) fn d_tab_at(
     let tab = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
     let hole_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -360,11 +361,12 @@ pub(crate) fn d_tab_at(
     let hole = r.insert(Node::Extrude {
         profile: hole_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
     // The hole joins the tab's space where it is drawn.
     let hole = r.against(tab, hole, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),

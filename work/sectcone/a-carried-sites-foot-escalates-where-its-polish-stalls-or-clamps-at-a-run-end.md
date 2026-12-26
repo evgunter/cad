@@ -5,6 +5,7 @@ title: A carried site's foot escalates where the polish stalls short of the foot
 status: open
 opened: 2026-11-23
 priority: P3
+cost: M
 ---
 
 

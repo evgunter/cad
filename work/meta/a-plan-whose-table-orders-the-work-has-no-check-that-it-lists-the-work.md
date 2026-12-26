@@ -2,8 +2,9 @@
 id: a-plan-whose-table-orders-the-work-has-no-check-that-it-lists-the-work
 kind: issue
 title: a plan's table can drift from its program's item files in both directions with lint green
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -67,3 +68,11 @@ most of its value).
 (`work/meta/program.md:11`). CENSUS cannot close this on its own slate;
 it can only keep re-spelling the table by hand, which is what it has
 now done twice.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The proposal is an opt-in check for one program, CENSUS, which is gone.
+`work/README.md` settles the class the other way: the item files and the
+generated `STATUS.md` are the state, and `plan.md` is narrative. A plan
+that wants no drift copies no table, as CIW's now says of itself ("The
+row files are the slate").

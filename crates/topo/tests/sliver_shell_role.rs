@@ -135,18 +135,20 @@ fn a_near_tangent_wedge_tens_of_bands_thick_reads_outer() {
     }
 }
 
-/// **The in-band twin builds**: at `d = 1e-11` (pose `a3`) the wedge's
-/// `V/A` is less than a band, but it is `2d` thick at its far end, twenty
-/// bands at ε = 1e-12, and a ray aimed at one of its faces reads its
+/// **The in-band twin builds**: at `d = 10ε` of the least ε (pose `a3`;
+/// `1e-11` when it was sized at ε = 1e-12, scaled with the least ε) the
+/// wedge's `V/A` is less than a band, but it is `2d` thick at its far
+/// end, twenty bands, and a ray aimed at one of its faces reads its
 /// role there (D10, Booleans: thinness is judged by pairs). The ∩ builds,
 /// the wedge a solid of its own beside the bulk.
 #[test]
 fn a_near_tangent_wedge_whose_volume_is_in_band_reads_its_role_off_a_ray() {
     let tol = Tol::witness();
-    if stood_down_above(1e-12, tol) {
+    if stood_down_above(test_utils::least_eps(), tol) {
         return;
     }
-    let meet = notch307_meet(3, 1e-11, tol).unwrap_or_else(|e| panic!("the ∩ builds, got {e:?}"));
+    let d = 10.0 * test_utils::least_eps();
+    let meet = notch307_meet(3, d, tol).unwrap_or_else(|e| panic!("the ∩ builds, got {e:?}"));
     let meet = meet.body().expect("the ∩ is not empty");
     assert_eq!(
         shells_per_solid(meet),
@@ -182,16 +184,13 @@ fn a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders() {
         ("prism first", intersect(&prism, &cube, tol)),
         ("cube first", intersect(&cube, &prism, tol)),
     ] {
-        match result {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
-                diag,
-            }) => assert_eq!(
+        match result.as_ref().err().and_then(BooleanError::escalated) {
+            Some((BooleanDecision::Coincidence(Coincide::Sectors, _), diag)) => assert_eq!(
                 diag.predicate,
                 Some(topo::GermOrderRead::Side.erased()),
                 "{order}: refused at the strut side"
             ),
-            other => panic!("{order}: the ∩ refuses in band at the strut side, got {other:?}"),
+            _ => panic!("{order}: the ∩ refuses in band at the strut side, got {result:?}"),
         }
     }
 }
@@ -232,9 +231,9 @@ fn census(
 /// judges nothing (D10, Booleans), so every order builds, and the
 /// census passes it: the two edges leaving the corner's point key part
 /// by 8.4e-8 to 2.5e-7 at their far ends, a definite number however
-/// thin. Read through the closed form from the edges' starts, their
-/// crossing landed 1.4e-9 to 2.8e-9 off the shared point, and the
-/// census escalated `topo::CensusRead::EdgesSpan` on three of these runs.
+/// thin. The place of their crossing, read off the edges' starts, lies
+/// 1.4e-9 to 2.8e-9 off the shared point on three of these runs, so a
+/// census that read it would escalate.
 /// At d = −1e-8 the cube misses the piece and the ∩ is empty.
 #[test]
 fn a_needle_reads_every_pair_of_its_cells_definite() {
@@ -374,7 +373,7 @@ const ABOVE_K: [f64; 6] = [10.5, 11.0, 11.5, 12.0, 15.0, 19.0];
 /// a root within the band of its end), whichever question the op asks of
 /// the wall first.
 fn assert_refuses_on_a_pair(what: &str, t: f64, refusal: Result<(), BooleanError>) -> f64 {
-    let Err(BooleanError::Escalated { decision, diag }) = &refusal else {
+    let Some((decision, diag)) = refusal.as_ref().err().and_then(BooleanError::escalated) else {
         panic!("{what}: refuses Escalated, got {refusal:?}");
     };
     assert!(
@@ -475,8 +474,8 @@ fn a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it() {
                     .err()
                     .unwrap_or_default();
                 let on_k_eps = |e: &ValidationError| {
-                    matches!(e, ValidationError::CensusEscalated { cause }
-                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle | topo::CensusRead::EdgeEdgeOverlapCharged))
+                    matches!(e, ValidationError::CensusEscalated { cause, .. }
+                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesSpan))
                             && cause.margin.diagnostic_f64_for_error_text().value()
                                 .is_some_and(|m| (m.abs() - k_eps).abs() < 1e-9 * k_eps))
                 };

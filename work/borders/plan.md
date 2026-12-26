@@ -22,7 +22,7 @@ Every row moved from `work/emit/` by `git mv`, id kept.
 | P3 | `are-the-upstream-flip-and-recipe-edit-rungs-reachable-from-emitted-names` | M | Are the Upstream flip and RecipeEdit rungs still reachable from names the emitters mint, now that edge pieces cite their cutters? |
 | P3 | `boolean-naming-carries-the-join-rows-twice` | E +design | BooleanNaming carries the output join rows twice, as edge_joins and folded into substitutions, and a hand-built naming can make them disagre |
 | P3 | `borders-and-keeps-spell-a-lone-piece-bare` | — +design | A face piece alone on its side is spelled bare, so it gains Borders or Keeps when a sibling appears |
-| P3 | `borders-records-a-join-twice-and-reads-lineage-three-ways` | M +design | borders.rs spells a join's seam handover twice (eager seams extension and lazy joined_from chase) and reads split lineage from three sources |
+| P1 | `borders-records-a-join-twice-and-reads-lineage-three-ways` | M +design | borders.rs spells a join's seam handover twice (eager seams extension and lazy joined_from chase) and reads split lineage from three sources |
 | P3 | `section-face-and-hole-rim-are-ordinals-over-their-group` | — +design | SectionFace { section } and HoleRim { hole } are ordinals over a group, so a new section or hole renumbers the others |
 | P4 | `the-cone-split-relation-has-two-homes-and-the-vertex-pass-two-ladders` | M | The cone-split relation lives in two places, name_boolean_vertices dispatches through two ladders, and Obstacles::records is threaded by han |
 
@@ -82,7 +82,7 @@ whose build of FORK-ORIENT (nothing is ranked) retires `OrderAlong`.
 The repo-wide review tiers (`memories/orchestration-model.md`) apply.
 The log names each unit's tier and its reason at dispatch.
 
-**Class note from WIRE's 2026-10-20 sitting:** a row-4 (`unreachable!`) argument must hold for every K > 1 and every ε that `Tolerance` accepts. It must not rest on two independent tolerance decisions agreeing. Review probes with `CAD_AMBIGUITY_K=1.5` and `CAD_TOLERANCE_EPS=1e-6`.
+**Class note from WIRE's 2026-10-20 sitting:** a row-4 (`unreachable!`) argument must hold for every K and every ε that `Tolerance` accepts (K strictly above `K_FLOOR`, 2). It must not rest on two independent tolerance decisions agreeing. Review probes with `CAD_AMBIGUITY_K=2.1` and `CAD_TOLERANCE_EPS=1e-6`; at or below 2 the run records a refusal and keeps K = 10, so a probe there passes without having run.
 
 ### WIRE's remainder, moved in 2026-11-03
 

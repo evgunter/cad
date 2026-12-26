@@ -2,8 +2,9 @@
 id: the-census-filters-named-difference-has-no-witness-row
 kind: issue
 title: The census filter's one named difference from the exact sweep (a pruned pair's carrier-stage escalation is not raised) has no row left that shows it
-status: open
+status: closed
 opened: 2026-10-18
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -46,3 +47,7 @@ paragraph can say so, and this difference no longer needs naming.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Re-banded P3 → P4: a missing witness row, not a defect.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It asks for a pose that shows a difference its own search did not find. The filter's doc in `census.rs` (`Trees`) now states that no row exhibits a member of the class, and why a pruned pair is still decided, so nothing is claimed that a reader could be misled by.

@@ -1,7 +1,7 @@
 ---
 id: the-tree-shows-no-binder-a-family-is-yielded-from
 kind: issue
-title: The tree shows no binder: a binder's nodes are ordinary rows, with nothing grouping them
+title: The recipe graph shows no binder: a binder's nodes are ordinary boxes, with nothing grouping them
 status: open
 opened: 2026-12-06
 priority: P3
@@ -25,4 +25,6 @@ domain, or marks which rows it yields.
 inside it and its yields. How it is drawn (a group row, an indent, a
 badge on each row) is a design choice. Weigh it before a lane builds it.
 
+## The tree is the graph now (2026-12-24, tracker clean-up)
 
+The tree pane is retired for the recipe graph (`crates/viewer/src/graph.rs`, `crates/viewer/src/pane/graph.rs`). The finding carries over: neither file reads a binder, so its nodes are ordinary boxes. What is owed is the same, with a group of boxes among the options.

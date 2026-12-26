@@ -2,8 +2,9 @@
 id: chord-join-spells-a-harmonic-images-speed-bound-beside-geom-brep
 kind: issue
 title: chord_join spells a harmonic chart image's v speed bound (√(pa²+pb²) + |pl|) beside geom_brep's Pcurve::speed_bound
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-24
 priority: P2
 cost: C
 ---
@@ -32,3 +33,7 @@ alone; nothing reads wrong today. The `topo-v-var` mutant site pins
 `chord_join` reading the image's rate through `geom_brep`
 (`Pcurve::rate_box`'s magnitude over the span, or a generic-scalar door
 for `speed_bound`), and the `topo-v-var` mutant re-pointed there.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-chart-images-speed-is-spelled-again-in-chord-join-and-props-spiric`
+
+That row's first bullet is this finding. The door to read through is carried there.

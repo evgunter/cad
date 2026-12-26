@@ -24,18 +24,16 @@ remains is P2 and below; the board's computed place says how urgent.
 | P2 | `a-fresh-pick-off-the-older-picture-commits-a-stale-reference` | M | pickcache / viewport picking |
 | P2 | `a-clearance-over-a-patterns-members-is-not-certified` | M | per-member certification |
 | P2 | `the-mirror-keeps-two-pieces-and-mirrors-across-another-spaces-face-after-dprime3` | M | design: a `⊔` output changes 6209's README sentence |
-| P2 | `a-union-that-becomes-flush-later-can-only-be-deleted-and-re-added` | M | design |
-| P2 | `the-boolean-door-evaluates-its-boolean-twice` | M | |
 | P3 | the takeover residue (fused pattern, union-operand mates, payload names, undo, re-seat a kept pick, chain walks by hand) | — | each its own row |
 | P3 | the clearance-consumer residue (third seam copy, seat machinery, undrawn seat, narrower seats, two spellings of `≥`) | — | each its own row |
-| P3 | `a-split-half-cannot-be-split`, `a-selections-kept-labels-miss-the-nodes-its-face-words-name` | E / — | |
+| P3 | `a-selections-kept-labels-miss-the-nodes-its-face-words-name` | — | |
 
 ## Order
 
 For the next sitting: `the-name-gate-is-tested-as-a-table` first — it
 is the one row that makes the name gate's correctness checkable as a
-whole rather than probe by probe — then the two P2 design rows to their
-designers (mirror two pieces; flush union), then the rest by the board.
+whole rather than probe by probe — then the P2 design row to its
+designers (mirror two pieces), then the rest by the board.
 
 ## Lessons carried from AUTHOR and AUTHTAIL
 
@@ -92,39 +90,27 @@ placements and tools before writing its spec.
 
 ### The slate
 
-**23 budget points** against 30.
-
 | pri | item | cost |
 |---|---|---|
 | P2 | `the-viewer-authors-no-pick` | M |
-| P2 | `the-viewers-numeric-gestures-read-a-frame-back-off-geometry` | M |
 | P2 | `moves-of-drops-the-third-angle-near-gimbal-lock` | E |
 | P2 | `a-seated-tools-held-node-is-drawn-nowhere` | M |
-| P3 | `a-held-face-stays-marked-while-its-form-is-collapsed` | M (rides the seated-tool row) |
 | P3 | `committed-nodes-do-not-light-the-faces-they-reference` | M |
-| P3 | `the-drafts-keep-held-slot-ids-across-a-document-replacement` | E |
 | P3 | `a-last-leg-no-close-can-follow-is-dropped` | M |
-| P4 | `the-mate-and-blend-commit-rows-restate-tool-commit-row` | M |
 
 ### Order
 
 1. `moves-of-drops-the-third-angle-near-gimbal-lock` (E): the fix is
    written in the row.
-2. `the-viewers-numeric-gestures-read-a-frame-back-off-geometry` and
-   `the-viewer-authors-no-pick`: both are a gesture writing something
-   other than what the author picked or typed.
-3. The held picks: `a-seated-tools-held-node-is-drawn-nowhere` with its
-   passenger, then `committed-nodes-do-not-light-the-faces-they-reference`
+2. `the-viewer-authors-no-pick`: a gesture writing something other than
+   what the author picked.
+3. The held picks: `a-seated-tools-held-node-is-drawn-nowhere`, then
+   `committed-nodes-do-not-light-the-faces-they-reference`
    (re-state it against D′3's placements, where mates read only
-   geometry) and `the-drafts-keep-held-slot-ids-across-a-document-replacement`.
-   DOORS' P0 `a-mate-on-a-taken-over-copys-face-goes-stale` replaces
-   `Renamed::through` with the takeover's rebind map, which re-seats held
-   picks. Land this group after it, or say on DOORS' log which lands first.
+   geometry).
 4. `a-last-leg-no-close-can-follow-is-dropped`: half of it waits on
    PROFILETAIL's `a-close-from-a-tip-on-its-start-is-refused-as-a-tangent-seam`,
    and the other half is a design question about what the preview is.
-5. `the-mate-and-blend-commit-rows-restate-tool-commit-row`: re-read it
-   against D′3's mate tool.
 
 ### Lessons carried from DOORS
 

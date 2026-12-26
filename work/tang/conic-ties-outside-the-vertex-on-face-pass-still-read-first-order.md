@@ -1,7 +1,7 @@
 ---
 id: conic-ties-outside-the-vertex-on-face-pass-still-read-first-order
 kind: issue
-title: Outside the vertex-on-face pass a conic tangent to a face still reads On at first order: the sector passes, recl's flank readings, curved faces and fitted edges
+title: A fitted edge tied with a face still reads On at first order, and an arc tangent to a slab at its corner refuses at the pierce
 status: open
 opened: 2026-10-10
 priority: P2
@@ -183,3 +183,7 @@ witness are residue on `the-edge-edge-rule-descends-a-flanks-projection-not-its-
 and `a-leaves-verdict-carries-no-witness-point`.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## 2026-12-24: what is left
+
+Items 1, 2, 4 and 5 are done (PRs 6247 and 6253). Left are item 3, a fitted edge's tie, and the corner postures of the 2026-11-02 table, which were not re-measured here. The two residue rows the withdrawn closing names no longer exist, so this row holds the residue itself.

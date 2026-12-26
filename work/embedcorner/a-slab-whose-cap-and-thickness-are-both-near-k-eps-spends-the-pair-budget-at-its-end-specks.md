@@ -2,8 +2,9 @@
 id: a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks
 kind: issue
 title: A slab whose cap width and thickness are both near Kε spends the pair budget at its end faces, Kε specks every cell of which holds all four edges
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget]
@@ -53,3 +54,11 @@ the first cell holding it. Pinned by
 `(1.002, 1)`, `(1.1, 1)`, `(1.5, 1)`, `(1.002, 1.01)`, `(1.5, 1.1)`,
 five poses, f64 and Interval. This row's own probe witness
 `(g, h) = (1.002, 1.5)` is not among them and was not run.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9513 traced the refusal to `present_plane`'s four-edge arm and reads a convex plane face
+held whole in a cell, which is what an end speck is. It is pinned by
+`a_thin_slabs_end_face_is_read_whole.rs` at widths 1.002 to 1.5 and heights 1 to 1.1, in
+five poses at both scalars. The row's own probe point `(1.002, 1.5)` was not run; its specks
+are the same faces, read by the same arm.

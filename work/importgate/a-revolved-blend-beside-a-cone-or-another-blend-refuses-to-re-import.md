@@ -2,10 +2,11 @@
 id: a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import
 kind: issue
 title: A turned part with a fillet beside a cone, or two arcs in a row, refuses to re-import: coaxial_tangent has no cone × torus or torus × torus arm
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: E
+branch: importgate/coaxial-blends
 ---
 
 Found by the lane that put the Klein bottle's loop on `path_sweep` (PR 10224).
@@ -61,3 +62,11 @@ whose pairs share no axis.
 
 Both profiles and the Klein bottle's bulb re-import, each with its volume
 and its faces' kinds unchanged.
+
+## The joined Klein bottle (2026-12-24, PR 10298)
+
+The tour now draws the bottle as one body, the union of its bulb and its
+loop. Since PR 10467 its re-import (ε 1e-9) passes the loop's bends and
+stops here: `NotYetSupported { entity: Edge, what: "a tangency of its torus
+and its cone with no closed-form locus" }`, the bulb's own blend beside its
+cone. The tour's run writes the file and does not read it back.

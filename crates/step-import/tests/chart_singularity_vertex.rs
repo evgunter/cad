@@ -139,7 +139,7 @@ fn every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it() {
     let tol = Tol::witness();
     for row in rows() {
         let name = row.path;
-        let imported = import_step(&fixture(name), &ImportOptions::default(), tol)
+        let imported = import_step(fixture(name), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{name} imports: {e:?}"));
         let StepImport::Solid {
             body,
@@ -208,7 +208,7 @@ fn a_singularity_record_maps_the_census_it_changes() {
             body,
             normalizations,
             ..
-        }) = import_step(&fixture(name), &ImportOptions::default(), tol)
+        }) = import_step(fixture(name), &ImportOptions::default(), tol)
         else {
             panic!("{name} imports as a solid");
         };

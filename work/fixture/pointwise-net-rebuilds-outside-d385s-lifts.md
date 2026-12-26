@@ -5,7 +5,7 @@ title: 44 test sites rebuild a validated NURBS net through new(..).unwrap() wher
 status: open
 opened: 2026-09-15
 refs: [1782]
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -216,3 +216,5 @@ Filed by SCALAR's `sweep-test-rebuilds-validated-net-for-v-reversal`
 (the VREV door), whose spec §3 required this sweep.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+- 2026-12-24 — P4, from P3: it is duplication in test helpers, with no wrong answer behind it (`work/README.md`, Priority: P4). `D385`, cited above, is closed: its named lifts are converted.

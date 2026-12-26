@@ -3,16 +3,16 @@
 //! every predicate `point_in_solid` decides must fire the same number of
 //! times with the same verdicts, and every decisive margin must be the
 //! metre twin's over a thousand. A margin decided on its sign alone
-//! (`MarginSample::reads_sign_only`, a decision at `Band::least()`) has
-//! no scale to keep, so only its verdicts are compared. The wall arm's two rungs are what this
-//! suite exists for — the axis-parallel rung,
+//! (`MarginSample::reads_sign_only`) has no scale to keep, so only its
+//! verdicts are compared. The wall arm's two rungs are what this suite
+//! exists for — the axis-parallel rung,
 //! `geom_brep::EdgeFacePose::AxisParallel` (`|d⊥|` levered by the
 //! selection's reach), and
 //! `geom_brep::EdgeFacePose::Disc` (the half-chord's depth) — and both are
 //! asserted to FIRE, so the pin cannot go vacuous. A planar-only body
 //! (`topo`'s `rim_dim_boolean_twins`) never reaches either, nor the
 //! germ plane normal a plane × cylinder join reads
-//! (`topo::GermJoinRead::PlaneNormal`), which the same pipe boring a plate pins
+//! (`topo::GermJoinUnraisedRead::PlaneNormal`), which the same pipe boring a plate pins
 //! beside them.
 //!
 //! **The nightly executes this suite; the PR gate only builds it**: it is
@@ -33,9 +33,9 @@ use sweep::{Extrusion, extrude};
 use topo::point_in_solid;
 
 /// The predicates whose firing makes this pin a claim about the wall.
-const WALL_RUNGS: [&str; 2] = [
-    geom_brep::EdgeFacePose::AxisParallel.key(),
-    geom_brep::EdgeFacePose::Disc.key(),
+const WALL_RUNGS: [geom_core::Predicate; 2] = [
+    geom_brep::EdgeFacePose::AxisParallel.erased(),
+    geom_brep::EdgeFacePose::Disc.erased(),
 ];
 
 /// A pipe of radius `scale` about `z`, `z ∈ [−2, 2]·scale`, and probes
@@ -50,16 +50,9 @@ fn margins_at(scale: f64) -> (Streams, Vec<topo::SolidContainment>) {
     let lp = profile::circle(Point2::new(s(0.0), s(0.0)), s(1.0), tol).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(s(0.0), s(0.0), s(-2.0)));
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
-    let body = extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: s(4.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let body = extrude(&vp, Extrusion::straight(s(4.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let band = Band::linear(tol).unwrap();
     let probes = [
         (0.25, 0.125, 0.5),
@@ -105,12 +98,12 @@ fn the_wall_arms_margins_scale_linearly_with_the_model_row() {
     assert_eq!(mm_verdicts, m_verdicts, "the twins' verdicts");
     for rung in WALL_RUNGS {
         assert!(
-            m.contains_key(rung),
+            m.contains_key(&rung),
             "{rung} must fire on the pipe, or this pin is vacuous: {:?}",
             m.keys().collect::<Vec<_>>()
         );
         assert!(
-            m[rung].iter().all(|s| !s.reads_sign_only()),
+            m[&rung].iter().all(|s| !s.reads_sign_only()),
             "{rung} is decided against the linear band, so every margin it records has a scale"
         );
     }
@@ -120,7 +113,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model_row() {
         "the twins must fire the same predicate set"
     );
     let mut nonlinear = Vec::new();
-    for pred in mm.keys() {
+    for &pred in mm.keys() {
         let twins = Twins::of(pred, &mm, &m);
         let (small, large) = twins.outcomes();
         assert_eq!(
@@ -151,7 +144,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model_row() {
 /// The margins `subtract` records under `name` when a pipe of radius
 /// `scale` (`z ∈ [−2, 2]·scale`) bores a `4 × 4 × 1` plate, everything
 /// scaled with it.
-fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
+fn bore_margins(scale: f64, name: geom_core::Predicate) -> Vec<f64> {
     let tol = Tol::witness();
     let s = |v: f64| Probe(v * scale);
     let at = |z: f64| SketchPlane::xy_at(Point3::new(s(0.0), s(0.0), s(z)));
@@ -165,16 +158,9 @@ fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
     )
     .validate(tol)
     .unwrap();
-    let pipe = extrude(
-        &pipe,
-        Extrusion::Distance {
-            depth: s(4.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let pipe = extrude(&pipe, Extrusion::straight(s(4.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let corners = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]
         .map(|(x, y)| (Point2::new(s(x), s(y)), Probe(0.0)));
     let plate = Profile::new(
@@ -183,16 +169,9 @@ fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
     )
     .validate(tol)
     .unwrap();
-    let plate = extrude(
-        &plate,
-        Extrusion::Distance {
-            depth: s(1.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let plate = extrude(&plate, Extrusion::straight(s(1.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let plate = topo::test_support::finished("the plate", plate, tol);
     let pipe = topo::test_support::finished("the pipe", pipe, tol);
     k_stats::start_recording();
@@ -206,27 +185,27 @@ fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
 
 /// **The bore's carrier-direction read is decided at the model's
 /// scale.** A plate face's normal where the join sections the wall
-/// (`topo::GermJoinRead::PlaneNormal`) is unit at rest, a pure number, levered
+/// (`topo::GermJoinUnraisedRead::PlaneNormal`) is unit at rest, a pure number, levered
 /// by the joined germ sites' reach from the plate face's origin, which
 /// here is the radius. So every margin is `scale`, and they sit `1e3`
 /// apart between the twins; the bare norm reads `1` at both.
 #[test]
 fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
     // Pinned red at every row: the millimetre bore decides no
-    // `topo::GermJoinRead::PlaneNormal` at all
+    // `topo::GermJoinUnraisedRead::PlaneNormal` at all
     // (`work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the bore's carrier directions",
-        &["the bore decides topo::GermJoinRead::PlaneNormal at 1e-3"],
+        &["the bore decides topo::GermJoinUnraisedRead::PlaneNormal at 1e-3"],
         the_bores_carrier_directions_row,
     );
 }
 
 /// The row [`the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales`] runs.
 fn the_bores_carrier_directions_row() {
-    for name in [topo::GermJoinRead::PlaneNormal.key()] {
+    for name in [topo::GermJoinUnraisedRead::PlaneNormal.erased()] {
         for scale in [1e-3, 1.0] {
             let margins = bore_margins(scale, name);
             assert!(!margins.is_empty(), "the bore decides {name} at {scale:e}");

@@ -2,8 +2,9 @@
 id: refused-a5-gate-eats-the-body-the-fit-then-regathers
 kind: issue
 title: a refused A5 gate consumes the landing's body, so the display fit gathers that document again
-status: open
+status: closed
 opened: 2026-09-05
+closed: 2026-12-24
 priority: P4
 cost: D
 ---
@@ -62,3 +63,7 @@ body came back.
 ## 2026-10-21 — re-banded
 
 P1 → P4. A one-off cost on a rare path (a refused A5 gate), with no behaviour wrong and the fix on editor-core's ground.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+There is no gate to refuse now. `assemble_gathered` and `AssemblyError` are gone from the kernel, nothing at rest refuses, and `DocSession::landed_body` (`crates/viewer/src/session.rs`) is a plain read of the landing's own body that never gathers.

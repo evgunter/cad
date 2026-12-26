@@ -4,9 +4,9 @@ kind: issue
 title: Where topology says two stored values are one point, each reader that joins there spells the by-key reading for itself: at least seven sites in injective.rs
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P3
 cost: M
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
+blocked_on: [9588]
 ---
 
 
@@ -328,3 +328,181 @@ caller hands it (in `props`, `Band::linear` of the `tol` passed to
 
 So "the same band by construction" is not available; the certificate's
 reader states which decision it reads.
+
+## Opened (2026-12-24)
+
+PRs 8537 and 8634, which this row waited on for `injective.rs`, land. The
+three probes of "Read, not built" come first, then the unit's cut.
+
+## 2026-12-24: the three probes run on main, and the cut (`embed/joint-probes`)
+
+Main is `bece6ee156`. The probe code is on `embed/joint-probes` and is not
+for merging: switches read from `JP` (`injective::jp`), an event log
+(`JP_LOG`), and the question asked of every finished `f64` body
+(`JP_GATE`). "The door" below is all of the design's certificate half at
+once: joints from the loop's own order (`Boundary::walk`), a run's line
+the hull of its members' at `boundary_of`, no bridged range, no `run_on`
+to another line, and neither of the two checks. Everything is at the
+default ε and opt level 1.
+
+**No body is known, on main, that is refused or read slowly because two
+readings of one joint differ.** The door changes no verdict on any body
+asked:
+
+| Asked | Bodies | Verdicts moved | Cell splits, main then door |
+|---|---|---|---|
+| the tour walk | 84 (80 hold on both) | 0 | the same, line for line |
+| every `f64` finish in the census rows' `sweep` files | 2275 (all embedded) | 0 | 880,073 then 880,185 |
+| the injectivity suite, both scalars | 176 tests | 0 | not compared |
+
+- The census files are `blend_value_decided_rows`, `blend_bore_two_rims`,
+  `closed_chain_junctions` and its two review files,
+  `rim_of_structural_review_probes` and `germ_plane_torus_chord`: all of
+  each, since the 13 rows are not listed by name anywhere. Not run:
+  `step-import`'s `tier_gate`, the one of the 13 outside `sweep`.
+- In the suite two tests are red with every switch off, and with the door
+  alike: `a_node_of_one_shared_arc_is_parted_by_its_pencil` and
+  `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`.
+  Not traced, and not run on a tree without the probe code.
+  `a_cone_cut_a_millionth_past_a_graze_…` had not finished on either side.
+- The door first refused one valid body, a cone wedge (below). That was
+  the switch taking too much, and the suite's figure is with it narrowed
+  for that test alone.
+- What the wall time shows is noise: runs shared the machine.
+
+**The one candidate is not a case.** EMBEDSMOOTH's P1 row
+`a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph`
+says that a cut loft is refused because a side runs an ulp past its
+seam's end. It is refused, on main and with the door, in the same cells.
+But the same loft cut at half its height is refused too, where the
+vertex reads exactly `[0.5, 0.5]` and nothing is an ulp off. What
+answers no is `Along::under_graph`: forced to yes, all three poses are
+embedded (a trace, and not a sound reading). The side is
+`present_line_corner`'s, which writes `on_edges: false` as a constant,
+and which presents the cell's whole span along the seam, past the
+seam's end. Computing `on_edges` there from the joint's enclosure does
+not clear it (1,862 splits become 1,514, still refused). So the fix is
+in how far that side is presented, and not in this row.
+
+### Probe 1: the mirrored three-arc disc
+
+Unchanged since December. The torus band's foot parallel is one run of
+three rows holding `v = 0.0`, `4.0145664570445617e-16` and `0.0`. It is
+the one body seen whose lines are joined by key while their values are
+apart (the merge, by 4.01e-16). It holds on main and with the door.
+**So the by-key join is needed until the door gives a run one line**, and
+is then not.
+
+### Probe 2: the placed line against the joint after a whole-turn wrap
+
+544 row and column joint ends, both scalars. The turn counts always
+agree. The hull of the line's value and of the row's own end holds the
+placed line at all but 16; those miss by an ulp of `τ`, as in December
+(`x + τk` rounds outward where `x` is not 0).
+
+**`run_on` is two things, and one of them stays:**
+- the run to another line decided a side only in the two-arc lune's
+  hollow, on spheres, and those tests hold without it. A pose of a
+  sphere still reads its ends off the map
+  (`a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure`),
+  which is likely why; not traced;
+- **the run to a collapsed side is load-bearing.** Without it
+  `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex` refuses a
+  valid wedge at a hundred times its size, `f64`, across `2v1`. The
+  design does not mention this run. It stays.
+
+### Probe 3: switch by switch
+
+On 562 bodies of the bore and rim files, dropping the bridged range, the
+run-on, `on_vertex` or the row-end test of `ends_on_collapse` moves no
+verdict and no count. Reading runs by the walk moves no verdict, and the
+counts of 26 bodies by a few splits. Neither check answered no anywhere
+in the runs above; `on_vertex`'s widest gap was 4.8e-10 m.
+
+### What is still true of the design
+
+- **Built since:** the joint as one enclosure (`clearance::image_ends`,
+  PR 8821). No reader of `Use::image` on a stored chart sees two values
+  that are apart: the widest gap between a joint's two ends was 0 (they
+  differ only as copies moved by a turn).
+- **Not built:** runs, a run's one line, incidence by joint, the two
+  checks' removal.
+- **Changed:** `reaching_ranges` (PR 9577) is a new reader by key.
+  ONEROUND's PR 9588, approved, deletes it and adds `line_cores`, which
+  counts no end's enclosure as covered and **needs the joint's range** to
+  cover a joint inside a run. So "`joints` and its bridged range" go only
+  in part: the key test goes, the range stays as the joint's enclosure.
+
+### The sites, on `embed/contact-depth` @ `07e2b8f295`
+
+E: which end of which edge is here. V: what chart value is there. L:
+which images are one line. None of the row's ten is gone.
+
+| `injective.rs` | Line | Asks | Concedes |
+|---|---|---|---|
+| `line_ends` | 8327 | E, V | nothing |
+| `joints` | 8367 | E, L | the range between two readings, 4ε |
+| `corners`, `run_on` | 8680, 8705 | E, V | the end to the line's far bound, 4ε |
+| `ends_on_collapse` | 8782 | E, V | the strip to the singular point, the band |
+| the merge in `present_chart_in` | 9068 | L | the hull of the held values |
+| `vacuous` | 8251 | L | as `joints` and `run_on` |
+| `Along::ending`, its stops | 4913, 9238 | E | the edge's end to the line |
+| `through_of`, `continues` | 13184, 16622 | E | nothing |
+| `one_way` | 16692 | E | nothing |
+| `straight` | 16750 | E, V | nothing |
+| `present_line_corner` | 17592 | E, V | nothing |
+| `on_vertex`, six callers | 15314 | V | the band |
+| `stops_at_vertex`, `stops_by` | 21487, 21551 | E, V | the vertex's reading, some ulps |
+| `corner_extreme`, `plane_reading` | 21584, 21677 | E, V | as above |
+| **New:** `reaching_ranges`' stop | 8474 | E, V | the end to the line, 4ε |
+| **New to the list:** `chart_corners`, `rect_corners` | 5930, 10600 | E, V | the touch |
+| `convex` | 10542 | E | nothing |
+| `closed_line_at`, `leaves_rim` | 10158, 10217 | E, V | nothing |
+| `far_read`, `far_end_of` | 12799, 12850 | E | nothing |
+| `present_plane_corner`, `present_cut_corner` | 17907, 18984 | E, V | nothing |
+| `LensVertex::tied`, `lens_leaves` | 19936, 20023 | E, V | `on_vertex`'s band |
+| `graph_run` | 27798 | E | nothing |
+
+`Boundary::visits` (1281) already asks incidence of the loop's order. By
+a text search there are 49 direct key comparisons and 29 calls of
+`End::of`, where the design counted about 35.
+
+| `clearance.rs` | Line | Asks | Concedes |
+|---|---|---|---|
+| `image_ends` | 7334 | V | nothing: it is the door |
+| `iso_bounded_domain` | 6898 | V | the joint, 4ε |
+| `hulls_of` | 7593 | V | its own meet, the ends' overlap: a second reading of a corner |
+| `chart_use` | 7368 | V | nothing; a pose's map ends, not the joint's enclosure |
+| `iso_of` | 7871 | L | nothing; one row's line, not its run's |
+
+### The cut
+
+**P3** (EMBED orchestrator, 2026-12-24): the design was P1 as a promise
+of the page that the code does not keep, and its effect is measured above
+and is none. It removes spellings and moves no verdict. PR 8634 is in. It
+starts after PR 9588 lands, which rewrites these lines.
+Line counts are code and docs on `embed/contact-depth`, estimated.
+
+1. **The run-on to another line goes** (half a day). `run_on` keeps its
+   collapsed-side run; `vacuous` drops its partners. Takes nothing from
+   `embed/joint-lift`. About 40 lines. The lune's rows are its test.
+2. **A run is the lift's** (a day). `Lift::runs` breaks where the way
+   along the line reverses; `boundary_of` gives each use its run and the
+   run's one line; `vacuous`, the merge and the cover read the run. Takes
+   from `embed/joint-lift` the run break, `HeldRun`'s doc and the rows of
+   `joint_kind_rows`; leaves `LiftJoints`, `JointWhole`, the band and the
+   clone, which `joint_reading` and Ev's answer on PR 8697 overtook. In
+   the probe the reversal alone was enough at a pole. Goes: `joints`' key
+   test, `run_through`, `same_side`, the merge's common value, about 100
+   lines. Cell counts move by a few splits. Two lines at one value and in
+   no one run would become two: none was met. Spline charts keep their
+   gate (`Lines::joined`), whose fixture R3 still needs it.
+3. **The two checks go** (half a day), on C4's ground. `on_vertex` with
+   its six callers and `ends_on_collapse`'s end test, about 100 lines.
+   The one unit that can turn a refusal into a proof, so it is reviewed
+   for that. First settle
+   `a-convex-corner-of-two-curves-is-held-by-one-arms-end-alone`, which
+   leans on `on_vertex` for its bound.
+4. **Incidence by joint: not cut.** 78 sites, no body, and no reader seen
+   to be wrong. A reader that meets a vertex its loop passes twice takes
+   `Boundary::visits`, as one does today.

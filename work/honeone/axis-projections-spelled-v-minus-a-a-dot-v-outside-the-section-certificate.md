@@ -2,8 +2,9 @@
 id: axis-projections-spelled-v-minus-a-a-dot-v-outside-the-section-certificate
 kind: issue
 title: Projections square to an axis spelled v − a(a·v) outside the section certificate keep an axial rounding component; unmeasured
-status: open
+status: closed
 opened: 2026-10-09
+closed: 2026-12-24
 ---
 
 
@@ -40,3 +41,7 @@ projection spelled through a helper, with the terms reordered, or in
 other crates.
 
 Moved from `work/issues/` to `work/honeone/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `perpendicular-part-over-a-small-norm-outside-section-cert`
+
+Both rows report `v - a(a.v)` divided by a small norm outside the section certificate. The survivor carries the sites and the question for each.

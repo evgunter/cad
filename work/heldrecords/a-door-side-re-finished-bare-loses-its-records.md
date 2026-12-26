@@ -5,6 +5,7 @@ title: About 307 test sites re-finish a door's side with its records dropped (fi
 status: open
 opened: 2026-12-13
 priority: P3
+cost: M
 ---
 
 

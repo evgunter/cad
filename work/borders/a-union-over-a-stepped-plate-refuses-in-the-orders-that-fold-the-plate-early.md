@@ -2,11 +2,12 @@
 id: a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early
 kind: issue
 title: Unions over a stepped plate publish Borders that depend on member order where a corner meets a seam an earlier fold step joined (they refused by member order until PR 6381)
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
+pr: 10872
 priority: P1
 cost: M
-design: true
 refs: [a-held-edge-wholly-inside-a-dropped-face-is-recorded-nowhere, borders-records-a-join-twice-and-reads-lineage-three-ways, a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam]
 ---
 
@@ -213,9 +214,11 @@ dia), far.**
   `J` is in `m2`'s discard's `seams` but not its `whole`, so no channel
   places the corner on `m2`'s half.
 
-**Every order-dependent table left here comes from one fact the
+**Every order-dependent table of these shapes comes from one fact the
 record lacks**: where a point on a joined edge lies relative to the
-vertex the join removed.
+vertex the join removed. (Not every one there is:
+`two-lost-regions-that-meet-under-a-third-member-are-two-obstacles` has
+no joined edge in it.)
 - In all 40 join-first orders of the 5-member shapes, the outcome is
   the same whichever half the corner is on: the identity reading
   cannot see the corner's place.
@@ -239,3 +242,13 @@ vertex the join removed.
   decided, both 5-member shapes are the fixtures to pin in every
   order. They take 120 orders each, so they belong in the slow set.
 
+**Rides `borders-records-a-join-twice-and-reads-lineage-three-ways`** (its "Decided, and the unit"), 2026-12-24.
+
+## Closed (2026-12-24, PR 10872)
+
+Every shape that this row names publishes one table in every order. The 4-member
+halves and the divider beside are
+`emit_union_borders::an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches`,
+and the 5-member ones `a_corner_on_the_near_half_of_a_seam_joined_twice_is_part_of_the_divider`
+and `a_corner_on_the_far_half_of_a_seam_joined_twice_is_not_cited`, 120 orders
+each.

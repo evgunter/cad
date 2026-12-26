@@ -20,10 +20,10 @@ fn tag(r: &Result<topo::BooleanResult<f64>, topo::BooleanError>) -> String {
     match r {
         Ok(_) => "OK".into(),
         Err(topo::BooleanError::ClassificationInvariant { what }) => format!("CI[{what}]"),
-        Err(topo::BooleanError::Escalated { decision, diag }) => {
-            format!("Esc[{decision:?} {:?}]", diag.predicate)
-        }
         Err(e) => {
+            if let Some((decision, diag)) = e.escalated() {
+                return format!("Esc[{decision:?} {:?}]", diag.predicate);
+            }
             let s = format!("{e:?}");
             s.split([' ', '{', '(']).next().unwrap().to_string()
         }

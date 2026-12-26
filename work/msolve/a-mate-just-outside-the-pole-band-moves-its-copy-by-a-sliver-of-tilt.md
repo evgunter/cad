@@ -6,6 +6,7 @@ status: open
 priority: P3
 refs: [5742]
 opened: 2026-10-26
+cost: M
 ---
 
 

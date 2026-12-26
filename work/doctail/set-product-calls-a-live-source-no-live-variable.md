@@ -2,7 +2,8 @@
 id: set-product-calls-a-live-source-no-live-variable
 kind: issue
 title: SetProduct over a source whose body was deleted says the source names no live variable
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-23
 priority: P3
 cost: E
@@ -28,3 +29,8 @@ Found by the review of PR 10194.
 A fault of its own for a live source whose body is gone, with the insert's
 words. It is a wire tag in `pncad-py` too, which is why it did not ride
 with that PR.
+
+## Closed
+
+`ProductReadFault::SourceBodyGone` says that the source's body is gone,
+apart from a source that names no live variable.

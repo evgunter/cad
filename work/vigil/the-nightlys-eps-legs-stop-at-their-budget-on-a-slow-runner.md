@@ -2,12 +2,13 @@
 id: the-nightlys-eps-legs-stop-at-their-budget-on-a-slow-runner
 kind: issue
 title: The nightly's full-suite legs stop at their time budget on most nights, leaving up to a third of a row's tests unreported
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 branch: vigil/nightly-1e-12
 pr: 9865
+closed: 2026-12-25
 ---
 
 Split from `the-nightlys-1e-12-legs-lose-their-runner-mid-suite`, whose
@@ -78,3 +79,16 @@ be back under 105 minutes, and the budget can come down with it.
 
 No leg reached its budget. The suites took 87 to 135 minutes; six of the ten
 ran past the old 105. The two 1e-6 shards took 104 and 95 minutes.
+
+## Night 2 of 3: 2026-12-24 (run 51517239357)
+
+No leg reached its budget: 47 to 104 minutes for the whole job, against 87 to
+135 on night 1. A third such night, and the budget can come down.
+
+## Night 3 of 3: 2026-12-25 (run 51731502766)
+
+No leg reached its budget: 50 to 134 minutes for the whole job. `full suite
+coverage` read the least-ε row as missing, by its artifacts' new name alone: its
+legs' own totals are the whole listing. Closed. The
+budget stays at 180, since the longest leg passed the old 105 again and a
+budget costs only the minutes a leg uses.

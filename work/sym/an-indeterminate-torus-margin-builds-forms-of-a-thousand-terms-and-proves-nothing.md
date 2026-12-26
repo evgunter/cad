@@ -33,7 +33,7 @@ stays `Indeterminate`.
 So the time goes in building large forms BELOW the frozen nodes, forms
 of one to two thousand terms that are kept, and not in products that
 are then refused. A pre-bound that refuses before multiplying
-(`the-substituted-numerator-is-built-before-the-quotients-pre-bound-refuses-it`
+(`the-rule-substitution-of-a-square-is-not-refused-on-its-term-pairs`
 is that shape) would not reach it.
 
 **Why it matters.** It is what a curved leaf pays on every margin that

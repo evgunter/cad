@@ -91,6 +91,7 @@ fn slab(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: editor_core::Formula::named(VarName::from_static("depth"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -270,7 +271,11 @@ fn the_dial_puts_driver_path_margins_in_the_funnel_and_nothing_else_does() {
     // decisions, not a parallel stream this unit invented. Both are
     // total over an empty population — the `any` rides the
     // biconditional above rather than restating the floor it replaced.
-    assert!(with.samples.iter().all(|s| !s.predicate.is_empty()));
+    assert!(
+        with.samples
+            .iter()
+            .all(|s| s.predicate != geom_core::UNNAMED_PREDICATE)
+    );
     assert!(
         with.samples.is_empty() || with.samples.iter().any(|s| s.band_zero > 0.0),
         "a non-empty driver population carries at least one real band"

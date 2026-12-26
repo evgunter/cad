@@ -48,7 +48,7 @@ use crate::m10_derived_frame_tilted_interval::boss_on_tilted;
 // The preamble below — `eps`, `slab`, `the_plate` — is copied from
 // `m10_sym_profile_interval` verbatim, so that the two suites' numbers
 // are about one document. It is one more instance of the class
-// `work/sym/interval-test-preamble-is-copied-across-the-m10-files`
+// `work/tier/interval-test-preamble-is-copied-across-the-m10-files`
 // counts, and that row records this copy and why it was taken over an
 // import (an import makes this suite's gated marker name the exporting
 // one, and couples the unit's rows to a file they do not depend on).
@@ -416,8 +416,9 @@ struct Racing {
     certifies: bool,
     /// How many distinct NEEDS its leaves must show — the row's guard
     /// against a column collapsed to one value, as strong as each drive
-    /// supports (`work/certread/the-race-rows-leaves-need-two-amounts-\
-    /// where-they-needed-six.md`). Since an edge's wedge is levered at
+    /// supports
+    /// (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
+    /// Since an edge's wedge is levered at
     /// its faces' extent (`topo::wedge_reach`), every leaf's replay
     /// reads every face's boundary, so the slab's refused leaves all
     /// need one amount whichever door refused them, and a certified
@@ -511,7 +512,7 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
     // (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
     test_utils::pinned_red::row(
         eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the race row",
         &[VACUOUS_ON_MAIN],
         every_leaf_reports_one_column_under_every_schedule_and_both_dials_row,

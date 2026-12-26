@@ -1,10 +1,11 @@
 ---
 id: the-fit-rows-check-an-f64-chain-inside-an-enclosure-with-slack
 kind: issue
-title: The S5c fit rows check a member's f64 solve inside the enclosure with a 1e-12 relative slack, not structurally
+title: The S5c fit rows check enclosures weakly: an f64 solve inside a constant slack, and three spans sampled too coarsely to see an unsound end clip
 status: open
 opened: 2026-10-19
-priority: P3
+priority: P4
+cost: E
 ---
 
 
@@ -33,3 +34,9 @@ A structural check. Candidates:
 - or bound the member's `f64` solve's rounding (the banded LU's backward error, per de Boor–Pinkus) and widen by that bound, not by a constant.
 
 Then drop the constant slack.
+
+## Merged from `the-three-span-row-is-blind-to-an-unsound-end-clip`
+
+`a_row_over_three_spans_encloses_every_members` stays green under three unsound clips of a span's piece (to its lower half, to just above its low knot, to just below its high knot), because its members sample the range coarsely. Sample members at each span's ends, so each of the three reds it.
+
+**2026-12-24 (tracker clean-up):** Both halves strengthen rows that pass and catch no known defect, in one tests module.

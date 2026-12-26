@@ -1,7 +1,7 @@
 ---
 id: main-red-ten-sweep-slow-rows-red-at-0bc2bfd6e-on-an-optimized-dev-build
 kind: issue
-title: Main red at 0bc2bfd6e, default eps, slow set: four sweep rows (off-grid knot pad ceilings, ellipse-torus, standoff split) fail on an opt-level 2 dev build, with no tracker row
+title: Two sweep slow rows are red at the default ε: a torus crossing the rim, and the round standoff's quadrature pads
 status: open
 opened: 2026-12-02
 priority: P2
@@ -43,3 +43,5 @@ Read each against the nightly's unoptimized build. One that is red there
 is a main red owed a fix or a re-pin with its reason; one that is red only
 at `opt-level = 2` is a row whose expectation depends on the build's
 optimization, which is its own finding.
+
+2026-12-24 (tracker clean-up): two rows are left, `ellipse_torus::a_torus_crossing_the_rim_builds_every_op` and the standoff split. The two `cert5` rows were re-stated by `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps.md` (closed 2026-12-15), and `walked_and_lifted…` was fixed on 2026-12-04.

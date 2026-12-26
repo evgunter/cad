@@ -2,8 +2,9 @@
 id: checks-config-door-respells-four-kernel-defaults
 kind: issue
 title: The Python ChecksConfig door re-spells three kernel defaults; the two config doors are a deliberate half-fix of the options class
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 refs: [1493, 1495, 2678]
 priority: P4
 cost: E
@@ -95,8 +96,12 @@ own problem.
 `work/README.md`'s rule that a finding goes on the slate of the program
 whose ground it lands on.
 
-- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. The `chart_coherence` knob this row cites is gone from both the kernel's `ChecksConfig` and the Python door's signature; the other defaults it names stand.
+- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslane/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. The `chart_coherence` knob this row cites is gone from both the kernel's `ChecksConfig` and the Python door's signature; the other defaults it names stand.
 
 - 2026-12-06 — PR 8479 settles this row's `ChecksConfig` half: `ChecksConfig()` now reads the kernel `Default` and a Python row pins it; the census in `signature_defaults.rs` guards any future literal default. The other config door remains. (BIND orchestrator)
 
 - 2026-12-22 — the `expected_components` keyword this row cites is gone from the kernel's `ChecksConfig` and the Python door (UX, `ux/connectedness`). The other config door remains.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`ChecksConfig::new` (`crates/pncad-py/src/py/checks.rs`) takes `None` for each field and reads `d::ChecksConfig::default()`. `signature_defaults.rs` reds on a literal default in a signature (PR 8479).

@@ -1,7 +1,7 @@
 ---
 id: source-readers-list-the-item-visibilities-they-have-met
 kind: issue
-title: Source readers that find an item by listing the visibilities they have met (pub, pub(crate)) do not see one declared pub(super) or pub(in ..) - six sites, modules and fns
+title: Source readers that find an item by listing the visibilities they have met miss pub(super) and pub(in ..): three sites
 status: open
 opened: 2026-11-15
 priority: P4
@@ -38,8 +38,8 @@ Modules:
 Functions, the same class one item kind over:
 
 - `crates/topo/src/pcurves/staleness_posture.rs`: `pub(crate) fn ` or
-  `fn ` (also a hand-rolled reader:
-  `work/charttail/the-ring-promotion-posture-row-reads-euler-kill-rs-by-hand.md`).
+  `fn ` (it reads through `test_utils::source` now; whether its
+  visibility list stayed was not checked).
 - `crates/viewer/src/widgets.rs`: `pub(crate) fn ` or `pub fn `.
 
 Hits of the sweep that are NOT this defect:
@@ -64,3 +64,8 @@ item walk, and it was not widened to `struct`, `enum`, `const` or
 `impl`.
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
+
+2026-12-24 (tracker clean-up): three sites are left. `topo/src/link.rs` (the text
+`"\n#[cfg(test)]\nmod tests {"`), `pncad/tests/all.rs` (`strip_prefix("mod ")`, which
+may be right as it stands) and `viewer/src/widgets.rs` (`pub(crate) fn `, `pub fn `,
+`fn `). `offer_rows.rs`, `mesh/tests/all.rs` and `staleness_posture.rs` no longer spell it.

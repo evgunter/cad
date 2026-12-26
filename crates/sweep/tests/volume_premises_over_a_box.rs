@@ -479,10 +479,9 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
 /// wall's true premise is not yet read over a box (the module's last
 /// paragraph).
 ///
-/// `geom_brep::RimRead::CenterOnAxis` has no row of its own: it measures the
-/// rim centre's distance from the axis, the quantity
-/// `geom_brep::CylinderFaceRead::CircleOffAxis` is asked for first, so no body is
-/// false on it alone.
+/// `geom_brep::RimRead::CenterOnAxis` has no row here: a cylinder face does
+/// not ask it, since it measures the rim centre's distance from the axis,
+/// which `geom_brep::CylinderFaceRead::CircleOffAxis` has decided.
 ///
 /// Red, for each premise, where `cylinder_boundary` does not ask it
 /// (its `require_zero` taken out): the body reads a volume; and where a

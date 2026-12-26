@@ -2,8 +2,9 @@
 id: python-flush-findings-do-not-carry-their-sites
 kind: issue
 title: A Python FlushFinding hides the site the kernel's declare doors now depend on
-status: open
+status: closed
 opened: 2026-09-17
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -59,3 +60,7 @@ vocabulary, given that a `NodeId` is a first-class Python value
 already — is a binding-design question with its own answer.
 
 Filed by the EDIT-DECL fix pass, PR #2809.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Declared pairs retired (PR 4641). `FlushFinding`, `find_flush_candidates` and `crates/pncad-py/src/py/flush.rs` are gone, and no Python door declares a contact.

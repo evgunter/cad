@@ -4,7 +4,7 @@ kind: issue
 title: NormalAtError is mapped to a refusal by hand at six sites, and straight-span cuts are insertion-sorted by hand outside order_cuts
 status: open
 opened: 2026-10-30
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -26,3 +26,5 @@ of that PR's scope by the orchestrator's ruling.
   a metered step along an arc) and any other insertion sort read through
   a trilean comparator stay hand-rolled. Fold where the question is the
   same.
+
+Re-banded P3 → P4 (2026-12-24, tracker clean-up): two spellings of one answer, with no difference between them measured.

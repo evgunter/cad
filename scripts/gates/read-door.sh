@@ -6,16 +6,19 @@
 # expression, and a margin's sign is read on the intersection of the
 # value's enclosure and the certified enclosures of its expression over
 # the box's brackets (`crates/geom-core/src/sym/read.rs`). A decision at
-# `Sym<T>` is `Decide::sign_within`, whose body is `Sym::decide_sign`: it
-# reads the value's own sign, the identity test, and then the door.
+# `Sym<T>` is `Decide::sign_within`, or `Decide::hull_bound_within` or
+# `Decide::zero_as_read_within`, whose
+# one body is `Sym::decide_sign`: it reads the value's own sign, the
+# identity test, and then the door (a bound in its own order:
+# `Decide::hull_bound_within`).
 #
 # WHAT IT COMPARES THE TREE AGAINST (`scripts/gates/README.md`, "What a
 # census compares the tree against"): no copy of the tree. Each hazard
 # site carries its decision where it is written.
 #
-#  1. A SIGN READ INSIDE THE TIER. Every production `sign_within` in
-#     geom-core's `sym.rs` and `sym/` (a call, a method path, any token
-#     but a definition; `#[cfg(test)]` code and the test-only modules a
+#  1. A SIGN READ INSIDE THE TIER. Every production `sign_within` or
+#     `hull_bound_within` or `zero_as_read_within` in geom-core's `sym.rs` and `sym/` (a call, a
+#     method path, any token but a definition; `#[cfg(test)]` code and the test-only modules a
 #     `#[cfg(test)] #[path = ...]` includes are not production) carries
 #     `// read-door: <class> — <why>` on its line or on the comment lines
 #     just above it. The classes: `value` (the value's own reading, asked
@@ -79,7 +82,7 @@ CLASS_CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/read_door_value_cl
 # The production sources of the tier: `sym.rs` and every file under
 # `sym/` but those a `#[cfg(test)] #[path = "..."]` includes.
 tier_files() {
-  local tests
+  local tests; local -a marks
   # Armed by `#[cfg(test)]`, through the attributes that follow it (one
   # may span lines), to the item they sit on.
   # Each `#[path]` (and each plain `mod name;`) prints as `T name` under
@@ -96,9 +99,10 @@ tier_files() {
       print "P " m ".rs"
     }
     armed && /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?(mod|fn|impl|use|struct|enum|const|static)[[:space:]]/ { armed = 0 }')
+  mapfile -t marks <<< "$tests"
   { printf '%s\n' "$SYM"; find "$SYM_DIR" -name '*.rs' -type f; } | sort | while read -r f; do
     local b; b=$(basename "$f")
-    if printf '%s\n' "$tests" | grep -qxF "T $b" && ! printf '%s\n' "$tests" | grep -qxF "P $b"; then
+    if gate_contains "T $b" "${marks[@]}" && ! gate_contains "P $b" "${marks[@]}"; then
       continue
     fi
     printf '%s\n' "$f"
@@ -121,7 +125,7 @@ gate() {
   GATE_SCAN_FILES=${#files[@]}
   local sites
   sites=$(gate_rust_code --skip-cfg-test "${files[@]}" \
-    | grep -E '\bsign_within\b' | grep -vE '\bfn[[:space:]]+sign_within\b' \
+    | grep -E '\b(sign|hull_bound|zero_as_read)_within\b' | grep -vE '\bfn[[:space:]]+(sign|hull_bound|zero_as_read)_within\b' \
     | sed -E 's/^([^:]+:[0-9]+):.*/\1/' || true)
   local verdicts
   verdicts=$(printf '%s\n' "$sites" | python3 -c '
@@ -222,6 +226,10 @@ plant_new_sign_read() {
   printf 'fn elsewhere() { let s = self.own_number().sign_within(band); }\n' > "$1/$SYM_DIR/point.rs"
 }
 
+plant_new_bound_read() {
+  printf 'fn elsewhere() { let s = self.own_number().hull_bound_within(band); }\n' > "$1/$SYM_DIR/point.rs"
+}
+
 plant_a_path_read() {
   printf 'fn elsewhere() { let f = <T as Decide>::sign_within; f(m, band) }\n' > "$1/$SYM_DIR/point.rs"
 }
@@ -258,6 +266,7 @@ gate_selftest() {
   local want="a decision of a box value is not held to the read door"
   gate_selftest_clean
   gate_selftest_case "$want" plant_new_sign_read
+  gate_selftest_case "$want" plant_new_bound_read
   gate_selftest_case "$want" plant_a_path_read
   gate_selftest_case "$want" plant_unknown_class
   gate_selftest_case "$want" plant_orphan_marker
@@ -266,7 +275,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_blind_ends_unlisted
   gate_selftest_case "$want" plant_second_value_site
   gate_selftest_case "$want" plant_a_shared_test_path
-  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel or the blind read of ends dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
+  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, of a value or a bound, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel or the blind read of ends dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
 }
 
 gate_parse_args "$@"

@@ -167,14 +167,21 @@ fn lofted_loop(
             #[allow(clippy::cast_precision_loss)]
             let s = i as f64 / (stations - 1) as f64;
             let (p, d) = spine.ders1((t1 - t0).mul_add(s, t0));
-            let aim = UnitVec3::new(d, "probe_tangent", band).unwrap();
+            let aim = UnitVec3::new(d, geom_core::test_support::StandIn::Reading, band).unwrap();
             SketchPlane::from_frame(
-                RigidMotion::from_aim_and_reference(p, aim, roll, "probe_roll", band).unwrap(),
+                RigidMotion::from_aim_and_reference(
+                    p,
+                    aim,
+                    roll,
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap(),
             )
         })
         .collect();
     let sections = vec![section.to_vec(); stations];
-    loft_body::<f64>(&sections, &places, vdeg, tol())
+    loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, vdeg, tol())
         .unwrap()
         .body
         .into_body()
@@ -246,9 +253,10 @@ fn row3_swept_loop() {
                     let v = (|| match topo::validate_geometric_certificate(&body, tol()) {
                         Ok(cert) => {
                             let e = cert.enclosure();
+                            let e_volume = e.volume.expect("a certified volume");
                             let gate = format!(
                                 "decides, width {:.3e} [{cert:?}]",
-                                e.volume_hi - e.volume_lo
+                                e_volume.hi() - e_volume.lo()
                             );
                             if env("ROW3_MEASURE", "1") == "0" {
                                 return gate;
@@ -285,6 +293,7 @@ fn arc_prism_at(s: f64, dx: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &[0.0, 1.0].map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

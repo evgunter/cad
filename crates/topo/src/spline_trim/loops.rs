@@ -1,0 +1,495 @@
+//! **Whether a spline face's loops bound one region of its chart**
+//! ([`loops_bound_a_region`]): the statement every reader that sums over the loops
+//! rests on, asked where the face holds a ring.
+//!
+//! - **Placed.** Each ring lies in the outer loop's region, in its cover
+//!   ([`crate::pcurves::face_lift`], the ring rule).
+//! - **Wound against it.** Each ring runs the other way round what it
+//!   bounds ([`loops_side`], check 6's reading, of one loop).
+//! - **Apart.** No two loops come within the band of each other along the
+//!   wall ([`LoopsApart`]). So no two cross, and one point of a loop places all
+//!   of it.
+//! - **Not nested.** No ring starts inside another.
+//!
+//! What it does not ask is whether one loop crosses itself
+//! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
+
+use std::rc::Rc;
+
+use geom::NurbsSurface;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
+use geom_core::{Band, Decide, Margin, Real};
+
+use super::side::{Loop, Net, Row};
+use super::{
+    Chain, Channel, CurvedSideWhy, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
+    bezier_cells, gap, lifted, loops_side,
+};
+use crate::body::Body;
+use crate::chain_parity::{ChainSideUnread, Pending, Side};
+use crate::entity::FaceKey;
+use crate::pcurves::{
+    FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
+};
+use crate::validate::decide_positive;
+
+/// How many pairs of pieces, or of runs of them, one pair of loops may
+/// have read ([`LoopsApart::decided`]).
+// work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
+const PAIR_VISITS: usize = 1 << 16;
+
+/// What a window's arms cost in those pairs, one reading over the chart's
+/// cells: a price on [`PAIR_VISITS`], and no bound of its own.
+// work-bound: unspendable — no loop: a price on `PAIR_VISITS`
+const WINDOW_VISITS: usize = 1 << 6;
+
+/// Why a face's loops were not shown to bound one region. A loop is named
+/// by its place among the face's, `0` the outer one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum LoopsUnread {
+    /// The loops have no lift in one sheet: one winds the chart, or a ring
+    /// lies outside the outer loop, or its place is undecided.
+    Unplaced(RingPlacementError),
+    /// The chart or a loop's chain is not read.
+    Chain(SplineTrimGap),
+    /// A loop's own way round was not decided, and why.
+    Way(usize, CurvedSideWhy),
+    /// A ring runs the way the outer loop does.
+    WoundAlike(usize),
+    /// Two loops were not shown apart: they cross, touch, or come closer
+    /// than the reading tells from that.
+    Near([usize; 2]),
+    /// The gap between two loops is in the band.
+    InBand([usize; 2], geom_core::Indeterminate),
+    /// The ring `.0` lies inside the ring `.1`.
+    Nested(usize, usize),
+    /// Whether one ring lies inside another was not decided.
+    Nesting([usize; 2], ChainSideUnread),
+}
+
+/// **`face`'s loops in one sheet, shown to bound one region of it**
+/// (module docs).
+///
+/// # Errors
+///
+/// [`LoopsUnread`], by which of the statements was not shown.
+pub(crate) fn loops_bound_a_region<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<FaceLift<T>, LoopsUnread> {
+    let lift = crate::pcurves::face_lift(body, face, band).map_err(LoopsUnread::Unplaced)?;
+    if lift.rings().is_empty() {
+        return Ok(lift);
+    }
+    let unread = LoopsUnread::Chain;
+    let surface = body
+        .proven_face(face)
+        .surface()
+        .map_err(|_| unread(SplineTrimGap::Pending))?;
+    let chart = surface
+        .spline_chart()
+        .ok_or(unread(SplineTrimGap::NoCells))?;
+    let sheet = TrimChart::of(surface, chart, band).map_err(unread)?;
+    let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
+    let (mut chains, mut edges) = (Vec::new(), Vec::new());
+    let mut take = |of| -> Result<(), LoopsUnread> {
+        let chain = sheet.chain(body, of).map_err(unread)?;
+        edges.push(TrimChart::edges(body, of, &chain.rows).map_err(unread)?);
+        chains.push(chain);
+        Ok(())
+    };
+    take(lift.outer())?;
+    for ring in lift.rings() {
+        take(ring.lift())?;
+    }
+    chains_bound_a_region(&sheet, (&chart.value_view(), &cells), &chains, &edges, band)?;
+    Ok(lift)
+}
+
+/// The statements past a ring's place, of `chains`, the outer loop's first
+/// and each ring's in its cover, `edges` the edges each one's rows are
+/// (none for a chain that its pieces alone state).
+fn chains_bound_a_region<T: Decide>(
+    sheet: &TrimChart<T>,
+    (chart, cells): (&NurbsSurface<T::Value>, &[Patch<T::Value>]),
+    chains: &[Chain<T::Value>],
+    edges: &[Vec<Row<T::Value>>],
+    band: Band,
+) -> Result<(), LoopsUnread> {
+    const NO_BOX: LoopsUnread = LoopsUnread::Chain(SplineTrimGap::NoBox);
+    let mut round = None;
+    for (i, chain) in chains.iter().enumerate() {
+        let one = Loop {
+            pieces: &chain.pieces,
+            rows: edges.get(i).map_or(&[], Vec::as_slice),
+        };
+        let way = loops_side(sheet, Net::of(chart), &[one], None, band)
+            .map_err(|why| LoopsUnread::Way(i, why))?;
+        if *round.get_or_insert(way) == way && i > 0 {
+            return Err(LoopsUnread::WoundAlike(i));
+        }
+    }
+    let mut read = Vec::new();
+    for chain in chains {
+        let tree = Tree::of(&chain.pieces).ok_or(NO_BOX)?;
+        let trim = sheet.trim(chain.clone(), PIECE_VISITS).ok_or(NO_BOX)?;
+        read.push((chain, tree, trim));
+    }
+    let Some((_, _, outer)) = read.first() else {
+        return Ok(());
+    };
+    let whole = outer.domain_arms(cells, band);
+    for (j, (b, b_tree, b_trim)) in read.iter().enumerate() {
+        for (i, (a, a_tree, a_trim)) in read[..j].iter().enumerate() {
+            let allowance = geom_brep::FitAllowance::together([a.allowance, b.allowance]);
+            let charged = allowance.map_or(band, |fit| fit.clearance_band(band));
+            // A window is read about the later loop, a ring.
+            LoopsApart {
+                trim: outer,
+                cells,
+                band,
+                whole,
+            }
+            .decided::<T>(b_tree, a_tree, charged)
+            .map_err(|gap| {
+                gap.map_or(LoopsUnread::Near([i, j]), |diag| {
+                    LoopsUnread::InBand([i, j], diag)
+                })
+            })?;
+            // Of loops that are apart, one lies inside another only where
+            // their boxes meet; the outer loop holds each ring.
+            if i == 0 || !boxes_meet(a_tree.rect, b_tree.rect) {
+                continue;
+            }
+            for (inside, of, holds, trim) in [(i, a, j, b_trim), (j, b, i, a_trim)] {
+                let start = of.pieces.first().and_then(Piece::start_box).ok_or(NO_BOX)?;
+                match trim.place_in_cover(cells, start, (band, allowance)) {
+                    Side::Out => {}
+                    Side::In => return Err(LoopsUnread::Nested(inside, holds)),
+                    Side::Near(why) => return Err(LoopsUnread::Nesting([i, j], why)),
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `x`, exact.
+fn point(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
+fn boxes_meet(a: Rect, b: Rect) -> bool {
+    gap(a.u, b.u) == 0.0 && gap(a.v, b.v) == 0.0
+}
+
+/// A run of a loop's pieces under one box, halved down to the pieces.
+#[derive(Clone)]
+struct Tree {
+    rect: Rect,
+    under: Under,
+}
+
+#[derive(Clone)]
+enum Under {
+    Piece(Rc<Piece<Interval>>),
+    Halves(Rc<[Tree; 2]>),
+}
+
+impl Tree {
+    /// The tree of `pieces`; `None` for none of them, or a piece with no
+    /// box.
+    fn of<S: Decide<Value = S>>(pieces: &[Piece<S>]) -> Option<Self> {
+        Self::over(&lifted(pieces)?)
+    }
+
+    fn over(pieces: &[Piece<Interval>]) -> Option<Self> {
+        if let [piece] = pieces {
+            return Self::leaf(piece.clone());
+        }
+        let (a, b) = pieces.split_at_checked(pieces.len() / 2)?;
+        if a.is_empty() {
+            return None;
+        }
+        let halves = [Self::over(a)?, Self::over(b)?];
+        let [ra, rb] = [halves[0].rect, halves[1].rect];
+        Some(Self {
+            rect: Rect {
+                u: (ra.u.0.min(rb.u.0), ra.u.1.max(rb.u.1)),
+                v: (ra.v.0.min(rb.v.0), ra.v.1.max(rb.v.1)),
+            },
+            under: Under::Halves(Rc::new(halves)),
+        })
+    }
+
+    /// The two halves; `None` for a piece at the resolution of its
+    /// coordinates, a half of which is as large as the whole.
+    fn halves(&self) -> Option<[Self; 2]> {
+        match &self.under {
+            Under::Halves(halves) => Some((**halves).clone()),
+            Under::Piece(piece) => {
+                let (x, y) = piece.halves();
+                let halves = [Self::leaf(x)?, Self::leaf(y)?];
+                halves
+                    .iter()
+                    .all(|half| half.rect != self.rect)
+                    .then_some(halves)
+            }
+        }
+    }
+
+    fn leaf(piece: Piece<Interval>) -> Option<Self> {
+        Some(Self {
+            rect: piece.bbox()?,
+            under: Under::Piece(Rc::new(piece)),
+        })
+    }
+}
+
+/// **The chart in metres over a window**: a displacement `(du, dv)` in it
+/// is at least `√((arms₀·du)² + (arms₁·dv)²)` long along the wall
+/// ([`Trim::arms_over`]), and every way out of the window at least `exit`.
+#[derive(Clone, Copy)]
+struct Meter {
+    arms: [f64; 2],
+    exit: f64,
+}
+
+impl Meter {
+    /// A lower bound on the way between two boxes.
+    fn between(self, a: Rect, b: Rect) -> f64 {
+        let apart = |x: (f64, f64), y: (f64, f64), arm: f64| {
+            let far = if y.0 > x.1 { (x.1, y.0) } else { (y.1, x.0) };
+            if far.1 <= far.0 {
+                return Interval::zero();
+            }
+            (point(far.1) - point(far.0)) * point(arm)
+        };
+        let (du, dv) = (apart(a.u, b.u, self.arms[0]), apart(a.v, b.v, self.arms[1]));
+        certified_lo((du.powi(2) + dv.powi(2)).sqrt()).min(self.exit)
+    }
+
+    /// The larger side of a box.
+    fn size(self, r: Rect) -> f64 {
+        ((r.u.1 - r.u.0) * self.arms[0]).max((r.v.1 - r.v.0) * self.arms[1])
+    }
+
+    /// **A lower bound on the way between two pieces**: the widest strip
+    /// that holds one control polygon's hull on each side, in the chart
+    /// stretched by the arms, over the directions across every leg between
+    /// two nodes of either (a hull's sides are among them) and the one
+    /// between their middles. Zero where none parts them.
+    fn strip(self, a: &Piece<Interval>, b: &Piece<Interval>) -> f64 {
+        let held = |p: &Piece<Interval>| -> Vec<[Interval; 2]> {
+            p.net
+                .iter()
+                .map(|&[x, y, w]| [x / w * point(self.arms[0]), y / w * point(self.arms[1])])
+                .collect()
+        };
+        let (a, b) = (held(a), held(b));
+        let middle = |x: Interval| 0.5 * certified_lo(x) + 0.5 * certified_hi(x);
+        let at = |p: [Interval; 2]| p.map(middle);
+        let mut across = vec![[1.0, 0.0], [0.0, 1.0]];
+        for net in [&a, &b] {
+            for (i, &p) in net.iter().enumerate() {
+                for &q in &net[..i] {
+                    let ([pu, pv], [qu, qv]) = (at(p), at(q));
+                    across.push([qv - pv, pu - qu]);
+                }
+            }
+        }
+        #[allow(clippy::cast_precision_loss)] // a piece's nodes, its degree plus one
+        let centre = |net: &[[Interval; 2]]| {
+            let sum = net.iter().fold([0.0; 2], |s, &p| {
+                let [u, v] = at(p);
+                [s[0] + u, s[1] + v]
+            });
+            sum.map(|x| x / net.len() as f64)
+        };
+        let ([au, av], [bu, bv]) = (centre(&a), centre(&b));
+        across.push([bu - au, bv - av]);
+
+        let reach = |net: &[[Interval; 2]], [x, y]: [f64; 2]| {
+            net.iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                    let d = p[0] * point(x) + p[1] * point(y);
+                    (lo.min(certified_lo(d)), hi.max(certified_hi(d)))
+                })
+        };
+        let mut best = 0.0f64;
+        for [x, y] in across {
+            let len = (x.powi(2) + y.powi(2)).sqrt();
+            if !(len > 0.0 && len.is_finite()) {
+                continue;
+            }
+            let n = [x / len, y / len];
+            let (ra, rb) = (reach(&a, n), reach(&b, n));
+            let room = (point(rb.0) - point(ra.1), point(ra.0) - point(rb.1));
+            let room = certified_lo(room.0).max(certified_lo(room.1));
+            // `n` is a unit vector only to rounding.
+            let unit = point(n[0]).powi(2) + point(n[1]).powi(2);
+            best = best.max(certified_lo(point(room.max(0.0)) / unit.sqrt()));
+        }
+        best.min(self.exit)
+    }
+}
+
+impl<S: Decide<Value = S>> Trim<S> {
+    /// The whole chart's meter: no way leaves a chart, on a closed channel
+    /// the cover's included. `None` where it has no arms.
+    fn domain_arms(&self, cells: &[Patch<S>], band: Band) -> Option<Meter> {
+        let arms = self.meter_arms(cells, self.domain, band)?;
+        Some(Meter {
+            arms,
+            exit: f64::INFINITY,
+        })
+    }
+
+    /// [`Trim::arms_over`] over `window`, about the origin, as their floors. An
+    /// arm in band is none: a narrower window's stands in for it, or the
+    /// loops are not shown apart, which refuses.
+    fn meter_arms(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Option<[f64; 2]> {
+        let mut pending = Pending::default();
+        let arms = pending.read(
+            || self.arms_over(cells, window, band),
+            |arms| arms.as_ref().err().copied().flatten(),
+        );
+        pending.past();
+        let (u, v) = arms.ok()?;
+        let floor = |x: S| x.structure_ends().map(|x| x.lo());
+        Some([floor(u.get())?, floor(v.get())?])
+    }
+
+    /// The meter over a window round `at`, the widest of [`Trim::windows`]
+    /// that has arms; why the widest is said there.
+    fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
+        let q = self.principal(at);
+        let ((du, dv), (su, sv)) = (self.domain.size(), q.size());
+        let room = (su.max(du / WINDOW_SHARE), sv.max(dv / WINDOW_SHARE));
+        self.windows(q, room).find_map(|window| {
+            let window = window?;
+            let arms = self.meter_arms(cells, window, band)?;
+            let arm = |channel| match channel {
+                Channel::U => arms[0],
+                Channel::V => arms[1],
+            };
+            let exit = self
+                .ways_out(q, window)
+                .map(|(room, channel)| certified_lo(point(room) * point(arm(channel))))
+                .fold(f64::INFINITY, f64::min);
+            Some(Meter { arms, exit })
+        })
+    }
+}
+
+/// **Whether two loops stay clear of each other along the wall**: every
+/// pair of their pieces has a certified way between them past the band, a
+/// pair that has not halved until it has. Boxes part the runs, and a strip
+/// in any direction ([`Meter::strip`]) the pieces, so two loops that run
+/// side by side take as many pieces as their gap's square root asks and
+/// not as many as the gap.
+struct LoopsApart<'a, S: Real> {
+    trim: &'a Trim<S>,
+    cells: &'a [Patch<S>],
+    band: Band,
+    /// The whole chart's meter, which a pair is read on first.
+    whole: Option<Meter>,
+}
+
+impl<S: Decide<Value = S>> LoopsApart<'_, S> {
+    /// The verdict, decided once on the least way read between the loops.
+    /// Loops not clear of each other by all of the band are asked again
+    /// for a way past its zero end: found, their gap is in the band, and
+    /// not found, they are not shown apart at all.
+    ///
+    /// # Errors
+    ///
+    /// The escalation of a gap in band, or `None` where no gap was shown.
+    fn decided<T: Decide>(
+        &self,
+        a: &Tree,
+        b: &Tree,
+        charged: Band,
+    ) -> Result<(), Option<geom_core::Indeterminate>> {
+        let shown = [charged.escalate(), charged.zero()]
+            .into_iter()
+            .find_map(|need| self.clear(need, a, b, PAIR_VISITS));
+        let Some(least) = shown else {
+            // Refused on the record, with no margin.
+            unread::<T>(self.band).map_err(|_| None)?;
+            return Err(None);
+        };
+        decide_positive(SplineTrimRead::Clear, Margin::<T>::at_least(least), charged)
+            .map_err(|diag| Some(diag.erased()))
+    }
+
+    /// The least way read between `a` and `b`, where every pair of their
+    /// pieces has one past `need` within `visits` readings; `None` where
+    /// one was not found. The pairs wait on a list of their own: loops that
+    /// touch halve as deep as their coordinates resolve.
+    fn clear(&self, need: f64, a: &Tree, b: &Tree, mut visits: usize) -> Option<f64> {
+        let mut least = f64::MAX;
+        let mut pairs = vec![(a.clone(), b.clone())];
+        while let Some((a, b)) = pairs.pop() {
+            visits = visits.checked_sub(1)?;
+            let way = self.way(need, &a, &b, &mut visits);
+            if way > need {
+                least = least.min(way);
+                continue;
+            }
+            let (su, sv) = self.trim.domain.size();
+            let size = |t: &Tree| {
+                let (u, v) = t.rect.size();
+                (u / su).max(v / sv)
+            };
+            // The larger of the two is halved, a run before a piece.
+            let run = |t: &Tree| matches!(t.under, Under::Halves(_));
+            let split_a = match (run(&a), run(&b)) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => size(&a) >= size(&b),
+            };
+            if split_a {
+                pairs.extend(a.halves()?.map(|half| (half, b.clone())));
+            } else {
+                pairs.extend(b.halves()?.map(|half| (a.clone(), half)));
+            }
+        }
+        Some(least)
+    }
+
+    /// A lower bound on the way between `a` and `b`: read on the whole
+    /// chart's meter, and where that finds none past `need`, on a
+    /// window's.
+    fn way(&self, need: f64, a: &Tree, b: &Tree, visits: &mut usize) -> f64 {
+        let pieces = match (&a.under, &b.under) {
+            (Under::Piece(x), Under::Piece(y)) => Some((x, y)),
+            _ => None,
+        };
+        let on = |m: Meter| {
+            let way = m.between(a.rect, b.rect);
+            match pieces {
+                Some((x, y)) if way <= need => way.max(m.strip(x, y)),
+                _ => way,
+            }
+        };
+        let way = self.whole.map_or(0.0, on);
+        // The whole chart's arms are its least anywhere: a pair that they
+        // leave close for its size, or that they do not read, is read on
+        // its own window's.
+        let near = self.whole.is_none_or(|m| {
+            pieces.is_some() && way > 0.0 && way >= m.size(a.rect).max(m.size(b.rect))
+        });
+        if way > need || !near {
+            return way;
+        }
+        *visits = visits.saturating_sub(WINDOW_VISITS);
+        let window = self.trim.meter_about(self.cells, a.rect, self.band);
+        way.max(window.map_or(0.0, on))
+    }
+}
+
+#[cfg(test)]
+#[path = "loops_rows.rs"]
+mod rows;

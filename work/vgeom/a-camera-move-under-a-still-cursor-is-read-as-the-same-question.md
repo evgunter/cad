@@ -5,7 +5,8 @@ title: A camera move under a still cursor is read as the same pick question, so 
 status: open
 opened: 2026-09-25
 priority: P2
-cost: D
+design: true
+cost: M
 ---
 
 Found by the review of `vnews/ray-refusal-is-not-a-disagreement`
@@ -59,3 +60,16 @@ has to find another way to reach a frame the pick path skips. Its
 
 `crates/viewer/src/idpass.rs` (`IdQueryLog`, `IdSubject`) and the skip
 rule in `crates/viewer/src/pane/viewport.rs` (`skips_the_ray`).
+
+- 2026-12-24 (tracker clean-up): legacy cost `D` re-priced M, with `design: true` for the open choice above (the camera joins `IdSubject`, or a move re-asks once it settles). Still true of `IdSubject` and `skips_the_ray`.
+
+## Read 2026-12-26 (nothing run)
+
+Still so on main. `IdSubject` (`crates/viewer/src/idpass.rs`) holds only
+`revision` and `generation`, and `IdQueryLog::step` answers `Hold` whenever
+the cursor and that subject are unchanged. `skips_the_ray`
+(`crates/viewer/src/pane/viewport.rs`) then drops the `Hover`. The camera
+reaches the ray only at `index.op_under(eval, self.camera, ..)`, after that
+skip, so nothing on this path sees that it moved.
+The skip and the readback read one `IdStep`, so asking the ray again without
+a new readback needs `skips_the_ray` to be told of the camera separately.

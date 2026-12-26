@@ -1,7 +1,7 @@
 ---
 id: a-pinned-fuzz-witness-reads-the-environments-seed
 kind: issue
-title: Two pinned envelope-lemma fuzz witnesses are unpinned by CAD_FUZZ_SEED in the environment
+title: Two envelope-lemma guard rows draw their witness from CAD_FUZZ_SEED, so a set seed replaces the draw that makes them guards
 status: open
 opened: 2026-11-23
 priority: P3
@@ -51,3 +51,7 @@ so the draw it pins moved under it.
 `a_carrier_on_its_chart_certifies_where_a_frame_squared_twice_refuses`,
 and assert that every draw certifies. An environment's seed can no
 longer red them, but it still replaces the draw that makes them a guard.
+
+## Clean-up (2026-12-24)
+
+Retitled to what the 2026-12-23 note leaves.

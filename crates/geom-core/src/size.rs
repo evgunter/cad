@@ -182,7 +182,7 @@ impl<T: Real> Size<T> {
 /// so a straddle, which hulls both, reads as neither side decided.
 ///
 /// An exact read, with no band: the one [`Size::new`] and `geom`'s
-/// `HalfAngle` mint read their ends by.
+/// `ConeSlope` mint read their ends by.
 pub fn le_zero<T: Real>(x: T) -> Option<bool> {
     let poison = T::from_f64(f64::NAN);
     let le = !x.select_le_zero(T::zero(), poison).is_poison();

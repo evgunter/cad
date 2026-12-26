@@ -5,6 +5,7 @@ title: The symbolic tier's reach depends on symbol order
 status: open
 opened: 2026-10-04
 priority: P2
+cost: M
 ---
 
 How many identities the symbolic tier proves on a document depends on the
@@ -34,3 +35,7 @@ dependence where the tier's reach is described and stop pinning counts that
 hold it.
 
 - 2026-11-02 — moved from RULES to SYM by `git mv` when RULES merged into SYM, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RULES had fallen far under it).
+
+## Merged from `the-pads-frozen-set-moves-with-the-documents-id-mint`
+
+`SymCounts::frozen` is documented as a set, the same under every schedule. On the rounded pad it moved at two `main` merges that only re-minted ids (step ids at #3455, 2592 to 2577; node ids at #3594, 2529 to 2544), with no decision moved. Neither the schedule nor the parameters' symbol order explains it. What is left is an order keyed on a minted id inside the session (atoms, or a map walk), and no probe has re-keyed the ids on a fixed tree. Until it is fixed, a pinned `frozen` moves under relabelling. The counts predate lowest terms; the pad now freezes 22.

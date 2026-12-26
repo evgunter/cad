@@ -5,6 +5,7 @@ title: No body row holds a plane face sharing a curve with a torus face that cro
 status: open
 opened: 2026-12-12
 priority: P3
+cost: M
 ---
 
 

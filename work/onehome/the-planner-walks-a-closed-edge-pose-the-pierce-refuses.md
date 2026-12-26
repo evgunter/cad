@@ -21,7 +21,7 @@ callers do different things:
   `strut_at_closed_edge` and refuses `CurvedBooleanUnsupported`.
 
 That is two policies for one pose. Neither is checked: no row reaches the
-pose (`a-strut-pose-row-with-an-oracle-independent-of-the-tip`).
+pose (`a-strut-pose-row-with-an-oracle-independent-of-the-tip`, merged below).
 
 **The reviewer's doubt, at a wrap tip.** `strut_facing` answers
 `PlusFirst` at a wrap edge's tip whenever a germ runs along the wrap edge
@@ -36,3 +36,26 @@ builds. No row reaches the pose either way.
 
 The pose has one policy, read by both callers, and the wrap-tip facing is
 checked against a row that reaches it.
+
+## Merged from `a-strut-pose-row-with-an-oracle-independent-of-the-tip` (2026-12-24)
+
+The row both policies need: one that reaches a strut at a closed edge's
+lone vertex with a germ along it, with an oracle independent of the
+star's tip (`crate::star::Site::tip`), so that an answer there can be
+checked. None does today: a section along a closed piercing edge puts
+the whole edge on the pierced face. With that row the pierce's refusal
+(`boolean/vtxfac.rs`, which states the gap in a comment) can be lifted
+or argued, and the planner given the same answer.
+
+## Read 2026-12-26 (nothing run)
+
+Both policies are still in the code. The planner (`boolean/insert.rs`, the
+one non-test caller of `strut_faces_first`) falls to `walk_faces_first` on
+`None`; the pierce (`boolean/vtxfac.rs`) refuses
+`CurvedBooleanUnsupported` where `strut_at_closed_edge` says yes. The two ask
+one classifier, `strut_facing`, so they agree on which pose it is and differ
+only in what they do with it. The pierce's comment still says that no row
+reaches the pose. It also says that the pierce mints by the orbit's tip alone
+(`site.tip()`), so lifting its refusal would answer from the tip, and the
+planner answers from the sector walk: one policy needs a choice between those
+two sources, not only the removal of one branch.

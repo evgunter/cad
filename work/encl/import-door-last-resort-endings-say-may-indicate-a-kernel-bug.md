@@ -4,6 +4,9 @@ kind: issue
 title: recourse: at the import door a last-resort ending says the refusal may indicate a kernel bug, over a reading a bad file reaches
 status: open
 opened: 2026-10-20
+priority: P4
+cost: E
+design: true
 ---
 
 

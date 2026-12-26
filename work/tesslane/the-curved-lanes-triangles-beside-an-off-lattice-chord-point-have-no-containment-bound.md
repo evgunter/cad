@@ -2,8 +2,9 @@
 id: the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound
 kind: issue
 title: the curved lane's triangles beside a chord point its grid did not place have no containment bound; measured inside one lattice cell, not proved
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -40,3 +41,7 @@ The lemma of `one-containment-lemma-for-an-oblique-boundary`, for an iso run who
 With the cap at 9π/32 applied once where an angular window is counted (`sizing::turn_step`), the first source above is gone on the bodies that showed it: on the revolved section (whole turn, a quarter turn, two radians; hole 0.6, r = 5e-3) and the fillet door's plate (holes of 2, 3 and 5 arcs; r = 1e-3 and 5e-3), at δ = 3e-3, 1e-3, 5e-4, 3e-4, 2e-4 and 1e-4, every band's meridians take as many chords as it lays rows and no meridian point sits between rows. `the_one_slit_band.rs` now pins that agreement, so it no longer carries a witness of this row's class; the rim carried by several edges (the second source) is the one measured on main that remains, and a row that pins the reach rule needs a body from it.
 
 On the tree PR 8686 lands (unit 6's chart lane under it, PR 8613), the witness returns only with the cap put back at π/4: a hosted run of `mesh` with its slow set on that mutant (run 47917675851, 600 tests) reds `the_one_slit_band::a_revolved_bands_meridians_chord_to_its_rows` with "a whole turn, δ = 0.003: 3 rows against 2 meridian chords, 1 meridian points between rows". So a body for this row's reach rule can still be made by a test that counts a band's rows and chords at different widths; no public door builds one at the landed cap among the doors measured above.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The curved lane is gone (PR 8613). The lemma this row wanted was closed as not owed on 2026-11-23 (`one-containment-lemma-for-an-oblique-boundary`): the certificate decides each triangle, and one past δ is corrected by a point inside it.

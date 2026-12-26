@@ -17,11 +17,12 @@ use crate::fixture::split_world as split;
 use crate::fixture::{insert, len, on_frame, prism_edges, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::persist::SnapshotError;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, FreshEntry, LoopProgram, Maintenance, Node, PersistError,
     ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId, VarName, apply,
-    evaluate, load, save,
+    load, save,
 };
 use geom_core::Tol;
 
@@ -80,6 +81,7 @@ fn filleted(doc: ProfileDoc, cx: f64, radius: Formula) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let edges = prism_edges(&doc, cube, 4);
@@ -450,6 +452,7 @@ fn frame_sharing_a_fresh_entry(seed: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = crate::fixture::place(doc, extrude).0;
@@ -945,15 +948,16 @@ fn sym_difference(
     sym_session(|| {
         let leaf = editor_core::ParamBox::from_axes(std::collections::BTreeMap::new());
         let env = editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf).expect("binds");
-        let bound = |var: VarId| match env.bindings[&var] {
+        let bound = |var: VarId| match *env.binding(var).expect("bound") {
             editor_core::expr::ParamValue::Continuous { value, .. } => value,
             ref other => panic!("{var}: {other:?}"),
         };
         geom_core::k_stats::decide(
-            "intent_literals_c",
+            geom_core::test_support::StandIn::Reading,
             geom_core::predicate::Margin::of(bound(a) - bound(b)),
             geom_core::predicate::Band::new(1.0e-9, 1.0e-8).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
     })
 }
 

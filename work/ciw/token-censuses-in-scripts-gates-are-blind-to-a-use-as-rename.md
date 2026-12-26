@@ -5,6 +5,7 @@ title: Most token censuses in scripts/gates read a censused name by its spelling
 status: open
 opened: 2026-12-14
 priority: P3
+cost: M
 ---
 
 Found by SCALAR's review of PR 9209 (the net entry's census, `from-computed-sites.sh`): `use geom_core::solved::admit_net as net_door;` and `use …::net_certificate_seal as seal;` carried a call and a seal impl past a census that matched the literal names, with all 74 gates green. PR 9209 made that census read by name (any mention of either word outside its home that is not a listed call or impl reds, `use … as` included). This row is the class.

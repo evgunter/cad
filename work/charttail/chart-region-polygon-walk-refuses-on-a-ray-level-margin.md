@@ -2,8 +2,9 @@
 id: chart-region-polygon-walk-refuses-on-a-ray-level-margin
 kind: issue
 title: chart_region::point_in_polygon refuses on a ray's in-band side or advance margin where the 3-D loop walks abandon the ray
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -46,3 +47,9 @@ reading is the refusal only if no ray decides. `chart_bound::parity`
 went onto the same driver, so it retries such a ray too rather than
 reading the cell as unanswered. Closing the row is CHART's call once
 that branch merges.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`chart_region::point_in_polygon` reads its rays through `ray_walk::walk`
+after the `on_boundary` pre-pass, so an in-band side or advance sets that
+ray aside. The branch that the section above names has merged.

@@ -1,10 +1,11 @@
 ---
 id: chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling
 kind: issue
-title: chord_on's place and the Harmonic plane map chart a plane's points by their own spelling, off plane_point, and read no pair reading over a box
+title: A plane's chart map of a point is still spelled inline at several sites of injective.rs, off plane_point
 status: open
 opened: 2026-12-20
 priority: P3
+cost: E
 refs: [9639, a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners]
 ---
 
@@ -30,3 +31,13 @@ read the point and the plane's origin as two lifted values:
 
 Each is one spelling of the chart map beside `plane_point`. Whether a
 box document crosses either at width is not measured.
+
+## Merged from `a-planes-chart-image-of-a-point-is-written-at-five-sites` (2026-12-24)
+
+`plane_point` is the one reading this row asked for, and most of its eight
+sites have moved to it. Still inline in `crates/topo/src/injective.rs`:
+`chord_on`'s `place`, the harmonic image's plane map, a line's direction
+beside `past.leaves` in the corner reading, the plane arm of
+`chart_placement`, and `holds_in_chart`. No behaviour changes for the last
+three. A direction has no origin, so it wants its own reading beside
+`plane_point`.

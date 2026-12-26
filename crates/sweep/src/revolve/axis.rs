@@ -18,7 +18,7 @@ use geom_core::{
 use profile::{SketchPlane, ValidatedProfile};
 
 use super::{ClearanceDecision, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
-use crate::swept::{Placing, decide, decide_reported};
+use crate::swept::{Placing, SweptKind, decide, decide_reported};
 use profile::SegmentKind;
 
 /// The classified axis in both coordinate systems: the sketch-plane
@@ -351,33 +351,51 @@ pub(super) struct RadialReach<T> {
 
 impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
-    pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`RevolveError::EllipseUnbuilt`], of an ellipse arc: the first
+    /// reading of a revolve's segments, so an ellipse arc is refused
+    /// before the axis classifies anything.
+    pub(super) fn of(
+        profile: &ValidatedProfile<T>,
+        frame: &AxisFrame<T>,
+    ) -> Result<Self, RevolveError> {
         let e_r = frame.e_r();
         let mut reach: Option<Self> = None;
-        for lp in profile.loops() {
-            for s in lp.segments() {
+        for (loop_index, lp) in profile.loops().iter().enumerate() {
+            for (segment_index, s) in lp.segments().iter().enumerate() {
                 let at = frame.r(s.start);
                 let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
                     hi: r.hi.max(at),
                     lo: r.lo.min(at),
                 });
-                if let SegmentKind::Arc { arc, turn, .. } = s.kind {
-                    let toward = |toward: Vec2<T>| {
-                        let p = arc.centre + toward * arc.radius;
-                        let held = T::zero() - turn_past(s.start, arc, turn, toward);
-                        // copysign-mint: asked — the radial extent takes the held side's sign
-                        (frame.r(p) - at).abs().copysign(held)
-                    };
-                    hi = hi.max(at + toward(e_r));
-                    lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+                match s.kind {
+                    SegmentKind::Line { .. } => {}
+                    SegmentKind::Ellipse { .. } => {
+                        return Err(RevolveError::EllipseUnbuilt {
+                            loop_index,
+                            segment_index,
+                        });
+                    }
+                    SegmentKind::Arc { arc, turn, .. } => {
+                        let toward = |toward: Vec2<T>| {
+                            let p = arc.centre + toward * arc.radius;
+                            let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                            // copysign-mint: asked — the radial extent takes the held side's sign
+                            (frame.r(p) - at).abs().copysign(held)
+                        };
+                        hi = hi.max(at + toward(e_r));
+                        lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+                    }
                 }
                 reach = Some(Self { hi, lo });
             }
         }
-        reach.unwrap_or(Self {
+        Ok(reach.unwrap_or(Self {
             hi: T::zero(),
             lo: T::zero(),
-        })
+        }))
     }
 
     /// The profile's maximum radial extent (meters), `max(hi, −lo)`:
@@ -476,12 +494,9 @@ impl<T: Decide> WallClass<T> {
             WallKind::Cylinder { radius } => WallKind::Cylinder {
                 radius: resting_on(&radius, zero),
             },
-            WallKind::Cone {
-                apex_axial,
-                half_angle,
-            } => WallKind::Cone {
+            WallKind::Cone { apex_axial, slope } => WallKind::Cone {
                 apex_axial: apex_axial.resting_on(zero),
-                half_angle: resting_on(&half_angle, zero),
+                slope: resting_on(&slope, zero),
             },
             WallKind::Sphere { center_sk, radius } => WallKind::Sphere {
                 center_sk: resting_on(&center_sk, zero),
@@ -541,8 +556,8 @@ pub(super) enum WallKind<T: Real> {
         /// ([`AxisFrame::axial`]): the apex is on the axis by
         /// construction ([`AxisFrame::foot3_at`]).
         apex_axial: T,
-        /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: geom::HalfAngle<T>,
+        /// The generator's slope off the axis.
+        slope: geom::ConeSlope<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles), its centre and radius resting on the centre's radial
@@ -730,7 +745,7 @@ pub(super) fn classify_segment<T: Decide>(
     // chord deltas and flipped turns, so `reverse` undoes it exactly.
     let canonical = |sign: Sign| if reverse { sign.flip() } else { sign };
     match s.kind.get() {
-        SegmentKind::Line { .. } => {
+        SweptKind::Line { .. } => {
             if va.pinned && vb.pinned {
                 return Ok(WallClass::OnAxis);
             }
@@ -749,7 +764,8 @@ pub(super) fn classify_segment<T: Decide>(
             if matches!(sr.sign, Sign::Zero) {
                 // A pinned start whose line runs parallel to the axis
                 // (a band whose escalation edge lies within twice its
-                // zero) has a radius the band read zero.
+                // zero, which no run admits) has a radius the band read
+                // zero.
                 let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
                     loop_index,
                     segment_index: s.canonical_segment,
@@ -793,29 +809,25 @@ pub(super) fn classify_segment<T: Decide>(
             // zero of r along the line (r is linear on a line), that
             // fraction of the way between its two stored vertices: its
             // height is read off the same vertices as `dr`, `dz` and the
-            // half-angle, and it stands on the axis.
+            // slope, and it stands on the axis.
             let sstar = (T::zero() - va.r) / dr;
             let apex_axial = frame.axial(s.a) + dz * sstar;
-            let half_angle =
-                geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
-                    RevolveError::WallHalfAngle {
-                        loop_index,
-                        segment_index: s.canonical_segment,
-                        refusal,
-                    }
-                })?;
+            let slope = geom::ConeSlope::new(dr.abs() / dz.abs()).map_err(|refusal| {
+                RevolveError::WallSlope {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    refusal,
+                }
+            })?;
             Ok(WallClass::Wall {
-                kind: WallKind::Cone {
-                    apex_axial,
-                    half_angle,
-                },
+                kind: WallKind::Cone { apex_axial, slope },
                 sense: geom_brep::FaceSense::of_same_sense(!matches!(
                     canonical(sz.sign),
                     Sign::Negative
                 )),
             })
         }
-        SegmentKind::Arc { arc, turn, .. } => {
+        SweptKind::Arc { arc, turn, .. } => {
             let Arc2 { centre, radius, .. } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
@@ -965,7 +977,7 @@ fn sheet_major<T: Decide>(
     loop_index: usize,
     classify: &impl Fn(ClearanceDecision, Margin<T>) -> Result<Decided, RevolveError>,
 ) -> Result<T, RevolveError> {
-    let SegmentKind::Arc { arc, .. } = s.kind.get() else {
+    let SweptKind::Arc { arc, .. } = s.kind.get() else {
         unreachable!("sheet_major: only an arc sweeps a sheet")
     };
     let foot = frame.axial(arc.centre);
@@ -1100,7 +1112,9 @@ mod tests {
     #[test]
     fn radial_extent_sees_arc_interior_maximum() {
         let vp = segment_profile(-90f64.to_radians(), 130f64.to_radians());
-        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
+        let ext = RadialReach::of(&vp, &frame_y(&vp))
+            .expect("no ellipse arc")
+            .extent();
         assert!((ext - 3.0).abs() < 1e-9, "extent {ext}, want 3.0");
     }
 
@@ -1110,7 +1124,9 @@ mod tests {
     #[test]
     fn radial_extent_gates_off_arc_extremum() {
         let vp = segment_profile(30f64.to_radians(), 150f64.to_radians());
-        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
+        let ext = RadialReach::of(&vp, &frame_y(&vp))
+            .expect("no ellipse arc")
+            .extent();
         let want = 2.0 + 30f64.to_radians().cos();
         assert!((ext - want).abs() < 1e-9, "extent {ext}, want {want}");
     }

@@ -37,12 +37,12 @@ Three ops already produce an `AtRestBody`, and their wiring drops it into
 - the instance union fold: `wire.rs:3606` holds each step's Boolean output
   as `Arc<AtRestBody>`, and `:3623` and `:3718` (`lone_member`) unwrap it.
 
-Shell and blends do not produce one:
+Shell and blends did not produce one when this was measured:
 
-- `Shelled.body` (`crates/topo/src/shell.rs:918`) is a plain `Body`.
-  `topo::shell` runs tier 3 as its last act (`shell.rs:2190`) and drops
-  the verdict there (`work/measuredoor/an-op-output-validated-at-its-last-act-drops-its-verdict.md`),
-  and `wire_shell` (`wire.rs:1991`) wraps that `Body`.
+- `Shelled.body` (`crates/topo/src/shell.rs`) was a plain `Body`. It is the
+  finished type now
+  (`work/measuredoor/an-op-output-validated-at-its-last-act-drops-its-verdict.md`,
+  closed), so shell belongs with the three above.
 - `Blended.body` (`crates/sweep/src/blend/build.rs:90`) is a plain `Body`,
   and the blends never run tier 3: `wire_blend` (`wire.rs:1941`) hands
   out a body nothing has validated, as the sweeps do (`wire_swept`,
@@ -70,7 +70,7 @@ repeated consumers (0.1%).
   `Body` with a once-cell for its `AtRestBody` or refusal.
   - An op that produced an `AtRestBody` fills the cell at construction:
     today the Boolean, the split and the instance union fold. Shell joins
-    them once `Shelled.body` carries its verdict (the FLUX row above).
+    them, since `Shelled.body` carries its verdict now.
     Blends and the sweeps produce no verdict, so their cell starts empty.
   - Every consumer reads it through one `finished(tol)` accessor, so tier
     3 runs at most once per value.

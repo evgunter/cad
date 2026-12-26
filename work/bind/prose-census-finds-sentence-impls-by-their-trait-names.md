@@ -2,8 +2,9 @@
 id: prose-census-finds-sentence-impls-by-their-trait-names
 kind: issue
 title: prose_census finds the impls it reads by the literal trait names Display and Say
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -25,3 +26,7 @@ The census now also reads every inherent method taking `self` and a `Formatter`,
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
 
 - 2026-12-17: `prose_census` is deleted (PR 9505 point 2). Its successor `scripts/gates/prose-no-debug.sh` finds renderer bodies the same way (an `impl` whose trait path ends `Display` or `Say`, and inherent methods taking a `Formatter`), so this row now stands against the gate.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`prose_census.rs` is deleted (PR 9505). The two cases left, a sentence trait under another name and a free function writing into a `Formatter`, are in the BLIND SPOTS of `scripts/gates/prose-no-debug.sh`, and neither has an instance.

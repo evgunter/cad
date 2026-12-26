@@ -2,8 +2,9 @@
 id: the-dimension-door-table-is-prose-nothing-re-derives
 kind: issue
 title: The six-door DimensionError table is a prose anchor nothing re-derives, and its count was wrong three ways before it existed
-status: open
+status: closed
 opened: 2026-09-23
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [2702]
@@ -55,3 +56,7 @@ check). Both are about what the table *says*; this row is about the fact
 that nothing checks it.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It asks for an instrument over one table in a doc comment (`DIMENSION_DOORS`, `crates/pncad-py/src/errors.rs`). A wrong row there misleads a reader of the comment and no caller.

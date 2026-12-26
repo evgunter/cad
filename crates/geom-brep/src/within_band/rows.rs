@@ -7,7 +7,7 @@ use crate::within_band::WithinBandRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Dual64, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::{BandReading, read};
+use super::{BandReading, BandRefusal, read};
 use crate::AnalyticRung3Refusal;
 use crate::curve_face::{Pose, pose};
 use crate::curve_pair::Span;
@@ -82,11 +82,8 @@ fn what_within_bounds_is_a_distance() {
             "{what}: {bound} bounds {d}"
         );
     }
-    let half_angle = geom::HalfAngle::fixture(0.7);
-    for surface in [
-        Surface::Plane { frame },
-        Surface::Cone { frame, half_angle },
-    ] {
+    let slope = geom::ConeSlope::fixture_half_angle(0.7);
+    for surface in [Surface::Plane { frame }, Surface::Cone { frame, slope }] {
         assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
     }
 }
@@ -374,7 +371,7 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
 /// exactly those it names as neither, at each scalar. A closed form
 /// retires once no row keeps it; a row whose sets move goes red, either
 /// way. The torus's composite is posed per span
-/// (`geom_core::spline::compose::TorusPose`): its equators, read on
+/// (`geom_core::canonical_form::TorusPose`): its equators, read on
 /// quarter-turn spans, stay the closed forms'
 /// (`work/splice/the-torus-composite-on-a-long-span-is-anchored-far-from-its-points.md`).
 #[test]
@@ -407,7 +404,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // stage reads it; at `Interval` neither reads its outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE]],
             [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
@@ -415,11 +412,13 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
-        // At `Interval` the plane's circle stalls alone too: the carrier
-        // net's interval expansion about each node is wider there.
+        // At `Interval` the plane's circle answers by its enclosure alone,
+        // here and at the placements `(3, −3, 3)` km and `(20, 20, 0)` km:
+        // the plane's chart is read on its stored frame, the enclosure of
+        // the rotation it holds.
         (
             (origin, 450.0, 1e-4),
-            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE]],
             [&[], &[]],
         ),
         (
@@ -440,7 +439,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // carrier net expanded a circle from the polynomial along it.
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[SPHERE], &[SPHERE, PLANE]],
+            [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
     ];
@@ -515,7 +514,6 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
         p,
         s,
         crate::pcurve_cache::limb2_offset_sup(c, p, s, Limb2Locus::Carrier, band),
-        crate::edge_nurbs::line_plane_ends(c, p, s),
         band,
     )
 }
@@ -549,6 +547,48 @@ fn a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
         assert!(
             !matches!(got, Ok(BandReading::Within { .. })),
             "the reader at {d:e}: {got:?}"
+        );
+    }
+}
+
+/// **A line above or below its plane over a box is not read within**: `h`
+/// off it, `h` over a box that ends at 0. The bound on its distance and
+/// its residual are readings of `|h|` and of `h`, which meet at 0 alone on
+/// one side. Red where a margin's bound is met with its identity's
+/// enclosure (`Decide::free_identity`).
+#[test]
+fn a_line_off_its_plane_over_a_box_ending_on_it_is_not_read_within() {
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget, SymRules};
+    type S = Sym<Interval>;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for (lo, hi) in [(-1.0e-4, 0.0), (0.0, 1.0e-4)] {
+        let (got, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let k = S::from_f64;
+            let h = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(k(0.0), k(0.0), k(0.0)),
+                    Vec3::new(k(0.0), k(0.0), k(1.0)),
+                    Vec3::new(k(1.0), k(0.0), k(0.0)),
+                ),
+            };
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(k(0.0), k(0.0), h),
+                dir: geom_core::UnitVec3::exact_x(),
+            });
+            let span = (k(0.0), k(1.0));
+            crate::within_band::read(&line, span, &plane, Limb2Locus::Carrier, band)
+        });
+        assert!(
+            matches!(
+                got,
+                Err(BandRefusal::Limit(AnalyticRung3Refusal::Stalled { .. }))
+            ),
+            "{lo}..{hi}: {got:?}"
         );
     }
 }

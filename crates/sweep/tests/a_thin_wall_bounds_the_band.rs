@@ -126,3 +126,31 @@ fn a_cone_foot_past_its_bend_never_reaches_the_headroom() {
         }
     }
 }
+
+/// **The far face stands in the reach's search of faces**, and no face does
+/// where the band stays inside the wall. Red where the search answers a face
+/// it refuses the band for clear.
+#[test]
+fn a_far_face_past_which_a_band_leaves_stands_in_the_reachs_search() {
+    use geom_core::k_stats::{Bracket, CandidateRead};
+    let tol = Tol::witness();
+    let made = keyed::revolved_about_y(corners(&thin_flare().0), Revolution::Full, tol);
+    let body = sweep::test_support::finished("body", made.body.clone(), tol);
+    let edges = made.rim_in(&body, 0, INNER_CORNER);
+    let unclear = |r: f64| {
+        let bracket = Bracket::open();
+        let built = fillet_edges(&body, &edges, r, tol).is_ok();
+        let marks = bracket.finish().marks;
+        let faces = marks
+            .iter()
+            .filter(|m| m.site.name == "blend_reach_strip_faces");
+        let named: Vec<CandidateRead> = faces.filter_map(|m| Some(m.candidate()?.0)).collect();
+        (built, named)
+    };
+    assert_eq!(unclear(1.4), (true, vec![]));
+    let (built, named) = unclear(1.5);
+    assert!(
+        !built && !named.is_empty(),
+        "the refusing face is named: {named:?}"
+    );
+}

@@ -2,8 +2,9 @@
 id: a-meets-ball-at-interval-holds-both-centres-where-two-radii-are-equal
 kind: issue
 title: At Interval a meet's ball holds both parts' centres where their radii cannot be ordered, fixed only at the census's common_reach
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P2
 cost: E
 refs: [8476]
@@ -33,3 +34,7 @@ the meet's own ball (PR 8476). `crates/topo/src/cover.rs` `meet_within`
 centres do not widen: the narrower box's ball, or a hull of the two
 balls when the radii do not order), and `common_reach` back on the
 meet's own ball (`two-constructions-of-where-two-faces-covers-meet.md`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `two-constructions-of-where-two-faces-covers-meet`
+
+The defect is what the second construction exists to avoid, and both are fixed by one change to the meet's ball in `geom::cover`.

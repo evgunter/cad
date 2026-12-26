@@ -56,9 +56,10 @@ march: the pcurve mint after the build 11, the result gate's geometric
 certificate 7, the join's chord-edge certificate 10 (inclusive:
 `pcurve_cache::twin_span_hulls` 16, `ssi::certify::certify_branch` 10).
 So most of the cost is the fitted chord edges' certificates, read at
-the edge mint, the pcurves and the gate, not the march; the numbers and
-the cross-operation question are on
-`work/sect/a-surface-pairs-march-is-repeated-per-operation-and-per-germ.md`.
+the edge mint, the pcurves and the gate, not the march; the numbers are on
+`work/sect/a-surface-pairs-march-is-repeated-per-operation-and-per-germ.md`
+(closed), and the cross-operation question is on
+`work/sect/a-surface-pairs-section-is-carried-in-operand-order.md`.
 
 ## What a fix has to supply
 

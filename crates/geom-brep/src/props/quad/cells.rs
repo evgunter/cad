@@ -14,6 +14,7 @@ use geom_core::spline::{
 };
 
 use super::net::{PatchNet, PatchRect, range_spans};
+use crate::patch_bound::TooCostly;
 use crate::patch_bound::{certified_inf, certified_sup};
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -22,15 +23,18 @@ use crate::props::bracket::pt;
 /// composite rule at round 0, doubling per round (cells = p² per span
 /// cell). Per span, not per face, so a patch and its per-span tiles
 /// are read on the same cells ([`knot_aligned_cuts`]).
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 pub(super) const SPAN_INIT_PIECES: usize = 8;
 /// Blocks per knot span, per axis, for both rectangle lanes'
 /// Taylor-remainder hulls and the rational lane's area pads. Its edges
 /// are cut points of every cell list that reads a block
 /// ([`block_aligned_cuts`]), so every block owns whole cells at every
 /// refinement level.
+// work-bound: unspendable — every block is read, and how wide the remainder is turns on how many
 pub(super) const HULL_BLOCKS_PER_SPAN: usize = 4;
 /// Pieces per knot span the RATIONAL lane refines its bracketed net to
 /// before hulling it — see [`RefinedNet`].
+// work-bound: unspendable — every piece is hulled, and how wide the hulls are turns on how many
 pub(super) const REFINED_PIECES_PER_SPAN: usize = 2;
 
 /// **A bracketed tensor net, certified-refined** in both directions,
@@ -79,9 +83,6 @@ impl RefinedNet {
     }
 }
 
-/// A cut per axis, `None` along an axis kept whole.
-type CellCuts = (Option<AxisCut>, Option<AxisCut>);
-
 /// **The rational lane's measure quotients**
 /// ([`cell_measure_quotients`]): one per span cell of the ORIGINAL net
 /// that the trim rectangle meets, formed in the frame of the cell
@@ -102,8 +103,16 @@ impl MeasureCells {
                no finite bound there",
     };
 
+    /// # Errors
+    ///
+    /// [`PropsError::WallCostly`] past the work spent on a patch
+    /// ([`TooCostly::check`]), before any of it is spent, and
+    /// [`PropsError::QuadratureUnsupported`] for a degree-0 direction.
     pub(super) fn build<'n>(net: &'n PatchNet<'_>, rect: PatchRect) -> Result<Self, PropsError> {
         let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+        // The flux's second partials stand over `W⁵`.
+        let axis = |kv: &KnotVector| (kv.degree(), kv.breakpoints().count());
+        TooCostly::check(axis(kv_u), axis(kv_v), 5).map_err(PropsError::WallCostly)?;
         let (u0, u1, v0, v1) = rect.corners();
         let held =
             |kv: &KnotVector| -> Vec<Interval> { kv.knots().iter().map(|k| pt(*k)).collect() };
@@ -132,9 +141,8 @@ impl MeasureCells {
                     CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
                 )
                 .ok_or(PropsError::QuadratureUnsupported {
-                    what: "a rational patch past the quotient statement's degree ceiling \
-                           (5·max(p, q) above QUOTIENT_MAX_DEGREE) — its Taylor hulls and \
-                           area pads have no reading",
+                    what: "a rational patch with a degree-0 direction, which has no area \
+                           element: its Taylor hulls and area pads have no reading",
                 })?;
                 cells.push(((su.index(), sv.index()), q));
             }
@@ -142,19 +150,33 @@ impl MeasureCells {
         Ok(Self { cells })
     }
 
-    /// The span cell holding the cell `u × v`, and the cut that keeps
-    /// the cell's part of it: `None` along an axis the cell covers whole.
-    fn on(
+    /// `read` of every block `u × v`, row-major in `u` then `v`. A block
+    /// is read off its span cell's quotients at the cut along `u`, and
+    /// with it every other block of that cell on the same `u`, so the
+    /// degree's own cost, the cut of the `u` lines, is paid once for them.
+    fn over<P, R>(
         &self,
-        u: &SpanCell,
-        v: &SpanCell,
-    ) -> Result<(&CellMeasureQuotients<Interval>, CellCuts), PropsError> {
-        // Built in ascending `(u, v)` span order, so a lookup is a
-        // search, not a walk: the reads stay linear in the span cells.
-        self.cells
-            .binary_search_by_key(&(u.span, v.span), |(k, _)| *k)
-            .map(|i| (&self.cells[i].1, (u.cut(), v.cut())))
-            .map_err(|_| Self::REFUSED_CUT)
+        cells_u: &[SpanCell],
+        cells_v: &[SpanCell],
+        parts: impl Fn(&CellMeasureQuotients<Interval>, Option<AxisCut>, &[SpanCell]) -> Option<Vec<P>>,
+        read: impl Fn(P) -> Result<R, PropsError>,
+    ) -> Result<Vec<R>, PropsError> {
+        let mut out = Vec::with_capacity(cells_u.len() * cells_v.len());
+        for u in cells_u {
+            for run in cells_v.chunk_by(|a, b| a.span == b.span) {
+                let Some(v) = run.first() else { continue };
+                // Built in ascending `(u, v)` span order, so a lookup is a
+                // search, not a walk: the reads stay linear in the span cells.
+                let at = self
+                    .cells
+                    .binary_search_by_key(&(u.span, v.span), |(k, _)| *k)
+                    .map_err(|_| Self::REFUSED_CUT)?;
+                for part in parts(&self.cells[at].1, u.cut(), run).ok_or(Self::REFUSED_CUT)? {
+                    out.push(read(part)?);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// The `(f_uu, f_vv)` hull of every block `u × v`, row-major in `u`
@@ -164,40 +186,43 @@ impl MeasureCells {
         cells_u: &[SpanCell],
         cells_v: &[SpanCell],
     ) -> Result<Vec<(Interval, Interval)>, PropsError> {
-        let mut out = Vec::with_capacity(cells_u.len() * cells_v.len());
-        for u in cells_u {
-            for v in cells_v {
-                let (q, cuts) = self.on(u, v)?;
-                let (uu, vv) = q.flux_second_on(cuts).ok_or(Self::REFUSED_CUT)?;
-                out.push((ratio_hull(&uu)?, ratio_hull(&vv)?));
-            }
-        }
-        Ok(out)
+        self.over(
+            cells_u,
+            cells_v,
+            |q, u, run| q.flux_second_over(u, run.iter().map(SpanCell::cut)),
+            |(uu, vv)| Ok((ratio_hull(&uu)?, ratio_hull(&vv)?)),
+        )
     }
 
-    /// A cell's `(G_u, G_v, hull(g))`: upper bounds on
-    /// `|∂_d(S_u×S_v)|` and the range of `|S_u×S_v|` over `u × v`.
+    /// Every block's `(G_u, G_v, hull(g))`, row-major in `u` then `v`:
+    /// upper bounds on `|∂_d(S_u×S_v)|` and the range of `|S_u×S_v|` over
+    /// `u × v`.
     pub(super) fn area_bounds(
         &self,
-        u: &SpanCell,
-        v: &SpanCell,
-    ) -> Result<(f64, f64, Interval), PropsError> {
-        let (q, cuts) = self.on(u, v)?;
-        let on = q.area_on(cuts).ok_or(Self::REFUSED_CUT)?;
-        let (g_u, g_v, g_hi) = (
-            certified_sup(&on.u),
-            certified_sup(&on.v),
-            certified_sup(&on.area),
-        );
-        if g_u.is_finite() && g_v.is_finite() && g_hi.is_finite() {
-            Ok((
-                g_u,
-                g_v,
-                Interval::from_bounds(certified_inf(&on.area), g_hi),
-            ))
-        } else {
-            Err(Self::REFUSED_CUT)
-        }
+        cells_u: &[SpanCell],
+        cells_v: &[SpanCell],
+    ) -> Result<Vec<(f64, f64, Interval)>, PropsError> {
+        self.over(
+            cells_u,
+            cells_v,
+            |q, u, run| q.area_over(u, run.iter().map(SpanCell::cut)),
+            |on| {
+                let (g_u, g_v, g_hi) = (
+                    certified_sup(&on.u),
+                    certified_sup(&on.v),
+                    certified_sup(&on.area),
+                );
+                if g_u.is_finite() && g_v.is_finite() && g_hi.is_finite() {
+                    Ok((
+                        g_u,
+                        g_v,
+                        Interval::from_bounds(certified_inf(&on.area), g_hi),
+                    ))
+                } else {
+                    Err(Self::REFUSED_CUT)
+                }
+            },
+        )
     }
 }
 

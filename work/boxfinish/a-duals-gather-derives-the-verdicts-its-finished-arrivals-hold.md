@@ -19,9 +19,9 @@ tier-3 verdicts into its gate (`topo::Assembled::graft_finished` →
 derives only where `Arrivals::carries` fails). At a dual the arrival is
 the pair (`topo::OverBase`), whose `kept_verdict` is `None`: a verdict
 is a base-scalar value (`KeptVerdict<T>`), and a dual graft's
-`Arrivals<Dual<T>>` holds `KeptArrival<Dual<T>>`. So the dual's graft
+`Arrivals<Dual<T>>` holds `KeptArrivals<Dual<T>>`. So the dual's graft
 carries nothing, `over_base::copied_assembled` hands the base gate
-`kept: None`, and the base derives every arrival's tier 3 again. The
+`KeptArrivals::Derived`, and the base derives every arrival's tier 3 again. The
 corpus meets it once: `cut_cylinder` runs 4 finishes at `Dual64`
 against 3 at `f64` (at an `Interval` base no `⊔` carries, since a box
 leaf is not finished, so the counts agree).
@@ -32,6 +32,6 @@ over the same bits.
 ## Asks
 
 Carry the arrivals' base verdicts through a dual graft: `Arrivals` at a
-dual holding the base's `KeptArrival<T>` (keyed by the same keys, moved
+dual holding the base's `KeptArrivals<T>` (keyed by the same keys, moved
 by the base's crossing of the motion), handed to the base's gate by the
 copy. Then drop `DERIVED_AT_A_GATHER` from the row.

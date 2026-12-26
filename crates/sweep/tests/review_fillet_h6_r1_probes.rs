@@ -1,9 +1,9 @@
 //! **Review probes, FILLET-H6 lane r1** — the cap-rim classifier read
-//! at the EDGE of the admitted set, not at its comfortable interior.
+//! at the direction gates' thresholds, not at a comfortable vector.
 //!
-//! These rows build the worst admitted extrusion (in-plane ε against
-//! height K·ε, so the tilted wall's normal is `(K, 0, −1)/√(K²+1)` and
-//! `sin θ = K/√(K²+1)`) over a rectangle with a short rim `f·K·ε` long.
+//! These rows extrude by an in-plane ε against the least height, K·ε
+//! (so the tilted wall's normal is `(K, 0, −1)/√(K²+1)` and
+//! `sin θ = K/√(K²+1)`), over a rectangle with a short rim `f·K·ε` long.
 //! Levered at that rim's own length the wedge would land in the band
 //! or under it for small `f`; levered at the faces' extent
 //! (`topo::wedge_reach`), at least the tilted wall's distance
@@ -40,15 +40,14 @@ fn cap_rim_descriptions(built: &Extruded<f64>) -> Vec<EdgeDescription<f64>> {
     cap_rims(built).into_iter().map(|r| r.description).collect()
 }
 
-/// The worst admitted obliquity on the tightest admitted rim: every
-/// cap rim is the faces' corner. At K = 10 a rim levered at its own
-/// length would read in band at `f = 1.002` (9.97ε); run with
-/// `CAD_AMBIGUITY_K=1.1` it would read smooth. The cap rim's
+/// A tilt of `1/K` at the least height, on the tightest admitted rim:
+/// every cap rim is the faces' corner. At K = 10 a rim levered at its own
+/// length would read in band at `f = 1.002` (9.97ε). The cap rim's
 /// `SliverRim` and at-rest `MaterialPairing` arms this row reached
 /// then have no row now
 /// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
 #[test]
-fn worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner() {
+fn a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let w = Vec3::new(eps, 0.0, k * eps);
@@ -84,15 +83,8 @@ fn transverse_cap_rims_validate_at_rest() {
     .validate(tol)
     .unwrap();
     for (name, profile) in [("square", rect(2.0, 2.0)), ("cylinder", circle)] {
-        let built = extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let built = extrude(&profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         for d in cap_rim_descriptions(&built) {
             assert!(
                 matches!(d, EdgeDescription::Intersection { .. }),
@@ -138,7 +130,7 @@ fn revolve_refuses_an_in_band_second_order_at_the_door() {
     match revolve(&profile, axis, Revolution::Full, tol) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::WedgeRead::SecondOrder.key()),
+            Some(geom_brep::WedgeRead::SecondOrder.erased()),
             "the refusal must name the must-carry rule's metered predicate",
         ),
         Err(other) => panic!("the in-band latitude join must refuse as a sliver JOIN: {other:?}"),

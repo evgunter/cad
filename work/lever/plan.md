@@ -48,16 +48,19 @@ lanes to their merges, and the two tracks speak through each other's
 | unit | PR, branch | run by |
 |---|---|---|
 | a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
-| the line hinge (H, dual) | `lever/line-hinge`, into PR 7948's branch | LEVER |
-| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch, two PRs: PR 10108, in review; the second builds after the corners' first PR and RESTFRONT's PR 10099 | LEVER |
-| the side between two edges at a corner (H, dual) | `lever/corner-side`, on `lever/ev-one-sided`, into PR 7948's branch | LEVER |
+| the side between two edges at a corner (H, dual) | PR 10741, `lever/corner-side-2`, its fixes on `lever/corner-side-2-fix`; then `lever/corner-side-3` (M) | LEVER |
+| pipes and elbows, a side read over the face (H, dual) | `lever/side-over-the-face`, no PR yet; stacked on the corners | LEVER |
+| neighbouring faces stay two (H, dual) | PR 11333, `lever/faces-stay-two`; then the importer, which waits for PR 10868. The rule is `[ev]` PR 10863 | LEVER |
+| a leg to a written coordinate, into main | PR 11210, `lever/plane-misses` (reviewed); then `lever/pen-from-written` (H, dual) and `lever/key-rows-hold-the-ids` | LEVER |
+| a measure read over its faces, into main (H) | PR 11261, `lever/measure-arm`, to be rebuilt to PR 11282 | LEVER |
+| the line hinge (H, dual) | PR 10486, `lever/line-hinge`, reviewed; not to be merged: a smaller PR is cut from it once RESTFRONT's PR 10868 is on main, for the readers that need a class for a decision of their own, the slit, and the split's and the join's side readings (PR 10745). PR 7948 does not wait for it | LEVER |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
 This track's are on `lever/briefs`.
 
 ## Order
 
-1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). It moves the wedge readers that RESTFRONT's check-4 meter (PR 9727) leaves, and caps certification's parallelism check by the same run. It is stacked on `restfront/check4-meter` and merges after that unit is on main.
+1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). It moves the wedge readers that RESTFRONT's check-4 meter (PR 9727) leaves, and caps certification's parallelism check by the same run. It is stacked on `restfront/check4-meter` and merges after that unit is on main. After it, on `lever/graft-reach`: `two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face` (P1), by which a boolean refuses by the order of its operands.
 2. **The two units PR 9905 released.** Three parked P1 rows wait on the first.
    - **Corners:** `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray`, a stack of three on `lever/corner-side`.
    - **The split's face reading:** `parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex`.

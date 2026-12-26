@@ -5,6 +5,7 @@ title: The slit reports a spiric × plane pose refused for the spiric's regime a
 status: open
 opened: 2026-11-23
 priority: P3
+cost: E
 ---
 
 
@@ -28,3 +29,5 @@ not about an edge lying on the plane, so the label misnames it. The
 The arm reads the rung and reports a regime refusal under a label that
 says so: an existing regime coincidence, or a new `Coincide` variant
 if none fits. A row must pin the label for a past-regime spiric.
+
+2026-12-24: the site is now `carrier_pose(…, Coincide::EdgeOnPlane, …)` on the spiric × plane door in `slit.rs`, whose `PoseRefusal::InBand { diag, .. }` arm still drops the rung.

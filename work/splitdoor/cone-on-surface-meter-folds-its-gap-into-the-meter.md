@@ -2,8 +2,9 @@
 id: cone-on-surface-meter-folds-its-gap-into-the-meter
 kind: issue
 title: conic_quadric: the cone's on-carrier reach reading folds its gap reading into Unsettled::Meter, a limit
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -22,3 +23,7 @@ escalation (`RootRefusal::Touch`, or `Escalated` under the door's
 
 The repair splits `Err(diag)` off to the band's ending and a row that
 puts a conic's reach in the gap.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The door in `crates/geom-brep/src/curve_face/conic_quadric.rs` reads the pose through `pose::pose`, where a gap in band refuses in band (`EdgeFacePose::ConeOnSurface`'s `Err` becomes `PoseRefusal::in_band`). It is no longer added to the meter.

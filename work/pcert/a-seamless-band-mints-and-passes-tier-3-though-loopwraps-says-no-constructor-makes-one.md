@@ -1,7 +1,7 @@
 ---
 id: a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one
 kind: issue
-title: A seamless band mints and passes tier 3 through public Euler doors, though LoopWraps says no constructor produces one and ring_path leans on the mint refusing it
+title: ring_path's parity on a cone or torus assumes that no loop of the face winds the axis, and a seamless cone band built through the Euler doors passes tier 3
 status: open
 priority: P3
 cost: M
@@ -86,3 +86,9 @@ Pinned in `crates/mesh/tests/lift_probes.rs` (`a_loop_of_whole_turn_rims_ends_a_
 The torus payload is `NotIsoRectangle { what: "a torus face whose loops wind the torus (a seamless band): its chart Green form folds no winding loop" }`. Each band's outer loop and ring end one `u` period from their start (`closes_in_chart` false). No door-built pipe, cone, ball, washer or donut has such a loop. (TESSLANE orchestrator)
 
 - 2026-12-05 (TESSLANE, from the weighing of `rectangle-faces-move-to-the-chart-lane`) — **neither mesh lane meshes a face whose outer loop winds its chart.** The chart lane refuses it at the lift's door (`DomainUnread { OuterOpen }`), and of 48 such face rows in the `mesh` suite the curved lane refuses 47 under its own names (`tesslane/rectangle-measure`, `measure/rectangle-lanes/data/mesh-suite.jsonl.gz`). Every body behind those rows is hand-built and invalid at rest; no finished seamless band was among them. `docs/DESIGN.md` `[topology]` ("a wall keeps the cuts its author wrote: the kernel adds none") keeps a seamless band valid, so if this row's answer is that the band stands, meshing it is a reach row of its own on `mesh`; unit 6 leaves it refused, in one place rather than two.
+
+## Clean-up (2026-12-24)
+
+Retitled: `LoopWraps` is gone. The cylinder and cone bands finish and
+validate, and `ring_path`'s docs rest a cone's and a torus's parity on no
+loop of the face winding round the axis, which such a cone band breaks.

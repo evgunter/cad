@@ -15,9 +15,10 @@
 //!
 //! Each arm is the closed-form inverse of [`Surface::eval`] composed
 //! with the projection onto the surface: a point off the surface reads
-//! the coordinates of its foot. With `w = p − anchor` and `(x, y, h)`
-//! its components along `u_ref`, `v_ref = axis × u_ref` and the axis
-//! (the plane's normal), `ρ = |(x, y)|`:
+//! the coordinates of its foot, a spheroid's excepted (below). With
+//! `w = p − anchor` and `(x, y, h)` its components along `u_ref`,
+//! `v_ref = axis × u_ref` and the axis (the plane's normal),
+//! `ρ = |(x, y)|`:
 //!
 //! | arm | `u` | `v` |
 //! |---|---|---|
@@ -25,6 +26,7 @@
 //! | cylinder | azimuth of `(x, y)` | `h` |
 //! | cone | azimuth of `σ·(x, y)` | `h·cos α + σ·ρ·sin α` |
 //! | sphere | azimuth of `(x, y)` | latitude of `(ρ, h)` |
+//! | spheroid | azimuth of `(x, y)` | latitude of `(ρ, h·a/c)` |
 //! | torus, spindle | azimuth of `(x, y)` | tube angle of `(ρ − R, h)` |
 //!
 //! The table is spelled once, in [`ChartChannels::read`], which decides
@@ -38,6 +40,21 @@
 //! half-plane pair, `σ` the sign of `h`: on the mirror nappe (`σ = −1`)
 //! the radial term runs against `radial(u)`, so the azimuth is read off
 //! `−(x, y)`.
+//!
+//! **A spheroid reads no foot.** Its arm undoes the stretch, the point
+//! `(ρ, h·a/c)` read on the sphere of radius `a`. A stretch keeps
+//! incidence and not distance, so a point ON the spheroid reads its own
+//! coordinates, and one off it reads those of the point where the ray
+//! from the centre meets the surface, which is farther from it than its
+//! foot off the axis and the equator: for a point `δ` off the surface,
+//! at most `(a/c + c/a)/2` times `δ` to first order, five times at a
+//! stretch of ten. So a point within the band of the surface reads a
+//! place on it, near the point, that need not be within the band of it.
+//! Its azimuth is exact wherever it stands. The nearest point of a spheroid is
+//! a root of a quartic, so it is no arm's here and [`Surface::foot`]
+//! answers `None`. A reader that takes the coordinates of a point it has
+//! not shown to lie on the carrier, or their distance from it, asks a
+//! question this arm does not answer.
 //!
 //! **Where an angle names nothing.** A point within the band of the
 //! axis (a sphere's pole, a cone's apex), or of a torus's tube circle,
@@ -95,7 +112,9 @@ impl core::error::Error for NoClosedInverse {}
 /// A point read into a surface's chart ([`ChartInverse::point`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ChartPoint<T: Real> {
-    /// The chart coordinates of the point's foot on the surface.
+    /// The chart coordinates of the point's foot on the surface; on a
+    /// spheroid, of the point its ray from the centre meets, the foot
+    /// only for a point on the surface (module docs).
     pub uv: Point2<T>,
     /// Whether the point's coordinates are not decided past the band:
     /// it lies within the band of the chart's axis, of a torus's tube
@@ -126,15 +145,22 @@ pub enum ChartArm<T> {
         /// The radius.
         radius: T,
     },
-    /// A cone of the half-angle α; `v` slant metres from the apex.
+    /// A cone of the slope `tan α`; `v` slant metres from the apex.
     Cone {
-        /// The half-angle α.
-        half_angle: T,
+        /// The slope `tan α`.
+        slope: crate::ConeSlope<T>,
     },
     /// A sphere of the radius; `v` latitude.
     Sphere {
         /// The radius.
         radius: T,
+    },
+    /// A spheroid; `v` the parametric latitude.
+    Spheroid {
+        /// The equatorial radius a.
+        equatorial: T,
+        /// The polar radius c.
+        polar: T,
     },
     /// A torus; `v` the tube angle.
     Torus {
@@ -168,11 +194,13 @@ impl<T: Real> ChartInverse<T> {
             Surface::Cylinder { radius, .. } => ChartArm::Cylinder {
                 radius: radius.get(),
             },
-            Surface::Cone { half_angle, .. } => ChartArm::Cone {
-                half_angle: half_angle.get(),
-            },
+            Surface::Cone { slope, .. } => ChartArm::Cone { slope },
             Surface::Sphere { radius, .. } => ChartArm::Sphere {
                 radius: radius.get(),
+            },
+            Surface::Spheroid { radii, .. } => ChartArm::Spheroid {
+                equatorial: radii.equatorial_radius(),
+                polar: radii.polar_radius(),
             },
             Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -209,7 +237,8 @@ impl<T: Real> ChartInverse<T> {
 pub enum ChartAngle {
     /// The azimuth of `(x, y)`, or of `−(x, y)` on a cone's mirror nappe.
     Azimuth,
-    /// A sphere's latitude, the angle of `(ρ, h)`.
+    /// A sphere's latitude, the angle of `(ρ, h)`, or a spheroid's
+    /// parametric one, the angle of `(ρ, h·a/c)`.
     Latitude,
     /// A torus's tube angle, the angle of `(ρ − R, h)`.
     Tube,
@@ -220,8 +249,8 @@ pub enum ChartAngle {
 
 impl ChartAngle {
     /// The window a point reading names this angle in (C4): the
-    /// latitude's for a sphere's latitude, the sheet's for a spindle
-    /// sheet's tube angle, the angle window for the rest.
+    /// latitude's for a sphere's or a spheroid's latitude, the sheet's
+    /// for a spindle sheet's tube angle, the angle window for the rest.
     pub fn window(self) -> Window {
         match self {
             Self::Azimuth | Self::Tube => Window::Angle,
@@ -271,6 +300,12 @@ pub enum ChartChannels<T> {
     },
     /// `u` the azimuth, `v` the latitude.
     Sphere,
+    /// `u` the azimuth, `v` the parametric latitude.
+    Spheroid {
+        /// `a/c`, which takes a height on the spheroid to the height on
+        /// the sphere of radius `a` it is stretched from.
+        unstretch: T,
+    },
     /// `u` the azimuth, `v` the tube angle.
     Torus {
         /// The major radius `R`.
@@ -331,6 +366,12 @@ impl<T: Real> ChartChannels<T> {
                     Some(rho),
                 )
             }
+            Self::Spheroid { unstretch } => {
+                let rho = rho();
+                let u = name(ChartAngle::Azimuth, radial);
+                let v = name(ChartAngle::Latitude, Azimuth::of(h * unstretch, rho));
+                (u, v, Some(rho))
+            }
             Self::Torus { major } => {
                 let rho = rho();
                 let u = name(ChartAngle::Azimuth, radial);
@@ -362,28 +403,7 @@ impl<T: Decide> ChartInverse<T> {
         let (x, y, h) = self.frame.local(p);
         let off_as =
             |name, length: T| !matches!(decide(name, Margin::of(length), band), Ok(Sign::Positive));
-        // The cone's nappe: the nearer of the two generators in the
-        // point's half-plane pair, the `+radial` one where `h > 0`, the
-        // mirror one where `h < 0`. Within the band of `h = 0` both
-        // pass within it, so neither is the point's.
-        let mut nappe_decided = true;
-        let channels = match self.arm {
-            ChartArm::Plane => ChartChannels::Plane,
-            ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
-            ChartArm::Cone { half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
-                let nappe = decide(ChartPointRead::ConeNappe, Margin::of(h), band);
-                nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
-                ChartChannels::Cone {
-                    sin,
-                    cos,
-                    mirror: matches!(nappe, Ok(Sign::Negative)),
-                }
-            }
-            ChartArm::Sphere { .. } => ChartChannels::Sphere,
-            ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
-            ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
-        };
+        let (channels, nappe_decided) = self.channels(h, band);
         let mut tube = None;
         let read = channels.read((x, y, h), |angle, direction| {
             if matches!(angle, ChartAngle::Tube | ChartAngle::SheetTube) {
@@ -403,6 +423,52 @@ impl<T: Decide> ChartInverse<T> {
             singular,
         }
     }
+
+    /// **`p`'s second coordinate alone** ([`Self::point`]'s `v`), for a
+    /// reader that uses no first one: `p`'s azimuth, which a point beside
+    /// the axis or the chart's cut reads in band, is not read.
+    pub fn second(&self, p: Point3<T>, band: Band) -> T {
+        let local = self.frame.local(p);
+        let (channels, _) = self.channels(local.2, band);
+        let read = channels.read(local, |angle, direction| match angle {
+            ChartAngle::Azimuth => T::zero(),
+            ChartAngle::Latitude | ChartAngle::Tube | ChartAngle::SheetTube => {
+                direction.principal_in(angle.window(), band)
+            }
+        });
+        read.uv.y
+    }
+
+    /// The chart's channels at a point `h` above its frame's origin, and
+    /// whether the point's nappe is decided, which off a cone it is.
+    fn channels(&self, h: T, band: Band) -> (ChartChannels<T>, bool) {
+        // The cone's nappe: the nearer of the two generators in the
+        // point's half-plane pair, the `+radial` one where `h > 0`, the
+        // mirror one where `h < 0`. Within the band of `h = 0` both
+        // pass within it, so neither is the point's.
+        let mut nappe_decided = true;
+        let channels = match self.arm {
+            ChartArm::Plane => ChartChannels::Plane,
+            ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
+            ChartArm::Cone { slope } => {
+                let (sin, cos) = slope.sin_cos();
+                let nappe = decide(ChartPointRead::ConeNappe, Margin::of(h), band);
+                nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
+                ChartChannels::Cone {
+                    sin,
+                    cos,
+                    mirror: matches!(nappe, Ok(Sign::Negative)),
+                }
+            }
+            ChartArm::Sphere { .. } => ChartChannels::Sphere,
+            ChartArm::Spheroid { equatorial, polar } => ChartChannels::Spheroid {
+                unstretch: equatorial / polar,
+            },
+            ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
+            ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
+        };
+        (channels, nappe_decided)
+    }
 }
 
 impl<T: Decide> Surface<T> {
@@ -414,6 +480,15 @@ impl<T: Decide> Surface<T> {
     /// [`NoClosedInverse`] for a spline net or a fitted stand-in.
     pub fn chart_point(&self, p: Point3<T>, band: Band) -> Result<ChartPoint<T>, NoClosedInverse> {
         ChartInverse::of(self).map(|inverse| inverse.point(p, band))
+    }
+
+    /// **A point's second chart coordinate alone** ([`ChartInverse::second`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::chart_point`]'s.
+    pub fn chart_second(&self, p: Point3<T>, band: Band) -> Result<T, NoClosedInverse> {
+        ChartInverse::of(self).map(|inverse| inverse.second(p, band))
     }
 
     /// **`p`'s foot on this surface, in closed form and on no chart**:
@@ -446,8 +521,9 @@ impl<T: Decide> Surface<T> {
     /// to rounding reads one of those feet; at the interval scalar it is a
     /// length whose enclosure holds zero.
     ///
-    /// `None` also for a spindle sheet, whose meridian circles overlap
-    /// across the axis, and for a spline net or a fitted stand-in, none of
+    /// `None` also for a spheroid, whose foot is a quartic's root, for a
+    /// spindle sheet, whose meridian circles overlap across the axis, and
+    /// for a spline net or a fitted stand-in, none of
     /// which has a foot in closed form.
     #[must_use]
     pub fn foot(&self, p: Point3<T>) -> Option<Point3<T>> {
@@ -482,13 +558,11 @@ impl<T: Decide> Surface<T> {
                 let (q, r) = about(frame.origin(), frame.axis_unit());
                 r.map(|r| q + r * radius.get())
             }
-            Self::Cone {
-                frame, half_angle, ..
-            } => {
+            Self::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let w = p - apex;
                 about(apex, frame.axis_unit()).1.map(|r| {
-                    let (sin, cos) = half_angle.sin_cos();
+                    let (sin, cos) = slope.sin_cos();
                     // copysign-mint: asked — Surface::foot on a cone, the nappe of p's side of the
                     // apex plane by the sign bit of axis·(p − apex); undecided within the apex
                     // plane's band, where QueryFoot takes the chart's foot instead, and no measured
@@ -510,7 +584,7 @@ impl<T: Decide> Surface<T> {
                     along(p - m).map(|d| m + d * minor_radius)
                 })
             }
-            Self::Spindle { .. } | Self::Nurbs(_) | Self::Approx(_) => None,
+            Self::Spheroid { .. } | Self::Spindle { .. } | Self::Nurbs(_) | Self::Approx(_) => None,
         }
     }
 }
@@ -543,7 +617,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, axis, u_ref),
-                half_angle: crate::HalfAngle::fixture(0.4),
+                slope: crate::ConeSlope::fixture_half_angle(0.4),
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, axis, u_ref),
@@ -586,7 +660,7 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: crate::HalfAngle::fixture(alpha),
+                slope: crate::ConeSlope::fixture_half_angle(alpha),
             });
         }
         // A lemon (`v* ≈ 1.459`) and apples from `v* ≈ 1.982` to within
@@ -642,6 +716,100 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// An oblate, a prolate, and a prolate near enough a sphere that a
+    /// swapped pair of radii still reads near the surface.
+    fn spheroids() -> [Surface<f64>; 3] {
+        [(1.3, 0.5), (0.4, 1.1), (0.7, 0.71)].map(|(a, c)| Surface::Spheroid {
+            frame: crate::Frame::new(
+                Point3::new(0.2, -0.1, 0.3),
+                Vec3::new(0.0, 0.6, 0.8),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: crate::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        })
+    }
+
+    /// **A spheroid's arm inverts `eval`, at `f64` and at an enclosure**,
+    /// to near its poles, and reads a pole singular; off the surface it
+    /// reads the ray from the centre and no foot, so [`Surface::foot`]
+    /// answers none.
+    ///
+    /// Mutants: the sphere's arm on a spheroid (`(ρ, h)` unstretched)
+    /// reads another latitude at every `v` but the equator's; `c/a` for
+    /// `a/c` likewise.
+    #[test]
+    fn a_spheroid_reads_its_own_points_and_no_foot() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let iv = Interval::from_f64;
+        for surface in &spheroids() {
+            let boxed = surface.fixture_at(geom_core::lift::Embed);
+            for i in 0..48 {
+                let u = -3.1 + 0.13 * f64::from(i);
+                let v = -1.55 + 3.1 * f64::from(i) / 47.0;
+                let p = surface.eval(u, v);
+                let read = surface.chart_point(p, band()).unwrap();
+                assert!(
+                    !read.singular && same(surface, read.uv, Point2::new(u, v), 1e-11),
+                    "{surface:?} at ({u}, {v}) read {:?}",
+                    read.uv
+                );
+                let at = boxed.chart_point(boxed.eval(iv(u), iv(v)), band()).unwrap();
+                assert!(
+                    at.uv.y.lo() <= v && v <= at.uv.y.hi() && at.uv.y.hi() - at.uv.y.lo() < 1e-9,
+                    "{surface:?} at v = {v}: {:?}",
+                    at.uv.y
+                );
+                assert!(surface.foot(p + surface.normal(u, v) * 0.1).is_none());
+                // The ray's point, and not the foot: `center + 1.1·(p − center)`
+                // reads `p`'s own coordinates.
+                let center = surface.frame().unwrap().origin();
+                let along = surface
+                    .chart_point(center + (p - center) * 1.1, band())
+                    .unwrap();
+                assert!(same(surface, along.uv, Point2::new(u, v), 1e-11));
+            }
+            for v in [-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2] {
+                let pole = surface.chart_point(surface.eval(0.3, v), band()).unwrap();
+                assert!(pole.singular && (pole.uv.y - v).abs() < 1e-12, "{pole:?}");
+            }
+        }
+    }
+
+    /// **Off a spheroid the arm's place is near and not nearest**: for a
+    /// point `δ` off along the normal, on either side, it stands at least
+    /// `δ` and at most `(a/c + c/a)/2·δ` away to first order, at the same
+    /// azimuth; and at 10:1 some latitude reads over four times `δ`.
+    ///
+    /// Mutant: the arm read as a foot, which would stand `δ` away at
+    /// every latitude.
+    #[test]
+    fn a_spheroids_place_for_a_point_off_it_is_not_its_nearest() {
+        for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+            let surface: Surface<f64> = Surface::Spheroid {
+                frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: crate::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let most = f64::midpoint(a / c, c / a);
+            let mut worst: f64 = 0.0;
+            for i in 0..=60 {
+                let v = 1.5 * (f64::from(i) / 30.0 - 1.0);
+                for d in [1e-6, -1e-6] {
+                    let p = surface.eval(0.7, v) + surface.normal(0.7, v) * d;
+                    let uv = surface.chart_point(p, band()).unwrap().uv;
+                    let ratio = surface.eval(uv.x, uv.y).distance(p) / d.abs();
+                    assert!(
+                        (1.0 - 1e-6..=most * (1.0 + 1e-3)).contains(&ratio),
+                        "({a}, {c}) at {v}, {d} off: {ratio}"
+                    );
+                    assert!((uv.x - 0.7).abs() < 1e-9, "the azimuth at {v}: {}", uv.x);
+                    worst = worst.max(ratio);
+                }
+            }
+            assert!(worst > 4.0, "({a}, {c}): {worst}");
         }
     }
 
@@ -781,7 +949,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, z, x),
-                half_angle: crate::HalfAngle::fixture(0.4),
+                slope: crate::ConeSlope::fixture_half_angle(0.4),
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, z, x),
@@ -892,7 +1060,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    half_angle: crate::HalfAngle::fixture(iv(0.4)),
+                    slope: crate::ConeSlope::fixture_half_angle(iv(0.4)),
                 },
                 on_axis,
                 "the cone's axis",
@@ -900,7 +1068,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    half_angle: crate::HalfAngle::fixture(iv(0.4)),
+                    slope: crate::ConeSlope::fixture_half_angle(iv(0.4)),
                 },
                 o,
                 "the cone's apex",
@@ -1009,7 +1177,7 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: crate::HalfAngle::fixture(alpha),
+                slope: crate::ConeSlope::fixture_half_angle(alpha),
             };
             let in_band = wide.chart_point(wide.eval(0.7, -2e-8), band()).unwrap();
             assert!(in_band.singular, "α {alpha}: an apex-plane point in band");

@@ -2,8 +2,9 @@
 id: dimension-error-op-carries-twelve-words-minted-at-call-sites
 kind: issue
 title: DimensionError.op carries twelve words minted as literals at call sites of two &'static str door parameters, in two vocabularies the stub documents as one
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -75,3 +76,7 @@ Territory: `crates/pncad-py/*` is LIB's fence and `crates/editor-core/*`
 WIRE's; this program's `keep_out` announces its pncad-py rows there.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six`
+
+The finding is carried in `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six` under "Merged from"; one lane would do both.

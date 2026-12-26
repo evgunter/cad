@@ -2,8 +2,9 @@
 id: the-carrier-frame-fuzz-bodies-go-red-under-no-mutant
 kind: issue
 title: The two projected fuzz bodies go red under no frame-cost mutant; only their pinned companions guard the cost
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -26,3 +27,7 @@ line body is red on its default seed at 1e-12; the exactness body still
 needs its companion's (8 of 420 seeds red). The companions are renamed
 `…_certifies_where_a_frame_squared_twice_refuses` and assert the build;
 each is red under that mutant.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The 2026-12-23 note is the fix: neither body lets a refused draw go, and with the second squaring put back the line body reds on its default seed. The renamed companions (`…_certifies_where_a_frame_squared_twice_refuses`, `envelope_lemma_fuzz/projected.rs`) guard the exactness body, which was the row's other way to close.

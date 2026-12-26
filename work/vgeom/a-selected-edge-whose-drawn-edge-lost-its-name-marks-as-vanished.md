@@ -2,8 +2,9 @@
 id: a-selected-edge-whose-drawn-edge-lost-its-name-marks-as-vanished
 kind: issue
 title: A selection whose drawn edge or face lost its name lights nothing, and reads as vanished
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -42,3 +43,8 @@ through a naming-emission bug. Take the two together.
 ## Fence
 
 `crates/viewer/src/marks.rs` (CHROME, VGEOM).
+
+## Closed (2026-12-24, tracker clean-up): merged into `marks-focus-drops-an-unnamed-patch-from-attribution`
+
+This row and that one each say to take the two together: one refused
+name, lost at two marks. The finding is carried there.

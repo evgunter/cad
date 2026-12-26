@@ -45,3 +45,24 @@ every scale, not ε over the geometry's reach. The door for it is
 
 `Margin::of\(.*\.dot\(` over `crates/topo/src`, read by hand for unit
 operands; blind spot: a dot bound to a name first and passed later.
+
+The first site is gone (2026-12-24): `apply_cut_ins` has no seam recut. The other two stand (`RimWedgeRead::RimAxisSense`, `ShellRead::WallsAntiparallelCosine`), and `rim_wedge.rs` ~1008 decides the traversal's cosine the same way (`RimTraversal`, `LineTraversal`).
+
+## 2026-12-25: more sites, by the sweep of `censusread/small-sine`
+
+Swept `Margin::of(` and `Margin::norm3(` over `crates/*/src` for an argument
+named as a sine, a cosine, a cross, a turn, a tilt or a direction, and read each
+for its dimension. Beyond the sites above, each to be judged, none measured
+misdeciding:
+
+- `crates/topo/src/offset_derive.rs`, `OffsetDeriveRead::SectionSense`, three
+  times: the cosine of a section's direction with the old carrier's. It reads
+  about ±1 where the two run together.
+- `crates/topo/src/boolean/ops.rs`, `InteriorCutRead::Meridian`: the norm of an
+  axis crossed with `CutSection::Loop`'s `toward`, a direction that states no
+  length.
+
+`curve_face/carrier_distance.rs` `run_on_curve` asked two of them, and one was
+wrong: the sine of two lines' angle, for a run over metres, called a touch a
+crossing. It asks neither now. Blind spot: a sine under a name that says
+something else.

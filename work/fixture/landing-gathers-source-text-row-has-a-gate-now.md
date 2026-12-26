@@ -2,8 +2,9 @@
 id: landing-gathers-source-text-row-has-a-gate-now
 kind: issue
 title: landing_gathers.rs's source-text row over product.rs's gather counter now duplicates a CI gate on the gatedness axis
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -106,3 +107,7 @@ the `## Finding` is discharged.
 **Recommendation (orchestrator's call).** Keep open but re-frame: the
 decision is now "retire the row, or keep it for adjacency alone and say
 so in its doc". Two of its three stated reasons to keep it are gone.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row's own re-derivation leaves one question: whether to delete a test that overlaps `scripts/gates/bit-identity-debug-only.sh`. The test is correct, reads through the shared code view, states in its doc what it does and does not pin, and costs nothing to keep.

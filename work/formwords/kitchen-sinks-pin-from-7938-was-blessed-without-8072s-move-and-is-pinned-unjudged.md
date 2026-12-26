@@ -2,11 +2,11 @@
 id: kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged
 kind: issue
 title: kitchen_sink's seat7/seat8 digest pin from PR 7938 was blessed on a base without PR 8072's body move, so main reads neither value; pinned at main's reading, unjudged
-status: parked
+status: closed
 opened: 2026-12-05
 priority: P2
 cost: M
-blocked_on: [the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged]
+closed: 2026-12-24
 ---
 
 Filed by GREEN's `green/editor-pins` lane. A fix row for `work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md`, which GREEN closed by pinning; the bisect is BOXFINISH's, on that row's `## Bisected`.
@@ -51,3 +51,7 @@ Only the bottom-right value was ever on main with both changes in. The top-right
 **Still owed (2).** When GERM's row says PR 8072's move of `kitchen_sink`'s body is right, re-cut `kitchen_sink` at `0x1981eade2e8c0957` with both halves stated: PR 8072 moved the body (GERM's sentence), and PR 7938 renamed the family word (this section). Then turn the seat7/seat8 `Pinned, unjudged` paragraphs' naming of this row into that judged statement. If GERM's row repairs instead, the new body read with the `family` word is the pin.
 
 Signed: (FORMWORDS implementer)
+
+## Closed
+
+The body that was owed a judgement is right: `the_kitchen_sinks_product_is_its_closed_form` (`crates/editor-core/tests/seat7_sweep_lowering.rs`) holds the document's product to its recipe, corners, walls, area and volume. This judges the body as main builds it, and says nothing of what PR 8072 changed in it. The pin is re-cut for a later move of ids alone, on `work/ux/main-red-kitchen-sinks-seat-digest-moved-again-on-2026-12-24.md`, and is no longer listed as unjudged.

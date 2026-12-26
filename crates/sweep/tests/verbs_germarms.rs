@@ -40,16 +40,9 @@ fn pipe_at((cx, cy): (f64, f64)) -> AtRestBody<f64> {
     let lp = profile::circle(Point2::new(cx, cy), 1.0, tol).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0));
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
-    let pipe = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let pipe = extrude(&profile, Extrusion::straight(4.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the pipe", pipe, tol)
 }
 

@@ -16,7 +16,7 @@ Beside them, and waiting on none: `a-selector-picks-walls-by-which-way-they-lean
 (DR3) and `a-body-is-certified-to-release-along-a-pull-direction` (DR6).
 
 **Threads** (`a-thread-cannot-be-authored`, X): a design fork first. It
-is weighed together with CARVEREST's held-frame row, since how a section
+is weighed together with LOFTMATCH's held-frame row, since how a section
 turns along its path is half of what a thread is. It is cut into units,
 or into a program of its own, once the fork is settled.
 

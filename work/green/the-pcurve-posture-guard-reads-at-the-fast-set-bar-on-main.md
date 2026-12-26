@@ -2,8 +2,9 @@
 id: the-pcurve-posture-guard-reads-at-the-fast-set-bar-on-main
 kind: issue
 title: topo pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture reads at the 0.25 s fast-set bar on main and on hosted, so any PR that edits pcurves.rs turns it red
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P2
 cost: E
 refs: [8362]
@@ -41,3 +42,7 @@ there; a PR that does not is held only to the 1.0 s ceiling.
 Read whether the row belongs in the slow set (it walks every mutation
 door's source, `crate::source_walk::mutation_doors`) or whether its walk
 can be made cheaper; either way time it on the gate first.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`every_mutation_door_declares_its_pcurve_posture` is gone: each door carries a marker that `scripts/gates/mutation-doors.sh` holds (`f51b953b3`).

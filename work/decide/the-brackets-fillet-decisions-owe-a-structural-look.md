@@ -5,7 +5,7 @@ title: the bracket's 28 decisions only a certified-sign read reaches (tangent_on
 status: open
 opened: 2026-09-26
 priority: P3
-cost: D
+cost: E
 refs: [the-apothems-sign-is-a-value-read, DECIDE-8]
 ---
 
@@ -49,3 +49,4 @@ registered-identity door would discharge. That row waits on ROUND's
 checking how many of the 28 are that row's declared tangencies. Those go
 with the P1 when its gate lifts, and only the remainder is this item's.
 
+**2026-12-24 (tracker clean-up):** Every count above predates three changes: the line-to-line fillet records the radials its tangent points are built by (PR 9119), forms are in lowest terms (PR 8960), and `declared-tangency-needs-the-registered-identity-door` is closed. The bracket now reads 1,399 symbolic and 4 frozen (`sym11_exact_channel_rows.rs`), where the row starts from 1,104. Take the per-predicate split again first: if the tangency margins are theorems now, the row closes on it.

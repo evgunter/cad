@@ -342,8 +342,8 @@ pub(crate) enum Ends {
 /// within `VOLUME_CLAIM` of its certified enclosure, no wider than
 /// `ceiling`, and is a legal operand: its union with a far brick builds
 /// ([`far_union`]). A refusal is off, named by its [`door`]. `guards` are regression guards on the enclosure's half-width, not
-/// soundness bounds, each `(ε, width)` read only at that ε: a run at an
-/// ε with no measured width is held to `ceiling` alone. A run that
+/// soundness bounds, each `(row, width)` read only at that ε row
+/// ([`test_utils::eps_row`]): a run at an ε with no measured width is held to `ceiling` alone. A run that
 /// stopped short of the resolution is held to `ceiling` as well, on
 /// purpose: the ceiling's derivation ([`pad_ceiling`]) covers a met
 /// run, and a stopped-short one under it still pins its volume as
@@ -356,7 +356,7 @@ pub(crate) fn at_its_volume(
     want: f64,
     ends: Ends,
     ceiling: f64,
-    guards: &[(f64, f64)],
+    guards: &[(&str, f64)],
 ) -> Option<String> {
     use crate::common::differential::VOLUME_CLAIM;
     let tol = Tol::witness();
@@ -384,7 +384,8 @@ pub(crate) fn at_its_volume(
         return Some(format!("{label}: unmeasured {measured:?}"));
     };
     let eps = tol.get().eps;
-    let guard = guards.iter().find(|&&(at, _)| at == eps).map(|&(_, g)| g);
+    let row = test_utils::eps_row(eps);
+    let guard = guards.iter().find(|&&(at, _)| at == row).map(|&(_, g)| g);
     let guarded = guard.is_none_or(|g| pad <= g);
     let sound = t2
         && t3
@@ -496,7 +497,7 @@ fn off_runs(index: usize) -> Vec<String> {
             want,
             ends,
             ceiling,
-            &[(1e-9, 4.0 * MEASURED_PAD[index])],
+            &[("1e-9", 4.0 * MEASURED_PAD[index])],
         ));
     }
     off
@@ -696,10 +697,7 @@ fn a_rod_through_a_ball_pairs_both_loops_alike() {
             .unwrap();
         let body = sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 4.0,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(4.0, sweep::ExtrudeSide::Along),
             tol,
         )
         .unwrap()

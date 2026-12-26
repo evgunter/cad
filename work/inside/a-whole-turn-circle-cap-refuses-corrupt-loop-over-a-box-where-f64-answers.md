@@ -19,7 +19,7 @@ doors over a parameter box (a cylinder with a boxed radius or height, a
 cone frustum with its apex or top boxed, a sphere cap with its radius
 or plane boxed; boxes 1e-7 to 0.1; ε 1e-9) close each cap on ONE
 whole-turn circle. For a ray or a point query that reaches such a cap,
-`splitting::containment::loop_points` refuses
+`containment::loop_points` refuses
 `Limit(Loop(CorruptLoop))` ("a whole-turn scaffold circle"), so the
 cap's own trim (`point_in_face`) never runs over a box. Over 24,000 of
 the review's seam-adjacent rays end there. At `f64` the same bodies
@@ -44,7 +44,7 @@ sweep doors build, does not build by hand over a box (`mef` refuses its
 `EndpointEnd` certification on the boxed radius), so the review could
 not compare.
 
-**Where to look:** `crates/topo/src/splitting/containment.rs`
+**Where to look:** `crates/topo/src/containment.rs`
 `loop_points`; the review's probes, `crates/topo/tests/review_curved_straddle_probes.rs`
 on branch `boxfinish/review-curved-straddle` (commit `ec9035f4`).
 
@@ -62,3 +62,35 @@ refuses `RingPairNestingUndecided` at `validate`:
 pins it. A disc nested in the triangle is still refused definitely,
 from the disc's own vertex. Lifting the refusal for such a loop turns
 that row's second half from an undecided refusal into a pass.
+
+## Read 2026-12-26 (nothing run)
+
+- The refusal is no longer where the row points. `containment.rs` has no
+  `loop_points` and no "whole-turn scaffold circle" text. A loop is built by
+  `containment::carrier_loop`, where a circle goes through `ConicArc::of`, and
+  the refusals left for a conic are `WoundPastPeriod` (as `CorruptLoop`) and
+  an escalated span.
+- The planar case of 2026-12-17 has moved.
+  `check_9_reads_a_whole_turn_disc_ring_against_another_ring` now asserts that
+  the disc beside the triangle "is read as its circle and passes".
+- For the box, `solid_contain.rs` has a row that asks boxed points of
+  `seamless_drum`, whose caps are each one whole-turn circle:
+  `a_boxed_query_of_a_drum_answers_as_its_points`. The drum's radius and height
+  go in as fixed values there; a boxed radius was not looked for.
+- So the row is likely answered. Next step: a cap with a boxed radius asked
+  through `point_in_solid`; close the row if it answers.
+
+## Second read 2026-12-26 (nothing run)
+
+- Left open: it needs a run. `containment::carrier_loop` has no refusal for a
+  whole-turn circle as such; `ConicArc::read` refuses `WoundPastPeriod` only
+  on a turn read definitely over, and takes `Turn::Whole` as an arc.
+- `a_boxed_query_of_a_drum_answers_as_its_points` does not cover the claim: its
+  radius and height are fixed, and its `row` helper skips every query the box
+  leaves unread and asks only that one of 60 is certified.
+- The bodies this row names (boxed radius, height, apex) are built in
+  `boxed_revolved_bodies_read_what_their_members_read.rs` and
+  `an_aimed_ray_beside_a_boxed_cylinders_moving_rim.rs` (`crates/topo/tests`).
+  Both still say that the caps refuse `CorruptLoop` and that their rows are
+  tripwires for the day they read. To close: count the answers there that need
+  a cap's crossing, and correct those two comments if there are any.

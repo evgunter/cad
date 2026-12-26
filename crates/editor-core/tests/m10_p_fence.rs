@@ -299,6 +299,9 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
                     let sweep = match s.segment() {
                         profile::Segment::Line => T::zero(),
                         profile::Segment::Arc(arc) => arc.sweep,
+                        profile::Segment::Ellipse(_) => {
+                            panic!("no fixture here holds an ellipse arc")
+                        }
                     };
                     seen(Seen::FixtureVertex {
                         i,
@@ -349,7 +352,7 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// to one unit in the last place.
 ///
 /// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
-/// that comparison is pinned red at 1e-12: node 72 (leg 2's turn) fails
+/// that comparison is pinned red at the least ε: node 72 (leg 2's turn) fails
 /// at Interval there and the two after it are poisoned through it
 /// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
 /// Every other node, and every point's enclosure, is read as written at
@@ -403,15 +406,15 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     );
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "path_sweeps's nodes 72, 97 and 105 at Interval",
         &[
             "path_sweeps's held nodes come out differently at Interval than at f64",
-            "left: [\"path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed\", \
-             \"path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through \
-             MintId { ordinal: 72, digest: 10180033093565514270 }\", \"path_sweeps MintId { \
-             ordinal: 105, digest: 3403357163317757330 }: poisoned through MintId { ordinal: 72, \
-             digest: 10180033093565514270 }\"]",
+            "left: [\"path_sweeps MintId { ordinal: 72, digest: 1786908076546450774 }: failed\", \
+             \"path_sweeps MintId { ordinal: 97, digest: 15348625002696848154 }: poisoned through \
+             MintId { ordinal: 72, digest: 1786908076546450774 }\", \"path_sweeps MintId { \
+             ordinal: 105, digest: 16172629406187529054 }: poisoned through MintId { ordinal: 72, \
+             digest: 1786908076546450774 }\"]",
         ],
         std::panic::AssertUnwindSafe(|| {
             assert!(
@@ -430,9 +433,9 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// compares on their own, under its pin: node 72 and the two read
 /// through it.
 const PATH_SWEEPS_HELD: [&str; 3] = [
-    "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }:",
-    "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }:",
-    "path_sweeps MintId { ordinal: 105, digest: 3403357163317757330 }:",
+    "path_sweeps MintId { ordinal: 72, digest: 1786908076546450774 }:",
+    "path_sweeps MintId { ordinal: 97, digest: 15348625002696848154 }:",
+    "path_sweeps MintId { ordinal: 105, digest: 16172629406187529054 }:",
 ];
 
 /// **The `Interval` corpus with ids masked, pinned** — the witness of

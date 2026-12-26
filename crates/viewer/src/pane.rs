@@ -20,6 +20,7 @@ pub mod captions;
 pub mod create;
 pub mod graph;
 pub(crate) mod hold;
+pub(crate) mod loft;
 pub mod profile;
 pub mod properties;
 pub mod status;
@@ -365,7 +366,7 @@ pub(crate) mod headless {
     /// and `TexturesDelta` panics on drop until one does — a detail
     /// of epaint that no caller should have to remember. Test rows
     /// elsewhere in the crate still spell the pair inline
-    /// (`work/chrome/a-gated-button-with-a-reason-is-spelled-five-ways`).
+    /// (`work/chrome/disabled-reasons-still-pass-as-strings-through-gated-button`).
     fn frame(
         ctx: &egui::Context,
         input: egui::RawInput,

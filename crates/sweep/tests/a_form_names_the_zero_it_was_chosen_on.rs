@@ -386,7 +386,14 @@ fn an_offsets_held_edge_and_corners_rest_on_their_wall_being_square() {
                     _ => false,
                 })
                 .unwrap();
-            topo::replace_face_offset(&mut body, top, lit(0.1), Tol::witness()).unwrap();
+            topo::replace_face_offset(
+                &mut body,
+                top,
+                lit(0.1),
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            )
+            .unwrap();
             let edges = body
                 .edges()
                 .filter(|&(k, _)| !stands(body.stored_curve(k).unwrap().carrier()))

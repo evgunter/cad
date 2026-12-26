@@ -55,7 +55,7 @@ fn cone_rim_row() -> Body<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             sense: geom_brep::FaceSense::ALONG,
         },
@@ -67,7 +67,12 @@ fn cone_rim_row() -> Body<f64> {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(rim.clone(), 0.0, core::f64::consts::PI).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim.clone()),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap();
@@ -76,7 +81,12 @@ fn cone_rim_row() -> Body<f64> {
             he1: e1.he_minus,
             he2: e1.he_plus,
         },
-        EdgeCurveSpec::arc_of_circle(rim, core::f64::consts::PI, core::f64::consts::TAU).unwrap(),
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(rim),
+            core::f64::consts::PI,
+            core::f64::consts::TAU,
+        )
+        .unwrap(),
         FaceSurface::Inherit,
         tol,
     )

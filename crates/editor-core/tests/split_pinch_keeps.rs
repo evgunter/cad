@@ -11,10 +11,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::fixture::{self, against, ang, axes_at, desc, insert, len, on_frame};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, Formula, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    SplitHalf, StableName, evaluate, names::EntityKey, names::EntityRef, names::Entry,
-    names::Qualifier,
+    SplitHalf, StableName, names::EntityKey, names::EntityRef, names::Entry, names::Qualifier,
 };
 use geom_core::{Point3, Tol};
 
@@ -121,6 +121,7 @@ fn operand_doc(outline: &[(f64, f64)], solid: Solid) -> (ProfileDoc, RecipeNodeI
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -140,8 +141,12 @@ fn operand_doc(outline: &[(f64, f64)], solid: Solid) -> (ProfileDoc, RecipeNodeI
             doc,
             Node::Revolve {
                 profile: p.into(),
-                axis_through: [len(0.0), len(0.0)],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::X,
+                    [len(0.0), len(0.0)],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                )
+                .into(),
                 angle: ang(std::f64::consts::TAU),
             },
         ),
@@ -601,11 +606,16 @@ fn a_lower_half_on_the_plane_takes_a_box_hole() {
             Solid::Prism | Solid::PrismAlongZ => Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
             Solid::Turned => Node::Revolve {
                 profile: p.into(),
-                axis_through: [len(0.0), len(0.0)],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::X,
+                    [len(0.0), len(0.0)],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                )
+                .into(),
                 angle: ang(std::f64::consts::TAU),
             },
         };
@@ -631,6 +641,7 @@ fn a_lower_half_on_the_plane_takes_a_box_hole() {
             Node::Extrude {
                 profile: q.into(),
                 distance: len(dz),
+                slide: editor_core::straight(),
             },
         );
         let (doc, hole) = crate::fixture::slid(doc, body, hole, [0.0, 0.0, z0]);
@@ -948,6 +959,7 @@ fn a_sections_hole_with_no_island_cites_nothing_of_the_hole() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // A bore along +y: drawn on its own xy, its copy placed against the
@@ -966,6 +978,7 @@ fn a_sections_hole_with_no_island_cites_nothing_of_the_hole() {
         Node::Extrude {
             profile: q.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, bore) = against(
@@ -1038,6 +1051,7 @@ fn a_ring_holding_an_island_cites_the_ring_and_the_island() {
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     // The groove along +y from y = 0.5: drawn on its own xy, its copy
@@ -1051,6 +1065,7 @@ fn a_ring_holding_an_island_cites_the_ring_and_the_island() {
         Node::Extrude {
             profile: q.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, groove) = against(
@@ -1220,6 +1235,7 @@ fn moat_cut(
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     // A tool along +y from `y = floor`, round the pin.
@@ -1230,6 +1246,7 @@ fn moat_cut(
             Node::Extrude {
                 profile: q.into(),
                 distance: len(4.0),
+                slide: editor_core::straight(),
             },
         );
         against(
@@ -1644,9 +1661,14 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
         square(1.5, 2.5),
         vec![(2.0, 0.8), (3.2, 2.0), (2.0, 3.5), (0.8, 2.0)],
     );
+    // Re-cut at main's reading after two moves on 2026-12-25: BOXFINISH
+    // PR 10682 (a split pairs its crossings face by face, the merge that
+    // moved seat 7's and seat 8's split digests), and PERF PR 10961 (a
+    // cut passes on the names of what it keeps), whose own re-pin was
+    // taken on a main without 10682.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x5533_9c14_5231_454e,
+        0x8b82_e7fb_1450_0e38,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

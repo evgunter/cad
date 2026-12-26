@@ -115,7 +115,7 @@ excluded from the table above**, so this row does not duplicate them:
 ### What the sweep could not match
 
 - a duplicate identical only after alpha-renaming LOCALS or PARAMETERS —
-  `body-hash-census-misses-rename-only-duplicates` is the open row for that,
+  `body-hash-census-misses-rename-only-duplicates` was the row for that (closed as not wanted),
   and it is why the `vp`/`sup*` hits here are a lower bound;
 - bodies under three lines, and any `fn` whose closing brace is not at
   column 0 — anything nested inside a `mod`;

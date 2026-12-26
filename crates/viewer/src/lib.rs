@@ -77,12 +77,15 @@ fn shown_at() -> pncad::geom_brep::recourse::ReadAt {
     pncad::geom_brep::recourse::Reading::AtRest.into()
 }
 
+pub mod axispick;
 pub mod blend;
 pub mod camera;
 pub mod combine;
 pub mod display;
 pub mod docio;
+pub mod drafttool;
 pub mod evalseam;
+pub mod facelist;
 pub mod frame;
 pub mod g1;
 pub mod generation;
@@ -93,6 +96,8 @@ pub mod history;
 pub mod idpass;
 pub mod input;
 pub mod layout;
+pub mod lists;
+pub mod loftmatch;
 pub mod marks;
 pub mod narrowing;
 pub mod nodes;
@@ -185,7 +190,7 @@ pub use blend::{BlendEvent, BlendKindChoice, BlendTool, FREEZE_NOTE};
 pub use camera::{Camera, CameraError, CameraOp, CameraOpError, cursor_projection};
 pub use docio::DocIoError;
 pub use evalseam::{
-    DoorDone, DoorRequest, DoorService, EvalDone, EvalRequest, EvalService, IndexDone,
+    DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService, IndexDone,
     IndexRequest, IndexService, InlineEvaluator, InlineIndexer, InlineProver,
 };
 // The two seam lanes are meant to be interchangeable, so they are named

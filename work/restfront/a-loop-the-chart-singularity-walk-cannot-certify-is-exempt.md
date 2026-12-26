@@ -2,8 +2,9 @@
 id: a-loop-the-chart-singularity-walk-cannot-certify-is-exempt
 kind: issue
 title: A loop the chart-singularity walk cannot certify a winding for is exempt from tier 3
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -63,3 +64,7 @@ import's exemption, and the retirement of `walk_loop` waits on
 `work/importgate/import-reads-a-chart-singularitys-side-by-the-chart-walk-tier-3-is-to-leave.md`.
 
 - 2026-11-02 — moved from RESTCURVE to RESTFRONT by `git mv` when RESTCURVE merged into RESTFRONT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTCURVE had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `import-reads-a-chart-singularitys-side-by-the-chart-walk-tier-3-is-to-leave`
+
+Tier 3 reads a singular point's side through the face's door since 2026-11-02, so only import still walks. That row retires the walk from import, and the loops it cannot certify are listed there.

@@ -17,16 +17,16 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let path = args.next().expect("usage: r1_bench <path> [N]");
     let n: u32 = args.next().map_or(25, |s| s.parse().unwrap());
-    let text = std::fs::read_to_string(&path).unwrap();
+    let file = std::fs::read(&path).unwrap();
     let options = ImportOptions::default();
     // warmup
     for _ in 0..3 {
-        let _ = import_step(&text, &options, tol);
+        let _ = import_step(&file, &options, tol);
     }
     let mut best = f64::INFINITY;
     for _ in 0..n {
         let t = Instant::now();
-        let r = import_step(&text, &options, tol);
+        let r = import_step(&file, &options, tol);
         let dt = t.elapsed().as_secs_f64() * 1e3;
         std::hint::black_box(&r);
         best = best.min(dt);

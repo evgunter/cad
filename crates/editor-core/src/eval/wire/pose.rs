@@ -26,8 +26,11 @@ use crate::eval::{Frame, NodeErrorKind, ValuePayload};
 use crate::expr::{VarEnv, eval_var};
 use crate::mate::PoseSymmetry;
 use crate::names;
-use crate::node::{Node, SlotId};
-use crate::pose::{Carrier, PoseConstruction, PoseDef, PoseReadFault, PoseValue, RoleRead};
+use crate::node::Node;
+use crate::pose::{
+    AxisLine, Carrier, CutOf, FlagLine, PoseConstruction, PoseDef, PoseRead, PoseReadFault,
+    PoseValue, RoleRead,
+};
 use crate::program::ProfileProgram;
 use crate::var::{VarDef, VarId, VarKind};
 use crate::{OperandSlot, VarKind as K};
@@ -66,16 +69,49 @@ fn carried<T: Decide>(
                 offset: offset + (motion.origin() - Point3::origin()).dot(normal.get()),
             }
         }
-        PoseValue::Frame(f) => PoseValue::Frame(
-            frame_axes(
-                motion.transform_point(f.origin()),
-                motion.transform_vec(f.u().get()),
-                motion.transform_vec(f.v().get()),
-                b,
-            )
-            .map_err(DirectionRefusal::node_error)?,
-        ),
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point: motion.transform_point(point),
+            dir: turn(dir)?,
+        },
+        PoseValue::Flag(flag) => flag_along(
+            carried_frame(flag.frame(), motion, b)?,
+            turn(flag.line().dir())?,
+        )?,
+        PoseValue::Frame(f) => PoseValue::Frame(carried_frame(f, motion, b)?),
     })
+}
+
+/// A frame as a copy at `motion` carries it ([`carried`]).
+fn carried_frame<T: Decide>(
+    f: RigidMotion<T>,
+    motion: &RigidMotion<T>,
+    b: geom_core::Band,
+) -> Result<RigidMotion<T>, NodeErrorKind> {
+    frame_axes(
+        motion.transform_point(f.origin()),
+        motion.transform_vec(f.u().get()),
+        motion.transform_vec(f.v().get()),
+        b,
+    )
+    .map_err(DirectionRefusal::node_error)
+}
+
+/// The flag the frame `at` gives, its line along `dir`
+/// ([`FlagLine::along`]).
+fn flag_along<T: Decide>(
+    at: RigidMotion<T>,
+    dir: UnitVec3<T>,
+) -> Result<PoseValue<T>, NodeErrorKind> {
+    FlagLine::along(at, dir)
+        .map(PoseValue::Flag)
+        .map_err(NodeErrorKind::Motion)
+}
+
+/// The flag the frame `at` gives ([`FlagLine::through`]).
+fn flag_at<T: Decide>(at: RigidMotion<T>) -> Result<PoseValue<T>, NodeErrorKind> {
+    FlagLine::through(at)
+        .map(PoseValue::Flag)
+        .map_err(NodeErrorKind::Motion)
 }
 
 /// **A pose in the coordinates of a frame** (D10 `[placement.frame]`):
@@ -252,7 +288,7 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     results: &View<'_, T>,
     read: RoleRead<VarId>,
 ) -> Vec<crate::mate::value::Pending<T>> {
-    use crate::pose::{PoseRead, PoseRole};
+    use crate::pose::PoseRole;
     let evaluated = "a read that evaluated reads its datum's frame and its copies' motion";
     match doc.var(read.read).map(crate::Var::def) {
         Some(VarDef::Output { node, port: 0 })
@@ -374,6 +410,7 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         VarDef::Pose(def) => definition(doc, results, slot, def, env, tol)?,
         VarDef::Free(_)
         | VarDef::Defined(_)
+        | VarDef::Pose2(_)
         | VarDef::Select(_)
         | VarDef::Pick(_)
         | VarDef::Source(_)
@@ -401,17 +438,17 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 ) -> Result<Posed<T>, NodeErrorKind> {
     let value = value_as(results, node, super::super::family::BODY)?;
     match (&value.payload, doc.node(node)) {
-        (_, Some(revolve @ Node::Revolve { profile, .. })) if port == 1 => {
+        (_, Some(revolve @ Node::Revolve { profile, axis, .. })) if port == 1 => {
             let at = super::super::read_at(doc, OperandSlot::Profile, *profile)?;
             let ValuePayload::Profile(drawn) =
                 &value_as(results, at, super::super::family::PROFILE)?.payload
             else {
                 return Err(NodeErrorKind::MissingInput { input: at });
             };
-            let vals = slots::eval_slots(revolve, env)
+            let vals = slots::eval_slots(doc, revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
-            let origin = super::slot_point2(&vals, SlotId::Origin);
-            let dir = super::heading(&vals, SlotId::AxisHeading);
+            let sweep::RevolveAxis { origin, dir } =
+                super::revolve_axis(doc, *axis, results, &vals)?;
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so
@@ -483,6 +520,15 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Plane { face } => read_off(doc, (results, env), slot, *face, K::Plane, b)?,
         PoseDef::Axis { of } => read_off(doc, (results, env), slot, *of, K::Axis, b)?,
         PoseDef::Point { of } => read_off(doc, (results, env), slot, *of, K::Point, b)?,
+        PoseDef::Pivot { of } => read_off(doc, (results, env), slot, *of, K::Pivot, b)?,
+        PoseDef::Flag { face, edge } => {
+            let read = (K::Flag, PoseRead::Edge);
+            off_a_face(doc, (results, env), slot, (*face, *edge), read, b)?
+        }
+        PoseDef::PivotAt { face, vertex } => {
+            let read = (K::Pivot, PoseRead::Vertex);
+            off_a_face(doc, (results, env), slot, (*face, *vertex), read, b)?
+        }
         // Positions moved along the direction, directions kept.
         PoseDef::Slide {
             pose: read,
@@ -536,50 +582,66 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
             )
         }
-        PoseDef::Meet { a, b: second } => {
-            let first = pose(a)?;
-            let (
-                PoseValue::Plane {
-                    normal: na,
-                    offset: ca,
-                },
-                PoseValue::Plane {
-                    normal: nb,
-                    offset: cb,
-                },
-            ) = (first.value, pose(second)?.read_into(&first.frame, b)?)
-            else {
-                unreachable!("the door admits two planes at a meeting line")
+        PoseDef::Cut { pose: cut, by } => {
+            let held = pose(cut)?;
+            let frame = held.frame;
+            let (held, cutter) = (held.value, pose(by)?.read_into(&frame, b)?);
+            let Some(which) = crate::pose::cut_of(held.kind(), cutter.kind()) else {
+                unreachable!("the door admits a pair that makes a cut alone")
             };
-            let d = na.get().cross(nb.get());
-            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, b)
-                .map_err(|e| degenerate(e, PoseConstruction::Meet))?;
-            // A line both planes hold by construction is the meet, a
-            // claim: its point nearest the origin, the representative the
-            // solve below defines, with no division by the planes' angle.
-            // Its direction is the solve's, so the planes are decided
-            // apart exactly as the solve decides them and the meet keeps
-            // the sense `d` gives it. The claimed line's own direction is
-            // the same line's, and that the two agree up to sense is not
-            // checked here.
-            if let Some(line) = crate::coincide::meet_by_construction(doc, *a, *second, tol) {
-                let PoseValue::Axis(line) = pose(&line)?.read_into(&first.frame, b)? else {
-                    unreachable!("a meet is an axis")
-                };
-                return Ok(in_frame(
-                    first.frame,
-                    PoseValue::axis_through(line.foot_of(Point3::origin()), dir),
-                ));
-            }
-            // The line's point nearest the origin, in closed form:
-            // `(ca (nb × d) + cb (d × na)) / |d|²` lies on both planes
-            // (`na · (nb × d) = nb · (d × na) = |d|²`) and is
-            // perpendicular to `d`; `|d|` is decided nonzero above.
-            let foot = (nb.get().cross(d) * ca + d.cross(na.get()) * cb) / d.norm_squared();
-            in_frame(
-                first.frame,
-                PoseValue::axis_through(Point3::origin() + foot, dir),
-            )
+            let refused = PoseConstruction::Cut { cut: which };
+            // The kinds are `which`'s, which the table read off them.
+            let unread = || -> ! { unreachable!("a cut's two kinds are the table's") };
+            let plane = |value: &PoseValue<T>| match *value {
+                PoseValue::Plane { normal, offset } => (normal, offset),
+                _ => unread(),
+            };
+            let axis = |value: &PoseValue<T>| match *value {
+                PoseValue::Axis(line) => line,
+                _ => unread(),
+            };
+            let cross = |line: &AxisLine<T>, (normal, offset)| {
+                crossing(line, normal, offset, b).map_err(|e| degenerate(e, refused.clone()))
+            };
+            let value = match which {
+                CutOf::PlaneByPlane => {
+                    let (first, second) = (plane(&held), plane(&cutter));
+                    let line = meeting_line(first, second, refused, b, || {
+                        let Some(line) = crate::coincide::meet_by_construction(doc, *cut, *by, tol)
+                        else {
+                            return Ok(None);
+                        };
+                        let PoseValue::Axis(line) = pose(&line)?.read_into(&frame, b)? else {
+                            unreachable!("a meet is an axis")
+                        };
+                        Ok(Some(line))
+                    })?;
+                    flag_of_a_cut(first.0, line, b)?
+                }
+                CutOf::PlaneByAxis => {
+                    let held = plane(&held);
+                    PoseValue::Pivot {
+                        point: cross(&axis(&cutter), held)?,
+                        dir: held.0,
+                    }
+                }
+                CutOf::AxisByPlane => {
+                    let held = axis(&held);
+                    PoseValue::Pivot {
+                        point: cross(&held, plane(&cutter))?,
+                        dir: held.dir(),
+                    }
+                }
+                CutOf::FlagByPlane => {
+                    let PoseValue::Flag(flag) = held else {
+                        unread()
+                    };
+                    let at = cross(&flag.line(), plane(&cutter))?;
+                    let at = flag.frame().standing_at(at);
+                    PoseValue::Frame(at.map_err(NodeErrorKind::Motion)?)
+                }
+            };
+            in_frame(frame, value)
         }
         PoseDef::Flip { pose: read } => {
             let first = pose(read)?;
@@ -609,6 +671,88 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     })
 }
 
+/// **The point `line` crosses the plane `p · normal = offset` at**, on the
+/// line. The two cross where the line's direction has a length along the
+/// normal: the sine of the angle between line and plane, decided as the
+/// length of the cross of two normals is where two planes meet.
+///
+/// # Errors
+///
+/// That length's zero, where the line runs along the plane, or its
+/// escalation.
+fn crossing<T: Decide>(
+    line: &AxisLine<T>,
+    normal: UnitVec3<T>,
+    offset: T,
+    b: geom_core::Band,
+) -> Result<Point3<T>, UnitVec3Error> {
+    let (n, d) = (normal.get(), line.dir().get());
+    let climb = d.dot(n);
+    UnitVec3::new(n * climb, topo::PoseQueryRead::UnitNorm, b)?;
+    let foot = line.foot();
+    Ok(foot + d * ((offset - (foot - Point3::origin()).dot(n)) / climb))
+}
+
+/// **The line two planes meet in**, each its normal and its offset, along
+/// `na × nb`. `claimed` answers a line both planes hold by construction,
+/// which is then the meet, a claim: its point nearest the origin, the
+/// representative the solve defines, with no division by the planes'
+/// angle. The direction is the solve's, so the planes are decided apart
+/// exactly as the solve decides them and the meet keeps the sense the
+/// cross gives it. The claimed line's own direction is the same line's,
+/// and that the two agree up to sense is not checked here.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::PoseDegenerate`] for parallel planes, and `claimed`'s.
+fn meeting_line<T: crate::mate::SolveScalar>(
+    (na, ca): (UnitVec3<T>, T),
+    (nb, cb): (UnitVec3<T>, T),
+    construction: PoseConstruction,
+    band: geom_core::Band,
+    claimed: impl FnOnce() -> Result<Option<AxisLine<T>>, NodeErrorKind>,
+) -> Result<AxisLine<T>, NodeErrorKind> {
+    let d = na.get().cross(nb.get());
+    let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, band)
+        .map_err(|e| degenerate(e, construction))?;
+    let foot = match claimed()? {
+        Some(line) => line.foot_of(Point3::origin()),
+        // The line's point nearest the origin, in closed form:
+        // `(ca (nb × d) + cb (d × na)) / |d|²` lies on both planes
+        // (`na · (nb × d) = nb · (d × na) = |d|²`) and is perpendicular to
+        // `d`; `|d|` is decided nonzero above.
+        None => {
+            Point3::origin() + (nb.get().cross(d) * ca + d.cross(na.get()) * cb) / d.norm_squared()
+        }
+    };
+    Ok(AxisLine::through(foot, dir))
+}
+
+/// **The flag of a plane with `normal` cut by another**, `line` the line
+/// the two meet in. The line runs along `na × nb`, so the direction in the
+/// cut plane on its left, `na × (na × nb)`, points against the cutting
+/// plane's normal: the side behind it.
+fn flag_of_a_cut<T: crate::mate::SolveScalar>(
+    normal: UnitVec3<T>,
+    line: AxisLine<T>,
+    band: geom_core::Band,
+) -> Result<PoseValue<T>, NodeErrorKind> {
+    let at = RigidMotion::from_aim_and_reference(
+        line.foot(),
+        normal,
+        line.dir().get(),
+        topo::PoseQueryRead::UnitNorm,
+        band,
+    )
+    .map_err(|e| {
+        let cut = crate::pose::CutOf::PlaneByPlane;
+        degenerate(e.error, PoseConstruction::Cut { cut })
+    })?
+    .standing_at(line.foot())
+    .map_err(NodeErrorKind::Motion)?;
+    Ok(PoseValue::Flag(FlagLine::on_its_foot(at, line.dir())))
+}
+
 /// **A pose slid along `dir` by `by`**: its position moved, its
 /// directions kept. A direction has no position and is no slide's.
 ///
@@ -621,6 +765,11 @@ pub(crate) fn slide<T: Decide>(
     by: T,
 ) -> Result<PoseValue<T>, NodeErrorKind> {
     let step = dir.get() * by;
+    let moved = |f| {
+        RigidMotion::translation(step)
+            .and_then(|t| t.compose(f))
+            .map_err(NodeErrorKind::Motion)
+    };
     Ok(match value {
         PoseValue::Point { position } => PoseValue::Point {
             position: position + step,
@@ -630,11 +779,12 @@ pub(crate) fn slide<T: Decide>(
             normal,
             offset: offset + by * dir.get().dot(normal.get()),
         },
-        PoseValue::Frame(f) => PoseValue::Frame(
-            RigidMotion::translation(step)
-                .and_then(|t| t.compose(f))
-                .map_err(NodeErrorKind::Motion)?,
-        ),
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point: point + step,
+            dir,
+        },
+        PoseValue::Flag(flag) => flag_along(moved(flag.frame())?, flag.line().dir())?,
+        PoseValue::Frame(f) => PoseValue::Frame(moved(f)?),
         PoseValue::Direction { .. } => {
             unreachable!("the door admits no direction at a slide: it has no position")
         }
@@ -677,12 +827,21 @@ pub(crate) fn spin<T: Decide>(
                 offset: offset + q.dot(turned.get()) - q.dot(normal.get()),
             }
         }
+        PoseValue::Pivot { point: p, dir } => PoseValue::Pivot {
+            point: point(p),
+            dir: turn.turn(dir),
+        },
+        PoseValue::Flag(flag) => flag_along(
+            turn.compose(flag.frame()).map_err(NodeErrorKind::Motion)?,
+            turn.turn(flag.line().dir()),
+        )?,
         PoseValue::Frame(f) => PoseValue::Frame(turn.compose(f).map_err(NodeErrorKind::Motion)?),
     })
 }
 
-/// **A pose's opposite sense**: a direction, an axis or a plane
-/// reversed, a frame half-turned about its own x. A point has no sense.
+/// **A pose's opposite sense**: a direction, an axis, a pivot or a plane
+/// reversed, a frame half-turned about its own x, a flag about the line
+/// in its plane perpendicular to its own. A point has no sense.
 ///
 /// # Errors
 ///
@@ -700,10 +859,11 @@ pub(crate) fn flip<T: Decide>(
             frame_axes(f.origin(), f.u().get(), -f.v().get(), b)
                 .map_err(DirectionRefusal::node_error)?,
         ),
+        Err(PoseValue::Flag(flag)) => PoseValue::Flag(flag.flipped()),
         Err(PoseValue::Point { .. }) => {
             unreachable!("the door admits no point at a flip: a point has no sense")
         }
-        Err(_) => unreachable!("a direction, an axis or a plane reverses"),
+        Err(_) => unreachable!("a direction, an axis, a pivot or a plane reverses"),
     })
 }
 
@@ -720,8 +880,8 @@ fn degenerate(error: UnitVec3Error, construction: PoseConstruction) -> NodeError
 
 /// **A pose read off the geometry a selection names**: a face's plane
 /// (its outward normal, DM1a), a carrier's axis or an edge's line, a
-/// carrier's centre or a vertex's point. Stored facts copied out; a
-/// carrier without the pose refuses typed.
+/// carrier's centre or a vertex's point, a pivot's axis and point.
+/// Stored facts copied out; a carrier without the pose refuses typed.
 fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     (results, params): (&View<'_, T>, &VarEnv<T>),
@@ -741,6 +901,189 @@ fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         value: read_off_body(framed.body(), ent.key, pose, band)?,
         frame: framed.frame().clone(),
     })
+}
+
+/// **A pose of `kind` read off a face and a cell beside it**, whose read of
+/// the cell is `which` ([`beside_a_face`]).
+fn off_a_face<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    (results, params): (&View<'_, T>, &VarEnv<T>),
+    slot: OperandSlot,
+    (face, cell): (VarId, VarId),
+    kind: (VarKind, PoseRead),
+    band: geom_core::Band,
+) -> Result<Posed<T>, NodeErrorKind> {
+    let read = |of| -> Result<_, NodeErrorKind> {
+        let projected = super::project_selection(doc, slot, of, results, params)?;
+        let results = projected.as_ref().unwrap_or(results);
+        let (at, ent) = select_one(doc, results, slot, of, params)?;
+        Ok((super::read_body(results, at)?, ent.key))
+    };
+    if !one_body(doc, params, slot, face, cell)? {
+        return Err(not_of_the_face(kind));
+    }
+    let (framed, face) = read(face)?;
+    let (_, cell) = read(cell)?;
+    beside_a_face(&framed, (face, cell), kind, band)
+}
+
+/// The refusal of a pose of `kind` whose read `which` is no part of its
+/// face ([`PoseReadFault::NotOfTheFace`]): a cell of another body bounds no
+/// such face.
+fn not_of_the_face((kind, which): (VarKind, PoseRead)) -> NodeErrorKind {
+    NodeErrorKind::PoseRead {
+        pose: kind,
+        fault: PoseReadFault::NotOfTheFace { read: which },
+    }
+}
+
+/// **A pose of `kind` read off the flat face `face` and the cell `cell` of
+/// one body**: a flag off an edge ([`PoseDef::Flag`]), a pivot off a vertex
+/// ([`PoseDef::PivotAt`]). The one read of a face and a cell beside it, a
+/// definition's and [`entity_pose_beside`]'s.
+fn beside_a_face<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    framed: &crate::eval::Framed<T>,
+    (face, cell): (names::EntityKey, names::EntityKey),
+    (kind, _): (VarKind, PoseRead),
+    band: geom_core::Band,
+) -> Result<Posed<T>, NodeErrorKind> {
+    let body = framed.body();
+    let PoseValue::Plane { normal, .. } =
+        read_off_body(body, face, K::Plane, band).map_err(|e| match e {
+            NodeErrorKind::PoseRead { fault, .. } => NodeErrorKind::PoseRead { pose: kind, fault },
+            other => other,
+        })?
+    else {
+        unreachable!("a face read as a plane is one")
+    };
+    let Some(face) = names::EntityKey::face(face) else {
+        unreachable!("the door admits a face alone here")
+    };
+    let value = if let Some(edge) = names::EntityKey::edge(cell) {
+        flag_in_body(body, (face, normal), edge, band)?
+    } else if let Some(vertex) = names::EntityKey::vertex(cell) {
+        pivot_in_body(body, (face, normal), vertex)?
+    } else {
+        unreachable!("the door admits an edge at a flag and a vertex at a pivot")
+    };
+    Ok(Posed {
+        value,
+        frame: framed.frame().clone(),
+    })
+}
+
+/// **A flag read off a face and its edge** ([`PoseDef::Flag`]), in the
+/// coordinates of the body both are in: the face's outward normal, the
+/// edge's line, and the side the face lies on.
+fn flag_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    body: &topo::Body<T>,
+    (face, normal): (topo::FaceKey, UnitVec3<T>),
+    edge: topo::EdgeKey,
+    band: geom_core::Band,
+) -> Result<PoseValue<T>, NodeErrorKind> {
+    let fault = |fault| NodeErrorKind::PoseRead {
+        pose: K::Flag,
+        fault,
+    };
+    let readback = |error| fault(PoseReadFault::Readback { error });
+    let carrier = topo::readback::edge_carrier_kind(body, edge).map_err(readback)?;
+    if !Carrier::Curve(carrier).has(K::Flag) {
+        return Err(fault(PoseReadFault::NotStraight { carrier }));
+    }
+    // The edge's own direction is its `plus` half's, which walks the
+    // face on that side with the face on its left; the other half walks
+    // its face the other way.
+    let sides = topo::readback::edge_sides(body, edge).map_err(readback)?;
+    let along = match (sides.plus.face == face, sides.minus.face == face) {
+        (true, true) => return Err(fault(PoseReadFault::BothSides)),
+        (false, false) => {
+            return Err(fault(PoseReadFault::NotOfTheFace {
+                read: PoseRead::Edge,
+            }));
+        }
+        (plus, _) => plus,
+    };
+    let line = topo::readback::edge_pose(body, edge).map_err(readback)?;
+    let run = pose_unit(line.axis, AXIS_DIRECTION_ROLE, band)
+        .map(crate::mate::solve::on_its_axis)
+        .map_err(DirectionRefusal::node_error)?;
+    let run = if along { run } else { -run };
+    // An edge may stand off its face's plane by up to the tolerance, so
+    // the flag stands on the line's foot there: its plane is the one a
+    // plane pose of the same face reads.
+    let on_face = topo::readback::face_pose(body, face)
+        .map_err(readback)?
+        .origin;
+    let n = normal.get();
+    let at = RigidMotion::from_aim_and_reference(
+        line.origin - n * (line.origin - on_face).dot(n),
+        normal,
+        run.get(),
+        topo::PoseQueryRead::UnitNorm,
+        band,
+    )
+    .map_err(|e| refusal(e.error, AXIS_DIRECTION_ROLE, pose_direction_escalated))?;
+    flag_at(at)
+}
+
+/// **A pivot read off a face and its vertex** ([`PoseDef::PivotAt`]), in
+/// the coordinates of the body both are in: the face's outward normal
+/// through the vertex.
+fn pivot_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    body: &topo::Body<T>,
+    (face, normal): (topo::FaceKey, UnitVec3<T>),
+    vertex: topo::VertexKey,
+) -> Result<PoseValue<T>, NodeErrorKind> {
+    let fault = |fault| NodeErrorKind::PoseRead {
+        pose: K::Pivot,
+        fault,
+    };
+    let point = topo::readback::vertex_point(body, vertex)
+        .map_err(|error| fault(PoseReadFault::Readback { error }))?;
+    let bounds = body.face(face).is_some_and(|view| {
+        view.half_edges()
+            .into_iter()
+            .any(|he| body.get_half_edge(he).is_some_and(|h| h.start == vertex))
+    });
+    if !bounds {
+        return Err(fault(PoseReadFault::NotOfTheFace {
+            read: PoseRead::Vertex,
+        }));
+    }
+    Ok(PoseValue::Pivot { point, dir: normal })
+}
+
+/// **Whether two selections read one body**: through any sources, one
+/// variable at one member's index values.
+fn one_body<T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    params: &VarEnv<T>,
+    slot: OperandSlot,
+    a: VarId,
+    b: VarId,
+) -> Result<bool, NodeErrorKind> {
+    let body = |of: VarId| {
+        let Some(select) = doc.selection(of) else {
+            return Err(NodeErrorKind::UnresolvedRead { slot, var: of });
+        };
+        let body = doc.selected_body(select);
+        let at = body
+            .at
+            .iter()
+            .enumerate()
+            .map(|(k, &index)| {
+                crate::expr::eval_var_count(index, params).map_err(|source| NodeErrorKind::Expr {
+                    slot: crate::SlotId::Index { seat: slot, k },
+                    source,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let read = doc
+            .pick_path(body.read)
+            .unwrap_or_else(|| (body.read, Vec::new()));
+        Ok::<_, NodeErrorKind>((read, at))
+    };
+    Ok(body(a)? == body(b)?)
 }
 
 /// **The cell a pose is read directly off**: the selection a point, an
@@ -816,7 +1159,7 @@ pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 ) -> Result<Option<PoseValue<T>>, NodeErrorKind> {
     use crate::pose::PoseRole;
     let through: &[(VarKind, Option<PoseRole>)] = match kind {
-        K::Plane | K::Axis | K::Point => &[(kind, None)],
+        K::Plane | K::Axis | K::Point | K::Pivot => &[(kind, None)],
         K::Direction => &[
             (K::Plane, Some(PoseRole::Normal)),
             (K::Axis, Some(PoseRole::Direction)),
@@ -828,6 +1171,7 @@ pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         let read = match pose {
             K::Plane => PoseDef::<(), ()>::Plane { face: () },
             K::Axis => PoseDef::Axis { of: () },
+            K::Pivot => PoseDef::Pivot { of: () },
             _ => PoseDef::Point { of: () },
         };
         let admitted = read
@@ -843,7 +1187,8 @@ pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 fault:
                     PoseReadFault::NotPlanar { .. }
                     | PoseReadFault::NoAxis { .. }
-                    | PoseReadFault::NoCentre { .. },
+                    | PoseReadFault::NoCentre { .. }
+                    | PoseReadFault::NoPivot { .. },
                 ..
             }) => continue,
             Err(refusal) => return Err(refusal),
@@ -855,6 +1200,69 @@ pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             .map(Some);
     }
     Ok(None)
+}
+
+/// **The pose `kind` a flat face gives with the entity beside it**, in
+/// their bodies' space: what the definition reading the two evaluates to.
+/// A flag off a face and its edge ([`PoseDef::Flag`]) or two faces read as
+/// planes ([`PoseDef::Cut`]), a pivot off a face and its vertex
+/// ([`PoseDef::PivotAt`]). `one_body` says whether the two are read in one
+/// body, as an edge or a vertex of the face is. `None` where no definition
+/// of `kind` reads two such entities.
+///
+/// # Errors
+///
+/// What the evaluator refuses that definition with.
+pub(crate) fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    [(framed, face), (beside, cell)]: [(&crate::eval::Framed<T>, names::EntityKey); 2],
+    one_body: bool,
+    kind: VarKind,
+    tol: Tol,
+) -> Result<Option<PoseValue<T>>, NodeErrorKind> {
+    let b = band(tol)?;
+    if names::EntityKey::face(face).is_none() {
+        return Ok(None);
+    }
+    let read = match (kind, cell.kind()) {
+        (K::Flag, names::EntityKind::Edge) => (kind, PoseRead::Edge),
+        (K::Pivot, names::EntityKind::Vertex) => (kind, PoseRead::Vertex),
+        (K::Flag, names::EntityKind::Face) => {
+            let plane = |framed: &crate::eval::Framed<T>, key| {
+                Ok::<_, NodeErrorKind>(Posed {
+                    value: read_off_body(framed.body(), key, K::Plane, b)?,
+                    frame: framed.frame().clone(),
+                })
+            };
+            let first = plane(framed, face)?;
+            let second = plane(beside, cell)?.read_into(&first.frame, b)?;
+            let (
+                PoseValue::Plane { normal, offset },
+                PoseValue::Plane {
+                    normal: across,
+                    offset: at,
+                },
+            ) = (first.value, second)
+            else {
+                unreachable!("a face read as a plane is one")
+            };
+            let cut = crate::pose::CutOf::PlaneByPlane;
+            let refused = PoseConstruction::Cut { cut };
+            let line = meeting_line((normal, offset), (across, at), refused, b, || Ok(None))?;
+            return Posed {
+                value: flag_of_a_cut(normal, line, b)?,
+                frame: first.frame,
+            }
+            .in_its_space(b)
+            .map(Some);
+        }
+        _ => return Ok(None),
+    };
+    if !one_body {
+        return Err(not_of_the_face(read));
+    }
+    beside_a_face(framed, (face, cell), read, b)?
+        .in_its_space(b)
+        .map(Some)
 }
 
 /// [`read_off`]'s read of the entity `key` of `body`, in the body's
@@ -898,7 +1306,12 @@ fn read_off_body<T: crate::mate::SolveScalar>(
                 position: pose_of.origin,
             }),
             K::Point => Err(fault(PoseReadFault::NoCentre { carrier })),
-            _ => unreachable!("the door admits an edge at an axis or a point read alone"),
+            K::Pivot if carrier.has(pose) => Ok(PoseValue::Pivot {
+                point: pose_of.origin,
+                dir: unit(pose_of.axis, AXIS_DIRECTION_ROLE)?,
+            }),
+            K::Pivot => Err(fault(PoseReadFault::NoPivot { carrier })),
+            _ => unreachable!("the door admits an edge at an axis, a point or a pivot read alone"),
         };
     }
     let Some(face) = names::EntityKey::face(key) else {
@@ -932,7 +1345,17 @@ fn read_off_body<T: crate::mate::SolveScalar>(
                 .origin,
         }),
         K::Point => Err(fault(PoseReadFault::NoCentre { carrier })),
-        _ => unreachable!("the door admits a face at a plane, an axis or a point read alone"),
+        K::Pivot if carrier.has(pose) => {
+            let face_pose = topo::readback::face_pose(body, face).map_err(readback)?;
+            Ok(PoseValue::Pivot {
+                point: face_pose.origin,
+                dir: unit(face_pose.axis, AXIS_DIRECTION_ROLE)?,
+            })
+        }
+        K::Pivot => Err(fault(PoseReadFault::NoPivot { carrier })),
+        _ => unreachable!(
+            "the door admits a face at a plane, an axis, a point or a pivot read alone"
+        ),
     }
 }
 
@@ -973,14 +1396,24 @@ pub(crate) fn key_words<T: Decide>(
     use crate::eval::tag::pose as w;
     let mut out = Vec::new();
     for (place, (seat, var)) in node.operand_rows().into_iter().enumerate() {
+        if seat == OperandSlot::AxisLine {
+            if let Some((_, line)) = doc.axis_line(node) {
+                out.push(PoseWord::Tag(w::READ));
+                out.push(PoseWord::Count(place as u64));
+                line_words(doc, line, &mut out);
+            }
+            continue;
+        }
         let role = node.seat_role(seat);
         // A plain read's and a plain selection's key is upstream's and
-        // the names'; a pose's reads, a role and a member read say more.
-        let member = doc
-            .selection(var)
-            .is_some_and(|select| doc.selected_body(select).is_indexed())
-            || doc.through_sources(var).is_indexed();
-        if role.is_none() && !member && doc.var(var).and_then(|held| held.def().pose()).is_none() {
+        // the names'; a pose's reads, a role, a member read and a read
+        // of a picked piece say more.
+        let body = match doc.selection(var) {
+            Some(select) => doc.selected_body(select),
+            None => doc.through_sources(var),
+        };
+        let part = body.is_indexed() || doc.pick(body.read).is_some();
+        if role.is_none() && !part && doc.var(var).and_then(|held| held.def().pose()).is_none() {
             continue;
         }
         // The read's ports are the node's upstream for this read, each
@@ -995,6 +1428,65 @@ pub(crate) fn key_words<T: Decide>(
         walk(doc, (seat, var), &ports, env, nominal, &mut out)?;
     }
     Ok((!out.is_empty()).then_some(out))
+}
+
+/// **The words of the line a revolve turns about**
+/// ([`crate::eval::tag::line_arm`]). A piece is keyed by where its step is
+/// written and not by the step's id: the content key of the profile that
+/// draws it, among the read's upstream keys, holds the program and no id,
+/// so an edit that moves the id to another step moves this key.
+fn line_words<T>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    line: &crate::Pose2Def,
+    out: &mut Vec<PoseWord<T>>,
+) {
+    use crate::eval::tag::{line_arm as arm, pose as w};
+    use crate::names::PieceRole;
+    use crate::pose2::{Pose2Def, SketchAxis};
+    out.push(PoseWord::Tag(w::LINE));
+    let piece = match line {
+        Pose2Def::Moved { axis, .. } => {
+            out.push(PoseWord::Tag(match axis {
+                SketchAxis::X => arm::X,
+                SketchAxis::Y => arm::Y,
+            }));
+            return;
+        }
+        Pose2Def::Along { piece } => piece,
+    };
+    let written = doc
+        .profile_of_step(piece.step)
+        .and_then(|at| match doc.node(at) {
+            Some(Node::Profile(p)) => p.ids.iter().enumerate().find_map(|(loop_, steps)| {
+                let step = steps.iter().position(|&held| held == piece.step)?;
+                Some((loop_, step))
+            }),
+            _ => None,
+        });
+    let Some((loop_, step)) = written else {
+        out.push(PoseWord::Tag(arm::GONE));
+        return;
+    };
+    out.push(PoseWord::Tag(arm::ALONG));
+    let (role, k) = match piece.role {
+        PieceRole::Leg => (1, 0),
+        PieceRole::RunIn => (2, 0),
+        PieceRole::Arc => (3, 0),
+        PieceRole::RunOut => (4, 0),
+        PieceRole::Piece(k) => (5, u64::from(k)),
+    };
+    let head = [
+        loop_ as u64,
+        step as u64,
+        role,
+        k,
+        piece.member.len() as u64,
+    ];
+    out.extend(head.map(PoseWord::Count));
+    for &(index, k) in &piece.member {
+        let words = [u64::from(index.0.ordinal()), index.0.digest(), u64::from(k)];
+        out.extend(words.map(PoseWord::Count));
+    }
 }
 
 fn walk<T: Decide>(
@@ -1034,10 +1526,11 @@ fn walk<T: Decide>(
                 })?;
                 out.push(PoseWord::Count(value as u64));
             }
-            // A selection in a pick is in that piece: its path keys it.
-            if let Some(pick) = doc.pick(body.read) {
-                out.push(PoseWord::Count(pick.of.len() as u64));
-                out.extend(pick.of.iter().map(|step| PoseWord::Count(step.0.digest())));
+            // A selection in a pick is in that piece: its whole path keys
+            // it, an inner pick's steps among them.
+            if let Some((_, path)) = doc.pick_path(body.read) {
+                out.push(PoseWord::Count(path.len() as u64));
+                out.extend(path.iter().map(|step| PoseWord::Count(step.0.digest())));
             }
             out.push(PoseWord::Count(select.names.len() as u64));
             out.extend(select.names.iter().cloned().map(PoseWord::Name));
@@ -1048,10 +1541,13 @@ fn walk<T: Decide>(
                 PoseDef::Plane { .. } => arm::PLANE,
                 PoseDef::Axis { .. } => arm::AXIS,
                 PoseDef::Point { .. } => arm::POINT,
+                PoseDef::Flag { .. } => arm::FLAG,
+                PoseDef::Cut { .. } => arm::CUT,
+                PoseDef::Pivot { .. } => arm::PIVOT,
+                PoseDef::PivotAt { .. } => arm::PIVOT_AT,
                 PoseDef::Slide { .. } => arm::SLIDE,
                 PoseDef::Spin { .. } => arm::SPIN,
                 PoseDef::Through { .. } => arm::THROUGH,
-                PoseDef::Meet { .. } => arm::MEET,
                 PoseDef::Flip { .. } => arm::FLIP,
                 PoseDef::Carried { .. } => arm::CARRIED,
                 PoseDef::FaceChart { .. } => arm::FACE_CHART,
@@ -1075,6 +1571,19 @@ fn walk<T: Decide>(
                     env.turns.get(&scalar).copied(),
                 ));
             }
+        }
+        // A picked piece is that piece: its whole path keys it, after a
+        // count of no index values, which a member read never has.
+        Some(VarDef::Source(_) | VarDef::Pick(_))
+            if doc.pick(doc.through_sources(var).read).is_some() =>
+        {
+            let path = doc
+                .pick_path(doc.through_sources(var).read)
+                .map_or_else(Vec::new, |(_, path)| path);
+            out.push(PoseWord::Tag(w::SOURCE));
+            out.push(PoseWord::Count(0));
+            out.push(PoseWord::Count(path.len() as u64));
+            out.extend(path.iter().map(|step| PoseWord::Count(step.0.digest())));
         }
         // A source of a member is that member: its index values key it.
         Some(VarDef::Source(_)) if doc.through_sources(var).is_indexed() => {
@@ -1100,6 +1609,7 @@ fn walk<T: Decide>(
         Some(
             VarDef::Free(_)
             | VarDef::Defined(_)
+            | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
             | VarDef::Index(_),
@@ -1128,6 +1638,10 @@ pub(crate) fn role_word(role: Option<crate::pose::PoseRole>) -> u8 {
         Some(R::Zx) => w::ZX,
         Some(R::Normal) => w::NORMAL,
         Some(R::Direction) => w::DIRECTION,
+        Some(R::Axis) => w::PIVOT_AXIS,
+        Some(R::Point) => w::PIVOT_POINT,
+        Some(R::Plane) => w::FLAG_PLANE,
+        Some(R::Line) => w::FLAG_LINE,
     }
 }
 

@@ -152,7 +152,10 @@ macro_rules! dip_asked {
             tol(),
         );
         describe_as_intersections(&mut body, tol());
-        let g = crate::geometric(&body, tol()).expect("tier 3 passes the dip");
+        // A cap whose dip comes within the band of its base stands so over
+        // its own edge, which tier 3's self-meeting arm refuses first.
+        let (g, near) = crate::validate::ConstructionFacts::geometric_but_self_near(&body, tol())
+            .expect("tier 3 passes the dip, or finds it near itself");
         // The base `(0, 0) → (2e-2, 0)` is side 0 and the dip's right wall
         // `(2e-2, 1e-2) → (1e-2, w)` side 2; mirrored, the profile runs the
         // other way and they are sides 3 and 1.
@@ -167,6 +170,10 @@ macro_rules! dip_asked {
             budgets(4_096),
         )
         .verdict;
+        assert!(
+            near.is_empty() || whole != Embedding::Embedded,
+            "embedded, and tier 3 refuses it: {near:?}"
+        );
         let alone = embedded(&g, vec![base, wall], band(), budgets(4_096)).verdict;
         let edge_faces: std::collections::BTreeMap<_, _> = body
             .edges()
@@ -204,8 +211,7 @@ macro_rules! narrow_faces_at {
             // edge along the wall across the gap, within the band of that
             // wall, before the walk. The base's wall and the dip's, which
             // share nothing, asked alone, refuse by their bracket, its
-            // lower end in the band: turned, undecided at the bracket's own
-            // budget; as built and mirrored, at the band.
+            // lower end in the band.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let (whole, alone, [base, wall, left], edge_faces) = dip_asked!($t, w, pose);
                 // A cap's edge along one side of the gap, named within the
@@ -241,20 +247,16 @@ macro_rules! narrow_faces_at {
                 let in_band = |(lo, hi): (f64, f64)| {
                     zero < lo && lo <= k && lo <= w + 1e-17 && w - 1e-17 <= hi
                 };
-                let read = match &alone {
-                    Embedding::Refused(EngineRefusal::BandGap { separation, .. })
-                        if in_band(*separation) => Some(false),
-                    Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation,
-                        ..
-                    }) if in_band(*separation) => Some(true),
-                    _ => None,
-                };
-                assert_eq!(
-                    read,
-                    Some(matches!(pose, Pose::Turned)),
+                assert!(
+                    matches!(
+                        &alone,
+                        Embedding::Refused(
+                            EngineRefusal::BandGap { separation, .. }
+                            | EngineRefusal::BracketBudget { separation, .. }
+                        ) if in_band(*separation)
+                    ),
                     "{what}: the base's wall and the dip's, alone, refuse by a bracket of the \
-                     dip's distance in the band, at its budget where turned: {alone:?}"
+                     dip's distance in the band: {alone:?}"
                 );
             }
         }
@@ -277,10 +279,11 @@ macro_rules! narrow_faces_at {
 ///   the asks hold outranks every refusal of the walk's. The base's wall
 ///   and the dip's share nothing, and asked alone they refuse by their
 ///   bracket (`crate::clearance`'s `least_distance`), whose lower end
-///   reads in the band: as built and mirrored the bracket stalls with
-///   its lower end in the band, [`EngineRefusal::BandGap`]; turned, its
-///   upper end still narrows from above at its own budget,
-///   [`EngineRefusal::BracketBudget`], at every ε the rows run at.
+///   reads in the band: [`EngineRefusal::BandGap`] where the bracket
+///   stalls, or [`EngineRefusal::BracketBudget`] where its upper end still
+///   narrows at its own budget. Which of the two turns on the bracket's
+///   last digits, so either is read
+///   (`work/embed/a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits.md`).
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).

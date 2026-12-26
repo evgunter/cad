@@ -2,8 +2,9 @@
 id: a-fast-set-germ-row-sits-on-the-one-second-bar-and-reds-a-docs-only-commit
 kind: issue
 title: sweep's germ_conic_plane_roots::every_op_answers_its_closed_form_when_the_outside_root_comes_first ran 1.019 s against the fast set's 1.0 s bar on a hosted runner and reded a docs-only commit's run
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
 priority: P2
 cost: E
 refs: [the-ring-lane-interval-row-runs-at-the-one-second-bar-and-reds-a-pr-off-its-path]
@@ -87,3 +88,7 @@ code in run 45061549494. Timed locally, five runs each, alternating:
 the PR's head 2.936 s median, main at its merge base 2.885 s, inside a
 0.4 s spread. Hosted runners were queueing about an hour per stage that
 night. The PR merged with the red named.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The rows it names are in the slow set (`.config/nextest.toml`), and `scripts/check-fast-set-times.py` now re-times a test alone and scales it by the runner before it fails a PR.

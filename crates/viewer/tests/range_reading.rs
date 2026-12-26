@@ -15,7 +15,7 @@
 
 use crate::common;
 
-use pncad::analysis::{CertifiedRange, RangeRefusal, RangeSeed};
+use pncad::analysis::{CertifiedRange, RangeRefusal, RangeSeed, Unproven, range::STALL_LEVELS};
 use pncad::document::{
     Dimension, Distribution, Doc, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
     RecipeNodeId, SlotId, VarDecl, VarName,
@@ -71,6 +71,7 @@ fn extruded<const N: usize>(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
+            slide: pncad::document::straight(),
         },
         tol(),
     )
@@ -125,6 +126,7 @@ fn slab(d: f64) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: profile.into(),
             distance: param("d"),
+            slide: pncad::document::straight(),
         },
         tol(),
     )
@@ -318,8 +320,10 @@ fn stop_keeps_the_proof_and_the_notch_builds_differently_past_undecided_ground()
 }
 
 /// **A side the search has finished with says more time will not
-/// help**: the slab's low side halves toward its zero depth until its
-/// depth floor; its high side proves its seed.
+/// help**, and why it finished: the slab's low side halves toward its zero
+/// depth, undecided within the band of it, until its depth floor, or until
+/// it stalls, which of the two comes first being where ε's band edge falls
+/// on the halving's grid; its high side proves its seed.
 #[test]
 fn a_settled_side_says_more_time_will_not_help() {
     let (mut session, _) = ranging(slab(1.0), "d");
@@ -328,14 +332,26 @@ fn a_settled_side_says_more_time_will_not_help() {
     assert!(r.hi().reached_seed_end(), "{r:?}");
     let gap = r.lo().not_decided().expect("the low side is not decided");
     assert!(!gap.more_time_helps(), "{gap:?}");
+    let (why, end_of_it) = match gap.reason() {
+        Unproven::Depth { .. } => (
+            "the search halved this side as finely as it may (".to_owned(),
+            " halvings), and Extrude does not settle",
+        ),
+        Unproven::Stalled { .. } => (
+            format!("{STALL_LEVELS} halvings past a width of "),
+            " decided nothing",
+        ),
+        other => panic!("the low side is at its floor or stalled: {other:?}"),
+    };
     let said = lines(&session);
     let prefix = format!(
-        "below: not decided past {}: the search halved this side as finely as it may (",
+        "below: not decided past {}: {why}",
         end(r.proven_interval().0, 1.0)
     );
+    let suffix = format!("{end_of_it}; more time will not help");
     assert!(
-        said.iter().any(|line| line.starts_with(&prefix)
-            && line.ends_with(" halvings); more time will not help")),
+        said.iter()
+            .any(|line| line.starts_with(&prefix) && line.ends_with(&suffix)),
         "{said:?}"
     );
     assert_eq!(said.len(), 3, "proven, checked, and the low side: {said:?}");

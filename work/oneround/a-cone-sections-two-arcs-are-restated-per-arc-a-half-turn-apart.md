@@ -4,7 +4,7 @@ kind: issue
 title: A plane-and-cone section's two arcs are restated per arc, a half turn apart (one stored point, the frame's vectors and the phase negated together), by a door not yet identified, so a reader must know the statement's symmetries to read them one conic
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -116,3 +116,5 @@ door (below, "Which door").
 and `…::a_needle_and_a_near_flat_cone_cut_read_as_any_cone` pin the
 refusal on the cap (`refuses_on_a_cap_and_its_wall_holds`); they are
 re-pinned to `Embedded` when `embed/conic-symmetry` lands.
+
+Re-banded from P2 to P3 on 2026-12-24. The reader takes a conic's exact symmetries now (`work/embedcone/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`, closed), so the refusals counted above are gone, and what is left is one statement instead of two.

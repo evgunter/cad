@@ -8,7 +8,7 @@
 //! `(0, 0, 0, 0.7, 1, 1, 1)` (its generator sits beside it). No
 //! reflection about `[0, 1]` relates those two vectors in `f64`:
 //! `fl(0.3) + fl(0.7)` is not 1. The column run back through 0
-//! (`geom_brep::reversed_column`) is exact on any knots, so the seam is
+//! (`geom::NurbsCurve3::reversed`) is exact on any knots, so the seam is
 //! carried on it, on `[−1, 0]`, with the wall's `v` at carrier
 //! parameter `t` being `−t`.
 //!

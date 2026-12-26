@@ -4,6 +4,8 @@ kind: issue
 title: A torus's shared wall image running on at a straight angle into an unshared curve that is no wall image is read by no run: reading_in's wall arm answers before the straight-angle reading is asked
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 

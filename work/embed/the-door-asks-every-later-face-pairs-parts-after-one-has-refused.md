@@ -5,6 +5,7 @@ title: The embedding door asks every later face pair's parts after one has refus
 status: open
 opened: 2026-12-22
 priority: P3
+cost: E
 ---
 
 ## Finding

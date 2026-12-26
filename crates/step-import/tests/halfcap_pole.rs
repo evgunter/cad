@@ -46,7 +46,7 @@ fn exact_volume() -> f64 {
 
 fn certifies_exactly(name: &str) {
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&fixture(name), &ImportOptions::default(), Tol::witness())
+        import_step(fixture(name), &ImportOptions::default(), Tol::witness())
     else {
         panic!("{name} must import as a solid");
     };
@@ -109,7 +109,7 @@ fn a_split_vertex_a_hair_off_the_pole_refuses_at_the_default_band() {
         ("halfcap_eps7.step", "1e-10 m"),
     ] {
         if (0.99e-9..=1.01e-9).contains(&eps) {
-            let refused = import_step(&fixture(name), &ImportOptions::default(), Tol::witness());
+            let refused = import_step(fixture(name), &ImportOptions::default(), Tol::witness());
             let Err(
                 e @ step_import::StepImportError::SingularityUndecided {
                     id: 56,
@@ -189,7 +189,7 @@ fn a_curved_join_leaves_no_row_on_a_dead_cell() {
         body,
         normalizations,
         ..
-    }) = import_step(&fixture("halfcap.step"), &ImportOptions::default(), tol)
+    }) = import_step(fixture("halfcap.step"), &ImportOptions::default(), tol)
     else {
         panic!("halfcap.step must import as a solid");
     };

@@ -2,8 +2,9 @@
 id: the-selection-after-a-subtract-is-the-removed-body
 kind: issue
 title: after a subtract commits, the selection is the removed body rather than the result
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -76,3 +77,7 @@ dump
 click "View"
 dump
 ```
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`DocSession::perform_with` (`crates/viewer/src/session.rs`) selects the node an operation made whenever `SessionOp::selects_what_it_makes` holds, and it holds for every creation but a finding's button. So a committed subtract leaves the new `Subtract` selected.

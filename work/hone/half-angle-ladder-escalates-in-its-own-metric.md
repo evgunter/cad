@@ -1,7 +1,7 @@
 ---
 id: half-angle-ladder-escalates-in-its-own-metric
 kind: issue
-title: The half-angle ladder no longer answers but still escalates, in its tau metric, configurations the subdivision would certify
+title: The cone's half-angle ladder no longer answers but still escalates, in its tau metric, configurations the subdivision would certify
 status: open
 opened: 2026-10-02
 priority: P2
@@ -64,3 +64,15 @@ escalations no longer come from the ladder. The cone's ladder
 (`conic_quadric::cone_ladder`) is what this row still covers; Ev's
 answer on `[ev]` PR 9001 left the cone's doors charged, for a later
 unit.
+
+## Read 2026-12-26 (nothing run)
+
+Which doors still reach the ladder: only the cone's. `half_angle_roots_past`
+has one caller outside its own file in `geom-brep`, `cone_ladder`
+(`curve_face/conic_quadric.rs`), on the `Formed::Ladder` arm for
+`Surface::Cone`; every other surface on that arm goes to
+`conic_distance::walk`. In `half_angle_roots_past` the ladder is one line,
+`ladder_roots(f, &residual, &frame, rows, band)?`, whose answers are
+dropped, before `certified_subdivision_past`. So retiring it is that line,
+`ladder_roots`, and what only the ladder reads; what has to be built is the
+band-gap escalation for a double root that the row describes.

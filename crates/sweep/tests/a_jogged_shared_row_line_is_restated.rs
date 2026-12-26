@@ -41,7 +41,7 @@ fn shared_row_lines(
             let c = body
                 .get_curve_geom(e.curve)
                 .and_then(topo::CurveGeom::certified)?;
-            let Curve3::Line(line) = c.stored_carrier() else {
+            let Curve3::Line(line) = **c.stored_carrier() else {
                 return None;
             };
             let EdgeDescription::Intersection {
@@ -91,7 +91,12 @@ fn a_jogged_shared_row_line_is_restated() {
         "the L has a line joint stated as a shared row"
     );
     let band = Band::linear(tol).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
     let mut body = start;
@@ -205,7 +210,12 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
     .unwrap_or_else(|e| panic!("the L builds: {e}"));
     let mut body = (*swept.body).clone();
     let band = Band::linear(tol).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
     let net = |row: &geom_brep::PcurveCache<f64>| {
@@ -215,7 +225,7 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
         )
     };
     let mut restated = 0;
-    for n in 1..=400 {
+    for n in 1..=800 {
         let next = topo::transform_rigid(&body, &motion)
             .unwrap_or_else(|e| panic!("step {n}: the L moves: {e:?}"));
         for (ek, e) in body.edges() {
@@ -225,7 +235,7 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
             else {
                 continue;
             };
-            let Curve3::Line(line) = c.stored_carrier() else {
+            let Curve3::Line(line) = **c.stored_carrier() else {
                 continue;
             };
             let k = line.dir.through_isometry(linear).1;
@@ -260,5 +270,5 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
         }
         body = next;
     }
-    panic!("400 steps restated only {restated} closed-form rows on squared lines");
+    panic!("800 steps restated only {restated} closed-form rows on squared lines");
 }

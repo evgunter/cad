@@ -24,7 +24,7 @@ fn fixture(name: &str) -> String {
 
 /// The kind of the one curved face `name` imports with.
 fn wall_kind(name: &str) -> geom::SurfaceKind {
-    let body = match import_step(&fixture(name), &ImportOptions::default(), Tol::witness()) {
+    let body = match import_step(fixture(name), &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, .. }) => body,
         Ok(_) => panic!("{name} imports as a solid"),
         Err(e) => panic!("{name} imports: {}", e.render()),

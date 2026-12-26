@@ -326,7 +326,8 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             ..none
         },
         EditError::StepIdsRefused { node, fault: _ }
-        | EditError::SectionIdsRefused { node, fault: _ } => EditPayload {
+        | EditError::SectionIdsRefused { node, fault: _ }
+        | EditError::StrutIdsRefused { node, fault: _ } => EditPayload {
             node: Some(node.id()),
             ..none
         },
@@ -410,6 +411,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             expected_kind: Some(*expected),
             ..none
         },
+        EditError::AxisLine { node, fault: _ } => EditPayload {
+            node: Some(node.id()),
+            slot: Some("axis_line"),
+            ..none
+        },
         EditError::PoseShape { node, slot, fault: _ } => EditPayload {
             node: Some(node.id()),
             slot: Some(slot_id_tag(slot)),
@@ -469,15 +475,14 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         EditError::SlotDimensionMismatch {
             slot,
             expected,
-            found,
-        } => EditPayload {
+            found, read: _ } => EditPayload {
             slot: Some(slot_id_tag(slot)),
             expected: Some(slot_kind_tag(*expected)),
             found: Some(dim(*found)),
             ..none
         },
-        EditError::StructuralSlotNeedsStructuralEdit { slot }
-        | EditError::NotStructuralSlot { slot } => EditPayload {
+        EditError::StructuralSlotNeedsStructuralEdit { slot, read: _ }
+        | EditError::NotStructuralSlot { slot, read: _ } => EditPayload {
             slot: Some(slot_id_tag(slot)),
             ..none
         },
@@ -621,6 +626,20 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             pncad::document::LoftFault::EmptyStation { section } => EditPayload {
                 node: Some(node.id()),
                 index: Some(*section),
+                ..none
+            },
+            // The strut's place, and the count of its ends where that is
+            // what is wrong; the section is in the prose.
+            pncad::document::LoftFault::StrutEnds { strut, ends, .. } => EditPayload {
+                node: Some(node.id()),
+                index: Some(*strut),
+                count: Some(*ends),
+                ..none
+            },
+            pncad::document::LoftFault::StrutPiece { strut, .. }
+            | pncad::document::LoftFault::StrutUndrawn { strut, .. } => EditPayload {
+                node: Some(node.id()),
+                index: Some(*strut),
                 ..none
             },
         },

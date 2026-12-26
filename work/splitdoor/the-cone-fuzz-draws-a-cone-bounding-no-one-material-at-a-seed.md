@@ -1,7 +1,7 @@
 ---
 id: the-cone-fuzz-draws-a-cone-bounding-no-one-material-at-a-seed
 kind: issue
-title: cone_fuzz draws a cone that bounds no one material for the split at seed 0xb33c662ce7b49b24, failing at ε 1e-9 on main
+title: cone_fuzz draws cones that its own check says bound no one material, on many seeds at every ε
 status: open
 opened: 2026-11-02
 priority: P2
@@ -138,3 +138,29 @@ value).
 (effort 1), `ε 1e-6, cone 28`, split and conic: "the drawn cone bounds
 no one material (a fixture defect)". (That branch's check 9 arm was later withdrawn; the cone fuzz's oracle
 did not read it.)
+
+## Merged from `cone-fuzz-draws-a-cone-that-bounds-no-material-at-1e-12` (2026-12-24, tracker clean-up)
+
+`CAD_FUZZ_SEED=0x7239bed625dfd034`: `ε 1e-12, cone 8`, split and conic (hosted run 48648109931, 2026-12-10). Not replayed on main.
+
+## Merged from `the-cone-fuzz-calls-a-drawn-cone-a-fixture-defect-at-seed-0x951e080a1758fb21` (2026-12-24, tracker clean-up)
+
+`CAD_FUZZ_SEED=0x951e080a1758fb21 CAD_FUZZ_EFFORT=1`: `ε 1e-6, cone 0`, split and conic (hosted run 49897011967, 2026-12-16). Not replayed on main.
+
+The fuzz is now `crates/topo/src/boolean/cone_fuzz.rs`. PR 9326 made `one_material` re-read at a tenth of its step, down to `MATERIAL_FLOOR`, and pinned its seed `0x91772ce9534bf9d6` there. This row's seeds from 2026-12-16 on were red after that. So replay every seed first: the older ones may pass, and what is left says whether the draw or the check is at fault.
+
+**Two more (2026-12-25)**, effort 1, local runs on `attempts/a-tie-is-read-at-the-corners-reach`, the same message: `0x6674c1b2f1818542` (`ε 1e-6, cone 37`, split and conic) and `0xa9c67737e7d87291` (`ε 1e-12, cone 27`, split). Not replayed on main.
+
+**Another seed** (2026-12-25, SCALAR's `scalar/four-rows-red-on-main`, whose
+diff in `topo` is two rows of other files): `CAD_FUZZ_SEED=0x995fc7e10dc6fc5b
+CAD_FUZZ_EFFORT=1` in a run at the default ε, `ε 1e-6, cone 35`, split and
+conic: "the drawn cone bounds no one material (a fixture defect)".
+
+**Another** (2026-12-26, from the duplicate row, not replayed):
+`CAD_FUZZ_SEED=0x0996eecca802a43e CAD_FUZZ_EFFORT=1`, "ε 1e-6, cone 1",
+split and conic. It was filed in `work/onehome/` as
+`main-red-at-random-the-cone-fuzz-calls-a-cone-of-seed-0996-a-fixture-defect`.
+
+**Another** (2026-12-26, a local run on `attempts/a-tie-is-read-at-the-corners-reach` with
+`main` of that day): `CAD_FUZZ_SEED=0xa2c924e99d2c9026 CAD_FUZZ_EFFORT=1`, `ε 1e-9,
+cone 0`, split and conic, the same message. Not replayed on main.

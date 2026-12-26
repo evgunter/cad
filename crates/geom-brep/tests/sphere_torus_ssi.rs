@@ -39,9 +39,9 @@ fn about_handle() -> SsiDomain {
 fn worst_residuals(out: &geom_brep::SsiOutcome, a: &Surface<f64>, b: &Surface<f64>) -> [f64; 2] {
     let mut worst = [0.0f64; 2];
     for branch in &out.branches {
-        let (t0, t1) = branch.params;
+        let (t0, t1) = branch.params();
         for k in 0..=256 {
-            let p = branch.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 256.0);
+            let p = branch.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 256.0);
             for (w, s) in worst.iter_mut().zip([a, b]) {
                 *w = w.max(geom_brep::implicit::implicit_residual(s, p).abs());
             }

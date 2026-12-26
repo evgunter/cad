@@ -2,8 +2,9 @@
 id: the-ring-gap-reads-a-lower-estimate-as-zero
 kind: issue
 title: step-import: ring containment reads Zero on a lower estimate of the ring gap (chart distance × the chart's least metric), which is no [verdicts] Zero
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
 parent: adoption-rebuilds-caches-at-eps-from-eps-in-interpretation
 priority: P3
 cost: E
@@ -34,3 +35,7 @@ Read the gap as an enclosure (the chart distance under the chart's least
 and greatest metric over the probe's neighbourhood) and decide Zero only
 on its upper end, or name the refusal by what the lower bound says (not
 apart) rather than by what it would say were it exact.
+
+## Closed (2026-12-24, tracker clean-up): merged into `import-infers-the-outer-loop-from-a-sampled-polygon`
+
+The gap and its refusal are part of the same containment reading. The finding is carried there.

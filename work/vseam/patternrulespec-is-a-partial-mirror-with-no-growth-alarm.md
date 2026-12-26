@@ -2,8 +2,9 @@
 id: patternrulespec-is-a-partial-mirror-with-no-growth-alarm
 kind: issue
 title: PatternRuleSpec mirrors two of PatternKind's three arms and nothing tells it when the kernel enum grows
-status: open
+status: closed
 opened: 2026-09-14
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -79,3 +80,7 @@ kernel enum growing.
 ## 2026-10-21 — re-banded
 
 P1 → P3. An alarm against a future silent drift: tooling that prevents silent bugs, P3's band.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The kernel's `PatternKind` enum is gone, so there is nothing left for the mirror to lag. `PatternRuleSpec` (`crates/viewer/src/session/author.rs`) now lowers to the `pncad::pattern` writers, `linear_pattern` and `circular_pattern`. The words "by the plan's ruling" that remain there are `ratification-claims-in-session-docs-name-no-ruling`'s.

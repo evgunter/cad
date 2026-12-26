@@ -2,8 +2,9 @@
 id: the-cylinder-rim-axial-decision-refuses-every-leaf-of-the-two-parameter-drive
 kind: issue
 title: The cylinder rim's axial decision (pcurve_cylinder_chart_axial) refuses every leaf of m10_3's two-parameter drive at Interval, since PR 6105
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-cylinder-rims-axial-channel-holds-zero-only-to-an-enclosure-at-interval]
@@ -64,3 +65,9 @@ The drive certifies its leaves again, with the rim decision kept, and
 the two pins are dropped.
 
 - 2026-11-15 — **Both pins are lifted by BOXFINISH's `boxfinish/sweep-frames` (PR 6972).** An extrude's cylinder and rim circles take their `u_ref` from the sketch frame turning the arc's sketch radial, where they took `rim.normalize()` over placed points, so the rim's axial decision holds over the box and `m10_3_driver_interval`'s `a_band_parameter_certifies_normally_and_prices_nothing` and `the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it` certify (the latter at ±0.16 with a 16-leaf budget, which that PR's body explains). The "Pinned red" section above is no longer true on that branch; "Done when" is met there, left for whoever closes it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 6972 lifted both pins. No `pinned_red` is left in
+`crates/editor-core/tests/m10_3_driver_interval.rs`, and the decision was
+kept, which is what "Done when" asked.

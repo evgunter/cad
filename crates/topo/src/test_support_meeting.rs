@@ -808,13 +808,28 @@ pub fn posed_pyramid_at<T: geom_core::Decide + crate::AtRestPolicy>(
 /// # Panics
 ///
 /// Where an Euler operator refuses.
-#[allow(clippy::unwrap_used)]
 pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
     base: &[[f64; 3]],
     apex: [f64; 3],
     pose: &Pose,
     tol: Tol,
 ) -> Result<T::Finished, crate::NotFinished> {
+    let body = posed_pyramid_ungated(base, apex, pose, tol);
+    T::finish(crate::Built::of(body), tol)
+}
+
+/// The body of [`posed_pyramid`] before the at-rest gate reads it.
+///
+/// # Panics
+///
+/// Where an Euler operator refuses.
+#[allow(clippy::unwrap_used)]
+pub(crate) fn posed_pyramid_ungated<T: geom_core::Decide + crate::AtRestPolicy>(
+    base: &[[f64; 3]],
+    apex: [f64; 3],
+    pose: &Pose,
+    tol: Tol,
+) -> Body<T> {
     let n = base.len();
     assert!(n >= 3, "a pyramid needs at least three base corners");
     let lift = |q: [f64; 3]| pose.at(q).map(geom_core::test_support::fixture::<T>);
@@ -899,7 +914,7 @@ pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
     body.set_face_surface(seed.face, face(&[bot[n - 1], bot[0], top]))
         .unwrap();
     describe_as_intersections(&mut body, tol);
-    T::finish(crate::Built::of(body), tol)
+    body
 }
 
 /// Three base corners relative to [`MEET`]: two at radius `r` 15° either
@@ -1075,6 +1090,12 @@ pub fn apex_pyramid_kept(
     pose: &Pose,
     tol: Tol,
 ) -> Result<AtRestBody<f64>, crate::NotFinished> {
+    posed_pyramid_kept::<f64>(&about_the_apex(base), MEET, pose, tol)
+}
+
+/// The corners `base` places about [`MEET`], in the order that winds the
+/// pyramid on them outward.
+pub(crate) fn about_the_apex(base: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let n = base.len();
     let (mut normal, mut centre) = ([0.0; 3], [0.0; 3]);
     for i in 0..n {
@@ -1093,7 +1114,7 @@ pub fn apex_pyramid_kept(
     if (0..3).map(|k| normal[k] * centre[k]).sum::<f64>() > 0.0 {
         at.reverse();
     }
-    posed_pyramid_kept::<f64>(&at, MEET, pose, tol)
+    at
 }
 
 /// The ring of a [`posed_crown`] with a thin fin: two faces folded at

@@ -5,6 +5,7 @@ title: present_plane's along span reads an edge's moving end in both its coordin
 status: open
 opened: 2026-12-20
 priority: P2
+cost: E
 refs: [a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners]
 ---
 

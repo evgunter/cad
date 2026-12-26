@@ -183,14 +183,14 @@ pub(super) fn rim_arc(
     let (carrier, t0, t1) = if u1 > u0 {
         (circle, u0, u1)
     } else {
-        (circle.reversed().unwrap(), -u0, -u1)
+        (circle.reversed(), -u0, -u1)
     };
     EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Intersection {
             pair: geom_brep::SurfacePair::new(cyl, plane),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }

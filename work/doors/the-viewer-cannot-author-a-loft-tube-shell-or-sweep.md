@@ -2,11 +2,11 @@
 id: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
 kind: issue
 title: viewer: loft, tube, hollow tube, shell and sweep have no create path in the viewer
-status: parked
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P1
 cost: H
-blocked_on: [the-viewer-cannot-author-a-sweep]
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "there seems to be no way to create lofts in the gui (and probably other verbs too)".
@@ -25,3 +25,7 @@ One row per verb, each naming its inputs and what it needs:
 (viewer-only work) and `the-viewer-cannot-author-a-sweep` (blocked on
 editor-core: `Node::Sweep` evaluates to `SWEEP_FRONTIER`, and Python
 binds no constructor). This row closes when they have.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-viewer-cannot-author-a-sweep`
+
+This was the umbrella over one row per verb. Loft, tube, hollow tube and shell are done and their rows closed, so what is left is exactly the sweep's row.

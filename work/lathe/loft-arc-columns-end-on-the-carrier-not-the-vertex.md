@@ -2,8 +2,9 @@
 id: loft-arc-columns-end-on-the-carrier-not-the-vertex
 kind: issue
 title: an arc's NURBS column (skin::segment_curve) starts and ends on the carrier, not on the stored vertices; pinning them flips step-import's seam rung
-status: open
+status: closed
 opened: 2026-09-25
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -82,3 +83,7 @@ What is left of this item is the end column. It is the vertex only when
 `eval(1)` is `b`, so it reduces to the eval issue named above.
 
 - 2026-11-02 — moved from CARVETAIL to LATHE by `git mv` when CARVETAIL merged into LATHE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and CARVETAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `sketch-segment-eval-could-be-exact-at-both-ends`
+
+Its first half landed with PR 3774: an arc column starts at its stored vertex. By its own account what is left is the end column, which is the vertex exactly when the segment's `eval(1)` is, so it is that row's question (PROFILE) and no change to the skin.

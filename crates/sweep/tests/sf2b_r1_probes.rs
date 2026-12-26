@@ -62,10 +62,7 @@ fn bulged_box() -> Body<f64> {
         .expect("the bulged profile validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: DEPTH,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(DEPTH, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bulged box extrudes")
@@ -129,6 +126,7 @@ fn r1p1_a_bulged_box_is_axial_and_hollows_to_its_closed_form() {
         &finished("the operand", topo::Body::clone(&body.clone()), tol),
         T,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the bulged box hollows: {e:?}"))
     .body;
@@ -183,6 +181,7 @@ fn r1p2_a_sliver_wedge_with_no_cavity_must_refuse() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 let props =
@@ -245,7 +244,7 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
             geom_core::Vec3::new(0.0, 1.0, 0.0),
             geom_core::Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture(tan_a),
     };
     let moved = geom_brep::offset_surface(&cone, -T, band).expect("the cone offsets");
     let Surface::Cone {

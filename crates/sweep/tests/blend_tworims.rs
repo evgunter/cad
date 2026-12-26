@@ -1,12 +1,9 @@
-//! **Two closed rims sharing a support face, in ONE call** (#935): the
-//! annulus carve refreshes each later rim's crossing SEAM KEYS against
-//! the partially-carved body immediately before that rim's own phase —
-//! identity only, every decision stays in the plan, resolved against
-//! the source. The served sharing is any pair of ANNULUS rims — on a
-//! revolution WALL (this file's rows) or on a full revolve's PLANE
-//! wall, which has no seam and struts each rim's foot instead
-//! (`blend2_r2_probes`' cap-pair and four-rim-cycle rows). These rows
-//! are what makes the widened door's claims measured rather than hoped:
+//! **Two ANNULUS rims sharing a support face, in ONE call**, on a
+//! revolution WALL. The two bands cut the wall's seam from its two ends,
+//! so the later one cuts the piece that the earlier one left. (On a full
+//! revolve's PLANE wall there is no seam: `blend2_r2_probes`' cap-pair
+//! and four-rim-cycle rows. An annulus beside another shape of rim is
+//! `band_rims_sharing_a_face`'s.)
 //!
 //! - **The one-call result IS the sequential composition**, bit-level:
 //!   the volume of the one-call body equals the sequential result's in
@@ -41,16 +38,15 @@
 //!   sphere wall — not a one-call metering penalty (identical refusal
 //!   radius on a plane×cylinder spool, `review_blend2_r1_probes::p5`).
 //!
-//! The refresh itself has no row here by name: rows 1–3 die without it
-//! (the later rim's plan keys are stale the moment the first band
-//! splits the shared seam), which is the red-under-revert that pins it.
+//! Rows 1–3 are red where the later rim splits its plan's own seam key,
+//! which is stale the moment the first band splits the shared seam.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Tol;
+use geom_core::{Tell as _, Tol};
 use sweep::Revolution;
 use sweep::blend::BlendError;
-use sweep::blend::build::{Filleted, fillet_edges};
+use sweep::blend::build::{Filleted, fillet_edges, what_builds};
 use sweep::test_support::lantern_rims::{self, NECK, SHOULDER};
 use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
 use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed};
@@ -206,8 +202,8 @@ fn a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call() {
 }
 
 /// **Three rims whose sharing CHAINS carve in one call** — the middle
-/// rim shares a wall with each of the other two, so the refresh runs
-/// against a body carrying one and then two earlier bands. Equal to
+/// rim shares a wall with each of the other two, so the later rims are
+/// carved on walls that already carry bands. Equal to
 /// the three sequential calls to within the summation order.
 #[test]
 fn three_chained_shared_wall_rims_carve_in_one_call() {
@@ -295,8 +291,7 @@ fn partition_check(src: &Body<f64>, out: &Filleted<f64>, requested: &[EdgeKey]) 
 
 /// **A seam two bands split is named after its SOURCE key, by every
 /// row that names it.** The later band splits the piece the earlier
-/// one left — on these fixtures a key the earlier split MINTED (the
-/// refresh moves the later rim's seam onto it: once on the zone pair,
+/// one left — on these fixtures a key the earlier split MINTED (once on the zone pair,
 /// four times on the lantern triple, measured) — yet each of its rows
 /// names the source seam: both bands' `meridian_splits` rows (a mate
 /// seam's; a host seam's split mints a rim foot instead), and the ONE
@@ -404,10 +399,14 @@ fn twice_split_seams(src: &Body<f64>, out: &Filleted<f64>) -> usize {
 /// zone's sphere wall spans `y ∈ [−0.5, 1]`; at `r = 0.75` the two
 /// bands' contact circles meet (`−0.5 + r = 1 − r`). The refusal is
 /// the battery's face-clearance metering — typed, before any mutation,
-/// NEVER the mid-carve stale-seam death #932 found — and because its
-/// two setbacks belong to two different chains it renders the
+/// NEVER the mid-carve stale-seam death #932 found. Its two setbacks
+/// belong to two different chains, so asked what builds
+/// (`what_builds`) it tries the split, and at `r = 0.749` it renders the
 /// SPLIT recourse (`FILLET3_CLEARANCE_SPLIT_RECOURSE`), which this row
-/// then executes at `r = 0.749`: the sequential composition builds.
+/// then executes: the sequential composition builds. At `r = 0.8` the
+/// composition is refused too, so the refusal does not name it. Both
+/// state a size that builds in one call. The door itself is asked for
+/// none of this, and says none.
 ///
 /// **What the r = 0.749 gap is, said precisely** (measured in review):
 /// it is NOT a one-call metering penalty — on a plane×cylinder spool,
@@ -427,18 +426,36 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
         zone.one_edge_rim_in(&body, 0, SPHERE_LO),
         zone.one_edge_rim_in(&body, 0, SPHERE_HI),
     ];
-    for r in [0.749, 0.8] {
-        match fillet_edges(&body, &rims, r, tol()).map_err(|r| r.error) {
+    for (r, apart) in [(0.749, true), (0.8, false)] {
+        let refused = fillet_edges(&body, &rims, r, tol()).map_err(|refused| {
+            let alone = refused.render(geom_brep::recourse::Reading::Build);
+            assert!(
+                !alone.contains(" builds")
+                    && !alone.contains(sweep::blend::FILLET3_CLEARANCE_SPLIT_RECOURSE),
+                "the door searched for what builds: {alone}"
+            );
+            what_builds(
+                &body,
+                &rims,
+                (r, geom_core::quantity::M),
+                refused,
+                tol(),
+                || false,
+            )
+            .error
+        });
+        match refused {
             Err(
-                e @ BlendError::FaceClearanceUncertified {
+                ref e @ BlendError::FaceClearanceUncertified {
                     margin,
                     cross_chain,
+                    ref fit,
                     ..
                 },
             ) => {
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::FaceClearance.key()
+                    sweep::blend::BlendDecision::FaceClearance.erased()
                 );
                 assert!(
                     margin
@@ -453,10 +470,33 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
                     "the two setbacks are two different rims' — the refusal knows"
                 );
                 let text = e.render(geom_brep::recourse::Reading::Build);
-                assert!(
+                assert_eq!(
                     text.contains(sweep::blend::FILLET3_CLEARANCE_SPLIT_RECOURSE),
-                    "the refusal names the split recourse, got: {text}"
+                    apart,
+                    "the refusal names the split at r = {r} only where it builds, got: {text}"
                 );
+                let levers = e.story().expect("a clearance story").levers;
+                assert_eq!(
+                    matches!(levers.first(), Some(sweep::blend::BlendLever::Split)),
+                    apart,
+                    "the split leads at r = {r} only where it builds: {levers:?}"
+                );
+                let size = fit
+                    .as_ref()
+                    .and_then(|fit| fit.builds())
+                    .expect("a size that builds is stated beside it");
+                let size: f64 = size
+                    .told_in(geom_core::Notation::CANONICAL)
+                    .to_string()
+                    .trim_end_matches(" m")
+                    .parse()
+                    .expect("metres");
+                fillet_edges(&body, &rims, size, tol()).unwrap_or_else(|e| {
+                    panic!(
+                        "the stated {size} m builds: {}",
+                        e.error.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
             }
             Err(other) => panic!(
                 "a colliding pair refuses through the clearance metering, upfront; \
@@ -467,7 +507,8 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
     }
     // The recourse, EXECUTED (the issue-1278 rule: a named recourse is
     // pinned by following it): at r = 0.749 the split the refusal
-    // names really builds.
+    // names really builds, and at r = 0.8, where it is not named, the
+    // second blend is refused.
     let r = 0.749;
     let first = fillet_edges(&body, &[rims[0]], r, tol())
         .expect("the bottom rim alone builds at r = 0.749");
@@ -478,6 +519,56 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
         tol(),
     )
     .expect("the split the refusal names composes at r = 0.749");
+    let first = fillet_edges(&body, &[rims[0]], 0.8, tol()).expect("the bottom rim builds at 0.8");
+    assert!(
+        fillet_edges(
+            &sweep::test_support::at_rest(&first.body, tol()),
+            &[zone.one_edge_rim_in(&first.body, 0, SPHERE_HI)],
+            0.8,
+            tol(),
+        )
+        .is_err(),
+        "the split builds at r = 0.8, so the refusal should name it"
+    );
+}
+
+/// **The search asks whether to stop before every build**: over the
+/// colliding pair, stopped at its `n`th asking it has made at most `n`
+/// builds, and stopped at once it has made none and states nothing.
+#[test]
+fn a_search_for_what_builds_stops_where_it_is_told_to() {
+    let zone = zone();
+    let body = sweep::test_support::finished("body", zone.body.clone(), tol());
+    let rims = [
+        zone.one_edge_rim_in(&body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(&body, 0, SPHERE_HI),
+    ];
+    let mut whole = None;
+    for n in [0, 2, usize::MAX] {
+        let refused = fillet_edges(&body, &rims, 0.8, tol()).expect_err("0.8 collides");
+        let asked = core::cell::Cell::new(0_usize);
+        let found = what_builds(
+            &body,
+            &rims,
+            (0.8, geom_core::quantity::M),
+            refused,
+            tol(),
+            || {
+                asked.set(asked.get() + 1);
+                asked.get() > n
+            },
+        );
+        let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = found.error else {
+            panic!("the refusal stays the request's own");
+        };
+        // Each build blends one rim of a split or both of a size.
+        assert!(fit.edges_tried() <= 2 * n.min(1000), "stopped after {n}");
+        if n == 0 {
+            assert!(fit.builds().is_none() && fit.none_down_to().is_none());
+        }
+        whole = fit.builds();
+    }
+    assert!(whole.is_some(), "the premise: unstopped, it finds a size");
 }
 
 /// **A `meridian_splits` row names the seam its foot SPLIT, not merely

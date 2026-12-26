@@ -2,8 +2,9 @@
 id: the-mate-and-blend-commit-rows-restate-tool-commit-row
 kind: issue
 title: the mate and blend commit rows restate tool_commit_row's commit, Cancel and close shape by hand
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P4
 cost: M
 ---
@@ -63,3 +64,7 @@ Both halves are gone as of that PR. `blend_commit_row` folded into
 The blend op is formed every frame, so nothing at the click borrows the
 tools. The mate panel no longer has a commit row: the placement editor
 offers each change as it is made. Closing this row is DOORS' call.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`blend_commit_row` is gone: the blend tool draws its commit through `tool_commit_row`, whose `held` argument is the middle slot (`Clear picks`) this row asked for (`crates/viewer/src/pane/create.rs`). The mate tool is gone, and the Place tool that took over from it commits through the placement editor.

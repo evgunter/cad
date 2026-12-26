@@ -1,7 +1,7 @@
 ---
 id: split-coplanar-row-levers-a-tilt-at-the-euclidean-reach-not-its-support
 kind: issue
-title: the split's coplanarity row levers a face's tilt at its Euclidean reach, not its support across the tilt
+title: The split's coplanarity row levers a face's tilt at its Euclidean reach, not its support across the tilt, and decides it apart from the vertex's height
 status: open
 opened: 2026-10-08
 priority: P2
@@ -29,3 +29,22 @@ Lever the tilt at the face's support across the hinge: the largest `|(x − base
 - Moved to HONEPAIR (`work/honepair/`) by `git mv`, id and body unchanged: the P2 track opened for one verdict decided on one margin at its own reach: rows that decide two margins one at a time, compose two readings, or lever a reading at the wrong extent. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Where it is now (2026-12-24, tracker clean-up)
+
+The reading moved out of `splitting::rules::apply_rule_a`: it is `splitting::parallel_face::face_alignment`, read through `rules.rs` `goes_with_its_material`, under `SplitFaceRead::Coplanar`. The lever is still the reach. `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm` is reworking the same door, so read what it lands first.
+
+## Merged from `split-sector-coplanar-tilt-beside-side-reads` (2026-12-24, tracker clean-up)
+
+The same margin is decided beside the vertex's height, which an earlier side row read on its own. Trace whether the two, each just inside the band, reach a served split verdict; if so, decide their sum. The face's support, measured from the plane and not from the vertex, is that sum in one reading.
+
+## Read 2026-12-26 (nothing run)
+
+`splitting::parallel_face::face_alignment` now decides the sine twice:
+"parallel" must read zero at `FaceReach::above`, "oblique" must read past
+the band at `FaceReach::below`, and anything between escalates, the two
+readings' disagreement as `SplitFaceRead::CoplanarStraddle`. Both levers
+are still a reach from the vertex, so the looseness this row reports
+stands. The doc on `FaceAlignment::Oblique` states it: a face long along
+the turn's axis reads oblique with every point within the band of the
+plane. So a support lever has to replace both bounds, not one.

@@ -12,7 +12,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Doc, Mention, Mentioned, Node, OperandRead, OperandSlot, ProfileProgram, ReadIndex,
+    Doc, Mention, Mentioned, Node, OperandRead, OperandSlot, Pose2Def, ProfileProgram, ReadIndex,
     RecipeNodeId, Sentence, Speaker,
 };
 
@@ -30,16 +30,30 @@ pub struct Related(Sentence);
 impl Related {
     /// The node `node`, said as its row says it (its spelling, then
     /// which one of its kind it is, [`crate::nodes::node_label`]), a
-    /// mention in `doc`.
+    /// mention in `doc`. A label that another space reads as is told
+    /// further ([`crate::spaces::name_of`]).
     pub(crate) fn node(doc: &Doc<ProfileProgram>, node: RecipeNodeId, files: &PartFiles) -> Self {
         let which = doc
             .node(node)
             .and_then(|held| crate::nodes::part_file(held, files));
-        let mut said = pncad::document::sentence!(Speaker::of(doc).mention(&doc.spoken(node)));
+        let labelled = matches!(doc.node(node), Some(Node::Space)) && doc.label(node).is_some();
+        let space = doc.outputs(node).first().filter(|_| labelled).copied();
+        let mut said = match space {
+            Some(space) => crate::spaces::name_of(doc, space),
+            None => pncad::document::sentence!(Speaker::of(doc).mention(&doc.spoken(node))),
+        };
         if let Some(which) = which {
             let _ = pncad::document::say!(&mut said, format_args!(" — {which}"));
         }
         Self(said)
+    }
+
+    /// A line along a piece of the profile `node`, a mention in `doc`.
+    fn side_of(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Self {
+        Self(pncad::document::sentence!(
+            "a side of ",
+            Speaker::of(doc).mention(&doc.spoken(node))
+        ))
     }
 
     /// The variable `var` by its name, a mention in `doc`; `None` for
@@ -197,6 +211,10 @@ pub struct Relations {
 /// it read is gone.
 pub const DELETED: &str = "a deleted node";
 
+/// What an entry reads as where a revolve's axis runs along a piece that
+/// is no longer drawn: its profile may still be there.
+pub const UNDRAWN: &str = "a piece no longer drawn";
+
 /// What an entry reads as where an instance's constraint reads its own
 /// copy, which is no other node.
 pub const OWN_COPY: &str = "this instance's own copy";
@@ -241,15 +259,16 @@ pub fn relations(
 }
 
 /// **One read, as its row says it**: each node it reaches — the world
-/// as its name, since it is no node a click selects — through the
-/// variable read where that is named, and words for a read that reaches
-/// no node.
+/// as its name, since it is no node a click selects, and a line's
+/// profile as what the line is of it — through the variable read where
+/// that is named, and words for a read that reaches no node.
 fn read_row(
     doc: &Doc<ProfileProgram>,
     held: &Node<ProfileProgram>,
     read: &OperandRead,
     files: &PartFiles,
 ) -> RelationRow {
+    let line = doc.var(read.read).and_then(|var| var.def().pose2());
     let mut entries: Vec<Related> = read
         .reaches
         .iter()
@@ -258,15 +277,21 @@ fn read_row(
             RecipeNodeId::WORLD => Some(Related::plain(
                 crate::spaces::Stands::at(doc, read.read).name(),
             )),
-            _ => doc.node(at).map(|_| Related::node(doc, at, files)),
+            _ => doc.node(at).map(|_| match line {
+                Some(_) => Related::side_of(doc, at),
+                None => Related::node(doc, at, files),
+            }),
         })
         .collect();
     if entries.is_empty() {
-        entries.push(Related::plain(if read.own_copy {
-            OWN_COPY
-        } else {
-            DELETED
-        }));
+        entries.push(match line {
+            Some(Pose2Def::Moved { axis, .. }) => {
+                Related::plain(format!("starts from the profile's {}", axis.label()))
+            }
+            Some(Pose2Def::Along { .. }) => Related::plain(UNDRAWN),
+            None if read.own_copy => Related::plain(OWN_COPY),
+            None => Related::plain(DELETED),
+        });
     }
     RelationRow {
         seat: Seat::of(held, read.seat),

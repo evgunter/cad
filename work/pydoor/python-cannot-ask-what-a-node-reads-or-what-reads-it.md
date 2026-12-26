@@ -23,3 +23,7 @@ Closing it needs:
 - one Python row asserting, on a corpus document, that A reads B at seat S exactly when B's read-by holds A at S.
 
 (OFFER orchestrator)
+
+## Merged from `python-cannot-read-what-a-placement-places` (2026-12-24)
+
+Raised first over `Doc.placements`: `docs/guide/assembly.md`'s split example counts the remainder's placements (`len(outcome.remainder.placements()) == 2`) where it means that one of them reads `outcome.instance`. The guide's line changes with the door.

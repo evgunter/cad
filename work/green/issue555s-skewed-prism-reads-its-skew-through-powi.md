@@ -5,6 +5,7 @@ title: issue555_subfloor_cap builds its skewed prism through f64::powi, whose bi
 status: open
 opened: 2026-11-23
 priority: P4
+cost: E
 ---
 
 

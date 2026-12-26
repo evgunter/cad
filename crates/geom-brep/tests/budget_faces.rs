@@ -1,17 +1,19 @@
-//! The refinement loop's three faces, pinned from outside the module
+//! The refinement loop's faces, pinned from outside the module
 //! over a corpus rather than one instance each: every refusal the
 //! corpus reaches keeps its face's own payload invariants — the two
 //! faces that carry a bound carry a finite one, every face that carries
 //! a bound also carries the smallest any round reached, no larger than
 //! its last and on a grid no finer, every grid is within the sample
 //! cap, a not-finite face carries the
-//! smallest finite bound or none — and every message names the lever
+//! smallest finite bound or none, a cap met with cells open and closing
+//! counts them — and every message names the lever
 //! its face's doc claims.
 //!
-//! The corpus is the quarter cylinder at two deltas x 5 tolerances,
+//! The corpus is the quarter cylinder at three deltas x 5 tolerances,
 //! one `#[test]` per (base, δ) column: the sample cap's witness
-//! (δ = 1e-6) and the witness of a not-finite bound with no finite
-//! round behind it (δ = 1e-8). `tests/offset_fit.rs` pins each refusal
+//! (δ = 1e-6), the witness of a cap met while the open part of the chart
+//! shrank (δ = 1e-8), and the witness of a not-finite bound with no finite
+//! round behind it (δ = 1e-9). `tests/offset_fit.rs` pins each refusal
 //! face by name in a single row; these columns read the same faces
 //! across a tolerance sweep. Each column claims its face by name, and
 //! refuses to pass if it reached no refusal face at all.
@@ -30,9 +32,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::NurbsSurface;
-use geom_brep::offset_fit::{
-    BestBound, OFFSET_FIT_SAMPLE_CAP, OffsetFitError, OffsetFitWall, fit_offset_at,
-};
+use geom_brep::offset_fit::{BestBound, OFFSET_FIT_SAMPLE_CAP, OffsetFitError, fit_offset_at};
 use geom_core::KERNEL_LIMIT_LAST_RESORT;
 
 use crate::shared::fixture::quarter_cylinder;
@@ -72,6 +72,8 @@ fn best_is_the_smallest(
 #[derive(Default)]
 struct Faces {
     cap: u32,
+    /// A cap met while the open part of the chart shrank.
+    open: u32,
     /// A not-finite bound with no finite round behind it.
     not_finite_none: u32,
     /// A not-finite bound that lost a finite round.
@@ -81,7 +83,7 @@ struct Faces {
 
 impl Faces {
     fn total(&self) -> u32 {
-        self.cap + self.not_finite_none + self.not_finite_lost + self.stalled
+        self.cap + self.open + self.not_finite_none + self.not_finite_lost + self.stalled
     }
 }
 
@@ -107,10 +109,16 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
     let mut moved: Vec<String> = Vec::new();
     for (i, t) in TOLS.into_iter().enumerate() {
         let mut got_best: Option<f64> = None;
-        let got: (&str, f64) = match fit_offset_at(base, d, t, band()) {
+        let got: (&str, f64) = match fit_offset_at(
+            base,
+            d,
+            t,
+            band(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok((_, c)) => ("certified", c.hull_sup),
             Err(OffsetFitError::WallReached {
-                wall,
+                capped,
                 rounds: _,
                 grid,
                 achieved,
@@ -121,10 +129,8 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 let at = format!("{name} d={d} t={t}");
                 got_best = Some(best_is_the_smallest(&at, achieved, grid, tolerance, best));
                 assert_eq!(
-                    wall,
-                    OffsetFitWall::SampleCap {
-                        cap: OFFSET_FIT_SAMPLE_CAP
-                    },
+                    capped.ran_out().cap(),
+                    OFFSET_FIT_SAMPLE_CAP,
                     "{name} d={d} t={t}"
                 );
                 assert!(
@@ -133,10 +139,25 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 );
                 assert!(achieved > tolerance, "{name} d={d} t={t}");
                 assert!(
-                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP.size(),
                     "{name} d={d} t={t}: grid {grid:?} past the cap"
                 );
                 ("cap", achieved)
+            }
+            Err(OffsetFitError::OpenAtWall {
+                capped,
+                open,
+                rounds: _,
+                grid,
+                d: dd,
+                tolerance,
+            }) => {
+                seen.open += 1;
+                assert_eq!((dd, tolerance), (d, t), "{name} d={d} t={t}");
+                assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(capped.ran_out().spent(), grid.0 * grid.1);
+                assert!(0 < open.0 && open.0 < open.1, "{name} d={d}: {open:?}");
+                ("open", f64::NAN)
             }
             Err(OffsetFitError::BoundNotFinite {
                 rounds: _,
@@ -144,11 +165,14 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 d: dd,
                 tolerance,
                 best,
+                out,
+                open,
             }) => {
+                assert!(out.is_some() && 0 < open.0 && open.0 <= open.1);
                 assert_eq!(dd, d, "{name} d={d} t={t}");
                 assert_eq!(tolerance, t, "{name} d={d} t={t}");
                 assert!(
-                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP.size(),
                     "{name} d={d} t={t}: grid {grid:?} past the cap"
                 );
                 match best.map(|b| b.bound) {
@@ -178,12 +202,12 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 let at = format!("{name} d={d} t={t}");
                 got_best = Some(best_is_the_smallest(&at, achieved, grid, tolerance, best));
                 assert!(
-                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP.size(),
                     "{name} d={d} t={t}: a stall after {rounds} rounds on {grid:?}, past the cap"
                 );
                 ("stalled", achieved)
             }
-            Err(e) => panic!("{name} d={d} t={t}: the loop left the three faces: {e:?}"),
+            Err(e) => panic!("{name} d={d} t={t}: the loop left the four faces: {e:?}"),
         };
         // The census row. The face is pinned by name, because which
         // face a request wears is the thing a change to the bound
@@ -219,8 +243,8 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
         moved.join("; ")
     );
     eprintln!(
-        "{name} d={d}: cap={} not_finite(none)={} not_finite(lost)={} stalled={}",
-        seen.cap, seen.not_finite_none, seen.not_finite_lost, seen.stalled
+        "{name} d={d}: cap={} open={} not_finite(none)={} not_finite(lost)={} stalled={}",
+        seen.cap, seen.open, seen.not_finite_none, seen.not_finite_lost, seen.stalled
     );
     assert!(
         seen.total() > 0,
@@ -231,21 +255,32 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
 
 /// Every face this column reaches keeps its own payload invariants,
 /// the table is this column's row of the corpus census, and this is
-/// the corpus's witness of the not-finite face with no finite round
-/// behind it.
+/// the corpus's witness of a cap met while the open part of the chart
+/// shrank.
 #[test]
 fn quarter_cylinder_at_delta_1e_8_keeps_every_faces_payload_invariants() {
     let faces = column(
         "quarter_cylinder",
         &quarter_cylinder(1.0, 1.0),
         1e-8,
-        [
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-        ],
+        [("open", f64::NAN); 5],
+    );
+    assert!(
+        faces.open > 0,
+        "this column is the corpus's witness of a cap met with cells open and closing, \
+         and it no longer reaches that face"
+    );
+}
+
+/// The same a decade down, the corpus's witness of the not-finite face
+/// with no finite round behind it.
+#[test]
+fn quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants() {
+    let faces = column(
+        "quarter_cylinder",
+        &quarter_cylinder(1.0, 1.0),
+        1e-9,
+        [("not-finite", f64::NAN); 5],
     );
     assert!(
         faces.not_finite_none > 0,
@@ -290,9 +325,11 @@ fn each_faces_message_names_its_lever() {
     // rewording of the clause before it can hide a loosening creeping in.
     let recourse = |m: &str| m.split_once("Recourse: ").map(|(_, r)| r.to_owned());
     let c = OffsetFitError::WallReached {
-        wall: OffsetFitWall::SampleCap {
-            cap: OFFSET_FIT_SAMPLE_CAP,
-        },
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            OFFSET_FIT_SAMPLE_CAP,
+            1,
+            41 * 40,
+        ),
         rounds: 5,
         grid: (41, 40),
         achieved: 2e-3,
@@ -304,7 +341,10 @@ fn each_faces_message_names_its_lever() {
     }
     .render(geom_brep::recourse::Reading::Build);
     assert!(
-        c.contains(&format!("limit of {OFFSET_FIT_SAMPLE_CAP} samples,")),
+        c.contains(&format!(
+            "limit of {} samples,",
+            OFFSET_FIT_SAMPLE_CAP.size()
+        )),
         "{c}"
     );
     assert!(!c.contains("rounds"), "{c}");
@@ -312,10 +352,44 @@ fn each_faces_message_names_its_lever() {
     assert!(!c.contains("0.002"), "the last bound is named: {c}");
     assert_eq!(
         recourse(&c).as_deref(),
-        Some("split the face so each piece needs fewer samples"),
+        Some(
+            "allow more work, with a work factor above 1, or split the face so each piece \
+             needs fewer samples"
+        ),
         "{c}"
     );
+    let out = geom_core::WorkAllowance::ONE
+        .of(OFFSET_FIT_SAMPLE_CAP)
+        .ran_out(25 * 17);
+    let limit = format!("limit of {} samples", OFFSET_FIT_SAMPLE_CAP.size());
+    let o = OffsetFitError::OpenAtWall {
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            OFFSET_FIT_SAMPLE_CAP,
+            1,
+            25 * 17,
+        ),
+        open: (7, 40),
+        rounds: 4,
+        grid: (25, 17),
+        d: 1e-7,
+        tolerance: 1e-3,
+    }
+    .render(geom_brep::recourse::Reading::Build);
+    assert!(
+        o.contains(&limit) && o.contains("7 of its 40 parts still without an error bound"),
+        "{o}"
+    );
+    assert_eq!(
+        recourse(&o).as_deref(),
+        Some(
+            "allow more work, with a work factor above 1, or use an offset distance of larger \
+             magnitude"
+        ),
+        "{o}"
+    );
     let n = OffsetFitError::BoundNotFinite {
+        out: Some(out),
+        open: (40, 40),
         rounds: 4,
         grid: (25, 17),
         d: 1e-7,
@@ -328,13 +402,17 @@ fn each_faces_message_names_its_lever() {
         n.contains("Recourse: use an offset distance of larger magnitude"),
         "{n}"
     );
-    // The never-finite message names no knob of the loop, and no
-    // tolerance to loosen to: there is no bound to size one against.
+    // The never-finite message says what ran out and claims nothing of
+    // more work either way, and names no tolerance to loosen to: there is
+    // no bound to size one against.
     assert!(
-        !n.contains("rounds") && !n.contains("samples") && !n.contains("loosen"),
+        n.contains(&limit) && n.contains("before any part of it had an error bound"),
         "{n}"
     );
+    assert!(!n.contains("more work") && !n.contains("loosen"), "{n}");
     let l = OffsetFitError::BoundNotFinite {
+        out: Some(out),
+        open: (3, 40),
         rounds: 4,
         grid: (25, 17),
         d: 1e-7,
@@ -351,6 +429,6 @@ fn each_faces_message_names_its_lever() {
         Some(want.as_str()),
         "the lost bound is not what the repair is sized to: {l}"
     );
-    assert!(!l.contains("offset distance"), "{l}");
+    assert!(l.contains(&limit) && !l.contains("offset distance"), "{l}");
     assert_ne!(n, l, "the two not-finite cases must read differently");
 }

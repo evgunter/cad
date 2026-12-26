@@ -2,8 +2,9 @@
 id: a-run-classed-by-its-short-leg-refuses-as-a-certification-defect
 kind: issue
 title: A revolve reads a run's wall kind off its first leg alone, so a run whose short end leg reads a cylinder refuses at the certificate
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -35,3 +36,7 @@ is refused in words that offer nothing, and which end is short decides it
 **Done when** a run is classified over its own two ends, and both orders
 build the cone. `a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect`
 is a neighbour, with a kink and not one carrier.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect`
+
+One change would do both; what this row asks for is carried under its own heading in `a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect`.

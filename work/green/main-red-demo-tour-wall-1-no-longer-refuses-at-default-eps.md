@@ -2,8 +2,9 @@
 id: main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps
 kind: issue
 title: Main red (demos): demo-tour's wall 1, the two-hole plate cut, no longer refuses at default ε on main c2df2b2785, so certified_cells_run_green_at_default_eps fails
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -49,3 +50,7 @@ it there, and again with the PR's one kernel change taken out
 (`topo/src/boolean/slit.rs` put back to `a5b01a29e3`'s): wall 1 no longer
 refuses either way. So the move is main's, and it reached main by
 `a5b01a29e3`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The probe is retired: `cut_wall` in `demos/tour/src/tolerance.rs` asserts that the cut plate certifies, and its doc names what had refused it (the gap at a carrier's foot, now `geom::one_foot`).

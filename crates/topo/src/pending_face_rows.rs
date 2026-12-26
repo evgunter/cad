@@ -45,7 +45,7 @@ fn doors_that_panic(body: &crate::Body<f64>, tol: Tol) -> Vec<String> {
     door(
         "mirror_body",
         panicked(|| {
-            let r = crate::mirror::Reflection::across(
+            let r = geom_core::Reflection::across(
                 Point3::new(0.1, -0.2, 0.3),
                 Vec3::new(1.0, 2.0, 3.0),
                 tol,
@@ -174,4 +174,40 @@ fn a_pending_face_is_refused_apart_from_a_corrupt_net() {
         ),
         "a corrupt net is not read as pending: {pis_poisoned:?}"
     );
+}
+
+/// **A planar pair glues beside pending faces, which are set aside**: a
+/// cube with two neighbours on one plane's record and the other four
+/// pending. The pair's boundary lies on pending faces, which state no
+/// surface to describe it against.
+#[test]
+fn a_planar_pair_glues_beside_pending_faces() {
+    let tol = Tol::witness();
+    let mut body = crate::test_support_fixtures::declined_cube::<f64>(tol).body;
+    let first = body.faces().next().unwrap().0;
+    let next = body
+        .edges()
+        .find_map(|(_, e)| {
+            let (p, m) = (
+                body.face_of_half_edge(e.he_plus)?,
+                body.face_of_half_edge(e.he_minus)?,
+            );
+            (p == first).then_some(m).or((m == first).then_some(p))
+        })
+        .unwrap();
+    let sense = geom_brep::FaceSense::ALONG;
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let new = crate::euler::FaceSurface::New {
+        surface: plane,
+        sense,
+    };
+    body.set_face_surface(first, new).unwrap();
+    let key = body.get_face(first).unwrap().surface;
+    body.set_face_surface(next, crate::euler::FaceSurface::Shared { key, sense })
+        .unwrap();
+    let outcome = body.merge_coplanar_faces(tol).unwrap();
+    assert_eq!(outcome.groups.len(), 1, "{:?}", outcome.groups);
+    assert_eq!(outcome.pending.len(), 4, "{:?}", outcome.pending);
 }

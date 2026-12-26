@@ -32,7 +32,7 @@ once no site is left, the constant itself are SCALAR's. WIRE converts
 editor-core (`eval/`, `names/` emitters). Sites by owning
 program (`work.py territory`, 2026-10-20):
 
-- carve, carverest, strut: `crates/sweep/src/swept.rs`
+- carve, loftmatch, strut: `crates/sweep/src/swept.rs`
 - chart: `crates/topo/src/chart_region.rs`
 - cleave, flush, hone, sect: `crates/topo/src/boolean/join.rs`
 - cleave, gauge, hone: `crates/topo/src/boolean/insert.rs`
@@ -66,3 +66,5 @@ in PR 5411's history): most `topo` / `geom-brep` sites are result checks.
 Under the rule these are bugs, so they panic unless a correct kernel can
 reach them, in which case they take the limit ending. The audit should
 say which, site by site, with the why-message's citation for each panic.
+
+**2026-12-24 (tracker clean-up):** the site list above is from the filing, and several of the programs it names have closed. Work from the census on `work/encl/a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids.md`, which classes each site, and from its child rows, which split it by owner.

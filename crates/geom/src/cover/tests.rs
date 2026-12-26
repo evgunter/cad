@@ -21,7 +21,7 @@ use super::{
     Uncovered, Unknown,
 };
 use crate::curves::NurbsCurve3;
-use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
+use crate::{ConeSlope, Conic, Curve3, Frame, Line, Surface, SurfaceKind};
 
 test_utils::gated_to![
     "crates/geom/src/curves/boxes.rs",
@@ -766,8 +766,15 @@ fn trim_rows(part: Trim, label: &str) {
             let tan = rng.range(0.05, 3.0);
             check(&Case {
                 name: format!("frustum #{case}"),
-                at_f64: Cover::frustum(center, unit_at(axis), tan, window).unwrap(),
-                at_iv: Cover::frustum(ipt(center), unit_at(ivec(axis)), iv(tan), iwin).unwrap(),
+                at_f64: Cover::frustum(center, unit_at(axis), ConeSlope::fixture(tan), window)
+                    .unwrap(),
+                at_iv: Cover::frustum(
+                    ipt(center),
+                    unit_at(ivec(axis)),
+                    ConeSlope::fixture(iv(tan)),
+                    iwin,
+                )
+                .unwrap(),
                 samples: solid(&|t: f64| t.abs() * tan, center),
                 dirs: dirs.clone(),
                 sites: sites.clone(),
@@ -1050,7 +1057,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cone {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: crate::HalfAngle::fixture(0.3),
+                slope: crate::ConeSlope::fixture_half_angle(0.3),
             },
             SurfaceKind::Cone,
         ),
@@ -1227,7 +1234,7 @@ fn a_negative_radius_occupies_what_its_magnitude_or_its_locus_names() {
         "a slab across its axis",
     );
     near(
-        Cover::frustum(o, unit_at(z), -0.5, window)
+        Cover::frustum(o, unit_at(z), ConeSlope::fixture(0.5), window)
             .unwrap()
             .support(x),
         1.0,
@@ -1297,8 +1304,14 @@ fn a_non_finite_datum_builds_no_cover() {
         "an infinite slab radius"
     );
     assert!(
-        Cover::frustum(o, unit_at(z), nan, window).is_none(),
-        "a NaN cone half-angle"
+        Cover::frustum(
+            Point3::new(nan, 0.0, 0.0),
+            unit_at(z),
+            ConeSlope::fixture(0.5),
+            window
+        )
+        .is_none(),
+        "a cone's NaN apex"
     );
     for (curve, kind) in [
         (
@@ -1464,8 +1477,8 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
     for (what, f, i, q, size) in cases {
         let scale = (q - Point3::origin()).norm() + size;
         let tol = 64.0 * f64::EPSILON * scale;
-        let (nf, _) = f.distance_range(&Site::Point(q));
-        let (ni, _) = i.distance_range(&Site::Point(ipt(q)));
+        let nf = f.nearest_from(&Site::Point(q));
+        let ni = i.nearest_from(&Site::Point(ipt(q)));
         assert!(
             (nf - delta).abs() <= tol,
             "{what}: the f64 nearest {nf} against the offset {delta}"
@@ -1504,8 +1517,8 @@ fn an_ellipses_nearest_distance_reads_its_annulus() {
             frame.origin() + Vec3::new(3.0, 0.0, 1.0),
         ),
     ] {
-        let (nf, _) = f.distance_range(&Site::Point(q));
-        let (ni, _) = i.distance_range(&Site::Point(ipt(q)));
+        let nf = f.nearest_from(&Site::Point(q));
+        let ni = i.nearest_from(&Site::Point(ipt(q)));
         let exact = 2.0f64.sqrt();
         assert!(
             (nf - exact).abs() <= 1e-12,
@@ -1577,8 +1590,8 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             };
             let scale = (origin - Point3::origin()).norm() + size;
             let tol = 64.0 * f64::EPSILON * scale;
-            let (nf, _) = f.distance_range(&Site::Line(line));
-            let (ni, _) = i.distance_range(&Site::Line(Line {
+            let nf = f.nearest_from(&Site::Line(line));
+            let ni = i.nearest_from(&Site::Line(Line {
                 origin: ipt(line.origin),
                 dir: line.dir.included::<geom_core::Interval>(),
             }));
@@ -1656,7 +1669,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let chord = (b - a).norm();
         let f = carrier.cover_over(ParamWindow::new(t0, t1)).unwrap();
-        let (_, far) = f.distance_range(&Site::Point(a));
+        let far = f.farthest_from(&Site::Point(a));
         assert!(
             far >= chord * (1.0 - 1e-9) && far <= chord * (1.0 + 1e-6),
             "{what}: the f64 farthest {far:e} against the chord {chord:e}"
@@ -1665,7 +1678,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
             .fixture_at(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t1)))
             .unwrap();
-        let (_, far) = i.distance_range(&Site::Point(ipt(a)));
+        let far = i.farthest_from(&Site::Point(ipt(a)));
         assert!(
             far.hi() >= chord,
             "{what}: the interval farthest {far:?} against the chord {chord:e}"
@@ -1780,7 +1793,7 @@ fn a_convex_hulls_least_distance_reaches_between_its_pieces() {
         dir: crate::stated_direction(Vec3::unit_y()),
     });
     assert_eq!(
-        pair().convex().distance_range(&line).0,
+        pair().convex().nearest_from(&line),
         0.0,
         "a line through the hull"
     );
@@ -1874,7 +1887,7 @@ fn a_carriers_surface_reads_its_level_about_its_own_site() {
         let hull = shell.clone().hull(inside);
         assert!(hull.about().is_empty(), "the {name}'s hull proposes none");
         assert!(
-            hull.range_about(&site).0 < level,
+            hull.nearest_about(&site) < level,
             "the {name}'s hull reads below it"
         );
         let convex = shell.clone().convex();
@@ -1883,20 +1896,20 @@ fn a_carriers_surface_reads_its_level_about_its_own_site() {
             "the {name}'s convex hull proposes none"
         );
         assert!(
-            convex.range_about(&site).0 < level,
+            convex.nearest_about(&site) < level,
             "the {name}'s convex hull reads below it"
         );
     }
     let solid = Cover::tube(&frame, 2.0, 0.5).unwrap();
     assert_eq!(
-        solid.range_about(&solid.about()[0]).0,
+        solid.nearest_about(&solid.about()[0]),
         0.0,
         "a solid tube lies at no level about its core"
     );
     let spindle = Cover::torus(&frame, 0.4, 0.5).unwrap();
     let site = spindle.about()[0];
     assert_eq!(
-        spindle.range_about(&site).0,
+        spindle.nearest_about(&site),
         0.0,
         "a spindle comes nearer its core"
     );
@@ -1941,8 +1954,9 @@ fn a_shell_reads_a_nearby_core_no_nearer_than_its_points() {
 }
 
 /// **A cover proposes the sites its pieces of revolution are measured
-/// about, level or none**: a cylinder wall and a cone's frustum their
-/// axis lines, a torus and a solid tube their core, a sphere its centre
+/// about, level or none**: a cylinder wall its axis line, a cone's frustum
+/// that and its two lines, a torus and a solid tube their core, a sphere its
+/// centre
 /// (one spelling, whether built as a sphere or as a torus of no spine).
 /// A meet proposes both sides', a hull and a convex hull none, a
 /// chart patch none (its carrier proposes the core), and an arc none. The frustum has no
@@ -1958,10 +1972,19 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
         _ => None,
     };
     let wall = Cover::wall(&frame, 0.8, &within).unwrap();
-    let cone = Cover::cone(&frame, 0.3, &within).unwrap();
-    for (name, cover) in [("wall", &wall), ("cone", &cone)] {
+    let cone = Cover::cone_between(
+        &frame,
+        crate::ConeSlope::fixture_half_angle(0.3),
+        ParamWindow::new(1.0, 2.0),
+    )
+    .unwrap();
+    for (name, cover, beside) in [("wall", &wall, 0), ("cone", &cone, 2)] {
         let sites = cover.about();
-        assert_eq!(sites.len(), 1, "the {name} proposes one site");
+        assert_eq!(sites.len(), 1 + beside, "the {name}'s sites");
+        assert!(
+            sites[1..].iter().all(|s| matches!(s, Around::Meridian(_))),
+            "a cone's lines follow its axis: {sites:?}"
+        );
         let (o, d) = line(&sites[0]).unwrap_or_else(|| panic!("the {name}'s axis"));
         assert_eq!(
             (o, d),
@@ -2002,11 +2025,11 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     assert!(patch.about().is_empty(), "a patch proposes none");
     let core = core_about(frame.origin(), frame.axis(), 2.0);
     assert!(
-        patch.range_about(&core).0 < 0.5,
+        patch.nearest_about(&core) < 0.5,
         "a patch is no shell of its own"
     );
     let met = cone.clone().meet(wall.clone());
-    assert_eq!(met.about().len(), 2, "a meet proposes both sides'");
+    assert_eq!(met.about().len(), 4, "a meet proposes both sides'");
     assert!(cone.clone().hull(wall).about().is_empty(), "a hull none");
     assert!(cone.convex().about().is_empty(), "a convex hull none");
     let point = Cover::points(vec![frame.origin()]).unwrap();
@@ -2018,31 +2041,196 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     assert!(arc.about().is_empty(), "an arc none");
 }
 
-/// **A cone's frustum holds its surface over the window, on any
-/// frame**: on a unit orthogonal frame of half-angle 0.3 over the heights
-/// `[1, 2]` above the apex it reaches `2·tan 0.3` off the axis and not
-/// beyond; on a skewed frame (axis of length 1.3 tilted off `u_ref`,
-/// `u_ref` not unit) every sampled point of the surface whose height is
-/// in the window lies within the support along every direction. Red
-/// where the bound reads `tan α` on a skewed frame, or loosens on a
-/// unit one.
+/// **A cone's surface is read end by end along its axis**: of slope 3/4
+/// over the heights `[1, 2]` from its apex it lies between 3/4 and 3/2 off
+/// its axis, at zero off its own line, and between 6/5 and 12/5 off its
+/// other. A window across the apex reaches the axis. A solid frustum of the
+/// same slope reaches it anywhere, and inside its line. A cone about a line
+/// square to its axis is read no nearer than it stands.
+///
+/// Red where the surface's least slope is dropped or read at the wrong
+/// height, where a line's sign is, or where the apex between two ends is
+/// passed over.
 #[test]
-fn a_cones_frustum_holds_its_surface_on_any_frame() {
+fn a_cones_surface_is_read_end_by_end_along_its_axis() {
+    let apex = Point3::new(0.5, -1.0, 2.0);
+    let frame = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
+    let over = |lo: f64, hi: f64| {
+        // A ruling's length is 5/4 of its height.
+        let along = ParamWindow::new(lo * 1.25, hi * 1.25);
+        Cover::cone_between(&frame, crate::ConeSlope::fixture(0.75), along).unwrap()
+    };
+    let near = |(a, b): (f64, f64), (c, d): (f64, f64)| {
+        assert!(
+            (a - c).abs() < 1e-14 && (b - d).abs() < 1e-14,
+            "read ({a}, {b}), not ({c}, {d})"
+        );
+    };
+    let cone = over(1.0, 2.0);
+    let [axis, own, other] = cone.about()[..] else {
+        panic!("three sites: {:?}", cone.about());
+    };
+    near(cone.range_about(&axis), (0.75, 1.5));
+    near(cone.range_about(&own), (0.0, 0.0));
+    near(cone.range_about(&other), (1.2, 2.4));
+    // On the other nappe the two lines change places.
+    near(over(-2.0, -1.0).range_about(&own), (1.2, 2.4));
+    near(over(-2.0, -1.0).range_about(&other), (0.0, 0.0));
+    near(over(-1.0, 2.0).range_about(&axis), (0.0, 1.5));
+    near(over(-1.0, 2.0).range_about(&other), (0.0, 2.4));
+    let window = ParamWindow::new(1.0, 2.0);
+    let solid = Cover::frustum(
+        apex,
+        unit_at(Vec3::unit_z()),
+        crate::ConeSlope::fixture(0.75),
+        window,
+    )
+    .unwrap();
+    near(solid.range_about(&axis), (0.0, 1.5));
+    near(solid.range_about(&own), (-1.2, 0.0));
+    let across = Around::Line(Line {
+        origin: apex + Vec3::unit_z() * 4.0,
+        dir: unit_at(Vec3::unit_x()),
+    });
+    // The rim's nearest point to it: height 2, on the line's own plane.
+    assert!(cone.nearest_about(&across) <= 2.0, "no nearer than it is");
+}
+
+/// A cone of half-angle 45° from its apex, the origin, to height 1, its
+/// axis on the diagonal of `x` and `y`: the cone, its axis, and the unit
+/// direction across it in that plane.
+fn diagonal_cone() -> (Cover<f64>, Vec3<f64>, Vec3<f64>) {
+    let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
+    let across = Vec3::new(1.0, -1.0, 0.0).normalize();
+    let window = ParamWindow::new(0.0, 1.0);
+    let cone = Cover::frustum(
+        Point3::origin(),
+        unit_at(axis),
+        ConeSlope::fixture(1.0),
+        window,
+    )
+    .unwrap();
+    (cone, axis, across)
+}
+
+/// **A frustum's farthest is its box's where that is the tighter**: the
+/// [`diagonal_cone`] from a site at height 2 and 1 off the axis. The slab
+/// about it reaches `√8` and its box `√6`.
+#[test]
+fn a_frustums_farthest_is_its_boxs_where_that_is_the_tighter() {
+    let (cone, axis, across) = diagonal_cone();
+    let site = Site::Point(Point3::origin() + axis * 2.0 + across);
+    let far = cone.farthest_from(&site);
+    assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
+}
+
+/// **Each end about a site is that site's, by its own name**: a segment
+/// out along `x` from 1 to 3, about the `z` axis, the origin and the unit
+/// circle about them.
+#[test]
+fn each_end_about_a_site_is_read_by_its_name() {
+    let ends = (Point3::new(1.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0));
+    let out = Cover::segment(ends.0, ends.1).unwrap();
+    let axis = Line {
+        origin: Point3::origin(),
+        dir: unit_at(Vec3::unit_z()),
+    };
+    let unit = Core { axis, radius: 1.0 };
+    for (site, near, far) in [
+        (Around::Line(axis), 1.0, 3.0),
+        (Around::Point(Point3::origin()), 1.0, 3.0),
+        (Around::Circle(unit), 0.0, 2.0),
+    ] {
+        assert_eq!(out.nearest_about(&site), near, "{site:?}");
+        assert_eq!(out.farthest_about(&site), far, "{site:?}");
+        assert_eq!(out.range_about(&site), (near, far), "{site:?}");
+    }
+}
+
+/// **A region's distance is its box's where the box is the tighter**:
+/// inside a solid of revolution's slab, tube or ball and outside the box.
+///
+/// - The [`diagonal_cone`] from a point in its slab beside the apex,
+///   `0.6/√2` below its box.
+/// - A ring torus's piece about its azimuth zero, from the core's far side,
+///   which the whole tube holds, and from the core at the piece, which the
+///   whole tube's other side is `2.25` from.
+/// - A segment's convex hull, from a point its ball holds.
+#[test]
+fn a_distance_is_the_boxs_where_the_box_is_the_tighter() {
+    let close = |what: &str, read: f64, want: f64| {
+        assert!(
+            (read - want).abs() < 1e-14,
+            "{what}: read {read}, not {want}"
+        );
+    };
+    let site = |x, y, z| Site::Point(Point3::new(x, y, z));
+
+    let (cone, axis, across) = diagonal_cone();
+    let beside = Site::Point(Point3::origin() + axis * 0.2 - across * 0.8);
+    close(
+        "a frustum's nearest",
+        cone.nearest_from(&beside),
+        0.6 / 2f64.sqrt(),
+    );
+
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let turn = ParamWindow::new(-0.1, 0.1);
+    let ring = Cover::patch(&frame, (1.0, 0.25), turn, CoverSpan::Whole).unwrap();
+    let low = 0.75 * 0.1f64.cos();
+    close(
+        "a patch's nearest",
+        ring.nearest_from(&site(-1.0, 0.0, 0.0)),
+        1.0 + low,
+    );
+    let corner = Vec3::new(1.0 - low, 1.25 * 0.1f64.sin(), 0.25);
+    close(
+        "a patch's farthest",
+        ring.farthest_from(&site(1.0, 0.0, 0.0)),
+        corner.norm(),
+    );
+
+    let ends = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let hull = Cover::segment(ends.0, ends.1).unwrap().convex();
+    close(
+        "a convex hull's nearest",
+        hull.nearest_from(&site(0.0, 0.5, 0.0)),
+        0.5,
+    );
+}
+
+/// **A convex hull's nearest is its ball's where the ball is the
+/// tighter**: a unit sphere's hull from `(2, 2, 2)`, which stands `√12 − 1`
+/// from the ball and `√3` from the box.
+#[test]
+fn a_convex_hulls_nearest_is_its_balls_where_the_ball_is_the_tighter() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let hull = Cover::sphere(&frame, 1.0).unwrap().convex();
+    let near = hull.nearest_from(&Site::Point(Point3::new(2.0, 2.0, 2.0)));
+    assert!((near - (12f64.sqrt() - 1.0)).abs() < 1e-14, "read {near}");
+}
+
+/// **A cone's frustum holds its surface over a stretch of its rulings**: of
+/// half-angle 0.3 over the heights `[1, 2]` above the apex it reaches
+/// `2·tan 0.3` off the axis and not beyond; on a frame stated askew, which
+/// the frame squares, every sampled point of the surface whose ruling's
+/// length is in the window lies within the support along every direction.
+#[test]
+fn a_cones_frustum_holds_its_surface_over_its_rulings() {
     let apex = Point3::new(0.5, -1.0, 2.0);
     let unit = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
-    let within = Cover::segment(apex + Vec3::unit_z(), apex + Vec3::unit_z() * 2.0).unwrap();
-    let cone = Cover::cone(&unit, 0.3, &within).unwrap();
+    let along = ParamWindow::new(1.0 / 0.3f64.cos(), 2.0 / 0.3f64.cos());
+    let cone =
+        Cover::cone_between(&unit, crate::ConeSlope::fixture_half_angle(0.3), along).unwrap();
     let reach = cone.support(Vec3::unit_x()) - apex.x;
     assert!(
         (reach - 2.0 * 0.3f64.tan()).abs() < 1e-14,
         "the frustum reaches 2·tan α: {reach}"
     );
     let skew = Frame::new(apex, Vec3::new(0.2, 0.1, 1.28), Vec3::new(1.1, 0.3, 0.25));
-    let alpha = -0.4f64;
+    let slope = crate::ConeSlope::fixture_half_angle(0.4);
     let axis = skew.axis().normalize();
-    let height = |p: Point3<f64>| (p - apex).dot(axis);
-    let within = Cover::segment(apex + axis * 0.5, apex + axis * 1.5).unwrap();
-    let cone = Cover::cone(&skew, alpha, &within).unwrap();
+    let cone = Cover::cone_between(&skew, slope, ParamWindow::new(0.5, 1.5)).unwrap();
     let steps = [-1.0, 0.0, 1.0];
     let dirs: Vec<Vec3<f64>> = steps
         .iter()
@@ -2053,7 +2241,7 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
         })
         .filter(|e| e.norm_squared() > 0.0)
         .collect();
-    let (s_a, c_a) = alpha.sin_cos();
+    let (s_a, c_a) = slope.sin_cos();
     let mut held = 0;
     for i in 0..400 {
         let u = TAU * f64::from(i) / 400.0;
@@ -2062,8 +2250,8 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
         for j in 0..=40 {
             let v = 2.5 * f64::from(j) / 40.0 - 1.25;
             let p = apex + step * v;
-            let h = height(p);
-            if !(0.5..=1.5).contains(&h) {
+            let along = (p - apex).norm().copysign((p - apex).dot(axis));
+            if !(0.5..=1.5).contains(&along) {
                 continue;
             }
             held += 1;
@@ -2207,16 +2395,14 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
             ParamWindow::new(t0, t1),
         )
         .unwrap()
-        .distance_range(&site)
-        .1;
+        .farthest_from(&site);
         let whole = Cover::piece(super::Piece::Arc(super::Arc {
             frame: ellipse.frame(),
             semi_u: ellipse.semi_u(),
             semi_v: ellipse.semi_v(),
             span: CoverSpan::Whole,
         }))
-        .distance_range(&site)
-        .1;
+        .farthest_from(&site);
         assert!(
             got <= whole,
             "the arc over [{t0}, {t1}]: its cover reads {got}, past its whole conic's {whole}"
@@ -2470,9 +2656,11 @@ fn a_far_sections_cover_holds_its_stored_arc() {
     }
 }
 
+mod cone_rows;
 pub(crate) mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
+mod range_from_rows;
 mod whole_span_rows;
 
 /// **A crest beside the anchor of a far arc-held ellipse reads at the
@@ -2658,10 +2846,10 @@ fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
         let (s, c) = t.sin_cos();
         let out = (e.plane_basis().0 * (c / a) + e.plane_basis().1 * (s / b)).normalize();
         let site = p - out * 50.0;
-        let (_, far) = Curve3::Ellipse(e)
+        let far = Curve3::Ellipse(e)
             .cover_over(ParamWindow::new(lo, hi))
             .unwrap()
-            .distance_range(&Site::Point(site));
+            .farthest_from(&Site::Point(site));
         let bulge = a * (1.0 - (0.5 * quarter).cos());
         assert!(
             far >= 50.0 - 1e-12 && far <= 50.0 + bulge,
@@ -2694,7 +2882,10 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
         bits: fn(T) -> (u64, u64, u8),
     ) -> (Vec<PieceBits>, Vec<PieceBits>) {
         let pieces = curve.pieces_over(windows);
-        let along: Vec<_> = dirs.iter().map(|&d| pieces.range_along(d)).collect();
+        let along: Vec<_> = dirs
+            .iter()
+            .map(|&d| pieces.range_along(Point3::origin(), d))
+            .collect();
         let near: Vec<_> = sites.iter().map(|s| pieces.nearest_from(s)).collect();
         let pieced = (0..windows.len())
             .map(|k| {
@@ -2715,11 +2906,11 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
                 let cover = curve.cover_over(w).ok()?;
                 let mut row = Vec::new();
                 for &d in dirs {
-                    let (lo, hi) = cover.range_along(d);
+                    let (lo, hi) = cover.range_along(Point3::origin(), d);
                     row.extend([bits(lo), bits(hi)]);
                 }
                 for s in sites {
-                    row.push(bits(cover.distance_range(s).0));
+                    row.push(bits(cover.nearest_from(s)));
                 }
                 Some(row)
             })
@@ -2815,5 +3006,55 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
             },
         );
         assert_eq!(at_iv.0, at_iv.1, "Interval, curve {index}");
+    }
+}
+
+/// **A loop's cover over a window ends where the window does, motion and
+/// all**: at a dual the first piece's net starts at the loop's point at the
+/// window's start and the last ends at its end's, each with the tangent the
+/// loop reads there, over a window inside the two turns, one whole turns
+/// off, one that starts at a knot and one over the base turn. Red where the
+/// view's end is a number: the piece then ends still.
+#[test]
+fn a_loops_cover_ends_with_its_windows_motion() {
+    use crate::cover::{Node, Piece, SPLINE_PIECES};
+    let points: Vec<Point3<f64>> = (0..11)
+        .map(|i| {
+            let a = core::f64::consts::TAU * f64::from(i) / 11.0;
+            Point3::new(2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).cos())
+        })
+        .collect();
+    let plain = crate::PeriodicNurbs3::interpolate(&points).unwrap();
+    let knot = plain.turn_breaks()[4];
+    let of = plain.fixture_at(Dual::constant);
+    let carrier = Curve3::Periodic(std::sync::Arc::new(of.clone()));
+    // The pieces are the last thing the cover is met with, hulled in order.
+    fn pieces(node: &Node<Dual<f64>>) -> Vec<&[Point3<Dual<f64>>]> {
+        match node {
+            Node::Meet(chain) => pieces(chain.rest.last().unwrap()),
+            Node::Hull(chain) => core::iter::once(&*chain.first)
+                .chain(&chain.rest)
+                .flat_map(pieces)
+                .collect(),
+            Node::Piece(Piece::Net(net)) => vec![net],
+            other => panic!("a loop's cover is made of nets: {other:?}"),
+        }
+    }
+    for (a, b) in [(0.13, 0.71), (6.2, 6.9), (knot, knot + 0.3), (0.0, 1.0)] {
+        let (lo, hi) = (Dual::new(a, 1.0), Dual::new(b, -0.5));
+        let cover = carrier.cover_over(ParamWindow::new(lo, hi)).unwrap();
+        let nets = pieces(&cover.0);
+        assert!(nets.len() >= SPLINE_PIECES as usize, "{}", nets.len());
+        let (first, last) = (nets[0], nets[nets.len() - 1]);
+        for (p, t) in [(first[0], lo), (last[last.len() - 1], hi)] {
+            let q = of.eval(t);
+            for (p, q) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)] {
+                assert!(
+                    (p.value - q.value).abs() < 1e-12 && (p.deriv - q.deriv).abs() < 1e-9,
+                    "[{a}, {b}] at {t:?}: {p:?}, the loop's {q:?}"
+                );
+            }
+            assert!(q.y.deriv.abs() + q.x.deriv.abs() > 0.1, "the end moves");
+        }
     }
 }

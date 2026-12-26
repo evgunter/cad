@@ -41,5 +41,6 @@ refusal when there is none rather than a metre — the
 door-answers-Option/Result shape of `vgeom/refusal-floor` (#3000).
 VSEAM's log (2026-10) already routed `body_reach` to this slate as a
 key holder beside `frame_off`
-(`the-viewers-numeric-gestures-read-a-frame-back-off-geometry`); this
+(`the-viewers-numeric-gestures-read-a-frame-back-off-geometry`, closed:
+`frame_off` is gone); this
 row is the separate value defect, not that one.

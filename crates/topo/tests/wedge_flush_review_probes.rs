@@ -56,12 +56,9 @@ fn outcome<B>(r: Result<B, topo::BooleanError>) -> String {
         Ok(_) => "BUILD".into(),
         Err(e) => {
             let (key, defect) = topo::test_support::offer_key(&e);
-            let m = match &e {
-                topo::BooleanError::Escalated { diag, .. } => {
-                    format!(" m={:.3e}", upper(diag.margin))
-                }
-                _ => String::new(),
-            };
+            let m = e.escalated().map_or_else(String::new, |(_, diag)| {
+                format!(" m={:.3e}", upper(diag.margin))
+            });
             format!("{key}{}{m}", if defect { " DEFECT" } else { "" })
         }
     }

@@ -5,6 +5,7 @@ title: At Interval a slab a band or two thin, extruded in a turned frame, is ref
 status: open
 opened: 2026-12-22
 priority: P3
+cost: M
 ---
 
 Found by EMBED's thin slab lane (`embed/thin-slab-trace`) while it took

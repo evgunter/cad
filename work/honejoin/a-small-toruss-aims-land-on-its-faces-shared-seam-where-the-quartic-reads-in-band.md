@@ -2,8 +2,9 @@
 id: a-small-toruss-aims-land-on-its-faces-shared-seam-where-the-quartic-reads-in-band
 kind: issue
 title: A torus split on its inner equator aims both faces at the seam, where the ray's quartic ladder reads in band
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -34,3 +35,7 @@ one comparison against the seam's parameter) is
 `a-ray-meets-a-curved-faces-edge-in-band-by-each-faces-own-trim`.
 
 Moved from FLUSHTAIL to HONEJOIN on 2026-11-20, by `git mv`, when FLUSHTAIL merged into HONEJOIN: FLUSHTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-torus-face-aims-at-a-fixed-chart-point-that-a-symmetric-pose-holds`
+
+Both rows are about one line, `side_reader::aim_at`'s fixed `(π, π)` for a torus face, and one better aim answers both. The measurement moved there.

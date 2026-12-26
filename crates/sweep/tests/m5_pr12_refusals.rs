@@ -429,7 +429,7 @@ fn trio_coaxial_ring_containment_is_answered_by_the_screen() {
         exact_at = exact.render(geom_brep::recourse::Reading::Build)
     );
     let escalated = refuse(0.9 + in_band());
-    assert_same_recourse(&definite, &escalated, "enlarge the band's support faces,");
+    assert_same_recourse(&definite, &escalated, "enlarge the face, or move the face");
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn trio_face_clearance() {
     let exact = face_clearance(f, 1.0, 0.5, 0.5, false, b).unwrap_err();
     assert!(matches!(exact, BlendError::FaceClearanceUncertified { .. }));
     let escalated = face_clearance(f, 1.0, 0.5, 0.5 - in_band(), false, b).unwrap_err();
-    assert_same_recourse(&definite, &escalated, "enlarge the band's support faces");
+    assert_same_recourse(&definite, &escalated, "enlarge the face, or move the face");
 }
 
 #[test]
@@ -728,10 +728,7 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .unwrap();
     let mut body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

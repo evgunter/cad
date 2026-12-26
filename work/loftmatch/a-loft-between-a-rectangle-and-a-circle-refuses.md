@@ -2,11 +2,14 @@
 id: a-loft-between-a-rectangle-and-a-circle-refuses
 kind: issue
 title: the first loft a person tries, a rectangle to a circle, refuses: sections must have the same number of segments, said as 'section 1 has 2 segments and section 0 has 4'
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P0
 cost: H
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point, the-loft-tool-has-no-row-for-the-match]
+pr: 10667
+branch: loftmatch/match
 ---
 
 
@@ -63,7 +66,7 @@ a loft needs the same number"). `the-pattern-tool-asks-nothing` and
 `creation-defaults-the-first-sweep-left-fixed` cover the loft's
 fixed 10 mm section step.
 
-The kernel half (`crates/sweep/src/skin.rs`) is CARVEREST/INLANE/LATHE ground.
+The kernel half (`crates/sweep/src/skin.rs`) is LOFTMATCH/INLANE/LATHE ground.
 
 ## Design (PR 9154)
 
@@ -122,3 +125,24 @@ row is `the-loft-tool-has-no-row-for-the-match`.
   to write the circle as a split circle of 4 arcs; written that way it
   builds. So there is a way through today, and what this row owes is the
   loft as a person first writes it.
+
+- 2026-12-24 — Built on `loftmatch/match`. The notes above, traced:
+  - The sub-arc path and `pin_strips` take a cut at any fraction. The cut
+    is made before the skin (`cut_sections`, `crates/sweep/src/strut.rs`),
+    so what they read is a line or an arc like any other.
+  - A strut's end within a side has a name, `AtStrut` or `PastStrut` by the
+    strut's minted id. An end at a vertex keeps the name it had.
+  - A vertex is every vertex of the validated loop, a station among them,
+    until `loft-corresponds-sections-by-segment-not-by-run` lands.
+  - A `circle` is still two arcs, so both joints between them need struts:
+    a rectangle to it without a twist takes six. After
+    `circle-lowers-to-one-segment` the second joint is gone, and a saved
+    match with an end at it refuses, naming it.
+
+## Closed
+
+2026-12-24, by PR 10667: a rectangle lofts to a circle with six struts, from
+the kernel, a document and Python. What is left of the design is
+`a-wrapped-loft-needs-walls-whose-rim-is-one-point` (`wrap`, which needs none
+written) and `the-loft-tool-has-no-row-for-the-match` (the viewer, where this
+loft cannot be drawn until then).

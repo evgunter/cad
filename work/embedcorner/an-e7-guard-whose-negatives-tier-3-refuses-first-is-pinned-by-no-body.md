@@ -4,7 +4,7 @@ kind: issue
 title: An E7 local certificate's soundness guard whose every negative body tier 3 refuses first is pinned by no body row; each needs a negative over hand-built pieces
 status: open
 opened: 2026-12-04
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -66,3 +66,5 @@ red only unit fixtures, each through the real selection (`present_plane`,
   `beside_of` admits that edge and `graph_beside` refuses it, and a valid
   loop is tier 1's. Its row is
   `two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one`.
+
+Re-banded P2 to P3 (2026-12-24): what is owed is a pin for a guard, not a change of behaviour.

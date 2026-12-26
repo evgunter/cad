@@ -2,8 +2,9 @@
 id: componentwise-equality-of-the-linear-types-is-hand-listed
 kind: issue
 title: componentwise equality of Vec3/Point3 is hand-listed at eleven sites in seven crates and a fourth component would be silently outside every one
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -98,3 +99,7 @@ whether `to_array` equality is the door this row asks for is still
 this row's call.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The hazard is a fourth component of `Vec3`, which the row says is no live prospect. Two of the eleven sites are left in that spelling (`crates/mesh/src/planar.rs`, a tour test).

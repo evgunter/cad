@@ -20,3 +20,5 @@ The same edge escalates in other requests too:
 So it is the fixture's coordinates, read through `sin`/`cos` into an `Interval`, against the tightest band. It is not the odd-plus-one rule. The fix is either a fixture with exact coordinates at 120° or a narrower enclosure for the endpoint read. The latter is the one a user would feel: a blend that builds at f64 and escalates at `Interval` is a certified-scalar gap.
 
 P3: only at the tightest ε, only at `Interval`, and refused typed rather than built wrong.
+
+**2026-12-24:** the odd-plus-one chamfer no longer refuses this pose. At the least ε (1.37e-12, `.config/least-eps`) its trimlines' ends read at most 7.5e-13 m off at `Interval`, under the band's zero, and the row holds the body to its closed form at every ε (`the_odd_edge_with_one_pair_edge_chamfers_at_a_non_right_plan_angle`; its refusing arm is gone). Main at `bdca7df337` builds it at 1e-12 too. The pair alone and the all-three corner were not measured again.

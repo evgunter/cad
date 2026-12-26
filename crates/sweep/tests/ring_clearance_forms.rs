@@ -191,8 +191,7 @@ fn the_bosss_top_outer_rim_carves_on_a_ringed_host() {
 /// rim and the top outer rim each plan as an ANNULUS on the merged flat
 /// top: the dome cap is one face across its seam, so its rim's crossing
 /// is the cap's one seam and the plan walks the ring as a one-edge
-/// annulus. Two annuli on a shared support are what the shared-support
-/// gate admits, so ONE call builds one tier-3-valid solid whose volume
+/// annulus. ONE call builds one tier-3-valid solid whose volume
 /// delta is the SUM of the two closed forms, on both material sides, and
 /// the two calls in order build the same cells at the same sum.
 #[test]
@@ -264,7 +263,7 @@ fn domed(a: f64) -> RevolvedBody<f64> {
 
 /// The definite reading of whichever clearance predicate refuses a
 /// request, with its predicate name.
-fn refusal_reading(err: BlendError) -> (String, f64) {
+fn refusal_reading(err: BlendError) -> (geom_core::Predicate, f64) {
     let margin = match err {
         BlendError::RingClearance { margin, .. }
         | BlendError::FaceClearanceUncertified { margin, .. } => margin,
@@ -272,7 +271,7 @@ fn refusal_reading(err: BlendError) -> (String, f64) {
     };
     assert_eq!(margin.sign, Sign::Negative, "a definite refusal");
     (
-        margin.predicate.to_string(),
+        margin.predicate,
         margin
             .reading
             .diagnostic_f64_for_error_text()
@@ -330,7 +329,7 @@ fn a_ladder_boundary_nested_inside_its_trim_circle_refuses() {
     );
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::FaceClearance.key(),
+        sweep::blend::BlendDecision::FaceClearance.erased(),
         "the sampled screen answers first on this coaxial pair"
     );
     assert_eq!(
@@ -398,7 +397,7 @@ fn a_hostless_annulus_ring_in_the_excised_strip_refuses() {
     );
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::FaceClearance.key(),
+        sweep::blend::BlendDecision::FaceClearance.erased(),
         "the sampled screen answers first on this coaxial pair"
     );
     // `0.9 - 0.92` as a literal is five ulps from the screen's own

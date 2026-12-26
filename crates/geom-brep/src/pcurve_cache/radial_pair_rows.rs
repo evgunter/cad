@@ -14,7 +14,6 @@
 use core::f64::consts::{FRAC_PI_4, TAU};
 
 use geom_core::Interval;
-use geom_core::test_support::RawEnds as _;
 
 use std::sync::Arc;
 
@@ -81,7 +80,7 @@ fn cylinder(radius: f64) -> Surface<f64> {
 fn cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
     }
 }
 
@@ -239,7 +238,7 @@ fn a_pole_start_reads_its_residual_as_one_pair() {
     let incidence_of = |form: Harmonic3<f64>| -> f64 {
         let mut terms = EnvelopeTerms::new();
         incidence(form, &unit_sphere(), derivation, 1.0, &mut terms);
-        terms.total()
+        terms.total().hi()
     };
     let form = Harmonic3 {
         c: Point3::origin(),
@@ -321,7 +320,8 @@ fn a_still_parallel_reads_its_pair_whole() {
         band(),
     )
     .unwrap()
-    .total();
+    .total()
+    .hi();
     let f = Interval::from_f64;
     let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
@@ -414,7 +414,8 @@ fn the_cones_fidelity_channels_add() {
         band(),
     )
     .unwrap()
-    .total();
+    .total()
+    .hi();
     let f = Interval::from_f64;
     let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
@@ -465,20 +466,24 @@ fn the_projected_envelope_sums_its_channels() {
     .map(|(terms, _)| terms)
     .unwrap();
     let (u, v) = (
-        terms.0[EnvelopeTerm::FidelityU.slot()],
-        terms.0[EnvelopeTerm::FidelityV.slot()],
+        terms.0[EnvelopeTerm::FidelityU.slot()].hi(),
+        terms.0[EnvelopeTerm::FidelityV.slot()].hi(),
     );
     assert!(
         u > 0.0 && v > 0.0,
         "both channels moved: FidelityU {u:e}, FidelityV {v:e}"
     );
-    let sum = terms.0.iter().sum::<f64>();
+    let sum = terms.0.iter().map(|term| term.hi()).sum::<f64>();
     assert_eq!(
         terms.1,
         FidelityLegs::Summed,
         "the projected envelope reads its channels added"
     );
-    assert_eq!(terms.total(), sum, "the projected envelope sums its terms");
+    assert_eq!(
+        terms.total().hi(),
+        sum,
+        "the projected envelope sums its terms"
+    );
 }
 
 /// `cone-drift`: a projected image on a 45° cone whose stored

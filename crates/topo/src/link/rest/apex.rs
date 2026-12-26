@@ -139,7 +139,7 @@ fn off_planes<T: Decide>(
     let plain = Reading::plain(rd.band);
     for n in nappes {
         let axis = n.axis;
-        let (cos, sin) = (n.cone.half_angle.cos(), n.cone.half_angle.sin());
+        let (sin, cos) = n.cone.slope.sin_cos();
         for t in &link.cone.sectors {
             let m = t.outward;
             // The rulings' heights off the plane are the circle's
@@ -147,7 +147,7 @@ fn off_planes<T: Decide>(
             let circle = |at| {
                 Distance::circle_off(
                     UnitVec3::squared(axis),
-                    n.cone.half_angle,
+                    n.cone.slope,
                     UnitVec3::squared(m),
                     at,
                 )
@@ -274,12 +274,7 @@ fn nappe_centre<T: Decide>(
 ) -> Option<Dir<T>> {
     let r = UnitVec3::squared(ruling);
     let opposite = UnitVec3::squared(axis * (T::from_f64(2.0) * axis.dot(r.get())) - r.get());
-    Dir::drawn(
-        Dir::ruling(r, l),
-        T::one(),
-        Dir::ruling(opposite, l),
-        T::one(),
-    )
+    Dir::drawn(Dir::at(r, l), T::one(), Dir::at(opposite, l), T::one())
 }
 
 #[cfg(test)]
@@ -314,8 +309,8 @@ fn rulings_against<T: Decide>(
     b: &WholeNappe<T>,
     rd: Reading<T>,
 ) -> Option<Rulings> {
-    let (ca, sa) = (a.cone.half_angle.cos(), a.cone.half_angle.sin());
-    let (cb, sb) = (b.cone.half_angle.cos(), b.cone.half_angle.sin());
+    let (sa, ca) = a.cone.slope.sin_cos();
+    let (sb, cb) = b.cone.slope.sin_cos();
     let (cos, sin) = (a.axis.dot(b.axis), a.axis.cross(b.axis).norm());
     // The unit toward `a`'s ruling square to its axis, and the inward
     // unit normal of the cone's tangent plane along that ruling.

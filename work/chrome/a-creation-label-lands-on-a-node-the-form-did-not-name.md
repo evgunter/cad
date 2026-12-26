@@ -1,7 +1,7 @@
 ---
 id: a-creation-label-lands-on-a-node-the-form-did-not-name
 kind: issue
-title: a creation form's label lands on a node the form did not name
+title: the pattern form's label proposes Place or Union, not a pattern
 status: open
 opened: 2026-10-31
 priority: P2
@@ -33,3 +33,7 @@ tree
 ```
 
 - **Duplicate and projection.** Both forms default their label to `Part 1`, and the committed node is a `Place` labelled "Part 1" (third walk, 2026-11-01).
+
+## What is left (2026-12-24, tracker clean-up)
+
+The profile, mirror and duplicate cases above are gone. A profile drawn on a face is labelled as a profile (`PROFILE_NOUN`), the mirror's label goes to the `Mirror` node, and the Duplicate form is retired. The pattern's remains: `Drafts::tool_noun` (`crates/viewer/src/drafts.rs`) answers `Place` or `Union` for it, so the form proposes `Place 2` for what the person asked for as a pattern.

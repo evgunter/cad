@@ -19,7 +19,7 @@
 //! (`r1_rule_a_never_fires_on_a_straddling_argument` and
 //! `r1_rule_a_decides_zero_at_every_width_and_off_it_widens`). What
 //! nothing re-takes is the STATIC half, and that gap is a filed row
-//! (`work/ciw/self-dot-has-no-gate-the-interval-square-one-cannot-see-it`),
+//! (`work/vigil/self-dot-has-no-gate-the-interval-square-one-cannot-see-it`),
 //! not a row here. Run these:
 //!
 //! ```sh
@@ -145,9 +145,7 @@ fn report_one(label: &str, shapes: &[DecisionShape], refusal: Option<&str>) {
     }
     let rigid: Vec<_> = split(shapes)
         .into_iter()
-        .filter(|(p, _)| {
-            <geom_core::RigidCheck as geom_core::decision::Decision>::of_key(p).is_some()
-        })
+        .filter(|&(p, _)| <geom_core::RigidCheck as geom_core::decision::Decision>::of(p).is_some())
         .collect();
     println!(
         "    rigidity rows (geom_core::RigidCheck) that DECIDED here: {}",

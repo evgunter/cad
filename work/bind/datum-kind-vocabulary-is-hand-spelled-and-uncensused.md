@@ -2,8 +2,9 @@
 id: datum-kind-vocabulary-is-hand-spelled-and-uncensused
 kind: issue
 title: Datum.kind's five words are struct-field literals in py/value.rs and no roster covers them
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -85,3 +86,7 @@ Territory: `crates/pncad-py/*` is LIB's fence and this program's
 `"axis_in_plane"` is gone: INTENT stage 3 A retired `Datum::AxisInPlane` into `Revolve`'s axis slots, so `Datum.kind` answers the other words only. The rest of the finding stands.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The `Datum` value class, and its `kind` with the five literal words, are gone from `crates/pncad-py/src` and `pncad.pyi`.

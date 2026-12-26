@@ -68,3 +68,7 @@ as an undecided one.
 - Moved to HONEWORD (`work/honeword/`) by `git mv`, id and body unchanged: whose charter is split and boolean refusal text, payloads and endings. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## What is left (2026-12-24)
+
+The Boolean's seam keeps the arm's rung now (`MustCarryRung::Arm` in `boolean/ops.rs`), and the split's `SliverSector` carries a `SectorReading`. The split's readers still build it as `SectorReading::Escalated(diag)`, without the rung, and `BooleanError::of_lever` still hands on only the rung and the diagnostic, so a collapsed arm is still told as an undecided one.

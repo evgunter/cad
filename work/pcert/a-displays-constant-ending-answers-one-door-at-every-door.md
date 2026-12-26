@@ -40,3 +40,16 @@ The at-rest gate's helpers are read only by `ValidationError`, whose one door is
 ## The question
 
 Should these endings take the door too, so a payload carries no ending at all and the door's own culprit is named? A constant culprit ending would become `recourse::defect_ending(at)` read at the door, and the helpers would take `at`. The gate would then have to see constant ending text in a `Display`, which needs the constants named in one place.
+
+## 2026-12-23: the import door is threaded (IMPORTGATE)
+
+Every ending that a finding of the at-rest gate, or a merge refusal at import,
+can reach takes the import door: `validate.rs`'s classifiers take the door and
+its constant `DEFECT` is gone; `merge_faces::undescribed_ending`,
+`FindingFamily::recourse`, `PropsError`, `MassPropsError` and the census's
+defect reasons read `recourse::{defect_after, builders_ending}`. Read at no
+door each writes its payload alone, so the `Display` of these types names no
+culprit and no door's lever. What is left of this row is the run doors, where
+`at_rest` and `at_build` still fix which of the two is read, and the helpers
+above that no import reaches (`shell.rs`, `splitting/mod.rs`,
+`replace_face.rs`, `pieces.rs`, `refusal_routes.rs`, `contain.rs`, `profile`).

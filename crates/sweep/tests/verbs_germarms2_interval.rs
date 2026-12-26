@@ -58,10 +58,7 @@ fn cyl(r: f64, h: f64) -> Body<Interval> {
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(2.0 * h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(2.0 * h), ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -163,7 +160,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let r = format!("{reposed:?}");
     let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
     assert!(
-        band.zero() <= 1e-12,
+        band.zero() <= test_utils::least_eps(),
         "{what}: at eps with zero band {:e} the re-posed twin must answer the direct \
          pose's door key for key; direct {d}, re-posed {r}",
         band.zero()
@@ -179,14 +176,12 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // refuses one decision on: whether a sector enters material, its
     // enclosure measured at `[−4.03e-12, 4.02e-12]`, inside the band's
     // escalation, the rounding fringe again.
-    if let BooleanError::Escalated {
-        decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
-        diag,
-    } = reposed
+    if let Some((topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _), diag)) =
+        reposed.escalated()
     {
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.key()),
+            Some(geom_brep::EntersRead::Enters.erased()),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);
@@ -210,10 +205,12 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     }
     let (source, site_predicate) = match reposed {
         BooleanError::CrossingInsertion { source, .. } => {
-            (source, geom_brep::CertifyRead::MappedSource.key())
+            (source, geom_brep::CertifyRead::MappedSource.erased())
         }
         BooleanError::Join(j) => match j.error() {
-            topo::JoinError::Euler(source) => (source, geom_brep::CertifyRead::EndpointStart.key()),
+            topo::JoinError::Euler(source) => {
+                (source, geom_brep::CertifyRead::EndpointStart.erased())
+            }
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),
         },
         _ => panic!(
@@ -225,6 +222,21 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let topo::EulerOpError::DescriptionUncertified { error, .. } = source else {
         panic!("{what}: the only admitted escape is a certification refusal; got {r}");
     };
+    // At the least ε (1.37e-12) the skew pose's crossing insertion is
+    // refused one step earlier, at the carrier's incidence on its line
+    // chart, `[0, 1.48e-12]` undecided (`geom_brep::ChartIncidence::Line`),
+    // as on main at that ε (measured); the refusal has no public cause,
+    // so its shape is read off its rendering.
+    if let geom_brep::CertifyError::Incidence(_) = error {
+        assert!(
+            site_predicate == geom_brep::CertifyRead::MappedSource.erased()
+                && r.contains("Incidence(IncidenceRefusal(Undecided")
+                && r.contains("predicate: Some(\"geom_brep::ChartIncidence::Line\")"),
+            "{what}: the only admitted incidence escape is the crossing insertion's line \
+             chart, undecided; direct {d}, re-posed {r}"
+        );
+        return;
+    }
     let geom_brep::CertifyError::Escalated { cause, .. } = error else {
         panic!("{what}: the only admitted escape is an ESCALATION; got {r}");
     };
@@ -280,16 +292,22 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let assert_union = |out: &topo::BooleanBody<Interval>, nodes: [Point3<f64>; 2], what: &str| {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let (lo, hi) = (
-            m.enclosure.volume.lo() - m.enclosure.volume_pad,
-            m.enclosure.volume.hi() + m.enclosure.volume_pad,
-        );
+        let bracket = m.enclosure.volume_bracket();
+        let (lo, hi) = (bracket.lo(), bracket.hi());
+        // The closed-form faces' sum to rounding. The quadrature's share is
+        // allowed what the question allows: a resolution is a length, the
+        // mean displacement of the surface that the volume may be out by,
+        // so its half-width is that length times the area. A walk that
+        // stops short of its resolution is red here.
+        let closed = m.enclosure.closed.volume;
+        let asked = topo::test_support::pinned_len(tol) * m.enclosure.surface_area;
         assert!(
             lo <= want
                 && want <= hi
-                && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
-            "{what}: volume {:?} ± {} brackets {want}, its enclosure (less the pad) no wider than 1e-9 of it",
-            m.enclosure.volume,
+                && closed.hi() - closed.lo() <= 1e-9 * want.abs().max(1.0)
+                && m.enclosure.volume_pad <= asked,
+            "{what}: volume [{lo}, {hi}] brackets {want}, its closed sum {closed:?} no wider than \
+             1e-9 of it and its quadrature's ± {} within {asked:e}",
             m.enclosure.volume_pad
         );
         for node in nodes {
@@ -377,24 +395,12 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
 /// `f64`: its seams pass through the nodes, each split there once, and
 /// the union comes out at the two rods less the bicylinder, `8π − 16/3`.
 /// The direct pose builds at every ε row. Its re-posed twin builds at ε
-/// 1e-9 and 1e-6; at ε 1e-12 its enclosures are wider than the band and
-/// a seam station's wedge escalates, measured:
-///
-/// ```text
-/// Escalated { decision: SeamWedge, diag: Indeterminate {
-///   margin: Enclosure { lo: 0.0, hi: 1.1359e-12 },
-///   band: Band { zero: 1e-12, escalate: 1e-11 },
-///   predicate: Some("dihedral_wedge") } }
-/// ```
-///
+/// 1e-9 and 1e-6. At the least ε its seam stations' wedges are decided
+/// (the widest encloses `[0, 1.1359e-12]`, under ε) and the join runs, and
+/// the finish refuses the body it made, each finding a pcurve envelope
+/// whose enclosure is wider than ε: `[0, 1.85e-12]` to `[0, 2.43e-12]`.
 /// That cell is pinned: at the narrowest band the twin takes exactly
-/// that escape, and at the two wider ones it builds. The minted edges'
-/// certification ahead of it passes: the re-pose's frames, squared at
-/// `Interval` from bracket inputs (fork 274), take the centered form
-/// (`Real::square_frame`). Under the plain squaring (`square_frame`
-/// answering `None`) a minted edge's `geom_brep::CertifyRead::OnSurface1` escalates
-/// at the join first (`[-1.5115e-12, 1.5110e-12]`), and the pin turns
-/// red; mutant A (PR 7131's body) leaves it as it is.
+/// that refusal, every finding of it, and at the two wider ones it builds.
 #[test]
 fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let (a, b) = (cyl(1.0, 2.0), spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0));
@@ -410,10 +416,8 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let assert_union = |out: &topo::BooleanBody<Interval>, what: &str| {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let (lo, hi) = (
-            m.enclosure.volume.lo() - m.enclosure.volume_pad,
-            m.enclosure.volume.hi() + m.enclosure.volume_pad,
-        );
+        let bracket = m.enclosure.volume_bracket();
+        let (lo, hi) = (bracket.lo(), bracket.hi());
         assert!(
             lo <= want && want <= hi,
             "{what}: volume {:?} ± {} brackets {want}",
@@ -425,35 +429,42 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
         other => panic!("the Steinmetz pose builds, got {other:?}"),
     }
-    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= 1e-12;
+    let narrowest =
+        geom_core::Band::linear(tol).expect("a linear band").zero() <= test_utils::least_eps();
     match union(&repose(&a), &repose(&b)) {
         Ok(topo::BooleanResult::Body(out)) => {
             assert!(
                 !narrowest,
-                "at the narrowest band the re-posed twin escalates its fixture, and it built"
+                "at the narrowest band the re-posed twin's envelopes escalate, and it built"
             );
             assert_union(&out, "the re-posed Steinmetz pose");
         }
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::SeamWedge,
-            diag,
-        }) => {
+        Err(BooleanError::ResultInvalid { findings }) => {
             assert!(
                 narrowest,
-                "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
+                "wider than the narrowest band the re-posed Steinmetz pose builds, got {findings:?}"
             );
-            assert!(
-                crate::common::frame_cost::escalated(
-                    &diag,
-                    geom_brep::WedgeRead::Wedge.key(),
-                    (1.05e-12, 1.25e-12)
-                ),
-                "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \
-                 got {diag:?}"
-            );
+            for finding in findings.as_slice() {
+                assert!(
+                    matches!(
+                        finding,
+                        topo::ValidationError::Pcurve {
+                            finding: topo::PcurveMintError::Certify {
+                                error: geom_brep::PcurveCertifyError::Escalated { cause, .. },
+                                ..
+                            },
+                        } if crate::common::frame_cost::escalated(
+                            cause,
+                            geom_brep::EnvelopeRead::Envelope.erased(),
+                            (1.8e-12, 2.5e-12),
+                        )
+                    ),
+                    "the finish admits pcurve envelopes in (1.8e-12, 2.5e-12] alone; got {finding:?}"
+                );
+            }
         }
         other => {
-            panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
+            panic!("the re-posed Steinmetz pose builds or refuses its envelopes, got {other:?}")
         }
     }
 }

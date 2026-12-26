@@ -2,8 +2,9 @@
 id: sweep-suites-re-spell-the-nurbs-walls-predicate
 kind: issue
 title: Five sweep suites re-spell common::approx::nurbs_walls' non-placeholder NURBS face predicate inline
-status: open
+status: closed
 opened: 2026-09-26
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -48,3 +49,7 @@ not matched. The last shape was checked by the same grep without the
 are a different question and not copies.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The predicate was "a NURBS wall that is no placeholder", and `is_placeholder` is no longer read in the sweep tests. What the suites spell now is a plain match on `Surface::Nurbs(_)`, which has nothing in it to drift.

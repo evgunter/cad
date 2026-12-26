@@ -23,10 +23,23 @@
 //!   along; keyed by the germ's operand, its half-edge and the pair it
 //!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
-//! A pair the value reads elsewhere in its pose (a closed form, or
-//! none) is held among neither its sections nor its refusals, and only
-//! its key is kept ([`SectionTable::read_elsewhere`]), so a reader can
-//! tell it from a pair no door read.
+//! A pair the value reads elsewhere in its pose is held as the value's
+//! own where its door lists the components on the value
+//! ([`geom_brep::ClosedDoor::on_the_value`]: a cone with a sphere or a
+//! torus on its axis, two cones of one aperture on parallel axes), its
+//! section or its refusal. Any other (two planes, two cones through one
+//! apex, a pair no reading classifies) is handed to no reader as a
+//! section or a refusal, and the table says that it is one
+//! ([`SectionTable::read_elsewhere`]), so a reader can tell it from a
+//! pair no door read.
+//!
+//! **The record holds the decisions a section stands on once** ([`Kept`]).
+//! The first ask that the record keeps holds them, and that need not be the
+//! ask that took the reading. The glue door reads each pair, asks it for its
+//! coincidences alone, and leaves nothing for a pair that has none
+//! ([`super::glue::section_door`]). A germ's foot
+//! ([`SectionTable::germ_foot`]) is held with no record of its own: the join
+//! asks for it, inside no search.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
@@ -44,85 +57,88 @@
 //! sweep-only door's.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
-use geom_core::{Band, Indeterminate, Real};
+use geom_core::{Band, Real};
 
 use super::Operand;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::SurfaceKey;
+use crate::kept_reading::Kept;
 use crate::live::proven;
 
 /// One component's seating ([`PairSection::seat`]).
 type Seated<T> = Result<CarriedComponent<T>, CarryError>;
 
-/// One surface pair's section, and the band its reader classified it at
-/// (the table's one band), which it is carried at.
+/// One surface pair's section, and what it is classified from: its
+/// surfaces, A's then B's, the region its reader asked it over, and the
+/// band its reader asked it at (the table's one band), which it is
+/// carried at.
 #[derive(Debug)]
 struct Held<T: Real> {
-    read: Classified<T>,
+    surfaces: (geom::Surface<T>, geom::Surface<T>),
+    region: Option<ExtentBall<T>>,
     band: Band,
+    /// The pair's classification, on the first ask: the door's own, or
+    /// the first reader's for a pair held unread ([`SectionReader::hold`]).
+    /// Its section or its refusal, and `None` for a pair whose section the
+    /// value reads elsewhere ([`geom_brep::SectionRead::Elsewhere`]) and
+    /// whose door lists no components on the value.
+    read: Kept<Option<Result<PairSection<T>, SectionError>>>,
     /// The section read whole where its classification reaches
     /// ([`PairSection::read_whole`]), on the first read that needs its
     /// list ([`SectionTable::listed`]).
-    whole: OnceCell<Result<PairSection<T>, SectionError>>,
-    carried: OnceCell<Result<CarriedSection<T>, CarryError>>,
+    whole: Kept<Result<PairSection<T>, SectionError>>,
+    carried: Kept<Result<CarriedSection<T>, CarryError>>,
     /// Each carried component, seated on the first ask for it
     /// ([`SectionTable::seated`]).
-    seated: OnceCell<Vec<OnceCell<Seated<T>>>>,
-}
-
-/// **A held pair's classification**: the door's, or one waiting for its
-/// first reader ([`SectionReader::hold`]).
-#[derive(Debug)]
-enum Classified<T: Real> {
-    /// Classified at the door.
-    Read(Result<PairSection<T>, SectionError>),
-    /// Held unread: the pair's surfaces, A's then B's, classified on the
-    /// first ask and kept.
-    Deferred {
-        surfaces: (geom::Surface<T>, geom::Surface<T>),
-        read: OnceCell<Result<PairSection<T>, SectionError>>,
-    },
+    seated: OnceCell<Vec<Kept<Seated<T>>>>,
 }
 
 impl<T: crate::props::AtRestPolicy> Held<T> {
-    fn new(read: Classified<T>, band: Band) -> Self {
+    fn new(
+        (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
+        region: Option<ExtentBall<T>>,
+        band: Band,
+    ) -> Self {
         Self {
-            read,
+            surfaces: (sa.clone(), sb.clone()),
+            region,
             band,
-            whole: OnceCell::new(),
-            carried: OnceCell::new(),
+            read: Kept::new(),
+            whole: Kept::new(),
+            carried: Kept::new(),
             seated: OnceCell::new(),
         }
     }
 
-    /// **The pair's classification**, through `lane`: the door's, or,
-    /// for a pair held unread ([`SectionReader::hold`]), read now on the
-    /// first ask and kept.
-    fn read(&self, lane: Option<T::SsiLane>) -> &Result<PairSection<T>, SectionError> {
-        match &self.read {
-            Classified::Read(read) => read,
-            Classified::Deferred {
-                surfaces: (sa, sb),
-                read,
-            } => {
-                read.get_or_init(
-                    || match geom_brep::pair_section(sa, sb, None, lane, self.band) {
-                        Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
-                        Ok(geom_brep::SectionRead::Elsewhere(_)) => {
-                            unreachable!("the value builds every spline × implicit pair it holds")
-                        }
-                        Err(e) => Err(e),
-                    },
-                )
-            }
-        }
+    /// **The pair's classification**, through `lane`, read on the first
+    /// ask and kept.
+    fn read(&self, lane: Option<T::SsiLane>) -> &Option<Result<PairSection<T>, SectionError>> {
+        let (sa, sb) = &self.surfaces;
+        self.read.get(
+            || match geom_brep::pair_section(sa, sb, self.region, lane, self.band) {
+                Ok(geom_brep::SectionRead::Built(section)) => Some(Ok(section)),
+                // A door that lists the pair's components on the value (a
+                // cone with a coaxial sphere or torus, two cones of one
+                // aperture on parallel axes) is held as the value's own:
+                // its pose read once, where the value decided it.
+                Ok(geom_brep::SectionRead::Elsewhere(door)) => {
+                    let read = door.on_the_value(sa, sb, self.region, self.band);
+                    assert!(
+                        read.is_some() || geom_brep::SplineImplicitPose::of(sa, sb).is_none(),
+                        "the value builds every spline × implicit pair it holds"
+                    );
+                    read
+                }
+                Err(e) => Some(Err(e)),
+            },
+        )
     }
 }
 
@@ -169,7 +185,7 @@ pub(crate) enum FootRefusal {
     /// The site's own reading.
     Site(SiteRefusal),
     /// The germ's heading along its component, undecided.
-    Heading(Indeterminate),
+    Heading(geom_core::Escalation<super::join::GermJoinRead>),
     /// A desync between the germ and its section.
     Desync(&'static str),
 }
@@ -195,10 +211,6 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
-    /// The pairs the reader asked whose section the value reads
-    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]): held nowhere
-    /// above, and no desync ([`Self::read_elsewhere`]).
-    elsewhere: BTreeSet<PairKey>,
 }
 
 /// **The table's one reader**: it reads pairs into a table at the band
@@ -218,7 +230,6 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             region: None,
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
-            elsewhere: BTreeSet::new(),
         }
     }
 }
@@ -238,28 +249,14 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
     ) -> Option<&Result<PairSection<T>, SectionError>> {
-        use std::collections::btree_map::Entry;
-        let band = self.band;
         let region = self.table.region_for(sa, sb);
-        let lane = self.table.lane;
-        let key = PairKey { a: ka, b: kb };
-        match self.table.pairs.entry(key) {
-            Entry::Occupied(held) => Some(held.into_mut().read(lane)),
-            Entry::Vacant(slot) => {
-                let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
-                    Ok(geom_brep::SectionRead::Elsewhere(_)) => {
-                        self.table.elsewhere.insert(key);
-                        return None;
-                    }
-                    Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
-                    Err(e) => Err(e),
-                };
-                Some(
-                    slot.insert(Held::new(Classified::Read(read), band))
-                        .read(lane),
-                )
-            }
-        }
+        let (lane, band) = (self.table.lane, self.band);
+        self.table
+            .pairs
+            .entry(PairKey { a: ka, b: kb })
+            .or_insert_with(|| Held::new((sa, sb), region, band))
+            .read(lane)
+            .as_ref()
     }
 
     /// **Holds surface `sa` of A against `sb` of B, a spline wall and a
@@ -277,15 +274,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         self.table
             .pairs
             .entry(PairKey { a: ka, b: kb })
-            .or_insert_with(|| {
-                Held::new(
-                    Classified::Deferred {
-                        surfaces: (sa.clone(), sb.clone()),
-                        read: OnceCell::new(),
-                    },
-                    band,
-                )
-            });
+            .or_insert_with(|| Held::new((sa, sb), None, band));
     }
 
     /// The table read.
@@ -340,7 +329,9 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// a pair the table holds no section of and no desync, which a reader
     /// needing the value's section refuses typed.
     pub(super) fn read_elsewhere(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> bool {
-        self.elsewhere.contains(&Self::key(a, b))
+        self.pairs
+            .get(&Self::key(a, b))
+            .is_some_and(|h| h.read(self.lane).is_none())
     }
 
     /// The section held for A's face `fa` against B's `fb`, by their
@@ -351,7 +342,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
     ) -> Option<&Result<PairSection<T>, SectionError>> {
-        self.entry(a, b).map(|h| h.read(self.lane))
+        self.entry(a, b).map(|(_, read)| read)
     }
 
     /// **The pair's section as it lists its components**: the held
@@ -366,18 +357,14 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
     ) -> Option<&Result<PairSection<T>, SectionError>> {
-        let held = self.entry(a, b)?;
-        let read = held.read(self.lane);
+        let (held, read) = self.entry(a, b)?;
         let Ok(section) = read else {
             return Some(read);
         };
         if !matches!(section.components(), geom_brep::Components::Reaching(_)) {
             return Some(read);
         }
-        Some(
-            held.whole
-                .get_or_init(|| section.read_whole(self.lane, held.band)),
-        )
+        Some(held.whole.get(|| section.read_whole(self.lane, held.band)))
     }
 
     /// **The pair's section carried** ([`PairSection::carry`]), on the
@@ -389,14 +376,14 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
     ) -> Option<Result<&CarriedSection<T>, Uncarried<'_>>> {
-        let held = self.entry(a, b)?;
+        let (held, _) = self.entry(a, b)?;
         let section = match self.listed(a, b)? {
             Ok(section) => section,
             Err(e) => return Some(Err(Uncarried::Section(e))),
         };
         Some(
             held.carried
-                .get_or_init(|| section.carry(self.lane, held.band))
+                .get(|| section.carry(self.lane, held.band))
                 .as_ref()
                 .map_err(Uncarried::Carry),
         )
@@ -420,8 +407,8 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         k: usize,
         at: T,
     ) -> Option<Result<&CarriedComponent<T>, Uncarried<'_>>> {
-        let held = self.entry(a, b)?;
-        let section = match held.read(self.lane) {
+        let (held, read) = self.entry(a, b)?;
+        let section = match read {
             Ok(section) => section,
             Err(e) => return Some(Err(Uncarried::Section(e))),
         };
@@ -432,16 +419,12 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         let Some(component) = carried.components().get(k) else {
             return Some(Err(Uncarried::Component));
         };
-        let slots = held.seated.get_or_init(|| {
-            carried
-                .components()
-                .iter()
-                .map(|_| OnceCell::new())
-                .collect()
-        });
+        let slots = held
+            .seated
+            .get_or_init(|| carried.components().iter().map(|_| Kept::new()).collect());
         Some(
             slots[k]
-                .get_or_init(|| section.seat(component, at))
+                .get(|| section.seat(component, at))
                 .as_ref()
                 .map_err(Uncarried::Carry),
         )
@@ -486,8 +469,16 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         answer
     }
 
-    fn entry(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> Option<&Held<T>> {
-        self.pairs.get(&Self::key(a, b))
+    /// The pair's entry and its section, `None` for a pair the table does
+    /// not hold or whose section is read elsewhere.
+    #[allow(clippy::type_complexity)] // (the entry, its section or refusal)
+    fn entry(
+        &self,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+    ) -> Option<(&Held<T>, &Result<PairSection<T>, SectionError>)> {
+        let held = self.pairs.get(&Self::key(a, b))?;
+        Some((held, held.read(self.lane).as_ref()?))
     }
 
     /// The key of A's face `fa` against B's `fb`: their surfaces' keys.

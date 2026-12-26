@@ -2,8 +2,9 @@
 id: face-measure-carries-no-lattice-metric
 kind: issue
 title: FaceMeasure and the budget CSV carry no lattice metric, so no band's residual aspect over it is recomputable or guarded
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -33,3 +34,7 @@ claims can be read off the CSV, and a report line can say which faces sit
 furthest from 1.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `snap-bands-column-reads-zero-since-the-snap-retired`
+
+It asks to be folded into the same baseline re-cut, over the same struct, CSV and reader.

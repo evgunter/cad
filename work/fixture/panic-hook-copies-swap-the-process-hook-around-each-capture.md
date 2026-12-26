@@ -65,3 +65,5 @@ downcasts the `catch_unwind` payload instead of hooking takes no hook;
 Note (PR 5393, 2026-10-19): the geom-brep test helper `panics_as_a_kernel_bug` that this row cites is deleted. The topo tier-3 row's `test_utils::panic_capture::caught` use, and the hazard it shares with `surgery::caught`, still stand. (ENCL orchestrator)
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+- 2026-12-24 — The mesh11r1, mesh8r1 and mesh8r2 sites are gone. The hook is still swapped in `surgery.rs`, `review_d18`, `mesh11r2`, `profile_overrides`, `poleguard` and `review_d2_adv`.

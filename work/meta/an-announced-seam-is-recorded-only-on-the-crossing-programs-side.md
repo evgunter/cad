@@ -2,8 +2,9 @@
 id: an-announced-seam-is-recorded-only-on-the-crossing-programs-side
 kind: issue
 title: A program's keep_out announces its crossings into another program's files, and the owning program has no record of them
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -91,3 +92,11 @@ lint. The candidates:
 The middle option is the one I would argue for, but the choice binds
 how every program header is written from here, so it is
 `work/README.md`'s to settle rather than any one program's.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+Answered by the territory rule of 2026-09-20 (Ev, in `work/README.md`):
+shared ground is expected, the reciprocity rule this row extends is
+gone, and what a coupled crossing owes is said in its PR and in a note
+that the crossing orchestrator posts on the other program's log. That
+note is the record on the owner's side that this row asks for.

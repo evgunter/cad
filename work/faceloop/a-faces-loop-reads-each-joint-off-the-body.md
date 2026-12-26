@@ -207,13 +207,10 @@ over.
 
 **The filleted box** (radius `f` a free length too): the wall-to-blend
 edges store `TangentIntersection`, and the top reads eight stored
-tangents at `f64`, `Interval` and the replay. At `Sym<Interval>` over
-the box the fillet does not build (its finish escalates a blend face's
-volume at `props_chart_junction_closed`), so the read is never reached
-there. That one lane of the done-when waits on
-`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`,
-and `a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume` pins
-the refusal. The box's vertical edges store `Intersection`.
+tangents at every lane, `Sym<Interval>` over the box among them since
+2026-12-24
+(`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`,
+closed). The box's vertical edges store `Intersection`.
 
 **The `Sym` replay and laundered constants.** The row's
 `scripts/gates/from-f64-sites.tsv` no longer exists: owed sites are
@@ -221,8 +218,9 @@ the refusal. The box's vertical edges store `Intersection`.
 (`scripts/gates/from-f64-allowlist.sh`). Checked by reading, not
 measured: no marked site lies on the extrude's planar cap or lateral
 edges. On the fillet's path the one marked site is the blend door's
-retry after a refusal (`sweep::blend::build`'s `shown_at_the_door`),
-which a fillet that builds does not take. The fold's one marked site
+search for what builds in a refused one's place
+(`sweep::blend::build::what_builds`), which a fillet that builds does
+not take. The fold's one marked site
 (`WedgeWalk::around_circle`) is the rim walk, not `along_edge`. The
 identity read and the stored crease read no value at all.
 

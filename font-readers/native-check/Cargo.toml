@@ -1,0 +1,18 @@
+[package]
+name = "native-check"
+description = "Holds the newest reader's answers to what harfrust and skrifa give when they are called directly"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }
+skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
+text-outlines = { path = "../../crates/text-outlines" }
+
+# The interpreter, which is most of a run.
+[profile.dev.package."*"]
+opt-level = 2

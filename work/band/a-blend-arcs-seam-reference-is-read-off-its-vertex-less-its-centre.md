@@ -2,8 +2,9 @@
 id: a-blend-arcs-seam-reference-is-read-off-its-vertex-less-its-centre
 kind: issue
 title: blend surgery reads radius- and setback-scale directions off body-scale points (the corner/seam arc, the strip frame, the chord frame)
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -58,3 +59,7 @@ None is red today at the rows this lane ran (the sheared ladder at
 shears ±{0.1…0.8}, `ci` at the default ε and 1e-12). The arc arm is
 the first suspect when a corner or seam arc next escalates its
 envelope.
+
+## Closed (2026-12-24, tracker clean-up): merged into `blend-contact-carriers-re-derive-the-directions-their-plan-held`
+
+The same `attach_contact` sites and the same repair: carry the direction the plan held to the carrier. Its other sites (`strip_frame`, the ring pass's chord frame) are carried over.

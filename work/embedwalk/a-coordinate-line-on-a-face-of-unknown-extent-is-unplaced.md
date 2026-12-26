@@ -2,7 +2,8 @@
 id: a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced
 kind: issue
 title: A coordinate line on the periodic axis of a face whose outer loop has a curved row has no sheet, so departure across it refuses at depth 0
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-10-29
 priority: P2
 cost: M
@@ -45,7 +46,7 @@ witness is
 `sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`.
 It shows only once PR 9422's `Form::Cap` lands. Before that, the same
 fixture refuses earlier, on its plane cap against the torus
-(`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
+(`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`, closed).
 
 Measured on main + `embedgate/gate` + PR 9422 (dev, local). The
 fixture's cut (`less`, the torus `(2, ½)` less the notch box) refuses
@@ -66,3 +67,14 @@ in about 200 s, against 15 s for the earlier refusal.
 `0d02075ee8` and `embedchart/spiric-exit` `fe55bce926` (whose
 `Form::Cap` code is PR 9422's as merged), then run
 `cargo nextest run -p sweep --test all -E 'test(a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form)'`.
+
+## Closed (2026-12-23, `embedgate/torus-extent`)
+
+What was left after PR 9555 was a row that spans a whole turn by its own
+hull (an oval round a torus's tube, a section that goes once round an axis).
+That guard is deleted, so a curved row costs a face its extent nowhere: it is
+unknown only where the loop has no lift, or a row's box or end does not
+certify. Two witnesses: `one-face-torus-cut-refuses-across-its-meridian`
+(the oval winds `v`), and the donut cut 3 degrees off square to its axis (the
+section winds `u`), whose two torus faces across the parallel at the bottom of
+the tube read `Refused { Departure }` before and `Embedded` after, asked alone.

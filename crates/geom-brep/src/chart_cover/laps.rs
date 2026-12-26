@@ -169,12 +169,15 @@ fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>, axis: ChartAxis) -> (f
 
 /// How many times an image's spans are halved to bring its control net
 /// within a lap its curve is read to stay in (D9).
+// work-bound: construction — a branch between known ends is marched in place of the carrier whose image is not laid, or a later seed gives it; everywhere else it refuses
 const LAY_ROUNDS: u32 = 6;
 
 /// The most pieces an image is cut into (D9): more is no edge's image.
+// work-bound: construction — as `LAY_ROUNDS`: the marched branch or a later seed's carrier, or a refusal
 const LAY_PIECES: usize = 64;
 
 /// How finely each span of an image is read for where it leaves a lap.
+// work-bound: unspendable — every reading is taken, and where an image is found to leave its lap turns on how many
 const LAY_READS: u32 = 8;
 
 /// How near a knot of the image, as a fraction of its domain, a cut is that

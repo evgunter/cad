@@ -2,8 +2,12 @@
 id: point-to-carrier-distance-is-spelled-seven-times
 kind: issue
 title: A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another
-status: open
+status: parked
 opened: 2026-10-14
+priority: P1
+cost: H
+design: true
+blocked_on: [10985]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -84,3 +88,23 @@ When the reading lands, check bit-identity per site: the torus copies (`solid_co
 ## The same readers over a box on a radius (2026-11-15, `boxfinish/radial-readers`)
 
 Evidence from another side. Where a spelling above reads a measured norm less a stored radius (`‖w‖ − R`) on a point built on the surface, it is `√(r²) − r` over a box on a radius `r` stored with no `abs`: not the zero form. `pcurve_cache::chart_distance`'s cylinder and sphere arms and `props/curved.rs`'s `cylinder_boundary` line arm and `IsoChart::distance` now read through the rationalized gap (`geom_core::radius_gap`); the other spellings do not. The sites and the measurement are on `work/boxfinish/a-measured-norm-less-a-stored-radius-is-read-raw-by-identity-readers-outside-the-pcurve-cache`, and the torus's on `work/boxfinish/a-torus-reader-takes-the-distance-from-the-axis-less-the-major-radius-inside-its-root`. The one reading this row owes is where a sign-free form would be written once.
+
+## Band and names (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24: `chart_distance`, `surface_residual`, `torus_elevation`, `surface_distance` and `implicit_residual` all remain. Banded P1 as several implementations of one decision (`work/README.md`, Priority).
+
+## Re-read against main (2026-12-25, `bfbf289ab`)
+
+The full report, with every site, is `point-to-carrier.md` on branch `analysis/honeone/re-read-1225`. The sections above are history where this one differs. By code reading only; nothing was measured.
+
+**What stands, for surfaces.**
+- Two forms of one distance are decided against the band on a cylinder, a sphere and a torus: `implicit_residual`'s `(q² − r²)/2r = d + d²/2r`, and the exact `q − r`. They part by a sliver of `ε/2r` bands at the zero edge. The boolean asks one vertex both ways (`reduce` and `vtxfac` on the residual, then `contain`'s `ContainRead::CurvedCarrier` on the exact form), and `solid_contain::face_holds` reads the wall and the sphere by the residual where `contain` reads them exactly.
+- `carrier_distance::distance` (geom-brep, `curve_face/`) is most of the reading that this row asks for, over fewer kinds and with an untyped `None`. `geom` has no surface counterpart of `Curve3::on_carrier`.
+- A spindle's sheet against its whole circle, and a cone's nappe against its double cone, differ between readers by a feature size and not by a band.
+- `offset_axial::surface_residual` still answers zero for a spline, and `pcurve_cache::chart_distance` still holds an `unreachable!`.
+
+**What is gone.** `carrier_eq::distance_to` (`carrier_pair::torus_distance` remains), `carrier_touch`'s own distance, and the census lanes' feet.
+
+**Cut out as rows of their own:** `a-points-distance-from-a-circle-is-spelled-by-hand-at-four-readers`, `param-near-is-read-as-a-foot-where-the-point-may-stand-off-the-conic`, `pieced-arc-contact-reads-on-the-curve-beside-curve3-on-carrier`.
+
+**What is left here** is the surface reading and its consumers. It opens with a design question: what a point's distance to a surface carrier is for a spindle, a cone's nappe, a spline, and a kind whose residual only bounds the distance, and which readers take it. SELECT's `sites-decide-the-linearized-implicit-residual-against-the-band-as-a-distance` is about the same deciders.

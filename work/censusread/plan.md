@@ -12,7 +12,19 @@ needing re-measurement, its body has a dated note saying so.
 
 ## Order
 
-Dispatch by cluster: the rows in a cluster read the same functions.
+The P0 and P1 rows come first, as units, each with its tier and reason in
+`log.md` (2026-12-25). The machine's one cargo slot sets how many run at
+once.
+
+| unit (branch `censusread/…`) | row | waits on |
+|---|---|---|
+| `edge-direction-error` | `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` (P0) | |
+| `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | stacked on the P0's branch, whose readings it shares (`rest::lensed`) |
+| `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | |
+| `touch-ends` | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
+
+The rest is dispatched by cluster: the rows in a cluster read the same
+functions.
 
 1. **The edge lying in a face** (P2, design):
    `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`
@@ -28,13 +40,11 @@ Dispatch by cluster: the rows in a cluster read the same functions.
    vertex-cut code. They all touch `pair_holds_point`, `pair_holds_edges`
    and `confirm_edge_face`.
 3. **Material sides**: `the-edge-edge-and-point-record-confirms-read-no-material-sides`
-   and `tier-3-prime-reads-no-side-between-coincident-curved-edges` share
-   a fix for curved edges, which is reading the two arcs' wedges.
-   `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` is near them.
+   needs, for curved edges, the two arcs' wedges read.
+   `two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side` is near it.
 4. **The self-touch links**: `a-lens-candidate-dropped-in-band-refuses-unreadable`
-   and `a-sheet-on-a-whole-tangent-plane-is-read-only-along-a-line-on-a-planar-face`
-   are one unit, since both turn on `second_order`'s `pair` and
-   `along_a_line`. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
+   is one unit, on `second_order`'s `pair` and `along_a_line`; it holds
+   the sheet on a whole tangent plane too. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
    `self-touch-cause-arms-no-row-reaches`,
    `one-material-leaves-its-in-band-arm-and-one-sector-reason-unpinned`
    and `a-same-solid-self-overlap-seen-only-as-touches-is-not-a-self-crossing`.

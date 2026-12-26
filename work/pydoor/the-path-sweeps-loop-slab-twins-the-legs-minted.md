@@ -4,7 +4,7 @@ kind: issue
 title: path_sweep's LoopSlab and the legs' two Minted types are near twins of one record
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -25,3 +25,5 @@ conversion.
 Found by the dual review of PR 8475 and filed rather than fixed there.
 
 Signed (PYDOOR chain-sweep lane, PR 8475).
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

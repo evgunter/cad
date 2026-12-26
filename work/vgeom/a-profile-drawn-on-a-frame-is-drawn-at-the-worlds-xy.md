@@ -2,8 +2,9 @@
 id: a-profile-drawn-on-a-frame-is-drawn-at-the-worlds-xy
 kind: issue
 title: A profile drawn on a frame, and the trace the sketch tool shows in it, are drawn at the world's xy rather than on the frame
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -26,3 +27,11 @@ its own `z = 0`, with only its extrude's copy placed against the face.
 The pending on-face design (`[ev]` PR 6298) retires `SketchOnFace`. The
 fix here moves the pick with the drawing, because the index reads the
 drawing's own polylines.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`sketch::committed` (`crates/viewer/src/sketch.rs`) draws a profile on
+the plane of its frame (`on_its_frame`), carried by each showing of its
+space, and the pick index measures the same drawings. The trace preview
+is drawn on `SketchTrace::plane`, the plane its profile will stand on
+(`ViewerApp::traced_preview`, `app.rs`).

@@ -2,8 +2,9 @@
 id: the-2026-09-11-cuts-class-estimates-are-untested-and-both-tested-ones-were-wrong
 kind: issue
 title: 38 rows carry a class from the 2026-09-11 cut asserting it was read against the tree; the two that have since been measured were both wrong on the day, and both checkably so
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -123,3 +124,10 @@ above nearly got dispatched as the thing they were not.
 dispatched gets partly solved by adjacent work, and the row does not
 know. Two for two here, both inside one program, both within 36 hours
 of each other.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The estimate was of a `class` that no row header holds any more; cost is
+a field of its own, re-priced by later sweeps. Eighteen live rows still
+carry the old sentence as history. What the row asks, that a lane reads
+its row against the tree before building, is the standing practice.

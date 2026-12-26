@@ -42,7 +42,7 @@ that is not read as one line, at any arm. That covers:
 Case 3 is witnessed on hand-built prisms with a sliver corner:
 - R2's prism over `(0,0) (2,0) (2,1) (0,1) A`, with `A` at 15 ε / 30°,
   30 ε / 15° and 100 ε / 4°. It is pinned as
-  `a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle`.
+  `a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_undecided_at_an_in_band_angle`.
 - R1's probe D, the prism over `(0,0) (2,0) (2,2) (1e-3, η)` at
   η = 5.5e-9, whose shorter arm is 1e-3, a million bands long.
 
@@ -50,3 +50,12 @@ Each finishes at tier 3 with its tie neither decided nor refused. The
 profile door refuses the same corner `NonSimple` first, so no sketch
 door builds it. The question above stands for both cases: whether a tie
 the band does not read is legal at rest.
+
+## The hand-built witnesses no longer finish (2026-12-23, PR 9830)
+
+Tier 3's self-meeting arm (check 9, `crates/topo/src/loop_crossing.rs`)
+reads two edges of one planar loop that share no end. Case 3's prisms
+run on from the short side's far end, which stands in band of the long
+side, so each cap refuses `LoopSelfMeetingUndecided` and the row above
+pins that. The tied pair itself is still passed without a word: it
+shares its vertex, so the arm leaves it to this row's question.

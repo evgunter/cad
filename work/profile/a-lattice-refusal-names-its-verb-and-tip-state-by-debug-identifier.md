@@ -17,7 +17,7 @@ whose gate reads every sentence-writing body of `crates/profile` for
 "the {verb:?} verb is not a legal continuation of tip state {state:?}",
 and `Takes`'s, its recourse, lists what the state takes the same way
 (`{verb:?}`, `{mode:?}`, `{target:?}`): `Verb`'s, `TipState`'s,
-`ArcMode`'s and the target forms' `Debug` identifiers (`TangentArcTo`,
+`ArcMode`'s and the target forms' `Debug` identifiers (`LineTo`,
 `DirectedPoint`) inside a sentence, eight formats in all. `Verb` has a
 `Display` that gives the authoring spelling; `Takes`'s doc says its
 list is "in the transition table's identifiers", and the comment above

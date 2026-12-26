@@ -4,6 +4,8 @@ kind: issue
 title: A meridian leg against a spiric edge is read across the edge's plane, so a station near an edge off its torus is set aside; the edge across the meridian's plane would decide it
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 
@@ -42,3 +44,5 @@ to the torus along the crest.
 table, so it goes to Ev. The gain is stations decided near an edge off
 its torus, never a side made right. No door is known to build such an
 edge.
+
+Banded 2026-12-24 (tracker clean-up): P3, stations left undecided on an edge no door is known to build.

@@ -21,14 +21,15 @@
 
 use crate::fixture::{place, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, evaluate, product_recorded};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, product_recorded};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 
 /// One sample by its bits, sortable: the two passes' orders differ
 /// (tier 3 makes check 7 after checks 8 and 9, tier 3′ before), so the
 /// comparison is of multisets.
-type Bits = (&'static str, u64, u64, u64, String);
+type Bits = (geom_core::Predicate, u64, u64, u64, String);
 
 fn bits(s: &MarginSample) -> Bits {
     (

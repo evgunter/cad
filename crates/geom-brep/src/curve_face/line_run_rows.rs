@@ -14,7 +14,7 @@ use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
 use super::carrier_distance::{
-    Between, Run, RunReading, between, run_on, run_on_plane, run_reading,
+    Between, Root, Run, RunReading, between, run_on, run_on_plane, run_reading,
 };
 use super::pose::{PoseRefusal, PoseRung};
 use super::{CrossWhy, OnSpan, Pose, cross};
@@ -61,7 +61,10 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
 /// own closed form, `s²t²/2r` off a wall and `t²/2r` off a sphere: a wall
 /// and a sphere of 1 cm, 1 m and 100 m, the line at slopes of `1e-3` to
 /// `0.7` off the wall's axis, each end `0.001ε` to `1000ε` off. A touch
-/// within `ε` of the surface all the way to both ends is neither's.
+/// within `ε` of the surface all the way to both ends is neither's. An end
+/// in the band's gap (`1.1ε` and `9ε` off) owns no meeting (C5): the
+/// touch's run to it joins neither way, its place turns on that run, and
+/// the pose refuses.
 ///
 /// What still refuses is no run's: a line whose sagitta over the wall's
 /// radius, `s²r/2`, or whose drift across the axis over the span stands
@@ -74,7 +77,8 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
 fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
     let eps = band().zero();
     let offs = [1e-3, 0.3, 0.9, 1.1, 9.0, 11.0, 1e3];
-    let (mut joined, mut inside, mut open, mut walked) = (0, 0, 0, 0);
+    let (mut joined, mut inside, mut open, mut gapped, mut walked) = (0, 0, 0, 0, 0);
+    let in_gap = |off: f64| off > 1.0 && off * eps <= band().escalate();
     for r in [0.01, 1.0, 100.0] {
         let walls = [1e-3, 1e-2, 1.75e-2, 3e-2, 5e-2, 0.1, 0.7].map(|s| (wall(r), s));
         for (surface, s) in walls.into_iter().chain([(ball(r), 1.0)]) {
@@ -86,12 +90,14 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
                     let least = (s * s * r / 2.0).min(s * (before + after));
                     let definite = least.min(before).min(after) > 1.01 * band().escalate();
                     let label = format!("r {r}, slope {s}, ends {start}ε and {stop}ε off");
+                    let gap_end = in_gap(start) || in_gap(stop);
                     walked += 1;
                     open += usize::from(!definite);
+                    gapped += usize::from(definite && gap_end);
                     let found = match cross(&Span::new(&c, (-before, after)), &surface, band()) {
                         Ok(found) => found,
                         Err(refused) => {
-                            assert!(!definite, "{label}: {:?}", refused.windows);
+                            assert!(!definite || gap_end, "{label}: {:?}", refused.windows);
                             assert!(
                                 refused.windows.iter().all(|w| matches!(
                                     w.why,
@@ -109,6 +115,10 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
                     if !definite {
                         continue;
                     }
+                    assert!(
+                        !gap_end,
+                        "{label}: an end in the gap owns no meeting: {found:?}"
+                    );
                     assert!(matches!(found.pose, Pose::Tangent(_)), "{label}: {found:?}");
                     let [meeting] = found.meetings.as_slice() else {
                         panic!("{label}: one meeting, got {:?}", found.meetings);
@@ -127,12 +137,12 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
             }
         }
     }
-    assert_eq!(joined + inside + open, walked);
+    assert_eq!(joined + inside + open + gapped, walked);
     assert!(4 * open < walked, "{open} of {walked} spans not looked at");
-    let each = walked / 3;
+    let each = walked / 6;
     assert!(
-        joined > each && inside > each,
-        "{joined} joined, {inside} inside of {walked}"
+        joined > each && inside > each && gapped > each,
+        "{joined} joined, {inside} inside, {gapped} refused at a gap end of {walked}"
     );
 }
 
@@ -160,7 +170,7 @@ fn a_run_reads_the_dip_between_its_ends_and_no_other() {
                 end: at(0.9),
             };
             let read = run_reading(&surface, &c, across, band());
-            let stays = between(&surface, &c, (across.root, across.end), band());
+            let stays = between(&surface, &c, (across.root, across.end), Root::Held, band());
             if depth < 1.0 {
                 assert_eq!(read, RunReading::On, "{label}");
                 assert!(matches!(stays, Between::Stays), "{label}: {stays:?}");
@@ -194,14 +204,13 @@ fn a_run_reads_the_dip_between_its_ends_and_no_other() {
 /// nearest point: `0.9ε` off it is on, `5ε` off it neither, `20ε` off it
 /// off, whatever the run's length.
 ///
-/// At `Interval` a direction enclosed to a milliradian either way of the
-/// axis may be the axis's or cross it, dipping a tenth of a micron into
-/// the wall over a metre between two ends on it. So such a run is neither
-/// on nor off, though its end is read exactly on.
+/// At `Interval` a direction enclosed to a tenth of a radian either way of
+/// the axis may be the axis's or cross it, dipping a millimetre into the
+/// wall over a metre between two ends on it. So such a run is neither on
+/// nor off, though its end is read exactly on. A direction one rounding
+/// step off the axis reads as the axis does.
 ///
-/// A direction one rounding step off the axis reads as the axis does.
-///
-/// Mutant: the drift across the axis not read, red at the last.
+/// Mutant: the tangent's fall not read, red at the last.
 #[test]
 fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let eps = band().zero();
@@ -215,7 +224,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
             let lines = [UnitVec3::exact_z(), UnitVec3::squared(step)]
                 .map(|dir| Curve3::line(Point3::new(x, 0.0, 0.0), dir));
             for (c, reach) in lines.iter().flat_map(|c| [(c, 1e-3), (c, 1.0), (c, 100.0)]) {
-                let got = between(&straight, c, (0.0, reach), band());
+                let got = between(&straight, c, (0.0, reach), Root::Held, band());
                 let as_owed = match on {
                     Some(true) => matches!(got, Between::Stays),
                     Some(false) => matches!(got, Between::Leaves),
@@ -228,13 +237,54 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let point = |x: f64| Interval::from_bounds(x, x);
     let lifted = straight.fixture_at(geom_core::lift::Stated(&point));
     let (none, one) = (point(0.0), point(1.0));
-    let dir = Vec3::new(none, Interval::from_bounds(-1e-3, 1e-3), one);
+    let wide = |by: f64| Interval::from_bounds(-by, by);
+    let dir = Vec3::new(wide(0.01), wide(0.1), one);
     let c = Curve3::line(Point3::new(one, none, none), UnitVec3::squared(dir));
-    let got = between(&lifted, &c, (one, none), band());
+    let got = between(&lifted, &c, (one, none), Root::Held, band());
     assert!(
         matches!(got, Between::Undecided(Some(_))),
         "a direction not told from the axis's: {got:?}"
     );
+}
+
+/// **A line not told from parallel to a wall's axis is read by its falls,
+/// not its rises**, at `Interval`: over a metre from a point `h` aside of
+/// where it would be nearest, a direction enclosed from the axis's to one
+/// that crosses to `h` on the other side falls away from the root and
+/// climbs into the end, or the same turned about. Every line enclosed dips
+/// `0.9ε` at most, but neither tangent shows it: they fall `3.6ε`. So the
+/// run is neither on nor off.
+///
+/// Mutant: the distance's rate read with its sign turned, red (on).
+#[test]
+fn a_line_not_told_from_the_axis_is_read_by_its_falls() {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let straight = Surface::Cylinder {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    }
+    .fixture_at(geom_core::lift::Stated(&point));
+    let h = (2.0 * 0.9 * eps).sqrt();
+    let from = Point3::new(point((1.0 - h * h).sqrt()), point(h), point(0.0));
+    for (dir, run) in [
+        (Interval::from_bounds(-2.0 * h, 0.0), (0.0, 1.0)),
+        (Interval::from_bounds(0.0, 2.0 * h), (0.0, -1.0)),
+    ] {
+        let dir = UnitVec3::squared(Vec3::new(point(0.0), dir, point(1.0)));
+        let c = Curve3::line(from, dir);
+        let got = between(
+            &straight,
+            &c,
+            (point(run.0), point(run.1)),
+            Root::Held,
+            band(),
+        );
+        assert!(
+            matches!(got, Between::Undecided(Some(_))),
+            "{run:?}: {got:?}"
+        );
+    }
 }
 
 /// **A root enclosed over a long stretch loses no run that the exact root
@@ -325,8 +375,8 @@ fn a_lines_run_is_read_at_its_root_where_the_reader_does_not_hold_it() {
             assert_ne!(read(asked_far), RunReading::On, "{label}");
             assert!(!run_on(&surface, &c, held_far, band()), "{label}");
             assert!(!run_on(&surface, &c, asked_far, band()), "{label}");
-            let held = between(&surface, &c, (far_off, near), band());
-            let asked = between(&surface, &c, (near, far_off), band());
+            let held = between(&surface, &c, (far_off, near), Root::Held, band());
+            let asked = between(&surface, &c, (near, far_off), Root::Held, band());
             if far < k {
                 assert!(matches!(held, Between::Stays), "{label}: {held:?}");
                 assert!(
@@ -365,7 +415,8 @@ fn a_lines_run_on_a_plane_is_off_at_either_end() {
 ///   past the escalation from its end.
 /// - A line crossing a unit wall at just under a hundredth of a radian, its span from
 ///   `3ε` before the crossing to `0.9ε` off: the chord stands in the band's
-///   gap, and the reading refuses. From `0.5ε` before it: the start's.
+///   gap, and the reading refuses (and the stop, owed a meeting, with
+///   it). From `0.5ε` before it: the start's.
 #[test]
 fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
     let (eps, far) = (band().zero(), band().escalate());
@@ -395,12 +446,22 @@ fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
     let Err(refused) = read(1e-3, 0.2, 3.0 * eps) else {
         panic!("a chord in the gap refuses");
     };
-    let [window] = refused.windows.as_slice() else {
-        panic!("one window, got {:?}", refused.windows);
+    // The crossing on its chord; the stop, decided on and held by no
+    // meeting, by `cross`'s end pass.
+    let on_chord = |why: &CrossWhy| format!("{why:?}").contains(crate::SpanRead::EndSide.key());
+    let owed = |why: &CrossWhy| {
+        matches!(why, CrossWhy::Method {
+            fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
+            ..
+        } if *row == super::cross::CrossRead::EndOwed.erased())
     };
     assert!(
-        format!("{:?}", window.why).contains(crate::SpanRead::EndSide.key()),
+        refused.windows.iter().any(|w| on_chord(&w.why))
+            && refused
+                .windows
+                .iter()
+                .all(|w| on_chord(&w.why) || owed(&w.why)),
         "{:?}",
-        window.why
+        refused.windows
     );
 }

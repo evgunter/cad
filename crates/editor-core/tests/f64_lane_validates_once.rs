@@ -13,7 +13,8 @@
 
 use crate::corpus::documents;
 
-use editor_core::{CancelToken, EvalOptions, Node, ValuePayload, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, ValuePayload};
 use geom_core::Tol;
 use profile::test_support::{decided_facts, stored_scalars};
 use profile::{SketchPlane, ValidatedProfile};
@@ -123,7 +124,7 @@ fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval(
         served
             .verdicts
             .iter()
-            .any(|v| v.predicate == profile::Gate::PathJunctionTurn.key()),
+            .any(|v| v.predicate == profile::Gate::PathJunctionTurn.erased()),
         "the first pass decided the junction at f64"
     );
     assert!(
@@ -140,10 +141,10 @@ fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval(
     );
     let err = crate::fixture::own_failure(&at_interval, profile)
         .expect("the op's validation at Interval refuses");
-    let named: Vec<&str> = err.escalations.iter().map(|e| e.predicate()).collect();
+    let named: Vec<geom_core::Predicate> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(
         named,
-        [profile::Gate::PathJunctionTurn.key()],
+        [profile::Gate::PathJunctionTurn.erased()],
         "the junction the tiny edge levers escalates at Interval: {}",
         err.kind
     );
@@ -177,6 +178,7 @@ fn a_default_interval_evaluation_of_an_extruded_copied_arc_builds() {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let tol = Tol::witness();
     let at = |doc| {

@@ -108,12 +108,6 @@ fn boolean(tag: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
         for (op, f) in ops {
             let line = match f(x, y, tol()) {
                 Ok(_) => "ok".to_owned(),
-                Err(BooleanError::Escalated { decision, diag }) => {
-                    format!(
-                        "ESCALATED {decision:?} {:?} {:?}",
-                        diag.predicate, diag.margin
-                    )
-                }
                 Err(BooleanError::Join(e)) => match e.error() {
                     JoinError::SectionEndEscalated { reading, diag, .. } => {
                         format!("END {reading:?} {:?}", diag.margin)
@@ -124,10 +118,16 @@ fn boolean(tag: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
                         format!("REFUSED join {}", text.chars().take(90).collect::<String>())
                     }
                 },
-                Err(e) => format!(
-                    "REFUSED {e:?} | {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                ),
+                Err(e) => match e.escalated() {
+                    Some((decision, diag)) => format!(
+                        "ESCALATED {decision:?} {:?} {:?}",
+                        diag.predicate, diag.margin
+                    ),
+                    None => format!(
+                        "REFUSED {e:?} | {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    ),
+                },
             };
             println!("BOOL {tag} {order} {op}: {line}");
         }

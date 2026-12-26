@@ -62,12 +62,12 @@
 //! [`Body`] tier 2 in and tier 2 out (`crates/topo/README.md`, "Shell
 //! and offset surgery").
 
-use geom_core::{Band, Decide, Tol};
+use geom_core::{Band, Decide, Tol, WorkAllowance};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::offset_together::ChartMove;
-use crate::replace_face::{OffsetOutcome, ReplaceFaceError};
+use crate::replace_face::{OffsetOutcome, ReplaceFaceError, StagedMove};
 
 /// **Offset every chart of the solids `moves` touch, at once** (module
 /// docs).
@@ -96,23 +96,25 @@ pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = offset_surfaces_together_staged(body, moves, band, tol, true)?;
-    Ok(OffsetOutcome::of(source, joins))
+    let moved = offset_surfaces_together_staged(body, moves, band, tol, allowance, true)?;
+    Ok(OffsetOutcome::of(source, moved))
 }
 
 /// [`offset_surfaces_together`], ending with the join where `join` is
 /// set. Unset, the result is construction state a later step must join:
-/// the shell's cavity and lift offsets, which key their naming rows by
-/// the moved body's cells.
+/// the shell's cavity, whose naming rows are keyed by the moved body's
+/// cells.
 pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
     join: bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<StagedMove, ReplaceFaceError<T>> {
     let seen = crate::offset_together::well_formed(body, moves)?;
     let scope = crate::offset_together::scope_of_moves(body, moves)?;
     crate::offset_together::covers_its_solids(body, &scope, &seen)?;
@@ -128,10 +130,10 @@ pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPo
         let joins =
             crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
         body.adopt(staged);
-        return Ok(joins);
+        return Ok(StagedMove::asking_nothing_of_the_factor(joins));
     }
     // The core's own group gates pass on a well-formed move set and are
     // the single-face verb's; they run again here, on charts known to
     // be whole and distinct, at the cost of one face lookup each.
-    crate::replace_face::offset_charts_staged(body, &moving, band, tol, join)
+    crate::replace_face::offset_charts_staged(body, &moving, band, tol, allowance, join)
 }

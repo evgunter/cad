@@ -11,7 +11,7 @@
 //! at any magnitude, overflow included ([`Ray::slab_enter`] carries
 //! the corner-by-corner argument).
 
-use geom_core::{Point3, Vec3};
+use geom_core::{Bounds, Ends, Point3, Vec3};
 
 use crate::aabb::Aabb;
 
@@ -196,11 +196,118 @@ impl Ray {
     /// lower bound, skipped axes only lower the fold, and the `0`
     /// floor lower-bounds the domain itself).
     pub fn slab_enter(&self, b: &Aabb) -> Option<f64> {
+        self.beam().slab_enter(b)
+    }
+
+    /// The beam of this one ray ([`Beam`]).
+    pub(crate) fn beam(&self) -> Beam {
+        let point = |x: f64| (x, x);
+        Beam {
+            origin: [self.origin.x, self.origin.y, self.origin.z].map(point),
+            dir: [self.dir.x, self.dir.y, self.dir.z].map(point),
+            from: 0.0,
+        }
+    }
+}
+
+/// **Every ray of a box of rays**: `o + t · d` over `t ∈ [from, ∞)`, for
+/// each origin `o` and direction `d` in their brackets, one interval an
+/// axis. It is how a ray held at an enclosing scalar asks a tree
+/// ([`crate::Bvh::along`]): a box is pruned only where no member reaches
+/// it. A [`Ray`] is the beam whose brackets are points and whose `from`
+/// is `0`.
+///
+/// A NaN anywhere makes the beam poison, which prunes nothing, as a
+/// poison ray does.
+#[derive(Clone, Copy, Debug)]
+pub struct Beam {
+    /// The origins, `(lo, hi)` on each axis.
+    origin: [(f64, f64); 3],
+    /// The directions, `(lo, hi)` on each axis.
+    dir: [(f64, f64); 3],
+    /// Where each member starts on its line, in units of its direction:
+    /// `0` at its origin, negative for one that starts behind it.
+    from: f64,
+}
+
+/// What one axis' slab leaves of a beam's parameter.
+enum Run {
+    /// No member is in the slab at any parameter.
+    Miss,
+    /// The slab bounds nothing.
+    Free,
+    /// Every parameter at which a member is in the slab lies between.
+    Between(f64, f64),
+}
+
+/// One axis of a [`Beam`] against the slab `[lo, hi]`.
+///
+/// A member in the slab at `t` has `t · d ∈ [lo − o, hi − o]`, so
+/// `t · d` lies in `[lo − o₁, hi − o₀]` over the origins `[o₀, o₁]`, and
+/// where the directions `[d₀, d₁]` hold no zero, `t` lies between the
+/// least and the greatest of the four corner quotients. A direction
+/// bracket that holds zero and is not zero bounds nothing here.
+fn run((o0, o1): (f64, f64), (d0, d1): (f64, f64), (lo, hi): (f64, f64)) -> Run {
+    if d0 == 0.0 && d1 == 0.0 {
+        return if o1 < lo || o0 > hi {
+            Run::Miss
+        } else {
+            Run::Free
+        };
+    }
+    if d0 <= 0.0 && d1 >= 0.0 {
+        return Run::Free;
+    }
+    let (a, b) = (slab_t(lo, o1, d0), slab_t(hi, o0, d0));
+    // `∞/∞` from an infinite component: no constraint.
+    if a.is_nan() || b.is_nan() {
+        return Run::Free;
+    }
+    let (mut near, mut far) = (a.min(b), a.max(b));
+    if d0 < d1 {
+        let (a, b) = (slab_t(lo, o1, d1), slab_t(hi, o0, d1));
+        if a.is_nan() || b.is_nan() {
+            return Run::Free;
+        }
+        (near, far) = (near.min(a).min(b), far.max(a).max(b));
+    }
+    Run::Between(near, far)
+}
+
+impl Beam {
+    /// The beam of the ray from `origin` along `dir` that starts at
+    /// parameter `from`, over the brackets of all three. A component that
+    /// does not certify makes it poison.
+    // sole-bounds: payload — the beam's constructor, as `Aabb::from_points` is the box's: the
+    // endpoints go into an f64 `Beam` and stop
+    pub fn of<T: Bounds>(origin: Point3<T>, dir: Vec3<T>, from: T) -> Self {
+        let ends = |x: T| x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
+        Self {
+            origin: [origin.x, origin.y, origin.z].map(ends),
+            dir: [dir.x, dir.y, dir.z].map(ends),
+            from: ends(from).0,
+        }
+    }
+
+    /// Whether any bracket is NaN.
+    pub fn is_poison(&self) -> bool {
+        self.from.is_nan()
+            || self
+                .origin
+                .iter()
+                .chain(&self.dir)
+                .any(|(lo, hi)| lo.is_nan() || hi.is_nan())
+    }
+
+    /// [`Ray::slab_enter`] for every member at once: a lower bound on
+    /// every parameter at which some member is in the box, or `None`
+    /// where no member reaches it.
+    pub fn slab_enter(&self, b: &Aabb) -> Option<f64> {
         self.slab_enter_widened(b, ITEM_WIDEN_STEPS)
     }
 
-    /// [`Ray::slab_enter`] with the hull widening ([`HULL_WIDEN_STEPS`])
-    /// — the internal-node test of [`crate::Bvh::ray`], deliberately
+    /// [`Beam::slab_enter`] with the hull widening ([`HULL_WIDEN_STEPS`])
+    /// — the internal-node test of the tree's ray queries, deliberately
     /// WEAKER than the per-item test so a hull prune can never
     /// out-prune the items under it (the constant's docs).
     pub(crate) fn slab_enter_hull(&self, b: &Aabb) -> bool {
@@ -211,40 +318,30 @@ impl Ray {
     /// per-endpoint outward widening.
     fn slab_enter_widened(&self, b: &Aabb, steps: u32) -> Option<f64> {
         // Poison is whole (module docs of `aabb`): a NaN anywhere in the
-        // box or the ray constrains nothing on any axis.
+        // box or the beam constrains nothing on any axis.
         if b.is_poison() || self.is_poison() {
-            return Some(0.0);
+            return Some(if self.from.is_nan() { 0.0 } else { self.from });
         }
-        let mut t_min = 0.0f64;
+        let mut t_min = self.from;
         let mut t_max = f64::INFINITY;
-        for (o, d, lo, hi) in [
-            (self.origin.x, self.dir.x, b.min_x, b.max_x),
-            (self.origin.y, self.dir.y, b.min_y, b.max_y),
-            (self.origin.z, self.dir.z, b.min_z, b.max_z),
+        for (o, d, slab) in [
+            (self.origin[0], self.dir[0], (b.min_x, b.max_x)),
+            (self.origin[1], self.dir[1], (b.min_y, b.max_y)),
+            (self.origin[2], self.dir[2], (b.min_z, b.max_z)),
         ] {
-            if d == 0.0 {
-                // The exact zero-direction arm (docs above): inside
-                // the closed slab ⇒ no constraint; strictly outside ⇒
-                // definitely disjoint, both sides.
-                if o < lo || o > hi {
-                    return None;
+            match run(o, d, slab) {
+                Run::Miss => return None,
+                Run::Free => {}
+                Run::Between(near, far) => {
+                    let near = widen_down(near, steps);
+                    let far = widen_up(far, steps);
+                    if near > t_min {
+                        t_min = near;
+                    }
+                    if far < t_max {
+                        t_max = far;
+                    }
                 }
-                continue;
-            }
-            let t0 = slab_t(lo, o, d);
-            let t1 = slab_t(hi, o, d);
-            // `∞/∞` from an infinite ray component: no constraint.
-            if t0.is_nan() || t1.is_nan() {
-                continue;
-            }
-            let (near, far) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
-            let near = widen_down(near, steps);
-            let far = widen_up(far, steps);
-            if near > t_min {
-                t_min = near;
-            }
-            if far < t_max {
-                t_max = far;
             }
         }
         (t_min <= t_max).then_some(t_min)

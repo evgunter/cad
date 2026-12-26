@@ -5,6 +5,7 @@ title: A thin disc less a bore tangent inside its rim leaves the two seam edges 
 status: open
 opened: 2026-12-12
 priority: P2
+cost: M
 ---
 
 
@@ -37,3 +38,13 @@ PR 5967 rules that a record and nothing else backs them.
 **Owed:** the Boolean records the two seam edges it leaves on one line
 here. Or, if they should be one edge, it joins them. Which of the two
 it is has not been read.
+
+## 2026-12-24: the witness builds, its seam pair recorded
+
+On main `e9cd8c59b6`, `A ∖ B` finishes at tier 3′ at every `h` that
+extrudes, at ε 1e-6, 1e-9, 1e-12 and 1.37e-12, but for `h = 1e-5` at ε
+1e-6 (exactly `Kε`), where every op refuses on a vertex `h` from a face.
+So no `h` in the lists above still refuses `UnrecordedContact`.
+`p10_the_sliver_family` now holds tier 3′ wherever it builds, and cites
+this row no more. Which change recorded the pair was not traced, so
+whether this row closes is its program's to say.

@@ -2,8 +2,9 @@
 id: the-expression-path-edit-cannot-refuse-as-prose
 kind: issue
 title: SetExpression cannot be bound: path_off_tree Debug-renders its address and the prose gate panics
-status: open
+status: closed
 opened: 2026-09-09
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -73,3 +74,7 @@ struck. The feature tree's shape guard
 remains here is the door itself: `DocEdit.set_expression` and its rows.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; priced E (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `set-expression-is-still-slot-addressed`
+
+The finding is carried in `set-expression-is-still-slot-addressed` under "Merged from"; one lane would do both.

@@ -2,8 +2,9 @@
 id: the-line-and-curve-quadrants-lean-is-decided-in-chart-units
 kind: issue
 title: present_vertex_corner decides its second axis's lean in chart units at the line's chart direction, so on a cylinder the corner row's band reads radians where it reads metres elsewhere
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -47,3 +48,7 @@ band that the pass did not measure.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: a scale finding with no failing case.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`present_vertex_corner` (`crates/topo/src/injective.rs`) normalises both directions by the chart's metric at the vertex (`length`, from the surface's jet), and its comment says that the lean is an angle on the surface and not in the chart's units.

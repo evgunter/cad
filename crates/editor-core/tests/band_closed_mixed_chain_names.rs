@@ -10,10 +10,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, len2, slid, table};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
-    evaluate, names::EntityKey, names::EntityRef,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId,
+    StableName, apply, names::EntityKey, names::EntityRef,
 };
 use geom_core::Tol;
 use std::f64::consts::PI;
@@ -36,19 +37,27 @@ fn rounded(x0: f64, y0: f64, w: f64, h: f64, r: f64) -> LoopProgram<editor_core:
         ProgramStep::At(len2([x0 + r, y0])),
         ProgramStep::LineTo(p(x0 + w - r, y0)),
         t(),
-        ProgramStep::TangentArcTo(p(x0 + w, y0 + r)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: p(x0 + w, y0 + r),
+        }),
         t(),
         ProgramStep::Line(len(h - 2.0 * r)),
         t(),
-        ProgramStep::TangentArcTo(p(x0 + w - r, y0 + h)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: p(x0 + w - r, y0 + h),
+        }),
         t(),
         ProgramStep::Line(len(w - 2.0 * r)),
         t(),
-        ProgramStep::TangentArcTo(p(x0, y0 + h - r)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: p(x0, y0 + h - r),
+        }),
         t(),
         ProgramStep::Line(len(h - 2.0 * r)),
         t(),
-        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::StartArriving,
+        }),
     ])
 }
 
@@ -70,6 +79,7 @@ fn prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     )
 }

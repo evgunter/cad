@@ -2,11 +2,13 @@
 id: the-shared-support-gates-annulus-beside-a-ladder-arm-has-no-fixture
 kind: issue
 title: The shared-support gate's annulus-beside-a-ladder arm has no fixture once a full revolve is one band
-status: open
+status: closed
 opened: 2026-11-23
 priority: P3
 cost: E
 refs: [a-full-revolves-curved-wall-carries-two-seam-meridians-nobody-wrote]
+closed: 2026-12-24
+pr: 10507
 ---
 
 Found by the LATHE one-band lane (2026-11-23, PR 7414).
@@ -32,3 +34,8 @@ A fixture whose shared face carries a ring and a ladder rim (for
 example, a plate's straight-sided outline beside a turned boss's rim on
 one face), pinning the refusal in both orders with its sequential
 recourse, or the arm lifted where an argument covers both walks.
+
+**Answered** (2026-12-24, branch `band/annulus-beside-mixed`): the arm is
+lifted, with the argument on `surgery::RimPlan`, and the pair has its
+fixtures: a boss (a shared wall) and a counterbore's step (a shared
+plane), in `band_rims_sharing_a_face`.

@@ -2,8 +2,9 @@
 id: uneven-station-lofts-cost-triangles-without-the-column-snap
 kind: issue
 title: Uneven-station lofts cost up to 14% triangles at degree 2, and 62% on a degree-3 loft, without the retired column snap; a cost lever if a real body needs it
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -50,3 +51,7 @@ commit (`NurbsCellGrid::band_schedule`'s fixpoint, `NurbsFaceBound::step_v_at`).
 Recorded so the option is not lost; nothing to do until a body pays it.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `row-raised-bands-cost-grows-with-the-band-spread`
+
+Both price what the band schedule costs an uneven-station loft, and neither has anything to do until a body pays it.

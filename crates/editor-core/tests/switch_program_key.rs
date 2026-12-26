@@ -12,10 +12,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{ang, len, len2, scl};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId, StepArg,
-    VarName, eval::ContentKey, evaluate, parse_formula,
+    VarName, eval::ContentKey, parse_formula,
 };
 use geom_core::Tol;
 
@@ -65,7 +66,7 @@ fn respelled(doc: &ProfileDoc, arg: StepArg, expr: Formula) -> ProfileDoc {
     let slots: Vec<SlotId> = doc
         .node(profile(doc))
         .expect("the profile is the first node")
-        .slots()
+        .own_slots()
         .into_iter()
         .filter(|s| matches!(*s, SlotId::Profile { arg: a, .. } if a == arg))
         .collect();
@@ -112,6 +113,36 @@ fn verb_tags_are_structure() {
         LoopProgram::circle_split(1.0, 1.0, 0.5, 2, 0.0).unwrap(),
     ]);
     assert_ne!(key_of(&a), key_of(&b));
+}
+
+/// **A written coordinate is in the profile's key**: a leg's end keeps the
+/// number, so one document and itself with the number moved by one bit are
+/// two keys. One document is re-spelled, since two authored apart differ
+/// in their steps' ids whatever they hold. The axis is held at the hasher
+/// (`eval::tag_vocabulary_tests`), where no id rides.
+#[test]
+fn a_written_coordinate_keys_the_profile() {
+    let one = 1.0_f64;
+    for (target, arg) in [
+        (ProgramTarget::AtX(len(one)), StepArg::TargetX),
+        (ProgramTarget::AtY(len(one)), StepArg::TargetY),
+    ] {
+        let doc = doc_with(vec![LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Toward {
+                dx: scl(1.0),
+                dy: scl(1.0),
+            },
+            ProgramStep::LineTo(target),
+            ProgramStep::Turn(ang(1.5)),
+            ProgramStep::Line(len(1.0)),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])]);
+        let same = respelled(&doc, arg, len(one));
+        assert_eq!(key_of(&doc), key_of(&same), "{arg:?}: one number");
+        let moved = respelled(&doc, arg, len(one.next_up()));
+        assert_ne!(key_of(&doc), key_of(&moved), "{arg:?}: one bit on");
+    }
 }
 
 /// The resolved-value convention, and **the one place it no longer

@@ -12,7 +12,7 @@ pr: 6684
 Filed by the ONECOPY `onecopy/unbuilt-recourse` lane (PR 6622). It is the
 second pass of the knot-API sweep the orchestrator asked for. The first pass, over
 `KnotAlgebraError` holders, filed
-`work/carverest/skin-renders-a-knot-api-recourse-to-the-loft-user.md` and
+`skin-renders-a-knot-api-recourse-to-the-loft-user` (closed) and
 `compose-elevation-refusal-renders-a-knot-api-recourse.md`.
 
 ## What

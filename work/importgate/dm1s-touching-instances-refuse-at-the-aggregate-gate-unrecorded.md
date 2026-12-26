@@ -5,6 +5,7 @@ title: dm1's bolts and nuts touch the l-bracket, and the assembled body's at-res
 status: open
 opened: 2026-11-04
 priority: P3
+cost: M
 ---
 
 
@@ -72,3 +73,5 @@ solid with 24 undecided contacts, so it may be a different matter.
 - `FreeCAD/FreeCAD-library` @ `abe9eaf52431`, `Generic objects/pushpins/drawing-pin-with-cover.stp` (FreeCAD; CC-BY-3.0; sha256 `f184facf63a9`)
 - `adafruit/Adafruit_CAD_Parts` @ `0be074c1c485`, `4056 USBC-to-microB-cable/4056-USB-C-to-micro-B.step` (Autodesk Translation Framework v11.7.0.108; MIT; sha256 `c6892fba3d39`)
 - `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/Parasolid/NIST/Tom_Kramer/batman/batman.step` (EDS - UNIGRAPHICS 10.5; US-Gov PD as asserted by NIST; sha256 `b5e580057b05`)
+
+- 2026-12-25 — **`abstract_pca.step` imports (PR 11219).** Its round seats were left undecided for the curved walls about them, each of which touches the plane it stands on along the seat's rim alone. Arm 1 of the census reads those walls' heights over that plane now, so the seats are recorded and the body passes: 2 solids, 9 faces, 15 edges, 10 vertices (`tier_gate`), a volume that agrees with the oracle's, and the same body after a second trip (`wild`). Whether the other five files move was not measured.

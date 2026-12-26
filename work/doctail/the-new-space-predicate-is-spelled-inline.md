@@ -2,7 +2,8 @@
 id: the-new-space-predicate-is-spelled-inline
 kind: issue
 title: "Is a new_space()" has no home in editor-core: matches!(.., Node::Space) is spelled inline beside Node::is_space
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-06
 priority: P3
 cost: E
@@ -28,3 +29,8 @@ Once it is there, the viewer's copy can re-export it or be deleted.
 The other `spaces_read` readers, `continuation.rs` (the delete hand-over's
 `otherwise`) and `edit.rs` `walk_readers`, ask about any space definer, not
 about a `new_space()`, so they need no change.
+
+## Closed
+
+`Node::is_new_space` is the one home. editor-core and the viewer both
+read it, and the viewer's own copy is gone.

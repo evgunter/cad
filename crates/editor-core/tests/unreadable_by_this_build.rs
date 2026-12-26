@@ -27,7 +27,10 @@
 
 use crate::fixture;
 
-use editor_core::{Node, PersistError, ProfileDoc, REGENERATE_RECOURSE, load, save};
+use editor_core::{
+    LoopProgram, Node, PersistError, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
+    ProgramTarget, REGENERATE_RECOURSE, load, save,
+};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 
@@ -47,6 +50,7 @@ fn small() -> String {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     save(&doc, Tol::witness()).expect("saves")
@@ -55,7 +59,7 @@ fn small() -> String {
 /// Splits a save into its header line and its body as a JSON value,
 /// so a mutation lands on the STRUCTURE and not on a byte offset.
 fn split(text: &str) -> (String, serde_json::Value) {
-    let (id_line, body) = text.split_once('\n').unwrap();
+    let (id_line, body) = crate::wire::header_and_body(text);
     (
         format!("{id_line}\n"),
         serde_json::from_str(body).expect("a save's body is JSON"),
@@ -104,6 +108,93 @@ fn an_unknown_variant_refuses_naming_it() {
         }
         other => panic!("an unknown variant must refuse unreadable, got {other:?}"),
     }
+}
+
+/// **`TangentArcTo` is no step**: a document that names it, for the arc
+/// `ArcTo` draws in the mode `End`, refuses by that name.
+#[test]
+fn a_step_named_tangent_arc_to_refuses_naming_it() {
+    let renamed = small().replacen("\"LineTo\":", "\"TangentArcTo\":", 1);
+    assert_ne!(renamed, small(), "the square has a straight side");
+    match load(&renamed, Tol::witness()) {
+        Err(err @ PersistError::Unreadable { .. }) => {
+            let msg = err.to_string();
+            assert!(msg.contains("unknown variant `TangentArcTo`"), "{msg}");
+            assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+        }
+        other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
+    }
+}
+
+/// **`ContinueTo` is no step**: a document that names it, for the leg
+/// `Tangent` and then `LineTo` draws, refuses by that name.
+#[test]
+fn a_step_named_continue_to_refuses_naming_it() {
+    let renamed = small().replacen("\"LineTo\":", "\"ContinueTo\":", 1);
+    assert_ne!(renamed, small(), "the square has a straight side");
+    match load(&renamed, Tol::witness()) {
+        Err(err @ PersistError::Unreadable { .. }) => {
+            let msg = err.to_string();
+            assert!(msg.contains("unknown variant `ContinueTo`"), "{msg}");
+            assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+        }
+        other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
+    }
+}
+
+/// **A stored `Line` straight off a leg's end loads, and its evaluation
+/// refuses at that step.** Every word of the document is one this build
+/// knows, and the load door judges no order of steps, as the edit doors
+/// judge none, so the document opens and its profile says what to write.
+///
+/// The bytes are a saved chain whose `Tangent` step is taken out, and
+/// the chain as saved replays.
+#[test]
+fn a_stored_line_off_a_leg_end_loads_and_refuses_at_that_step() {
+    let doc = ProfileDoc::empty_derived("a-stored-line-off-a-leg-end", Tol::witness());
+    let (doc, id) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            ids: Vec::new(),
+            on: None,
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
+                ProgramStep::Tangent,
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+        }),
+    );
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let replayed = |text: &str| {
+        let doc = load(text, Tol::witness()).expect("loads");
+        let Some(Node::Profile(program)) = doc.node(id) else {
+            panic!("{id} is the profile")
+        };
+        program
+            .pieces(&doc.var_env::<f64>(), Tol::witness())
+            .map(|_| ())
+    };
+    assert_eq!(replayed(&text), Ok(()), "the declared run replays");
+    let (header, mut v) = split(&text);
+    let profile = v["snapshot"]["nodes"]
+        .as_object_mut()
+        .and_then(|nodes| nodes.values_mut().find_map(|n| n.get_mut("Profile")))
+        .expect("the profile is an object");
+    let chain = profile["loops"][0]["Chain"].as_array_mut().unwrap();
+    assert_eq!(chain.remove(2), "Tangent");
+    profile["ids"][0].as_array_mut().unwrap().remove(2);
+    assert_eq!(
+        replayed(&join(&header, &v)),
+        Err(ProgramRefusal::Transition {
+            loop_: 0,
+            step: 2,
+            state: profile::TipState::DirectedPoint,
+            verb: Some(profile::Verb::Line),
+        })
+    );
 }
 
 /// A snapshot of the wrong JSON type: the refusal names the type the
@@ -193,40 +284,51 @@ fn a_missing_required_field_refuses_naming_it() {
 /// whose row the table now holds.
 const OLDER_SHAPED: &str = concat!(
     "id: c7e37d80a53df4cb1d21656a27d56c2d\n",
-    "{\"snapshot\":{\"id\":\"c7e37d80a53df4cb1d21656a27d56c2d\",\"mint\":{\"chain\":\"57d67edfcd",
-    "80ce1c859a3e352266b90eae6ca0d1707aecedd4f5a3ed0490e3c2\",\"log\":[{\"var\":\"1:b639d84",
-    "4bab8e826\"},{\"var\":\"2:74af9d633a64b77a\"},{\"var\":\"3:e49b83e35d1cfaf8\"},{\"var\":\"4:",
-    "9c83dccc6e32d7b3\"},{\"var\":\"5:d786bf1ceccb8f00\"},{\"var\":\"6:23ee116d75b4556b\"},{\"v",
-    "ar\":\"7:455ba71f3c08cba1\"},{\"var\":\"8:4665cdc912ba37b9\"},{\"node\":\"9:b5f34a51587e84",
-    "7a\"},{\"step\":\"10:f91a0724eaf428d4\"},{\"step\":\"11:1727f41743e500c9\"},{\"step\":\"12:4",
-    "0ebf48fc1ce9abb\"},{\"step\":\"13:5515fee17d00383e\"},{\"step\":\"14:74e05563fbf673eb\"},",
-    "{\"var\":\"15:11be59149cf7b592\"},{\"var\":\"16:a2264ed7bb3bdcb7\"},{\"node\":\"17:4a08cd5c",
-    "982f47a4\"},{\"var\":\"18:608252c10d916cfe\"},{\"var\":\"19:57d67edfcd80ce1c\"}]},\"nodes\"",
-    ":{\"9:b5f34a51587e847a\":{\"Profile\":{\"loops\":[{\"Chain\":[{\"At\":[\"1:b639d844bab8e826",
-    "\",\"2:74af9d633a64b77a\"]},{\"LineTo\":{\"Point\":[\"3:e49b83e35d1cfaf8\",\"4:9c83dccc6e3",
-    "2d7b3\"]}},{\"LineTo\":{\"Point\":[\"5:d786bf1ceccb8f00\",\"6:23ee116d75b4556b\"]}},{\"Lin",
-    "eTo\":{\"Point\":[\"7:455ba71f3c08cba1\",\"8:4665cdc912ba37b9\"]}},{\"LineTo\":\"Start\"}]}",
-    "],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f41743e500c9\",\"12:40ebf48fc1ce9abb\",\"13:",
-    "5515fee17d00383e\",\"14:74e05563fbf673eb\"]]}},\"17:4a08cd5c982f47a4\":{\"Extrude\":{\"p",
-    "rofile\":\"15:11be59149cf7b592\",\"distance\":\"16:a2264ed7bb3bdcb7\"}}},\"vars\":{\"1:b63",
-    "9d844bab8e826\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"val",
-    "ue\":0.0,\"display_unit\":\"m\"}}}},\"2:74af9d633a64b77a\":{\"kind\":\"Length\",\"def\":{\"Fre",
-    "e\":{\"Continuous\":{\"dim\":\"Length\",\"value\":0.0,\"display_unit\":\"m\"}}}},\"3:e49b83e35",
-    "d1cfaf8\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":1.",
-    "0,\"display_unit\":\"m\"}}}},\"4:9c83dccc6e32d7b3\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"C",
-    "ontinuous\":{\"dim\":\"Length\",\"value\":0.0,\"display_unit\":\"m\"}}}},\"5:d786bf1ceccb8f0",
-    "0\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":1.0,\"dis",
-    "play_unit\":\"m\"}}}},\"6:23ee116d75b4556b\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continu",
-    "ous\":{\"dim\":\"Length\",\"value\":1.0,\"display_unit\":\"m\"}}}},\"7:455ba71f3c08cba1\":{\"k",
-    "ind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":0.0,\"display_u",
-    "nit\":\"m\"}}}},\"8:4665cdc912ba37b9\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{",
-    "\"dim\":\"Length\",\"value\":1.0,\"display_unit\":\"m\"}}}},\"15:11be59149cf7b592\":{\"kind\":",
-    "\"Profile\",\"def\":{\"Output\":{\"node\":\"9:b5f34a51587e847a\",\"port\":0}}},\"16:a2264ed7b",
-    "b3bdcb7\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":1.",
-    "0,\"display_unit\":\"m\"}}}},\"18:608252c10d916cfe\":{\"kind\":\"Body\",\"def\":{\"Output\":{\"",
-    "node\":\"17:4a08cd5c982f47a4\",\"port\":0}}},\"19:57d67edfcd80ce1c\":{\"kind\":\"Space\",\"d",
-    "ef\":{\"Output\":{\"node\":\"17:4a08cd5c982f47a4\",\"port\":1}}}},\"epsilon\":1e-09,\"witnes",
-    "ses\":{},\"metadata\":{},\"appearance\":[]}}",
+    "{\"snapshot\":{\"id\":\"c7e37d80a53df4cb1d21656a27d56c2d\",\"mint\":{\"chain",
+    "\":\"acadf5efac0ad8838fb73c7b24e3ac666d3b393bb13becedd062f8bba7ed87c3\",\"lo",
+    "g\":[{\"var\":\"1:b639d844bab8e826\"},{\"var\":\"2:74af9d633a64b77a\"},{\"va",
+    "r\":\"3:e49b83e35d1cfaf8\"},{\"var\":\"4:9c83dccc6e32d7b3\"},{\"var\":\"5:d7",
+    "86bf1ceccb8f00\"},{\"var\":\"6:23ee116d75b4556b\"},{\"var\":\"7:455ba71f3c08",
+    "cba1\"},{\"var\":\"8:4665cdc912ba37b9\"},{\"node\":\"9:b5f34a51587e847a\"},{",
+    "\"step\":\"10:f91a0724eaf428d4\"},{\"step\":\"11:1727f41743e500c9\"},{\"step",
+    "\":\"12:40ebf48fc1ce9abb\"},{\"step\":\"13:5515fee17d00383e\"},{\"step\":\"1",
+    "4:74e05563fbf673eb\"},{\"var\":\"15:11be59149cf7b592\"},{\"var\":\"16:a2264e",
+    "d7bb3bdcb7\"},{\"var\":\"17:81ce999350e904b5\"},{\"var\":\"18:17f56160ae79b3",
+    "81\"},{\"node\":\"19:d301f272079c5ac3\"},{\"var\":\"20:2e7c9215bee53fb4\"},{",
+    "\"var\":\"21:acadf5efac0ad883\"}]},\"nodes\":{\"9:b5f34a51587e847a\":{\"Prof",
+    "ile\":{\"loops\":[{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
+    "64b77a\"]},{\"LineTo\":{\"Point\":[\"3:e49b83e35d1cfaf8\",\"4:9c83dccc6e32d7",
+    "b3\"]}},{\"LineTo\":{\"Point\":[\"5:d786bf1ceccb8f00\",\"6:23ee116d75b4556b",
+    "\"]}},{\"LineTo\":{\"Point\":[\"7:455ba71f3c08cba1\",\"8:4665cdc912ba37b9\"]",
+    "}},{\"LineTo\":\"Start\"}]}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
+    "43e500c9\",\"12:40ebf48fc1ce9abb\",\"13:5515fee17d00383e\",\"14:74e05563fbf6",
+    "73eb\"]]}},\"19:d301f272079c5ac3\":{\"Extrude\":{\"profile\":\"15:11be59149c",
+    "f7b592\",\"distance\":\"16:a2264ed7bb3bdcb7\",\"slide\":[\"17:81ce999350e904",
+    "b5\",\"18:17f56160ae79b381\"]}}},\"vars\":{\"1:b639d844bab8e826\":{\"kind\":",
+    "\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":0",
+    ".0,\"display_unit\":\"m\"}}}},\"2:74af9d633a64b77a\":{\"kind\":\"Length\",\"",
+    "def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":0.0,\"display_",
+    "unit\":\"m\"}}}},\"3:e49b83e35d1cfaf8\":{\"kind\":\"Length\",\"def\":{\"Free",
+    "\":{\"Continuous\":{\"dim\":\"Length\",\"value\":1.0,\"display_unit\":\"m\"}",
+    "}}},\"4:9c83dccc6e32d7b3\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continu",
+    "ous\":{\"dim\":\"Length\",\"value\":0.0,\"display_unit\":\"m\"}}}},\"5:d786b",
+    "f1ceccb8f00\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim",
+    "\":\"Length\",\"value\":1.0,\"display_unit\":\"m\"}}}},\"6:23ee116d75b4556b",
+    "\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length",
+    "\",\"value\":1.0,\"display_unit\":\"m\"}}}},\"7:455ba71f3c08cba1\":{\"kind\"",
+    ":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":",
+    "0.0,\"display_unit\":\"m\"}}}},\"8:4665cdc912ba37b9\":{\"kind\":\"Length\",",
+    "\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length\",\"value\":1.0,\"displa",
+    "y_unit\":\"m\"}}}},\"15:11be59149cf7b592\":{\"kind\":\"Profile\",\"def\":{\"",
+    "Output\":{\"node\":\"9:b5f34a51587e847a\",\"port\":0}}},\"16:a2264ed7bb3bdcb",
+    "7\":{\"kind\":\"Length\",\"def\":{\"Free\":{\"Continuous\":{\"dim\":\"Length",
+    "\",\"value\":1.0,\"display_unit\":\"m\"}}}},\"17:81ce999350e904b5\":{\"kind",
+    "\":\"Length\",\"def\":{\"Defined\":{\"Zero\":\"Length\"}}},\"18:17f56160ae79",
+    "b381\":{\"kind\":\"Length\",\"def\":{\"Defined\":{\"Zero\":\"Length\"}}},\"2",
+    "0:2e7c9215bee53fb4\":{\"kind\":\"Body\",\"def\":{\"Output\":{\"node\":\"19:d",
+    "301f272079c5ac3\",\"port\":0}}},\"21:acadf5efac0ad883\":{\"kind\":\"Space\",",
+    "\"def\":{\"Output\":{\"node\":\"19:d301f272079c5ac3\",\"port\":1}}}},\"epsil",
+    "on\":1e-09,\"witnesses\":{},\"metadata\":{},\"appearance\":[]}}",
     "\n"
 );
 

@@ -404,7 +404,7 @@ fn a_wedge_cap_moved_into_its_cone_builds_on_the_hyperbola() {
     for &cap in &caps {
         let mut work = body.clone();
         let signed = body.get_face(cap).unwrap().sense.signed(-d);
-        topo::replace_face_offset(&mut work, cap, signed, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(&mut work, cap, signed, Tol::witness(), geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
             panic!(
                 "cap {cap:?} moves in: {}",
                 e.render(geom_brep::recourse::Reading::Build)
@@ -506,7 +506,14 @@ fn an_offset_axis_normal_cap_passes_the_pose_gate() {
     let (origin, normal) = (frame.origin(), frame.axis());
     for d in [0.05, -0.05] {
         let mut work = body.clone();
-        topo::replace_face_offset(&mut work, disc, d, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut work,
+            disc,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "d {d}: the disc moves along the cone, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)

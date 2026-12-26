@@ -2,8 +2,9 @@
 id: a-ball-split-on-its-equator-and-turned-refuses-every-op-below-the-basin-floor
 kind: issue
 title: Two halves of one ball, the upper turned θ about a diameter, refuse every op (CurvedPierceUnsupported) below the basin floor: meet's sub-floor Meter refusal reaches a body door, where main before the reader built it at 1e-9
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [5190, 5227]
@@ -71,3 +72,7 @@ The parent row's first route: below the basin floor, carry the contact
 as a run (a `Pose` arm), so two great circles crossing at `θ` meet at
 their run's points rather than refusing. Land the door row above with
 it, at ε = 1e-9, 1e-6 and 1e-12.
+
+## Closed (2026-12-24, tracker clean-up): merged into `curve-pair-polish-meters-refuse-shallow-meetings`
+
+It is the body door of that row's second window and has the same fix. The pose, its closed forms and the ε rows owed are carried there.

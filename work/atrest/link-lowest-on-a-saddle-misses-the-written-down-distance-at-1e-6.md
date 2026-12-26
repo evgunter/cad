@@ -1,7 +1,7 @@
 ---
 id: link-lowest-on-a-saddle-misses-the-written-down-distance-at-1e-6
 kind: issue
-title: link: lowest_on over a saddle reads a distance past the written-down one at ε 1e-6 (fuzz seed 0x5699dbe74052c908)
+title: link's lowest_on over a saddle misses the written-down distance by 3e-5 to 3e-4 on three fuzz seeds, one at the default ε
 status: open
 opened: 2026-10-29
 priority: P2
@@ -41,3 +41,12 @@ random seed. Reproduce:
 CAD_FUZZ_SEED=0x3e00588bb053d934 CAD_FUZZ_EFFORT=1 \
   cargo nextest run -p topo -E 'test(offset_and_lowest_on_meet_the_written_down_distance)'
 ```
+
+## Merged from link-oracle-saddle-lowest-on-misreads-at-1e-6
+
+A third seed of the same fuzzer, `0x370a9acaa1355477` at 1e-6: the
+saddle's lowest on `(0.20499, -0.61401, 0.18795)`–`(-0.14204, 0.94118,
+-0.90094)` reads -0.142313290562546, not -0.14203717144214023, a miss of
+2.8e-4. Pin the seeds as deterministic rows beside the fix, which is
+either in the `lowest_on` reading of a saddle or in the oracle's
+written-down value.

@@ -2,8 +2,9 @@
 id: a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites
 kind: issue
 title: On a spline chart, two sites in topo::injective (the corner's mixed sine and the second-order curving) still read a linear separator over the interval box; the other two of the four now read through rates_on
-status: open
+status: closed
 opened: 2026-12-09
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -53,9 +54,11 @@ it. In `crates/topo/src/injective.rs`:
   through the carrier's frame on an analytic chart. Answered there. On a
   spline chart `rate_on` reads the world jets dotted, as the box did:
   the centred form it met them with there is gone. A spline face is
-  presented in its own chart coordinates (every affine presentation is
-  a plane's), where the middle reads the whole rectangle's jet, so the
-  centred form held the direct reading and could not narrow it.
+  presented in its own chart coordinates (so it was on 2026-12-20; a
+  spline quadrant is now presented by an affine map, and the row that
+  this one merged into says what that leaves unmeasured), where the
+  middle reads the whole rectangle's jet, so the centred form held the
+  direct reading and could not narrow it.
   Instrumented over the topo and sweep fast sets, it ran 19 times in
   topo and 60 in sweep, and never narrowed it.
 - `sign_on`'s `Zero::Corner` arm reads its numerator `n·Φ_xy`, and
@@ -68,3 +71,7 @@ it. In `crates/topo/src/injective.rs`:
 
 What remains is that spline residue, and the measurement this row asked
 for on the apex census, which was not taken.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient`
+
+`a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient` now carries this finding, its evidence and what its fix needs.

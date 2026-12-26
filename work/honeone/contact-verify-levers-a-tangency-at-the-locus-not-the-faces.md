@@ -2,8 +2,9 @@
 id: contact-verify-levers-a-tangency-at-the-locus-not-the-faces
 kind: issue
 title: contact_verify's tangency table levers a declared contact's second order at the locus's own extent, not its faces'
-status: open
+status: closed
 opened: 2026-10-15
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes]
@@ -42,3 +43,7 @@ meet, and its second order at the faces' shared run off the locus
 door and the census at rest do. What this row still holds is the
 surface-level `tangent_locus_relation`, which knows no faces and levers
 at the locus's own extent.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Every non-test caller now passes the faces' reach. `tangent_pair_relation`, `tangent_table_at_rest` and the edge-face form (`crates/topo/src/boolean/mod.rs`) all call `tangent_locus_relation_within` with a `TouchReach` over the two faces' meet. The surface-level `tangent_locus_relation`, which this row still held open, is called only by tests.

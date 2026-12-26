@@ -387,13 +387,10 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
         tol,
     );
     let refusal = subtract(&a, &tool(4.0 * tol.eps()), tol).err();
-    let Some(
-        refusal @ BooleanError::Escalated {
-            decision: topo::BooleanDecision::LineEdges,
-            diag,
-        },
-    ) = refusal
-    else {
+    let Some(refusal) = refusal else {
+        panic!("built, not the line's escalation");
+    };
+    let Some((topo::BooleanDecision::LineEdges, diag)) = refusal.escalated() else {
         panic!("{refusal:?}, not the line's escalation");
     };
     assert_eq!(
@@ -434,11 +431,8 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
     let refusal = subtract(&around, &tool(4.0 * tol.eps()), tol).err();
     assert!(
         matches!(
-            refusal,
-            Some(BooleanError::Escalated {
-                decision: topo::BooleanDecision::LineEdges,
-                ..
-            })
+            refusal.as_ref().and_then(BooleanError::escalated),
+            Some((topo::BooleanDecision::LineEdges, _))
         ),
         "the box round them: {refusal:?}, not the cavity line's escalation"
     );
@@ -473,10 +467,8 @@ fn a_minted_edges_in_band_gap_is_the_operands_own() {
         tol,
     );
     let refusal = subtract(&a, &tool, tol).err();
-    let Some(BooleanError::Escalated {
-        decision: topo::BooleanDecision::Containment { .. },
-        diag,
-    }) = refusal
+    let Some((topo::BooleanDecision::Containment { .. }, diag)) =
+        refusal.as_ref().and_then(BooleanError::escalated)
     else {
         panic!("{refusal:?}, not the containment's escalation");
     };
@@ -1000,8 +992,8 @@ fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
     topo::finish(topo::Built::of(b), tol).map(|done| done.bar())
 }
 
-/// **A sliver corner: one line within the band refuses unrecorded; an
-/// angle the band does not decide finishes at tier 3.** The prism of
+/// **A sliver corner: one line within the band refuses unrecorded; at an
+/// angle the band does not decide tier 3 refuses it undecided.** The prism of
 /// [`sliver_corner`], hand-built (the profile door refuses the same
 /// corner `NonSimple` first), its short side leaving the origin decided
 /// the same way as the long side `(0, 0)–(2, 0)`:
@@ -1010,18 +1002,20 @@ fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
 ///   30 ε at 1°, 100 ε at 0.3°, 1000 ε at 0.03°): the two are one line
 ///   overlapping along the short side, a coincidence no record backs, and
 ///   the gate refuses it `UnrecordedContact` at both ends of the corner's
-///   wall edge. Main finished it at tier 3: a shape that built there
+///   wall edge, with the short side's far end resting on the long one. Main finished it at tier 3: a shape that built there
 ///   refuses until something records the contact, and no producer makes
 ///   it.
 /// - **Its far end in band** (15 ε at 30°, 30 ε at 15°, 100 ε at 4°):
 ///   decided the same way, but the census reads no overlap along a
-///   length, so tier 3 passes it as not one line and the gate finishes it
-///   at tier 3.
+///   length, so tier 3 hands on no coincidence. Each cap's boundary runs
+///   on from the short side's far end, which stands in band of the long
+///   side, and whether those two parts meet is undecided: tier 3's
+///   self-meeting arm refuses `LoopSelfMeetingUndecided` on each cap.
 ///
 /// Red if the census's line reading is dropped (the in-band corner is
 /// handed on and refuses), or the coincidence passes unrecorded.
 #[test]
-fn a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle() {
+fn a_sliver_corner_refuses_unrecorded_on_one_line_and_undecided_at_an_in_band_angle() {
     for (arm, deg) in [(15.0, 3.0), (30.0, 1.0), (100.0, 0.3), (1000.0, 0.03)] {
         let got = sliver_corner(arm, deg);
         assert!(
@@ -1029,18 +1023,99 @@ fn a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_ang
             && f.as_slice().iter().all(|f| matches!(
                 f,
                 ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeEdgeOverlap { .. }
+                        | CensusContact::VertexOnEdge { .. },
+                    ..
+                }
+            )) && f.as_slice().iter().filter(|f| matches!(
+                f,
+                ValidationError::UnrecordedContact {
                     contact: CensusContact::EdgeEdgeOverlap { .. },
                     ..
                 }
-            ))),
+            )).count() == 2),
             "one line: arm {arm} ε at {deg}°: {got:?}"
         );
     }
     for (arm, deg) in [(15.0, 30.0), (30.0, 15.0), (100.0, 4.0)] {
-        assert_eq!(
-            sliver_corner(arm, deg).map_err(topo::NotFinished::into_findings),
-            Ok(topo::Bar::Tier3),
-            "in band: arm {arm} ε at {deg}°"
+        let got = sliver_corner(arm, deg);
+        assert!(
+            matches!(&got, Err(f) if f.as_slice().len() == 2
+            && f.as_slice().iter().all(|f| matches!(
+                f,
+                ValidationError::LoopSelfMeetingUndecided {
+                    why: topo::SelfMeetingUnread::Escalated(_),
+                    ..
+                }
+            ))),
+            "in band: arm {arm} ε at {deg}°: {got:?}"
+        );
+    }
+}
+
+/// **A run two solids share at a shallow angle is one line to the boolean's
+/// own check**, as it is to pass 5. A brick balanced on an edge of a block
+/// touches it along that edge alone, no face of the one in a plane of the
+/// other. Turned by `1e-4` about the middle of the 3,000 zeros they share,
+/// it stays within the zero of the edge, and tilts out of the band past
+/// them. The union builds, its two wedges on opposite sides of the line.
+/// Cut from a box round both, its reversal is refused before it is made, as
+/// the brick's that is not turned is. Red where the check reads the turned
+/// pair as no line: the box is then cut, and the result refused.
+#[test]
+fn a_brick_balanced_on_an_edge_at_a_shallow_angle_is_refused_its_revert() {
+    use geom_core::{RigidMotion, UnitVec3};
+    let tol = t();
+    let turn = 1e-4;
+    let run = 0.3 * tol.eps() / turn;
+    let block = posed_box(
+        "the block",
+        [(-1.0, 1.0), (-1.0, 0.0), (0.0, 1.0)],
+        &Pose::rest(),
+        tol,
+    );
+    let round = posed_box(
+        "the box round both",
+        [(-4.0, 5.0), (-4.0, 4.0), (-4.0, 5.0)],
+        &Pose::rest(),
+        tol,
+    );
+    let start = 1.0 - run;
+    let brick = posed_box(
+        "the brick",
+        [(start, start + 2.0), (0.0, 0.5), (1.0, 1.5)],
+        &Pose::rest(),
+        tol,
+    );
+    let turned = |body: &AtRestBody<f64>, at: f64, axis: Vec3<f64>, by: f64| {
+        let motion = RigidMotion::rotation_about_axis(
+            Point3::new(at, 0.0, 1.0),
+            UnitVec3::squared(axis),
+            by,
+        )
+        .unwrap();
+        body.moved_by(&topo::Isometry::Proper(motion), tol).unwrap()
+    };
+    let balanced = turned(&brick, start, Vec3::unit_x(), core::f64::consts::FRAC_PI_4);
+    let shallow = turned(&balanced, 1.0 - run / 2.0, Vec3::unit_z(), turn);
+    for (what, brick) in [("along the edge", balanced), ("turned", shallow)] {
+        let both = topo::union(&brick, &block, tol)
+            .unwrap_or_else(|e| panic!("{what}: the union refused: {e:?}"));
+        let BooleanResult::Body(both) = both else {
+            panic!("{what}: the union is empty");
+        };
+        assert_eq!(both.body.solids().count(), 2, "{what}: they touch");
+        let cut = subtract(&round, &both.body, tol);
+        assert!(
+            matches!(
+                cut,
+                Err(BooleanError::Revert {
+                    operand: Operand::B,
+                    source: RevertError::CoincidentEdges { .. },
+                })
+            ),
+            "{what}: {:?}",
+            cut.map(|_| "built")
         );
     }
 }

@@ -107,7 +107,7 @@ pub(super) fn spiric_plane_method<T: Decide>(
 ) -> Result<super::cross::Walked<T>, &'static str> {
     use super::cross::Walked;
     match spiric_roots(span, (line, across, sine), band) {
-        Ok(found) => Ok(Walked::found(found)),
+        Ok(found) => Ok(Walked::closed(found)),
         Err(MeetFault::Contradiction { readings }) => Err(readings),
         Err(MeetFault::Desync) => {
             Err("the spiric × plane method was handed a carrier that is not a spiric")
@@ -381,17 +381,37 @@ mod tests {
 
     /// **The oval's side**: the line `P ∩ Q` meets the torus on the
     /// other oval, across the axis's projection, at roots that are no
-    /// meeting of this one.
+    /// meeting of this one. Each plane passes through the span's cover ball,
+    /// so that the section is not shown clear by it: across the mirror
+    /// oval's middle, and over both ovals.
     #[test]
     fn a_line_across_the_mirror_oval_alone_meets_none_of_this_one() {
-        let pose = meets_as_oracle("y = −5", (Point3::new(0.0, -5.0, 0.0), Vec3::unit_y()), 0);
-        assert!(matches!(pose, Pose::Isolated(_)), "y = −5: {pose:?}");
+        let (centre, radius) = ball();
+        let past = 0.5 * (farthest() + radius);
+        let mirror = Point3::new(0.0, -centre.y, 0.0);
         let pose = meets_as_oracle(
-            "past the tube",
-            (Point3::new(0.0, 0.0, 2.0), Vec3::unit_z()),
+            "the mirror's middle",
+            (mirror, leaning(0.5 * past / centre.y)),
             0,
         );
+        assert!(
+            matches!(pose, Pose::Isolated(_)),
+            "the mirror's middle: {pose:?}"
+        );
+        let over = Point3::new(0.0, 0.0, 0.5 * (MINOR + radius));
+        let pose = meets_as_oracle("past the tube", (over, Vec3::unit_z()), 0);
         assert!(matches!(pose, Pose::Isolated(_)), "past the tube: {pose:?}");
+    }
+
+    /// **A plane clear of the section's ball is apart, whatever its line does
+    /// elsewhere**: across the mirror oval, and grazing it, where the method
+    /// refuses the line.
+    #[test]
+    fn a_plane_clear_of_the_oval_is_apart_whatever_the_mirror_reads() {
+        for y in [-5.0, -((R + MINOR).powi(2) - OFFSET.powi(2)).sqrt()] {
+            let pose = meets_as_oracle("clear", (Point3::new(0.0, y, 0.0), Vec3::unit_y()), 0);
+            assert!(matches!(pose, Pose::Apart), "y = {y}: {pose:?}");
+        }
     }
 
     /// **Lies and Apart**: the spiric's own plane in either sense, and a
@@ -428,13 +448,30 @@ mod tests {
         );
     }
 
-    /// The radius of the span's cover ball: the parallel rung's lever.
-    fn lever() -> f64 {
+    /// The span's cover ball.
+    fn ball() -> (Point3<f64>, f64) {
         oval()
             .cover_over(geom::cover::ParamWindow::new(SPAN.0, SPAN.1))
             .unwrap()
             .ball()
-            .1
+    }
+
+    /// Its radius: the parallel rung's lever.
+    fn lever() -> f64 {
+        ball().1
+    }
+
+    /// How far the oval reaches from its ball's centre.
+    fn farthest() -> f64 {
+        let (centre, _) = ball();
+        let off = |v: f64| (oval_at((R, MINOR, OFFSET), v) - centre).norm();
+        turn_extremes(off).into_iter().map(off).fold(0.0, f64::max)
+    }
+
+    /// The unit normal of a plane whose trace on the oval's plane climbs
+    /// toward it by the sine `s`.
+    fn leaning(s: f64) -> Vec3<f64> {
+        Vec3::new(0.0, -s, (1.0 - s * s).sqrt())
     }
 
     /// **A tilt in the parallel rung's gap**: levered over the span to
@@ -531,19 +568,47 @@ mod tests {
         Ok(Some(want.len()))
     }
 
+    /// Which reading `cross` refuses `curve` over `span` against the plane
+    /// on, where it refuses on an end that stands in the band's gap off
+    /// it, escalated (C5: an end the band reads in its gap owns no
+    /// meeting, and a root whose run to it the band does not read
+    /// escalates over that run): the run's question whether its end is
+    /// off, or the end pass's own reading of the end.
+    fn refused_on_a_gap_end(
+        curve: &Curve3<f64>,
+        span: (f64, f64),
+        origin: Point3<f64>,
+        normal: Vec3<f64>,
+    ) -> Option<geom_core::Predicate> {
+        use super::super::carrier_distance::EndRunRead;
+        let Err(refusal) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
+            return None;
+        };
+        [span.0, span.1].into_iter().find_map(|t| {
+            let off = (curve.eval(t) - origin).dot(normal.normalize()).abs();
+            let in_gap = off > band().zero() && off <= band().escalate();
+            [EndRunRead::Off.erased(), EndRunRead::At.erased()]
+                .into_iter()
+                .find(|&p| in_gap && refusal.escalated_over(t, p))
+        })
+    }
+
     /// **A plane all but parallel to the spiric's** (`[simple.conditioned]`):
     /// tilted by θ from 1e-2 down to 3e-8 about two axes of the oval's
     /// plane, each through a line that crosses the oval twice. The line
     /// where the planes meet is read in the oval's own plane, so a meeting
     /// stands off the exact one by the planes' own conditioning, `1/θ`, and
     /// no worse: every tilt answers both meetings, each on the plane to
-    /// within the band's zero and at the oracle's crossing along the oval.
+    /// within the band's zero and at the oracle's crossing along the oval,
+    /// but where an end of the arc stands in the band's gap off the plane
+    /// (two poses about `m`, at θ 1e-7 and 3e-8): there it refuses on that
+    /// end.
     #[test]
     fn a_plane_near_the_spirics_own_answers_to_its_digits() {
         let tilts = [
             1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7, 3e-8,
         ];
-        let mut wrong = Vec::new();
+        let (mut wrong, mut at_a_gap_end) = (Vec::new(), Vec::new());
         for theta in tilts {
             let (sin, cos) = f64::sin_cos(theta);
             for (label, origin, normal) in [
@@ -560,11 +625,20 @@ mod tests {
             ] {
                 match read_against_oracle(origin, normal) {
                     Ok(Some(2)) => {}
+                    Ok(None) => match refused_on_a_gap_end(&oval(), SPAN, origin, normal) {
+                        Some(reading) => at_a_gap_end.push(reading),
+                        None => wrong.push(format!("θ {theta}, {label}: Ok(None)")),
+                    },
                     other => wrong.push(format!("θ {theta}, {label}: {other:?}")),
                 }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+        assert_eq!(
+            at_a_gap_end,
+            [super::super::carrier_distance::EndRunRead::Off.erased(); 2],
+            "refused on an end in the gap, on its root's run"
+        );
     }
 
     /// **A near miss in the band is no miss** (`[simple.conditioned]`):
@@ -793,14 +867,17 @@ mod tests {
     /// refuses, and every gap of twice it or more answers the oracle's
     /// crossings, except where the line × torus ladder itself refuses on
     /// one of the door's lines (its band about the tube's top and bottom
-    /// circles is wide, `line_torus_roots`). The review's poses are pinned
+    /// circles is wide, `line_torus_roots`), and where an end of the arc
+    /// stands in the band's gap off the plane, which refuses on that end
+    /// (C5): on the root's run to it, or, where a point of that run is
+    /// decided off, on the end's own reading. The review's poses are pinned
     /// beside the sweep.
     #[test]
     fn an_oval_wholly_inside_the_band_off_the_plane_refuses() {
         let escalate = band().escalate();
         let span = (-3.1, 3.1);
         let mut wrong = Vec::new();
-        let mut excused = 0;
+        let (mut excused, mut at_a_gap_end) = (0, Vec::new());
         for (torus, long) in [
             ((5.0, 0.1, 4.85), true),
             ((5.0, 0.05, 4.94), true),
@@ -868,6 +945,14 @@ mod tests {
                                     {
                                         excused += 1;
                                     }
+                                    Ok(None) => {
+                                        match refused_on_a_gap_end(&curve, span, origin, normal) {
+                                            Some(reading) => at_a_gap_end.push(reading),
+                                            None => wrong.push(format!(
+                                                "{label}: a gap {gap} past it read Ok(None)"
+                                            )),
+                                        }
+                                    }
                                     got => wrong
                                         .push(format!("{label}: a gap {gap} past it read {got:?}")),
                                 }
@@ -882,6 +967,18 @@ mod tests {
             eprintln!("torus {torus:?}: arm {arm}, {wholly} ovals wholly in band");
         }
         eprintln!("{excused} past the band refused on the ladder's own band");
+        // Refused on the root's run to the end, or, where a point of that
+        // run is decided off, on the end's own reading (`cross`'s end pass).
+        let on = |p: geom_core::Predicate| at_a_gap_end.iter().filter(|&&r| r == p).count();
+        let (off, at) = (
+            super::super::carrier_distance::EndRunRead::Off,
+            super::super::carrier_distance::EndRunRead::At,
+        );
+        assert_eq!(
+            (on(off.erased()), on(at.erased()), at_a_gap_end.len()),
+            (6, 2, 8),
+            "past the band, refused on an end in the gap: {at_a_gap_end:?}"
+        );
         // The review's poses: torus (5, 0.1) at 4.85, the plane through
         // the oval's lowest point 0.02 of the escalation under it.
         let torus = (5.0, 0.1, 4.85);
@@ -908,18 +1005,28 @@ mod tests {
         assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
     }
 
-    /// **A graze of the other oval refuses**: the plane square to the
-    /// oval's plane through the mirror oval's outermost point misses this
-    /// oval, but the line × torus ladder reads the whole line, which
-    /// grazes the torus there, so the reading refuses rather than answer
-    /// a count it cannot certify.
+    /// **A graze of the other oval refuses**: a plane that touches the
+    /// mirror oval from above and climbs past this one, through its cover
+    /// ball. It misses this oval, but the line × torus ladder reads the whole
+    /// line, which grazes the torus there, so the reading refuses rather than
+    /// answer a count it cannot certify.
     #[test]
     fn a_line_grazing_the_mirror_oval_refuses() {
         let curve = oval();
-        let far = ((R + MINOR).powi(2) - OFFSET.powi(2)).sqrt();
+        let (centre, radius) = ball();
+        let normal = leaning(0.25 * (radius - MINOR) / centre.y);
+        let mirror = |v: f64| {
+            let p = oval_at((R, MINOR, OFFSET), v);
+            Point3::new(p.x, -p.y, p.z)
+        };
+        let height = |v: f64| (mirror(v) - Point3::origin()).dot(normal);
+        let top = turn_extremes(height)
+            .into_iter()
+            .max_by(|&a, &b| height(a).total_cmp(&height(b)))
+            .unwrap();
         let got = cross(
             &Span::new(&curve, SPAN),
-            &plane(Point3::new(0.0, -far, 0.0), Vec3::unit_y()),
+            &plane(mirror(top), normal),
             band(),
         );
         assert!(got.is_err(), "{got:?}");

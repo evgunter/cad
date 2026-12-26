@@ -294,15 +294,12 @@ fn survives_wire_four_segment_dome_one_band_structure() {
         kind_of(t.walls()[0][1].unwrap()),
         Surface::Cylinder { .. }
     ));
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = kind_of(t.walls()[0][2].unwrap())
-    else {
+    let Surface::Cone { frame, slope, .. } = kind_of(t.walls()[0][2].unwrap()) else {
         panic!("cone wall");
     };
     let apex = frame.origin();
     assert!(apex.distance(Point3::new(0.0, 2.0, 0.0)) < 1e-12);
-    assert!((half_angle.get() - FRAC_PI_2 / 2.0).abs() < 1e-12);
+    assert!((slope.get() - 1.0).abs() < 1e-12);
     assert!(matches!(
         kind_of(t.walls()[0][3].unwrap()),
         Surface::Plane { .. }
@@ -645,7 +642,7 @@ fn survives_forged_seam_on_a_rim_is_refused() {
     let (carrier, (t0, t1)) = (c.carrier().clone(), c.params());
     let forged = geom_brep::EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(cone_key),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -814,7 +811,7 @@ fn survives_start_point_witness_on_full_rim_is_refused() {
             pair,
             selector: geom_brep::CurveSelector::Witness(start),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -1065,12 +1062,12 @@ fn survives_near_full_period_rim_span_escalates() {
                 angle: span,
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             center,
             Vec3::new(0.0, 1.0, 0.0),
             geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
-        ),
+        )),
         param_start: 0.0,
         param_end: span,
     };
@@ -1211,7 +1208,7 @@ fn survives_near_tangent_arc_join_classification() {
             );
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::PathJunctionTurn.key())
+                Some(profile::Gate::PathJunctionTurn.erased())
             );
         }
         other => panic!("the join's turn must escalate at validation, got {other:?}"),
@@ -1365,7 +1362,7 @@ fn survives_forged_seam_on_a_plane_annulus_edge_is_refused() {
     let (carrier, (t0, t1)) = (c.carrier().clone(), c.params());
     let forged = geom_brep::EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(plane_key),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

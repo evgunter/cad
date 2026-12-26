@@ -2,7 +2,8 @@
 //! becomes a result DAG, where the display budget prices that result
 //! to choose the δ it is drawn at, where the DAG becomes the pick
 //! index the viewport draws and picks against, where the landing's
-//! checks report gets the coincidence door's answer at rest
+//! product is gathered and checked ([`CheckService`]), where that checks
+//! report gets the coincidence door's answer at rest
 //! ([`DoorService`]), and where its clearance requirements get the
 //! certifying scalar's ([`CertifyService`]) — and, beside the landing,
 //! where an act a control offers is tried before it is pressed
@@ -28,49 +29,43 @@
 //! Rows in this crate's suite drive both, and the application drives
 //! the threaded one; nothing else changes.
 //!
-//! # The policy for an edit during an evaluation: CANCEL AND RESTART
+//! A `poll` of the evaluation hands up the run as far as it has got
+//! ([`EvalSeen`]), and at its end whole. The threaded one is seen on its
+//! way; the inline one ends inside the `poll` that began it, so nothing
+//! above may count on seeing a run before its end.
 //!
-//! A submit while a run is in flight cancels that run and starts the
-//! new document. The alternative — queue and let the old run finish —
-//! spends work on a document nobody is looking at any more, and its
-//! result would be discarded by [`Generation`] anyway. Multiple
-//! submits while busy COALESCE: only the newest document is held, so a
-//! slider drag that outruns the evaluator produces at most one
-//! evaluation per completed run rather than a backlog of them, and a
-//! superseded run's result is dropped HERE rather than travelling up to
-//! be discarded by generation.
+//! # An edit during a run: the next begins at once
 //!
-//! **Every implementation of every seam does this, and there are two
-//! mechanisms rather than six**: at most one request is ever
-//! outstanding, and a submit while one is outstanding REPLACES the
-//! waiting request rather than adding to it. An INLINE seam is a
-//! single `Option` and nothing else — `Option::replace` is
-//! latest-wins, `busy` is the slot, and there is no worker to be
-//! ahead of — so the rule holds there by the type rather than by a
-//! machine anyone maintains. A THREADED seam is that same `Option`
-//! in the handle plus a `running` flag, so the channel to the worker
-//! never holds more than one job; that half IS a machine, and it is
-//! written ONCE — the `Coalescing` handle in the native module below,
-//! which every threaded seam is built from and which is where the
-//! whole invariant, `busy` included, is stated. Making the worker
-//! drain a queue would have produced the same observable answer, but
-//! it would have left the handle's own accounting (what `busy`
-//! reports) describing a queue the caller cannot see; keeping the
-//! queue in the handle is why the implementations are the same shape
-//! rather than merely the same outcome. The row that pins it drives
-//! [`InlineEvaluator`] and [`ThreadEvaluator`] both.
+//! A submit gives up the run in flight and begins the new document's
+//! beside it, save that a drag's oldest goes on ([`ThreadEvaluator`]). An operation cannot be stopped part-way and may take minutes,
+//! so the run given up finishes those it is in, and the new one waits for
+//! none of them but what it needs itself. **What an operation makes belongs
+//! to what it read, and not to the run that began it**: both runs are over
+//! the document's kept results ([`EvalRequest::kept`]), so what the first
+//! finishes the second takes, and nothing starts twice
+//! (`pncad::document::evaluate_kept`).
 //!
-//! The cancelation is the shipped `CancelToken` and nothing else: it
-//! is checked between nodes and a family's members, so a canceled run
-//! returns its completed
-//! prefix typed as `EvalOutcome::Canceled`. That prefix answers a
-//! document nobody asked to see half of, so it never becomes anyone's
-//! picture: the memo is primed only from a completed run
-//! ([`run_once`]), and the session refuses to land a result that is not
-//! [`EvalDone::completed`] (`DocSession::land`). A cancel therefore
-//! leaves the last good evaluation on screen and the session still
-//! owing an answer — which `DocSession::running` distinguishes from
-//! "an answer is coming", so the chrome can say which.
+//! Only the newest run is anyone's to wait for ([`EvalService::busy`]). One
+//! given up is handed out once, at its end, where it made something: a
+//! picture of what was asked a moment ago, under its own document. A
+//! cancel with no submit leaves the last good evaluation on screen and the
+//! session still owing an answer, which `DocSession::running` distinguishes
+//! from "an answer is coming", so the chrome can say which. The
+//! cancelation is the shipped `CancelToken` and nothing else.
+//!
+//! # Every other seam holds one job
+//!
+//! A submit while a request waits REPLACES it, so a slider drag that
+//! outruns a worker produces at most one job per completed one. An INLINE
+//! seam, the evaluator's included, is a single `Option`: `Option::replace`
+//! is latest-wins, `busy` is the slot, and there is no worker to be ahead
+//! of. A THREADED one is that same `Option`, lying where the worker takes
+//! from it the moment it is free; that is a machine, written once (the
+//! `Coalescing` handle in the native module below), where the whole
+//! invariant, `busy` included, is stated. **The window's side puts a
+//! request and never starts one**: a request it started would start at a
+//! frame, and in a drag that frame's own move replaces it, at every frame
+//! after the first that slips.
 //!
 //! # Staleness is decided here, by generation
 //!
@@ -97,8 +92,10 @@
 //! and the triangle BVH — has neither to be checked between and takes
 //! no token at all. So the
 //! policy is **restart without cancel**: a submit while a build is in
-//! flight lets that build run to completion and drops its answer
-//! inside the seam. The cost is one wasted build, and on a document
+//! flight lets that build run to completion. Its answer is the picture
+//! of an earlier run, which may still be drawn and answers no pick
+//! ([`crate::pickcache::PickCache::take_arrived`]). At worst the cost
+//! is one wasted build, and on a document
 //! whose index takes 13 s a δ change made during it costs about 27 s
 //! before the picture is right. The trait therefore offers no cancel
 //! door rather than one that would quietly do nothing.
@@ -109,7 +106,7 @@
 //! for it — which is exactly the cancel-and-restart promise the
 //! evaluation seam makes above. A seam cannot keep that promise behind
 //! a queue it does not control, so the two runs are concurrent and the
-//! superseded one is discarded by its key rather than stopped.
+//! superseded one is told by its key rather than stopped.
 //!
 //! **Its key is the picture** ([`PictureKey`]: generation, δ and the
 //! bodies the author shows), because δ and the shows are inputs to the
@@ -128,15 +125,16 @@ use pncad::analysis::{
     RangeSearch, RangeSeed, clearances_at_nominal, range,
 };
 use pncad::document::{
-    CancelToken, Doc, DoorFindings, DoorJob, EvalOptions, EvalOutcome, Evaluation, PartResolver,
-    ProfileProgram, Stop, coincide, evaluate,
+    CancelToken, ChecksConfig, ChecksError, ChecksReport, Doc, DoorFindings, DoorJob, EvalOptions,
+    Evaluation, KeptResults, PartResolver, ProductError, ProfileProgram, RunOf, RunWatch, Stop,
+    Subject, Underway, coincide, evaluate_kept, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
 use pncad::topo::AtRestBody;
 
-use crate::generation::{Generation, Moment};
-use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
+use crate::generation::{Generation, Landed, Moment};
+use crate::pickindex::{LastDrawn, PickIndex, PickIndexError, PictureKey};
 use crate::recourse::{Answered, Question};
 use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product_of_evaluation};
 
@@ -145,9 +143,9 @@ use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product
 pub struct EvalRequest {
     /// The document version this request is for.
     pub generation: Generation,
-    /// The document itself — a value, so the worker owns its copy and
-    /// the interaction layer keeps editing.
-    pub doc: Doc<ProfileProgram>,
+    /// The document itself, shared with the session that shows it: nothing
+    /// edits it in place, and an edit makes another.
+    pub doc: Arc<Doc<ProfileProgram>>,
     /// The ε the run decides at.
     pub tol: Tol,
     /// The document seam this run resolves `InstantiatePart` nodes
@@ -158,156 +156,136 @@ pub struct EvalRequest {
     /// semantics. Shared by `Arc` so the worker holds a handle, not a
     /// copy of the store.
     pub resolver: Option<Arc<dyn PartResolver>>,
-    /// **A run to start from in place of the seam's own**: a completed
-    /// evaluation of a document this one was staged from, made beside
-    /// the seam (a takeover reads the result's table off one before it
-    /// writes its rebinds). Only what the later edits touched is
-    /// evaluated again. `None` starts from the seam's last completed
-    /// run, as every other request does.
-    pub seed: Option<Seed>,
+    /// **The results of the document's earlier runs**, which this one is
+    /// served from and adds to, with whether the document is a state to go
+    /// back to. The caller holds it, since what it evaluates of the
+    /// document beside the seam (a takeover reads the result's table before
+    /// it writes its rebinds) is a run over the same results.
+    pub kept: (KeptResults<f64>, RunOf),
 }
 
-/// **A completed evaluation a request starts from**
-/// ([`EvalRequest::seed`]), with the document it is an evaluation of.
-/// A run may start from an
-/// evaluation of an earlier document (only what changed is evaluated
-/// again), but it answers names only of its own
-/// (`DocSession::name_run`).
-///
-/// **Provenance is held by the type**: its one constructor takes an
-/// [`Answered`](pncad::document::Answered), which is made only by
-/// evaluating, so a seed's document is the one its evaluation ran on.
+/// **What a poll says of a run**: the one submitted last, or one that a
+/// submit stopped.
 #[derive(Clone, Debug)]
-pub struct Seed(pncad::document::Answered);
-
-impl Seed {
-    /// The seed `answered` is.
-    pub fn of(answered: pncad::document::Answered) -> Self {
-        Self(answered)
-    }
-
-    /// The evaluation.
-    pub fn evaluation(&self) -> &Arc<Evaluation<f64>> {
-        self.0.evaluation()
-    }
-
-    /// The document it is an evaluation of.
-    pub fn answers(&self) -> &Arc<Doc<ProfileProgram>> {
-        self.0.doc()
-    }
-}
-
-/// A finished run.
-#[derive(Clone, Debug)]
-pub struct EvalDone {
+pub struct EvalSeen {
     /// The generation the request carried.
     pub generation: Generation,
-    /// The result DAG, shared rather than cloned: the panels, the
-    /// scene and the memo all read the same value.
-    pub evaluation: Arc<Evaluation<f64>>,
+    /// The request's own document, which the run is of.
+    pub doc: Arc<Doc<ProfileProgram>>,
+    /// The run.
+    pub word: Word,
+    /// **What earlier runs finished, beside a state of the newest**: the last
+    /// words of runs that a submit replaced, each of its own document. The
+    /// newest is read first, since it says which nodes it still owes, and
+    /// these fill those in.
+    pub older: Vec<EvalSeen>,
 }
 
-impl EvalDone {
-    /// Whether this run reached every scheduled node.
-    pub fn completed(&self) -> bool {
-        self.evaluation.outcome == EvalOutcome::Completed
+/// **A state of a run, or its last word.** The seam says which, since it
+/// knows when the run has returned. The state cannot: one seen on the way
+/// can say already that the run halts, while an operation that had started
+/// goes on.
+#[derive(Clone, Debug)]
+pub enum Word {
+    /// The run as far as it has got. More is to come.
+    OnTheWay(Underway<f64>),
+    /// The run as it ended or stopped. Nothing more comes of it.
+    Last(Ran),
+}
+
+/// **A run the seam made**: every node with its result, or how far it has
+/// got, or got before a cancel or the member budget stopped it
+/// ([`Underway::halted`]). The result DAG is shared rather than cloned:
+/// the panels, the scene and the memo all read the same value.
+pub type Ran = Result<Arc<Evaluation<f64>>, Underway<f64>>;
+
+impl EvalSeen {
+    /// The last word of the run asked for as `generation`, of `doc`.
+    pub fn last(generation: Generation, doc: Arc<Doc<ProfileProgram>>, ran: Ran) -> Self {
+        Self {
+            generation,
+            doc,
+            word: Word::Last(ran),
+            older: Vec::new(),
+        }
+    }
+
+    /// Whether nothing more comes of the run.
+    pub fn is_last(&self) -> bool {
+        matches!(self.word, Word::Last(_))
+    }
+
+    /// The run as it ended or stopped, `None` of one that goes on.
+    pub fn ended(self) -> Option<Ran> {
+        match self.word {
+            Word::Last(ran) => Some(ran),
+            Word::OnTheWay(_) => None,
+        }
     }
 }
 
-/// The seam's vocabulary.
-///
-/// Implementations own the memo: `prior` is never handed across this
-/// boundary, because a caller holding the previous evaluation to pass
-/// back in is a caller that has assumed the run is synchronous.
+/// **Where a session's documents are evaluated.**
 pub trait EvalService {
-    /// Ask for `request`. Cancels an in-flight run for an older
-    /// generation and replaces any queued one.
+    /// Ask for `request`, in place of what was asked before it. A run given
+    /// up for it begins nothing more: it finishes the operations it is in,
+    /// and places each body that they make, where `request` is of the same
+    /// document. Which are given up is the service's to say
+    /// ([`ThreadEvaluator`]).
     fn submit(&mut self, request: EvalRequest);
 
     /// Cancel whatever is in flight. A cancelation is not a failure:
-    /// the run returns its completed prefix and the session shows the
-    /// last landed result.
+    /// the run returns as far as it got, and the session shows the last
+    /// landed result.
     fn cancel(&mut self);
 
-    /// Take a finished run, if one is ready. Never blocks.
-    fn poll(&mut self) -> Option<EvalDone>;
+    /// **The newest state of the run submitted last**, if the caller has
+    /// not taken it. Never blocks. A run is seen each time that a node of
+    /// it starts or settles, and only the newest state is kept for the
+    /// next poll, so a caller that polls once a frame lands at most once
+    /// a frame however many nodes settle in it. A run's last word
+    /// ([`EvalSeen::is_last`]) is always handed out, and nothing of the run
+    /// or of an earlier one comes after it.
+    ///
+    /// Before it, what an earlier run finished comes beside such a state
+    /// ([`EvalSeen::older`]), or by itself where the newest has none to hand
+    /// out.
+    fn poll(&mut self) -> Option<EvalSeen>;
 
-    /// Whether a run is in flight or queued.
+    /// Whether the last word of the run submitted last is still to be
+    /// taken.
     fn busy(&self) -> bool;
 }
 
-/// The previous completed run: the memo's priming source.
-#[derive(Debug)]
-struct PriorRun {
-    /// The completed evaluation.
-    evaluation: Arc<Evaluation<f64>>,
-}
-
 /// **The options every evaluation this crate asks for runs under**:
-/// the kernel's defaults, resolving through `resolver`.
+/// the kernel's defaults, resolving through `resolver`, on as many threads
+/// as the machine has.
 pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
     EvalOptions {
         resolver: resolver.clone(),
+        parallel: true,
         ..EvalOptions::default()
     }
 }
 
-/// Run the evaluation, priming the memo from `prior` and updating it
-/// when the run completes.
-///
-/// The seam's one call into `evaluate`, shared by both implementations
-/// so the memo discipline the SEAM owns has a single home. It primes
-/// **from the previous COMPLETED run only**, whatever resolver that run
-/// crossed the document seam with: an instantiate node's content key is
-/// its pin, a version cannot change, so a reused part is the content
-/// the document pins under any resolver (IDENTITY DI2).
-///
-/// The other rule is **prime only from a run of the SAME DOCUMENT**,
-/// and its home is the KERNEL, not here (DI3): `evaluate` drops a
-/// prior whose document id is not the one being evaluated, before it
-/// builds the schedule, and reports the drop as
-/// `Evaluation::prior_refused`. This function does not re-check it —
-/// there would be no point, the kernel's check is the authority — but
-/// it does READ the report, because a `PriorRun` that got refused is
-/// one the seam should not keep offering: the session's document was
-/// replaced under it (a file opened into the same session), so the
-/// held run is about a document nobody is looking at any more and
-/// every later run would pay the same refusal. Dropping it makes the
-/// NEXT run's `prime` honestly `None` instead of a value the kernel
-/// throws away.
-fn run_once(
+/// Runs `request` over its document's kept results, `watch` being where it
+/// is looked at while it goes on: the seam's one call into the evaluator.
+/// What the results are good for is the evaluator's to say
+/// ([`evaluate_kept`]), and one of another document serves nothing.
+pub(crate) fn run_once(
     request: &EvalRequest,
-    prior: &mut Option<PriorRun>,
     cancel: &CancelToken,
-) -> Arc<Evaluation<f64>> {
-    let seeded = request
-        .seed
-        .as_ref()
-        .map(|seed| seed.evaluation().as_ref())
-        .filter(|seed| seed.outcome == EvalOutcome::Completed);
-    let prime = seeded.or_else(|| prior.as_ref().map(|p| p.evaluation.as_ref()));
-    let evaluation = Arc::new(evaluate::<f64>(
+    watch: &RunWatch<'_, f64>,
+) -> Ran {
+    let (kept, of) = &request.kept;
+    evaluate_kept(
         &request.doc,
-        prime,
+        (kept, *of),
         cancel,
         &options(&request.resolver),
+        watch,
         request.tol,
-    ));
-    // The kernel refused what we primed with: the held run is of
-    // another document (the seam's options are one set, so it is never
-    // refused for those), so drop it rather than offer it again. Read
-    // before the store below, which overwrites it on a completed run
-    // anyway — the drop is what a CANCELED run needs, since that path
-    // leaves `prior` untouched.
-    if evaluation.prior_refused.is_some() {
-        *prior = None;
-    }
-    if evaluation.outcome == EvalOutcome::Completed {
-        *prior = Some(PriorRun {
-            evaluation: Arc::clone(&evaluation),
-        });
-    }
-    evaluation
+    )
+    .map(Arc::new)
 }
 
 /// The seam with no thread behind it: `submit` records the request and
@@ -317,11 +295,11 @@ fn run_once(
 /// implementation rather than a stub — which is the point of the
 /// boundary. What it cannot do is keep the frame responsive during a
 /// long evaluation; what it proves is that nothing above the seam
-/// depends on being able to.
+/// depends on being able to. A run ends inside the `poll` that began it,
+/// so this one is only ever seen at its last word.
 #[derive(Debug, Default)]
 pub struct InlineEvaluator {
     pending: Option<EvalRequest>,
-    prior: Option<PriorRun>,
     cancel: CancelToken,
 }
 
@@ -347,13 +325,10 @@ impl EvalService for InlineEvaluator {
         self.cancel.cancel();
     }
 
-    fn poll(&mut self) -> Option<EvalDone> {
+    fn poll(&mut self) -> Option<EvalSeen> {
         let request = self.pending.take()?;
-        let evaluation = run_once(&request, &mut self.prior, &self.cancel);
-        Some(EvalDone {
-            generation: request.generation,
-            evaluation,
-        })
+        let ran = run_once(&request, &self.cancel, &RunWatch::new());
+        Some(EvalSeen::last(request.generation, request.doc, ran))
     }
 
     fn busy(&self) -> bool {
@@ -375,13 +350,30 @@ pub struct IndexRequest {
     /// tessellated at, as one value ([`PictureKey`]). The δ half is
     /// the half the evaluation knows nothing about.
     pub key: PictureKey,
-    /// The document whose world placements are walked.
-    pub doc: Doc<ProfileProgram>,
+    /// The document whose world placements are walked, shared: nothing edits
+    /// a landed copy.
+    pub doc: Arc<Doc<ProfileProgram>>,
     /// The run those placements' payloads are read from. Shared rather than
     /// copied: the panels, the scene and this build read one value.
     pub evaluation: Arc<Evaluation<f64>>,
     /// The ε the tessellation decides at.
     pub tol: Tol,
+    /// What is drawn of a node that `evaluation` has no result for yet;
+    /// nothing, of a whole run.
+    pub last: LastDrawn,
+    /// Where such a node may be drawn as the newest index built drew it,
+    /// that index not of `last` yet: the first run whose picture may be. A
+    /// drag asks for the picture of its next step before the one of this is
+    /// drawn.
+    pub since: Option<Generation>,
+}
+
+/// **What an index worker keeps from one picture to the next.**
+#[derive(Debug, Default)]
+struct IndexState {
+    memo: PickMemo,
+    /// What the last index built draws, and the run it is of.
+    built: Option<(Generation, LastDrawn)>,
 }
 
 /// A finished index build, carrying **the whole key it was built for**.
@@ -460,7 +452,8 @@ impl MemoReport {
 /// and a submit while a build is in flight is how it is spelled.
 pub trait IndexService {
     /// Ask for `request`. A build already in flight runs to completion
-    /// and its answer is dropped; a request only WAITING is replaced.
+    /// and its answer, which carries its own key, may still be handed up;
+    /// a request only WAITING is replaced, and no answer for it will come.
     fn submit(&mut self, request: IndexRequest);
 
     /// Take a finished build, if one is ready. Never blocks.
@@ -468,6 +461,21 @@ pub trait IndexService {
 
     /// Whether a build is in flight or waiting.
     fn busy(&self) -> bool;
+
+    /// Whether an index of `run` may still come: one is being built,
+    /// waits, or is built and not taken yet. **The seam's to say**, since
+    /// it alone knows which requests one answer answers.
+    fn builds(&self, run: Generation) -> bool;
+}
+
+/// **What takes an index before the build it is on the way to is done**
+/// ([`PickIndex::build_in_steps`]).
+pub trait IndexSteps {
+    /// Take `index`, of what there is of the picture so far.
+    fn hand_out(&self, index: PickIndex);
+
+    /// Whether the picture being built is not wanted any more.
+    fn given_up(&self) -> bool;
 }
 
 /// Run one index build over the seam's memo, stamping the answer with
@@ -488,14 +496,31 @@ pub trait IndexService {
 /// placement's pick without touching it and a recomputed placement's unchanged
 /// faces without meshing them; the answer is byte-identical to a build
 /// with no memo, and the rows in `tests/index_memo.rs` are the proof.
-fn build_index(request: &IndexRequest, memo: &mut PickMemo) -> IndexDone {
-    let index = PickIndex::build_with(
-        &request.doc,
-        &request.evaluation,
+///
+/// `steps` is handed each index on the way to the one asked for, and says
+/// whether that one is wanted still; `None` where nobody can take one
+/// before the build is done.
+fn build_index(
+    request: &IndexRequest,
+    state: &mut IndexState,
+    steps: Option<&dyn IndexSteps>,
+) -> IndexDone {
+    let IndexState { memo, built } = state;
+    let last = match (request.since, &*built) {
+        (Some(since), Some((run, built))) if since <= *run => request.last.under(built),
+        _ => request.last.clone(),
+    };
+    let index = PickIndex::build_in_steps(
+        (&request.doc, &request.evaluation),
         request.key.clone(),
         request.tol,
         memo,
+        &last,
+        steps,
     );
+    if let Ok(index) = &index {
+        *built = Some((index.generation(), LastDrawn::by(index)));
+    }
     IndexDone {
         key: request.key.clone(),
         memo: MemoReport::of(memo),
@@ -515,7 +540,7 @@ fn build_index(request: &IndexRequest, memo: &mut PickMemo) -> IndexDone {
 pub struct InlineIndexer {
     pending: Option<IndexRequest>,
     /// What the previous picture left behind ([`build_index`]).
-    memo: PickMemo,
+    state: IndexState,
 }
 
 impl InlineIndexer {
@@ -527,7 +552,7 @@ impl InlineIndexer {
     /// The memo the next build primes from — what the previous
     /// picture left behind, and the counts of the build that left it.
     pub fn memo(&self) -> &PickMemo {
-        &self.memo
+        &self.state.memo
     }
 }
 
@@ -538,32 +563,40 @@ impl IndexService for InlineIndexer {
 
     fn poll(&mut self) -> Option<IndexDone> {
         let request = self.pending.take()?;
-        Some(build_index(&request, &mut self.memo))
+        Some(build_index(&request, &mut self.state, None))
     }
 
     fn busy(&self) -> bool {
         self.pending.is_some()
     }
+
+    fn builds(&self, run: Generation) -> bool {
+        (self.pending.as_ref()).is_some_and(|request| request.key.generation() == run)
+    }
 }
 
 // --- the display budget's fit -----------------------------------------
 
-/// What the display budget was asked to price: a landed body, and the
-/// δ someone wants to see it at.
+/// **What a fit is of**: a landing, and the δ someone wants to see it at.
 ///
-/// **Keyed by generation alone**, where [`IndexRequest`]'s key is a
-/// pair. δ is this request's ANSWER and not an input to it, so two
-/// outstanding fits of one landing could not be two different wants.
-/// The requested δ rides along so an answer can be recognised as being
-/// about a number the View pane has since moved off — see
-/// [`FitDone::requested`].
+/// It is said once, in the request, and the answer carries it back, so
+/// that whoever matches an answer to a question compares all of it. A run
+/// lands part by part, and the price of one part is no answer for the next;
+/// and a user who typed a δ while a fit ran has asked for that number
+/// verbatim.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FitKey {
+    /// The landing that is priced.
+    pub landing: Landed,
+    /// The δ that was asked for: what the ladder prices, and may coarsen.
+    pub requested: DisplayTolerance,
+}
+
+/// What the display budget was asked to price.
 #[derive(Clone, Debug)]
 pub struct FitRequest {
-    /// The landing this fit prices.
-    pub generation: Generation,
-    /// The δ that was asked for — what the ladder prices, and may
-    /// coarsen.
-    pub requested: DisplayTolerance,
+    /// What it is of.
+    pub of: FitKey,
     /// What to probe.
     pub subject: FitSubject,
     /// The ε the probe tessellations run at.
@@ -577,11 +610,11 @@ pub struct FitRequest {
 /// session.
 #[derive(Clone, Debug)]
 pub enum FitSubject {
-    /// The landing's own body, shared rather than copied: the gather
-    /// that produced it was paid once, where the result became the
-    /// session's (`crate::session::DocSession::land`).
+    /// The landing's own body, shared rather than copied: the check
+    /// seam's gather produced it, once ([`ProductRead::body`]).
     Landed(Arc<AtRestBody<f64>>),
-    /// A pair whose product nobody holds. There is no body to share,
+    /// A pair whose product nobody holds, which a landing's is while its
+    /// check runs. There is no body to share,
     /// so the fit gathers one — **here, on the worker**: a gather is
     /// unbounded per-document work, and the frame is no place for it.
     Ungathered {
@@ -590,6 +623,18 @@ pub enum FitSubject {
         doc: Arc<Doc<ProfileProgram>>,
         /// The run it gathers, shared.
         evaluation: Arc<Evaluation<f64>>,
+    },
+    /// A run as far as it has got, which has no product yet: the bodies its
+    /// picture draws are priced together.
+    PartWay {
+        /// The document, shared.
+        doc: Arc<Doc<ProfileProgram>>,
+        /// What the run has got to, shared.
+        evaluation: Arc<Evaluation<f64>>,
+        /// The bodies the author's toggles show.
+        shown: crate::world::Shown,
+        /// What is drawn of a node that the run has no result for yet.
+        last: LastDrawn,
     },
 }
 
@@ -600,14 +645,8 @@ pub enum FitSubject {
 /// a built index — and one answer has exactly one reader.
 #[derive(Debug)]
 pub struct FitDone {
-    /// The generation the request carried.
-    pub generation: Generation,
-    /// The δ the request asked for. The submitter compares it against
-    /// the δ in force now: a user who typed a δ while this ran has
-    /// asked for that number verbatim, and the budget's authority is
-    /// over the δ a document OPENS at and nothing else
-    /// (`crate::pickcache::PickCache::sync`).
-    pub requested: DisplayTolerance,
+    /// What it is of, the request's own.
+    pub of: FitKey,
     /// The budget's answer, or why it had none.
     pub fit: Result<FittedDelta, SceneError>,
 }
@@ -636,15 +675,23 @@ pub trait FitService {
 /// in one place, so the two cannot disagree.
 fn run_fit(request: &FitRequest) -> FitDone {
     let fit = match &request.subject {
-        FitSubject::Landed(body) => fit_delta(body, request.requested, request.tol),
+        FitSubject::Landed(body) => fit_delta(body, request.of.requested, request.tol),
         FitSubject::Ungathered { doc, evaluation } => {
             product_of_evaluation(doc, evaluation, request.tol)
-                .and_then(|body| fit_delta(&body, request.requested, request.tol))
+                .and_then(|body| fit_delta(&body, request.of.requested, request.tol))
+        }
+        FitSubject::PartWay {
+            doc,
+            evaluation,
+            shown,
+            last,
+        } => {
+            let bodies = crate::pickindex::bodies_to_draw(doc, evaluation, shown, last);
+            crate::scene::fit_bodies(&bodies, request.of.requested, request.tol)
         }
     };
     FitDone {
-        generation: request.generation,
-        requested: request.requested,
+        of: request.of,
         fit,
     }
 }
@@ -679,6 +726,172 @@ impl FitService for InlineFitter {
     }
 }
 
+/// **What the check seam was asked**: a landing's product, gathered, and
+/// the checks at rest over it.
+///
+/// **Keyed by generation alone**, as [`DoorRequest`] is: the answer is
+/// about the landing.
+#[derive(Clone, Debug)]
+pub struct CheckRequest {
+    /// The landing.
+    pub generation: Generation,
+    /// Its document, shared: nothing edits a landed copy.
+    pub doc: Arc<Doc<ProfileProgram>>,
+    /// Its run, shared.
+    pub evaluation: Arc<Evaluation<f64>>,
+    /// The ε the checks decide at.
+    pub tol: Tol,
+    /// The coincidence door's answers from the landings before: the rows
+    /// it answers are settled with the report, and the door is asked the
+    /// rest.
+    pub kept: coincide::KeptProofs,
+}
+
+/// A finished check job.
+#[derive(Debug)]
+pub struct CheckDone {
+    /// The generation the request carried.
+    pub generation: Generation,
+    /// What was read; `None` where the job was stopped first.
+    pub read: Option<ProductRead>,
+}
+
+/// **A landing's product and what the checks at rest found of it.**
+///
+/// One gather feeds every reader: the product's own verdict reads its
+/// refusal, the checks borrow it, the at-rest badge reads their report,
+/// and the body is kept for the display fit.
+#[derive(Debug)]
+pub struct ProductRead {
+    /// **The product's body**, in the world's coordinates
+    /// ([`crate::scene::product_in_world`]), or why the document has
+    /// none.
+    pub body: Result<Arc<AtRestBody<f64>>, ProductError>,
+    /// The checks at rest over it, and the coincidence door's job where a
+    /// row asks for one, or the registry's own refusal; `None` where the
+    /// product gives the registry no subject.
+    pub checks: Option<Result<(ChecksReport, Option<DoorJob>), ChecksError>>,
+}
+
+/// **The configuration a landing is checked under**: the default, always.
+pub(crate) fn checks_config() -> ChecksConfig {
+    ChecksConfig::default()
+}
+
+/// Gathers and checks `request`'s landing; `None` where `cancel` was
+/// raised. The token is looked at before the gather, between it and the
+/// checks, and after them: neither can be stopped part-way, and what
+/// either decided of a body is kept with the body, so the next landing's
+/// job does not decide it again.
+fn run_check(request: &CheckRequest, cancel: &CancelToken) -> CheckDone {
+    CheckDone {
+        generation: request.generation,
+        read: read_product(request, cancel),
+    }
+}
+
+/// [`run_check`]'s answer.
+fn read_product(request: &CheckRequest, cancel: &CancelToken) -> Option<ProductRead> {
+    let (doc, evaluation, tol) = (&*request.doc, &*request.evaluation, request.tol);
+    let go_on = || (!cancel.is_canceled()).then_some(());
+    go_on()?;
+    // It REPORTS: a document with findings still draws, and a product
+    // whose copies interpenetrate renders a picture that looks almost
+    // right, which the finding alone says it is not.
+    let check = |subject: Subject<'_, f64>| {
+        // standing-read: admitted — the registry's refusal is kept beside the report, and
+        // drawn as its own words
+        let (mut report, door) =
+            run_checks_at_rest_on(doc, evaluation, subject, &checks_config(), tol)?;
+        // What the door has said of a row that reads the same is said
+        // again with the report, so an edit beside every row leaves none
+        // pending.
+        let door = door.and_then(|mut door| {
+            let whole = door.settle_kept(doc, &Stop::default(), &request.kept, &mut report);
+            (!whole).then_some(door)
+        });
+        Ok((report, door))
+    };
+    // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
+    // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
+    // its standing
+    let read = match product_recorded(doc, evaluation, tol) {
+        Ok(product) => {
+            go_on()?;
+            let checks = check(Subject::Product(&product));
+            ProductRead {
+                // Composed by the scene's door, never kept in the
+                // gather's computing frame.
+                body: crate::scene::product_in_world(product, tol).map(Arc::new),
+                checks: Some(checks),
+            }
+        }
+        Err(fault) => {
+            // A refusal that reads as an absence is the one the registry
+            // still runs over, on the subject that says so. Every other
+            // refusal leaves the report absent, which is "not checked".
+            let checks = fault
+                .kind()
+                .means_no_body()
+                .then(|| check(Subject::EmptyProduct));
+            ProductRead {
+                body: Err(fault),
+                checks,
+            }
+        }
+    };
+    go_on()?;
+    Some(read)
+}
+
+/// **The check seam's vocabulary**: [`DoorService`]'s, without a cancel.
+/// A landing is drawn at once and its checks follow it, so the job of a
+/// landing goes on while the next document is evaluated, and it is the
+/// next LANDING that stops it. While landings come faster than their
+/// checks, as in a drag beside an overlap, none is finished, and the last
+/// landing's is.
+pub trait CheckService {
+    /// Ask for `request`. Cancels a job in flight and replaces any
+    /// waiting one.
+    fn submit(&mut self, request: CheckRequest);
+
+    /// Take a finished job, if one is ready. Never blocks.
+    fn poll(&mut self) -> Option<CheckDone>;
+
+    /// Whether a job is in flight or waiting.
+    fn busy(&self) -> bool;
+}
+
+/// The check seam with no thread behind it: `submit` records the request
+/// and `poll` runs it — [`InlineEvaluator`]'s standing. A session polls it
+/// in the pump that lands, so there a landing is never seen unchecked.
+#[derive(Debug, Default)]
+pub struct InlineChecker {
+    pending: Option<CheckRequest>,
+}
+
+impl InlineChecker {
+    /// A seam that has checked nothing.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl CheckService for InlineChecker {
+    fn submit(&mut self, request: CheckRequest) {
+        self.pending = Some(request);
+    }
+
+    fn poll(&mut self) -> Option<CheckDone> {
+        let request = self.pending.take()?;
+        Some(run_check(&request, &CancelToken::new()))
+    }
+
+    fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
 /// **What the door seam was asked to prove**: the coincidence door a
 /// landing split off its checks report to run at rest
 /// (`pncad::document::run_checks_at_rest_on`).
@@ -694,6 +907,10 @@ pub struct DoorRequest {
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The door's rows.
     pub job: DoorJob,
+    /// The door's answers from the landings before, which this one's are
+    /// put beside: of an edit's rows, those it reads anew are proved, and
+    /// no others.
+    pub kept: coincide::KeptProofs,
 }
 
 /// A finished door job.
@@ -757,9 +974,11 @@ impl DoorService for InlineProver {
             generation: request.generation,
             // The inline seam holds no token: its cancel drops the
             // pending request before it runs.
-            findings: request
-                .job
-                .run(&request.doc, &pncad::document::Stop::default()),
+            findings: request.job.run(
+                &request.doc,
+                &pncad::document::Stop::default(),
+                &request.kept,
+            ),
         })
     }
 
@@ -1215,11 +1434,13 @@ impl RangeService for InlineRanger {
 const _: fn() = || {
     fn assert_send<T: Send>() {}
     assert_send::<EvalRequest>();
-    assert_send::<EvalDone>();
+    assert_send::<EvalSeen>();
     assert_send::<IndexRequest>();
     assert_send::<IndexDone>();
     assert_send::<FitRequest>();
     assert_send::<FitDone>();
+    assert_send::<CheckRequest>();
+    assert_send::<CheckDone>();
     assert_send::<DoorRequest>();
     assert_send::<DoorDone>();
     assert_send::<CertifyRequest>();
@@ -1234,9 +1455,62 @@ const _: fn() = || {
 
 #[cfg(not(target_family = "wasm"))]
 pub use threaded::{
-    SpawnError, ThreadCertifier, ThreadEvaluator, ThreadFitter, ThreadIndexer, ThreadProver,
-    ThreadRanger, ThreadTrier, Worker,
+    SpawnError, ThreadCertifier, ThreadChecker, ThreadEvaluator, ThreadFitter, ThreadIndexer,
+    ThreadProver, ThreadRanger, ThreadTrier, Wake, Worker,
 };
+
+/// The thread that frees what is retired, and the way to it.
+#[cfg(not(target_family = "wasm"))]
+type Frees = (
+    std::sync::mpsc::Sender<Box<dyn Send>>,
+    Option<std::thread::JoinHandle<()>>,
+);
+
+/// **Lets go of what the window is done with on a thread of its own**: an
+/// index or a run of a document of many bodies takes milliseconds to free,
+/// and a drag replaces one of each at every landing.
+///
+/// In the browser, which has no threads, it is freed where it stands.
+/// Dropping it waits for the thread, as [`ThreadEvaluator`] does for its.
+#[derive(Debug, Default)]
+pub struct Retired {
+    /// The thread that frees, from the first that there is something for,
+    /// and what it is told by.
+    #[cfg(not(target_family = "wasm"))]
+    frees: Option<Frees>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Drop for Retired {
+    fn drop(&mut self) {
+        if let Some((frees, Some(thread))) = self.frees.take() {
+            drop(frees);
+            drop(thread.join());
+        }
+    }
+}
+
+impl Retired {
+    /// Lets go of `done`.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn let_go(&mut self, done: impl Send + 'static) {
+        let (frees, _) = self.frees.get_or_insert_with(|| {
+            let (frees, retired) = std::sync::mpsc::channel::<Box<dyn Send>>();
+            // With no thread to be had, a send fails and frees here.
+            let thread = std::thread::Builder::new()
+                .name("viewer-frees".to_owned())
+                .spawn(move || retired.into_iter().for_each(drop));
+            (frees, thread.ok())
+        });
+        drop(frees.send(Box::new(done)));
+    }
+
+    /// Lets go of `done`.
+    #[cfg(target_family = "wasm")]
+    pub fn let_go(&mut self, done: impl Send + 'static) {
+        drop(done);
+    }
+}
 
 /// The native seam: one worker thread, a request channel, a result
 /// channel.
@@ -1252,13 +1526,17 @@ mod threaded {
 
     use pncad::document::CancelToken;
 
+    use crate::generation::Generation;
+    use crate::pickindex::{PickIndex, PictureKey};
+
     use super::{
-        CertifyDone, CertifyRequest, CertifyService, ClearanceMemo, DoorDone, DoorRequest,
-        DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService,
-        IndexDone, IndexRequest, IndexService, PickMemo, PriorRun, RangeReport, RangeRequest,
-        RangeService, TrialDone, TrialRequest, TrialService, build_index, run_certify, run_fit,
-        run_once, run_trial, start_range, step_range,
+        CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
+        ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, IndexSteps, Ran,
+        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService, Word,
+        build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
+    use pncad::document::{Doc, ProfileProgram, RunWatch};
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
     /// a closed enum, because the set is this file's own and a reader
@@ -1271,6 +1549,8 @@ mod threaded {
         Index,
         /// The display budget's fit worker ([`ThreadFitter`]).
         Fit,
+        /// The gather-and-check worker ([`ThreadChecker`]).
+        Check,
         /// The coincidence door's worker ([`ThreadProver`]).
         Door,
         /// The clearance certify worker ([`ThreadCertifier`]).
@@ -1281,12 +1561,67 @@ mod threaded {
         Range,
     }
 
+    impl Worker {
+        /// **A worker thread crashed, so this process ends here** (Ev,
+        /// in-chat, 2026-09-17: *"isn't a worker dying an infra thing
+        /// that should show up as a panic?"*, then *"panic on crash is
+        /// good"*).
+        ///
+        /// # Why a panic and not a typed fact
+        ///
+        /// A crash is not a state the application can be IN. Nothing
+        /// respawns a worker, so a seam that loses one accepts every
+        /// later submit and answers none, for the life of the window —
+        /// and every consumer above the seam reads that as an idle
+        /// seam, because the reset that stops the indicator lying
+        /// clears the very fields a consumer would have to read to
+        /// tell the two apart. Describing that state in the chrome
+        /// means carrying a vocabulary for a condition no document and
+        /// no gesture can cause; ending the process says the same
+        /// thing once, at the moment it becomes true, and cannot be
+        /// missed.
+        ///
+        /// **This does not touch D9.** The workspace's no-panic family
+        /// is scoped to INPUT — *"the kernel never panics on any
+        /// INPUT — every input-reachable failure is a typed error"*
+        /// (the root `Cargo.toml`'s `[workspace.lints.clippy]`) — and a
+        /// worker thread dying is reachable from no input at all: no
+        /// document, no gesture and no parameter can stop one. It is
+        /// the same class that clause hands to `unreachable!`, a bug
+        /// the code can observe in a branch, and it takes a `panic!`
+        /// rather than `unreachable!` because it IS reachable and
+        /// saying otherwise would be false.
+        ///
+        /// # The message is the whole of what a user sees
+        ///
+        /// So it names the seam, says whose fault it is, and offers no
+        /// recourse: the process is already going down, and advice a
+        /// reader cannot act on before the window closes would be
+        /// decoration on a crash.
+        #[expect(
+            clippy::panic,
+            reason = "a crashed worker is not input-reachable: D9's family is scoped \
+                      to input, and this is the bug-observed-in-a-branch class"
+        )]
+        fn crashed(self) -> ! {
+            panic!(
+                "the {} worker thread crashed. This is a bug in the viewer: no \
+                 document and nothing a reader can do stops a worker, and nothing \
+                 starts another one, so the seam is dead and every answer it owes \
+                 is lost. Stopping here rather than going on with a picture that \
+                 silently never changes again.",
+                self
+            );
+        }
+    }
+
     impl core::fmt::Display for Worker {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
             f.write_str(match self {
                 Self::Evaluation => "evaluation",
                 Self::Index => "index",
                 Self::Fit => "display fit",
+                Self::Check => "check",
                 Self::Door => "coincidence door",
                 Self::Certify => "clearance certify",
                 Self::Trial => "act trial",
@@ -1337,15 +1672,28 @@ mod threaded {
         /// What the worker sends back for one job.
         type Done: Send + 'static;
 
-        /// Whether `self`, which was WAITING when `done` arrived, asks
-        /// for something `done` does not already answer.
+        /// Whether `self`, the newest job when the worker finished
+        /// `done`, asks for something `done` does not already answer.
         ///
-        /// `false` drops the waiting job and keeps the answer in hand.
-        /// **This is the only place a seam's notion of "the same
-        /// picture" is written**, so a seam that keys on a pair and a
-        /// seam that keys on a generation differ here and nowhere
-        /// else.
+        /// `false` answers it with `done`. **This is the only place a
+        /// seam's notion of "the same picture" is written**, so a seam
+        /// that keys on a pair and a seam that keys on a generation
+        /// differ here and nowhere else.
         fn supersedes(&self, done: &Self::Done) -> bool;
+
+        /// Whether an answer that a newer job supersedes is handed up all
+        /// the same, for a caller that has a use for it.
+        const SUPERSEDED_IS_HANDED_UP: bool = false;
+    }
+
+    /// What a worker does each time an answer is there to be taken:
+    /// nothing, or wake the window that will take it.
+    pub type Wake = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+    /// A wake that wakes nobody, for a seam whose caller looks every
+    /// frame or on a timer of its own.
+    fn nobody() -> Wake {
+        std::sync::Arc::new(|| {})
     }
 
     /// **The coalescing machine, written once.** Every threaded seam in
@@ -1355,28 +1703,31 @@ mod threaded {
     /// a hand-maintained copy of it per seam is one more thing that can
     /// silently disagree:
     ///
-    /// - **at most one outstanding**: the worker holds at most one job,
-    ///   which is why `running` is a flag and not a count, and at most
-    ///   one more job is `waiting`;
-    /// - **latest wins**: a submit while the worker is busy REPLACES
-    ///   `waiting` rather than queueing behind it;
+    /// - **the worker takes the newest job the moment it is free**: a
+    ///   submit puts its job where the worker takes from ([`Newest`]) and
+    ///   nothing on the window's side ever starts one. A job started by
+    ///   the window would start at a frame, and in a drag that frame's own
+    ///   move supersedes it, at every frame;
+    /// - **latest wins**: a submit REPLACES the job not yet taken, so at
+    ///   most one job runs and at most one more is to be taken;
+    /// - **the window knows two numbers**: the job it asked last and the
+    ///   last one answered. `busy()` is whether they differ, and nothing
+    ///   else computes it. An answer to any but the last asked is
+    ///   superseded, and dies in [`Coalescing::poll`] or is handed up
+    ///   where the seam says so;
     /// - **a worker ends in exactly one of two ways, and they are not
-    ///   the same event**: [`Coalescing::close`] took its request
-    ///   channel, which is an orderly shutdown and forgets the work
-    ///   quietly, clearing `running` and `waiting` so `busy` stops
-    ///   claiming an answer that is not coming
-    ///   ([`Coalescing::forget_worker`]); or the worker
-    ///   CRASHED under a job, which is a bug in this process and ends
-    ///   it ([`Coalescing::crashed`]). Both are noticed at the same
-    ///   two places — a `send` that fails and a `Disconnected` receive
-    ///   — and telling them apart is a read of `to_worker`, which
-    ///   `close` is the only thing that takes;
-    /// - **`busy()` is `running || waiting.is_some()`** — the two
-    ///   fields are what the caller's one boolean is computed from, and
-    ///   nothing else may compute it.
+    ///   the same event**: [`Coalescing::close`] took its bell, which is
+    ///   an orderly shutdown and forgets the work quietly, so that `busy`
+    ///   stops claiming an answer that is not coming
+    ///   ([`Coalescing::forget_worker`]); or the worker CRASHED under a
+    ///   job, which is a bug in this process and ends it
+    ///   ([`Worker::crashed`]). Both are noticed at the same two
+    ///   places — a ring that fails and a `Disconnected` receive — and
+    ///   telling them apart is a read of `bell`, which `close` is the
+    ///   only thing that takes.
     ///
     /// What is NOT here is what each seam does differently: whether a
-    /// waiting job supersedes the answer in hand
+    /// newer job supersedes the answer in hand
     /// ([`Job::supersedes`]), whether there is a token to cancel with,
     /// and whether `Drop` may wait for the worker
     /// ([`Coalescing::close_and_join`] against [`Coalescing::close`]).
@@ -1386,27 +1737,41 @@ mod threaded {
         /// was, rather than being labelled by whichever consumer
         /// happened to be the one that noticed.
         worker: Worker,
-        to_worker: Option<Sender<J>>,
-        from_worker: Receiver<J::Done>,
-        /// Whether the worker holds a job. A flag rather than a count,
-        /// because the channel never holds more than one.
-        running: bool,
-        /// The newest job, held back until the worker is free.
-        /// Replaced, never appended to: that is latest-wins.
-        waiting: Option<J>,
+        newest: Newest<J>,
+        /// Rung once for each job put in `newest`.
+        bell: Option<Sender<()>>,
+        /// Each answer with the number of the job it answers.
+        from_worker: Receiver<(u64, J::Done)>,
+        /// The number of the job asked last.
+        asked: u64,
+        /// The number of the last job answered.
+        answered: u64,
         handle: Option<JoinHandle<()>>,
+    }
+
+    /// **Where the newest job lies until the worker takes it**, with its
+    /// number. The lock is held to put one there or to take it, and never
+    /// across a job.
+    #[derive(Debug)]
+    struct Newest<J>(std::sync::Arc<std::sync::Mutex<Option<(u64, J)>>>);
+
+    impl<J> Newest<J> {
+        fn held(&self) -> std::sync::MutexGuard<'_, Option<(u64, J)>> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        }
     }
 
     impl<J: Job> Coalescing<J> {
         /// Spawn the worker and return the handle on it.
         ///
         /// `answer` is the seam's own work, run on the worker thread
-        /// over `state` — the previous completed run an evaluation
-        /// worker primes its memo from, the [`PickMemo`] an index
-        /// worker keeps between builds, `()` for a seam with nothing to
-        /// carry. **That state lives on the worker thread for the
-        /// thread's life, which is the seam's**, so nothing above the
-        /// seam holds it in order to hand it back.
+        /// over `state`: the [`PickMemo`](super::PickMemo) an index worker
+        /// keeps between builds, `()` for a seam with nothing to carry.
+        /// **That state lives on the worker thread for the thread's life,
+        /// which is the seam's**, so nothing above the seam holds it in
+        /// order to hand it back.
         ///
         /// # Errors
         ///
@@ -1419,115 +1784,70 @@ mod threaded {
             worker: Worker,
             thread_name: &str,
             mut state: S,
+            wake: Wake,
             mut answer: impl FnMut(&mut S, J) -> J::Done + Send + 'static,
         ) -> Result<Self, SpawnError> {
-            let (to_worker, requests) = channel::<J>();
-            let (results, from_worker) = channel::<J::Done>();
+            let (bell, rung) = channel::<()>();
+            let (results, from_worker) = channel::<(u64, J::Done)>();
+            let newest = Newest(std::sync::Arc::new(std::sync::Mutex::new(None::<(u64, J)>)));
+            let jobs = Newest(std::sync::Arc::clone(&newest.0));
             let handle = std::thread::Builder::new()
                 .name(thread_name.to_owned())
                 .spawn(move || {
-                    // The worker loop, once for every seam:
-                    // answer one job at a time — which is the other
-                    // half of at-most-one-outstanding, the half that
-                    // lives on this side of the channel — and stop
-                    // when either end closes. A failed `send` means
-                    // the handle is gone, so there is nobody left to
-                    // answer.
-                    while let Ok(job) = requests.recv() {
-                        if results.send(answer(&mut state, job)).is_err() {
-                            return;
+                    // The worker loop, once for every seam: at each
+                    // ring, the newest job, and then whichever is newest
+                    // by then, until none is there; and stop when either
+                    // end closes. A failed `send` means the handle is
+                    // gone, so there is nobody left to answer.
+                    while rung.recv().is_ok() {
+                        let mut taken = jobs.held().take();
+                        while let Some((mut number, job)) = taken {
+                            let done = answer(&mut state, job);
+                            taken = jobs.held().take();
+                            if let Some((next, _)) =
+                                taken.take_if(|(_, next)| !next.supersedes(&done))
+                            {
+                                number = next;
+                            }
+                            if results.send((number, done)).is_err() {
+                                return;
+                            }
+                            wake();
                         }
                     }
                 })
                 .map_err(|error| SpawnError::Thread { worker, error })?;
             Ok(Self {
                 worker,
-                to_worker: Some(to_worker),
+                newest,
+                bell: Some(bell),
                 from_worker,
-                running: false,
-                waiting: None,
+                asked: 0,
+                answered: 0,
                 handle: Some(handle),
             })
         }
 
-        /// Take `job`: hand it to the worker if it is free, otherwise
-        /// hold it as the one waiting job.
-        fn submit(&mut self, job: J) {
-            if self.running {
-                // Latest wins: the previous waiting job is dropped, not
-                // queued behind this one.
-                self.waiting = Some(job);
-            } else {
-                self.dispatch(job);
+        /// Puts `job` where the worker takes it the moment it is free, in
+        /// place of the one there, which is answered: it was not taken, and
+        /// never will be.
+        ///
+        /// **The two ways there is no worker are different events**, and
+        /// this is one of the two places the difference is read. A bell
+        /// still in hand that will not ring means the receiving end went
+        /// down with the thread holding it, which is a crash; a bell that
+        /// is gone means [`Coalescing::close`] took it, which is shutdown.
+        fn submit(&mut self, job: J) -> Option<J> {
+            let Some(bell) = self.bell.as_ref() else {
+                self.forget_worker();
+                return None;
+            };
+            self.asked += 1;
+            let replaced = self.newest.held().replace((self.asked, job));
+            if bell.send(()).is_err() {
+                self.worker.crashed();
             }
-        }
-
-        /// Hand `job` to the worker — or find out that there is none.
-        ///
-        /// **The two ways there is none are different events**, and
-        /// this is one of the two places the difference is read. A
-        /// sender still in hand whose `send` failed means the receiving
-        /// end went down with the thread holding it, which is a crash;
-        /// a sender that is gone means [`Coalescing::close`] took it,
-        /// which is shutdown.
-        fn dispatch(&mut self, job: J) {
-            match self.to_worker.as_ref() {
-                Some(to_worker) if to_worker.send(job).is_ok() => self.running = true,
-                Some(_) => self.crashed(),
-                None => self.forget_worker(),
-            }
-        }
-
-        /// **A worker thread crashed, so this process ends here** (Ev,
-        /// in-chat, 2026-09-17: *"isn't a worker dying an infra thing
-        /// that should show up as a panic?"*, then *"panic on crash is
-        /// good"*).
-        ///
-        /// # Why a panic and not a typed fact
-        ///
-        /// A crash is not a state the application can be IN. Nothing
-        /// respawns a worker, so a seam that loses one accepts every
-        /// later submit and answers none, for the life of the window —
-        /// and every consumer above the seam reads that as an idle
-        /// seam, because the reset that stops the indicator lying
-        /// clears the very fields a consumer would have to read to
-        /// tell the two apart. Describing that state in the chrome
-        /// means carrying a vocabulary for a condition no document and
-        /// no gesture can cause; ending the process says the same
-        /// thing once, at the moment it becomes true, and cannot be
-        /// missed.
-        ///
-        /// **This does not touch D9.** The workspace's no-panic family
-        /// is scoped to INPUT — *"the kernel never panics on any
-        /// INPUT — every input-reachable failure is a typed error"*
-        /// (the root `Cargo.toml`'s `[workspace.lints.clippy]`) — and a
-        /// worker thread dying is reachable from no input at all: no
-        /// document, no gesture and no parameter can stop one. It is
-        /// the same class that clause hands to `unreachable!`, a bug
-        /// the code can observe in a branch, and it takes a `panic!`
-        /// rather than `unreachable!` because it IS reachable and
-        /// saying otherwise would be false.
-        ///
-        /// # The message is the whole of what a user sees
-        ///
-        /// So it names the seam, says whose fault it is, and offers no
-        /// recourse: the process is already going down, and advice a
-        /// reader cannot act on before the window closes would be
-        /// decoration on a crash.
-        #[expect(
-            clippy::panic,
-            reason = "a crashed worker is not input-reachable: D9's family is scoped \
-                      to input, and this is the bug-observed-in-a-branch class"
-        )]
-        fn crashed(&self) -> ! {
-            panic!(
-                "the {} worker thread crashed. This is a bug in the viewer: no \
-                 document and nothing a reader can do stops a worker, and nothing \
-                 starts another one, so the seam is dead and every answer it owes \
-                 is lost. Stopping here rather than going on with a picture that \
-                 silently never changes again.",
-                self.worker
-            );
+            replaced.map(|(_, job)| job)
         }
 
         /// The worker ended in the ORDERLY way: [`Coalescing::close`]
@@ -1538,37 +1858,36 @@ mod threaded {
         /// **Only shutdown reaches here now.** This used to answer
         /// both endings in the same three lines, which is what made a
         /// crashed seam read as a quiet one everywhere above it; the
-        /// crash goes to [`Coalescing::crashed`] instead. `close` is
+        /// crash goes to [`Worker::crashed`] instead. `close` is
         /// called from `Drop` and from nowhere else, so on a running
         /// application there is no path to this function at all — the
         /// rows that reach it close the channel by hand.
         fn forget_worker(&mut self) {
-            self.running = false;
-            self.waiting = None;
+            self.answered = self.asked;
         }
 
         /// Take a finished answer, if one is ready. Never blocks.
         ///
-        /// An answer a waiting job supersedes dies HERE rather than
-        /// travelling up to be discarded by key.
+        /// An answer to any but the job asked last dies HERE rather than
+        /// travelling up to be discarded by key, except where the seam
+        /// hands it up ([`Job::SUPERSEDED_IS_HANDED_UP`]).
         fn poll(&mut self) -> Option<J::Done> {
             loop {
                 match self.from_worker.try_recv() {
-                    Ok(done) => {
-                        self.running = false;
-                        match self.waiting.take() {
-                            Some(next) if next.supersedes(&done) => self.dispatch(next),
-                            _ => return Some(done),
+                    Ok((number, done)) => {
+                        self.answered = number;
+                        if number == self.asked || J::SUPERSEDED_IS_HANDED_UP {
+                            return Some(done);
                         }
                     }
                     Err(TryRecvError::Empty) => return None,
-                    // The worker is gone. Which way it went is the
-                    // same read `dispatch` makes, for the same reason:
-                    // a request channel still in hand means the thread
-                    // that held the other end died under a job.
+                    // The worker is gone. Which way it went is the same
+                    // read `submit` makes, for the same reason: a bell
+                    // still in hand means the thread that held the other
+                    // end died under a job.
                     Err(TryRecvError::Disconnected) => {
-                        if self.to_worker.is_some() {
-                            self.crashed();
+                        if self.bell.is_some() {
+                            self.worker.crashed();
                         }
                         self.forget_worker();
                         return None;
@@ -1577,19 +1896,19 @@ mod threaded {
             }
         }
 
-        /// Whether a job is in flight or waiting.
+        /// Whether the job asked last is still to be answered.
         fn busy(&self) -> bool {
-            self.running || self.waiting.is_some()
+            self.answered < self.asked
         }
 
-        /// Close the request channel so the worker's `recv` returns and
-        /// the thread ends after whatever it is running, and drop the
-        /// job that will now never be sent. **The worker is not waited
-        /// for**: the handle is dropped with `self`, so the thread
-        /// finishes and dies on its own.
+        /// Take the bell, so the worker's `recv` returns and the thread
+        /// ends after whatever it is running, and drop the job that will
+        /// now never be taken. **The worker is not waited for**: the
+        /// handle is dropped with `self`, so the thread finishes and dies
+        /// on its own.
         fn close(&mut self) {
-            self.to_worker = None;
-            self.waiting = None;
+            self.bell = None;
+            self.newest.held().take();
         }
 
         /// [`Coalescing::close`], and then WAIT for the worker.
@@ -1604,39 +1923,10 @@ mod threaded {
         }
     }
 
-    /// A request plus the token that stops it.
-    ///
-    /// **The token travels with the job, and is minted by the
-    /// submitter.** The alternative — one long-lived token the worker
-    /// clears between runs — loses a cancel raised while the queue is
-    /// draining: the clear would wipe a cancelation aimed at the job
-    /// it was clearing for. A per-job token has no such window,
-    /// because the only thing a cancel can name is a job that already
-    /// exists.
-    #[derive(Debug)]
-    struct EvalJob {
-        request: EvalRequest,
-        cancel: CancelToken,
-    }
-
-    impl Job for EvalJob {
-        type Done = EvalDone;
-
-        /// **Always**, where the two seams below compare keys — and it
-        /// is cancel-and-restart that makes it so. A job only ever
-        /// waits because a submit put it there, and that same submit
-        /// canceled the run `done` answers, so what is in hand is at
-        /// best a canceled prefix of a document the caller has already
-        /// moved past.
-        fn supersedes(&self, _done: &EvalDone) -> bool {
-            true
-        }
-    }
-
     impl Job for IndexRequest {
         type Done = IndexDone;
 
-        /// **Superseded is decided by KEY, not by position.** A waiting
+        /// **Superseded is decided by KEY, not by position.** A newer
         /// request for the picture `done` already IS is what a δ moved
         /// away and back produces, and rebuilding it would cost a
         /// second full build of an answer in hand — the one wasted
@@ -1650,122 +1940,231 @@ mod threaded {
         fn supersedes(&self, done: &IndexDone) -> bool {
             self.key != done.key
         }
+
+        /// The window draws it where it is newer than the picture it has
+        /// ([`crate::pickcache::PickCache::take_arrived`]).
+        const SUPERSEDED_IS_HANDED_UP: bool = true;
     }
 
     impl Job for FitRequest {
         type Done = FitDone;
 
-        /// By key, for [`IndexRequest`]'s reason: a waiting request for
+        /// By key, for [`IndexRequest`]'s reason: a newer request for
         /// the answer already in hand would cost a second ladder for a
         /// number nobody's view of the world has moved off.
         ///
-        /// **The pair is not a [`crate::pickindex::PictureKey`] and
-        /// must not become one.** It is spelled identically and sits
+        /// **The key is not a [`crate::pickindex::PictureKey`] and
+        /// must not become one.** It is spelled much alike and sits
         /// one impl from one that is, but `requested` is the δ somebody
         /// ASKED for — this seam's question, not its answer — where a
         /// picture's δ is what an index was built at. A fit for a δ the
         /// ladder will coarsen and a picture at that δ are different
         /// things.
         fn supersedes(&self, done: &FitDone) -> bool {
-            (self.generation, self.requested) != (done.generation, done.requested)
+            self.of != done.of
         }
     }
 
-    /// A background-thread evaluation seam.
+    /// **A background-thread evaluation seam: each run on a thread of its
+    /// own**, begun the moment it is asked for.
     ///
-    /// [`Coalescing`]'s machine with a token added: at most one job is
-    /// ever with the worker, a submit while the worker holds one
-    /// replaces the waiting job rather than queueing, and
-    /// [`EvalService::poll`] drops a result a waiting job has already
-    /// superseded — which is the coalescing the module docs promise, in
-    /// the same shape [`super::InlineEvaluator`] has it.
-    #[derive(Debug)]
+    /// A submit gives up the runs before it, each of which finishes the operations it
+    /// is in and begins no other ([`pncad::document::evaluate_kept`]). An operation cannot be
+    /// stopped part-way and may take minutes, so the next run does not wait
+    /// for that: it settles everything else beside it, and takes what it
+    /// makes. So one thread for all of them would not do, and few runs are
+    /// there at once, since one that only waits ends at its cancel.
+    ///
+    /// **Of a drag's runs, two go on**: the oldest that nobody stopped, and
+    /// the newest beside it (`crates/viewer/README.md`, "A drag's runs come to
+    /// their end while it goes on").
+    ///
+    /// Each run is watched at a place of its own ([`RunWatch`]), and the
+    /// handle looks at the newest one's, so a run is copied once for each poll
+    /// that saw it and never for each node of it.
+    ///
+    /// Dropping it waits for the runs: a detached thread holding a `Doc`
+    /// past the session's life is the shape that makes shutdown
+    /// nondeterministic.
+    #[derive(Debug, Default)]
     pub struct ThreadEvaluator {
-        inner: Coalescing<EvalJob>,
-        /// The token of the most recently submitted job — what
-        /// `cancel` names, and what the next `submit` cancels.
+        /// The run submitted last, until its last word is taken.
+        newest: Option<Going>,
+        /// The runs replaced, oldest first, until their threads end: all given
+        /// up but the one that a drag lets go on.
+        replaced: Vec<Going>,
+        /// A run that the system started no thread for, tried again at each
+        /// poll.
+        unstarted: Option<EvalRequest>,
+        /// Where what nobody takes goes.
+        retired: super::Retired,
+    }
+
+    /// A run on its thread.
+    #[derive(Debug)]
+    struct Going {
+        generation: Generation,
+        doc: std::sync::Arc<Doc<ProfileProgram>>,
+        /// Whether it is of a drag's move.
+        previews: bool,
         cancel: CancelToken,
+        /// Where it is watched, by its thread and the handle.
+        watch: std::sync::Arc<RunWatch<'static, f64>>,
+        thread: JoinHandle<Ran>,
+    }
+
+    impl Going {
+        fn begin(request: EvalRequest) -> std::io::Result<Self> {
+            let (cancel, watch) = (CancelToken::new(), std::sync::Arc::default());
+            let (generation, doc) = (request.generation, std::sync::Arc::clone(&request.doc));
+            let previews = matches!(request.kept.1, super::RunOf::Preview);
+            let (stop, at) = (cancel.clone(), std::sync::Arc::clone(&watch));
+            let thread = std::thread::Builder::new()
+                .name("viewer-eval".to_owned())
+                .spawn(move || {
+                    // The panes read it of the document shown and of the one
+                    // that lands, which are this one: worked out here, it is
+                    // there for both.
+                    if !stop.is_canceled() {
+                        let _ = request.doc.copy_index();
+                    }
+                    run_once(&request, &stop, &at)
+                })?;
+            Ok(Self {
+                generation,
+                doc,
+                previews,
+                cancel,
+                watch,
+                thread,
+            })
+        }
+
+        fn ended(&self) -> bool {
+            self.thread.is_finished()
+        }
+
+        /// Its last word, waited for. A panic there is this process's
+        /// ([`Worker::crashed`]).
+        fn last(self) -> EvalSeen {
+            match self.thread.join() {
+                Ok(ran) => EvalSeen::last(self.generation, self.doc, ran),
+                Err(_) => Worker::Evaluation.crashed(),
+            }
+        }
+
+        /// It on its way, where it went a step since the last look.
+        fn on_the_way(&self) -> Option<EvalSeen> {
+            Some(EvalSeen {
+                generation: self.generation,
+                doc: std::sync::Arc::clone(&self.doc),
+                word: Word::OnTheWay(self.watch.look()?),
+                older: Vec::new(),
+            })
+        }
     }
 
     impl ThreadEvaluator {
-        /// Spawn the worker.
-        ///
-        /// The memo it primes from is the worker's own state
-        /// ([`Coalescing::spawn`]), so nothing above the seam holds the
-        /// previous evaluation in order to hand it back.
-        ///
-        /// # Errors
-        ///
-        /// [`SpawnError::Thread`] if the OS refuses the thread; the
-        /// application would otherwise sit at "evaluating…" forever
-        /// with no failure anywhere to read.
-        pub fn spawn() -> Result<Self, SpawnError> {
-            let inner = Coalescing::spawn(
-                Worker::Evaluation,
-                "viewer-eval",
-                None::<PriorRun>,
-                |prior, job: EvalJob| {
-                    let evaluation = run_once(&job.request, prior, &job.cancel);
-                    EvalDone {
-                        generation: job.request.generation,
-                        evaluation,
-                    }
-                },
-            )?;
-            Ok(Self {
-                inner,
-                cancel: CancelToken::new(),
-            })
+        /// A seam that has evaluated nothing.
+        #[must_use]
+        pub fn new() -> Self {
+            Self::default()
+        }
+
+        fn begin(&mut self, request: EvalRequest) {
+            match Going::begin(request.clone()) {
+                Ok(going) => self.newest = Some(going),
+                Err(_) => self.unstarted = Some(request),
+            }
+        }
+
+        /// The last word of a run replaced that ended with something to
+        /// show for it.
+        fn replaced(&mut self) -> Option<EvalSeen> {
+            while let Some(at) = self.replaced.iter().position(Going::ended) {
+                let seen = self.replaced.remove(at).last();
+                let worked = match &seen.word {
+                    Word::Last(Err(run)) | Word::OnTheWay(run) => run.recomputed() > 0,
+                    Word::Last(Ok(_)) => true,
+                };
+                if worked {
+                    return Some(seen);
+                }
+                self.retired.let_go(seen);
+            }
+            None
         }
     }
 
     impl EvalService for ThreadEvaluator {
         fn submit(&mut self, request: EvalRequest) {
-            // Cancel-and-restart: whatever the worker holds is for an
-            // older request, so it is stopped at its next node
-            // boundary. The same call also cancels a job that is only
-            // WAITING — correct, because that job is superseded too and
-            // the token it carries is about to be dropped with it.
-            self.cancel.cancel();
-            let cancel = CancelToken::new();
-            self.cancel = cancel.clone();
-            self.inner.submit(EvalJob { request, cancel });
+            self.replaced.extend(self.newest.take());
+            let previews = matches!(request.kept.1, super::RunOf::Preview);
+            let mut one_goes_on = false;
+            for run in &self.replaced {
+                let goes_on = !run.cancel.is_canceled() && !run.ended();
+                if run.doc.id() != request.doc.id() {
+                    run.cancel.cancel();
+                } else if previews && run.previews && goes_on && !one_goes_on {
+                    one_goes_on = true;
+                } else {
+                    run.cancel.give_up();
+                }
+            }
+            self.unstarted = None;
+            self.begin(request);
         }
 
         fn cancel(&mut self) {
-            self.cancel.cancel();
+            for run in self.newest.iter().chain(&self.replaced) {
+                run.cancel.cancel();
+            }
         }
 
-        fn poll(&mut self) -> Option<EvalDone> {
-            self.inner.poll()
+        fn poll(&mut self) -> Option<EvalSeen> {
+            if let Some(request) = self.unstarted.take() {
+                self.begin(request);
+            }
+            if let Some(newest) = self.newest.take_if(|run| run.ended()) {
+                self.replaced.iter().for_each(|run| run.cancel.give_up());
+                return Some(newest.last());
+            }
+            if self.newest.is_none() {
+                while let Some(seen) = self.replaced() {
+                    self.retired.let_go(seen);
+                }
+                return None;
+            }
+            let Some(mut seen) = self.newest.as_ref().and_then(Going::on_the_way) else {
+                return self.replaced();
+            };
+            seen.older.extend(std::iter::from_fn(|| self.replaced()));
+            Some(seen)
         }
 
         fn busy(&self) -> bool {
-            self.inner.busy()
+            self.newest.is_some() || self.unstarted.is_some()
         }
     }
 
     impl Drop for ThreadEvaluator {
         fn drop(&mut self) {
-            // Cancel, then close the request channel so the worker's
-            // `recv` returns, then wait for it: a detached thread
-            // holding a `Doc` past the session's life is exactly the
-            // shape that makes shutdown nondeterministic. This seam is
-            // the one that may wait, because the evaluation checks the
-            // token between nodes and a family's members, and the join
-            // is therefore bounded by one node or one member.
-            self.cancel.cancel();
-            self.inner.close_and_join();
+            let runs: Vec<Going> = (self.replaced.drain(..))
+                .chain(self.newest.take())
+                .collect();
+            runs.iter().for_each(|run| run.cancel.cancel());
+            for run in runs {
+                let _ = run.thread.join();
+            }
         }
     }
 
     /// A background-thread index seam.
     ///
     /// [`Coalescing`]'s machine with no token at all: at most one build
-    /// is ever with the worker, a submit while it holds one replaces
-    /// the waiting request rather than queueing, and
-    /// [`IndexService::poll`] drops an answer a waiting request has
-    /// already superseded by key ([`Job::supersedes`]).
+    /// runs, a submit meanwhile replaces the request not yet taken, and
+    /// [`IndexService::poll`] hands up an answer that a newer request
+    /// has superseded as well, by its own key.
     ///
     /// **Its own thread, not the evaluator's.** Sharing one worker
     /// would put an uninterruptible index build in front of the next
@@ -1773,10 +2172,43 @@ mod threaded {
     /// during a run cancels that run and starts the new document at
     /// once. It cannot keep that promise from behind a queue, so the
     /// two runs are concurrent: an index for a generation the session
-    /// has moved past finishes into a `poll` that discards it.
+    /// has moved past finishes into a `poll` that hands it up by its key.
     #[derive(Debug)]
     pub struct ThreadIndexer {
         inner: Coalescing<IndexRequest>,
+        /// The run of each job asked and not replaced, by its number. An
+        /// answer answers every job up to its own number.
+        asked: Vec<(u64, Generation)>,
+        /// The newest index on the way to one asked for.
+        on_the_way: Latest<IndexDone>,
+        /// The picture asked for last.
+        wanted: Latest<PictureKey>,
+    }
+
+    /// What the worker hands out of one build, and when it gives it up.
+    struct Steps {
+        building: PictureKey,
+        on_the_way: Latest<IndexDone>,
+        wanted: Latest<PictureKey>,
+    }
+
+    impl IndexSteps for Steps {
+        fn hand_out(&self, index: PickIndex) {
+            self.on_the_way.write(IndexDone {
+                key: index.key(),
+                memo: super::MemoReport::default(),
+                index: Ok(index),
+            });
+        }
+
+        /// **Only a later state of the same run gives a build up**: a run
+        /// has so many states and no more, so the last is built. A drag has
+        /// a new run at every step, and would never be drawn.
+        fn given_up(&self) -> bool {
+            self.wanted
+                .read(|wanted| *wanted != self.building && wanted.same_run(&self.building))
+                .unwrap_or(false)
+        }
     }
 
     impl ThreadIndexer {
@@ -1793,13 +2225,32 @@ mod threaded {
         /// picture would otherwise sit behind an indexing indicator
         /// forever with no failure anywhere to read.
         pub fn spawn() -> Result<Self, SpawnError> {
+            let on_the_way = Latest::<IndexDone>::default();
+            let wanted = Latest::<PictureKey>::default();
+            let (out, newest) = (on_the_way.clone(), wanted.clone());
             let inner = Coalescing::spawn(
                 Worker::Index,
                 "viewer-index",
-                PickMemo::new(),
-                |memo, request| build_index(&request, memo),
+                super::IndexState::default(),
+                nobody(),
+                move |state, request: IndexRequest| {
+                    let steps = Steps {
+                        building: request.key.clone(),
+                        on_the_way: out.clone(),
+                        wanted: newest.clone(),
+                    };
+                    let done = build_index(&request, state, Some(&steps));
+                    // The index asked for is newer than any on the way to it.
+                    out.take();
+                    done
+                },
             )?;
-            Ok(Self { inner })
+            Ok(Self {
+                inner,
+                asked: Vec::new(),
+                on_the_way,
+                wanted,
+            })
         }
     }
 
@@ -1807,17 +2258,30 @@ mod threaded {
         fn submit(&mut self, request: IndexRequest) {
             // Restart WITHOUT cancel: the build the worker holds has no
             // token to stop it, so it runs to completion and `poll`
-            // throws its answer away. Latest wins for the one that has
+            // hands its answer up. Latest wins for the one that has
             // not started — that one costs nothing to drop.
-            self.inner.submit(request);
+            let run = request.key.generation();
+            self.wanted.write(request.key.clone());
+            if self.inner.submit(request).is_some() {
+                // The one replaced is the one asked last.
+                self.asked.pop();
+            }
+            self.asked.push((self.inner.asked, run));
         }
 
         fn poll(&mut self) -> Option<IndexDone> {
-            self.inner.poll()
+            let done = self.inner.poll();
+            let answered = self.inner.answered;
+            self.asked.retain(|&(number, _)| number > answered);
+            done.or_else(|| self.on_the_way.take())
         }
 
         fn busy(&self) -> bool {
             self.inner.busy()
+        }
+
+        fn builds(&self, run: Generation) -> bool {
+            self.asked.iter().any(|&(_, of)| of == run)
         }
     }
 
@@ -1827,8 +2291,9 @@ mod threaded {
         /// **do not wait for it** ([`Coalescing::close`]).
         ///
         /// [`ThreadEvaluator`] joins, and can: it cancels first, and
-        /// the evaluation checks the token between nodes and a family's
-        /// members, so the join is bounded by one node or one member. Nothing bounds a join here. A
+        /// an evaluation checks the token between nodes and a family's
+        /// members, so the join is bounded by the operations that its runs
+        /// are in, each one that nothing can stop. Nothing bounds a join here. A
         /// window whose close button did nothing for the thirteen
         /// seconds an index build takes would be paying for shutdown
         /// determinism with the one thing this whole seam exists to
@@ -1876,9 +2341,10 @@ mod threaded {
         /// would otherwise open to a picture that never arrives, with
         /// no failure anywhere to read.
         pub fn spawn() -> Result<Self, SpawnError> {
-            let inner = Coalescing::spawn(Worker::Fit, "viewer-fit", (), |_, request| {
-                run_fit(&request)
-            })?;
+            let inner =
+                Coalescing::spawn(Worker::Fit, "viewer-fit", (), nobody(), |(), request| {
+                    run_fit(&request)
+                })?;
             Ok(Self { inner })
         }
     }
@@ -1910,9 +2376,15 @@ mod threaded {
         }
     }
 
-    /// **A request plus the token that stops it**: [`EvalJob`]'s shape,
-    /// for its reason, for every seam whose job reads a token
-    /// ([`Cancelling`]).
+    /// **A request plus the token that stops it.**
+    ///
+    /// **The token travels with the job, and is minted by the
+    /// submitter.** The alternative — one long-lived token the worker
+    /// clears between runs — loses a cancel raised while the queue is
+    /// draining: the clear would wipe a cancelation aimed at the job
+    /// it was clearing for. A per-job token has no such window,
+    /// because the only thing a cancel can name is a job that already
+    /// exists.
     #[derive(Debug)]
     struct Tokened<R, D> {
         request: R,
@@ -1920,47 +2392,84 @@ mod threaded {
         done: core::marker::PhantomData<fn() -> D>,
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Job for Tokened<R, D> {
+    impl<R, D> Job for Tokened<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         type Done = D;
 
-        /// **Always**, for [`EvalJob`]'s reason: a submit that left a
-        /// job waiting canceled the one `done` answers.
+        /// **Always**, where the two seams with no token compare keys:
+        /// the submit that put `self` there canceled the job `done`
+        /// answers, so what is in hand is at best a canceled prefix of
+        /// something the caller has already moved past.
         fn supersedes(&self, _done: &D) -> bool {
             true
         }
     }
 
+    /// **What dropping a seam does with the job its worker holds**, which
+    /// it cancels either way.
+    #[derive(Clone, Copy, Debug)]
+    enum OnDrop {
+        /// Waits for it: the job looks at its token often enough to bound
+        /// the wait by one node, one family's member or one margin.
+        Join,
+        /// Leaves it to finish and die on its own: a part of the job that
+        /// looks at no token is not bounded, and a window whose close
+        /// button did nothing meanwhile would be paying for shutdown
+        /// determinism with what the seam is for.
+        Leave,
+    }
+
     /// **The threaded handle of a seam whose job reads a token**: one
     /// [`Coalescing`] over [`Tokened`] jobs and the token of the newest,
     /// which a submit cancels before it replaces it. Every such seam is
-    /// one of these over its own request and answer
-    /// ([`ThreadProver`], [`ThreadCertifier`], [`ThreadTrier`]), so its
-    /// submit, cancel and shutdown are written once.
+    /// one of these over its own request and answer, so its submit,
+    /// cancel and shutdown are written once, and what differs is
+    /// [`OnDrop`].
     #[derive(Debug)]
-    struct Cancelling<R: core::fmt::Debug + Send + 'static, D: Send + 'static> {
+    struct Cancelling<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         inner: Coalescing<Tokened<R, D>>,
         /// The token of the most recently submitted job.
         cancel: CancelToken,
+        on_drop: OnDrop,
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Cancelling<R, D> {
-        /// Spawn the worker, answering each job with `run`. `state`
-        /// lives on the worker thread and is what survives between jobs.
+    impl<R, D> Cancelling<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
+        /// Spawn the worker, whose `run` answers one request over the
+        /// state it keeps between them, and calls `wake` after each.
+        ///
+        /// # Errors
+        ///
+        /// [`SpawnError::Thread`] if the OS refuses the thread.
         fn spawn<S: Send + 'static>(
             worker: Worker,
             thread_name: &str,
             state: S,
+            on_drop: OnDrop,
+            wake: Wake,
             run: fn(&mut S, R, &CancelToken) -> D,
         ) -> Result<Self, SpawnError> {
             let inner = Coalescing::spawn(
                 worker,
                 thread_name,
                 state,
+                wake,
                 move |state, job: Tokened<R, D>| run(state, job.request, &job.cancel),
             )?;
             Ok(Self {
                 inner,
                 cancel: CancelToken::new(),
+                on_drop,
             })
         }
 
@@ -1989,12 +2498,68 @@ mod threaded {
         }
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Drop for Cancelling<R, D> {
-        /// [`ThreadEvaluator`]'s `Drop`: the job reads its token, so the
-        /// join is bounded by one node or one margin's discharge.
+    impl<R, D> Drop for Cancelling<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         fn drop(&mut self) {
             self.cancel.cancel();
-            self.inner.close_and_join();
+            match self.on_drop {
+                OnDrop::Join => self.inner.close_and_join(),
+                OnDrop::Leave => self.inner.close(),
+            }
+        }
+    }
+
+    /// A background-thread check seam: [`Cancelling`] over a landing's
+    /// product, gathered and checked.
+    ///
+    /// **Its own thread.** On the evaluator's, the checks of one landing
+    /// would sit in front of the next run, and where each takes longer
+    /// than the next edit no run would ever land.
+    ///
+    /// **Not waited for when it is dropped**: the token is looked at
+    /// between the gather and the checks, and neither half is bounded.
+    #[derive(Debug)]
+    pub struct ThreadChecker {
+        inner: Cancelling<CheckRequest, CheckDone>,
+    }
+
+    impl ThreadChecker {
+        /// Spawn the worker, which keeps nothing between jobs, and calls
+        /// `wake` when a landing's checks are in: a window at rest draws
+        /// no frame that would look.
+        ///
+        /// # Errors
+        ///
+        /// [`SpawnError::Thread`] if the OS refuses the thread: every
+        /// landing's checks would otherwise read pending forever.
+        pub fn spawn(wake: Wake) -> Result<Self, SpawnError> {
+            Ok(Self {
+                inner: Cancelling::spawn(
+                    Worker::Check,
+                    "viewer-check",
+                    (),
+                    OnDrop::Leave,
+                    wake,
+                    |(), request, cancel| run_check(&request, cancel),
+                )?,
+            })
+        }
+    }
+
+    impl CheckService for ThreadChecker {
+        fn submit(&mut self, request: CheckRequest) {
+            self.inner.submit(request);
+        }
+
+        fn poll(&mut self) -> Option<CheckDone> {
+            self.inner.poll()
+        }
+
+        fn busy(&self) -> bool {
+            self.inner.busy()
         }
     }
 
@@ -2023,11 +2588,15 @@ mod threaded {
                     Worker::Door,
                     "viewer-door",
                     (),
+                    OnDrop::Join,
+                    nobody(),
                     |(), request: DoorRequest, cancel| DoorDone {
                         generation: request.generation,
-                        findings: request
-                            .job
-                            .run(&request.doc, &pncad::document::Stop::canceled_by(cancel)),
+                        findings: request.job.run(
+                            &request.doc,
+                            &pncad::document::Stop::canceled_by(cancel),
+                            &request.kept,
+                        ),
                     },
                 )?,
             })
@@ -2073,6 +2642,8 @@ mod threaded {
                     Worker::Trial,
                     "viewer-trial",
                     (),
+                    OnDrop::Join,
+                    nobody(),
                     |(), request, cancel| run_trial(request, cancel),
                 )?,
             })
@@ -2124,6 +2695,8 @@ mod threaded {
                     Worker::Certify,
                     "viewer-certify",
                     ClearanceMemo::new(),
+                    OnDrop::Join,
+                    nobody(),
                     |memo, request: Option<CertifyRequest>, cancel| {
                         if request.is_none() {
                             *memo = ClearanceMemo::new();
@@ -2161,29 +2734,58 @@ mod threaded {
         }
     }
 
-    /// **The newest step report of one run**, written by the range
-    /// worker after every step and taken by [`ThreadRanger::poll`]: a
-    /// cell rather than a channel, because only the newest is ever read.
-    /// One cell per run, made at its submit, so a run's reports can only
-    /// ever reach its own cell.
-    type Latest = std::sync::Arc<std::sync::Mutex<Option<RangeReport>>>;
+    /// **The newest state of one run**, written by its worker as the run
+    /// goes on and taken by the seam's `poll`: a cell rather than a
+    /// channel, because only the newest is ever read. One cell per run,
+    /// made at its submit, so a run's states can only ever reach its own
+    /// cell.
+    #[derive(Debug)]
+    struct Latest<T>(std::sync::Arc<std::sync::Mutex<Option<T>>>);
+
+    impl<T> Default for Latest<T> {
+        fn default() -> Self {
+            Self(std::sync::Arc::default())
+        }
+    }
+
+    impl<T> Clone for Latest<T> {
+        fn clone(&self) -> Self {
+            Self(std::sync::Arc::clone(&self.0))
+        }
+    }
+
+    impl<T> Latest<T> {
+        fn held(&self) -> std::sync::MutexGuard<'_, Option<T>> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        }
+
+        fn write(&self, state: T) {
+            *self.held() = Some(state);
+        }
+
+        fn take(&self) -> Option<T> {
+            self.held().take()
+        }
+
+        fn read<R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
+            self.held().as_ref().map(read)
+        }
+    }
 
     /// A range job: the request, and its run's cell.
     #[derive(Debug)]
     struct RangeJob {
         request: RangeRequest,
-        latest: Latest,
+        latest: Latest<RangeReport>,
     }
 
     /// The range job: build the witness and report it, step the search
     /// until it finishes or its token is canceled, writing every step's
     /// report to the run's cell, and answer with the last.
     fn run_range((): &mut (), job: RangeJob, cancel: &CancelToken) -> RangeReport {
-        let write = |report: RangeReport| {
-            *job.latest
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(report);
-        };
+        let write = |report: RangeReport| job.latest.write(report);
         let stop = pncad::document::Stop::canceled_by(cancel);
         let mut search = match start_range(&job.request, &stop) {
             Ok((search, first)) => {
@@ -2216,7 +2818,7 @@ mod threaded {
     pub struct ThreadRanger {
         inner: Cancelling<RangeJob, RangeReport>,
         /// The run submitted last, and its cell.
-        current: Option<(super::RangeRun, Latest)>,
+        current: Option<(super::RangeRun, Latest<RangeReport>)>,
     }
 
     impl ThreadRanger {
@@ -2228,7 +2830,14 @@ mod threaded {
         /// `range?` would otherwise read proving forever.
         pub fn spawn() -> Result<Self, SpawnError> {
             Ok(Self {
-                inner: Cancelling::spawn(Worker::Range, "viewer-range", (), run_range)?,
+                inner: Cancelling::spawn(
+                    Worker::Range,
+                    "viewer-range",
+                    (),
+                    OnDrop::Join,
+                    nobody(),
+                    run_range,
+                )?,
                 current: None,
             })
         }
@@ -2237,7 +2846,7 @@ mod threaded {
     impl RangeService for ThreadRanger {
         fn submit(&mut self, request: RangeRequest) {
             let latest = Latest::default();
-            self.current = Some((request.run, std::sync::Arc::clone(&latest)));
+            self.current = Some((request.run, latest.clone()));
             self.inner.submit(RangeJob { request, latest });
         }
 
@@ -2253,16 +2862,11 @@ mod threaded {
             let run = *run;
             while let Some(last) = self.inner.poll() {
                 if last.run == run {
-                    *latest
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+                    latest.take();
                     return Some(last);
                 }
             }
-            latest
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take()
+            latest.take()
         }
 
         fn busy(&self) -> bool {
@@ -2302,7 +2906,37 @@ mod threaded {
         #![allow(clippy::expect_used)]
         #![allow(clippy::panic)]
 
-        use super::{Coalescing, Job, Worker};
+        use super::{
+            Cancelling, Coalescing, IndexRequest, IndexService, Job, OnDrop, ThreadIndexer, Worker,
+            nobody,
+        };
+        use crate::generation::Generation;
+        use crate::pickindex::PictureKey;
+        use pncad::document::CancelToken;
+
+        /// **What is retired is freed on another thread**, all of it by the
+        /// time that [`super::super::Retired`] is dropped.
+        ///
+        /// *Red if* the window's thread frees it, or nobody does.
+        #[test]
+        fn what_is_retired_is_freed_away_from_the_thread_that_lets_it_go() {
+            struct Tells(std::sync::mpsc::Sender<std::thread::ThreadId>);
+            impl Drop for Tells {
+                fn drop(&mut self) {
+                    let _ = self.0.send(std::thread::current().id());
+                }
+            }
+            let (tells, told) = std::sync::mpsc::channel();
+            let mut retired = super::super::Retired::default();
+            for _ in 0..3 {
+                retired.let_go(Tells(tells.clone()));
+            }
+            drop(retired);
+            drop(tells);
+            let by: Vec<_> = told.try_iter().collect();
+            assert_eq!(by.len(), 3);
+            assert!(by.iter().all(|&at| at != std::thread::current().id()));
+        }
 
         /// A job with nothing in it: these rows are about the machine's
         /// bookkeeping, and a payload would be scenery.
@@ -2320,7 +2954,7 @@ mod threaded {
 
         /// A seam whose worker dies under the first job it is handed.
         fn dying(worker: Worker) -> Coalescing<Nothing> {
-            Coalescing::spawn(worker, "viewer-test-crash", (), |(), Nothing| {
+            Coalescing::spawn(worker, "viewer-test-crash", (), nobody(), |(), Nothing| {
                 panic!("the worker dies under the job it was handed")
             })
             .expect("the worker starts")
@@ -2357,35 +2991,187 @@ mod threaded {
             let _ = seam.poll();
         }
 
-        /// **The other arm, which is NOT sequence-reachable**, and the
-        /// row says so rather than implying otherwise.
-        ///
-        /// A `send` that fails with the sender still in hand means the
-        /// receiving end went down with its thread, so it is a crash
-        /// wherever it comes from — but this machine cannot get here.
-        /// `dispatch` runs only when `running` is false, and after a
-        /// crash `running` stays true until a `poll` clears it, which
-        /// is the row above. The alternative entry, `poll`'s
-        /// redispatch of a superseding job, needs a buffered answer AND
-        /// a dead worker at once: the loop sends an answer only when
-        /// `answer` RETURNED, and a worker that returned is a worker
-        /// that went back to `recv` and can only die on a job it was
-        /// then handed — for which no answer is ever sent. So the two
-        /// cannot hold together.
-        ///
-        /// The arm stays because the condition means what it means, and
-        /// answering it with [`Coalescing::forget_worker`] would put
-        /// back the conflation this change removes. This row clears
-        /// `running` by hand to execute it, and therefore asserts the
-        /// ARM's behaviour and nothing at all about reachability.
+        /// **The other arm**: the frame after a worker died under its job
+        /// submits before it polls, and the bell will not ring. Both arms
+        /// are the same event, so both say it.
         #[test]
         #[should_panic(expected = "the display fit worker thread crashed")]
-        fn a_send_that_fails_with_the_channel_still_ours_is_a_crash_too() {
+        fn a_worker_that_crashed_takes_the_process_down_at_the_next_submit() {
             let mut seam = dying(Worker::Fit);
             seam.submit(Nothing);
             await_crash(&mut seam);
-            seam.running = false;
             seam.submit(Nothing);
+        }
+
+        /// What a job held by the row does: says that it began, and waits
+        /// to be let go or stopped.
+        struct Held {
+            began: std::sync::mpsc::Sender<u32>,
+            goes: std::sync::mpsc::Receiver<()>,
+        }
+
+        /// A seam that answers each job with whether it was stopped.
+        type Stopped = Cancelling<u32, (u32, bool)>;
+
+        /// A seam like the evaluator's whose jobs the row holds.
+        fn held() -> (
+            Stopped,
+            std::sync::mpsc::Receiver<u32>,
+            std::sync::mpsc::Sender<()>,
+        ) {
+            let (began, begins) = std::sync::mpsc::channel();
+            let (go, goes) = std::sync::mpsc::channel();
+            let seam = Cancelling::spawn(
+                Worker::Evaluation,
+                "viewer-test-held",
+                Held { began, goes },
+                OnDrop::Join,
+                nobody(),
+                |held: &mut Held, job, cancel: &CancelToken| {
+                    let _ = held.began.send(job);
+                    let _ = held.goes.recv();
+                    (job, cancel.is_canceled())
+                },
+            )
+            .expect("the worker starts");
+            (seam, begins, go)
+        }
+
+        /// The next answer. One that never comes is a failure and not a hang.
+        fn answer_of<D>(mut poll: impl FnMut() -> Option<D>) -> D {
+            let begun = std::time::Instant::now();
+            loop {
+                if let Some(done) = poll() {
+                    return done;
+                }
+                assert!(begun.elapsed().as_secs() < 60, "an answer comes");
+                std::thread::yield_now();
+            }
+        }
+
+        /// **A job put while another runs begins when that one ends, with
+        /// no call on the window's side between** (the slip that stopped a
+        /// drag from drawing: PR 10425). Begun by the window's next look
+        /// instead, it would be stopped by the move of that same frame, and
+        /// so would every one after it.
+        ///
+        /// Every frame here slips: its move comes while the job of the move
+        /// before it runs. Each is drawn all the same.
+        #[test]
+        fn a_job_put_while_another_runs_begins_with_nobody_looking() {
+            let (mut seam, begins, go) = held();
+            let next = || {
+                begins
+                    .recv_timeout(std::time::Duration::from_secs(60))
+                    .expect("the job put last begins, with nobody looking")
+            };
+            seam.submit(0);
+            assert_eq!(next(), 0);
+            for frame in 1..12 {
+                seam.submit(frame);
+                go.send(()).expect("the worker waits");
+                assert_eq!(next(), frame);
+                assert!(seam.poll().is_none(), "the one stopped is not handed up");
+                assert!(seam.busy(), "and the newest is still to come");
+            }
+            go.send(()).expect("the worker waits");
+            let done = answer_of(|| seam.poll());
+            assert_eq!(done, (11, false), "the newest, run whole");
+            assert!(!seam.busy());
+        }
+
+        /// **Only the newest of the jobs put while one runs is run.**
+        #[test]
+        fn a_job_replaced_before_the_worker_took_it_never_begins() {
+            let (mut seam, begins, go) = held();
+            for job in 0..5 {
+                seam.submit(job);
+                if job == 0 {
+                    assert_eq!(begins.recv().expect("the first begins"), 0);
+                }
+            }
+            for _ in 0..2 {
+                go.send(()).expect("the worker waits");
+            }
+            let done = answer_of(|| seam.poll());
+            assert_eq!(done, (4, false));
+            assert_eq!(begins.try_iter().collect::<Vec<_>>(), [4]);
+        }
+
+        /// **The index seam's two rules, over a build the row holds**: an
+        /// answer overtaken by another picture's request is handed up all
+        /// the same, and one that the newest request asks for again answers
+        /// it, with no second build. An index of a run is expected only until
+        /// then.
+        #[test]
+        fn an_index_overtaken_is_handed_up_and_one_asked_for_again_is_kept() {
+            let plate = crate::test_support::plate_index_request(pncad::tolerance::witness());
+            let first = plate.key.generation();
+            let index_of = |run: Generation, scale: f64| {
+                let delta = plate.key.delta().scaled(scale).expect("a δ");
+                IndexRequest {
+                    key: PictureKey::of(run, delta, crate::world::Shown::none()),
+                    ..plate.clone()
+                }
+            };
+            let (began, begins) = std::sync::mpsc::channel();
+            let (go, goes) = std::sync::mpsc::channel();
+            let inner = Coalescing::<IndexRequest>::spawn(
+                Worker::Index,
+                "viewer-test-index",
+                super::super::IndexState::default(),
+                nobody(),
+                move |state, request| {
+                    let _ = began.send(request.key.clone());
+                    let _ = goes.recv();
+                    super::build_index(&request, state, None)
+                },
+            )
+            .expect("the worker starts");
+            let mut seam = ThreadIndexer {
+                inner,
+                asked: Vec::new(),
+                on_the_way: crate::evalseam::threaded::Latest::default(),
+                wanted: crate::evalseam::threaded::Latest::default(),
+            };
+            let answers = |seam: &mut ThreadIndexer| {
+                let mut keys = Vec::new();
+                while seam.busy() {
+                    keys.push(answer_of(|| seam.poll()).key);
+                }
+                keys
+            };
+
+            // Overtaken by a later run's, of which only the newest is built.
+            let [one, two, three] =
+                [first, first.next(), first.next().next()].map(|run| index_of(run, 1.0));
+            let (old, new) = (one.key.clone(), three.key.clone());
+            seam.submit(one);
+            assert_eq!(begins.recv().expect("it begins"), old);
+            let replaced = first.next();
+            seam.submit(two);
+            assert!(seam.builds(first) && seam.builds(replaced));
+            seam.submit(three);
+            assert!(seam.builds(first) && !seam.builds(replaced));
+            assert!(seam.builds(new.generation()));
+            for _ in 0..2 {
+                go.send(()).expect("the worker waits");
+            }
+            assert_eq!(answers(&mut seam), [old, new.clone()]);
+            assert!(!seam.builds(first) && !seam.builds(new.generation()));
+            assert_eq!(begins.try_iter().collect::<Vec<_>>(), [new]);
+
+            // δ moved away and back while its build runs.
+            let run = first.next().next().next();
+            let wanted = index_of(run, 1.0).key;
+            seam.submit(index_of(run, 1.0));
+            assert_eq!(begins.recv().expect("it begins"), wanted);
+            seam.submit(index_of(run, 2.0));
+            seam.submit(index_of(run, 1.0));
+            go.send(()).expect("the worker waits");
+            assert_eq!(answers(&mut seam), [wanted], "one answer for one picture");
+            assert_eq!(begins.try_iter().count(), 0, "and one build");
+            assert!(!seam.builds(run), "no other answer for it will come");
         }
 
         /// **Shutdown is not a crash**, which is the whole point of
@@ -2397,6 +3183,7 @@ mod threaded {
                 Worker::Evaluation,
                 "viewer-test-close",
                 (),
+                nobody(),
                 |(), Nothing| {},
             )
             .expect("the worker starts");

@@ -82,3 +82,12 @@ on two axes, at δ from 5e-2 to 1e-6 of their size and at the n-gon δ,
   17.7, on that rod 900 m out (31.8 at 500 m, 159 at 100 m): an emitted
   triangle within 100 times the charge. Every body at the origin reads
   above 1e6 times it.
+
+## Merged from `the-winding-verdicts-scale-reads-corner-norms-not-what-an-evaluation-rounds-at` (2026-12-24, tracker clean-up)
+
+If a charge stays, two things stand between it and the sentence "would not flip if each coordinate moved by its evaluation rounding":
+
+- **The margin.** A triangle at 1.05 allowances flips under a move of ±1 allowance per coordinate, so the measure leaves about half an allowance each. Resolved triangles never flipped under ±4 ulps per coordinate. No text says how many ulps the evaluation rounding is.
+- **The scale drops the anchor.** `coordinate_scale` takes the corners alone, where `cert::position_scale` also takes the chart's anchor. A point evaluated as centre plus offset rounds at the centre's magnitude, so a surface centred far out whose face passes near the origin is under-charged. Not measured: no body of the suite is built so.
+
+Then either the definition carries the anchor, which `check_winding` cannot read from a bare mesh, or the sentence is re-worded.

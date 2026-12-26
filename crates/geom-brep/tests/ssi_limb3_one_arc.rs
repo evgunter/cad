@@ -164,8 +164,8 @@ fn far_zeros(
         .branches
         .iter()
         .flat_map(|b| {
-            let (t0, t1) = b.params;
-            (0..=4000).map(move |k| b.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 4000.0))
+            let (t0, t1) = b.params();
+            (0..=4000).map(move |k| b.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 4000.0))
         })
         .collect();
     let n = 400;
@@ -231,9 +231,9 @@ fn a_short_arc_in_a_long_arcs_end_box_is_traced() {
     let mid = 0.5 * (alpha + beta);
     let on_short = Point3::new(mid.cos(), mid.sin(), 8.0f64.sqrt());
     let carried = out.branches.iter().any(|b| {
-        let (t0, t1) = b.params;
+        let (t0, t1) = b.params();
         (0..=2000).any(|i| {
-            let q = b.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
+            let q = b.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
             (q - on_short).norm() < 1e-3
         })
     });
@@ -342,8 +342,8 @@ fn paired_as_the_locus(
     };
     let mut seen = Vec::new();
     for b in &out.branches {
-        let (t0, t1) = b.params;
-        let (p, q) = (b.carrier.eval(t0), b.carrier.eval(t1));
+        let (t0, t1) = b.params();
+        let (p, q) = (b.carrier().eval(t0), b.carrier().eval(t1));
         let (cp, cq) = (comp(p), comp(q));
         if cp.is_none() || cp != cq {
             return Err(format!(
@@ -704,21 +704,42 @@ fn double_dip(k: f64, hs: [f64; 5]) -> NurbsSurface<f64> {
     NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
 }
 
-/// **At rest, a carrier along a side whose locus wanders past ε of it
-/// refuses.** `z = 10⁻³x + h(y)` with `h ≤ 0`, zero at `y = 0, ½, 1` and
-/// down to about `0.45ε` between: no piece of the side `x = 0` reads clear,
-/// and `|φ| ≤ ε` along it, but the locus is two arcs, each from the side
-/// into the wall about `450ε` and back. The side's cover over a window in
-/// either dip reaches past ε, so no window there is the side's, and the
-/// walk refuses. Red under the side arm skipping the cover's verdict.
+/// **At rest, a carrier along a side within ε certifies, wherever the
+/// locus beside it wanders** (C2). `z = 10⁻³x + h(y)` with `h ≤ 0`, zero at
+/// `y = 0, ½, 1` and down to about `0.45ε` between, so `|φ| ≤ ε` along the
+/// side `x = 0`, and the locus is two arcs, each from the side into the
+/// wall about `450ε` and back. The carrier is the side, which is within ε
+/// of the plane, and the wall climbs one way from it, so the wall between
+/// the side and either arc is within ε of the plane too: the arcs are the
+/// side's own coincidence, and their depth is `|φ|` over a shallow slope,
+/// a fact about the pair. The fold's carrier, which joins two arcs and is
+/// no side, still refuses
+/// ([`a_declared_carrier_joining_the_folds_two_arcs_refuses_at_rest`]).
+/// Red under the side arm comparing the locus's distance from the side
+/// with ε.
 #[test]
-fn a_carrier_along_a_side_whose_locus_wanders_past_eps_refuses_at_rest() {
+fn a_carrier_along_a_side_whose_locus_wanders_past_eps_certifies_at_rest() {
     let a = 0.9 * eps();
     let wall = double_dip(1e-3, [0.0, -a, 0.0, -a, 0.0]);
-    refuses_by_its_tube(
-        &format!("the double dip, ε {:e}", eps()),
-        declared(&wall, (0.0, 1.0)),
-    );
+    let got = declared(&wall, (0.0, 1.0));
+    assert!(got.is_ok(), "the double dip, ε {:e}: {got:?}", eps());
+}
+
+/// **A side within ε certifies on either side of the plane** (C2):
+/// `z = k·x + c` along `x = 0`, `|c| < ε`, at a steep and a shallow slope.
+/// Where `c` and `k` agree in sign the locus misses the wall, and where
+/// they differ it runs along it `|c|/k` in, past ε at every slope here;
+/// the carrier is the side in both. Red under an arm that takes a side by
+/// the sign of `φ` on it.
+#[test]
+fn a_side_within_eps_certifies_on_either_side_of_the_plane() {
+    for k in [0.1, 1e-3] {
+        for c in [0.14, -0.14, 0.45, -0.45] {
+            let wall = c0_wall(k, &[c * eps(); 5]);
+            let got = declared(&wall, (0.0, 1.0));
+            assert!(got.is_ok(), "k {k}, {c} ε, ε {:e}: {got:?}", eps());
+        }
+    }
 }
 
 /// `z = k·x + h(y)` over `[0, 1]²`: degree 1 in `u`, degree 2 in `v`,
@@ -778,18 +799,16 @@ fn a_carrier_past_a_flush_stretch_into_one_within_eps_certifies() {
     }
 }
 
-/// **A side whose slope across it dips refuses by its cover.**
-/// `z = s(y)·x − ½ε` over `[0, 1]²`, `s` quadratic over each of eight
-/// C0 spans of `y`, from `10⁻³` at a span's ends to 1 at its middle, and
-/// the carrier along `x = 0`. `|φ| = ½ε` along the side and no piece of
-/// it is clear, and the screen ahead of the cover reads `|φ|` over each
-/// window's steepest rise, 1, so it passes the side on. But at a span's
-/// ends the locus lies `½ε / s`, up to 500ε, from the side, so the side's
-/// cover reaches past ε: no window holds the side's piece, and the
-/// chain, 500ε from the locus at each knot, refuses. Red under the side
-/// arm skipping `side_cover`, where it certifies.
+/// **A side within ε certifies where the slope across it dips, so long as
+/// it keeps one sign.** `z = s(y)·x − ½ε` over `[0, 1]²`, `s` quadratic
+/// over each of eight C0 spans of `y`, from `10⁻³` at a span's ends to 1 at
+/// its middle, and the carrier along `x = 0`. `|φ| = ½ε` along the side.
+/// The locus lies `½ε / s` from it, up to `500ε` at a span's ends, where
+/// the wall is shallowest, and all the wall between is within ε of the
+/// plane, so the side is the edge. Red under the side arm comparing the
+/// locus's distance from the side with ε.
 #[test]
-fn a_side_whose_slope_across_it_dips_refuses_by_its_cover() {
+fn a_side_whose_slope_across_it_dips_certifies() {
     let (lo, b, m) = (1e-3, -0.5 * eps(), 8);
     let mut kv = vec![0.0, 0.0, 0.0];
     for i in 1..m {
@@ -814,10 +833,8 @@ fn a_side_whose_slope_across_it_dips_refuses_by_its_cover() {
         vec![1.0; 2 * n as usize],
     )
     .unwrap();
-    refuses_by_its_tube(
-        &format!("the dipping slope, ε {:e}", eps()),
-        declared(&wall, (0.0, 1.0)),
-    );
+    let got = declared(&wall, (0.0, 1.0));
+    assert!(got.is_ok(), "the dipping slope, ε {:e}: {got:?}", eps());
 }
 
 /// `m` C0 quadratic spans with Bernstein coefficients `(P, −N, P)` on

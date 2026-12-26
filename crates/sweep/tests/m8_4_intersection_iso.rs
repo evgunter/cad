@@ -63,10 +63,16 @@ fn prism(scale: f64) -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5 * scale, 0.0, 1.0 * scale)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * scale)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 /// Is this face's surface a described NURBS wall whose control net lies
@@ -183,7 +189,7 @@ fn intrinsic_seam_at(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -746,7 +752,7 @@ fn redescribe_against(
                 pair: SurfacePair::new(plane, wall),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -930,15 +936,26 @@ fn a_degree_two_widening_measures_against_the_oracle() {
         .find(|(_, f)| f.surface == key)
         .expect("the bowed wall has a face");
     let mut off = body.clone();
-    let got = topo::replace_face_offset(&mut off, fk, INTERIOR_COLUMN_SCALE / 16.0, Tol::witness());
+    let got = topo::replace_face_offset(
+        &mut off,
+        fk,
+        INTERIOR_COLUMN_SCALE / 16.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     let (_, obowed, _, _) = flat_bowed_seam(&oracle, INTERIOR_COLUMN_SCALE);
     let (ofk, _) = oracle
         .faces()
         .find(|(_, f)| f.surface == obowed)
         .expect("the oracle's bowed wall has a face");
     let mut ooff = topo::Body::clone(&oracle);
-    let orc =
-        topo::replace_face_offset(&mut ooff, ofk, INTERIOR_COLUMN_SCALE / 16.0, Tol::witness());
+    let orc = topo::replace_face_offset(
+        &mut ooff,
+        ofk,
+        INTERIOR_COLUMN_SCALE / 16.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     println!("E3 @ eps={eps:e}: offset(General-faced) {got:?}");
     println!("E3 @ eps={eps:e}: offset(oracle bowed)  {orc:?}");
     assert!(
@@ -1012,7 +1029,7 @@ fn top_rim(
 /// `PcurveCache::certify`, the closed-form door the mint calls, on a
 /// row whose reflection about its domain is exact only as an exact
 /// sum. Two carriers run the row back: the one the kernel's own
-/// `reversed_column` builds (reflected through 0), and one on the
+/// `NurbsCurve3::reversed` builds (reflected through 0), and one on the
 /// row's exact reflection about its domain. The intrinsic row
 /// candidate and the seam certificate decide one relation, so each is
 /// offered as the row, `u` moving, and certified there.
@@ -1047,7 +1064,7 @@ fn a_cap_rim_run_back_along_an_off_dyadic_row_certifies_as_the_row() {
     )
     .unwrap();
     for (what, carrier) in [
-        ("reversed_column", geom_brep::reversed_column(&row)),
+        ("the row run back", row.reversed()),
         ("the exact reflection", mirrored),
     ] {
         let (t0, t1) = carrier.domain();
@@ -1059,7 +1076,7 @@ fn a_cap_rim_run_back_along_an_off_dyadic_row_certifies_as_the_row() {
                     pair: SurfacePair::new(cap, wall),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },
@@ -1281,7 +1298,7 @@ fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
                 pair: SurfacePair::new(cap, wall),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },

@@ -2,8 +2,9 @@
 id: lumps-meeting-four-sheets-on-a-line-refuse-line-wedges
 kind: issue
 title: Lumps whose faces meet four sheets on a line, less a flush partner, refuse LineWedges Overlap
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-box-straddling-the-ringed-top-less-the-plate-refuses-line-wedges]
@@ -57,3 +58,7 @@ their volumes. Pinned as the refusal it is by
 `union_flush_onto_edge_contact::two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op`.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges`
+
+The cause is the same: the join does not re-pair the sheets that meet on a line as the material decides. The witnesses are carried there.

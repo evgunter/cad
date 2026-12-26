@@ -5,11 +5,11 @@ title: spline_verdict maps a searched crossing's Unsupported refusal to BooleanE
 status: open
 opened: 2026-12-14
 priority: P3
-refs: [9147, boolean-refusal-operand-field-means-two-things]
+refs: [9147]
 ---
 
 
-Filed by PR 9147's second delta pass (SCALAR), 2026-12-14, on both re-reads of `900679ed4`. Related to `work/cleavetail/boolean-refusal-operand-field-means-two-things.md`, not the same: that row is about what the operand field means across `BooleanError`, and this one is about one mapping that names an operand for a kernel limit.
+Filed by PR 9147's second delta pass (SCALAR), 2026-12-14, on both re-reads of `900679ed4`. Related to `work/cleavetail/boolean-refusal-operand-field-means-two-things.md` (closed as fixed), not the same: that row was about what the operand field means across `BooleanError`, and this one is about one mapping that names an operand for a kernel limit.
 
 **What.** `topo` `boolean/reduce.rs` `spline_verdict` maps a searched crossing's `CrossWhy::Method { fault: MeetFault::Unsupported { pose } }` to `BooleanError::InvalidInput { operand: x_is.other(), what: pose }`. The face reading answers `Unsupported` for a joined end's meeting whose run it cannot read through the trim (`face_reading.rs` `RUN_ACROSS_THE_TRIM`). That is the kernel's own limit, not a fault of the other operand's data, but the error names the other operand as invalid input.
 

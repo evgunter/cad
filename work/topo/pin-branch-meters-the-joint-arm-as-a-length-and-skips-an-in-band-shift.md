@@ -2,8 +2,9 @@
 id: pin-branch-meters-the-joint-arm-as-a-length-and-skips-an-in-band-shift
 kind: issue
 title: pin_branch gates the period shift on the joint arm (m/rad) metered as a length, so a lever in (eps/|gap|, K eps] skips an exact shift and continuity refuses
-status: open
+status: closed
 opened: 2026-10-04
+closed: 2026-12-24
 priority: P4
 cost: E
 refs: [a-kill-that-re-anchors-a-loops-first-leaves-its-rows-a-period-off-the-pass]
@@ -49,3 +50,7 @@ v = 5e-9 must shift and fit.
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`pin_branch` and `joint_arm` are gone. A joint's period shift is decided at the vertex by `pcurves::decision::decide_joint` (ratified on PR 3919).

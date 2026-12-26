@@ -36,3 +36,24 @@ Cut from `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (Ev, PR 8
 **From the slots unit (PR 8532), for this unit.** The seeding is `EvalOptions::seeding` (a list of parameters, each in the slot of its place), and a reader asks `Evaluation::seeding().tangent(&x, param)`; but `Dual`'s `deriv` field is public beside it, so "readers ask by parameter" is a convention: `x.slot(TangentSlot(0))` or `x.deriv` compiles at any reader. A seeding past the scalar's count refuses (`SeedError::SlotUnrepresentable`); nothing splits a request of more parameters than the count into ⌈n/K⌉ builds, which is this unit's. `verbs/src/mono_anchors.rs` anchors monomorphizations at `Dual<f64>` only: the compiled counts (4, 8) get anchors where this unit first instantiates them. The die has 106 continuous parameters: 14 builds at K = 8. Measured counts: four slots 1.29×, eight 1.74× a one-slot build (release, corpus sum).
 
 - 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).
+
+## Merged from `the-tours-stackup-cost-at-the-switch-is-not-measured` (2026-12-24, tracker clean-up)
+
+The switch (PR 9610) measured the corpus only: 1.18 plain builds at one slot, 0.93 to 1.45 per document. The tour's three `stackup` calls (`demos/tour/src/tolerance.rs`) are not in the corpus and were not timed. Time them here, before and after this unit.
+
+
+## Read 2026-12-26 (nothing run)
+
+Not started, by the names: `evaluate_recorded`, `BoundToRecord`,
+`OwnRecord`, `RecordBinding`, `RecordRefused`, `RecordMispaired`,
+`EvalOptions::of_record`, `test_support::evaluate_bound` and
+`scripts/gates/dual-doors-only-through-the-record.sh` are all still there,
+and `stackup::sensitivities` still takes `of_record: Option<&Evaluation<f64>>`.
+
+Sites the list above does not name: `pncad`'s `document.rs` re-exports
+`BoundToRecord`, `OwnRecord`, `RecordMispairing` and `evaluate_recorded`;
+the viewer matches the two error kinds in `nodes.rs` and `recourse.rs`;
+`eval/class.rs` and `eval/class/witnesses.rs` hold a class for each;
+`test_support` has its own `evaluate_recorded` and `evaluate_unbound` beside
+`evaluate_bound`. `EvalOptions::pin` is what `of_record` sets for the
+binding; whether another reader needs it was not looked at.

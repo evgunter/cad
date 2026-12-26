@@ -5,6 +5,7 @@ title: A failure's callout put away comes back when something its sentence names
 status: open
 opened: 2026-12-23
 priority: P3
+cost: M
 ---
 
 ## Finding

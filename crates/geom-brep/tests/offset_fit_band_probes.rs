@@ -33,7 +33,7 @@ fn commit(eps: f64, k: f64) -> Tol {
 /// refuses with exactly `want`, rendered with the one recourse.
 fn every_door_refuses(tol: Tol, want: BandError) {
     let base = quarter_cylinder(1.0, 1.0);
-    let fit = fit_offset(&base, 0.1, tol).map(|_| ());
+    let fit = fit_offset(&base, 0.1, tol, geom_core::WorkAllowance::ONE).map(|_| ());
     let certify = certify_offset(&base, &base, 0.1, tol).map(|_| ());
     let mint = approx_offset_surface(Arc::new(base.clone()), 0.1, tol).map(|_| ());
     for (door, got) in [
@@ -71,9 +71,7 @@ fn probe_overflow_arm_through_the_doors() {
 }
 
 /// **`Band::linear`'s overflow arm reaches the offset-fit doors' `Band`
-/// arm** from a tolerance the run's validator admits. Its collapse arm
-/// needs an ε below the floor, which no run commits (geom-core's
-/// `the_floor_refuses_every_eps_that_collapses_linear`). The row is a
+/// arm** from a tolerance the run's validator admits. The row is a
 /// re-exec'd child because it commits its own global.
 #[test]
 fn the_band_arm_is_reachable_through_the_doors() {

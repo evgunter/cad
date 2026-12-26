@@ -1,7 +1,7 @@
 ---
 id: the-second-order-arm-certifies-a-declared-wedge-0-edge
 kind: issue
-title: The second-order arm does not read a crease that closes to a cusp at a tied vertex between two spline faces, so the pair spends its budget; and the engine's own cusp test still stands
+title: The engine's own cusp test still stands beside the second-order arm that reads what it refused
 status: open
 opened: 2026-10-28
 priority: P2
@@ -259,12 +259,20 @@ It waits on neither row named above: the depth is read by main's
 
 **Left of this row:**
 
-- **Witness 2**, a crease that closes to a cusp at one tied vertex
-  (`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`). It
-  spends 65,536 pairs beside that vertex. A prototype that read the same
-  quadric there parted it at the three ε. What the reading has to be held
-  to, the crease's turn and tier 3's tie or neither, is not settled: PR
-  9191 says no gate on the turn is needed.
 - **`cusp`, `Outcome::Cusp` and `CUSP_DEPTH`** retire after a census.
 - **An end met along a chart curve or at a corner on its vertex** has its
   own row, `the-quadric-between-two-splines-reads-an-end-only-along-a-side`.
+
+## The crease that closes to a cusp is built (EMBEDGATE lane `embedgate/closing-crease`, 2026-12-24)
+
+Witness 2, `a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`,
+spent 65,536 pairs beside the vertex its crease closes at. `closing_crease`
+(`injective.rs`) reads the same quadric there, chosen at the vertex:
+
+- **It asks tier 3's tie** between a rim of each face at the vertex. With
+  none it reads nothing. Tier 3 keeps no closing end beside a spline face,
+  which would be the crease's own fact
+  (`tier-3-keeps-no-closing-end-of-a-crease-beside-a-spline-face`).
+- **It asks nothing of the crease's turn**, as PR 9191 has it. The rate's
+  own sign says whether the faces open or cross: a rate toward the bend
+  costs no depth, and one against it is conceded only within the pair's ε.

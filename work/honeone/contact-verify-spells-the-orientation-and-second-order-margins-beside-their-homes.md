@@ -1,11 +1,14 @@
 ---
 id: contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes
 kind: issue
-title: contact_verify spells the orientation lever, the second-order margin and the parallelism lever choice beside certify's and dihedral's homes
-status: open
+title: contact_verify spells the second-order margin and the parallelism lever choice beside certify's and dihedral's homes
+status: closed
 opened: 2026-10-25
 priority: P1
 cost: M
+branch: honeone/contact-verify-margins
+closed: 2026-12-25
+pr: 11005
 ---
 
 Cut from `lever-arm-fold-six-hand-rolled-siblings` by the PRED
@@ -57,3 +60,14 @@ same day (#6103), so nothing named here gates the row. Dispatchable:
 re-read the sites against main first.
 
 **2026-11-03 (ONEDOOR wedge fold, PR 6443):** `geom_brep::material_kappa_rel` stays `pub` for `contact_verify.rs` alone. Every other reader takes the end through the whole-edge fold (`geom_brep::edge_wedge_over`), so when this row folds `contact_verify`'s second-order arm onto that home, `material_kappa_rel` should go to `pub(crate)`. That is the visibility fence this row owes.
+
+## What remains (2026-12-24, tracker clean-up)
+
+The orientation is settled: `tangent_pass` reads it through `geom_brep::gradient_alignment` with `folded_lever`, the certifier's own door. Two spellings remain in `tangent_pass` (`crates/topo/src/boolean/contact_verify.rs`): the drift-widened `Margin::sagitta(|kappa_rel| - drift, arm)` beside `geom_brep::tangent_second_order`, and the choice between `levered_inv` and `folded_parallelism` that `certify.rs` also makes. The hold is over: `tangent_table` takes a `Claim`, not `declared: bool`.
+
+## 2026-12-25: done (PR 11005)
+
+The four questions are methods on `geom_brep::TangentJet`. The single full
+review found that the certificate and the table still picked the parallelism
+lever by two rules, and the PR makes them one: the sampled second order's sign.
+A few refusals of the table moved to the certificate's, none to or from a touch.

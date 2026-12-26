@@ -2,8 +2,9 @@
 id: a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses
 kind: issue
 title: At a far pose a recorded radial walked the stored radius misses its vertex by a rounding of the pose, and validation escalates on segment_direction where the door refused before
-status: open
+status: closed
 opened: 2026-11-28
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -76,3 +77,7 @@ box's refusal. The rounding this row reads is a pose's at `5e6` m; inside
 the box a coordinate's rounding is about `1e-13` m, four orders under
 the band, so no witness inside the box is known to reach the miss.
 Whoever takes the row decides whether it still stands.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The row's own notes say it: the `segment_direction` reading is gone, and the witness stands at `5e6` m, where certification now refuses by the session box (1 km per coordinate). Inside the box a coordinate rounds by about `1e-13` m, four orders under the band, so no pose that is admitted can reach the miss.

@@ -41,17 +41,18 @@
 //! it, and one the file cannot place is not placed finer.
 
 use geom::{ChartInverse, Curve3, Surface};
-use geom_brep::chart_singularity::{self as home, Lies, Unread};
+use geom_brep::chart_singularity::{self as home, CarrierUnread, Lies, Unread};
 use geom_brep::curve_pair::{self, Span, SpanEnd};
 use geom_brep::props::LoopEdge;
+use geom_core::interval::max_bound;
 use geom_core::{Point3, UnitVec3, Vec3};
 
 use super::surgery::{
     self, CutLine, Unlinked, boundary_census, split_at_point, use_end, use_start,
 };
 use super::valences;
-use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
-use crate::error::StepImportError;
+use crate::entities::{EdgeSpec, EdgeUse, SolidSpec};
+use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::FileBand;
 use crate::interpret::Reading;
 use crate::{FaceCensus, NormalizationKind, SingularityFound, StructureNormalization};
@@ -75,7 +76,7 @@ enum Chart {
         frame: geom::Frame<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
-        half_angle: geom::HalfAngle<f64>,
+        slope: geom::ConeSlope<f64>,
         u_ref: Vec3<f64>,
     },
 }
@@ -93,13 +94,13 @@ impl Chart {
                     u_ref,
                 })
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
                 Some(Self::Cone {
                     frame,
                     apex,
                     axis,
-                    half_angle,
+                    slope,
                     u_ref,
                 })
             }
@@ -119,6 +120,13 @@ impl Chart {
         }
     }
 
+    /// The surface's own frame.
+    fn frame(self) -> geom::Frame<f64> {
+        match self {
+            Self::Sphere { frame, .. } | Self::Cone { frame, .. } => frame,
+        }
+    }
+
     /// A point on the axis.
     fn origin(self) -> Point3<f64> {
         match self {
@@ -132,9 +140,7 @@ impl Chart {
     fn surface(self) -> Surface<f64> {
         match self {
             Self::Sphere { frame, radius, .. } => Surface::Sphere { frame, radius },
-            Self::Cone {
-                frame, half_angle, ..
-            } => Surface::Cone { frame, half_angle },
+            Self::Cone { frame, slope, .. } => Surface::Cone { frame, slope },
         }
     }
 
@@ -256,7 +262,20 @@ impl Read {
                 side: why,
                 file: self.coincidence(),
             },
-            Unread::Carrier { .. } => foreign_carrier(id),
+            Unread::Carrier {
+                why: CarrierUnread::Spent(out),
+                ..
+            } => StepImportError::BuildSpent {
+                entity: BuiltEntity::Face,
+                id,
+                what: "how near the face's edges pass to its pole or apex".to_string(),
+                out,
+                file: self.coincidence(),
+            },
+            Unread::Carrier {
+                why: CarrierUnread::NoSpeedBound | CarrierUnread::Floor,
+                ..
+            } => foreign_carrier(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
@@ -440,20 +459,20 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
     }
 }
 
-/// Whether face `fi`'s one loop arrives at `vertex` once and leaves it
+/// Whether face `fi`'s boundary arrives at `vertex` once and leaves it
 /// once, along one edge: the tip of a wrap edge the face walks out and
 /// back.
 fn walks_out_and_back(solid: &SolidSpec, fi: usize, vertex: u64) -> bool {
-    let [lp] = solid.faces[fi].loops.as_slice() else {
-        return false;
-    };
-    let arrive: Vec<usize> = (0..lp.uses.len())
-        .filter(|&i| use_end(solid, lp.uses[i]) == vertex)
+    let uses = || solid.faces[fi].loops.iter().flat_map(|lp| &lp.uses);
+    let arrive: Vec<u64> = uses()
+        .filter(|&&u| use_end(solid, u) == vertex)
+        .map(|u| u.edge)
         .collect();
-    let leave: Vec<usize> = (0..lp.uses.len())
-        .filter(|&i| use_start(solid, lp.uses[i]) == vertex)
+    let leave: Vec<u64> = uses()
+        .filter(|&&u| use_start(solid, u) == vertex)
+        .map(|u| u.edge)
         .collect();
-    matches!((arrive.as_slice(), leave.as_slice()), ([a], [l]) if lp.uses[*a].edge == lp.uses[*l].edge)
+    matches!((arrive.as_slice(), leave.as_slice()), ([a], [l]) if a == l)
 }
 
 /// Whether the singular point `k` of `chart` lies on the face's side of
@@ -587,10 +606,10 @@ impl Ray {
             .iter()
             .map(|e| {
                 let spec = &solid.edges[e];
-                let (_, hi) = geom::carrier_speed::speed_range(&spec.carrier);
+                let hi = geom::carrier_speed::speed_sup(&spec.carrier);
                 (spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0)
             })
-            .fold(0.0, f64::max);
+            .fold(0.0, max_bound);
         let Some(speed) = geom::carrier_speed::speed_at(&self.carrier, self.from) else {
             unreachable!(
                 "an unbounded ray runs on a cone's generator line (`meridian_ray`), \
@@ -612,10 +631,23 @@ enum Hit {
 /// A landing: how far along the ray, where, and the point.
 type Landing = (f64, Hit, Point3<f64>);
 
-/// The first point past its start at which `ray` meets the boundary of
-/// face `fi`. (The ray runs to the boundary point nearest its start,
-/// `wrap_azimuth`, so it meets the boundary before any other singular
-/// point of the surface.)
+/// The distinct edges of face `fi`'s outer loop, the boundary a wrap
+/// edge runs to.
+fn outer_edges(solid: &SolidSpec, fi: usize) -> Vec<u64> {
+    let mut edges: Vec<u64> = solid.faces[fi]
+        .outer()
+        .into_iter()
+        .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    edges
+}
+
+/// The first point past its start at which `ray` meets the outer loop of
+/// face `fi`. (The ray runs at the azimuth `spoke_azimuth` settles, so it
+/// meets that loop before any other singular point of the surface, and no
+/// ring.)
 ///
 /// Each edge is read against the ray by the kernel's one meeting reader
 /// ([`curve_pair::meet`]) at the pass's band. The landings it decides,
@@ -632,13 +664,7 @@ fn first_hit(
     read: &Read,
 ) -> Result<(Hit, Point3<f64>), StepImportError> {
     let face = &solid.faces[fi];
-    let mut edges: Vec<u64> = face
-        .loops
-        .iter()
-        .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
-        .collect();
-    edges.sort_unstable();
-    edges.dedup();
+    let edges = outer_edges(solid, fi);
     let reach = ray.reach_on(solid, &edges, read);
     let span = ray.span(reach);
     let mut best: Option<Landing> = None;
@@ -660,6 +686,7 @@ fn first_hit(
                     shared: why.shared,
                     points: why.found,
                     beside: why.beside,
+                    undecided: Some(why.fault),
                 },
                 true,
             ),
@@ -691,7 +718,7 @@ fn first_hit(
         .ok_or(StepImportError::Topology {
             id: face.id,
             what: "internal: a wrap edge's meridian minted inside a face meets none of its \
-                   boundary",
+                   outer bound",
         })
 }
 
@@ -806,16 +833,13 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             reach: core::f64::consts::PI,
         },
         Chart::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            apex, axis, slope, ..
         } => Ray {
             // The azimuth is squared about the axis, so the generator
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
                 geom_core::RigidMotion::squared_about_stated(apex, axis, d),
-                half_angle.get(),
+                slope,
             )),
             from: 0.0,
             sign: nappe,
@@ -824,18 +848,15 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
     }
 }
 
-/// Requires every boundary carrier of face `fi` to be a line or a
-/// circle, the boundaries the pass cuts.
+/// Requires every carrier of face `fi`'s outer loop to be a line or a
+/// circle, the boundaries the pass cuts. (No wrap edge meets a ring.)
 fn require_read_carriers(solid: &SolidSpec, fi: usize) -> Result<(), StepImportError> {
-    let face = &solid.faces[fi];
-    for lp in &face.loops {
-        for u in &lp.uses {
-            if !matches!(
-                solid.edges[&u.edge].carrier,
-                Curve3::Line(_) | Curve3::Circle(..)
-            ) {
-                return Err(foreign_carrier(face.id));
-            }
+    for edge in outer_edges(solid, fi) {
+        if !matches!(
+            solid.edges[&edge].carrier,
+            Curve3::Line(_) | Curve3::Circle(..)
+        ) {
+            return Err(foreign_carrier(solid.faces[fi].id));
         }
     }
     Ok(())
@@ -912,7 +933,7 @@ fn interior(
         Chart::Cone { .. } => nappe(solid, fi, chart, read)?,
         Chart::Sphere { .. } => 1.0,
     };
-    let d = wrap_azimuth(solid, fi, chart, x, read)? * nappe;
+    let d = spoke_azimuth(solid, fi, chart, x, nappe, read)?;
     let pole = mint();
     solid.vertices.insert(pole, x);
     let ray = meridian_ray(chart, k, d, nappe);
@@ -922,9 +943,59 @@ fn interior(
     splice(solid, fi, spoke)
 }
 
-/// The azimuth of the wrap edge to the singular point `x` of `chart`
-/// on face `fi`: that of the face's boundary point nearest `x`. Answers
-/// the unit radial direction of the chosen point.
+/// The chart azimuth the wrap edge to the singular point `x` runs at, as
+/// a unit radial: that of the outer loop's point nearest `x`
+/// ([`wrap_azimuth`]), so long as no ring lies across it, and otherwise
+/// the middle of the widest gap the rings leave.
+///
+/// Off the nearest point, the meridian meets the outer loop before the
+/// surface's other singular point only where that loop goes round the
+/// axis and so parts the two. A face whose outer loop does not, or whose
+/// rings leave no gap, refuses.
+fn spoke_azimuth(
+    solid: &SolidSpec,
+    fi: usize,
+    chart: Chart,
+    x: Point3<f64>,
+    nappe: f64,
+    read: &Read,
+) -> Result<Vec3<f64>, StepImportError> {
+    let nearest = wrap_azimuth(solid, fi, chart, x, read)? * nappe;
+    let face = &solid.faces[fi];
+    if face.loops.len() == 1 {
+        return Ok(nearest);
+    }
+    let surface = chart.surface();
+    let frame = chart.frame();
+    let rings = super::ring_sweeps(solid, fi, frame, nappe)?;
+    let preferred = frame.azimuth(chart.origin() + nearest).near(0.0);
+    let clear = crate::chart::clear_azimuth(preferred, &rings, read.file);
+    if clear == Ok(preferred) {
+        return Ok(nearest);
+    }
+    let outer = face.outer().map_or(&[][..], |lp| &lp.uses);
+    let outer = crate::entities::ring_samples(outer, &solid.edges)?;
+    let winds = crate::chart::image(&surface, &outer, read.band())
+        .is_ok_and(|image| image.winding != (0, 0));
+    match clear {
+        Ok(u) if winds => Ok(frame.radial(u)),
+        Err(crate::chart::NoClearAzimuth::Close(refusal)) => {
+            Err(read.file.refused(face.id, refusal))
+        }
+        _ => Err(StepImportError::Topology {
+            id: face.id,
+            what: "a sphere or cone face holding its pole or apex, whose interior rings lie \
+                   between that point and the outer bound: the wrap edge the normalization \
+                   adds runs straight from the point to the outer bound, and no such line \
+                   it can choose reads clear of every ring. Recourse: state the face with a \
+                   seam edge ending at the point",
+        }),
+    }
+}
+
+/// The azimuth of the point of face `fi`'s outer loop nearest the
+/// singular point `x` of `chart`. Answers the unit radial direction of
+/// the chosen point.
 ///
 /// Along a meridian from `x` (a sphere's meridian from its pole, a
 /// cone's generator from its apex) the distance from `x` only grows, so
@@ -952,10 +1023,7 @@ fn wrap_azimuth(
 ) -> Result<Vec3<f64>, StepImportError> {
     let face_id = solid.faces[fi].id;
     let (axis, origin, u_ref) = (chart.axis_unit(), chart.origin(), chart.u_ref());
-    let frame = match chart.surface() {
-        Surface::Sphere { frame, .. } | Surface::Cone { frame, .. } => frame,
-        _ => unreachable!("a chart is a sphere's or a cone's"),
-    };
+    let frame = chart.frame();
     let radial = |p: Point3<f64>| geom::Line { origin, dir: axis }.offset(p);
     // How far round the axis `p` lies from `u_ref`: the turn's size,
     // then the turn itself, so the least turn wins and an exact tie
@@ -965,14 +1033,7 @@ fn wrap_azimuth(
         (a.abs(), a)
     };
     let mut offered: Vec<Point3<f64>> = Vec::new();
-    let mut edges: Vec<u64> = solid.faces[fi]
-        .loops
-        .iter()
-        .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
-        .collect();
-    edges.sort_unstable();
-    edges.dedup();
-    for e in edges {
+    for e in outer_edges(solid, fi) {
         let spec = &solid.edges[&e];
         offered.push(spec.carrier.eval(spec.t0));
         offered.push(spec.carrier.eval(spec.t1));
@@ -1019,7 +1080,7 @@ fn wrap_azimuth(
     let nearest = offered
         .iter()
         .map(|p| (*p - x).norm())
-        .fold(f64::INFINITY, f64::min);
+        .fold(f64::INFINITY, geom_core::interval::min_bound);
     let chosen = offered
         .into_iter()
         .filter(|p| read.not_apart(Reading::SingularityPoint, (*p - x).norm() - nearest))
@@ -1033,20 +1094,21 @@ fn wrap_azimuth(
 }
 
 /// Splices the wrap edge `spoke` (an edge, and whether it runs from the
-/// pole) into face `fi`'s one loop, as a cut whose far end is attached
+/// pole) into face `fi`'s outer loop, as a cut whose far end is attached
 /// where the loop leaves it and whose pole end is free
 /// ([`surgery::relink`]): the loop arrives at the far end, walks the
 /// edge out to the pole and back, and goes on.
 fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), StepImportError> {
     let face_id = solid.faces[fi].id;
     let internal = |what| StepImportError::Topology { id: face_id, what };
-    let [lp] = solid.faces[fi].loops.as_slice() else {
-        return Err(internal(
-            "internal: a chart singularity reached on a face with rings, which the face \
-             gate admits on no sphere or cone",
-        ));
-    };
-    let loops = vec![lp.uses.clone()];
+    let outer = solid.faces[fi]
+        .loops
+        .iter()
+        .position(|lp| lp.role == crate::entities::BoundRole::Outer)
+        .ok_or(internal(
+            "internal: a wrap edge spliced into a face with no outer bound",
+        ))?;
+    let loops = vec![solid.faces[fi].loops[outer].uses.clone()];
     let (edge, from_pole) = spoke;
     let first = EdgeUse {
         edge,
@@ -1084,7 +1146,7 @@ fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), St
     })?;
     let [uses] = <[Vec<EdgeUse>; 1]>::try_from(cycles)
         .map_err(|_| internal("internal: a wrap edge's splice is not one cycle"))?;
-    solid.faces[fi].loops = vec![LoopSpec { outer: true, uses }];
+    solid.faces[fi].loops[outer].uses = uses;
     Ok(())
 }
 
@@ -1165,10 +1227,9 @@ mod side_through_a_pole {
                     record: 900,
                     sense,
                     loops: vec![LoopSpec {
-                        outer: true,
+                        role: crate::entities::BoundRole::Outer,
                         uses: vec![use_(11, true), use_(13, false), use_(12, false)],
                     }],
-                    band: false,
                 }],
                 edges: edges(),
                 vertices: vertices.clone(),
@@ -1259,17 +1320,18 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
             (3, graze.eval(0.5)),
         ]);
         let lp = |edge| LoopSpec {
-            outer: false,
+            role: crate::entities::BoundRole::Ring,
             uses: vec![EdgeUse {
                 edge,
                 forward: true,
             }],
         };
-        let loops = if rim_first {
+        let mut loops = if rim_first {
             vec![lp(11), lp(12)]
         } else {
             vec![lp(12), lp(11)]
         };
+        loops[0].role = crate::entities::BoundRole::Outer;
         SolidSpec {
             id: 100,
             faces: vec![FaceSpec {
@@ -1277,7 +1339,6 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                 record: 900,
                 sense: true,
                 loops,
-                band: false,
             }],
             edges,
             vertices,
@@ -1348,25 +1409,24 @@ mod meetings_are_the_kernels {
     use crate::entities::{EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
     use crate::error::{SingularityBand, StepImportError};
 
-    /// One face on `surface`, each of `edges` a loop of its own. These
-    /// single-edge loops pin the meeting reader, not a face the pass is
-    /// handed: `first_hit` reads the face's edges and nothing of its
-    /// loops' structure.
+    /// One face on `surface`, `edges` its one loop. The loop need not
+    /// close: it pins the meeting reader, `first_hit`, which reads the
+    /// face's edges and nothing of its loops' structure.
     fn face(
         surface: Surface<f64>,
         edges: Vec<(u64, EdgeSpec)>,
         vertices: Vec<(u64, Point3<f64>)>,
     ) -> SolidSpec {
-        let loops = edges
-            .iter()
-            .map(|&(edge, _)| LoopSpec {
-                outer: false,
-                uses: vec![EdgeUse {
+        let loops = vec![LoopSpec {
+            role: crate::entities::BoundRole::Outer,
+            uses: edges
+                .iter()
+                .map(|&(edge, _)| EdgeUse {
                     edge,
                     forward: true,
-                }],
-            })
-            .collect();
+                })
+                .collect(),
+        }];
         SolidSpec {
             id: 100,
             faces: vec![FaceSpec {
@@ -1374,7 +1434,6 @@ mod meetings_are_the_kernels {
                 record: 900,
                 sense: true,
                 loops,
-                band: false,
             }],
             edges: edges.into_iter().collect(),
             vertices: vertices.into_iter().collect(),
@@ -1491,7 +1550,7 @@ mod meetings_are_the_kernels {
         let half_angle = core::f64::consts::FRAC_PI_4;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1630,7 +1689,7 @@ mod meetings_are_the_kernels {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1768,10 +1827,9 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                 record: 900,
                 sense: true,
                 loops: vec![LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![use_(10, true), use_(11, true), use_(11, false)],
                 }],
-                band: false,
             }],
             edges: BTreeMap::from([
                 (10, edge(1, 1, &rim, core::f64::consts::TAU)),
@@ -1809,10 +1867,49 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod every_point_of_an_edge {
-    use geom_brep::chart_singularity::Unread;
+    use geom_brep::chart_singularity::{CarrierUnread, Unread};
 
     use super::Read;
     use crate::error::StepImportError;
+
+    /// **An edge whose reading ran out of a cap is the kernel's limit, and
+    /// holds the cap**; at the reading's floor, or with no speed bound, it is
+    /// a carrier the normalization cannot cut. Mutant: the spent arm taken
+    /// out of `unread`.
+    #[test]
+    fn an_edge_whose_reading_spent_its_cap_says_the_cap() {
+        let out = geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+            &geom_core::work::Counted {
+                name: "sampled_carrier_cuts",
+                unit: "bisections of a carrier",
+            },
+            4,
+        ))
+        .ran_out(4);
+        let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
+        let said = |why| {
+            read.unread(
+                Unread::<f64>::Carrier {
+                    r#loop: 0,
+                    edge: 0,
+                    why,
+                },
+                7,
+            )
+        };
+        let spent = said(CarrierUnread::Spent(out));
+        assert!(
+            matches!(&spent, StepImportError::BuildSpent { id: 7, out: held, .. } if *held == out),
+            "{spent:?}"
+        );
+        for why in [CarrierUnread::Floor, CarrierUnread::NoSpeedBound] {
+            let other = said(why);
+            assert!(
+                matches!(&other, StepImportError::Topology { id: 7, .. }),
+                "{other:?}"
+            );
+        }
+    }
 
     /// **A point within the band of every point of a circle edge is
     /// refused as its own reading**: the edge's vertices off its circle,

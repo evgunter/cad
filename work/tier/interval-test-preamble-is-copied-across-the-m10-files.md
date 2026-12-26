@@ -4,7 +4,7 @@ kind: issue
 title: The Sym/Interval test preamble is copied across the m10_* files: param_doc, failures, the budget constants and the evaluate-one-leaf helper have ten near-identical spellings
 status: open
 opened: 2026-09-14
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -82,3 +82,5 @@ budget/fixture preamble this row counts, and it was written knowing so:
 the alternative — importing them from the sibling suite — makes the
 importing file's gated-suite marker name the exporting one, and couples
 the unit's rows to a file it does not otherwise depend on.
+
+**2026-12-24 (tracker clean-up):** The spread has moved: `DEFAULT_SYM_MAX_TERMS` is spelled in 24 test files and `SymbolicDials::default` in 26, while `failures` is down to 4 copies and `param_doc` to 1. What is left is mostly the budget's two spellings and the one-leaf evaluator. P4: test-code repetition.

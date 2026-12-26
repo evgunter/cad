@@ -24,8 +24,10 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
+    Pose2Def,
     StationMove,
     VarName,
     Piece,
@@ -970,6 +972,32 @@ class TestStepExport(unittest.TestCase):
             import_step("not a step file")
         self.assertEqual(caught.exception.variant, "syntax")
 
+    def test_a_file_that_is_not_utf_8_imports_from_its_bytes(self):
+        step = (
+            "ISO-10303-21;\n"
+            "HEADER;\n"
+            "FILE_NAME('W\u00fcrfel','',(''),(''),'','','');\n"
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\n"
+            "ENDSEC;\n"
+            "DATA;\n"
+            "ENDSEC;\n"
+            "END-ISO-10303-21;\n"
+        )
+        # The file holds no body, so what is asked is that its bytes and
+        # its text both get past the parser, to the same refusal.
+        variants = []
+        for file in (step.encode("latin-1"), step):
+            with self.assertRaises(pncad.StepImportError) as caught:
+                import_step(file)
+            variants.append(caught.exception.variant)
+        self.assertNotIn("syntax", variants)
+        self.assertEqual(variants[0], variants[1])
+        # What is neither says so in Python's words.
+        with self.assertRaises(UnicodeEncodeError):
+            import_step("\udce9")
+        with self.assertRaisesRegex(TypeError, "as bytes"):
+            import_step(3)
+
     def test_a_parsed_file_with_no_body_refuses_under_its_own_tag(self):
         """The second tag, so the row above is pinning a MAP and not a
         constant: two different refusals of the same door must not
@@ -1138,8 +1166,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         profile = self.square(doc, x0)
         node = doc.insert(Node.revolve(
             profile,
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
+            Pose2Def.moved("y"),
             Formula.literal(angle),
         ))
         with self.assertRaises(EvaluationError) as caught:
@@ -1615,7 +1642,7 @@ class TestTheEditDoorsPayload(unittest.TestCase):
             for _ in range(2)
         )
         return doc.insert(
-            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1))
+            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], LoftMatch.in_order(), Formula.count(1))
         )
 
     def test_a_parameter_binding_names_the_node_the_slot_and_the_param(self):

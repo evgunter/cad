@@ -5,7 +5,7 @@ title: line_torus_roots' rung 3 (line_quadric_torus_split_lead) escalates every 
 status: open
 opened: 2026-09-25
 priority: P2
-cost: D
+cost: M
 ---
 
 
@@ -55,3 +55,5 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `r1_generic_poses_agree_with_the_geometric_oracle`, `CAD_FUZZ_SEED=0x2ce3095461764e3a` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+- 2026-12-24 — Cost `D` becomes M. The ladder is now `geom_brep::quartic::depressed_quartic_roots`, whose doc states that a legitimate small root reaches rung 3 and cites this row, so the wrong story is fixed and the abstention is what remains. `line_torus_roots` is in `crates/geom-brep/src/curve_face/line_quadric.rs`.

@@ -5,6 +5,7 @@ title: A carrier's departure stretch ends at the next searched crossing's candid
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 

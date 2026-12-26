@@ -37,7 +37,7 @@ fn gap<T: Real>(fo: &Frame<T>, fi: &Frame<T>, big: f64, r_out: f64, r_in: f64) -
     let outer = Cover::torus(fo, T::from_f64(big), T::from_f64(r_out)).unwrap();
     let inner = Cover::torus(fi, T::from_f64(big), T::from_f64(r_in)).unwrap();
     let site = outer.about().into_iter().next().unwrap();
-    outer.range_about(&site).0 - inner.range_about(&site).1
+    outer.nearest_about(&site) - inner.farthest_about(&site)
 }
 
 fn unit(x: [f64; 3]) -> [f64; 3] {
@@ -59,7 +59,7 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 /// truth is the unsound side: it could part faces nearer than it says.
 /// The `f64` reading charges no rounding (`[simple.conditioned]`), so
 /// this is measured, not proved
-/// (`work/embed/the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance.md`).
+/// (`work/embedwalk/the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance.md`).
 /// The frames are one fixed stream: the row holds the family that was
 /// measured, and a search would vary them.
 #[test]

@@ -2,8 +2,9 @@
 id: an-ellipse-edge-on-a-sphere-or-torus-face-skips-the-lattice-step
 kind: issue
 title: The chord pass steps an ellipse edge by its curvature alone, never the sphere or torus lattice's boundary step, though an in-band ellipse now certifies on both charts
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -41,3 +42,7 @@ premise.
 ## 2026-11-14 — the fix's premise is gone (TESSLANE, `one-chord-rule-over-each-boundary-images-speed-bound`)
 
 The chord pass now tightens every carrier kind by one rule (`chords::tighten`), which reads the face, not the carrier, and the comment premised on an ellipse never lying on a torus chart is gone. What is true now: a sphere or torus face bounded by an ellipse routes to the trimmed lane (`trimmed::has_trim_carrier`), whose sphere arm excludes a face with a trim carrier (`trimmed::takes_sphere_arm`) and whose roster has no torus arm, so such a face lays no lattice the rule reads and refuses at the roster (`trimmed::trim_frontier`) before its boundary's count matters. The row's fix is done as far as the chord pass goes; what remains is the arm, and that is `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` and `trimmed-tessellation-lacks-torus-and-plane-arms`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`chords::tighten` now holds every edge kind to the lattice step of each face beside it, read from the stored image's speed bound, so an ellipse edge has no arm of its own that skips it. The two rows this one waited beside, `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` and `trimmed-tessellation-lacks-torus-and-plane-arms`, are closed.

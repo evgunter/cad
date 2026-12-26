@@ -11,10 +11,11 @@ use std::sync::Arc;
 
 use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply, evaluate,
+    apply,
 };
 use geom_core::sym::{Sym, SymBudget, SymRules, with_session_rules};
 use geom_core::{Interval, Tol};
@@ -91,6 +92,7 @@ fn plate(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), extrude);
@@ -113,7 +115,7 @@ fn blend(
 }
 
 /// How often each predicate decided, by name.
-fn census(record: &[geom_core::k_stats::Verdict]) -> BTreeMap<&'static str, usize> {
+fn census(record: &[geom_core::k_stats::Verdict]) -> BTreeMap<geom_core::Predicate, usize> {
     let mut out = BTreeMap::new();
     for v in record {
         *out.entry(v.predicate).or_insert(0) += 1;

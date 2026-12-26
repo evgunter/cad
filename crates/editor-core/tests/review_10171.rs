@@ -270,7 +270,7 @@ fn edit(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Edit> {
             _ => VarDecl::defined(formula(doc, &numbers, rng)),
         })
     };
-    let members = |rng: &mut Rng| -> Option<Bodies<BodyRead<Formula>>> {
+    let members = |rng: &mut Rng| -> Option<Bodies<Formula>> {
         Some(match rng.below(4) {
             0 => Bodies::Family(read(rng)?),
             _ => Bodies::spelled(vec![read(rng)?, read(rng)?]),
@@ -375,7 +375,7 @@ fn edit(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Edit> {
         },
         _ => {
             let node = pick(&nodes, rng)?;
-            let slots = doc.node(node)?.slots();
+            let slots = doc.node(node)?.own_slots();
             Edit::SetStructuralParam {
                 node,
                 slot: *slots.get(rng.below(slots.len().max(1)))?,
@@ -487,10 +487,14 @@ fn starts() -> Vec<(String, ProfileDoc)> {
 /// every corpus document and one of indices, random edits, with some
 /// questions asked before each, an undo or redo now and then, and every
 /// question after it, against a copy that keeps nothing.
+///
+/// The seed is one whose edits take in every kind the last line counts. A
+/// draw picks a variable by its place among the document's, so a node that
+/// comes to read one more moves which edits a seed takes.
 #[test]
 fn review_no_answer_is_stale_over_random_edits() {
     let steps: usize = std::env::var("RV_STEPS").map_or(8, |s| s.parse().unwrap());
-    let seed: u64 = std::env::var("RV_SEED").map_or(10_171, |s| s.parse().unwrap());
+    let seed: u64 = std::env::var("RV_SEED").map_or(1, |s| s.parse().unwrap());
     let (mut took, mut refused) = (std::collections::BTreeMap::new(), 0);
     for (at, (name, doc)) in starts().into_iter().enumerate() {
         let rounds = if name == "grid" { 24 } else { 1 };

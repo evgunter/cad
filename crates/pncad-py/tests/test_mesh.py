@@ -16,6 +16,7 @@ divergence-theorem sum is the more honest cross-check anyway.
 import itertools
 import math
 import unittest
+from types import SimpleNamespace
 
 import pncad
 from pncad import (
@@ -25,6 +26,7 @@ from pncad import (
     Node,
     NodePick,
     Open,
+    Pose2Def,
     Start,
     TubeWindow,
     Via,
@@ -78,9 +80,15 @@ def unmatched_half_edges(mesh):
     what the shared position buffer buys: two faces meeting along a
     boundary share the indices, so no coordinate comparison and no
     tolerance enters this check at all.
+
+    A mesh with no triangles has no edge to be unmatched and is the mesh
+    of no solid, so it fails here rather than answering empty.
     """
+    triangles = mesh.triangles
+    if not triangles:
+        raise AssertionError("a mesh with no triangles is the mesh of no solid")
     seen = {}
-    for tri in mesh.triangles:
+    for tri in triangles:
         for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
             seen[(a, b)] = seen.get((a, b), 0) + 1
     return sorted(e for e, n in seen.items() if n != 1 or seen.get(e[::-1], 0) != 1)
@@ -286,6 +294,10 @@ class TestBoundaryPolylines(unittest.TestCase):
 class TestWatertight(unittest.TestCase):
     """The closure contract, checked on indices."""
 
+    def test_the_check_fails_on_a_mesh_with_no_triangles(self):
+        with self.assertRaisesRegex(AssertionError, "no triangles"):
+            unmatched_half_edges(SimpleNamespace(triangles=[]))
+
     def test_a_closed_body_has_no_unmatched_half_edge(self):
         doc = Doc()
         body = body_of(doc, box(doc, 2.0, 3.0, 1.0))
@@ -430,6 +442,45 @@ class TestStlExport(unittest.TestCase):
         self.assertIsNone(refusal.character)
 
 
+class TestATriangleWithNoAreaInTheFileIsNotWritten(unittest.TestCase):
+    """A file holds f32 coordinates, which stand 61 µm apart just inside
+    the 1 km session box. A step 10 µm deep there has a wall with area in the
+    mesh and none in the file, so it has no normal to write: the export
+    refuses, naming the triangle and what to do."""
+
+    def stepped(self, x):
+        doc = Doc()
+        outline = (
+            Open.at((x * m, 0 * m))
+            .line_to(((x + 1.0) * m, 0 * m))
+            .line_to(((x + 1.0) * m, 1 * m))
+            .line_to(((x + 1.0 - 1e-5) * m, 1 * m))
+            .line_to(((x + 1.0 - 1e-5) * m, 2 * m))
+            .line_to((x * m, 2 * m))
+            .line_to(Start)
+        )
+        step = doc.insert(
+            Node.extrude(doc.insert(Node.profile(outline)), Formula.length_in(1, m))
+        )
+        return body_of(doc, step).tessellate(1 * mm)
+
+    def test_far_from_the_origin_refuses_naming_the_triangle(self):
+        mesh = self.stepped(998.0)
+        for write in (mesh.to_stl_binary, mesh.to_stl_ascii):
+            with self.subTest(write=write.__name__):
+                with self.assertRaises(pncad.StlError) as caught:
+                    write()
+                refusal = caught.exception
+                self.assertEqual(refusal.variant, "degenerate_triangle")
+                self.assertEqual(len(refusal.triangle), 3)
+                self.assertIn("nearer the origin", str(refusal))
+                for absent in ("index", "count", "character", "len", "detail"):
+                    self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_the_same_body_at_the_origin_writes(self):
+        self.stepped(0.0).to_stl_binary()
+
+
 class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
     """The writers take a mesh only where each solid's mesh bounds a
     region on the coordinates the file holds. The unit ball's equatorial
@@ -446,12 +497,9 @@ class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
             .arc_to(Via((1.0 * m, 0 * m), (r * m, 0.1 * m)))
             .line_to(Start)
         )
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
+        axis = Pose2Def.moved("y")
         ring = doc.insert(
-            Node.revolve(doc.insert(Node.profile(outline)), *axis, Formula.angle_in(360, deg))
+            Node.revolve(doc.insert(Node.profile(outline)), axis, Formula.angle_in(360, deg))
         )
         self.body = body_of(doc, ring)
 
@@ -567,12 +615,9 @@ class TestCrossCheckConverges(unittest.TestCase):
         )
         # The axis in the profile's own coordinates: its own +y
         # through (0, 0).
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
+        axis = Pose2Def.moved("y")
         ring = doc.insert(
-            Node.revolve(doc.insert(Node.profile(outline)), *axis, Formula.angle_in(360, deg))
+            Node.revolve(doc.insert(Node.profile(outline)), axis, Formula.angle_in(360, deg))
         )
         body = body_of(doc, ring)
         body.validate()

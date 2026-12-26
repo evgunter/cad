@@ -20,9 +20,10 @@ use std::sync::Arc;
 
 use crate::common;
 
+use editor_core::test_support::evaluate;
 use pncad::document::{
     CancelToken, Doc, DocEdit, DocRef, EvalOptions, Formula, Label, Node, NodeStanding, ProfileDoc,
-    RecipeNodeId, content_pin, evaluate,
+    RecipeNodeId, content_pin,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -152,6 +153,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -446,6 +448,7 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );

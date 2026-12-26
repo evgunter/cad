@@ -2,10 +2,13 @@
 id: a-shared-row-whose-charts-hold-different-nets-reads-no-touch
 kind: issue
 title: A shared row whose two spline charts hold different nets along it is read as a crease only, so a touch there refuses
-status: open
+status: closed
 opened: 2026-12-17
 priority: P3
 cost: M
+closed: 2026-12-24
+pr: 10661
+branch: boxfinish/the-edge-rule-on-main
 ---
 
 Filed by the contact-reader lane (2026-12-17).
@@ -17,6 +20,10 @@ Filed by the contact-reader lane (2026-12-17).
 **A builder that holds such rows back** (loft-shared-row lane, 2026-12-20). The loft states a strut or an interior section's rim as a shared row only where both walls' nets hold it value for value (`one_row` in `crates/sweep/src/loft.rs`), because elsewhere the crease reading leaves a smooth junction unread and the certificate escalates (`shared_row_crossing`, an invalid margin). Two kinds of junction are held back, each keeping its one wall's chart image:
 
 - A strut whose two nets hold the column in different weights. `skin::pin_strips` shares a junction's points between the nets, not its weights, and a rational strip refined at another section's joint can end on a weight its neighbour's does not. `a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge` (`crates/sweep/tests/a_loft_computes_its_walls_in_t.rs`) builds two such struts. Stated as shared rows, `net_cover`'s `Posed::same_row` refused them and the loft refused at the first. The rows are one curve in proportional homogeneous coordinates, which a reading up to a scale of the weights would reach.
-- An interior section's arc rim at v-degree 1. Its images are `Pcurve::IsoArc` rows, and `net_cover` reads `IsoLine` images only. `a_degree_one_slab_is_the_skinned_wall_on_its_span` refused at its first arc rim when the rim was stated as a shared row.
+- An interior section's arc rim at v-degree 1. The reader reads `Pcurve::IsoArc` rows now, so what is left there is the loft's statement: `a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity`.
 
-Once the reader reaches either kind, the gate in `describe_section_rim` and the strut loop in `assemble` can drop.
+Once the reader reaches the strut's kind, the strut loop in `assemble` can drop its gate.
+
+## Closed
+
+A row is no longer read as one net of both charts. The reader takes each chart's derivative across its row at that chart's own certified image of the edge, with the edge's own tangent, and cuts at the breakpoints of the edge's curve and of both rows (`net_cover`). So two copies in other weights, on other knots or run the other way read as two that agree (`a_walls_copy_of_the_edge_is_not_the_other_walls`), and the loft states such a strut as the shared row it is, unless its copy is not certified on the edge (`a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate`: along a spline edge the certificate still asks for the edge's own knots and weights). That the reader is handed certified images holds by what its callers pass and not by the type: `SideImage::of_edge` takes any certificate, one of another edge included, and the at-rest check of the stored rows refuses such a body. An interior section's arc rim is still held on one wall: its images are arc rims, which is `a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity`'s.

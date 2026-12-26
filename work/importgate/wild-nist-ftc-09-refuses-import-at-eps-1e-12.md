@@ -1,7 +1,7 @@
 ---
 id: wild-nist-ftc-09-refuses-import-at-eps-1e-12
 kind: issue
-title: The wild montage's pinned nist_ftc_09 cell refuses STEP import at eps 1e-12 (start-endpoint residual past the band)
+title: nist_ftc_09 refuses import at every ε: cylinder #5130 cuts two parallel planes by 56.8 µm, a distance in the file's own band
 status: open
 opened: 2026-10-03
 priority: P3
@@ -82,3 +82,4 @@ cylinder `#5130` against plane `#5116` (edge `#5118`, a gap of 56.8 µm),
 `#4950` reading above is no longer reached
 (`work/germ/main-red-axis-normal-snap-refuses-nist-ftc-09.md`).
 
+2026-12-24, tracker clean-up: retitled. The refusal is the same at every ε now, at the snap: cylinder `#5130` cuts two parallel planes by 56.8 µm, inside the file's band (`NIST09_TANGENCY_IN_BAND`, `crates/step-import/tests/tier_gate.rs`).

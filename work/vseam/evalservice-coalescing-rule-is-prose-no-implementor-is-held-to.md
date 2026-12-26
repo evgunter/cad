@@ -5,7 +5,8 @@ title: EvalService's at-most-one-outstanding rule lives in module prose and no t
 status: open
 opened: 2026-09-06
 priority: P3
-cost: D
+cost: M
+design: true
 ---
 
 

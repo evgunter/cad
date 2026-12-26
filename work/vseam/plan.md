@@ -24,30 +24,16 @@ nothing alarms when the document's own vocabulary moves underneath it.
 Read off the rows, the four shapes that holding takes:
 
 - **The op vocabulary** — what the viewer may author at all, and
-  whether one op is one act. `no-persistent-setplacement-session-op` (a
-  free move cannot be committed as a document edit),
-  `session-save-is-two-acts`, `revolve-tool-unreachable-no-axisinplane-form`
-  (no form authors the datum the tool needs, so the op is unreachable),
-  `patternrulespec-is-a-partial-mirror-with-no-growth-alarm` (the
-  viewer's spec mirrors two of the kernel enum's three arms and nothing
-  tells it when the kernel grows).
+  whether one op is one act.
 - **Document-derived state** — what the session must forget when the
-  document changes. `viewerapp-document-derived-state-has-no-boundary`
-  (fields reset by hand at one door with nothing at the declaration
-  naming the set), `new-document-owes-the-reframe-open-gets`,
-  `projection-fault-has-no-sweeper` (a fault that can go permanently
-  stale, and two new fields with no row).
+  document changes. `projection-fault-has-no-sweeper` (a fault that can
+  go permanently stale, and two new fields with no row).
 - **The seam and its cache** — what crosses to a worker and what comes
   back. `evalservice-coalescing-rule-is-prose-no-implementor-is-held-to`
   (at-most-one-outstanding lives in module prose and no trait clause
-  holds an implementor to it),
-  `index-request-and-index-inputs-are-one-concept-twice` (the same five
-  fields owned and borrowed, with nothing saying they are one concept),
-  `ui-thread-work-after-the-index-seam`,
-  `refused-a5-gate-eats-the-body-the-fit-then-regathers` (the landing's
-  body is held, consumed by a refusing gate, and gathered again).
-- **State carried across frames** —
-  `the-two-drags-name-their-gestures-in-two-shapes`.
+  holds an implementor to it) and `ui-thread-work-after-the-index-seam`.
+- **State carried across frames** — a gesture or a drag held from one
+  frame to the next.
 
 **The test that separates this program from its three siblings.** A
 VSEAM row is about something that OUTLIVES the frame that made it, and
@@ -84,11 +70,9 @@ one except at the shared files `program.md`'s `keep_out` names, so this
 program is dispatchable in parallel with VNEWS and VGEOM from its
 opening day.
 
-1. **The seam's two vocabulary rows first** —
-   `index-request-and-index-inputs-are-one-concept-twice` and
-   `evalservice-coalescing-rule-is-prose-no-implementor-is-held-to`.
-   Both make a written rule structural rather than prose, and both are
-   preconditions for reasoning about the third seam row below.
+1. **`evalservice-coalescing-rule-is-prose-no-implementor-is-held-to`
+   first.** It makes a written rule structural rather than prose, and it
+   is a precondition for reasoning about the seam row below.
 2. **`ui-thread-work-after-the-index-seam`** — three unbounded steps
    still inside the frame after the pick index moved off it. **Its own
    numbers must be re-derived before it is dispatched**: the VIEW
@@ -96,39 +80,16 @@ opening day.
    across two different δ and that the honest figures are 60 ns and
    0.09× steady. The row's text still carries the contradiction.
    Crosses `pickindex.rs`, which is VGEOM's too; announce.
-3. **Document-derived state, as one conversation** —
-   `viewerapp-document-derived-state-has-no-boundary` decides the shape
-   that `new-document-owes-the-reframe-open-gets` and
-   `projection-fault-has-no-sweeper` then follow. Taking the two
-   particular rows first re-mints the general one.
-4. **The op vocabulary** — `session-save-is-two-acts` and
-   `no-persistent-setplacement-session-op` are both additions to the
-   replay/undo vocabulary and both take a correctness arm for the
-   round trip. `revolve-tool-unreachable-no-axisinplane-form` is the
-   reachability row and the register's rule applies to it directly:
-   a reachability claim is about what a USER can cause, so enumerate
-   the input modalities before the code paths.
-5. **`patternrulespec-is-a-partial-mirror-with-no-growth-alarm`** —
-   the alarm, not the third arm. The kernel enum is EDIT's ground and
-   the alarm lives on this side.
-6. **`refused-a5-gate-eats-the-body-the-fit-then-regathers`** — its
-   defect site is `crates/editor-core/src/assembly.rs`, which is
-   EDIT's. This is a hand-off to be filed and negotiated, not a diff
-   from here; what this program owns is `DocSession::landed_body`'s
-   side of it.
-7. **`the-two-drags-name-their-gestures-in-two-shapes`** — **the wait
-   is over and the row is closed** (PR #2965). It was written as
-   waiting on `two-hand-written-copies-of-the-g1-gesture-machine`,
-   which rewrites the machine both drags copy; that row's PR (#2672)
-   merged on 2026-09-15 and `crates/viewer/src/g1.rs` has been on
-   `main` since. The wait outlived its trigger by six days because the
-   row carried `status: review` after its PR merged — see §Inbound.
-8. **Held.** `pick-priority-filter-vocabulary` is **deferred**, ratified
+3. **`projection-fault-has-no-sweeper`**, the document-derived state row
+   that is left.
+4. **Held.** `pick-priority-filter-vocabulary` is **deferred**, ratified
    by `crates/viewer/GUI-DESIGN.md` GQ7; it is not work and stays
    deferred until that ruling moves.
    `adjacent-same-typed-arguments-are-the-same-swap` is not scheduled:
    see the charter's last paragraph, and settle its home before its
    shape.
+
+The board lists the rows filed since, the P1 rows among them.
 
 ## Inbound
 
@@ -139,7 +100,7 @@ is a merge conflict for nothing"* — and then listed **five**. None of
 the five lanes was in flight: every one of these PRs had already merged
 when the cut (#2806) wrote that sentence, so the rows kept a `review`
 status their PRs had retired, and this program recorded a wait on one
-of them (Order item 7). All five are **closed** on `main` since
+of them. All five are **closed** on `main` since
 PR #2976, which closed them with their merge dates. They arrive here
 with VIEW's exit walk as ordinary closed rows, not as in-flight work:
 `the-two-seams-are-hand-maintained-twins` (#2666),
@@ -148,8 +109,7 @@ with VIEW's exit walk as ordinary closed rows, not as in-flight work:
 `a-pick-over-a-stale-picture-answers-about-a-picture-nobody-can-see`
 (#2662), `id-query-is-keyed-on-the-generation-not-on-the-picture`
 (#2622). All five are this charter's subject exactly — a cached answer,
-a key, a twin machine, a stale picture — and item 7 of the Order waited
-on one of them until PR #2965 closed it.
+a key, a twin machine, a stale picture.
 
 `a-dead-seam-worker-reads-as-an-ordinary-idle-state` is also this
 charter's subject and is **not** inbound: its PR #2762 was parked on a

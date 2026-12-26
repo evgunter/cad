@@ -1,32 +1,23 @@
 ---
 id: census-decides-under-bool-pair-gap-unaudited
 kind: issue
-title: The census decides its turned clear under K name bool_pair_gap, which neither the predicate-dimension audit nor the symbolic-tier census lists
+title: The narrow phase's K names bool_pair_gap, bool_pair_axis and bool_pair_normal have no row in the predicate-dimension audit
 status: open
 opened: 2026-10-10
-priority: P3
+priority: P4
 cost: E
 ---
 
+The boolean's narrow phase (`crates/topo/src/separating.rs`) decides under
+the K names `bool_pair_gap` (metres), `bool_pair_axis` and
+`bool_pair_normal`, and the census backstop asks it too, with its pad
+subtracted. `docs/predicate-dimension-audit.md` has no row for any of the
+three. It names `bool_pair_gap` only in passing, in note F61 and in a
+curve-pair row.
 
+**Owed:** a row for each: its dimension, its comparand and lever, and that
+the census reads the first with the pad subtracted.
 
-Found in the review of PR 4550 (CONTACTHOLD, `contacthold/census-backstop`).
-
-## What
-
-The census backstop's arm 1 now clears a curved cross-solid pair through
-`census::backstop_apart`, which calls the boolean's narrow phase
-`boolean::separating::apart`. That door decides under the K names
-`bool_pair_gap` (`separating::PAIR_GAP`, metres), `bool_pair_axis`
-(`PAIR_AXIS`) and `bool_pair_normal` (`PAIR_NORMAL`). None of the three
-appears in `docs/predicate-dimension-audit.md` or in
-`work/tier/symbolic-tier-census.md`, and both list the census's own
-`census_backstop_gap`. The three names were unlisted before the census
-used them (PR 4122 added them for the boolean); the census is now a
-second consumer.
-
-## The shape to give
-
-Add rows for the three names in both documents: dimension, the
-comparand and its lever, and that the census reads them with
-`sweep_pad` subtracted.
+Found in PR 4550's review. The row also asked for entries in the
+symbolic-tier census, which is no longer kept (`symbolic-tier-census`,
+closed).

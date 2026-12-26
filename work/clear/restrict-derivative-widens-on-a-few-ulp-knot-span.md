@@ -2,8 +2,9 @@
 id: restrict-derivative-widens-on-a-few-ulp-knot-span
 kind: issue
 title: On a knot span a few ulps wide, SpanRow::restrict_derivative is up to 1.85x wider than restrict-then-difference; derivative_net first, then restrict, may condition better
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -27,3 +28,7 @@ segment's hodograph as the SSI section's `slope_over` does, in
 `crates/geom-brep/src/ssi/section.rs`), then restrict it. Measure it
 against both on few-ulp knot spans, and keep whichever is no wider on
 either input class.
+
+## Closed (2026-12-24, tracker clean-up): merged into `derivative-bernstein-row-over-a-sub-interval-has-three-homes`
+
+Carried under `## Merged from restrict-derivative-widens-on-a-few-ulp-knot-span` in `work/clear/derivative-bernstein-row-over-a-sub-interval-has-three-homes.md`.

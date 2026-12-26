@@ -307,7 +307,7 @@ fn the_nearest_distance_from_a_point_of_a_short_far_arc_is_zero_to_its_rounding(
             let p = stored.point(t);
             let site = round(p);
             let d = from(p, site).norm();
-            let (near, _) = cover.distance_range(&Site::Point(site));
+            let near = cover.nearest_from(&Site::Point(site));
             worst = worst.max(near - d);
         }
     }
@@ -348,8 +348,8 @@ fn a_far_arc_held_ellipse_reads_a_point_of_its_arc_at_its_rounding() {
                     let p = stored.point(t);
                     let site = round(p);
                     let d = from(p, site).norm();
-                    let near = cover.distance_range(&Site::Point(site)).0;
-                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    let near = cover.nearest_from(&Site::Point(site));
+                    let inear = icover.nearest_from(&Site::Point(ipt(site)));
                     assert!(
                         geom_core::test_support::RawEnds::lo(inear) <= d,
                         "a {a:e}, b/a {ratio}, window ({lo:e}, {hi:e}), t {t:e}: the Interval \
@@ -436,8 +436,8 @@ fn a_large_far_centre_held_ellipse_reads_its_points_at_their_rounding() {
                     let p = stored.point(t);
                     let site = round(p);
                     let d = from(p, site).norm();
-                    let near = cover.distance_range(&Site::Point(site)).0;
-                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    let near = cover.nearest_from(&Site::Point(site));
+                    let inear = icover.nearest_from(&Site::Point(ipt(site)));
                     assert!(
                         geom_core::test_support::RawEnds::lo(inear) <= d,
                         "c {c:?}, a {a:e}, b/a {ratio}, window ({lo}, {hi}), t {t}: the Interval \
@@ -498,8 +498,8 @@ fn a_far_arc_held_ellipse_over_a_long_window_reads_its_arc_at_its_offset_from_th
                     let p = stored.point(t);
                     let site = round(p);
                     let d = from(p, site).norm();
-                    let near = cover.distance_range(&Site::Point(site)).0;
-                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    let near = cover.nearest_from(&Site::Point(site));
+                    let inear = icover.nearest_from(&Site::Point(ipt(site)));
                     assert!(
                         geom_core::test_support::RawEnds::lo(inear) <= d,
                         "a {a:e}, b/a {ratio}, window ({lo}, {hi}), t {t:e}: the Interval cover \

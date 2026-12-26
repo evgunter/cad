@@ -5,7 +5,7 @@ title: what holds a surgery scope closed, and the three populations nothing hold
 status: open
 opened: 2026-09-10
 priority: P3
-cost: D
+cost: M
 ---
 
 PERF-4 moved D1's whole-body tier-1 sweep from every Euler operator to
@@ -18,20 +18,22 @@ the part of the surface none of them reaches.
    a `Surgery` guard that owns the `&mut Body`; the only ways to
    release that borrow are `sweep_and_close`, `close_already_checked`
    and `Drop`, and all three decrement. A guarded scope cannot be left
-   open, in any crate. Every scope in the tree is guarded except two.
+   open, in any crate. Every scope in the tree is guarded except three.
 2. **A lexical read.**
    `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`,
    over `source_walk::MutationDoor::surgery_posture`, reds on a door
    that opens a scope and closes nothing.
 3. **A runtime read.** `Body::open_surgery_scopes` is public and
-   returns 0 in a build with debug assertions off. The two guardless
+   returns 0 in a build with debug assertions off. The three guardless
    sites are held by it, as a `debug_assert` at the next phase boundary
-   (`boolean::finish::setopfinish`, `splitting::finish::split_finish`)
+   (`boolean::finish::setopfinish`, `splitting::finish::split_finish`,
+   `Assembled::completed` for the graft that `Assembling` holds)
    over a body the pipeline owns, plus
    `surgery::tests::every_door_returns_with_its_scopes_closed`, which
-   drives a split and a boolean and asserts the result bodies came back
-   at depth 0. Deleting either surviving `leave_surgery_and_sweep`
-   reds that row — verified by mutation, both sites, 2026-09-11.
+   drives a split, a boolean and a graft of two arrivals and asserts the
+   result bodies came back at depth 0. Deleting any surviving
+   `leave_surgery_and_sweep` reds that row — the first two verified by
+   mutation, 2026-09-11, the graft's 2026-12-25.
 
 **The residue, in three parts.**
 

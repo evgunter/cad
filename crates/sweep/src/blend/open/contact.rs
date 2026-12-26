@@ -86,11 +86,12 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
-use topo::construction::{Construct, FaceSurface, MefCreated, MefSite, MevSite};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, Tol, Vec3};
+use topo::construction::{
+    Construct, FaceSurface, LoopWinding, MefCreated, MefSite, MevSite, Unwound,
+};
 use topo::{Body, Cell, Contact, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
-use crate::blend::battery::CHAIN_SAMPLES;
 use crate::blend::chain::{ContactEnd, ContactLink, Crescent, Meet};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
@@ -203,13 +204,7 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
                     crate::blend::arms::frame_along(center, tau, frame.u_ref(), band)
                         .map_err(crate::blend::carrier_frame_refused(l.blend_site(), at))?;
                 let circle = Curve3::Circle(geom::Circle::new(circle_frame, radius.size()));
-                per_end.push(if c == 0 {
-                    circle
-                        .reversed()
-                        .ok_or_else(|| unbuilt_geometry(at, "a contact band's end arc"))?
-                } else {
-                    circle
-                });
+                per_end.push(if c == 0 { circle.reversed() } else { circle });
             }
             let Ok(per_end) = <[Curve3<T>; 2]>::try_from(per_end) else {
                 unreachable!("one arc per end of two")
@@ -276,10 +271,14 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
                 .map_err(crate::blend::carrier_frame_refused(l.blend_site(), at))?;
                 let end = turn_on(&circle, to, through);
                 let circle = Curve3::Circle(circle);
-                let spec = EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), end)
-                    .ok_or_else(|| {
-                        unbuilt_geometry(at, "the trim across a wall running on past an end")
-                    })?;
+                let spec = EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(circle.clone()),
+                    T::zero(),
+                    end,
+                )
+                .ok_or_else(|| {
+                    unbuilt_geometry(at, "the trim across a wall running on past an end")
+                })?;
                 Ok((spec, ContactCarrier::TransverseVia(circle, point)))
             }
             _ => Err(unbuilt_geometry(
@@ -1270,116 +1269,82 @@ impl<T: Decide> ContactPlan<'_, T> {
         })
     }
 
-    /// **Which of two faces a self-touching cap leaves is the cap**, and
-    /// which the loop round the void it enclosed (`BlendDecision::ContactCapRing`):
-    /// the cap's outer loop turns about the plane's normal as the source
-    /// cap's did, the void's the other way.
-    ///
-    /// Not structural: a cap pinched at the line into a lobe round a void
-    /// and one pinched into two lobes of material are one topology, told
-    /// apart only by the way each lobe turns in the plane. So each turn is
-    /// decided, as a length ([`loop_turn`]); a loop thinner than the
-    /// tolerance (decided Zero) refuses as geometry the surgery does not
-    /// build, and a pair that does not split one each way is a defect.
+    /// [`which_is_the_ring`] of the faces `a` and `b` that this contact's
+    /// end arcs leave of `source`'s `cap`.
     fn cap_and_ring(
         &self,
         body: &Body<T>,
         source: &Body<T>,
         cap: FaceKey,
         [a, b]: [FaceKey; 2],
-    ) -> Result<(FaceKey, FaceKey), BlendError> {
-        let at = Meet::Contact(self.contact);
-        let Ok(Surface::Plane { frame, .. }) = source.face_surface(cap) else {
-            return Err(disagrees(at.entity(), "a contact's cap is a plane"));
-        };
-        let n = frame.axis();
-        let site = self.links[0].blend_site();
-        let turn_of = |b: &Body<T>, f: FaceKey| -> Result<Sign, BlendError> {
-            let sign = crate::blend::classify(
-                site,
-                BlendDecision::ContactCapRing,
-                Margin::of(loop_turn(b, f, n, (site, self.band))?),
-                self.band,
-            )?;
-            if sign == Sign::Zero {
-                return Err(unbuilt_geometry(
-                    EntityId::Face(f),
-                    "a self-touching cap's loop turns about its plane by less than the tolerance",
-                ));
-            }
-            Ok(sign)
-        };
-        let source_turn = turn_of(source, cap)?;
-        match (turn_of(body, a)?, turn_of(body, b)?) {
-            (x, y) if x == source_turn && y == source_turn.flip() => Ok((a, b)),
-            (x, y) if y == source_turn && x == source_turn.flip() => Ok((b, a)),
-            _ => Err(disagrees(
-                at.entity(),
-                "a self-touching cap's two faces turn one each way about its plane",
-            )),
-        }
+    ) -> Result<(FaceKey, FaceKey), BlendError>
+    where
+        T: topo::AtRestPolicy,
+    {
+        which_is_the_ring(self.contact, (source, cap), (body, [a, b]), self.band)
     }
 }
 
-/// **How `face`'s outer loop turns about `n`, as a length**: twice the
-/// signed area it encloses about `n` over its length, both read off the
-/// polygon through the certification schedule's places along each
-/// half-edge's own curve ([`CHAIN_SAMPLES`], the places the battery reads
-/// a link at), in the half-edge's direction. Sampling each curve, not
-/// only its vertices, reads a loop of two arcs; dividing by the length
-/// makes the margin metres, so it decides on the linear tolerance at any
-/// scale. The length is decided positive first, on the same decision's
-/// band: a loop shorter than the tolerance refuses as geometry the
-/// surgery does not build, and nothing divides by an undecided length.
-fn loop_turn<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    n: Vec3<T>,
-    (site, band): (crate::blend::BlendSite, Band),
-) -> Result<T, BlendError> {
-    let unread = || unresolved(EntityId::Face(face), "a cap face's outer loop");
-    let first = body
-        .get_face(face)
-        .and_then(|f| body.get_loop(f.outer))
-        .and_then(|l| match l.boundary {
-            topo::LoopBoundary::Cycle { first } => Some(first),
-            topo::LoopBoundary::Empty { .. } => None,
-        })
-        .ok_or_else(unread)?;
-    let mut points: Vec<Point3<T>> = Vec::new();
-    for h in body.loop_cycle(first).ok_or_else(unread)? {
-        let e = edge_of(body, h)?;
-        let plus = body.get_edge(e).ok_or_else(unread)?.he_plus == h;
-        let (carrier, t0, t1) = crate::blend::battery::carrier_of(body, e)?;
-        // The schedule's places run 0..CHAIN_SAMPLES, both ends included;
-        // each half-edge contributes all but its last, the next one's first.
-        for i in 0..CHAIN_SAMPLES - 1 {
-            let k = if plus { i } else { CHAIN_SAMPLES - 1 - i };
-            points.push(carrier.eval(geom_brep::schedule_param(t0, t1, k, CHAIN_SAMPLES)));
-        }
-    }
-    let Some(&o) = points.first() else {
-        return Err(unread());
+/// **Which of two faces a self-touching cap leaves is the cap**, and
+/// which the loop round the void it enclosed, in that order: the cap's
+/// outer loop turns about the plane's normal as the source cap's did, the
+/// void's the other way.
+///
+/// Not structural: a cap pinched at the line into a lobe round a void
+/// and one pinched into two lobes of material are one topology, told
+/// apart only by the way each lobe turns in the plane. So each turn is
+/// read, by the one reader of a planar loop's
+/// ([`Construct::planar_loop_winding`]).
+///
+/// # Errors
+///
+/// [`BlendError::CapTurnUnread`] where a turn is not read;
+/// [`BlendError::BodyNotIntact`] where the source's cap is no plane, a
+/// loop encloses nothing, or the two do not turn one each way;
+/// [`BlendError::UnsupportedGeometry`] where a loop holds an edge that the
+/// reader has no reading of.
+fn which_is_the_ring<T: Decide + topo::AtRestPolicy>(
+    contact: Contact,
+    (source, cap): (&Body<T>, FaceKey),
+    (body, [a, b]): (&Body<T>, [FaceKey; 2]),
+    band: Band,
+) -> Result<(FaceKey, FaceKey), BlendError> {
+    let at = Meet::Contact(contact).entity();
+    let Ok(Surface::Plane { frame, .. }) = source.face_surface(cap) else {
+        return Err(disagrees(at, "a contact's cap is a plane"));
     };
-    let (mut twice, mut length) = (T::zero(), T::zero());
-    for (i, &p) in points.iter().enumerate() {
-        let q = points[(i + 1) % points.len()];
-        twice = twice + (p - o).cross(q - o).dot(n);
-        length = length + (q - p).norm();
+    let n = frame.axis();
+    let turn_of = |b: &Body<T>, f: FaceKey| -> Result<NonzeroSign, BlendError> {
+        let outer = b
+            .get_face(f)
+            .map(|face| face.outer)
+            .ok_or_else(|| unresolved(EntityId::Face(f), "a cap face's outer loop"))?;
+        match b.planar_loop_winding(outer, n, band) {
+            LoopWinding::Wound(turn) => {
+                turn.map_err(|unread| BlendError::CapTurnUnread { contact, unread })
+            }
+            LoopWinding::EnclosesNothing => {
+                Err(disagrees(at, "a self-touching cap's loop encloses nothing"))
+            }
+            LoopWinding::Unsupported(Unwound::Undescribed) => Err(unresolved(
+                EntityId::Face(f),
+                "an edge of a cap face's outer loop",
+            )),
+            LoopWinding::Unsupported(Unwound::Uncertified) => Err(unbuilt_geometry(
+                EntityId::Face(f),
+                "a self-touching cap's loop has an edge whose area is not enclosed",
+            )),
+        }
+    };
+    let source_turn = turn_of(source, cap)?;
+    match (turn_of(body, a)?, turn_of(body, b)?) {
+        (x, y) if x == source_turn && y == source_turn.flip() => Ok((a, b)),
+        (x, y) if y == source_turn && x == source_turn.flip() => Ok((b, a)),
+        _ => Err(disagrees(
+            at,
+            "a self-touching cap's two faces turn one each way about its plane",
+        )),
     }
-    let decided = crate::blend::classify(
-        site,
-        BlendDecision::ContactCapRing,
-        Margin::of(length),
-        band,
-    )?;
-    if decided != Sign::Positive {
-        return Err(unbuilt_geometry(
-            EntityId::Face(face),
-            "a self-touching cap's loop is shorter than the tolerance",
-        ));
-    }
-    Ok(twice / length)
 }
 
 /// **The next edge inside `annulus` to kill**: one between two of its
@@ -1925,4 +1890,157 @@ pub(in crate::blend) fn band_links<'a, T: Real>(
     carve: &ContactCarve,
 ) -> Vec<(FaceKey, &'a ContactLink<T>)> {
     carve.bands.iter().copied().zip(plan.links).collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom_core::{Band, Decide, Interval, Point2, Real, Tol};
+    use topo::{AtRestPolicy, Body, Cell, Contact, FaceKey, LoopTurnWhy};
+
+    use super::which_is_the_ring;
+    use crate::blend::BlendError;
+    use crate::test_support::keyed::prism;
+    use crate::test_support::rims::Cap;
+
+    /// A prism, its top and its bottom. Read about the top's normal, the
+    /// top's loop turns as a cap's does and the bottom's as the loop round
+    /// a void.
+    struct Pinched<T: Real> {
+        body: Body<T>,
+        cap: FaceKey,
+        ring: FaceKey,
+    }
+
+    /// What bounds the void, and how far across it is at its widest, in ε.
+    #[derive(Clone, Copy, Debug)]
+    enum Void {
+        /// Three segments, the longest `10³ε`.
+        Straight(f64),
+        /// A segment and an arc, `10⁴ε` long.
+        Arc(f64),
+    }
+
+    fn pinched<T: Decide + AtRestPolicy>(void: Void, tol: Tol) -> Pinched<T> {
+        let eps = tol.eps();
+        match void {
+            Void::Straight(by) => {
+                let (c, w) = (1.0e3 * eps, by * eps);
+                let corners = [(0.0, 0.0), (c, 0.0), (0.5 * c, w)];
+                let made = topo::test_support::prism_z::<T>(&corners, 0.0, 1.0, tol);
+                Pinched {
+                    cap: made.top_face,
+                    ring: made.bottom_face,
+                    body: made.body,
+                }
+            }
+            Void::Arc(by) => {
+                let (c, w) = (1.0e4 * eps, by * eps);
+                let vert = |x: f64, bulge: f64| {
+                    let p = Point2::new(T::from_f64(x), T::zero());
+                    (p, T::from_f64(bulge))
+                };
+                let made = prism(vec![vert(0.0, 0.0), vert(c, 2.0 * w / c)], T::one(), tol);
+                Pinched {
+                    cap: made.cap(Cap::Top),
+                    ring: made.cap(Cap::Bottom),
+                    body: made.body,
+                }
+            }
+        }
+    }
+
+    /// Two vertices of `body` that bound no cell in common, for the
+    /// contact a refusal names.
+    fn contact<T: Real>(body: &Body<T>) -> Contact {
+        let mut vs = body.vertices().map(|(v, _)| Cell::Vertex(v));
+        Contact::new(body, vs.next().unwrap(), vs.next().unwrap()).unwrap()
+    }
+
+    /// The body whose cap touches itself, and that cap: a brick's top.
+    fn source<T: Decide + AtRestPolicy>(tol: Tol) -> (Body<T>, FaceKey) {
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let made = topo::test_support::prism_z::<T>(&square, 0.0, 1.0, tol);
+        (made.body, made.top_face)
+    }
+
+    fn read<T: Decide + AtRestPolicy>(
+        (source, cap): &(Body<T>, FaceKey),
+        of: &Pinched<T>,
+        faces: [FaceKey; 2],
+        tol: Tol,
+    ) -> Result<(FaceKey, FaceKey), BlendError> {
+        let band = Band::linear(tol).unwrap();
+        which_is_the_ring(contact(source), (source, *cap), (&of.body, faces), band)
+    }
+
+    fn told_apart<T: Decide + AtRestPolicy>() {
+        let tol = Tol::witness();
+        let source = source::<T>(tol);
+        let straight = [2.5, 3.0, 5.0, 9.0, 12.0, 40.0].map(Void::Straight);
+        for void in straight
+            .into_iter()
+            .chain([12.0, 14.0, 40.0].map(Void::Arc))
+        {
+            let of = pinched::<T>(void, tol);
+            let (cap, ring) = (of.cap, of.ring);
+            for faces in [[cap, ring], [ring, cap]] {
+                let got =
+                    read(&source, &of, faces, tol).unwrap_or_else(|e| panic!("{void:?}: {e}"));
+                assert_eq!(got, (cap, ring), "{void:?}");
+            }
+        }
+    }
+
+    /// **A void a few ε across is told from the cap it lies in**, in
+    /// either order of the two faces.
+    #[test]
+    fn a_void_a_few_eps_across_is_told_from_its_cap() {
+        told_apart::<f64>();
+    }
+
+    /// The same at `Interval`.
+    #[test]
+    fn a_void_a_few_eps_across_is_told_from_its_cap_at_interval() {
+        told_apart::<Interval>();
+    }
+
+    /// **A void too thin to read refuses with the reader's reason** and
+    /// the lever on it, not as geometry the surgery does not build.
+    #[test]
+    fn a_void_too_thin_to_read_refuses_with_the_readers_reason() {
+        let tol = Tol::witness();
+        let source = source::<f64>(tol);
+        for void in [0.5, 1.2, 1.5].map(Void::Straight) {
+            let of = pinched::<f64>(void, tol);
+            let got = read(&source, &of, [of.cap, of.ring], tol);
+            let Err(e @ BlendError::CapTurnUnread { unread, .. }) = &got else {
+                panic!("{void:?}: {got:?}")
+            };
+            assert_ne!(unread.why, LoopTurnWhy::Crosses, "{void:?}");
+            let said = e.render(geom_brep::recourse::Reading::Build);
+            assert!(
+                said.ends_with(&format!(
+                    "Recourse: {}",
+                    crate::blend::CONTACT_CAP_RING_RECOURSE
+                )),
+                "{void:?}: {said}"
+            );
+        }
+    }
+
+    /// **Two loops that turn one way are no cap and its ring**: a defect.
+    #[test]
+    fn two_loops_that_turn_one_way_are_a_defect() {
+        let tol = Tol::witness();
+        let source = source::<f64>(tol);
+        let of = pinched::<f64>(Void::Straight(40.0), tol);
+        for f in [of.cap, of.ring] {
+            let got = read(&source, &of, [f, f], tol);
+            assert!(
+                matches!(got, Err(BlendError::BodyNotIntact { .. })),
+                "{got:?}"
+            );
+        }
+    }
 }

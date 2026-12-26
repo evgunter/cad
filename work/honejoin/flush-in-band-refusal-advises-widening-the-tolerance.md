@@ -2,8 +2,9 @@
 id: flush-in-band-refusal-advises-widening-the-tolerance
 kind: issue
 title: topo FlushRefusal::PairInBand advises 'widen the tolerance' beside a geometry lever, which D4 ¶1 (i) rules out
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -38,3 +39,7 @@ The ENCL row that found it is `work/encl/kernel-limit-refusals-name-loosening-wi
 Moved from `work/issues/` to `work/flushtail/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from FLUSHTAIL to HONEJOIN on 2026-11-20, by `git mv`, when FLUSHTAIL merged into HONEJOIN: FLUSHTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`crates/topo/src/flush.rs` no longer exists, and `FlushRefusal`, `PairInBand` and the words "widen the tolerance" match nowhere in `crates`. The refusal this row corrects is not minted any more.

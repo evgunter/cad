@@ -2,8 +2,9 @@
 id: exits-behind-the-lens-once-its-pencil-reads-it
 kind: issue
 title: Once the pencil parts the lens, 41 node asks exit elsewhere (Departure across an edge, the distance walk's depth floor) and 14 still refuse SecondOrder at a node
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -337,3 +338,7 @@ were not traced. On that main the rod's 6 and the slanted bores' 5
 E. On `51b3e7aa0e` the branch left them unchanged, and the strip does
 not reach the distance walk, so the move is main's.
 Left open here: B (1), D and E (16), as above.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-vertex-alone-pair-both-read-on-through-the-vertex-refuses` and `the-bare-embedding-question-is-asked-without-the-bodys-point-ties`
+
+Of the five causes traced above, A was closed by PR 9676's curved strip and C by PR 9552. B is the first of those two rows' shape, and D and E, a recorded self-touch read by a door that ignores records, are the second's. Each now carries its bodies.

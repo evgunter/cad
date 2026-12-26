@@ -56,7 +56,7 @@ different question (a round that only just meets the pinned
 resolution, `judged_at_resolution`) or the same one. A row whose
 bodies do not reach `finest_pad` at some ε names the measured reason
 at its site. Sibling, the opposite shape:
-`a-closed-form-read-through-an-unbounded-volume-pad-passes-as-the-pad-widens`
+`volume-rows-hold-a-midpoint-within-a-band-plus-an-unbounded-pad`
 (no ceiling at all).
 
 Shape grep: `PAD_CEILING`, `fn pad_ceiling`, and `judged_within(` with

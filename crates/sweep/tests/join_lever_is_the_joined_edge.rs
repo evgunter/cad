@@ -41,10 +41,7 @@ fn d_prism() -> AtRestBody<f64> {
     let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap();

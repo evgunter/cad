@@ -1,7 +1,7 @@
 //! **The spline span × analytic face arm** of the curve × face table
 //! ([`super::Door::SplineComposite`]): the face's canonical residual
 //! composed along the span's NURBS carrier, the ring composite `f ∘ C`
-//! ([`geom_core::spline::compose::CanonicalSurface::piece_rows`], in
+//! ([`geom_core::canonical_form::CanonicalSurface::piece_rows`], in
 //! `geom_core::spline::canonical_rows`), read
 //! piece by piece at the scalar (`walk`'s module docs). It reads a
 //! plane, cylinder, cone, sphere or torus, metered through the form's
@@ -39,13 +39,15 @@
 pub use walk::CompositeRead;
 
 use geom::Surface;
-use geom_core::spline::compose::CanonicalSurface;
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::{Indeterminate, Interval, Point3, Vec3};
 
+use crate::curve_pair::SpanEnd;
 use crate::pcurve_cache::projected::Meters;
 use crate::roots::Unsettled;
 
-/// Why the arm gave no answer ([`CompositeRefusal::fault`]).
+/// Why the arm gave no answer, or left a window. What each is to a reader
+/// of the table is `WindowOf`'s conversion from it.
 #[derive(Clone, Copy, Debug)]
 pub enum CompositeRefusal {
     /// A decision the arm must read definite fell in the band's gap:
@@ -53,13 +55,15 @@ pub enum CompositeRefusal {
     /// crease, or a piece's end, or every share of a piece, read in the gap
     /// where the carrier comes within the band of the surface.
     Escalated(Indeterminate),
+    /// A span end's own point read in the band's gap of the surface.
+    EndInGap(SpanEnd, Indeterminate),
     /// The walk reached a limit, or a reading it has no arm for:
     /// [`Unsettled::Tangency`] (the carrier decided within the zero band
     /// of the surface along a piece, at every share, or at a knot it
     /// leaves the way it came), [`Unsettled::Floor`] (a piece at the floor that its
     /// enclosure does not read past the band), [`Unsettled::Crease`],
     /// [`Unsettled::Meter`] (a located crossing reads definitely off the
-    /// surface) or [`Unsettled::Exhausted`].
+    /// surface) or [`Unsettled::Spent`].
     Unsettled(Unsettled),
     /// The face's surface describes no frame or no positive meter: its
     /// chart frame does not read (a reference direction along its axis, a
@@ -71,53 +75,14 @@ pub enum CompositeRefusal {
     /// The composite could not be formed: the face has no canonical form
     /// (a spline face), a weight of the carrier is not shown positive, the
     /// carrier does not cut to its Bézier pieces, or the composite's degree
-    /// passes the exact binomials'.
+    /// takes a coefficient past the scalar's range: at `f64` a slope row of
+    /// degree above 1029, which a carrier of degree 129 has against a torus.
     Unread(&'static str),
     /// The walk's readings contradict each other: with both span ends read
     /// past the band, the crossings it located do not have the parity of
     /// the ends' sides (the parity guard). A kernel fault, never the
     /// input's: no door may blame an operand for it.
     Contradiction(&'static str),
-}
-
-impl CompositeRefusal {
-    /// **What the refusal is to a reader of the curve × face table**: the
-    /// one home of the mapping, read by every reader through the table's
-    /// window ([`super::CrossWhy::Method`]).
-    ///
-    /// - [`Self::Escalated`] is a band reading where the carrier comes
-    ///   within the band of the surface: [`MeetFault::Touch`](crate::curve_pair::MeetFault::Touch), a meeting
-    ///   in band, ranked by its margin, which a finer tolerance can
-    ///   settle. It is no placement's escalation about a root (which a
-    ///   reader may read off its window's centre): the window is the whole
-    ///   span;
-    /// - [`Self::Unsettled`] is the walk's limit or a reading it has no
-    ///   arm for (a tangency, a crease, the floor, the budget):
-    ///   [`MeetFault::Unsettled`](crate::curve_pair::MeetFault::Unsettled), with no margin;
-    /// - [`Self::FaceDegenerate`] is the face's own datum (a frame or a
-    ///   meter that does not read):
-    ///   [`MeetFault::SurfaceUnread`](crate::curve_pair::MeetFault::SurfaceUnread), a limit, which a reader may
-    ///   blame on the operand whose face it is;
-    /// - [`Self::Unread`] is a composite the arm could not form (a weight
-    ///   not shown positive, a carrier that does not cut to Bézier pieces,
-    ///   a degree past the exact binomials'): [`MeetFault::Unsupported`](crate::curve_pair::MeetFault::Unsupported),
-    ///   a limit, and no word against the face, nor against a carrier,
-    ///   which a sound spline of high degree reaches;
-    /// - [`Self::Contradiction`] is the walk contradicting itself:
-    ///   [`MeetFault::Contradiction`](crate::curve_pair::MeetFault::Contradiction),
-    ///   a kernel fault every reader fails loud on (a classification
-    ///   invariant at the Boolean, a fault at the split).
-    #[must_use]
-    pub fn fault(self) -> crate::curve_pair::MeetFault {
-        use crate::curve_pair::MeetFault;
-        match self {
-            Self::Escalated(diag) => MeetFault::Touch(diag),
-            Self::Unsettled(why) => MeetFault::Unsettled(why),
-            Self::FaceDegenerate(datum) => MeetFault::SurfaceUnread { datum },
-            Self::Unread(pose) => MeetFault::Unsupported { pose },
-            Self::Contradiction(readings) => MeetFault::Contradiction { readings },
-        }
-    }
 }
 
 impl From<Unsettled> for CompositeRefusal {
@@ -189,6 +154,9 @@ mod crossing_parameter_rows;
 mod fuzz_rows;
 
 #[cfg(test)]
+mod member_rows;
+
+#[cfg(test)]
 mod window_rows;
 
 #[cfg(test)]
@@ -200,7 +168,13 @@ mod review_r2_rows;
 #[cfg(test)]
 mod end_window_rows;
 #[cfg(test)]
+mod flat_at_a_knot_rows;
+#[cfg(test)]
 mod flattening_end_rows;
+#[cfg(test)]
+mod knot_run_rows;
+#[cfg(test)]
+mod light_end_rows;
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

@@ -1,10 +1,10 @@
 ---
 id: chart-region-cylinder-pair-gates-tilt-and-offset-one-at-a-time
 kind: issue
-title: chart_region's cylinder_pair_overlap gates the axes' tilt and offset one at a time, not their sum
+title: chart_region's cylinder_pair_overlap gates the axes' tilt and offset one at a time, not their sum, and reads both from the stored origins, not at the trims
 status: open
 opened: 2026-10-07
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -20,9 +20,8 @@ but does not sum them.
 Found by the sweep of the TANG unit that closed
 `cylinder-axis-rows-decide-tilt-and-gap-one-at-a-time` (`work/tang/`),
 and filed on this slate, whose ground it lands on. The same rows
-also read each cylinder's stored origin off the reach: TANG's parked
-`declared-cylinder-pair-offsets-read-off-the-reach` (`work/tang/`)
-holds that half, and a fix here should land with it or after it.
+also read each cylinder's stored origin off the reach (the merged
+section below).
 
 ## The shape of a fix
 
@@ -43,3 +42,13 @@ stands off the other's line by up to the offset plus the sine levered at
 its length. Found by the sweep of
 `section-cert-axis-pose-decides-tilt-and-offset-one-at-a-time` (branch
 `cleave/section-cert-axis-pose`).
+
+## Merged from `declared-cylinder-pair-offsets-read-off-the-reach` (2026-12-24, tracker clean-up)
+
+**The gates also read from the wrong place.** `perp_a` and `perp_b` are each stored origin's distance from the other description's axis, and the tilt is levered at `hyp = √(reach² + r_max²)`, with `reach` the trims' largest axial coordinate about either stored origin. That is sound, but both read further out than the trims are: a pair whose origins are stored 1000 m along refuses `CarrierTilt` for a tilt that is in the band at the trims.
+
+Read the offset at the feet of the trims' centre on each axis, and lever `hyp` about those feet. The transfer parameter `c = (o_b − o_a)·â_a` is not a defect: B's chart `v` is measured from `o_b`.
+
+It runs for every cylinder pair whose carriers are decided one, since no pair is declared any more.
+
+Band raised P3 → P2 (2026-12-24) with the merged row: a valid pair stored far along its axis refuses.

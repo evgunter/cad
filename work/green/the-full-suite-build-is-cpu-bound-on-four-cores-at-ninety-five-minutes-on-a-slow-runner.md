@@ -40,9 +40,9 @@ min lasts about three weeks.
 **Band.** P2. A build-step timeout costs every eps leg its run, which is
 the P1 harm of the shutdown row, so this cannot wait for the next charter.
 But the runway is weeks, not days, and
-`the-nightly-build-job-holds-over-five-scheduled-main-nights` reads the
-build step's time on every one of its five nights. If those show the
-margin under 10 min, raise this to P1.
+`the-nightly-build-job-holds-over-five-scheduled-main-nights` (closed)
+watched the build over five nights, 12-19 to 12-23, and it succeeded on each.
+If a later night shows the margin under 10 min, raise this to P1.
 
 ## What would settle it
 
@@ -100,7 +100,7 @@ agent's `Runner.Listener` and `Runner.Worker` get `oom_score_adj -1000`,
 so an OOM kill lands on a rustc, with a log, rather than on the agent.
 The second half is a cheap guard against an unmeasured cause, not a fix
 of a measured one; `the-nightly-build-job-holds-over-five-scheduled-main-nights`
-is still the row that watches for a returning kill.
+watched for a returning kill, saw none in five nights, and is closed.
 
 **Not taken.** Splitting the archive across two runners (above) is the
 structural lever, but it changes every leg and the coverage job and is not a one-night fix. The

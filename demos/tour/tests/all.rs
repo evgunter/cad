@@ -12,6 +12,8 @@
 
 mod common;
 
+#[path = "bearingplate.rs"]
+mod bearingplate;
 #[path = "blend1_r1_wall6_probes.rs"]
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]
@@ -50,6 +52,8 @@ mod mcplate;
 mod projectbox;
 #[path = "review_blend2_r1_probes.rs"]
 mod review_blend2_r1_probes;
+#[path = "rim_tangent_loft.rs"]
+mod rim_tangent_loft;
 #[path = "scene_body_delta.rs"]
 mod scene_body_delta;
 #[path = "skinned.rs"]

@@ -5,6 +5,7 @@ title: No row certifies a shared row at T = Interval
 status: open
 opened: 2026-10-29
 priority: P3
+cost: E
 ---
 
 

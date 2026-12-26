@@ -27,6 +27,24 @@ a sliver; no row exhibits either. Measure it: build the boundary case
 the row that reaches the repair, or delete the repair, the variant and
 `is_carrier_continuation`.
 
+Two more facts for whoever takes it, read off the code and not run:
+
+- `repair_same_carrier`'s `_ => Ok(program)` arm drops no case of an arc
+  that closes with a declared seam. `chain_form` writes
+  `Target::StartArriving` only where `is_tangent[rotation]` holds, and
+  `rotation` is the first joint that is not tangent, so then every joint
+  is tangent and the closing arc is written `ArcData::End`, never
+  `ArcData::Center`.
+- Where the repair does run, it cannot produce a lift. It acts on an
+  `ArcData::Center` leg with a junction before it, and `chain_form`
+  writes one only at a joint outside the derived tangent set. The repair
+  puts `Tangent` before the leg, which constructs that joint. `compare`
+  requires the replay's constructed joints to equal the source's derived
+  set, so `lift_checked` answers `Mismatch`, "a defect in this tool",
+  where the unrepaired program would have answered `ReplayRefused` with
+  the driver's own words. This argues for deleting it even if the window
+  between the two bands holds a case.
+
 ## Re-homed at PATHS's close (2026-10-21)
 
 Moved from `work/paths/` to PROFILETAIL (`work/profiletail/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.

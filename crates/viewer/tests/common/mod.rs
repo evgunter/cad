@@ -36,6 +36,10 @@ pub mod asm;
 /// reference and their two aims.
 pub mod corpus_pick;
 
+/// What a press acts on in a driven window, and which of it is cut.
+#[cfg(feature = "app")]
+pub mod pressed;
+
 /// Where a drawn copy stands, and what it draws.
 pub mod drawn;
 
@@ -163,15 +167,15 @@ pub fn circle_at(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
     }])
 }
 
-/// A chain that never closes, as [`shape`] lowers it: the lattice
-/// refuses it at every value, so it is the edit door's to refuse.
-pub fn unclosed_loop() -> LoopProgram<Formula> {
-    shape(&[
-        pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
-        pncad::profile::Step::LineTo(pncad::profile::Target::Point(
-            pncad::geom_core::Point2::new(0.01, 0.0),
-        )),
-    ])
+/// A circle split into one arc, as [`shape`] lowers it: its written
+/// count is wrong at every value, so it is the edit door's to refuse.
+pub fn one_arc_circle() -> LoopProgram<Formula> {
+    shape(&[pncad::profile::Step::CircleSplit {
+        centre: pncad::geom_core::Point2::origin(),
+        radius: 0.01,
+        n: 1,
+        phase: 0.0,
+    }])
 }
 
 /// A `width` by `height` rectangle on `centre`, as [`shape`] lowers it.
@@ -228,6 +232,7 @@ pub fn parametric_plate(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeN
                 scl(2.0),
             )
             .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -251,6 +256,7 @@ pub fn broken_document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNo
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::div(len(0.008), scl(0.0)).expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -364,13 +370,6 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
-/// Whether the two are one document, their product slots included, which
-/// `Doc::bit_eq` does not read
-/// (`work/doctail/doc-bit-eq-does-not-read-the-product-slot.md`).
-pub fn same_document(a: &Doc<ProfileProgram>, b: &Doc<ProfileProgram>) -> bool {
-    a.product() == b.product() && a.bit_eq(b)
-}
-
 /// **The Boolean tool's commit of `spec`**: the op it offers, carrying
 /// the placements its control names
 /// ([`viewer::session::DocSession::combine_offer`]).
@@ -381,6 +380,29 @@ pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> Sessio
         .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
 }
 
+/// **The nodes the `⊔` `list` reads, one per entry**, a family that leaves
+/// some members out once for each it shows.
+pub fn nodes_listed(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    list: pncad::document::RecipeNodeId,
+) -> Vec<pncad::document::RecipeNodeId> {
+    let entries = viewer::lists::entries(doc, list).into_iter();
+    entries
+        .flat_map(|entry| {
+            let shown = viewer::lists::shows(doc, list, &entry.reads).expect("a body");
+            let times = match entry.reads.left_out() {
+                [] => 1,
+                _ => viewer::world::members_of(doc, shown.node)
+                    .map(|members| (0u32..).zip(members))
+                    .expect("a family")
+                    .filter(|&(body, _)| shown.covers.covers(body))
+                    .count(),
+            };
+            std::iter::repeat_n(shown.node, times)
+        })
+        .collect()
+}
+
 /// **Perform one authoring op and answer the node it made**
 /// (`OpOutcome::made`), holding the session's contract on the rest of
 /// the action: every other edit inserts what the node is made of or
@@ -388,7 +410,8 @@ pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> Sessio
 /// its first operand's root, a mirror's image, a `⊔` over a family),
 /// takes over what read its input (a source, a `⊔` operand, the product
 /// slot) or withdraws a copy, writes a bundle, or declares the index a
-/// pattern's placement reads and names what its binder yields.
+/// pattern's placement reads and names what its binder yields, or names the
+/// count of the pattern that it repeats.
 ///
 /// This is the op vocabulary's door, and it holds the session's
 /// contract. [`inserted`] and [`insert_into`] are the document's door
@@ -418,6 +441,10 @@ pub fn session_insert(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
                     | DocEdit::DeleteNode { .. }
                     | DocEdit::DeclareVar { .. }
                     | DocEdit::SetYields { .. }
+                    | DocEdit::DefineVar {
+                        def: pncad::document::VarDecl::Index { .. },
+                        ..
+                    }
                     | DocEdit::SetConstraints { .. }
                     | DocEdit::AddConstraint { .. }
                     | DocEdit::RemoveConstraint { .. }
@@ -785,7 +812,10 @@ pub fn assert_every_row_built(session: &DocSession, what: &str) {
     use viewer::nodes::RowStatus;
     let doc = session.graph_doc();
     for row in session.node_rows() {
-        let want = if doc.node(row.id).is_some_and(viewer::graph::is_new_space) {
+        let want = if doc
+            .node(row.id)
+            .is_some_and(pncad::document::Node::is_new_space)
+        {
             RowStatus::NoResult
         } else {
             RowStatus::Ok
@@ -1201,6 +1231,17 @@ impl viewer::evalseam::DoorService for NoDoor {
     fn busy(&self) -> bool {
         false
     }
+}
+
+/// **The act pressed last had been tried, and its run worked out nothing
+/// again**: the trial and the press stage one document, node for node.
+///
+/// # Panics
+///
+/// Where the landed run worked something out.
+pub fn assert_tried_before(session: &DocSession, act: &str) {
+    let ran = session.evaluation().expect("landed").recomputed;
+    assert_eq!(ran, 0, "{act}: its trial made what it needs");
 }
 
 /// [`DocSession::inline`] with [`NoDoor`].
@@ -1657,4 +1698,108 @@ pub fn saves_and_reloads_bit_for_bit(session: &mut DocSession, label: &str) {
         session.committed_doc().bit_eq(&authored),
         "the reloaded document is the written one, bit for bit"
     );
+}
+
+/// **A vertical straight edge of `node`**, as a viewport pick on it
+/// selects it, read off the landed evaluation.
+pub fn vertical_edge(session: &DocSession, node: RecipeNodeId) -> viewer::session::EdgeSelection {
+    let eval = session.evaluation().expect("the inline seam landed");
+    let name = pncad::select::all_edges(eval, node)
+        .into_iter()
+        .find(|name| {
+            pncad::select::edge_carrier_kind(eval, node, name)
+                .is_ok_and(|k| k == pncad::select::CurveKind::Line)
+                && pncad::select::edge_frame(eval, node, name)
+                    .is_ok_and(|pose| pose.axis.x == 0.0 && pose.axis.y == 0.0)
+        })
+        .expect("the block has a vertical edge");
+    viewer::session::EdgeSelection {
+        name,
+        node,
+        body: 0,
+    }
+}
+
+/// **The selected profile revolved through the chrome** about `line`:
+/// Revolve pressed, and the line clicked where the picture draws it, a
+/// piece at its middle and an axis at its end, past the outline a side
+/// along it would be picked on.
+#[cfg(feature = "app")]
+pub fn revolve_about(d: &mut viewer::app::drive::Driver, line: &viewer::axispick::ProfileLine) {
+    d.click("Revolve…", 0).expect("Revolve is offered");
+    d.settle().expect("settles");
+    let viewer::session::Selection::Node(profile) = *d.session().selection() else {
+        panic!("a profile is selected: {}", d.dump())
+    };
+    let lines = d.session().axis_lines(profile, None).expect("it evaluates");
+    let (doc, evaluation) = d.session().landed_pair().expect("landed");
+    let display = d.session().display_view();
+    let places = viewer::sketch::profile_lines(doc, evaluation, profile, &display, 1e-3);
+    let at = (lines.iter())
+        .position(|offered| offered.line == *line)
+        .unwrap_or_else(|| panic!("{line:?} is offered: {lines:?}"));
+    let [tail, .., head] = places[0][at][..] else {
+        panic!("{line:?} is drawn")
+    };
+    let along = match line {
+        viewer::axispick::ProfileLine::Along(_) => 0.5,
+        viewer::axispick::ProfileLine::Axis(_) => 0.98,
+    };
+    let at = d.at_point(tail + (head - tail) * along).expect("in view");
+    d.click_at(
+        at,
+        eframe::egui::PointerButton::Primary,
+        eframe::egui::Modifiers::NONE,
+        1,
+    )
+    .expect("clicked");
+    d.settle().expect("settles");
+}
+
+/// [`revolve_about`] the first straight side the selected profile can turn
+/// about.
+#[cfg(feature = "app")]
+pub fn revolve_about_a_side(d: &mut viewer::app::drive::Driver) {
+    let viewer::session::Selection::Node(profile) = *d.session().selection() else {
+        panic!("a profile is selected: {}", d.dump())
+    };
+    let lines = d.session().axis_lines(profile, None).expect("it evaluates");
+    let side = (lines.iter())
+        .find(|line| {
+            line.refused.is_none() && matches!(line.line, viewer::axispick::ProfileLine::Along(_))
+        })
+        .unwrap_or_else(|| panic!("a side to turn about: {lines:?}"));
+    revolve_about(d, &side.line);
+}
+
+/// **How many times the product's value holds each body**, by node and
+/// place ([`viewer::world::made_of`]): going on from each node that
+/// `through` admits, one in two placed lists is there twice.
+pub fn times_in_the_product(
+    doc: &Doc<ProfileProgram>,
+    through: impl Fn(RecipeNodeId) -> bool,
+) -> std::collections::BTreeMap<(RecipeNodeId, u32), usize> {
+    let mut times = std::collections::BTreeMap::new();
+    let entries = viewer::lists::of_the_product(doc).into_iter();
+    let mut next: Vec<viewer::world::ReadBody> = entries
+        .filter_map(|entry| viewer::lists::shows(doc, RecipeNodeId::WORLD, &entry.reads))
+        .collect();
+    while let Some(read) = next.pop() {
+        let count = viewer::world::members_of(doc, read.node).map_or(1, |members| members.len());
+        let bodies = 0..u32::try_from(2 * count).expect("a small family");
+        for body in bodies.filter(|&body| read.covers.covers(body)) {
+            *times.entry((read.node, body)).or_default() += 1;
+        }
+        if through(read.node) {
+            next.extend(viewer::world::made_of(doc, read.node));
+        }
+    }
+    times
+}
+
+/// **What one poll said of each run**, apart: `seen`, and after it what
+/// earlier runs finished beside it.
+pub fn apart(mut seen: viewer::evalseam::EvalSeen) -> Vec<viewer::evalseam::EvalSeen> {
+    let older = std::mem::take(&mut seen.older);
+    std::iter::once(seen).chain(older).collect()
 }

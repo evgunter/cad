@@ -4,6 +4,8 @@ kind: issue
 title: Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently
 status: open
 opened: 2026-10-14
+priority: P3
+cost: M
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -54,3 +56,13 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## Band and names (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24: the glue's `coaxial_rows` is gone; `support_coaxiality` (`battery.rs`) remains. Banded P1 as several implementations of one decision (`work/README.md`, Priority).
+
+## Re-read against main (2026-12-25)
+
+Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`. The pair's question has its home: the section value's poses decide coaxial once for each pair, and `coaxial_tangent` reads them. `glue::coaxial_rows` and its dropped refusal are gone. `cone_sphere_section` and `cone_torus_section` still decide the axes parallel again (sectcone's `the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times`).
+
+What is left asks something else: `support_coaxiality` (`crates/sweep/src/blend/battery.rs`) and `offset_axial`'s frame each read one carrier against a *given axis*, and not a pair. No input is known on which they and a pose disagree about one fact. So the row is re-banded P3: name that reading (a carrier about an axis), and give the two sites one spelling if they share one. PRs 10369 and 10954 are rewriting both files.

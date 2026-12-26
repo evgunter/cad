@@ -1,7 +1,7 @@
 ---
 id: a-non-ruling-class-reading-in-band-at-the-join-ends-not-yet
 kind: issue
-title: The join's in-band class reading on a sphere, torus or cone rim ends 'no way through yet', not on its lever
+title: The join's in-band class reading does not end on its own lever: 'no way through yet' off a ruling, and the regularity reading's question at the join door
 status: open
 opened: 2026-11-04
 priority: P2
@@ -42,3 +42,29 @@ it.
 
 Every class gate's in-band reading reaches the join as `Undecided`, and
 the join ends it on its lever.
+
+## Merged from `the-joins-in-band-class-reading-ends-two-ways`
+
+A ruling's class reading in band does reach the join as `Undecided`, and
+the two doors then end it apart. The boolean (`JoinUndecided`'s
+`ChartClass(Undecided)` arm, `crates/topo/src/boolean/edge_join.rs`) asks
+the class question and gives a lever alone, which is right
+(`undecided_text::the_booleans_undecided_join_ends_once`). The join door
+(`JoinRefusal::write`) shares the regularity arm's text: it asks whether
+the two edges are one edge, names a pole, an apex or a tangency, and
+offers a tolerance, though the reading is on no size that the user chose
+(`[tolerance.recourse]`). Give the join door the boolean's ending.
+
+## Read 2026-12-26 (nothing run)
+
+Both halves still hold. `chart_iso_family` (`geom-brep/src/pcurve_cache.rs`)
+returns `IsoFamilyRefusal::Undecided` only where the cause is
+`ChartClass::RadialMoving` or `ChartClass::ConeRuling`. The general-lane
+arm after it takes only `undecided: None`, so every other in-band cause
+falls to `IsoFamilyRefusal::Image(harmonic_refusal(..))`.
+
+In `topo/src/boolean/edge_join.rs` the `JoinUndecided` text gives a
+class reading `ISO_FAMILY_CLAUSE` with its own lever ending, while
+`JoinRefusal`'s text gives it `JOIN_SUBJECT` and `JOIN_LEVER`. The first
+half likely starts at the `matches!` guard in `chart_iso_family`; whether
+every other `ChartClass` cause is a class gate was not checked.

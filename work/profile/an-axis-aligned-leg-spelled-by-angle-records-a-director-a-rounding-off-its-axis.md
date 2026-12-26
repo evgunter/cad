@@ -4,6 +4,8 @@ kind: issue
 title: An axis-aligned leg spelled by angle records UnitVec2::of_angle(θ), a rounding off its axis ((6.1e-17, 1) at π/2), where a minted director was the axis
 status: open
 opened: 2026-12-13
+cost: E
+priority: P3
 ---
 
 The `angle` verb records `UnitVec2::of_angle(θ)` as the leg's director
@@ -33,3 +35,5 @@ that multiple at `f64` would make the recorded director, the fillet's
 radials and its tangent points exact on axis-aligned legs. Over a box
 `θ` is an interval and no such choice is decided. Ruled "named and
 filed" in BOXFINISH's review of fillet-radials (item C2).
+
+**2026-12-24, tracker clean-up.** Banded P3, cost E: a rounding nothing reads as an error.

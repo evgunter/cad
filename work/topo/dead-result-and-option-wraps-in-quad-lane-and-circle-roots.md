@@ -1,11 +1,11 @@
 ---
 id: dead-result-and-option-wraps-in-quad-lane-and-circle-roots
 kind: issue
-title: props::quad_lane's chan and translated_curve, and geom_brep::curve_face::circle_roots' certified_subdivision, wrap an answer no exit leaves unfilled
+title: props::quad_lane's chan and translated_curve wrap an answer no exit leaves unfilled
 status: open
 opened: 2026-10-04
 priority: P4
-cost: E
+cost: C
 ---
 
 Found by the review-fix pass on PR 4033 (`topo/remaining-torn-body-refusals-unreachable`),
@@ -31,3 +31,5 @@ the site which future refusal it is held for.
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+**2026-12-24, tracker clean-up:** the `quad_lane` half holds: `chan` always answers `Ok` and `translated_curve` always `Some`. The circle-roots half is gone: the subdivision is `geom_brep::half_angle::certified_subdivision`, which does refuse.

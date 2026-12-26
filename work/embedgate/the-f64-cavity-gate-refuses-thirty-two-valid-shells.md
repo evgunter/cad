@@ -40,6 +40,18 @@ refusals, and their pins move with the switch:
 - `a_move_through_a_neighbour_inverts_the_body::the_shell_verb_refuses_the_crossing_at_its_closing_gate`
   will be refused `CavityCrosses` before its closing gate.
 
+Three opened bodies that build at f64 and cross themselves, tier 3 `Ok`
+(review of PR 10439, and measured again on its head):
+- a ring of meridian (10, 0) (30, 0) (23, 6) (17, 6) mm opened at its top,
+  from `t` = 1.96 mm on, where its two moved cones meet below the mouth.
+  At `Interval` it refuses, since the inner edges of the rim have passed
+  each other (`an_opened_face_is_no_wall`);
+- a 30 × 30 × 25 mm block with a ball void of radius 5 mm, 3 mm under its
+  opened top, at `t` = 3.1 and 4 mm: the void's skin stands out through the
+  mouth. A box void in its place refuses;
+- a cone of radius 30 mm under a flat opened top, its apex at 8 of 11 mm,
+  at `t` = 2.9 to 4 mm. `Interval` refuses it at 2.9 and 3.
+
 **What it waits on.** Asked at f64 on PR 6885's branch (local
 `--profile ci` and hosted CI agree), the gate refused 32 valid bodies
 that run at f64 only. They are the engine limits of the at-rest gate
@@ -347,3 +359,15 @@ So until the switch lands, a shelled document's witness cannot
 certify at its own nominal. The parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
 pins `vessel` and `cup` to this row; the switch removes both pins.
+
+## Read 2026-12-26 (nothing run)
+
+What does the switch still wait on? On main `CavityGate::at` (`crates/topo/src/shell.rs`) still answers
+`WaitsOnTheEngineRows` wherever `clearance_lane` is `None`, and both f64 pins are still in place
+(`shell5_r2_probes`, `a_move_through_a_neighbour_inverts_the_body`). But of the six rows in `refs`, five are
+closed: the thin torus, the eight tour bodies, the plane cap, the departure corner and the cavity ask's
+cost. Only `the-at-rest-gate-certifies-embedding` is open. The 32 in the title is the first count of
+November; the section measured on 2026-12-06 above replaces it. What stands between is the 2026-12-06
+residue, asked again now that the thin torus's row is closed, and the slow-set moves that section lists.
+Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
+at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.

@@ -4,6 +4,7 @@ kind: issue
 title: A line × line fillet near a half turn carries the corner's meet lever, and no gate reads it
 status: open
 opened: 2026-12-18
+cost: M
 priority: P2
 ---
 

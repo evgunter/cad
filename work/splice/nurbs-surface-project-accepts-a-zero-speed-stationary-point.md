@@ -41,3 +41,7 @@ feet, so it wants its own measurement first.
 Moved from SPLICE to SPLICEFACE on 2026-10-28, by `git mv` in SPLICE's split along its seams (Track size; Ev, in chat, 2026-10-28).
 
 Moved from SPLICEFACE to SPLICE on 2026-11-02, by `git mv`, when SPLICEFACE merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
+
+## The acceptance test moved (2026-12-24, tracker clean-up)
+
+`project` no longer accepts a foot: it hands back its best iterate with the residual along each parameter, and a reader decides those within its band (`geom_brep::stopped_foot`). `along` in `crates/geom/src/surfaces/projection.rs` still answers `d·r` where the partial vanishes, which is exactly zero there, so a stationary point of the chart still reads as a foot at any distance. The module docs disclose it for the distance only. What is owed is the same, now at `along` or at the reader.

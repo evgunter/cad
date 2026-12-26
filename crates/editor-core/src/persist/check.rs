@@ -228,19 +228,23 @@ pub(crate) enum Walk {
     /// [`first_unnamed_reader_fault`] over the variable table: a
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
-    /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs and their blocks' indices against the document's variable
-    /// table (`Doc::block_fault`: an index that is no index, a read of
-    /// it outside its block), and the path programs' open walk of the
-    /// lattice ([`crate::program::ProfilePayload::path_fault`]) — the questions
-    /// the edit door asks a program too (`[recipe.doors]`): a violation
-    /// is the corrupt-file class, which no authoring surface produces.
+    /// [`first_program_fault`] over the profile programs
+    /// ([`crate::ProfileProgram::door_fault`]) and their blocks' indices
+    /// against the document's variable table (`Doc::block_fault`: an
+    /// index that is no index, a read of it outside its block), and the
+    /// path programs ([`crate::program::ProfilePayload::path_fault`]) —
+    /// the questions the edit door asks a program too (`[recipe.doors]`).
     /// A block whose index was deleted loads, as every reader of a
     /// deleted variable does, and is refused at evaluation. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
+    /// [`first_line_fault`] over the lines of profiles and the revolves
+    /// that turn about them ([`crate::LineFault`]): the predicates the
+    /// edit door asks of a revolve it writes. After [`Walk::Program`],
+    /// whose lattice says which pieces a program draws.
+    Line,
     /// [`validate_snapshot`] over the document's structural invariants
     /// — the ones `apply` maintains, re-checked because a parsed
     /// snapshot is not trusted and an in-memory one can be corrupted
@@ -261,7 +265,7 @@ impl Walk {
     /// Every walk, in the order [`validate_document`] runs them —
     /// which it runs them BY, so this is the order rather than a
     /// description of it.
-    pub(crate) const ORDER: [Walk; 16] = [
+    pub(crate) const ORDER: [Walk; 17] = [
         Walk::NonFinite,
         Walk::Distribution,
         Walk::DisplayUnit,
@@ -276,6 +280,7 @@ impl Walk {
         Walk::PayloadRead,
         Walk::OperandRead,
         Walk::Program,
+        Walk::Line,
         Walk::Snapshot,
         Walk::UnnamedReader,
     ];
@@ -346,6 +351,7 @@ impl Walk {
                     refusal: Box::new(refusal),
                 }
             }),
+            Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
             Walk::Snapshot => validate_snapshot(snapshot)
                 .err()
                 .map(super::PersistError::Snapshot),
@@ -389,8 +395,8 @@ impl Walk {
 ///
 /// The slot walks before [`Walk::Program`] is a contract of the same
 /// kind with a different reason: a step whose argument is an angle
-/// where the role fixes a length is a slot fault, and "your loop is not
-/// a legal lattice walk" is the wrong sentence for it.
+/// where the role fixes a length is a slot fault, and a program fault
+/// is the wrong sentence for it.
 ///
 /// The rest are FREE, and no row pins them: [`Walk::NonFinite`],
 /// [`Walk::Distribution`] and [`Walk::DisplayUnit`] read the param
@@ -649,16 +655,26 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         {
             return Some(PoseFault::NotACopy { var: *copy });
         }
-        // A move, a flip or a carried pose is of the kind it reads.
-        if let Some(kept) = def.kept()
-            && let Some(held) = snapshot.var(kept.read)
-        {
-            let defined = kept.role.map_or(held.kind(), crate::pose::PoseRole::kind);
-            if defined != kind {
+        // A move, a flip, a carried pose or a cut is of the kind its reads
+        // make.
+        let of = |read: crate::VarId| snapshot.var(read).map(crate::Var::kind);
+        match def.kind_over(|&read| of(read)) {
+            Some(defined) if defined != kind => {
                 return Some(PoseFault::Kind {
                     stored: kind,
                     defined,
                 });
+            }
+            Some(_) => {}
+            None => {
+                if let PoseDef::Cut { pose, by } = def
+                    && let (Some(pose), Some(by)) = (
+                        crate::mate::side_kind(snapshot, *pose),
+                        crate::mate::side_kind(snapshot, *by),
+                    )
+                {
+                    return Some(PoseFault::NoCut { pose, by });
+                }
             }
         }
         // A definition reaching itself through the poses it reads.
@@ -686,6 +702,27 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     })
 }
+
+/// The first line of a profile, in id order, no door could have written,
+/// then the first revolve whose line is not in its profile's coordinates
+/// ([`Walk::Line`]). A line along a piece whose step was dropped since
+/// loads, and refuses at evaluation.
+fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
+    let shape = snapshot.vars.iter().find_map(|(&id, var)| {
+        Some(SnapshotError::LineShape {
+            var: snapshot.spoken_var(id),
+            fault: snapshot.line_shape_fault(var.def().pose2()?)?,
+        })
+    });
+    shape.or_else(|| {
+        let (id, fault) = snapshot.first_line_fault()?;
+        Some(SnapshotError::AxisLine {
+            node: snapshot.spoken(id),
+            fault,
+        })
+    })
+}
+
 /// The first selection, in id order, no door could have written
 /// ([`Walk::Selection`]).
 fn first_selection_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
@@ -929,7 +966,10 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         if let Some(body) = var.def().source() {
             return source_read_fault(snapshot, id, body);
         }
-        let expr = var.def().defined()?;
+        let expr = var
+            .def()
+            .defined()
+            .or_else(|| var.def().index().map(|index| &index.count))?;
         let var = snapshot.spoken_var(id);
         snapshot
             .var_read_faults(expr)
@@ -1274,6 +1314,27 @@ pub enum SectionIdBreak {
     },
 }
 
+/// **Why the ids of a saved loft's struts are not ones its doors
+/// minted** ([`SnapshotError::StrutIds`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrutIdBreak {
+    /// A strut carries no id, which no door writes.
+    Unminted {
+        /// The strut's place in the match's list.
+        strut: usize,
+    },
+    /// An id the mint log does not hold as a strut's.
+    NotMinted {
+        /// The id.
+        strut: crate::node::StrutId,
+    },
+    /// One id stands for two struts anywhere in the document.
+    Repeated {
+        /// The id.
+        strut: crate::node::StrutId,
+    },
+}
+
 /// **Why a selection's body read is one no door writes**
 /// ([`SnapshotError::SelectionBody`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -1342,6 +1403,15 @@ pub enum SnapshotError {
         node: SpokenNode,
         /// What is wrong.
         fault: SectionIdBreak,
+    },
+    /// The ids of a loft's struts are not the ones its edit doors would
+    /// have minted, as [`SnapshotError::SectionIds`] says it of its
+    /// sections'.
+    StrutIds {
+        /// The loft.
+        node: SpokenNode,
+        /// What is wrong.
+        fault: StrutIdBreak,
     },
     /// The mint's log does not count up from one: an entry's ordinal
     /// is not its place in the log (a repeat, a step down or a gap) —
@@ -1435,6 +1505,22 @@ pub enum SnapshotError {
         var: SpokenVar,
         /// Why.
         fault: crate::pose::PoseFault,
+    },
+    /// A line of a profile no door could have written
+    /// ([`crate::LineFault`]).
+    LineShape {
+        /// The line's variable.
+        var: SpokenVar,
+        /// Why.
+        fault: crate::LineFault,
+    },
+    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// doors' [`crate::EditError::AxisLine`].
+    AxisLine {
+        /// The revolve.
+        node: SpokenNode,
+        /// Why.
+        fault: crate::LineFault,
     },
     /// A selection whose body read no door could have written.
     SelectionBody {
@@ -1684,9 +1770,9 @@ pub enum SnapshotError {
         /// What is wrong with it.
         fault: crate::node::ListFault,
     },
-    /// A loft written as no loft can be (`Node::Loft`): one section, or
-    /// a section after the first with no station. The edit doors refuse
-    /// both (`EditError::LoftShape`), by the same
+    /// A loft written as no loft can be (`Node::Loft`), as
+    /// [`crate::LoftFault`] lists it. The edit doors refuse the same
+    /// (`EditError::LoftShape`), by the same
     /// `edit::loft_structure_fault`, so a file carrying one is corrupt.
     /// The shape facts a value moves are evaluation's.
     LoftShape {
@@ -1784,6 +1870,38 @@ impl crate::Say for SnapshotError {
                     )
                 ),
             },
+            Self::StrutIds { node, fault } => match fault {
+                StrutIdBreak::Unminted { strut } => say!(
+                    f,
+                    by.mention(node),
+                    format_args!(
+                        "'s strut {} carries no id, and every door that writes one mints it. {}",
+                        geom_core::ordinal(*strut),
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
+                ),
+                StrutIdBreak::NotMinted { strut } => say!(
+                    f,
+                    by.mention(node),
+                    " spells ",
+                    crate::ByTag::Strut(*strut),
+                    format_args!(
+                        ", which the document's mint log does not hold as a strut's — the \
+                         document never minted it. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
+                ),
+                StrutIdBreak::Repeated { strut } => say!(
+                    f,
+                    by.mention(node),
+                    " holds ",
+                    crate::ByTag::Strut(*strut),
+                    format_args!(
+                        " as a second strut in the document, which no mint writes. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
+                ),
+            },
             Self::MintLogOrder { entry } => write!(
                 f,
                 "the mint's log does not count up from one at {entry} — its ordinal is not its \
@@ -1822,7 +1940,7 @@ impl crate::Say for SnapshotError {
             Self::OperandUnminted { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s {slot} reads "),
+                format_args!("'s {slot} {} ", slot.agree("reads", "read")),
                 by.var(var),
                 format_args!(
                     ", which the document's mint log does not hold as a \
@@ -1870,6 +1988,26 @@ impl crate::Say for SnapshotError {
                 f,
                 by.var(var),
                 " is not a pose a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::LineShape { var, fault } => say!(
+                f,
+                by.var(var),
+                " is not a line of a profile a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::AxisLine { node, fault } => say!(
+                f,
+                by.mention(node),
+                " cannot turn about its line: ",
                 Said(fault, by),
                 format_args!(
                     ". {}",
@@ -2133,7 +2271,14 @@ impl crate::Say for SnapshotError {
                 ", and a name is unique within a document"
             ),
             Self::PickPath { var, at } => {
-                say!(f, crate::edit::PicksNoPiece(by.var(var), *at))
+                say!(
+                    f,
+                    crate::edit::PicksNoPiece {
+                        read: by.var(var),
+                        picks: "picks",
+                        at: *at
+                    }
+                )
             }
             Self::ProductRead { read, fault } => {
                 say!(
@@ -2186,7 +2331,7 @@ impl crate::Say for SnapshotError {
                 crate::SlotKind::Is(kind) if let Some(referenced) = kind.dimension() => say!(
                     f,
                     by.mention(node),
-                    format_args!(": slot {} reads ", slot.label()),
+                    format_args!(": slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     format_args!(
                         " as {} {referenced}, and it is declared {found}",
@@ -2196,7 +2341,11 @@ impl crate::Say for SnapshotError {
                 _ => say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!(
+                        "'s {} {} ",
+                        by.slot(node.id(), *slot),
+                        slot.agree("reads", "read")
+                    ),
                     by.var(var),
                     format_args!(
                         ", which is {} {found}, where it takes {expected}",
@@ -2247,7 +2396,7 @@ impl crate::Say for SnapshotError {
             Self::ObservedRead { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s slot {} reads ", slot.label()),
+                format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                 by.var(var),
                 ", a measured value, which only an assertion reads"
             ),
@@ -2353,6 +2502,28 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             },
         )?;
     }
+    // The ids of every loft's struts, as its sections'.
+    let mut seen_struts = std::collections::BTreeSet::new();
+    for (&id, node) in doc.nodes.iter() {
+        let Some(ids) = node.loft_strut_ids() else {
+            continue;
+        };
+        let fault = |fault| SnapshotError::StrutIds {
+            node: doc.spoken(id),
+            fault,
+        };
+        let ids = ids
+            .iter()
+            .enumerate()
+            .map(|(strut, id)| id.ok_or(fault(StrutIdBreak::Unminted { strut })))
+            .collect::<Result<Vec<_>, _>>()?;
+        crate::mint::admit_ids(ids, |s| doc.mint.has_strut(s), &mut seen_struts).map_err(|e| {
+            fault(match e {
+                crate::mint::IdFault::Unknown(strut) => StrutIdBreak::NotMinted { strut },
+                crate::mint::IdFault::Repeated(strut) => StrutIdBreak::Repeated { strut },
+            })
+        })?;
+    }
     let mut constraint_ids: std::collections::BTreeSet<crate::node::ConstraintId> =
         std::collections::BTreeSet::new();
     for (&id, node) in doc.nodes.iter() {
@@ -2389,7 +2560,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
                 fault: fault.list_fault(),
             });
         }
-        if let Some(fault) = crate::edit::loft_structure_fault(node) {
+        if let Some(fault) = crate::edit::loft_structure_fault(doc, node) {
             return Err(SnapshotError::LoftShape {
                 node: doc.spoken(id),
                 fault,
@@ -2427,46 +2598,19 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // Every `StableName` the document holds, in ONE pass over the
     // carrier enumeration rather than a payload walk inside the node
     // loop above and a store walk down here, hundreds of lines apart
-    // and neither reading as half of one list. An id the mint log lacks
-    // inside a mate side, a fillet selection or an appearance key is
-    // as corrupt as one anywhere else, and as unrepairable
-    // by `Rebind` (whose source door refuses a never-minted id) if it
-    // loads. A carrier added to `Carrier` is checked here without
-    // being remembered into this door.
-    let holds_instance = doc.holds_instance();
+    // and neither reading as half of one list. A carrier added to
+    // `Carrier` is checked here without being remembered into this door.
     for carrier in doc.name_carriers() {
-        // A name read where an instance is may be its part's, or carry
-        // its part's at any depth, spelled in ids this mint log never
-        // held: the copy carries its part's names verbatim, and an
-        // operation over the copy carries them inside its own. Such a
-        // level is let through, and only it ([`Doc::part_spelled`], the
-        // edit doors' one predicate); every level around it is this
-        // document's and is held to every rule below, level by level as
-        // the edit doors hold it (`edit::check_name_steps`). "Where an
-        // instance is" is theirs too: for a selection or a store key, a
-        // body that reaches one; for a payload name (an instance
-        // record's outer among them), a document that holds one.
-        let parted = match carrier {
-            NameCarrier::Store { body, .. } => doc.reaches_instance(body),
-            NameCarrier::Select { var, .. } => doc
-                .selection(var)
-                .is_some_and(|select| doc.reaches_instance(select.body.read)),
-            NameCarrier::Payload { .. } => holds_instance,
-        };
-        let part = |n: &crate::names::StableName| doc.part_spelled(parted, n);
-        if part(carrier.name()) {
-            continue;
-        }
-        // The ids the name spells in this document: every level's, but
-        // a part's where an instance is (`part`, constantly false
-        // elsewhere). One walk for both (`StableName::spelled_outside`),
-        // so the two cannot read different embedded names.
-        let spelled = carrier.name().spelled_outside(&part);
-        let (nodes, reads, steps) = (spelled.nodes, spelled.reads, spelled.steps);
-        for n in nodes {
-            check_id(n)?;
-        }
-        // And every read it carries, against the mint log: the entity
+        // A level spelled in a part's ids is let through, and only it
+        // ([`crate::doc::ReadIn`], the edit doors' one question), whether
+        // or not the part's copy is still here: a node the mint log lacks
+        // is a part's, and what reads its name says so. Every level around
+        // it is this document's and is held to every rule below, level by
+        // level as the edit doors hold it (`edit::check_name_steps`).
+        let spelled = doc.read_of(carrier).spells(carrier.name());
+        let steps = spelled.steps();
+        let reads = spelled.reads;
+        // Every read it carries, against the mint log: the entity
         // derives from that input, and a read is an id no embedded name
         // states.
         // An appearance key's body read is one too (NAMES N1, the scope).
@@ -2584,19 +2728,18 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 }
 
 /// The first program fault in the document's profile and path nodes
-/// (module docs): a step order the program's shape refuses at every
-/// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
-/// step reading a trace the profile does not hold
-/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
-/// a profile's blocks' faults in the document (`Doc::block_fault`); and
-/// a path's program that is not one chain drawn on no frame
+/// (module docs): what no edit can be on the way to, read off the
+/// program alone
+/// ([`ProfileProgram::door_fault`](crate::ProfileProgram::door_fault)),
+/// then a profile's blocks' faults in the document (`Doc::block_fault`);
+/// and a path's program that is not one chain drawn on no frame
 /// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
     use crate::program::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => crate::program::ProfilePayload::lattice(program)
+            Node::Profile(program) => program
+                .door_fault()
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
@@ -2630,6 +2773,7 @@ mod tests {
             OutputSignature,
             Selection,
             Pose,
+            Line,
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
@@ -2655,6 +2799,7 @@ mod tests {
             | Walk::OutputSignature
             | Walk::Selection
             | Walk::Pose
+            | Walk::Line
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle
@@ -2675,6 +2820,7 @@ mod tests {
             NodeNotMinted,
             StepIds,
             SectionIds,
+            StrutIds,
             MintLogOrder,
             NameReadNotMinted,
             AppearanceReadNotABody,
@@ -2686,6 +2832,8 @@ mod tests {
             SelectionShape,
             SelectionBody,
             PoseShape,
+            LineShape,
+            AxisLine,
             ReadCycle,
             WitnessSite,
             WitnessOnMissingNode,
@@ -2738,6 +2886,7 @@ mod tests {
                 Walk::Selection
             }
             SnapshotError::PoseShape { .. } => Walk::Pose,
+            SnapshotError::LineShape { .. } | SnapshotError::AxisLine { .. } => Walk::Line,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -2765,6 +2914,7 @@ mod tests {
             SnapshotError::NodeNotMinted { .. }
             | SnapshotError::StepIds { .. }
             | SnapshotError::SectionIds { .. }
+            | SnapshotError::StrutIds { .. }
             | SnapshotError::NameReadNotMinted { .. }
             | SnapshotError::AppearanceReadNotABody { .. }
             | SnapshotError::NameStepNotMinted { .. }
@@ -2821,6 +2971,10 @@ mod tests {
                 fault: crate::program::StepIdFault::Repeated {
                     step: crate::node::StepId::new(0, 2),
                 },
+            },
+            SnapshotError::StrutIds {
+                node: at(2),
+                fault: super::StrutIdBreak::Unminted { strut: 0 },
             },
             SnapshotError::SectionIds {
                 node: node(),
@@ -2884,6 +3038,16 @@ mod tests {
             SnapshotError::PoseShape {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 fault: crate::pose::PoseFault::DoubleFlip,
+            },
+            SnapshotError::LineShape {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+                fault: crate::LineFault::Unminted {
+                    step: crate::StepId::new(0, 8),
+                },
+            },
+            SnapshotError::AxisLine {
+                node: node(),
+                fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },
@@ -3139,7 +3303,12 @@ mod tests {
         let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
             panic!("a polygon is a chain");
         };
-        steps.pop();
+        // A trace read by a profile that is drawn on nothing.
+        *steps.last_mut().expect("a triangle has steps") =
+            crate::program::ProgramStep::LineTo(crate::program::ProgramTarget::OnTrace {
+                face: 0,
+                crossing: crate::TraceCrossing::first(crate::TracePassage::Leave),
+            });
         match save(&doc, tol) {
             Err(e @ PersistError::ProfileProgram { .. }) => {
                 let PersistError::ProfileProgram { node, .. } = &e else {
@@ -3153,14 +3322,14 @@ mod tests {
                     "{said}"
                 );
             }
-            other => panic!("an unclosed chain refuses at save, got {other:?}"),
+            other => panic!("a trace read on no frame refuses at save, got {other:?}"),
         }
     }
 
     /// **A path's program is one open chain at the load door too**: a
     /// path node whose loop closes — here a circle over the straight
-    /// path's own variables — is refused as no path, by the walk the
-    /// edit door's check is shared with.
+    /// path's own variables — is refused as no path, as the edit door
+    /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
         use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
@@ -3203,37 +3372,32 @@ mod tests {
         }
     }
 
-    /// A path's chain that returns to its start is refused at the load
-    /// door as closing the loop, the walk the edit door asks.
+    /// A path's chain that returns to its start is held by the save and
+    /// load doors: its steps are evaluation's to judge.
     #[test]
-    fn the_load_door_refuses_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep, ProgramTarget};
+    fn the_load_door_holds_a_path_chain_that_closes() {
+        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
-        let applied = doc
-            .apply(
-                &crate::DocEdit::InsertNode {
-                    node: Box::new(crate::test_support::straight_path(1.0)),
-                    fresh: Vec::new(),
-                },
-                tol,
-            )
-            .expect("a straight path inserts");
-        let path = applied.record.minted.expect("an insert mints a node");
-        let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
-            panic!("the path is a path");
+        let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
+            panic!("a straight path is a path");
         };
         let LoopProgram::Chain(steps) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
-        match save(&doc, tol) {
-            Err(PersistError::ProfileProgram { refusal, .. }) => {
-                assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes),)
-            }
-            other => panic!("a closing path refuses at save, got {other:?}"),
-        }
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::Node::Path(program)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("the edit door holds it");
+        let text = save(&applied.doc, tol).expect("it saves");
+        let loaded = crate::persist::load(&text, tol).expect("the load door holds it");
+        assert_eq!(save(&loaded, tol).expect("it saves again"), text);
     }
 
     /// A non-finite metadata float names its record by the name's
@@ -3379,9 +3543,9 @@ mod tests {
     /// needs in-crate reach for the same reason.
     ///
     /// The twin on the payload side is
-    /// `asm_r2a_mate_solve::row6i_the_load_check_refuses_a_mate_head_the_mint_never_minted`.
+    /// `asm_r2a_mate_solve::row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded`.
     #[test]
-    fn rv_an_appearance_key_the_mint_never_minted_refuses_typed() {
+    fn rv_an_appearance_key_read_in_a_body_the_mint_never_minted_refuses_typed() {
         let mut doc = ProfileDoc::empty_derived("rv-store-id", Tol::witness());
         assert!(
             doc.mint.log().is_empty(),
@@ -3395,10 +3559,12 @@ mod tests {
             crate::appearance::AppearanceRecord::default(),
         );
         match save(&doc, Tol::witness()) {
-            Err(PersistError::Snapshot(SnapshotError::NodeNotMinted { id })) => {
-                assert_eq!(id, crate::SpokenNode::absent(RecipeNodeId::new(0, 7)));
+            Err(PersistError::Snapshot(SnapshotError::NameReadNotMinted { read, .. })) => {
+                assert_eq!(read, crate::VarId::new(0, 1));
             }
-            other => panic!("an appearance key the mint never minted must refuse, got {other:?}"),
+            other => panic!(
+                "an appearance key in a body the mint never minted must refuse, got {other:?}"
+            ),
         }
     }
 }

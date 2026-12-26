@@ -99,16 +99,25 @@ fn every_surgery_verb_carries_a_corner_kiss() {
     let carried = base.contacts().carried_from(0);
     carries_the_kiss("transform_rigid", &moved, &carried);
 
-    let shelled = topo::shell(&base.body, 0.1, tol()).expect("the kiss shells");
+    let shelled = topo::shell(&base.body, 0.1, tol(), geom_core::WorkAllowance::ONE)
+        .expect("the kiss shells");
     carries_the_kiss("shell", &shelled.body, shelled.body.records());
 
-    let opened = topo::shell_open(&base.body, 0.1, &[face_at_x(&base.body, 0.0)], tol())
-        .expect("the kiss shells open");
+    let opened = topo::shell_open(
+        &base.body,
+        0.1,
+        &[face_at_x(&base.body, 0.0)],
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the kiss shells open");
     carries_the_kiss("shell_open", &opened.body, opened.body.records());
 
     let mut offset = Body::clone(&base.body);
     let face = face_at_x(&offset, 0.0);
-    let outcome = topo::replace_face_offset(&mut offset, face, 0.1, tol()).expect("an offset");
+    let outcome =
+        topo::replace_face_offset(&mut offset, face, 0.1, tol(), geom_core::WorkAllowance::ONE)
+            .expect("an offset");
     carries_the_kiss(
         "replace_face_offset",
         &offset,
@@ -272,7 +281,9 @@ fn a_touch_the_verb_creates_is_refused_at_rest() {
     assert!(apart.contacts().is_empty(), "{:?}", apart.contacts());
     let mut moved = Body::clone(&apart.body);
     let wall = face_at_x(&moved, 1.0);
-    let outcome = topo::replace_face_offset(&mut moved, wall, 0.1, tol()).expect("an offset");
+    let outcome =
+        topo::replace_face_offset(&mut moved, wall, 0.1, tol(), geom_core::WorkAllowance::ONE)
+            .expect("an offset");
     let carried = outcome
         .carry_contacts(apart.contacts(), &moved, band(), region())
         .unwrap();
@@ -305,7 +316,13 @@ fn a_rim_that_opens_under_a_resting_corner_refuses_its_record_stale() {
     );
     // The shell carries its operand's records itself, so the refusal
     // is the door's.
-    let opened = topo::shell_open(&base.body, 0.1, &[top], tol());
+    let opened = topo::shell_open(
+        &base.body,
+        0.1,
+        &[top],
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    );
     assert!(
         matches!(
             opened,
@@ -358,7 +375,14 @@ fn a_corner_resting_on_a_slab(x: f64, y: f64) -> (BooleanBody<f64>, FaceKey) {
 #[test]
 fn a_rest_on_the_openings_boundary_lands_on_the_ring() {
     let (base, top) = a_corner_resting_on_a_slab(0.1, 2.0);
-    let opened = topo::shell_open(&base.body, 0.1, &[top], tol()).expect("the slab opens");
+    let opened = topo::shell_open(
+        &base.body,
+        0.1,
+        &[top],
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the slab opens");
     let carried = opened.body.records().clone();
     let on_ring: Vec<_> = carried
         .rows()

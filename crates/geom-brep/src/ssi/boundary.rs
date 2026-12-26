@@ -59,16 +59,21 @@ use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
-use super::march::MarchTol;
+use super::march::{MarchTol, SSI_NEWTON_TOL, Settle, Unsettled};
+use super::pose::Anchor;
 use super::residual::ImplicitForm;
 use super::section::{
-    BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
-    implicit_section, magnitude, one_signed, settle_implicit_root, sign,
+    BandVerdict, BoundarySection, SectionRoot, band_verdict, implicit_roots, implicit_section,
+    magnitude, one_signed, place_implicit_root, settle_implicit_root, sign,
 };
 use super::{ChartAxis, SsiError, TraceDecision};
 
 /// How finely a side's strip is cut along the side to bound its reach:
 /// at most `2^`this pieces (D9, a fixed rule).
+///
+/// A strip that holds at no cut this fine sends its side to a narrower
+/// rung, so the count picks the strip that the side is read by.
+// work-bound: construction — the side is read by a narrower rung's strip
 const STRIP_PIECES_LOG2: u32 = 6;
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 
@@ -90,6 +95,8 @@ geom_core::decisions! {
         Crossing,
         /// A point of a side is on the partner.
         OnPartner,
+        /// A box beside what two walls share holds the section only there.
+        ApartReach,
     }
 }
 
@@ -289,20 +296,21 @@ pub(crate) trait Partner {
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64;
 
     /// The state at the root of `φ` in `bracket` along `side`'s `curve`
-    /// of `wall`, settled to `tol` and held there, `uv` the wall's point
-    /// at a parameter along the side; `Ok(None)` where it does not settle.
+    /// of `wall`, settled under `tol` and kept where its residual on the
+    /// wall is within it, `uv` the wall's point at a parameter along the
+    /// side; `Ok(Err(..))` the value a settle not kept stopped at.
     ///
     /// # Errors
     ///
     /// [`SsiError::UnsupportedCertificate`] where the curve does not
-    /// evaluate finitely at the bracket's ends.
+    /// evaluate finitely.
     fn settle(
         &self,
         on: (&NurbsSurface<f64>, &geom::NurbsCurve3<f64>),
         bracket: (f64, f64),
         uv: impl Fn(f64) -> (f64, f64),
-        tol: f64,
-    ) -> Result<Option<(f64, Self::State)>, SsiError>;
+        tol: MarchTol,
+    ) -> Result<Result<(f64, Self::State), Unsettled>, SsiError>;
 
     /// The wall's `(u, v)` of a settled state.
     fn uv(state: &Self::State) -> (f64, f64);
@@ -364,6 +372,7 @@ fn count_window() {
 /// How many pieces a side of a window is cut into where the partner's
 /// partial is read over it ([`Partner::partial`]): a fixed
 /// rule (D9).
+// work-bound: unspendable — every piece is read, and how wide the partial is turns on how many
 const CURVED_PARTIAL_PIECES: u32 = 8;
 
 /// **An implicit partner, as the pass reads it**: its
@@ -466,18 +475,48 @@ impl Partner for &ImplicitForm {
         (wall, curve): (&NurbsSurface<f64>, &geom::NurbsCurve3<f64>),
         bracket: (f64, f64),
         uv: impl Fn(f64) -> (f64, f64),
-        tol: f64,
-    ) -> Result<Option<(f64, [f64; 2])>, SsiError> {
-        let Some(t) = settle_implicit_root(curve, self, bracket, tol) else {
-            return Ok(None);
-        };
-        if t.is_nan() {
-            return Err(SsiError::UnsupportedCertificate {
+        tol: MarchTol,
+    ) -> Result<Result<(f64, [f64; 2]), Unsettled>, SsiError> {
+        // The side, the wall and the partner read about their anchor: the
+        // root's residual and the state's are read on the same stored
+        // numbers, re-posed exactly.
+        let anchor = Anchor::of_net(&[wall], self.surface().frame().map(|f| f.origin()));
+        let partner = anchor.partner(self.surface());
+        let side = curve.map_points(|p| anchor.about(p));
+        let root = settle_implicit_root(&side, &partner, bracket, SSI_NEWTON_TOL * tol.meters())
+            .ok_or(SsiError::UnsupportedCertificate {
                 what: super::exhaust::SIDE_ENCLOSURE_REFUSED,
-            });
-        }
-        let (u, v) = uv(t);
-        Ok((self.residual(wall.eval(u, v)).abs() <= tol).then_some((t, [u, v])))
+            })?;
+        let form =
+            ImplicitForm::of(&partner).map_err(|what| SsiError::UnsupportedCertificate { what })?;
+        let wall = anchor.wall(wall);
+        let at = |t: f64| {
+            let (u, v) = uv(t);
+            let settle = Settle {
+                state: [u, v],
+                residual: crate::implicit_residual(&partner, wall.eval(u, v)).abs(),
+                stop: root.stop,
+            };
+            (t, settle)
+        };
+        // A residual within the tolerance places the root to it over the
+        // sine the side crosses the partner at, which at a shallow angle is
+        // past ε: the root itself is what an arc's end is read against. It is
+        // taken where its state is kept, and the settled one is read
+        // otherwise, so a refusal is on the settle's own residual.
+        let placed = at(place_implicit_root(
+            (&wall, &side),
+            &form,
+            bracket,
+            &uv,
+            root.t,
+        ));
+        let (t, settle) = if placed.1.residual <= tol.meters() {
+            placed
+        } else {
+            at(root.t)
+        };
+        Ok(tol.keep(settle).map(|kept| (t, kept.state)))
     }
 
     fn uv(state: &[f64; 2]) -> (f64, f64) {
@@ -979,7 +1018,7 @@ impl<P: Partner> Pass<'_, P> {
     fn settle(&self, side: ChartSide, root: SectionRoot) -> Result<Crossing<P::State>, SsiError> {
         let ((u0, u1), (v0, v1)) = self.domain();
         let curve = self.curve(side)?;
-        let tol = self.tol.settling();
+        let tol = self.tol;
         let uv = |t: f64| match side.fixed {
             ChartAxis::U => (at((u0, u1), side.end), t),
             ChartAxis::V => (t, at((v0, v1), side.end)),
@@ -987,9 +1026,10 @@ impl<P: Partner> Pass<'_, P> {
         let (t, state) = self
             .partner
             .settle((self.wall, &curve), root.bracket, uv, tol)?
-            .ok_or(SsiError::EndNotOnLocus {
+            .map_err(|unsettled| SsiError::EndNotOnLocus {
                 side,
                 bracket: root.bracket,
+                unsettled,
             })?;
         Ok(Crossing {
             at: BoundaryPoint {
@@ -1323,8 +1363,7 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
 /// `φ` along it certified on one side of the plane, and the wall's
 /// slope across it, `across`, certified to move it further that way
 /// inward, so the region `across` was read over holds no zero. The pass
-/// reads it over a rung's strip along the whole side, the side arm over
-/// a window cut to each piece of a stretch ([`stretch_clear`]). A side
+/// reads it over a rung's strip along the whole side. A side
 /// whose distance is in band is decided by it; one decided Zero is never
 /// refused by it, and reads it only as the proof that no zero beside it
 /// reads apart from it ([`Pass::side_region`]).
@@ -1363,15 +1402,16 @@ fn nth_piece(along: (f64, f64), count: u32, k: u32) -> (f64, f64) {
 }
 
 /// A stretch of a side as the boundary pass reads it ([`read_stretch_by`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Reading {
     /// `φ` along a piece is refused, or `|φ|` along the stretch is not
     /// certified within ε: no side's piece, and no certificate that the
     /// stretch stands past ε either.
     Unread,
-    /// `|φ| ≤ ε` along it, at most this many metres: decided Zero, so
-    /// its sign is never read.
-    Within(f64),
+    /// Within ε of the partner all along it: decided Zero, so its sign is
+    /// never read. An upper bound on `|φ|`, in `φ`'s own units, over each
+    /// of the `2^`[`STRIP_PIECES_LOG2`] pieces it was cut into, in order.
+    Within(Vec<f64>),
 }
 
 /// A partner's partial of `φ` along `u` (`true`) or `v` over a window of
@@ -1383,8 +1423,11 @@ pub(crate) type Across<'f> = &'f dyn Fn(Option<UvWindow>, bool) -> Interval;
 /// is a window with an edge on `side`, and `reader` reads `φ` along that
 /// side ([`super::section::SectionReader`], the boundary section's own
 /// arithmetic). The stretch is cut into `2^`[`STRIP_PIECES_LOG2`]
-/// pieces, each read for `φ` along it, and `|φ|` over them read against
-/// `eps` in metres ([`super::section::SectionReader::metres`]); the
+/// pieces, each read for `φ` along it, and `|φ|` over each read against
+/// `eps` in metres, over that piece's own points
+/// ([`super::section::SectionReader::metres_over`]), or over all of them
+/// at once where the looser reading of the whole side already answers
+/// ([`super::section::SectionReader::metres`]); the
 /// bound it answers ([`Reading::Within`]) is in `φ`'s own units, the
 /// units a partner's slope across the side is read in.
 pub(crate) fn read_stretch_by(
@@ -1394,126 +1437,164 @@ pub(crate) fn read_stretch_by(
 ) -> Reading {
     let (a, b) = along(side, r);
     let count = 1u32 << STRIP_PIECES_LOG2;
-    let mut sup = 0.0_f64;
-    for k in 0..count {
-        let m = magnitude(reader.stretch(nth_piece((a, b), count, k)).distance());
-        if !m.is_finite() {
-            return Reading::Unread;
-        }
-        sup = max_bound(sup, m);
-    }
-    if reader.metres(sup) > eps {
+    let pieces: Vec<_> = (0..count)
+        .map(|k| {
+            let piece = nth_piece((a, b), count, k);
+            (piece, magnitude(reader.over(piece)))
+        })
+        .collect();
+    if pieces.iter().any(|(_, m)| !m.is_finite()) {
         return Reading::Unread;
     }
-    Reading::Within(sup)
-}
-
-/// **Whether the window `r` beside a stretch of `side` holds no zero**:
-/// every piece of the stretch ([`read_stretch_by`]'s schedule) reads `φ`
-/// one-signed along it, on the refined hull the boundary section reads
-/// a whole side's sign by, and [`clears`] with the slope across `r`
-/// beside it. The pieces' signs share `halvings`, one side's
-/// ([`SIDE_SIGN_HALVINGS`]) at the side arm; a sign not resolved within
-/// them proves nothing, and the window is not read clear.
-pub(super) fn stretch_clear(
-    across: Across<'_>,
-    reader: &super::section::SectionReader,
-    (side, r): (ChartSide, UvRect),
-    mut halvings: usize,
-) -> bool {
-    let (a, b) = along(side, r);
-    let across_u = side.fixed == ChartAxis::U;
-    let count = 1u32 << STRIP_PIECES_LOG2;
-    (0..count).all(|k| {
-        let piece = nth_piece((a, b), count, k);
-        let Ok(side_of_plane) = reader.stretch(piece).sign(&mut halvings) else {
-            return false;
-        };
-        let q = cut_along(side, r, piece);
-        clears(side, side_of_plane, across(q.window(), across_u))
-    })
-}
-
-/// Whether the side's cover over `r` cannot come within `eps`, read
-/// cheaply ahead of the stretch and the cover ([`side_stretch`]): a zero
-/// reached across from a point of the side where `|φ| ≥ m` lies at least
-/// `m / s` from it, `s` the steepest `φ` changes per metre across `r`
-/// (`|∇f·S⊥| / ‖S⊥‖`, never above 1 where `φ` is a plane distance). So
-/// where that bound exceeds `eps` at the stretch's two ends or its
-/// middle, no cover over `r` is within `eps`. It only skips work: a
-/// stretch it passes is read in full.
-fn beyond_reach<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
-    across: Across<'_>,
-    reader: &super::section::SectionReader,
-    (side, r): (ChartSide, UvRect),
-    eps: f64,
-) -> bool {
-    let Some(w) = r.window() else {
-        return false;
-    };
-    let d = boxes.deriv_box(w, side.fixed == ChartAxis::U);
-    if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
-        return false;
+    let sup = pieces.iter().fold(0.0, |sup, &(_, m)| max_bound(sup, m));
+    let within = reader.metres(sup) <= eps
+        || (pieces.iter()).all(|&(piece, m)| reader.metres_over(piece, m) <= eps);
+    if !within {
+        return Reading::Unread;
     }
-    let rise = magnitude(across(Some(w), side.fixed == ChartAxis::U));
-    let mig = |i: Interval| {
-        Certification::powi(Interval::point(super::enclose::zero_free_lower_bound(i)), 2)
-    };
-    let run =
-        super::enclose::zero_free_lower_bound(Certification::sqrt(mig(d.x) + mig(d.y) + mig(d.z)));
-    if !(rise.is_finite() && run > 0.0) {
-        return false;
-    }
-    let steepest = if reader.is_distance() {
-        (rise / run).next_up().min(1.0)
-    } else {
-        (rise / run).next_up()
-    };
-    let (a, b) = along(side, r);
-    [a, geom::mid_param(a, b), b].into_iter().any(|t| {
-        let least = super::enclose::zero_free_lower_bound(reader.over((t, t)));
-        least / steepest > eps
-    })
+    Reading::Within(pieces.into_iter().map(|(_, m)| m).collect())
 }
 
 /// **The side arm's door**: the window `r`, with an edge on `side` of
-/// `domain`, holds a stretch of that side as its piece where the
-/// stretch reads `|φ| ≤ ε` along it, decided Zero whatever its sign
-/// ([`Reading::Within`]), and no zero in the window reads apart from
-/// it: the side's cover over `r` holds every zero in it within ε of the
-/// side ([`side_cover`]), or the window holds none ([`stretch_clear`]).
-pub(crate) fn side_stretch<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
+/// `domain`, holds a stretch of that side as its one piece, for a carrier
+/// that runs along the side in it (the caller's to show). The stretch
+/// reads `|φ| ≤ ε` along it, decided Zero whatever its sign
+/// ([`Reading::Within`]), and every zero in the window is joined to it
+/// ([`closed_beside`]).
+///
+/// A zero in the window is joined to the side through the point of the
+/// side it stands across from: `φ` is monotone between the two, so the
+/// wall between them is no farther from the partner than the stretch is,
+/// which is a coincidence (D4) and no second piece. How far along the wall
+/// the zero stands is not read: that is `|φ|` over the slope, which has no
+/// bound beside a node.
+pub(crate) fn side_stretch(
     across: Across<'_>,
     reader: &super::section::SectionReader,
     (side, domain): (ChartSide, UvRect),
     r: UvRect,
-    band: Band,
+    eps: f64,
 ) -> bool {
-    let Reading::Within(sup) = read_stretch_by(reader, (side, r), band.zero()) else {
-        return false;
+    match read_stretch_by(reader, (side, r), eps) {
+        Reading::Within(sups) => closed_beside(across, (side, domain), r, &sups),
+        Reading::Unread => false,
+    }
+}
+
+/// Whether the wall's slope across `side` is one-signed all through `r`,
+/// and every zero of `φ` it holds is joined to the side. The strip between
+/// the side and its zeros has to end within the wall whose slope was read,
+/// and where `r` is too shallow to hold it, the wall beside it is read
+/// deeper (C2): how deep `r` is is the tube's ladder's choice, narrow
+/// beside a node, and no part of the claim.
+///
+/// Read over `r` cut along the side into `2^j` pieces, `j` up to
+/// [`STRIP_PIECES_LOG2`], each of which, by the bound `sups` gives `|φ|`
+/// on its own stretch of the side ([`Reading::Within`]), closes ([`closes`]) as `r` cuts it,
+/// or as a strip twice as deep as its zeros' bound. Neighbouring pieces
+/// share an edge, so one-signed on each they are of one sign; and where a
+/// deep piece meets a shallower one, `φ` is monotone across from their
+/// shared edge through both, so a zero there is the one zero of both.
+fn closed_beside(
+    across: Across<'_>,
+    (side, domain): (ChartSide, UvRect),
+    r: UvRect,
+    sups: &[f64],
+) -> bool {
+    (0..=STRIP_PIECES_LOG2).any(|j| {
+        // A piece's ends are the ends of the stretch's pieces it holds:
+        // both schedules halve one stretch ([`nth_piece`]).
+        let held = sups.chunks(1 << (STRIP_PIECES_LOG2 - j));
+        strip_pieces(side, r, j).zip(held).all(|(piece, sups)| {
+            let sup = sups.iter().fold(0.0, |sup, &m| max_bound(sup, m));
+            match closes(across, (side, domain), piece, sup) {
+                Strip::Closed => true,
+                Strip::Reaches(depth) => {
+                    let deep = to_depth((side, domain), piece, 2.0 * depth);
+                    closes(across, (side, domain), deep, sup) == Strip::Closed
+                }
+                Strip::Unsigned => false,
+            }
+        })
+    })
+}
+
+/// How a strip beside a side reads ([`closes`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Strip {
+    /// The slope across it is one-signed, and every zero in it stands short
+    /// of its far face, or that face is the domain's own opposite side.
+    Closed,
+    /// One-signed, but its zeros are bounded only this deep, no less than
+    /// it is.
+    Reaches(f64),
+    /// The slope across it is not one-signed.
+    Unsigned,
+}
+
+/// The strip `r` with an edge on `side`, `|φ| ≤ sup` along that edge: a
+/// zero in it lies at most `sup` over the least slope in from the side.
+fn closes(across: Across<'_>, (side, domain): (ChartSide, UvRect), r: UvRect, sup: f64) -> Strip {
+    let Some(least) = least_slope(across(r.window(), side.fixed == ChartAxis::U)) else {
+        return Strip::Unsigned;
     };
-    let covered = || {
-        !beyond_reach(boxes, across, reader, (side, r), band.zero())
-            && matches!(
-                side_cover(
-                    boxes,
-                    &|w, along_u| across(Some(w), along_u),
-                    (side, domain),
-                    r,
-                    sup,
-                    band
-                ),
-                SideCover::Within { .. }
-            )
+    let depth = div_up(sup, least);
+    if ends_short((side, domain), r, depth) {
+        Strip::Closed
+    } else {
+        Strip::Reaches(depth)
+    }
+}
+
+/// `strip` cut along `side` into `2^j` equal pieces.
+fn strip_pieces(side: ChartSide, strip: UvRect, j: u32) -> impl Iterator<Item = UvRect> {
+    let count = 1u32 << j;
+    (0..count).map(move |k| cut_along(side, strip, nth_piece(along(side, strip), count, k)))
+}
+
+/// The least a slope across a side is over a region, where its enclosure
+/// `slope` there is one-signed: a zero `|φ| ≤ sup` in from the side lies
+/// at most `sup` over it deep.
+fn least_slope(slope: Interval) -> Option<f64> {
+    one_signed(slope).then(|| super::enclose::zero_free_lower_bound(slope))
+}
+
+/// Whether a zero at most `depth` in from `side` stands short of the far
+/// face of `strip`, or that face is the domain's own opposite side, which
+/// no zero lies beyond.
+fn ends_short((side, domain): (ChartSide, UvRect), strip: UvRect, depth: f64) -> bool {
+    let ((near, far), whole) = match side.fixed {
+        ChartAxis::U => (strip.u, domain.u),
+        ChartAxis::V => (strip.v, domain.v),
     };
-    covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
+    let opposite = match side.end {
+        ChartEnd::Low => far == whole.1,
+        ChartEnd::High => near == whole.0,
+    };
+    opposite || depth < (far - near).next_down()
+}
+
+/// `r`, with an edge on `side`, made `depth` deep from that side, or as
+/// deep as the domain is.
+fn to_depth((side, domain): (ChartSide, UvRect), r: UvRect, depth: f64) -> UvRect {
+    let across = |whole: (f64, f64)| match side.end {
+        ChartEnd::Low => (whole.0, (whole.0 + depth).min(whole.1)),
+        ChartEnd::High => ((whole.1 - depth).max(whole.0), whole.1),
+    };
+    match side.fixed {
+        ChartAxis::U => UvRect {
+            u: across(domain.u),
+            v: r.v,
+        },
+        ChartAxis::V => UvRect {
+            u: r.u,
+            v: across(domain.v),
+        },
+    }
 }
 
 /// What a strip beside a side of the wall's domain certifies of the
-/// locus in it: its **cover**. The one door C3's `Side` regions and
-/// limb 3's side arm read.
+/// locus in it: its **cover**, which C3's `Side` regions read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SideCover {
     /// Every zero of `φ` in the strip lies inside it, at most
@@ -1551,15 +1632,7 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
     band: Band,
 ) -> SideCover {
     let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band);
-    let (across, whole) = match side.fixed {
-        ChartAxis::U => (strip.u, domain.u),
-        ChartAxis::V => (strip.v, domain.v),
-    };
-    let (far, opposite) = match side.end {
-        ChartEnd::Low => (across.1, whole.1),
-        ChartEnd::High => (across.0, whole.0),
-    };
-    let inside = depth < (across.1 - across.0).next_down() || far == opposite;
+    let inside = ends_short((side, domain), strip, depth);
     match (inside, distance <= band.zero()) {
         (true, true) => SideCover::Within { distance },
         (true, false) => SideCover::Apart { distance },
@@ -1589,39 +1662,21 @@ fn strip_reach<T: CertifiedBounds>(
     band: Band,
 ) -> (f64, f64) {
     let along_u = side.fixed == ChartAxis::U;
-    let along = if along_u { strip.v } else { strip.u };
     let mut best = (f64::INFINITY, f64::INFINITY);
     for j in 0..=STRIP_PIECES_LOG2 {
-        let count = 1u32 << j;
         let mut bound = (0.0_f64, 0.0_f64);
-        for k in 0..count {
-            let piece = nth_piece(along, count, k);
-            let piece = if along_u {
-                UvRect {
-                    u: strip.u,
-                    v: piece,
-                }
-            } else {
-                UvRect {
-                    u: piece,
-                    v: strip.v,
-                }
-            };
+        for piece in strip_pieces(side, strip, j) {
             let Some(w) = piece.window() else {
                 bound = (f64::INFINITY, f64::INFINITY);
                 break;
             };
-            let across = across_of(w, along_u);
-            let inf = if one_signed(across) {
-                super::enclose::zero_free_lower_bound(across)
-            } else {
-                0.0
-            };
             let speed = boxes.speed_sup(w, along_u);
-            if !(inf > 0.0 && speed.is_finite()) {
+            let Some(inf) =
+                least_slope(across_of(w, along_u)).filter(|inf| *inf > 0.0 && speed.is_finite())
+            else {
                 bound = (f64::INFINITY, f64::INFINITY);
                 break;
-            }
+            };
             bound = (
                 max_bound(bound.0, div_up(sup, inf)),
                 max_bound(bound.1, div_up(sup, div_down(inf, speed))),
@@ -1658,7 +1713,7 @@ fn graze(side: ChartSide, bracket: (f64, f64), arm: f64, band: Band) -> SsiError
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{Partner as _, UvWindow, partial_reads};
+    use super::{MarchTol, Partner as _, UvWindow, partial_reads};
     use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::four::tests::bilinear;
     use crate::ssi::residual::ImplicitForm;
@@ -1674,6 +1729,77 @@ mod tests {
     fn since(before: (usize, usize)) -> (usize, usize) {
         let now = partial_reads();
         (now.0 - before.0, now.1 - before.1)
+    }
+
+    /// **A side's crossing is settled where the surfaces meet, and not
+    /// where the residual is small**: on the nearly osculating pair the
+    /// side `u = 0` crosses the sphere at a sine near 2.4e-3, so a point
+    /// whose residual is within the settling tolerance, a hundredth of ε,
+    /// may stand 4 ε along the side from the crossing. Settled from the
+    /// bracket `[0.1, 0.25]` it is within 1e-14 m of it at every
+    /// tolerance. Red against the first point within tolerance taken.
+    #[test]
+    fn a_shallow_crossing_is_settled_where_the_surfaces_meet() {
+        use crate::ssi::enclose::ChartPhi;
+        use geom_core::test_support::RawEnds as _;
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = ImplicitForm::of(&ball).expect("a sphere has a form");
+        let boxes = NurbsBoxes::new(&wall);
+        let side = super::SIDES[0];
+        let curve = super::side_row(&wall, side).expect("the side's row");
+        let uv = |t: f64| (0.0, t);
+        // How far along the side `t` stands from the crossing, in metres.
+        let off = |t: f64| {
+            let w = UvWindow::new(0.0, 0.0, t, t).expect("a point");
+            let f = ChartPhi(&form).at_point(&boxes, w).expect("a value");
+            let d = wall.ders(0.0, t).dv;
+            let g = form.gradient(form.framed_point(wall.eval(0.0, t)));
+            let slope = Vec3::new(g.x.lo(), g.y.lo(), g.z.lo()).dot(d) / d.norm();
+            (f.lo().abs().max(f.hi().abs()) / slope).abs()
+        };
+        let bracket = (0.1, 0.25);
+        let mut coarse = 0;
+        for tol in [1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12] {
+            let first = super::settle_implicit_root(&curve, &ball, bracket, tol)
+                .expect("settles")
+                .t;
+            coarse += u32::from(off(first) > 100.0 * tol);
+            let (t, _) = (&form)
+                .settle(
+                    (&wall, &curve),
+                    bracket,
+                    uv,
+                    MarchTol::of(Band::new(tol, 10.0 * tol).expect("a band")),
+                )
+                .expect("the side is read")
+                .expect("the crossing settles");
+            assert!(off(t) <= 1e-14, "at {tol:e} it stands {:e} m off", off(t));
+        }
+        assert!(coarse > 0, "FIXTURE: a first point stands past ε");
+    }
+
+    /// **A crossing is placed inside its bracket**: on the side above, whose
+    /// crossing is near 0.16, a start whose bracket ends short of the
+    /// crossing stays where it is, and one whose bracket holds it moves onto
+    /// it. Red against a step taken past the bracket.
+    #[test]
+    fn a_crossing_is_placed_inside_its_bracket() {
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = ImplicitForm::of(&ball).expect("a sphere has a form");
+        let curve = super::side_row(&wall, super::SIDES[0]).expect("the side's row");
+        let place = |bracket, t| {
+            crate::ssi::section::place_implicit_root(
+                (&wall, &curve),
+                &form,
+                bracket,
+                &|t: f64| (0.0, t),
+                t,
+            )
+        };
+        let start = 0.15;
+        let root = place((0.1, 0.25), start);
+        assert!((0.155..0.165).contains(&root), "FIXTURE: {root}");
+        assert_eq!(place((0.1, 0.152), start), start);
     }
 
     /// **A plane's partial reads one derivative box per reading** (the

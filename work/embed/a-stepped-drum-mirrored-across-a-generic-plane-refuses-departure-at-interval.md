@@ -2,8 +2,9 @@
 id: a-stepped-drum-mirrored-across-a-generic-plane-refuses-departure-at-interval
 kind: issue
 title: A stepped drum mirrored across a generic plane refuses Departure across a wall's seam at Interval
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -47,3 +48,7 @@ enclosures; that is a guess.
 exit as a finding and goes red the day the body holds.
 
 - 2026-12-01 — **The pair this row names no longer exists; the body holds** (lane `embed/verdict-read`, last pass, head `44eb3561db` with the landing tip `66370b338c` and main `2f92f7ad7b`). Traced on the mirrored drum at `Interval`: the body has five faces, three planes and two cylinder walls, each wall ONE face (a full turn revolves to one face on this main), where this row's body had a wall in two faces meeting across their seam (`3v1`, `7v1`). No cell pair of two cylinder faces is asked. The walk is 14 candidates, 25 discharged, 4 certified, 5 by kind: the four certified pairs are each a plane against a cylinder across their one shared rim, signed by the carrier arm with the other face's zero side on that rim, and each face against itself goes by kind. So the `Embedded` is not a new reading of the seam pair: the seam pair is gone with the two-face wall. Neither corner-pieces nor clip-vertex is involved. The row that pinned the refusal asserts the hold in every pose (`self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose`, renamed from `…_but_one`). Whether two faces of one cylinder across a seam still refuse at `Interval` where a body has them is not answered by this body any more. Closing or restating the row is its owner's.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The body this row is about has not existed since a full turn revolves to one face: each wall of the drum is one face, so there is no seam pair to refuse (the 2026-12-01 note above). `self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose` asserts the mirrored drum embedded in every pose, and it is on main under that name.

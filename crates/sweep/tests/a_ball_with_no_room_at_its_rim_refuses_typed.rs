@@ -117,7 +117,7 @@ where
                 );
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::BallRoom.key(),
+                    sweep::blend::BlendDecision::BallRoom.erased(),
                     "{what} at r = {r}"
                 );
                 assert_eq!(*radius, r, "{what}: the refusal names the request");

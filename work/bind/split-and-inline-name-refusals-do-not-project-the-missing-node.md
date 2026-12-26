@@ -45,8 +45,8 @@ needs a slot decision rather than a copy of the other two.
 
 With it: the `pncad.pyi` stub, the binding census and the stub tests,
 which is the per-door cost
-`pncad-py-seven-doors-lack-field-projection` describes for every door
-it lists. That row is about doors with NO projection; this one is a
+`a-python-path-error-carries-no-step-for-a-deferred-refusal` describes for every door
+it lists (merged there from `pncad-py-seven-doors-lack-field-projection`). That row is about doors with NO projection; this one is a
 projected door that gained a field, so it is a different unit and a
 much smaller one.
 

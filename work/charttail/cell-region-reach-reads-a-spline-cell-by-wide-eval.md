@@ -2,8 +2,9 @@
 id: cell-region-reach-reads-a-spline-cell-by-wide-eval
 kind: issue
 title: cell_region's reach evaluates a spline chart at the cell's two wide intervals, which encloses a shallow cell by the whole line, so no NURBS cell clears its boundary
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 ---
 
 
@@ -31,3 +32,8 @@ The fix is one line: read the reach through
 `Surface::rect_enclosure(u, v)`, which is `eval` on analytic carriers.
 
 Filed by NURBSWIN (CLEAR), 2026-10-28.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`cell_region_lifted` (`crates/topo/src/cell_region.rs`) builds its ball from
+`surface.rect_enclosure(u, v)`, the one-line fix that this row asked for.

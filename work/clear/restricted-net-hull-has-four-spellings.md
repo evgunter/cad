@@ -4,6 +4,8 @@ kind: issue
 title: the hull of a NURBS patch's control net restricted to a parameter rectangle is spelled four times, and none of the other three serves rect_enclosure as it stands
 status: open
 opened: 2026-10-28
+priority: P4
+cost: M
 ---
 
 
@@ -42,3 +44,5 @@ which `rect_enclosure` and `Grid::restricted_along` both read.
 Filed by NURBSWIN (CLEAR), 2026-10-28.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+- 2026-12-24 (tracker clean-up) — P4 M, unbanded before: one computation in four places, all sound.

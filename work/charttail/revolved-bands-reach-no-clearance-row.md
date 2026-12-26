@@ -1,11 +1,11 @@
 ---
 id: revolved-bands-reach-no-clearance-row
 kind: issue
-title: No revolve replays at Interval over an epsilon box, so a revolved band never reaches window_of
+title: No clearance row at Interval reaches a revolved cone, sphere or torus band
 status: open
 opened: 2026-09-14
 priority: P3
-cost: D
+cost: M
 ---
 
 
@@ -85,3 +85,11 @@ and its clearance answers `Holds` with every window tightened
 Whether partial revolves at an arbitrary axis, cones, spheres and tori
 replay too is unmeasured; the premise above that none does is false for
 this fixture.
+
+## Clean-up (2026-12-24)
+
+A revolved quarter band is windowed and holds at `Interval`
+(`trim_3_windows_interval::a_revolved_quarter_band_is_windowed_and_holds`).
+What is left is a clearance row on each of a revolved cone, sphere and
+torus band, and on a partial revolve about an oblique axis. Priced M; `D`
+was the old scale.

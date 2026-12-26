@@ -4,7 +4,7 @@ kind: issue
 title: on rational skinned walls the per-cell grid builds more cells than the whole-patch schedule (held < 1)
 status: open
 opened: 2026-10-02
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -48,7 +48,7 @@ its curvature, is what the triangles pay for. A polynomial wall's
 cells are its raw knot spans (six on the kite leaves these replaced),
 which is why the floor never showed.
 
-Related: `work/chord/C23.md` asks whether `RATIONAL_CERT_SPLITS` and
+Related: `work/tesslane/C23.md` asks whether `RATIONAL_CERT_SPLITS` and
 `geom`'s `RATIONAL_METER_SPLITS` are one schedule at 16 — the same
 constant whose cell count is this row's floor.
 
@@ -74,3 +74,11 @@ Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when T
 - 2026-11-02 — moved from TESSLATTICE to TESSSIZE by `git mv` when TESSLATTICE merged into TESSSIZE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TESSLATTICE had fallen far under it).
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+## Merged from `rational-pieces-force-rows` (2026-12-24)
+
+The same floor seen on a lofted wall: `v_cuts` holds the 16 dyadic reading pieces of a single degree-1 span, and `NurbsCellGrid::band_schedule` lands a row on every cut, so the lane emits 16 rows where the whole-patch step asks for 7, about 2.3 times the triangles.
+
+The direction it gave: `v_cuts` means both "where the bound is read" and "a mandatory row", and only the first is needed. Let rows skip reading cuts (`NurbsCellGrid::cert` already handles boxes that straddle cells), or coalesce pieces of equal bound before scheduling. Witness: the triangle count on a lofted rational wall at fixed δ falls, the falsifier stays green, and crease cuts (multiplicity at least the degree) still force rows.
+
+- 2026-12-26 — **Re-banded P1** (TESSLANE orchestrator; Ev, in chat: whatever would be likely to cause a perceptible lag in a very common situation is P1 at least). Every loft or sweep with an arc in its section has such a wall, and it emits two to three times the triangles that its certificate asks for, which is paid in meshing, in upload and in every frame drawn.

@@ -58,9 +58,14 @@ fn pot_and_vessel<T: Scalar>() -> (Body<T>, Body<T>) {
 fn sealed_cavity<T: Scalar + topo::CertifiedPolicy>(pot: Body<T>) -> (Body<T>, Vec<FaceKey>) {
     let tol = Tol::witness();
     let finished = |what, b| sweep::test_support::finished(what, b, tol);
-    let hollow = topo::shell(&finished("the pot", pot), T::from_f64(vessel::WALL), tol)
-        .expect("the pot shells sealed")
-        .body;
+    let hollow = topo::shell(
+        &finished("the pot", pot),
+        T::from_f64(vessel::WALL),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the pot shells sealed")
+    .body;
     let roles = topo::classify_shells(&hollow, tol).expect("the hollow classifies");
     let [void] = roles
         .iter()

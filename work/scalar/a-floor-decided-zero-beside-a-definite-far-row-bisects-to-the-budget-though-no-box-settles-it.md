@@ -2,8 +2,9 @@
 id: a-floor-decided-zero-beside-a-definite-far-row-bisects-to-the-budget-though-no-box-settles-it
 kind: issue
 title: decide_across refuses a floor decided Zero beside a definite far row as curable, so a drive bisects to its budget where no narrower box can answer
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -30,3 +31,7 @@ way.
 **What done is.** That refusal marked terminal where both rows are decided
 over the box, and a drive that refuses such a leaf without bisecting; or
 the reason it must stay curable.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-gate-rejection-of-a-decided-enclosure-bisects-to-budget`
+
+Both are one fact on one mint: `k_stats::gate_rejection` leaves `terminal_sliver` false on a reading that no sub-box can change, so a drive bisects to its budget. One change marks it.

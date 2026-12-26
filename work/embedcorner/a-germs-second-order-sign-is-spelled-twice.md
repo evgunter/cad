@@ -1,7 +1,7 @@
 ---
 id: a-germs-second-order-sign-is-spelled-twice
 kind: issue
-title: A germ's second-order sign is spelled twice: geom_brep::tied_germ_turn and link::second_order::cusp
+title: Two germs' second-order parting is decided at several sites, with two policies for its first-order residue
 status: open
 opened: 2026-12-03
 priority: P2
@@ -71,3 +71,18 @@ spelling. Whichever way the sign gets one home, its Zero and Singular
 want one stated policy per kind of reader (a legality decision refuses
 both; an order a caller can do without may pass Zero), written at the
 home.
+
+## Merged from `the-relative-curvature-sagitta-is-decided-at-four-sites-two-policies-for-the-first-order-residue` (2026-12-24)
+
+From PR 8142's review. Two germs parting one order down along a ray are decided at four
+sites: `MATERIAL_CUSP_SIDE`; `tied_vertex_parting` (`tied_vertex.rs`, `read_tie`);
+`LINK_SECOND_ORDER` (`link/second_order.rs`); and `SELF_INTERSECTION_SECOND_ORDER`
+(`injective.rs`, `curves_off`, `tied_parted`).
+
+Two policies govern the first-order residue. `link/second_order.rs` **charges** it to the
+reading (`Reading::charged`). `injective.rs`'s second-order arm **concedes** it: it decides
+the slopes equal at the band (`tied_parted`), or takes the rate from tier 3's End fold
+(`curving`), and its module docs state the concession. Neither is shown unsound.
+
+So the one home this row asks for is read by all of these sites, and it states one policy
+for the residue as well.

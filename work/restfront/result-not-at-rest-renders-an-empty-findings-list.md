@@ -2,8 +2,9 @@
 id: result-not-at-rest-renders-an-empty-findings-list
 kind: issue
 title: topo: write_result_not_at_rest renders an empty findings list as a typed kernel defect; the list is never empty
-status: open
+status: closed
 opened: 2026-10-20
+closed: 2026-12-24
 parent: a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids
 priority: P3
 cost: E
@@ -28,3 +29,7 @@ A child of the census in `work/encl/a-typed-kernel-defect-ending-may-launder-a-b
 Re-check each `likely` or `unsure` argument before acting on it; one that fails moves the site to class 1.
 
 Moved from RESTGATE to RESTFRONT on 2026-11-20, by `git mv`, when RESTGATE merged into RESTFRONT: RESTGATE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`write_result_not_at_rest` is gone. The Boolean's and the split's variants carry `topo::NotFinished`, a list that is never empty because its constructor panics on an empty one, so the empty arm does not exist.

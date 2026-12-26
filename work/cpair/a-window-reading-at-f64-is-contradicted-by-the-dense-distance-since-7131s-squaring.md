@@ -2,8 +2,9 @@
 id: a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring
 kind: issue
 title: curve_pair's window oracle: a reading at f64 is contradicted by the dense distance at eps 1e-12 on nightly seed 0x4071461b4c688a45, since PR 7131 squares frames at f64
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12, 7402, 7131]
@@ -145,7 +146,7 @@ from a fifth run (draw 55, a circle of radius 660 against `b`
 contradiction text, so about one seed in eight is red on main. `b`'s
 aspect is at most 13 across them (four of the six contradictions read
 `b` round), so they are not the thin-level exposure of
-`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.
+`work/curve/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.
 
 - 2026-12-11 (ONEROUND U1, PR 9010's slow set): seed `0x33c22a3d5023314b` at ε 1e-12 finds three `Recedes` readings the dense distance contradicts (draw 44, an ellipse of semi-axes 843 and 2408 held at its centre about 750 m out), identical on `origin/main` at `2c357c9f08` and on PR 9010's head.
 
@@ -181,3 +182,7 @@ What is left for this row's owner: the bounds that say a piece recedes
 (`pose::window`, `recedes`) are what they were, so on those draws they may
 still say so where the dense distance does not. A ringed arc still hands
 the claim on, and the sweep has not been seen to contradict one there.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12`
+
+Every contradiction recorded here is a `Recedes` on an arc no ring bounds, and since PR 9931 such an arc hands on no `Recedes`: that PR's sweep was green at 160 fresh seeds, and this row's pinned seed is a plain row (`the_seed_that_contradicted_a_receding_reading_holds`). What is left, the bounds behind `recedes`, is the other row's question.

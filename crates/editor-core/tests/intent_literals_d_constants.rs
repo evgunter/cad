@@ -10,11 +10,12 @@
 
 use crate::corpus::failures;
 use crate::fixture::{insert, len, on_frame, prism_edges, revolve_about, square};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DimensionError, Distribution, DistributionRefusal, DocEdit, DocumentId,
     EvalError, EvalOptions, Evaluation, Expr, Formula, FreeVar, LowerFault, Node, PersistError,
     ProfileDoc, ProfileProgram, Ratio, RecipeNodeId, SlotId, VarDecl, VarEnv, VarId, VarName,
-    VarNameReason, apply, eval, evaluate, expr::ParamValue, load, parse_formula, save,
+    VarNameReason, apply, eval, expr::ParamValue, load, parse_formula, save,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Tol};
@@ -64,6 +65,7 @@ fn filleted(doc: ProfileDoc, cx: f64, radius: Formula) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let edges = prism_edges(&doc, cube, 4);
@@ -182,7 +184,7 @@ fn revolved(doc: ProfileDoc, angle: Formula) -> (ProfileDoc, RecipeNodeId) {
 fn theorems(
     run: impl Fn() -> geom_core::Sym<Interval>,
 ) -> (
-    Option<Result<geom_core::predicate::Sign, geom_core::predicate::Indeterminate>>,
+    Option<Result<geom_core::predicate::Sign, geom_core::predicate::OpenSign>>,
     u64,
 ) {
     use geom_core::predicate::{Band, Decide};
@@ -268,7 +270,7 @@ fn a_quarter_turn_less_a_quarter_turn_is_zero_by_theorem() {
                 -1e-3,
                 1e-3,
             );
-            env.bindings.insert(
+            env.bind(
                 var,
                 ParamValue::Continuous {
                     dim: Dimension::Angle,
@@ -490,7 +492,7 @@ fn a_snapshot_holding_a_float_literal_is_unreadable() {
     );
     let h = doc.var_named("h").unwrap();
     let text = save(&doc, Tol::witness()).unwrap();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
     body["snapshot"]["vars"][h.0.to_string()]["def"] = serde_json::json!({
         "Defined": { "Literal": { "value": 0.125, "dim": "Length", "unit": "m" } }
@@ -710,6 +712,7 @@ fn a_count_a_definition_reads_does_not_reproduce() {
                     Formula::count_to_scalar(Formula::fresh(0, Dimension::Count)).unwrap(),
                 )
                 .unwrap(),
+                slide: editor_core::straight(),
             }),
             fresh: vec![VarDecl::Free(FreeVar::Count { value: 2 }).into()],
         },
@@ -732,7 +735,7 @@ fn read_with_w(text: &str) -> (Formula, f64) {
         .lower(&|name| (name.as_str() == "w").then_some((w, editor_core::VarKind::Length)))
         .unwrap();
     let mut env = VarEnv::<f64>::default();
-    env.bindings.insert(
+    env.bind(
         w,
         ParamValue::Continuous {
             dim: Dimension::Length,

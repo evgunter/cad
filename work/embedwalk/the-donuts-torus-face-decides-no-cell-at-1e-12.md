@@ -31,3 +31,7 @@ Reproduce:
 
     CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --profile ci --ignore-default-filter \
       -E 'test(=cell_region_bodies::a_cell_off_a_face_a_spline_section_bounds_is_dropped)'
+
+## Merged from `main-red-a-cell-off-a-face-decides-no-torus-cell-at-1e-12` (2026-12-24)
+
+LATHE measured the same red on 2026-11-26, on main `5e04ac6561` and on PR 7414's head alike.

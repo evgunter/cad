@@ -70,16 +70,26 @@ pub enum VarKind {
     Axis,
     /// A plane: a frame known up to in-plane motion.
     Plane,
+    /// An axis with a point on it: a frame known up to spin about its
+    /// line.
+    Pivot,
+    /// A plane, a line in it and the side of the line its face lies on:
+    /// a frame known up to slide along its line.
+    Flag,
     /// A frame.
     Frame,
+    /// **A line of a profile** (DESIGN `[variables.poses]`), in its
+    /// profile's own coordinates: a 2-D pose, which holds no place in a
+    /// space ([`VarDef::Pose2`]).
+    Axis2,
     /// One body.
     Body,
     /// An ordered list of bodies, whose length is a `Count`.
     Bodies,
     /// A profile.
     Profile,
-    /// **A path**: a planar open chain of line and arc legs, written in
-    /// the PATHS steps with no closing step ([`crate::Node::Path`]).
+    /// **A path**: a planar open chain of line, arc and ellipse arc legs,
+    /// written in the PATHS steps with no closing step ([`crate::Node::Path`]).
     Path,
     /// One face of a body ([`VarDef::Select`]).
     Face,
@@ -113,7 +123,10 @@ impl VarKind {
             | Self::Direction
             | Self::Axis
             | Self::Plane
+            | Self::Pivot
+            | Self::Flag
             | Self::Frame
+            | Self::Axis2
             | Self::Body
             | Self::Bodies
             | Self::Profile
@@ -148,7 +161,10 @@ impl VarKind {
             | Self::Direction
             | Self::Axis
             | Self::Plane
+            | Self::Pivot
+            | Self::Flag
             | Self::Frame
+            | Self::Axis2
             | Self::Body
             | Self::Bodies
             | Self::Profile
@@ -160,7 +176,7 @@ impl VarKind {
     /// **A pose kind's symmetry** (D10, A11 (1)): the family of the
     /// subgroup of rigid motions a value of this kind is a frame known
     /// up to, the one the mates fold. `None` for a kind that is not a
-    /// pose. A pose value states the subgroup itself
+    /// pose of a space, a line of a profile among them. A pose value states the subgroup itself
     /// ([`crate::PoseValue`]'s [`crate::PoseSymmetry`]), and the pose
     /// evaluator asserts the two agree for every value it binds.
     #[must_use]
@@ -169,6 +185,8 @@ impl VarKind {
         match self {
             Self::Frame => Some(SubgroupFamily::Trivial),
             Self::Plane => Some(SubgroupFamily::Planar),
+            Self::Pivot => Some(SubgroupFamily::Revolute),
+            Self::Flag => Some(SubgroupFamily::Prismatic),
             Self::Axis => Some(SubgroupFamily::Cylindrical),
             Self::Direction => Some(SubgroupFamily::Parallel),
             Self::Point => Some(SubgroupFamily::Spherical),
@@ -176,6 +194,7 @@ impl VarKind {
             | Self::Angle
             | Self::Scalar
             | Self::Count
+            | Self::Axis2
             | Self::Body
             | Self::Bodies
             | Self::Profile
@@ -212,7 +231,10 @@ impl core::fmt::Display for VarKind {
                 Self::Direction => "direction",
                 Self::Axis => "axis",
                 Self::Plane => "plane",
+                Self::Pivot => "pivot",
+                Self::Flag => "flag",
                 Self::Frame => "frame",
+                Self::Axis2 => "line of a profile",
                 Self::Body => "body",
                 Self::Bodies => "list of bodies",
                 Self::Profile => "profile",
@@ -266,6 +288,9 @@ pub enum VarDef {
     /// ([`crate::pose::PoseDef`]). The kind is the definition's, or for
     /// a flip its read's.
     Pose(crate::pose::PoseDef),
+    /// **A 2-D pose definition** (DESIGN `[variables.poses]`): a line of
+    /// a profile, an `Axis2` ([`crate::pose2::Pose2Def`]).
+    Pose2(crate::pose2::Pose2Def),
     /// **A pick** (D10 `[placement.placement]`): one piece of a copy,
     /// a `Body`.
     Pick(Pick),
@@ -665,6 +690,7 @@ impl VarDef {
             Self::Free(free) => Some(VarKind::from(free.dim())),
             Self::Defined(expr) => Some(VarKind::from(expr.dim())),
             Self::Pose(def) => def.kind(),
+            Self::Pose2(def) => Some(def.kind()),
             Self::Output { .. } | Self::Select(_) => None,
             Self::Pick(_) | Self::Source(_) => Some(VarKind::Body),
             Self::Index(_) => Some(VarKind::Count),
@@ -707,6 +733,15 @@ impl VarDef {
         }
     }
 
+    /// The 2-D pose definition, when the definition is one.
+    #[must_use]
+    pub fn pose2(&self) -> Option<&crate::pose2::Pose2Def> {
+        match self {
+            Self::Pose2(def) => Some(def),
+            _ => None,
+        }
+    }
+
     /// The index, when the definition is one.
     #[must_use]
     pub fn index(&self) -> Option<&Index> {
@@ -743,6 +778,7 @@ impl VarDef {
             | Self::Defined(_)
             | Self::Select(_)
             | Self::Pose(_)
+            | Self::Pose2(_)
             | Self::Pick(_)
             | Self::Source(_)
             | Self::Index(_) => None,
@@ -759,6 +795,7 @@ impl VarDef {
             (Self::Output { .. }, Self::Output { .. })
             | (Self::Select(_), Self::Select(_))
             | (Self::Pose(_), Self::Pose(_))
+            | (Self::Pose2(_), Self::Pose2(_))
             | (Self::Pick(_), Self::Pick(_))
             | (Self::Source(_), Self::Source(_)) => self == other,
             (
@@ -767,6 +804,7 @@ impl VarDef {
                 | Self::Output { .. }
                 | Self::Select(_)
                 | Self::Pose(_)
+                | Self::Pose2(_)
                 | Self::Pick(_)
                 | Self::Source(_)
                 | Self::Index(_),
@@ -790,6 +828,8 @@ pub enum WrittenDef {
     Select(VarKind, Select),
     /// A pose definition of the stated kind (a flip's is its read's).
     Pose(VarKind, crate::pose::PoseDef),
+    /// A 2-D pose definition.
+    Pose2(crate::pose2::Pose2Def),
     /// A pick, a `Body`.
     Pick(Pick),
     /// A source, a `Body`.
@@ -806,6 +846,7 @@ impl WrittenDef {
             Self::Free(free) => VarKind::from(free.dim()),
             Self::Defined(expr) => VarKind::from(expr.dim()),
             Self::Select(kind, _) | Self::Pose(kind, _) => *kind,
+            Self::Pose2(def) => def.kind(),
             Self::Pick(_) | Self::Source(_) => VarKind::Body,
             Self::Index(_) => VarKind::Count,
         }
@@ -819,6 +860,7 @@ impl From<WrittenDef> for VarDef {
             WrittenDef::Defined(expr) => Self::Defined(expr),
             WrittenDef::Select(_, select) => Self::Select(select),
             WrittenDef::Pose(_, def) => Self::Pose(def),
+            WrittenDef::Pose2(def) => Self::Pose2(def),
             WrittenDef::Pick(pick) => Self::Pick(pick),
             WrittenDef::Source(read) => Self::Source(read),
             WrittenDef::Index(index) => Self::Index(index),
@@ -952,7 +994,11 @@ impl VarDecl {
                     .map(|at| crate::Formula::var(at, Dimension::Count))
                     .collect(),
             })),
-            VarDef::Output { .. } | VarDef::Select(_) | VarDef::Pose(_) | VarDef::Pick(_) => None,
+            VarDef::Output { .. }
+            | VarDef::Select(_)
+            | VarDef::Pose(_)
+            | VarDef::Pose2(_)
+            | VarDef::Pick(_) => None,
         }
     }
 }
@@ -1022,9 +1068,36 @@ impl Var {
             | VarDef::Defined(_)
             | VarDef::Output { .. }
             | VarDef::Pose(_)
+            | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
             | VarDef::Index(_) => None,
+        }
+    }
+
+    /// **A binder's yields, those `held` alone** ([`IndexSeat::Binder`]),
+    /// or its first where it holds none: a binder that yields nothing
+    /// refuses what stands in it. No other definition has any.
+    pub(crate) fn keep_yields(&mut self, held: impl Fn(VarId) -> bool) {
+        if let VarDef::Index(Index {
+            seat: IndexSeat::Binder { yields },
+            ..
+        }) = &mut self.def
+        {
+            if yields.iter().any(|&var| held(var)) {
+                yields.retain(|&var| held(var));
+            } else {
+                yields.truncate(1);
+            }
+        }
+    }
+
+    /// The 2-D pose definition, writable, when the definition is one:
+    /// its kind stays.
+    pub(crate) fn pose2_mut(&mut self) -> Option<&mut crate::pose2::Pose2Def> {
+        match &mut self.def {
+            VarDef::Pose2(def) => Some(def),
+            _ => None,
         }
     }
 

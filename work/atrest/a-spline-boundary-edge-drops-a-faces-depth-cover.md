@@ -36,3 +36,5 @@ or only a looser gap.
 A spline edge contributes its control hull as a boundary piece (or the
 reason it cannot is stated at the site), and a row reads the depth gap
 of a face bounded by one.
+
+2026-12-24 (tracker clean-up): the code half is done: `depth_gap::face_read` reads the face's `face_cover`, whose edges `geom_brep::session_box::edge_cover` covers over their span, a spline's included, so such a face has a boundary cover. No row was found that reads the depth gap of a face bounded by a spline edge: the spline caps of `crates/sweep/tests/pair_doors_read_apart.rs` are bounded by lines, and `clearance.rs`'s `a_spline_edge_on_part_of_its_carrier_bounds_its_face_by_that_part` reads the window. That test is what is left.

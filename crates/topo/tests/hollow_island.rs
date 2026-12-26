@@ -141,7 +141,7 @@ fn union(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> BooleanBody<f64> {
 fn hollow_b_result() -> BooleanBody<f64> {
     let b = finished(
         "the shelled cube",
-        topo::shell(&cube(2.0, 4.0), 0.25, tol())
+        topo::shell(&cube(2.0, 4.0), 0.25, tol(), geom_core::WorkAllowance::ONE)
             .expect("the small cube shells")
             .body,
         tol(),

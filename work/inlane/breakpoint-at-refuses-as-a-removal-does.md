@@ -4,7 +4,8 @@ kind: issue
 title: plan_inputs::breakpoint_at refuses as a removal does, though its name promises a lookup
 status: open
 opened: 2026-10-19
-priority: P3
+priority: P4
+cost: E
 ---
 
 
@@ -25,3 +26,5 @@ One of:
 - **Give it a lookup's own answer** past a wide end: undecided, since some members have `u` as a breakpoint and others do not.
 
 Either way, add a row that pins the chosen answer at a wide end.
+
+**2026-12-24 (tracker clean-up):** One caller, which certifies the same `u` first: a rename and a row.

@@ -15,14 +15,15 @@ use std::collections::BTreeMap;
 
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
-    CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
-    MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell, StrangerPart, Which,
+    BracketBudget, CellBudget, CellFloor, CertificateArm, ClearanceRefusal, ClearanceVerdict,
+    EngineRefusal, FaceScope, MinSeparationRefusal, NearPart, Selection, SelectionRefusal,
+    SharedCell, StrangerPart, Which,
 };
 use editor_core::{
     EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName, names::Entry,
 };
 use geom_core::{BandError, Tol};
-use topo::entity::{EdgeKey, FaceKey, VertexKey};
+use topo::entity::{EdgeKey, FaceKey};
 
 use fixture::{insert, len};
 
@@ -78,6 +79,7 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
         b: k,
         shared: SharedCell::Face(k),
         arm: CertificateArm::Monotone,
+        spent: None,
     };
     assert_eq!(
         uncertified.to_string(),
@@ -90,6 +92,25 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
         "first=FaceKey(null) second=FaceKey(null) face FaceKey(null) monotone",
         "the injectivity payload names each face's side"
     );
+    let at_depth = EngineRefusal::Uncertified {
+        a: k,
+        b: k,
+        shared: SharedCell::Face(k),
+        arm: CertificateArm::Monotone,
+        spent: Some(40),
+    };
+    assert_eq!(
+        at_depth.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side touch \
+         through face FaceKey(null), and the monotone certificate did not discharge them with a \
+         cell at 2^-40 of its window's area, the depth budget",
+        "a pair the depth budget stopped says so"
+    );
+    assert_eq!(
+        at_depth.payload(),
+        "first=FaceKey(null) second=FaceKey(null) face FaceKey(null) monotone \
+         max_cell_depth=40"
+    );
     let node = tagged();
     let across = ClearanceRefusal::Engine {
         refusal: poison,
@@ -101,44 +122,6 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
          FaceKey(null) of body 1 of node 3fa9c1d2a0b1 did not evaluate, which is geometry, not \
          a budget",
         "the document door names each side as its selection's body"
-    );
-}
-
-/// **A corner opening within the band names its pair, its vertex and
-/// the edge read there**: the engine's words, its payload and its name,
-/// and the cavity's sentence for it, whose faces the payload names.
-#[test]
-fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
-    let k = FaceKey::default();
-    let opens = EngineRefusal::OpensWithinBand {
-        a: k,
-        b: k,
-        vertex: VertexKey::default(),
-        edge: EdgeKey::default(),
-    };
-    assert_eq!(
-        opens.to_string(),
-        "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
-         VertexKey(null) and an edge from it, where edge EdgeKey(null) and the other face's \
-         other edge there part at a chord that, levered, reads within the band, and no reading \
-         at the shared edge's far end parts them in a cell holding it",
-        "the engine's words name the pair, the vertex and the edge"
-    );
-    assert_eq!(
-        opens.payload(),
-        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) EdgeKey(null)",
-        "the goldening form names each face's side, the vertex and the edge"
-    );
-    assert_eq!(opens.name(), "opens_within_band");
-    assert_eq!(
-        topo::ShellError::<f64>::CavityUncertified { refusal: opens }.to_string(),
-        format!(
-            "whether the thin solid's inner walls stay clear of each other could not be \
-             certified: two walls meet at a corner where they open within the ambiguity band of \
-             each other, and the certificate cannot part them there. {}",
-            geom_core::NOT_YET_ENDING
-        ),
-        "the cavity says the corner in the user's words, and that it is not yet read"
     );
 }
 
@@ -199,12 +182,17 @@ fn a_refused_report_renders_the_refusal_in_words() {
 }
 
 /// **A refusal made on a cell pair names the pair's two faces**: a
-/// budget, a sliver and a witness the verifier declined are each one
+/// budget, the `f64` grid, a sliver and a witness the verifier declined are each one
 /// finding on two faces, said with the sides like every other pair's.
 #[test]
 fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     let k = FaceKey::default();
     let budget = |stop| EngineRefusal::Budget { stop, a: k, b: k };
+    let grid = EngineRefusal::Floor {
+        at: CellFloor::Cell,
+        a: k,
+        b: k,
+    };
     assert_eq!(
         budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
@@ -217,17 +205,17 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
          them of face FaceKey(null) of the first side and face FaceKey(null) of the second side"
     );
     assert_eq!(
-        budget(CellBudget::Resolution).to_string(),
+        grid.to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
          second side could not be bisected: its midpoint lands on an endpoint, so the f64 grid \
          itself is the bound"
     );
     assert_eq!(
-        budget(CellBudget::Resolution).payload(),
-        "Resolution first=FaceKey(null) second=FaceKey(null)"
+        grid.payload(),
+        "Cell first=FaceKey(null) second=FaceKey(null)"
     );
     let sliver = EngineRefusal::Sliver {
-        predicate: topo::ClearanceRead::Margin.key(),
+        predicate: topo::ClearanceRead::Margin.erased(),
         a: k,
         b: k,
         near: None,
@@ -235,8 +223,8 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         sliver.to_string(),
         "the separation of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side sits wholly inside topo::ClearanceRead::Margin's ambiguity band, so no refinement can \
-         decide it"
+         second side is past its bound by a length wholly inside topo::ClearanceRead::Margin's \
+         ambiguity band, so no refinement can decide it"
     );
     assert_eq!(
         sliver.payload(),
@@ -268,7 +256,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
 fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     let k = FaceKey::default();
     let gap = EngineRefusal::BandGap {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),
@@ -287,7 +275,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     );
     assert_eq!(gap.name(), "band_gap");
     let beside = EngineRefusal::BandGap {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),
@@ -301,8 +289,8 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     assert_eq!(
         beside.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
-         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [5e-9, 5e-2] m, its lower end inside \
+         FaceKey(null) of the second side, the least distance of the edge EdgeKey(null) of the \
+         first face, which does not meet the shared cell, to the other face lies in [5e-9, 5e-2] m, its lower end inside \
          topo::ClearanceRead::SelfGap's ambiguity band when its refinement stalled, so the band \
          decided nothing of it",
         "a part's stall beside what two faces share names the part, not the two faces' distance"
@@ -313,10 +301,12 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
          face FaceKey(null) first Edge(EdgeKey(null))"
     );
     let budget = EngineRefusal::BracketBudget {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
-        max_bracket_pairs: 4096,
+        stop: BracketBudget::Pairs {
+            max_bracket_pairs: 4096,
+        },
         separation: (5e-9, 0.05),
         near: None,
     };
@@ -333,11 +323,34 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
          second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(budget.name(), "bracket_budget");
-    let spent = EngineRefusal::BracketBudget {
-        predicate: "self_intersection_gap",
+    let deep = EngineRefusal::BracketBudget {
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
-        max_bracket_pairs: 4096,
+        stop: BracketBudget::Depth { max_cell_depth: 40 },
+        separation: (5e-9, 0.05),
+        near: None,
+    };
+    assert_eq!(
+        deep.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
+         the edge of topo::ClearanceRead::SelfGap's ambiguity band, still undecided \
+         with a cell at 2^-40 of its window's area, the depth budget"
+    );
+    assert_eq!(
+        deep.payload(),
+        "topo::ClearanceRead::SelfGap max_cell_depth=40 first=FaceKey(null) \
+         second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(deep.name(), "bracket_budget");
+    let spent = EngineRefusal::BracketBudget {
+        predicate: topo::ClearanceRead::SelfGap.erased(),
+        a: k,
+        b: k,
+        stop: BracketBudget::Pairs {
+            max_bracket_pairs: 4096,
+        },
         separation: (0.0, f64::INFINITY),
         near: Some(Box::new(NearPart {
             shared: SharedCell::Face(k),
@@ -349,15 +362,101 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     assert_eq!(
         spent.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
-         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [0e0, inf] m, which self_intersection_gap's \
+         FaceKey(null) of the second side, the least distance of the edge EdgeKey(null) of the \
+         first face, which does not meet the shared cell, to the other face lies in [0e0, inf] m, which topo::ClearanceRead::SelfGap's \
          ambiguity band does not decide, after 4096 cuts, its budget",
         "a part's spent budget names the part and its bracket"
     );
     assert_eq!(
         spent.payload(),
-        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+        "topo::ClearanceRead::SelfGap max_bracket_pairs=4096 first=FaceKey(null) \
          second=FaceKey(null) [0, inf] face FaceKey(null) first Edge(EdgeKey(null))"
+    );
+}
+
+/// **An edge that meets what two faces share says how it refused**: one
+/// with no rest says every point of it was decided within the level; one
+/// whose head stopped short says how far it was followed, by which bound,
+/// and never a distance found; and one whose rest did, that the distance is
+/// the rest's and that the edge meets what they share.
+#[test]
+fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
+    let k = FaceKey::default();
+    let e = EdgeKey::default();
+    let whole = EngineRefusal::Sliver {
+        predicate: topo::ClearanceRead::SelfGap.erased(),
+        a: k,
+        b: k,
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::Second,
+            stranger: StrangerPart::WholeEdge(e),
+            length: (0.0, 1.1e-8),
+        })),
+    };
+    assert_eq!(
+        whole.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the edge EdgeKey(null) of the second face, which \
+         meets the shared cell, was decided within 1.1e-8 of the other face at every point of \
+         it, which topo::ClearanceRead::SelfGap does not decide past its band"
+    );
+    let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
+    let floor = |at| EngineRefusal::Floor { at, a: k, b: k }.to_string();
+    let followed = "beside a cell shared by face FaceKey(null) of the first side and face \
+                    FaceKey(null) of the second side, the edge EdgeKey(null), which meets it, \
+                    was followed 5e-5 m from it, where it is still within the band of the other \
+                    face, ";
+    assert_eq!(
+        head(CellBudget::HeadCuts {
+            edge: e,
+            reached: 5e-5,
+            max_run_cuts: 4096,
+        }),
+        format!("{followed}in 4096 cuts, its budget, and where it leaves the band is not decided")
+    );
+    assert_eq!(
+        floor(CellFloor::Head {
+            edge: e,
+            reached: 5e-5,
+        }),
+        format!(
+            "{followed}until it no longer went on, its next piece undecided at the least length \
+             the reading cuts to, and where it leaves the band is not decided"
+        )
+    );
+    let rest = "the rest of the edge EdgeKey(null) of the second face, which meets the shared \
+                cell, past where it is within the band beside that cell,";
+    let stranger = StrangerPart::Rest(e);
+    assert_eq!(
+        floor(CellFloor::Run {
+            of: Which::Second,
+            stranger,
+        }),
+        format!(
+            "beside a cell shared by face FaceKey(null) of the first side and face \
+             FaceKey(null) of the second side, the distance of {rest} to the other face reached \
+             a piece and a cell neither of which halves, so the f64 grid itself is the bound, \
+             and is still neither past the band nor within it"
+        )
+    );
+    let stalled = EngineRefusal::BandGap {
+        predicate: topo::ClearanceRead::SelfGap.erased(),
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::Second,
+            stranger,
+            length: (5e-9, 0.05),
+        })),
+    };
+    assert!(
+        stalled.to_string().contains(&format!(
+            "the least distance of {rest} to the other face lies in"
+        )),
+        "{stalled}"
     );
 }
 
@@ -435,6 +534,7 @@ fn a_clearance_over_a_profile_node_says_the_value_carries_no_bodies() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let refusal = refused_selection(
@@ -561,6 +661,7 @@ fn a_face_of_another_output_body_refuses_naming_that_body() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _, row) = fixture::linear(doc, cube, [1.0, 0.0, 0.0], 3.0, 2);

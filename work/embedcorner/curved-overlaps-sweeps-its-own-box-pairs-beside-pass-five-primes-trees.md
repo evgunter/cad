@@ -5,6 +5,7 @@ title: census::curved_overlaps pairs curved edges by an O(n²) box loop beside p
 status: open
 opened: 2026-12-04
 priority: P2
+cost: M
 ---
 
 

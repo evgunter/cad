@@ -2,8 +2,9 @@
 id: the-contact-recourse-names-a-class-nobody-can-declare
 kind: issue
 title: CONTACT_RECOURSE tells the author to declare a contact class, and since stage 4 I no channel declares one
-status: open
+status: closed
 opened: 2026-10-23
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -52,3 +53,7 @@ design decision. It does:
 The sentence reaches users on every unrecorded-contact finding: the
 gathered-body refusal in Python (`test_validate.py` pins it) and any
 census finding inside one copy.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`CONTACT_RECOURSE` (`crates/topo/src/contact.rs`) now says to move the geometry so the faces clearly touch or clearly part. It names no class to declare.

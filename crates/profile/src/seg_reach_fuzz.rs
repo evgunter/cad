@@ -258,6 +258,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
         let read = match seg.kind {
             SegKind::Line => Shape::Line { a, b },
             SegKind::Arc(_) => s,
+            SegKind::Ellipse(_) => panic!("no shape here is an ellipse arc"),
         };
         Some((seg, read))
     };
@@ -595,6 +596,57 @@ fn a_crossing_near_its_rival_reads_no_contact_only_past_eps() {
         "seg_reach_fuzz::a_crossing_near_its_rival_reads_no_contact_only_past_eps",
         rivals,
     );
+}
+
+/// **Two segments that share an end never read no contact**, whichever way
+/// they leave it: a screen that showed such a pair clear would be wrong.
+/// Draws from [`sharing`].
+#[test]
+fn a_pair_that_shares_an_end_never_reads_no_contact() {
+    search(
+        "seg_reach_fuzz::a_pair_that_shares_an_end_never_reads_no_contact",
+        sharing,
+    );
+}
+
+/// An arc and a line, or two arcs, leaving one point: tangent there, a cusp,
+/// a hair off either, or at any angle, each arc sweeping from a few times the
+/// band's root to `10⁻³` short of a full turn.
+fn sharing(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
+    let p = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
+    let heading = rng.range(0.0, TAU);
+    let turn = [0.0, PI][rng.below(2)]
+        + match rng.below(3) {
+            0 => 0.0,
+            1 => 10f64.powf(rng.range(-9.0, -1.0)) * if rng.unit() < 0.5 { 1.0 } else { -1.0 },
+            _ => rng.range(-PI, PI),
+        };
+    let two_arcs = rng.below(2) == 0;
+    let (along, l) = (heading + turn, 10f64.powf(rng.range(-3.0, 1.0)));
+    let mut arc = |heading: f64| {
+        let r = 10f64.powf(rng.range(-1.0, 1.0));
+        let way = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+        let c = (p.0 - way * r * heading.sin(), p.1 + way * r * heading.cos());
+        let least = 4.0 * (k * eps / r).sqrt();
+        let sweep = if rng.unit() < 0.5 {
+            least * 10f64.powf(rng.range(0.0, 2.0))
+        } else {
+            rng.range(least, TAU - 1e-3)
+        };
+        Shape::Arc {
+            c,
+            r,
+            start: (p.1 - c.1).atan2(p.0 - c.0),
+            sweep: way * sweep.min(TAU - 1e-3),
+        }
+    };
+    let first = arc(heading);
+    if two_arcs {
+        let second = arc(heading + turn);
+        return (first, second);
+    }
+    let b = (p.0 + l * along.cos(), p.1 + l * along.sin());
+    (first, Shape::Line { a: p, b })
 }
 
 /// A circle, and a line or a second circle, through two crossings `X`

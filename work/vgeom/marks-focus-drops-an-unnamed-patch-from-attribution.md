@@ -1,11 +1,11 @@
 ---
 id: marks-focus-drops-an-unnamed-patch-from-attribution
 kind: issue
-title: marks::focus drops a patch whose name refuses from highlight attribution without a count
+title: A drawn face or edge whose name refuses is left out of the highlight and the selection mark, and nothing says so
 status: open
 opened: 2026-09-25
 priority: P3
-cost: E
+cost: M
 ---
 
 Found by the review of `vnews/ray-refusal-is-not-a-disagreement`
@@ -52,7 +52,7 @@ on the per-frame mark path that badge reads. It runs in
 `PickIndex::scene_focused`, a scene rebuild cached on `scene_focus`, so
 its refusal needs a surface on that seam, not the viewport's per-frame
 read. The door is also the flat patch lookup (`name_of`), not the
-edge window. Its selection-mark sibling is filed beside it:
+edge window. Its selection-mark sibling is merged below:
 `a-selected-edge-whose-drawn-edge-lost-its-name-marks-as-vanished`.
 
 ## Left here by FIT (fit/id-answer-split, 2026-10-22)
@@ -62,3 +62,21 @@ so the site reads `attribute(index.name_of(id).ok()?)`. It walks only
 assigned ids, so `PatchNameFault::Unnamed` is the one arm it drops, and
 the type now names it. What this row asks for is unchanged: a count or
 badge on the `sync_scene` seam, which is more than a one-line change.
+
+## Merged from `a-selected-edge-whose-drawn-edge-lost-its-name-marks-as-vanished` (2026-12-24)
+
+The single-selection marks have the same loss by another route. They find
+their entity by name (`PickIndex::edges_of_target` and `ids_of_target`), and
+the index's name inverse is filled from the names that did not refuse
+(`PartWindows::push_names`). So when a selected edge or face's name now
+refuses, the lookup finds nothing and the mark is empty, exactly as for a
+selection that vanished. No fault is computed, so nothing can count it.
+
+The blend tool's held set closed the same gap by walking the held body's
+drawn edges (`PickIndex::edge_names_in`) and handing the refusal to a badge
+(`frame::held_edges_badge`). A single selection can ask that walk of its own
+node and body when its name is not found.
+
+Both are reached only through a naming bug.
+
+- 2026-12-24 (tracker clean-up): cost E to M for the two.

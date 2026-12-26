@@ -2,8 +2,9 @@
 id: no-gather-decision-is-measured-to-need-a-registration
 kind: issue
 title: No gather decision is measured to need a registration: with the gather reading its sources' records, no decision of any measured gather turns, and no document witnesses one
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -98,3 +99,7 @@ a computed landing where a given vertex exists (each entity carries
 the given vertex's expression) closes the row with no document, and
 then E12's reading for the gather is a rule no decision exercises
 yet, pinned by the unit's rows by count alone.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+This asks for a document that exercises a rule which already holds. Two measurements (177 and 193 gathers) found no gather decision that turns on a registration, and `the_gather_reads_the_records_of_what_it_gathers` pins that the records are read. Finding a witness would change no behaviour.

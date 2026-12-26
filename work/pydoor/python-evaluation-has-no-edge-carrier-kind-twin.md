@@ -1,11 +1,11 @@
 ---
 id: python-evaluation-has-no-edge-carrier-kind-twin
 kind: issue
-title: pncad-py's Evaluation has no edge twin of face_carrier_kind
+title: Three named-entity reads that Rust has are unbound on Python's Evaluation: edge_carrier_kind, entity_pose and boundary_corners
 status: open
 opened: 2026-09-14
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -60,3 +60,11 @@ identically) and takes the `FAMILIES` charter with it — the census
 fails on a chartered id no entry cites.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; priced E (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Merged from `python-evaluation-has-no-entity-pose-twin` (2026-12-24)
+
+`pncad::select::entity_pose` answers the plane, axis or point that a mate would read off a named entity, or `None`. Python has no spelling. It wants a method beside `face_frame` taking the kind asked for, a shape for the three poses (`PoseValue`), a stub entry, and a row asking a ring's face for its axis and a box's face for none. Census family `B-ENTITY-POSE`.
+
+## Merged from `python-cannot-ask-a-face-or-an-edge-for-its-corners` (2026-12-24)
+
+`pncad::select::boundary_corners` gives a named face's or edge's boundary, edge by edge (`BoundaryEdge`: two named ends with positions, and a circle's centre). Python can list and place every vertex, and cannot ask which bound a face. It wants a method beside `vertex_position`, a row shape, a stub entry that says that an edge with an unnamed end is left out, and a row over a box face and a round edge. Census family `B-BOUNDARY-CORNERS`.

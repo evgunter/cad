@@ -2,8 +2,9 @@
 id: a-pair-walk-end-at-a-domain-corner-refuses-undecided
 kind: issue
 title: ssi/four: a pair-walk carrier ending at a domain corner refuses Undecided, because face_roots resolves no corner root
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: H
 ---
@@ -63,3 +64,7 @@ at the guard). The corner reading already holds the corner cell's
 section to one monotone arc (all four kernel-direction components
 one-signed over it), which may serve as the end's box in place of the
 face walk.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary`
+
+One lane would do both in one change. What this row asks is carried there.

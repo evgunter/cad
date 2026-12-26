@@ -2,8 +2,9 @@
 id: the-callee-question-mark-gate-cannot-see-a-question-mark-after-a-closure-that-takes-the-band
 kind: issue
 title: The callee question-mark gate cannot see a ? on a call whose band is read inside a closure
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -20,3 +21,7 @@ Neither `?` went away. Each still returns the containment's escalation ahead of 
 What it asks: the matcher follows a closure that takes a `Band` into the call it makes (as the rung register already follows a parameter reader), or `placed_within_reach` is registered as a deciding callee by name, and the two entries go back up by one.
 
 **2026-12-22 (SCALAR's trim-side unit).** `placed_within_reach` and `meeting_on_rim` are gone. Both `?`s now stand on a call that reads the band directly (`face_crossings` on `trim_side(.., band)`, `spline_interior` on `curved_boundary_containment(.., band)`), and each carries its `question-mark:` marker. The gate's blind spot is unchanged, but neither site cited above shows it any more.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`placed_within_reach` and `meeting_on_rim`, the two calls that hid a `?` from the gate, are gone, and both sites now carry their `question-mark:` markers. No site of the shape is known, and the gate's header lists the calls it cannot see.

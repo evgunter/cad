@@ -2,8 +2,9 @@
 id: structural-check2-skip-reports-no-count
 kind: issue
 title: The _structural doors' check 2 drops every verdict on an edge whose certificate needs the NURBS lane, and says nowhere how many it dropped
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -34,3 +35,10 @@ not wanted because the door's doc is the statement. Today the
 this is latent.
 
 Since `pcert/fitted-row-reads-carrier-and-chart` (PR 4900), these doors no longer re-derive the uniqueness tube through the fitted-grade row either. The row's check 4 reads its chart alone, so at those doors nothing re-derives the tube of a skipped edge. That is what the doors document, and no lane is added for it (H5 ruling 3).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+There is no skip to count. `CertifyError::NurbsLaneNotSupplied` is gone
+from `crates/`, and `validate_geometric_structural`'s docs state that
+check 2 is the scalar's at every door: each edge is certified again
+through `EdgeCurve::reattach`, every check at a certifying scalar.

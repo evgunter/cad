@@ -322,8 +322,9 @@ pub(crate) fn volume<T: Scalar + topo::CertifiedPolicy>(body: &Body<T>) -> (f64,
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// How far `p` lies from a stored plane, cylinder, sphere or torus.
@@ -586,21 +587,21 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         stated(true) > 0 && stated(false) > 0,
         "the blend states corner spheres and band cylinders at the request's radius"
     );
-    let radius_rows: Vec<&str> = recorded
+    let radius_rows: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
+        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.erased() == *p))
         .collect();
     let rows = [
-        geom::RadiusMint::BlendCylinder.key(),
-        geom::RadiusMint::Convention.key(),
+        geom::RadiusMint::BlendCylinder.erased(),
+        geom::RadiusMint::Convention.erased(),
     ];
     assert!(
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
                 .iter()
-                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.key()),
+                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.erased()),
         "the band cylinders' radii are predicate 3's, the corner spheres' stated \
          ones, and every mixed corner's tube under the convention's own tube row: \
          {radius_rows:?}"
@@ -689,59 +690,45 @@ pub(crate) fn bowed_corner() -> Body<f64> {
 
 /// **What the mixed corner does not build refuses typed**: a link at
 /// the corner not between two planes refuses the chain frontier on that
-/// link, word for word as the open-chain door refuses it requested alone
-/// (the quarter-disc boss's base arc, the odd edge there; the bowed base
-/// edge, not the ruled odd edge beside it); an `E` oblique to the odd
-/// edge refuses `ObliqueMixedCorner` for both verbs (the fillet's link
-/// would be a canal surface; the chamfer's is not built); and an odd
-/// edge no longer than the blend's size refuses its clearance.
+/// link (the quarter-disc boss's base arc, the odd edge there; the bowed
+/// base edge, not the ruled odd edge beside it), though the quarter
+/// disc's arc builds alone, cut off in the boss's two walls, which hold
+/// its axis; an `E` oblique to the odd edge refuses `ObliqueMixedCorner`
+/// for both verbs (the fillet's link would be a canal surface; the
+/// chamfer's is not built); and an odd edge no longer than the blend's
+/// size refuses its clearance.
 #[test]
 fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
-    let same_as_alone = |body: &Body<f64>, edges: &[EdgeKey], what: &str| {
+    let curved_link = |body: &Body<f64>, edges: &[EdgeKey], what: &str| {
         let got = Verb::Fillet
             .run(body, edges, R)
             .map(|_| ())
             .expect_err("the corner refuses");
-        let BlendError::UnsupportedChain { edge, detail } = &got else {
+        let BlendError::UnsupportedChain { edge, .. } = &got else {
             panic!("{what}: the chain frontier, got {got:?}");
         };
         assert!(
             topo::query::edge_carrier_kind(body, *edge) != Some(geom::CurveKind::Line),
             "{what}: the refused link is the curved one, got {got:?}"
         );
-        let alone = Verb::Fillet
-            .run(body, &[*edge], R)
-            .map(|_| ())
-            .expect_err("the link alone refuses");
+        let shown = got.render(geom_brep::recourse::Reading::Build);
         assert!(
-            matches!(&alone, BlendError::UnsupportedChain { edge: e, detail: d }
-                if e == edge && d == detail),
-            "{what}: the link alone refuses the same, got {alone:?} against {got:?}"
+            shown.contains(sweep::blend::FILLET3_ASSEMBLY_RECOURSE),
+            "{what}: closed by the chain roster: {shown}"
         );
-        let shown = |e: &BlendError| e.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(shown(&got), shown(&alone), "{what}: the same text");
-        assert!(
-            shown(&got).contains(sweep::blend::FILLET3_ASSEMBLY_RECOURSE),
-            "{what}: closed by the chain roster: {}",
-            shown(&got)
-        );
-        (*edge, shown(&alone))
+        *edge
     };
     let body = disc_corner();
-    let (arc, text) = same_as_alone(&body, &at(&body, (0.0, -1.0, 0.0)), "the disc corner");
-    // Chamfered alone, the arc (a frustum's, which the chamfer's arms
-    // cover) refuses the same: a neighbour at its end the chamfer cannot
-    // resolve is not read as an end that did not classify.
-    let bevel = Verb::Chamfer.run(&body, &[arc], R).map(|_| ());
-    assert!(
-        matches!(&bevel, Err(e @ BlendError::UnsupportedChain { .. })
-            if e.render(geom_brep::recourse::Reading::Build) == text),
-        "the disc corner's arc chamfered alone, got {bevel:?}"
-    );
+    let arc = curved_link(&body, &at(&body, (0.0, -1.0, 0.0)), "the disc corner");
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        verb.run(&body, &[arc], R)
+            .map(|_| ())
+            .unwrap_or_else(|e| panic!("{verb:?}: the disc corner's arc alone, got {e:?}"));
+    }
     let body = bowed_corner();
     let edges = at(&body, (0.0, 0.0, 0.0));
     assert_eq!(edges.len(), 3, "the bowed corner's three edges");
-    same_as_alone(&body, &edges, "the bowed corner");
+    curved_link(&body, &edges, "the bowed corner");
     let got = Verb::Chamfer.run(&body, &edges, R);
     assert!(
         matches!(got, Err(BlendError::ChamferArmUnsupported { .. })),
@@ -775,7 +762,7 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
         // lever, or reads another link's, shows.
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::CapTransverse.key(),
+            sweep::blend::BlendDecision::CapTransverse.erased(),
             "{verb:?}"
         );
         assert_eq!(margin.sign, Sign::Positive, "{verb:?}: decided off square");

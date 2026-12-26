@@ -48,7 +48,7 @@ even though its points agree: the gap's lower bound is at rounding.
   and both parts' volumes hold the closed form to `1e-14` or better. The
   table is now `BUILT_AT_THE_FINE_BAND`, and the row checks those
   volumes (GREEN, lane A, from
-  `work/tesslie/main-red-two-section-end-poses-close-their-junction-at-1e-12-since-10032.md`).
+  `work/tesslane/main-red-two-section-end-poses-close-their-junction-at-1e-12-since-10032.md`).
   Like PR 8835, this is a fix of the trig's width, not of this class.
 - `crates/sweep/tests/split_seam_vanishing_tilt.rs`, the `ψ = 1e-3`
   poses (`A ≈ 1000`), refuse at the at-rest gate with
@@ -60,10 +60,11 @@ even though its points agree: the gap's lower bound is at rounding.
   3.707e-12). With PR 8835's narrower trig the worst gap is 6.9e-14 and
   every cell builds (R2's measurement). The narrower trig fixed this
   one, as it did the prism corner; neither is a fix of the class.
-- Likely the same: `work/measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12.md`,
-  a wall grazing a plane face at 0.14°, which escalates
+- Likely the same: `work/measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12.md`
+  (closed), a wall grazing a plane face at 0.14°, which escalated
   `props_chart_junction_open` at margin 0, the shape the section poses
-  had before PR 8835. Not measured here.
+  had before PR 8835. It builds at 1e-12 since that PR, by the narrower
+  trig again.
 
 ## How close the live instance sits
 

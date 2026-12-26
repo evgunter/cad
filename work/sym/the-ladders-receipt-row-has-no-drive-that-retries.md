@@ -2,8 +2,9 @@
 id: the-ladders-receipt-row-has-no-drive-that-retries
 kind: issue
 title: sym_9_the_drive_writes_the_ladders_receipt pins no nonzero retried= column: its pad no longer retries in a one-leaf drive
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -24,3 +25,7 @@ one-leaf drive retries again: the shipped receipt reads
 `sym_9_the_drive_writes_the_ladders_receipt` pins ` retried=22` on the
 goldening line and "22 of those discharges reached only by a second
 attempt" in the human form, which is this row's repair shape.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`sym_9_the_drive_writes_the_ladders_receipt` (`crates/editor-core/tests/sym_9_retry_interval.rs`) now drives at `LADDER_TERMS = 64`, where the ladder retries, and asserts a nonzero `retried`, its goldening column and its human form.

@@ -2,8 +2,9 @@
 id: main-red-five-sweep-slow-rows-no-open-row-holds-at-b196687e2b
 kind: issue
 title: Main red (slow set, default ε): five sweep rows red at b196687e2b that no open row holds — two cavity caps across their hyperbola, the curved keel, the aimed ray's seam-split census, the tilted rod's other spins
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -48,3 +49,7 @@ rows fail on main `b196687e2b`, and on `embed/wedge-clears` at
 
 The other twelve rows red in the same run at both trees are held by open
 or parked rows. Not traced; not bisected.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-tilted-rods-other-spins-row-runs-past-two-hours-at-1e-12-locally`
+
+Of the five, only the tilted rod is carried there. The two cavity caps hold since `234d2db0d`, the curved keel's split finishes on its lips' record, and the aimed ray is VIGIL's open `main-red-the-seam-split-census-refuses-a-side-on-a-pcurve-envelope-escalation`.

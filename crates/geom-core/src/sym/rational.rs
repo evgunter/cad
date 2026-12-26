@@ -34,6 +34,7 @@ use super::profile;
 /// square factors a kernel's coefficients actually carry (dimensions,
 /// small integer ratios, the squares a norm leaves) without a
 /// factorisation at every mint.
+// work-bound: unspendable — every prime is tried, and the square of one past them stays under its root
 const SMALL_PRIMES: &[u32] = &[
     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
 ];
@@ -311,7 +312,9 @@ fn isqrt_u128(n: u128) -> Option<u128> {
     if x == 0 {
         x = 1;
     }
-    for _ in 0..8 {
+    // work-bound: unspendable — every step runs, and the two loops below end at the root from anywhere
+    const STEPS: u32 = 8;
+    for _ in 0..STEPS {
         x = (x + n / x) / 2;
     }
     while x.checked_mul(x).is_none_or(|s| s > n) {
@@ -362,6 +365,7 @@ pub(super) struct Rat {
 /// (degree 12 in a 53-bit nominal, ~640 bits) does NOT fit: that is
 /// the measured trade, recorded on M10's closed
 /// `plate-rim-residual-needs-the-wide-coefficient-ring`.
+// work-bound: construction — a form with a wider coefficient is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const COEFF_BITS: u64 = 256;
 
 // **The bound the ring is actually checked against on this thread** —
@@ -705,7 +709,9 @@ impl Rat {
             return None;
         }
         let (mut lo, mut hi) = (v, v);
-        for _ in 0..4 {
+        // work-bound: unspendable — every step runs, and each opens the bracket further
+        const OPENED: u32 = 4;
+        for _ in 0..OPENED {
             lo = lo.next_down();
             hi = hi.next_up();
         }

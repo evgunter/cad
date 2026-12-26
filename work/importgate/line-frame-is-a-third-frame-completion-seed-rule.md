@@ -2,8 +2,9 @@
 id: line-frame-is-a-third-frame-completion-seed-rule
 kind: issue
 title: step-import: adopt.rs's line_frame is a third frame-completion seed rule beside first_proj_axis and build_axes
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
 parent: adoption-rebuilds-caches-at-eps-from-eps-in-interpretation
 priority: P4
 cost: E
@@ -33,3 +34,7 @@ One seed rule: `line_frame` builds through
 `RigidMotion::from_axis_and_reference` with `first_proj_axis`'s seed (or
 both use `line_frame`'s), so a line's frame is the one its direction's
 read built.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-line-rims-placed-segment-frame-rolls-off-the-world-axes`
+
+Both rows ask what `line_frame` completes its frame from; one change answers both.

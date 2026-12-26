@@ -5,6 +5,7 @@ title: A tangency whose faces' extents along the line meet at a point reads its 
 status: open
 opened: 2026-12-14
 priority: P2
+cost: M
 ---
 
 

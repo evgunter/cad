@@ -2,7 +2,7 @@
 id: attempts
 kind: program
 title: ATTEMPTS — the reader door's tail: readings tried in turn, and the escalations an answering attempt or a search leaves on a leaf's record
-status: ready
+status: active
 opened: 2026-12-20
 group: kernel/boolean/one-home
 prefix: attempts/

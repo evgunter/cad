@@ -2,8 +2,9 @@
 id: the-fold-census-keys-on-file-and-text-not-on-a-site
 kind: issue
 title: face_normal's fold census keys on (file, negated text), so a same-name swap between sanctioned and unsanctioned sites passes
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -64,3 +65,7 @@ by that unit's review with a grep for `== sense` / `!= sense`:
 The mesh sites that unit routed included two of this shape
 (`(shoelace2(..) > 0.0) != face.sense`, `rising == sense`), neither of which the
 census had ever listed.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+A face's sense is the type `geom_brep::FaceSense` (`crates/geom-brep/src/face_sense.rs`; `work/ciw/census-face-sense-is-a-type.md`, closed): it is no `bool`, so `if sense { v } else { -v }` does not compile. The census `no_source_file_folds_the_bit_by_hand` and its sanctioned list are deleted.

@@ -2,8 +2,9 @@
 id: pcurve-mint-escalation-carries-no-decision
 kind: issue
 title: topo::pcurves: PcurveMintError::Escalated carries no closed decision, so its at-rest ending cannot name a lever or a tolerance
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -37,3 +38,7 @@ Give `Escalated` a closed check type, one variant per decision the mint
 takes, with its ending table beside it (`geom_brep::recourse::SizedDecision`
 for a sized one, `geom_brep::recourse::Unsized` for a residual or a form
 selection), and have `classify_pcurve` read it at `Reading::AtRest`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-pcurve-mint-error-keeps-a-third-ending-table`
+
+`Escalated` with a closed decision is what lets the mint error read its ending off the one table.

@@ -2,8 +2,9 @@
 id: sweep-test-support-two-wrapper-conventions
 kind: issue
 title: sweep::test_support carries two conventions for the scalar and its stated reason is false at three of five sites
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -82,3 +83,7 @@ what put a reader in front of eleven doors with one suffix and two
 meanings.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `test-support-has-become-four-modules`
+
+`test-support-has-become-four-modules` carries this row's sites and its fix.

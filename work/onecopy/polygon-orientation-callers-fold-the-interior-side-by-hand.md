@@ -2,8 +2,9 @@
 id: polygon-orientation-callers-fold-the-interior-side-by-hand
 kind: issue
 title: mesh's wrap_strip and geom-brep's chart_singularity fold the interior side by hand beside PolygonOrientation's to_interior and interior_is_on
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -38,3 +39,7 @@ Two callers outside topo still fold `interior_is_left()` by hand:
 `chart_singularity` reads `interior_is_on` (or `!`). Whether `wrap_strip`'s
 period and `singular_turn`'s step are one derivation is CHARTTAIL's
 `singular-turn-spells-the-chart-winding-rule-by-hand`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+A face's sense is the type `geom_brep::FaceSense` (`crates/geom-brep/src/face_sense.rs`; `work/ciw/census-face-sense-is-a-type.md`, closed): it is no `bool`, so `if sense { v } else { -v }` does not compile. `wrap_strip` is gone from `mesh`, and so is the census entry that named this row. What is left is one comparison in `chart_singularity.rs` (`left != face_is_left`) of a value read off `interior_is_left()`, the rule's own door, which is not worth a row.

@@ -1,7 +1,7 @@
 ---
 id: the-tilted-rods-other-spins-row-runs-past-two-hours-at-1e-12-locally
 kind: issue
-title: germ_tilted_rod's other-spins row ran over 2h18m at 1e-12 on a session box, against 2096 s at 1e-9 and 486 s at 1e-6
+title: germ_tilted_rod's other-spins row is red at the default ε and 1e-6, and times out at 1e-12
 status: open
 opened: 2026-11-04
 priority: P2
@@ -86,3 +86,23 @@ this row's: at 2923 s it alone is 46% of a shard's budget, and a slower
 kernel path or runner moves that shard first.
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
+
+## Merged from `main-red-five-sweep-slow-rows-no-open-row-holds-at-b196687e2b` (2026-12-24)
+
+That row held five reds of 2026-12-06. This is the one that nothing else holds:
+`germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs`
+(`crates/sweep/tests/germ_tilted_rod.rs`), default ε. At β 0.5 and 0.6, each spin
+reads five `loop guard Torus × Cylinder` refusals where the row wants another
+sequence. The nightly of 2026-12-23 (run 51255719130) is still red on it at the
+default ε and at 1e-6, and it passes the 1,800 s limit at 1e-12.
+
+## 2026-12-24: the row is four
+
+`sectarms/guard-two-implicit-faces` builds the poses that the row refused,
+and splits it: `a_rod_whose_seam_crosses_the_lens_builds_under_every_op`,
+`a_steeper_rod_…`, `the_steepest_rod_…` and
+`the_lens_beside_the_rods_seam_refuses_every_op`. At opt 1 on a 4-core
+box at 1e-12, side by side, they took 2753, 1263, 1281 and 753 s, so the
+first is still a shard's longest and could be split by spin. All four are on
+the slow list and are
+started early under the ci profile.

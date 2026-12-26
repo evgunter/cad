@@ -51,19 +51,23 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::RadiusHeadroom {
             face: FaceKey::default(),
-            margin: decided(BlendDecision::RadiusHeadroom.key(), -1e-3, Sign::Negative),
+            margin: decided(
+                BlendDecision::RadiusHeadroom.erased(),
+                -1e-3,
+                Sign::Negative,
+            ),
             radius: 0.5,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
-            margin: decided(BlendDecision::FaceClearance.key(), -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::FaceClearance.erased(), -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
             fit: None,
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
-            margin: decided(BlendDecision::FaceClearance.key(), -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::FaceClearance.erased(), -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
             fit: None,
             cross_chain: true,
@@ -74,26 +78,30 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::KnifeEdge {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
-            margin: decided(BlendDecision::KnifeRoom.key(), -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::KnifeRoom.erased(), -1e-3, Sign::Negative),
             refusal: KnifeRefusal::NoRoom { radius: 1.2 },
         },
         BlendError::BallDoesNotFit {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
-            margin: decided(BlendDecision::BallRoom.key(), -0.2, Sign::Negative),
+            margin: decided(BlendDecision::BallRoom.erased(), -0.2, Sign::Negative),
             radius: 0.6,
         },
         BlendError::SpineIrregular {
-            margin: decided(BlendDecision::SpineRegularity.key(), -1e-3, Sign::Negative),
+            margin: decided(
+                BlendDecision::SpineRegularity.erased(),
+                -1e-3,
+                Sign::Negative,
+            ),
             radius: 0.5,
         },
         BlendError::ChainNotG1 {
             vertex: VertexKey::default(),
-            margin: decided(BlendDecision::ChainG1.key(), 1e-3, Sign::Positive),
+            margin: decided(BlendDecision::ChainG1.erased(), 1e-3, Sign::Positive),
             arm: MarginDiag::value(0.5),
         },
         BlendError::ConvexitySignFlip {
             edge: EdgeKey::default(),
-            margin: decided(geom_brep::WedgeRead::Sign.key(), -1e-3, Sign::Negative),
+            margin: decided(geom_brep::WedgeRead::Sign.erased(), -1e-3, Sign::Negative),
             chain: Convexity::Convex,
         },
         BlendError::UnbuiltEnd(UnbuiltEnd::Valence {
@@ -110,7 +118,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
             vertex: VertexKey::default(),
             margin: Some(decided(
-                BlendDecision::CornerIndependence.key(),
+                BlendDecision::CornerIndependence.erased(),
                 1e-12,
                 Sign::Zero,
             )),
@@ -126,7 +134,7 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross {
             edge: EdgeKey::default(),
-            margin: decided(BlendDecision::CutOffFeet.key(), -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::CutOffFeet.erased(), -1e-3, Sign::Negative),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
             vertex: VertexKey::default(),
@@ -144,7 +152,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::ObliqueMixedCorner {
             vertex: VertexKey::default(),
             odd: EdgeKey::default(),
-            margin: decided(BlendDecision::CapTransverse.key(), 1e-3, Sign::Positive),
+            margin: decided(BlendDecision::CapTransverse.erased(), 1e-3, Sign::Positive),
         },
         BlendError::SpineUnsupported {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
@@ -155,7 +163,7 @@ fn seeds() -> Vec<BlendError> {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "a curved support pair off one axis",
             miss: PairMiss::NotCoaxial(decided(
-                BlendDecision::SupportCoaxiality.key(),
+                BlendDecision::SupportCoaxiality.erased(),
                 1e-3,
                 Sign::Positive,
             )),
@@ -169,7 +177,7 @@ fn seeds() -> Vec<BlendError> {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "non-(plane–plane)",
             miss: PairMiss::NotCoaxial(decided(
-                BlendDecision::SupportCoaxiality.key(),
+                BlendDecision::SupportCoaxiality.erased(),
                 1e-3,
                 Sign::Positive,
             )),
@@ -180,7 +188,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::RingClearance.key()),
+                predicate: Some(BlendDecision::RingClearance.erased()),
                 terminal_sliver: false,
             },
         },
@@ -190,7 +198,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::RadiusHeadroom.key()),
+                predicate: Some(BlendDecision::RadiusHeadroom.erased()),
                 terminal_sliver: false,
             },
         },
@@ -203,7 +211,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::RingClearance.key()),
+                predicate: Some(BlendDecision::RingClearance.erased()),
                 terminal_sliver: false,
             },
         },
@@ -215,7 +223,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::ChainG1.key()),
+                predicate: Some(BlendDecision::ChainG1.erased()),
                 terminal_sliver: false,
             },
         },
@@ -251,7 +259,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::RingClearance {
             face: FaceKey::default(),
             chain: sweep::blend::Convexity::Convex,
-            margin: decided(BlendDecision::RingClearance.key(), -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::RingClearance.erased(), -1e-3, Sign::Negative),
             bounded: false,
         },
         BlendError::Op {

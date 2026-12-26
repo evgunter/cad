@@ -4,6 +4,8 @@ kind: issue
 title: main red at 1e-12: the torus-wall rows' moved poses are not finished bodies (CycleSideUndecided), so three slow rows stop before any verdict
 status: open
 opened: 2026-12-12
+priority: P2
+cost: M
 ---
 
 

@@ -2,11 +2,13 @@
 id: an-expensive-operation-makes-unrelated-actions-slow
 kind: issue
 title: One expensive operation, such as a boolean, makes every other action slow, even an extrude of an unrelated profile
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P0
 branch: ux/unrelated-edits
 cost: H
+closed: 2026-12-24
+pr: 10305
 ---
 
 
@@ -53,3 +55,9 @@ gather and checks, door, clearances, index). Case (a) is the one reported, and p
 For 1, keeping the finished nodes of a cancelled run as the next run's memo looks like the
 smallest change: the prefix's results are keyed by content like any other. It would not make a
 cancelled run anyone's picture.
+
+## Closed (2026-12-24)
+
+PR 10305. What a landing reads off a body is kept with the body: its gather, and whether its pieces can be counted. An extrude beside a finished boolean is drawn in 16 ms, where it took 1.4 s, and an edit made while the boolean runs no longer throws its work away.
+
+What is left of the wish has rows of its own, each P1: `a-cheap-result-waits-for-the-slow-one-beside-it`, `a-landings-checks-run-on-the-windows-own-thread` and `the-coincidence-door-proves-everything-again-after-every-edit`.

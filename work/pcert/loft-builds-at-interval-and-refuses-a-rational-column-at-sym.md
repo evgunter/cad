@@ -1,7 +1,7 @@
 ---
 id: loft-builds-at-interval-and-refuses-a-rational-column-at-sym
 kind: issue
-title: A three-section loft builds at Interval and refuses its line seam on a rational chart column at Sym<Interval>, over the same box
+title: A refined degree-1 loft builds at f64 and Interval and refuses its line seam on a rational chart column at Sym<f64>
 status: open
 opened: 2026-10-28
 priority: P2
@@ -69,3 +69,27 @@ It is not pinned as a row: the `Sym` loft costs about five minutes.
   second witness (the refined degree-1 loft at `Sym<f64>`) was not
   re-run.
 
+## Clean-up (2026-12-24)
+
+Retitled: the three-section loft of the first witness builds at
+`Sym<Interval>`. The second witness is what is left, and it was last run at
+PR 6528.
+
+## Read 2026-12-26 (nothing run)
+
+How do the scalars disagree on the column's shape? By structure, and not by
+a decision that the tier answers. The LINE limb of `seam_envelope`
+(`crates/geom-brep/src/pcurve_cache.rs`) asks `b.constant_weight()`, which
+is `Weights::constant` over `SpanLocate::plain_constant`. At `f64` and at
+`Interval` that is the value (`point_value`). At `Sym` (`sym.rs`) it is
+`Some` only where the weight's node is the literal of its value: "any other
+node, a constant expression included, may carry a symbol". So a weight that
+arithmetic made (a refined, blended or extracted column's) and that equals
+its neighbours in value reads as no constant, and the column as rational.
+
+So the first of the two guesses above (that the tier proved a weight
+relation) is out; the second holds. Which step of the refined loft computes
+the weights rather than copying them was not traced: that, and whether equal
+nodes that are not literals could count as one weight there, is the next
+read. `None` is documented as the conservative answer, so the refusal is no
+wrong certificate.

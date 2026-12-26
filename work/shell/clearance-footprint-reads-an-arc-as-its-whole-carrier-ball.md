@@ -2,8 +2,9 @@
 id: clearance-footprint-reads-an-arc-as-its-whole-carrier-ball
 kind: issue
 title: wall_clearance's footprint box holds an arc edge in its whole carrier ball (a circle arc in its whole circle), so it may read a facing pair whose footprints are apart
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [shell-clearance-footprint-reads-vertices-not-arcs, tilted-read-takes-a-spline-or-spiric-edge-as-its-carrier-ball]
@@ -36,3 +37,11 @@ an arc to within about the band, and a conic arc's box is closed form
 and not the carrier.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`carrier_box` and the carrier ball are out of the footprint.
+`edge_box_in` (`crates/topo/src/shell.rs`) reads each edge's box off
+`cover::edge_cover_linked`, and `geom::cover::Cover::arc` covers a conic
+arc over its own window (met with its whole conic), so a short arc on a
+large circle no longer reaches into a far footprint.

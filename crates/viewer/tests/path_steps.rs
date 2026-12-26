@@ -29,6 +29,9 @@ mod driven {
         for press in ["Add", "New profile"].iter().chain(adds) {
             click(&mut d, press);
         }
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d
     }
 
@@ -127,9 +130,8 @@ mod driven {
             "{}",
             d.dump()
         );
-        // A heading cannot follow a heading, nor a line to a point follow
-        // one: the row asks.
-        let mut d = profile("steps-ask", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
+        // A heading cannot follow a heading: a line along it does.
+        let mut d = profile("steps-ahead", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
         for press in [
             "pick a verb",
             "start at",
@@ -140,7 +142,12 @@ mod driven {
             click(&mut d, press);
         }
         click(&mut d, "Add step");
-        assert_eq!(count(&d, "pick a verb"), 1, "{}", d.dump());
+        assert_eq!(
+            (count(&d, "head at angle"), count(&d, "line to")),
+            (1, 1),
+            "{}",
+            d.dump()
+        );
     }
 
     /// **Four presses on one spot add four loops**, in the window that the
@@ -321,8 +328,8 @@ mod driven {
     }
 
     /// **A changed verb keeps what was typed**: a circle's radius as its
-    /// split circle's, and a side's end as the end of the straight that
-    /// runs on.
+    /// split circle's, and a side's end as the end of the arc that takes
+    /// its place.
     ///
     /// Red where the new step is placed as if its row were empty.
     #[test]
@@ -350,25 +357,28 @@ mod driven {
         typed(&mut d, "4 mm");
         typed(&mut d, "15 mm");
         d.click("line to", 1).expect("the second leg's verb");
-        click(&mut d, "continue straight to");
-        assert_eq!(count(&d, "continue straight to"), 1, "{}", d.dump());
+        click(&mut d, "arc onto");
+        assert_eq!(count(&d, "arc onto"), 1, "{}", d.dump());
         for number in ["4 mm", "15 mm"] {
             assert_eq!(count(&d, number), 1, "{number}: {}", d.dump());
         }
     }
 
     /// **A loop that is not closed names `Add step` only while it can be
-    /// pressed**: not under a row that has no verb yet.
+    /// pressed**: not under a row that has no verb yet. What stands beside
+    /// it says once how far the loop has got: no steps, then not closed.
     ///
     /// Red where the sentence names a greyed button.
     #[test]
     fn the_sentence_names_add_step_only_where_it_can_be_pressed() {
         let mut d = profile("steps-named", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
-        const NAMED: &str = "\"Add step\", under its rows, writes the next one";
-        assert!(d.dump().contains("loop 0 is not closed"), "{}", d.dump());
+        const NAMED: &str = "\"Add step\" writes the next one";
+        let said = |d: &Driver, words: &str| d.dump().matches(words).count();
+        assert_eq!(said(&d, "loop 0 has no steps yet"), 1, "{}", d.dump());
         assert!(!d.dump().contains(NAMED), "{}", d.dump());
         click(&mut d, "pick a verb");
         click(&mut d, "start at");
+        assert_eq!(said(&d, "loop 0 is not closed yet"), 1, "{}", d.dump());
         assert!(d.dump().contains(NAMED), "{}", d.dump());
     }
 

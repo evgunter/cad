@@ -2,8 +2,9 @@
 id: python-transform-door-doc-says-an-upstream-body
 kind: issue
 title: pncad-py's Node.transform rustdoc says 'a rigid placement of an upstream body', but the placers accept Instances
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P4
 ---
 
@@ -37,3 +38,7 @@ over `*.rs`/`*.md`/`*.py`/`*.pyi`; it cannot see a sentence that says
 "one body" in other words.
 
 - `crates/pncad-py/src/py/doc.rs` — `Node::transform`'s rustdoc, first line
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`Node.transform` retired. Placement is `Node.place` and `Doc.place`, whose docs do not say "an upstream body".

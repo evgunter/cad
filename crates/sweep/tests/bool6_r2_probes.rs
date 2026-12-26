@@ -25,7 +25,14 @@ fn four_squares() -> Vec<sweep::Section> {
 /// divide back to `step` exactly. The fold's margin IS `step`.
 fn middle_step(step: f64) -> Result<(), LoftError> {
     let places = stacked_at(&[-1.0, 0.0, step, 1.0]);
-    loft_body::<f64>(&four_squares(), &places, 2, Tol::witness()).map(|_| ())
+    loft_body::<f64>(
+        &four_squares(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .map(|_| ())
 }
 
 fn next_up(x: f64) -> f64 {
@@ -58,7 +65,7 @@ fn r2_middle_slab_at_every_band_edge_at_the_run_band() {
             assert_eq!((slab, corner), (1, 0), "step {s:e}");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::CornerPinned.key()),
+                Some(sweep::LoftRead::CornerPinned.erased()),
                 "step {s:e}"
             );
         }
@@ -105,6 +112,7 @@ fn r2_middle_slab_band_edges_at_interval() {
                 &stacked_at(&[-1.0, 0.0, s, 1.0]),
                 geom_core::Tol::witness(),
             ),
+            &sweep::LoftMatch::InOrder,
             2,
             tol,
         )
@@ -168,10 +176,16 @@ fn r2_a_rotated_top_loop_still_measures_the_centroid() {
     let sections = vec![rect, turned];
     let at = |z: f64| stacked_at(&[0.0, z]);
     let tol = Tol::witness();
-    let a = loft_body::<f64>(&sections, &at(1.0), 1, tol);
+    let a = loft_body::<f64>(&sections, &at(1.0), &sweep::LoftMatch::InOrder, 1, tol);
     assert!(a.is_ok(), "turned quarter: {:?}", a.err());
     assert!(matches!(
-        loft_body::<f64>(&sections, &at(0.5 * tol.eps()), 1, tol),
+        loft_body::<f64>(
+            &sections,
+            &at(0.5 * tol.eps()),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol
+        ),
         Err(LoftError::SectionsTouch {
             slab: 0,
             segments: [
@@ -188,7 +202,7 @@ fn r2_a_rotated_top_loop_still_measures_the_centroid() {
         })
     ));
     assert!(matches!(
-        loft_body::<f64>(&sections, &at(-1.0), 1, tol),
+        loft_body::<f64>(&sections, &at(-1.0), &sweep::LoftMatch::InOrder, 1, tol),
         Err(LoftError::ReversedStacking { slab: 0 })
     ));
     // And a 45° turn of a square (a twisted loft), three sections.
@@ -201,16 +215,21 @@ fn r2_a_rotated_top_loop_still_measures_the_centroid() {
         (-h * 2.0, 0.0),
     ]);
     let twisted = vec![sq.clone(), diamond, sq];
-    let t = loft_body::<f64>(&twisted, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
+    let t = loft_body::<f64>(
+        &twisted,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    );
     assert!(t.is_ok(), "twisted: {:?}", t.err());
 }
 
 /// **Claim 2 attack: sections with different vertex counts.** The
-/// skin's door refuses them by index before the fold can pair
-/// anything; the fold's own `next.len() != base.len()` arm is not
+/// match refuses them before the fold can pair anything; the fold's own `next.len() != base.len()` arm is not
 /// reachable through `loft_body`.
 #[test]
-fn r2_differing_vertex_counts_are_the_skins_refusal() {
+fn r2_differing_vertex_counts_are_the_matchs_refusal() {
     let pent = vec![ProfileLoop::polygon(
         [
             (1.0, 0.0),
@@ -223,11 +242,19 @@ fn r2_differing_vertex_counts_are_the_skins_refusal() {
         .map(|&(x, y)| Point2::new(x, y)),
     )];
     let sections = vec![loft_prism_sections()[0].clone(), pent];
-    match loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0]), 1, Tol::witness()) {
-        Err(LoftError::Skin(SkinError::SectionShapeMismatch { section, .. })) => {
-            assert_eq!(section, 1);
+    match loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    ) {
+        Err(LoftError::Skin(SkinError::Match(sweep::MatchError::VertexCounts {
+            counts, ..
+        }))) => {
+            assert_eq!(counts, [(0, 4), (1, 5)]);
         }
-        other => panic!("expected the skin's shape refusal, got {other:?}"),
+        other => panic!("expected the match's refusal, got {other:?}"),
     }
 }
 
@@ -240,7 +267,7 @@ fn r2_differing_vertex_counts_are_the_skins_refusal() {
 /// `sweep::LoftRead::Stacking` samples), then slab 1's first corner escalates.
 #[test]
 fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
-    let count_of = |name: &str, run: &dyn Fn()| {
+    let count_of = |name: geom_core::Predicate, run: &dyn Fn()| {
         let b = Bracket::open();
         run();
         let rec = b.finish();
@@ -252,34 +279,60 @@ fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
             .count();
         (v, e)
     };
-    let count = |run: &dyn Fn()| count_of(sweep::LoftRead::Stacking.key(), run);
+    let count = |run: &dyn Fn()| count_of(sweep::LoftRead::Stacking.erased(), run);
     let tol = Tol::witness();
     let five = vec![loft_prism_sections()[0].clone(); 5];
     assert_eq!(
         count(&|| {
-            loft_body::<f64>(&five, &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]), 2, tol).unwrap();
+            loft_body::<f64>(
+                &five,
+                &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]),
+                &sweep::LoftMatch::InOrder,
+                2,
+                tol,
+            )
+            .unwrap();
         }),
         (8, 0)
     );
     assert_eq!(
         count(&|| {
-            loft_body::<f64>(&five[..2], &stacked_at(&[0.0, 1.0]), 1, tol).unwrap();
+            loft_body::<f64>(
+                &five[..2],
+                &stacked_at(&[0.0, 1.0]),
+                &sweep::LoftMatch::InOrder,
+                1,
+                tol,
+            )
+            .unwrap();
         }),
         (2, 0)
     );
     assert_eq!(
         count(&|| {
-            let _ = loft_body::<f64>(&five[..4], &stacked_at(&[0.0, 1.0, 0.5, 2.0]), 2, tol);
+            let _ = loft_body::<f64>(
+                &five[..4],
+                &stacked_at(&[0.0, 1.0, 0.5, 2.0]),
+                &sweep::LoftMatch::InOrder,
+                2,
+                tol,
+            );
         }),
         (3, 0)
     );
     let mid = 0.5 * (1.0 + tol.k()) * tol.eps();
     let in_band = || {
-        let _ = loft_body::<f64>(&five[..4], &stacked_at(&[-1.0, 0.0, mid, 1.0]), 2, tol);
+        let _ = loft_body::<f64>(
+            &five[..4],
+            &stacked_at(&[-1.0, 0.0, mid, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        );
     };
     assert_eq!(count(&in_band), (2, 0));
     assert_eq!(
-        count_of(sweep::LoftRead::CornerPinned.key(), &in_band),
+        count_of(sweep::LoftRead::CornerPinned.erased(), &in_band),
         (4, 1)
     );
 }
@@ -296,8 +349,14 @@ fn r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body() {
     let sections = vec![quad([(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]); 17];
     let tol = Tol::witness();
     let curl = 2.2 * core::f64::consts::PI;
-    let built = loft_body::<f64>(&sections, &arc_spine_places(curl, 17), 3, tol)
-        .expect("the suite's own row says this builds");
+    let built = loft_body::<f64>(
+        &sections,
+        &arc_spine_places(curl, 17),
+        &sweep::LoftMatch::InOrder,
+        3,
+        tol,
+    )
+    .expect("the suite's own row says this builds");
     let g = topo::validate_geometric(&built.body, tol);
     println!("R2 self-overlap: tier-3 says {g:?}");
     assert!(topo::validate(&built.body).is_ok());

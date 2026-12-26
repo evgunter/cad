@@ -173,6 +173,7 @@ fn strip(circles: [geom::Curve3<f64>; 2]) -> (TorusFaceRegion<f64>, [geom::Curve
                 turn: crate::region::fixture_turn(t0, t0 + FRAC_PI_4),
                 forward,
                 slit: false,
+                covered: Default::default(),
             })
         }));
     }
@@ -397,6 +398,7 @@ fn a_sheets_parallels_read_an_edge_off_it_on_its_side() {
             turn: None,
             forward,
             slit: false,
+            covered: Default::default(),
         }
     };
     let edges = vec![edge(0.0, false), edge(1.0, true)];

@@ -73,6 +73,6 @@ pub fn escalation(diag: &Indeterminate) -> Escalation {
         margin_high,
         zero: diag.band.zero(),
         escalate: diag.band.escalate(),
-        predicate: diag.predicate,
+        predicate: diag.predicate.map(|p| p.name()),
     }
 }

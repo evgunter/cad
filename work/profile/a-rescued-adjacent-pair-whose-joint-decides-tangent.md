@@ -2,8 +2,9 @@
 id: a-rescued-adjacent-pair-whose-joint-decides-tangent
 kind: issue
 title: The shared-end rescue's joint-coupling fuzzer finds a pair whose joint decides Tangent
-status: open
+status: closed
 opened: 2026-10-23
+closed: 2026-12-24
 ---
 
 
@@ -30,3 +31,7 @@ escalated. That is either a soundness question for the rescue rule or
 a gap in the row's own model of the joint's lever. Undiagnosed. The
 first step is to replay the seed and pin it as a deterministic row
 beside the fix (discipline §8).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-seeded-pair-contact-fuzz-run-decides-a-rescued-joint-transversal`
+
+The same fuzz row and the same broken claim, on another draw. The seed and the pair are carried over.

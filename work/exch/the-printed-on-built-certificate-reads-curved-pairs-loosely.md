@@ -2,8 +2,9 @@
 id: the-printed-on-built-certificate-reads-curved-pairs-loosely
 kind: issue
 title: the printed-on-built certificate reads curved pairs loosely (the circle composite up to 28x on a sub-span trim, the conic frame bound on a near-round ellipse), so its tightness depends on the kind pair and a declined spline can refuse where its promotion certifies
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -47,3 +48,10 @@ an arc. They are the recognizer's `arc_residual` (composites plus
 turning), `arc_on_circle` (sinusoid extremes) and the conic frame bound.
 A fix might fold them into one, e.g. a trim-aware composite tight enough
 for the conic pairs too.
+
+## Fixed (2026-12-24)
+
+By `exch/printed-on-built`: the general certificate
+(`step_import`'s `stand_off`) is read beside each pair's closed form and
+the lesser bound is taken, so a loose closed form decides nothing.
+`cyl_declined_loose` imports at every run tolerance.

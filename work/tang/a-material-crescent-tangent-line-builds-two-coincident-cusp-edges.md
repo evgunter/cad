@@ -123,3 +123,12 @@ touching along it, or one, and which is not decided.
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the form is decided, and today a rod tangent to a plate's face from
   inside mints a record that the census contradicts, and splits refuse.
+
+## 2026-12-24: a bar with one arc for a side (SECTARMS)
+
+A bar over `y ∈ [−1.4, 1.4]`, its outline in `x, z` a rectangle with one side
+an arc bowed inward (from `x = 1` at z = 0 and 2 to `x = 0.6` at z = 1), in
+common with a box whose face is `x = 0.6`, refuses `CarryRefused { row: Found,
+refusal: Unread }`, and builds for the bar less the box and for the union.
+The same with the face within 0.3 ε of 0.6. It is the common part of this
+row's *Owed* 1, with a plane and a cylinder wall.

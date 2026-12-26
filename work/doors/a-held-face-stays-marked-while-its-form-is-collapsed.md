@@ -2,11 +2,11 @@
 id: a-held-face-stays-marked-while-its-form-is-collapsed
 kind: issue
 title: A held face stays marked while the Add-feature section is collapsed, and the latch stops following the selection
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
-rides_with: a-seated-tools-held-node-is-drawn-nowhere
 ---
 
 
@@ -59,3 +59,7 @@ Its trigger, D′3 (PR 5636), merged at `29110056`. A PR number in `blocked_on` 
 Cut from DOORS into HELD (DOORS over budget at 52 of 30 once D′3's triggers fired; `work/doors/log.md`, 2026-11-01). Id and body unchanged. (DOORS orchestrator)
 
 Moved from HELD to DOORS on 2026-11-20, by `git mv`, when HELD merged into DOORS: HELD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOORS carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The latch is now the `ProfileOnFace` tool (`crates/viewer/src/onface.rs`, `OnFaceTool`). `frame_marks` (`crates/viewer/src/pane/viewport.rs`) marks its face only while the create section is drawn (`.filter(|_| create_drawn)`). The seated-tool half stays on `a-seated-tools-held-node-is-drawn-nowhere`.

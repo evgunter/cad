@@ -44,10 +44,7 @@ fn rod(r: f64, cx: f64) -> Body<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0 * H,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0 * H, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()
@@ -86,7 +83,7 @@ fn rims(t_a: f64, t_b: f64) -> (Body<f64>, Body<f64>) {
     )
 }
 
-/// `o` on `x` and `y`, with the signs `topo::ReduceRead::SheetsPart` decided
+/// `o` on `x` and `y`, with the signs `topo::TouchSheetsRead::Part` decided
 /// on the way, in decision order.
 fn op_reading_the_parting(
     o: BooleanOp,
@@ -99,7 +96,7 @@ fn op_reading_the_parting(
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == topo::ReduceRead::SheetsPart.key())
+        .filter(|v| v.predicate == topo::TouchSheetsRead::Part.erased())
         .map(|v| v.sign)
         .collect();
     (got, parted)
@@ -114,7 +111,7 @@ fn op_reading_the_parting(
 /// the side where `B`'s dips below `A`'s: `∫|y|·|tan t_a − tan t_b|`
 /// over a half disc, `(2/3)|tan t_a − tan t_b|`. The walls part there:
 /// each leaves the crossing away from the other, about the ruling, so
-/// `topo::ReduceRead::SheetsPart` reads Negative. With `A` first the sweep
+/// `topo::TouchSheetsRead::Part` reads Negative. With `A` first the sweep
 /// reads `A`'s rim against `B`'s wall, bounded there by `B`'s rim; with
 /// `B` first, the other way about.
 fn builds_at_its_closed_form((t_a, t_b): (f64, f64), ops: &[(BooleanOp, &str)]) {

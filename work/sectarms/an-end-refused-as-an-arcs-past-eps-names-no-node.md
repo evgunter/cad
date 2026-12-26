@@ -4,6 +4,7 @@ kind: issue
 title: An edge end refused more than ε from a node says neither which node nor how far
 status: open
 opened: 2026-12-23
+cost: E
 priority: P3
 ---
 

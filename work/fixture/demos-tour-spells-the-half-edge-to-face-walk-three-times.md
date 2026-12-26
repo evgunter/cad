@@ -2,8 +2,9 @@
 id: demos-tour-spells-the-half-edge-to-face-walk-three-times
 kind: issue
 title: demos/tour spells the half-edge to face walk three times, twice byte-identically
-status: open
+status: closed
 opened: 2026-09-19
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -72,3 +73,7 @@ about a walk written inline, but it is text, so no cargo root and no
 Moved from `work/issues/` to `work/helper/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+No `parent_loop` walk is left anywhere under `demos/`, and neither are the helpers the row names.

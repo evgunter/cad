@@ -9,7 +9,7 @@
 //! thin drums, each also inside out.
 //!
 //! At a dual, whose lane holds no values, the role is its base's read on
-//! the body copied out (`AtRestPolicy::roles_at_base`): the rows below pin
+//! the body copied out (`props::roles_at_base`): the rows below pin
 //! that too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -164,7 +164,6 @@ fn word(read: &Result<ShellRole, ShellClassifyError>) -> String {
         }
         Err(ShellClassifyError::Props { .. }) => "Props".into(),
         Err(ShellClassifyError::ZeroVolume { .. }) => "ZeroVolume".into(),
-        Err(ShellClassifyError::Straddles { .. }) => "Straddles".into(),
         Err(ShellClassifyError::Escalated { .. }) => "Escalated".into(),
         Err(other) => format!("{other}"),
     }
@@ -312,14 +311,15 @@ fn the_structural_and_certified_role_reads_agree_on_the_battery() {
 /// interval re-derivation**: each body the structural door validates
 /// hands back its certificate, and `AtMost`, `AtLeast` and `Contains`
 /// asked of it against bounds about the body's volume settle to what the
-/// volume says, or stop unsettled, and none refuses. Every line is
-/// printed before the verdicts are compared.
+/// volume says, or stop unsettled, or are undetermined, and none refuses
+/// otherwise. A relation left undetermined holds at the tolerance it is
+/// told. Every line is printed before the verdicts are compared.
 #[test]
 fn predicates_on_a_structural_certificate_settle_to_the_volume() {
-    use crate::props::{SettleVerdict, Stop};
+    use crate::props::{HoldsAt, MassPropsError, SettleVerdict, Stop};
     let tol = Tol::witness();
     let mut wrong = Vec::new();
-    let mut settled = 0usize;
+    let (mut settled, mut undetermined) = (0usize, 0usize);
     for case in bodies::<f64>(tol) {
         let Some(body) = case.body else { continue };
         let Ok(_) = crate::validate::validate_geometric_certificate_structural(&body, tol) else {
@@ -337,6 +337,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                             format!("AtMost {k}V"),
                             Settle::AtMost {
                                 bound: b,
+                                tolerance: 0.0,
                                 name: geom_core::test_support::StandIn::Reading.erased(),
                             },
                             Some(v <= b),
@@ -345,6 +346,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                             format!("AtLeast {k}V"),
                             Settle::AtLeast {
                                 bound: b,
+                                tolerance: 0.0,
                                 name: geom_core::test_support::StandIn::Reading.erased(),
                             },
                             Some(v >= b),
@@ -368,10 +370,13 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                 )
                 .collect();
         for (what, settle, truth) in asks {
-            let answer = crate::validate::validate_geometric_certificate_structural(&body, tol)
-                .expect("the structural door validated it above")
-                .measure(settle.within(crate::test_support::pinned_budget()))
-                .map(|m| m.stop);
+            let ask = |settle: Settle<f64>| {
+                crate::validate::validate_geometric_certificate_structural(&body, tol)
+                    .expect("the structural door validated it above")
+                    .measure(settle.within(crate::test_support::pinned_budget()))
+                    .map(|m| m.stop)
+            };
+            let answer = ask(settle);
             let said = match &answer {
                 Ok(Stop::Settled(SettleVerdict::Holds(h))) => format!("Holds({h})"),
                 Ok(stop) => format!("{stop:?}"),
@@ -387,9 +392,30 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
             };
             println!("pred\t{}\t{what}\t{said}", case.name);
             // A body the structural door validated answers every predicate:
-            // it settles or stops, and never refuses.
-            if answer.is_err() {
-                wrong.push(format!("{} {what}: refuses, {said}", case.name));
+            // it settles or stops, or the model does not determine it.
+            match &answer {
+                Err(MassPropsError::Undetermined {
+                    holds_at: HoldsAt::Tolerance(least),
+                    ..
+                }) => {
+                    undetermined += 1;
+                    let mut again = settle;
+                    if let Settle::AtMost { tolerance, .. } | Settle::AtLeast { tolerance, .. } =
+                        &mut again
+                    {
+                        *tolerance = *least;
+                    }
+                    let restated = ask(again);
+                    if restated != Ok(Stop::Settled(SettleVerdict::Holds(true))) {
+                        wrong.push(format!(
+                            "{} {what}: told {least:e}, and there {restated:?}",
+                            case.name
+                        ));
+                    }
+                }
+                Err(MassPropsError::Undetermined { .. }) => undetermined += 1,
+                Err(_) => wrong.push(format!("{} {what}: refuses, {said}", case.name)),
+                Ok(_) => {}
             }
             if let Ok(Stop::Settled(SettleVerdict::Holds(h))) = answer {
                 settled += 1;
@@ -403,6 +429,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
         }
     }
     assert!(settled > 0, "no predicate settled");
+    assert!(undetermined > 0, "no predicate was left undetermined");
     assert!(
         wrong.is_empty(),
         "a predicate settled against the volume:\n{}",
@@ -412,7 +439,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
 
 /// **A dual's structural door reads a needle as its base does**: no
 /// aimed ray reads the needle, so its role is read at the base on the
-/// body copied out ([`crate::props::AtRestPolicy::roles_at_base`]), and
+/// body copied out ([`crate::props::roles_at_base`]), and
 /// the needle validates at both scalars.
 #[test]
 fn a_duals_structural_door_reads_a_needle_as_its_base() {
@@ -494,8 +521,8 @@ fn a_duals_poisoned_sign_refuses_on_its_copy() {
 #[test]
 fn the_certificate_is_open_where_the_sum_decides() {
     let tol = Tol::witness();
-    if (tol.eps() - 1e-12).abs() > 1e-18 {
-        test_utils::vacuity::stood_down("eps is not 1e-12", "the tilted needle drum");
+    if tol.eps() != test_utils::least_eps() {
+        test_utils::vacuity::stood_down("eps is not the least", "the tilted needle drum");
         return;
     }
     let band = Band::linear(tol).unwrap();

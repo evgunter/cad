@@ -2,10 +2,13 @@
 id: viewer-error-display-prose-bans-one-identifier-per-arm
 kind: issue
 title: viewer's error_display prose helper bans one identifier per arm, so a sibling leak passes at 29 call sites
-status: open
+status: closed
 opened: 2026-09-19
 priority: P4
 cost: E
+branch: embedsmooth/quick-fixtures
+closed: 2026-12-26
+pr: 11463
 ---
 
 Found by S-DUP's F6 fold of `crates/viewer/tests/panel_edits.rs`, whose
@@ -49,10 +52,10 @@ Two further clauses `assert_f6` carries and `prose` does not: the
 **field-punctuation** ban (`"node:"`-shaped tokens) and
 `assert_ne!(shown, format!("{err:?}"))`.
 
-## Why this is not the row the CENSUS program already has
+## Why this is not the row the CENSUS program had
 
 `work/bind/the-field-brace-fingerprint-is-spelled-at-eight-sites-in-six-crates`
-lists this file as one of seven sites re-spelling the `" { "` needle,
+(closed as not wanted) lists this file as one of seven sites re-spelling the `" { "` needle,
 and that is a true and different fact: its class is
 `pncad-py`'s `reads_as_prose` and its complaint is the missing
 bare-CamelCase fingerprint. The defect here is the **identifier half**,
@@ -109,3 +112,12 @@ The new arm's Display is covered by an in-module row in `camera.rs`
 which asserts what the arm's own sentence must say rather than what
 the census asserts about every arm — so the gap here is the census's,
 not the arm's.
+
+## Closed
+
+`prose` takes a ban list, and each enum's sites pass its whole
+`f6_variants!` roster, so a leaked sibling fails and a new variant stops
+the suite compiling. `CameraError`, `CameraOpError`, `IdMapError` and
+`EdgeNameFault` have a case for every arm. The arms of the other enums
+that no suite renders are in
+`viewer-error-display-renders-no-case-for-ten-arms`.

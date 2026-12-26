@@ -2,10 +2,11 @@
 id: a-cylinder-face-is-re-anchored-before-its-parse-because-the-parse-reads-its-axis-point
 kind: issue
 title: A cylinder face's record is still slid to the face before its parse, because the parse reads its rims against the axis point and refuses at 1e-12 without it
-status: open
+status: closed
 opened: 2026-12-18
 priority: P3
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -45,3 +46,21 @@ axis origin's distance. Then drop the slide for cylinders in
 waits on it. Measure: the strip records of
 `a_cylinder_face_reads_no_datum_at_a_lever.rs` at an ε of `1e-12`
 with no pinned band, 200 km up the axis.
+
+## Closed (NEARPOINT, `nearpoint/cylinder-axis`, 2026-12-24)
+
+The parse reads each rim's centre and each ruling's ends by their feet
+on the axis as stored, and the slide is gone. Measured as asked, the
+strip records at an ε of `1e-12` with no pinned band:
+
+- At `f64`, 10 km up the axis, the strips of 10 m to 2.5 km are read,
+  their rims `1.6e-13` to `1.8e-13` off the stored axis.
+- At 200 km they are still refused, and rightly: the 60-digit reference
+  puts the stored rims `3.02e-12` off the stored axis, and the parse
+  reads `3.02e-12`. Origins near 200 km whose rounding leaves the axis
+  within `1e-13` of the rim are read
+  (`a_tilted_rods_far_origin_reads_as_one_at_its_rim`).
+- A 12.5 km strip is refused for its rims' tilt
+  (`a-rims-tilt-off-its-cylinder-is-read-as-one-less-a-cosine-and-rounds-at-the-rims-radius`).
+- At the interval scalar the axis's direction costs `2.6e-12` at 10 km,
+  so these escalate there.

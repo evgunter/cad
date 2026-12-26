@@ -14,9 +14,10 @@ use editor_core::AuthoredNode;
 use test_utils::refusal::tagged;
 
 use crate::fixture::len;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, LoopProgram, Node, NodeStanding,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, evaluate,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
 };
 use geom_core::Tol;
 
@@ -65,6 +66,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: outer_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         }),
     );
     let inner_profile = insert(&mut doc, Box::new(square(gap, 1.0)));
@@ -73,6 +75,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: inner_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         }),
     );
     // Both boxes stand on the same plane — that is the whole point of
@@ -332,19 +335,12 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
             sections: Vec::new(),
         },
-        // The seam arm carries the iso-extraction refusal itself. A
-        // control-count mismatch is the invariant
-        // `geom_brep::boundary_iso_u` can break, and carrying it is
-        // what lets a kernel-bug report name WHICH structure the
-        // corrupt wall broke rather than only that one did.
-        K::Loft(sweep::LoftError::SeamStructure {
-            source: geom_core::spline::Built::new(
-                geom_core::spline::SplineError::ControlCountMismatch {
-                    control: 3,
-                    expected: 4,
-                },
-            ),
-        }),
+        K::Loft(sweep::LoftError::Skin(sweep::SkinError::Structure(
+            geom_core::spline::Built::new(geom_core::spline::SplineError::ControlCountMismatch {
+                control: 3,
+                expected: 4,
+            }),
+        ))),
         K::Blend {
             verb: sweep::blend::BlendKind::Chamfer,
             error: sweep::blend::BlendError::Repeated {
@@ -423,10 +419,8 @@ fn a_kernel_payload_arm_forwards_the_payloads_own_message() {
 /// interpolation from any arm below reddens this immediately.
 ///
 /// The three cases are the workspace's source-carrying nestings:
-/// `LoftError`'s two (`SeamStructure`'s built `SplineError` — the
-/// `boundary_iso_u` refusal whose own `# Errors` section promises it is
-/// *surfaced rather than swallowed* — and `StackingEscalated`'s
-/// `Indeterminate`), plus the three-layer `Split` chain the roster
+/// `LoftError`'s two (its skin's built `SplineError`, and
+/// `StackingEscalated`'s `Indeterminate`), plus the three-layer `Split` chain the roster
 /// already carries and was equally vacuous about.
 #[test]
 fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
@@ -441,7 +435,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
     let escalation = geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(2e-10),
         band: geom_core::Band::linear(geom_core::Tol::witness()).expect("a witness band forms"),
-        predicate: Some(sweep::LoftRead::Stacking.key()),
+        predicate: Some(sweep::LoftRead::Stacking.erased()),
         terminal_sliver: false,
     };
     let band = geom_core::BandError::Empty {
@@ -451,9 +445,9 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 
     let cases: Vec<(K, String)> = vec![
         (
-            K::Loft(sweep::LoftError::SeamStructure {
-                source: geom_core::spline::Built::new(spline.clone()),
-            }),
+            K::Loft(sweep::LoftError::Skin(sweep::SkinError::Structure(
+                geom_core::spline::Built::new(spline.clone()),
+            ))),
             geom_core::spline::Built::new(spline.clone()).to_string(),
         ),
         (
@@ -548,7 +542,7 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
             ResolveError::Vanished {
                 name: name(EntityKind::Face),
                 diagnosis: Diagnosis::PredicateFlip {
-                    predicate: editor_core::names::NameRead::OnMemberEdge.key(),
+                    predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
                     from: geom_core::Sign::Zero,
                     to: geom_core::Sign::Positive,
                 },

@@ -34,15 +34,19 @@
 //! of that body is already written, on it or on a copy, a new number in
 //! it.
 //!
-//! It runs no predicate of its own but the shell door's
-//! ([`topo::classify_shells`]), which says of each counted body whether
-//! its pieces can be counted at all.
+//! **A piece is a solid of a finished body**, since a finished body has
+//! one outer shell to each solid, and any other shell is a cavity's wall.
+//! A solid's only shell is outer. Where a solid has more, tier 3's check
+//! 10 read the role of each, and refused the body where one does not read
+//! or two are outer. So the count decides nothing of its own. A box
+//! scalar's leaf holds no verdict, so its finish is asked, and one that
+//! does not finish is a finding and not a count
+//! ([`crate::eval::Held::unfinished`]).
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::{CertifiedBounds, Decide, Tol};
-use topo::{ShellClassifyError, ShellRole, classify_shells};
+use geom_core::{Decide, Tol};
 
 use crate::VarId;
 use crate::doc::Doc;
@@ -151,6 +155,14 @@ impl<T: Decide> Reader<T> {
             env: OnceCell::new(),
         }
     }
+}
+
+/// A member's key as `env` values it, `None` where an index has no
+/// value or one no member stands at.
+fn key_at<T: Decide>(key: &[VarId], env: &crate::expr::VarEnv<T>) -> Option<Vec<u32>> {
+    (key.iter())
+        .map(|&index| u32::try_from(crate::expr::eval_var_count(index, env).ok()?).ok())
+        .collect()
 }
 
 /// A count as the evidence holds it.
@@ -287,10 +299,12 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
                     continue;
                 }
                 Err(
-                    NodeStanding::NotEvaluated { .. }
-                    | NodeStanding::NotInDocument { .. }
+                    NodeStanding::NotInDocument { .. }
+                    | NodeStanding::NotAsked { .. }
                     | NodeStanding::Members { .. },
-                ) => continue,
+                ) => {
+                    continue;
+                }
             };
             for (at, value) in members(stand) {
                 let ValuePayload::Assertion(verdict) = &value.payload else {
@@ -321,10 +335,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             let select = self.doc.selection(var)?;
             Some(self.read(&self.doc.selected_body(select), reader))
         };
-        let each = |members: &crate::Bodies<BodyRead<VarId>>| {
-            entries(members)
-                .into_iter()
-                .flat_map(|read| self.read(read, reader))
+        let each = |members: &crate::Bodies<VarId>| {
+            (members.entries().iter())
+                .flat_map(|entry| self.listed(entry, reader))
                 .collect::<Vec<_>>()
         };
         let made = match self.doc.node(node) {
@@ -335,7 +348,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             Some(Node::Fillet { selection, .. } | Node::Chamfer { selection, .. }) => {
                 selected(*selection).map(|read| (read, Follows::Sum))
             }
-            Some(Node::Shell { open, .. }) => selected(*open).map(|read| (read, Follows::Sum)),
+            Some(Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. }) => {
+                selected(*faces).map(|read| (read, Follows::Sum))
+            }
             Some(Node::Union { members }) => Some((each(members), Follows::One)),
             Some(Node::Intersect { members }) => Some((each(members), Follows::Product)),
             Some(Node::Assemble { members }) => Some((each(members), Follows::Sum)),
@@ -391,6 +406,39 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         }
     }
 
+    /// The environment `reader` reads an index in.
+    fn env_of<'r>(&self, reader: &'r Reader<T>) -> &'r crate::expr::VarEnv<T> {
+        reader.env.get_or_init(|| {
+            let mut env = self.ev.env.clone();
+            let at: Vec<(VarId, i64)> = (reader.at.iter())
+                .map(|&(index, value)| (index, i64::from(value)))
+                .collect();
+            self.doc.bind_member(&mut env, &at);
+            env
+        })
+    }
+
+    /// **The bodies a list's `entry` lists**: a splice's, the family's
+    /// members that the entry lists ([`crate::Spell::lists`]), of a row those
+    /// in it; any other's, the body it reads ([`Self::read`]).
+    fn listed(&self, entry: &crate::Spell<VarId>, reader: &Reader<T>) -> Vec<Read<'a, T>> {
+        // A splice reads the family, and lists what is in its row.
+        let whole = BodyRead::plain(entry.read().read);
+        let read = if entry.is_splice() {
+            &whole
+        } else {
+            entry.read()
+        };
+        let mut out = self.read(read, reader);
+        // A key with no value refused the list where it was evaluated.
+        let value = |key: &[VarId]| key_at(key, self.env_of(reader));
+        out.retain(|read| match read {
+            Read::Body(at) if entry.is_splice() => entry.lists(&at.member, value) != Some(false),
+            Read::Body(_) | Read::Part(_) => true,
+        });
+        out
+    }
+
     /// **The bodies `read` reads**, as the member `reader` stands at reads
     /// them: the member an index picks, every member of a yield read
     /// whole, the reader's own member of any other family. None where the
@@ -418,22 +466,8 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             Stand::Family(family) => &family.members,
         };
         if !at.is_empty() {
-            let env = reader.env.get_or_init(|| {
-                let mut env = self.ev.env.clone();
-                let at: Vec<(VarId, i64)> = (reader.at.iter())
-                    .map(|&(index, value)| (index, i64::from(value)))
-                    .collect();
-                self.doc.bind_member(&mut env, &at);
-                env
-            });
-            let member: Option<Vec<u32>> = at
-                .iter()
-                .map(|&index| {
-                    let value = crate::expr::eval_var_count(index, env).ok()?;
-                    u32::try_from(value).ok()
-                })
-                .collect();
-            return member
+            let env = self.env_of(reader);
+            return key_at(at, env)
                 .filter(|member| family.at(member).is_some())
                 .map(body)
                 .into_iter()
@@ -477,9 +511,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
                 match self.doc.node(at.node) {
                     Some(Node::Assemble { members }) => {
                         let reader = self.reader(&at);
-                        for member in entries(members) {
-                            if member.read == step {
-                                next.extend(self.read(member, &reader));
+                        for entry in members.entries().iter() {
+                            if entry.read().read == step {
+                                next.extend(self.listed(entry, &reader));
                             }
                         }
                     }
@@ -530,6 +564,12 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         }
     }
 
+    /// Why the body at `at` is no finished one, `None` where it is, or is ∅.
+    fn unfinished(&self, at: &At, tol: Tol) -> Option<topo::NotFinished> {
+        let body = body_at(self.value(at)?, at.port)??;
+        body.holding().unfinished(tol)
+    }
+
     /// **The bodies the check counts**, each once: every `⊔`'s arrivals,
     /// in document order, then the product. A counted body that is itself
     /// a `⊔`'s is its arrivals', and a part's piece is the part's.
@@ -547,14 +587,13 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             let Some(Node::Assemble { members: arrivals }) = self.doc.node(id) else {
                 continue;
             };
-            let arrivals = entries(arrivals);
-            for arrival in &arrivals {
+            for arrival in arrivals.reads() {
                 built(arrival.read)?;
             }
             for (at, _) in self.ev.stand(id).map(members).unwrap_or_default() {
                 let reader = Reader::at(at);
-                for arrival in &arrivals {
-                    out.extend(self.read(arrival, &reader));
+                for arrival in arrivals.entries().iter() {
+                    out.extend(self.listed(arrival, &reader));
                 }
             }
         }
@@ -773,117 +812,52 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
     }
 }
 
-/// The reads a list spells, in order.
-fn entries(members: &crate::Bodies<BodyRead<VarId>>) -> Vec<&BodyRead<VarId>> {
-    match members {
-        crate::Bodies::Family(read) => vec![read],
-        crate::Bodies::Spelled(entries) => entries.iter().map(crate::Spell::read).collect(),
-    }
-}
-
 /// The solids of a part's piece.
 fn piece_solids<T: topo::AtRestPolicy + Decide>(piece: &Piece<T>) -> u32 {
     count(piece.bodies.iter().map(|body| solids(body.as_ref())).sum())
 }
 
 /// **The connectedness resident's pass**: in the order the counted bodies
-/// are read, each that cannot be counted, then each operation that leaves
+/// are read, each that does not finish, then each operation that leaves
 /// one in more pieces than the document states, loud, and then every one
 /// an assertion says is meant, quiet, naming it.
 ///
 /// # Errors
 ///
-/// [`ChecksError::Placement`] where a counted body has no value, and
-/// [`ChecksError::Band`] where the tolerance forms no band.
-// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
-// doors run
-pub(super) fn connectedness<
-    P: crate::program::ProfilePayload,
-    T: Decide + CertifiedBounds + topo::CertifiedPolicy,
->(
+/// [`ChecksError::Placement`] where a counted body has no value.
+pub(super) fn connectedness<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     tol: Tol,
 ) -> Result<Vec<CheckFinding>, ChecksError> {
     let walk = Walk::of(doc, ev);
     let mut findings = Vec::new();
-    let mut readable = Vec::new();
+    let mut finished = Vec::new();
     for at in walk.subjects()? {
-        match uncountable(&walk, &at, tol)? {
-            Some(evidence) => findings.push(CheckFinding {
+        match walk.unfinished(&at, tol) {
+            Some(refused) => findings.push(CheckFinding {
                 check: CheckId::Connectedness,
                 subject: walk.subject(&at),
-                evidence,
+                evidence: CheckEvidence::NotAtRest {
+                    errors: refused.as_slice().to_vec(),
+                },
                 quiet: None,
             }),
-            None => readable.push(at),
+            None => finished.push(at),
         }
     }
     let mut told = BTreeSet::new();
-    for at in readable.iter().filter(|at| walk.counted[at].exceeds()) {
+    for at in finished.iter().filter(|at| walk.counted[at].exceeds()) {
         for at in walk.origins(at) {
             if told.insert(at.clone()) {
                 findings.push(walk.finding(&at, None));
             }
         }
     }
-    for (at, said) in readable.iter().flat_map(|at| walk.answered(at)) {
+    for (at, said) in finished.iter().flat_map(|at| walk.answered(at)) {
         if told.insert(at.clone()) {
             findings.push(walk.finding(&at, Some(said)));
         }
     }
     Ok(findings)
-}
-
-/// **Why the pieces of the body at `at` cannot be counted**, `None` where
-/// they can: every shell's role reads.
-// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
-// doors run
-fn uncountable<
-    P: crate::program::ProfilePayload,
-    T: Decide + CertifiedBounds + topo::CertifiedPolicy,
->(
-    walk: &Walk<'_, P, T>,
-    at: &At,
-    tol: Tol,
-) -> Result<Option<CheckEvidence>, ChecksError> {
-    let Some(Some(body)) = walk.value(at).and_then(|value| body_at(value, at.port)) else {
-        return Ok(None);
-    };
-    // The shell door takes a finished body: a box scalar's leaf is taken
-    // here (`Held::finished`).
-    let finished = match body.holding().finished(tol) {
-        Ok(finished) => finished,
-        Err(findings) => {
-            return Ok(Some(CheckEvidence::NotAtRest {
-                errors: findings.as_slice().to_vec(),
-            }));
-        }
-    };
-    match classify_shells(&*finished, tol) {
-        Ok(classes) => {
-            debug_assert_eq!(
-                classes
-                    .iter()
-                    .filter(|c| c.role == ShellRole::Outer)
-                    .count(),
-                solids(Some(body)),
-                "a solid is one piece, bounded by one outer shell"
-            );
-            Ok(None)
-        }
-        Err(ShellClassifyError::Band { error }) => Err(ChecksError::Band { error }),
-        Err(
-            source @ (ShellClassifyError::Escalated { .. }
-            | ShellClassifyError::ZeroVolume { .. }
-            | ShellClassifyError::Straddles { .. }
-            | ShellClassifyError::RayInBand { .. }
-            | ShellClassifyError::Corner { .. }),
-        ) => Ok(Some(CheckEvidence::Escalated { source })),
-        Err(
-            source @ (ShellClassifyError::Props { .. }
-            | ShellClassifyError::Ray { .. }
-            | ShellClassifyError::SignUnresolved { .. }),
-        ) => Ok(Some(CheckEvidence::Unsupported { source })),
-    }
 }

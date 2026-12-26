@@ -1,7 +1,7 @@
 ---
 id: three-readings-of-a-non-iso-boundary-disagree-on-a-line-on-a-sphere
 kind: issue
-title: Three readings of a non-iso boundary (topo props' trim routing, props' IsoChart::reads, Pcurve::is_non_iso_form) disagree on a line on a sphere
+title: Two readings of a non-iso boundary (topo props' trim routing and props' IsoChart::reads) disagree on a line on a sphere
 status: open
 opened: 2026-11-17
 priority: P3
@@ -35,3 +35,5 @@ goes. Found by PR 7041's second review.
 One home of the kind table (`IsoChart` is the candidate: it is already
 the one home inside props), read by `topo`'s trim routing, with the image
 form's reading stated as what the mint stored when the kinds agree.
+
+2026-12-24 (tracker clean-up): two readings are left. The mesher's route no longer asks `Pcurve::is_non_iso_form` (PR 8613), and only a test calls it; whether it stays is `the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller`. `trims` in `crates/topo/src/props.rs` and `IsoChart::reads` still differ on a line on a sphere.

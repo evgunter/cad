@@ -5,6 +5,7 @@ title: mate::solve::on_an_axis reads a value's upper end as a sign at Sym<Interv
 status: open
 priority: P2
 opened: 2026-12-13
+cost: E
 ---
 
 `crates/editor-core/src/mate/solve.rs:443` (`on_an_axis`) decides a

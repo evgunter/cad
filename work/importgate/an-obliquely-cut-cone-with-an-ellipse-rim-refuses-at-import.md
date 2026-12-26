@@ -2,8 +2,9 @@
 id: an-obliquely-cut-cone-with-an-ellipse-rim-refuses-at-import
 kind: issue
 title: an obliquely cut Open CASCADE cone, its rim an ELLIPSE, refuses at import: the pole-form meridian reads no crossing of a conic other than a circle
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -18,3 +19,7 @@ To close: a line × ellipse crossing in `crossings` (the generator meets the ell
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
 
 - 2026-11-25 — evidence from `lathe/import-wrap-tip` (LATHE): import's pole form is the wrap tip now, so a seam generator ending at a valence-1 apex is adopted as stated and nothing is cut. The probe's two files (slope 0 and 0.2) import with no record and measure their closed form; the row is `an_obliquely_cut_open_cascade_cone_imports_as_stated`. What this row's title names no longer refuses. What still refuses is the shape with no seam: a cone face holding its apex inside an ellipse rim, where the pass mints a wrap edge to the rim (`require_read_carriers`, `foreign_carrier`), and an apex placed inside an ellipse edge (`scan`'s `InsideEdge`). The fix this row describes is unchanged for those.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-singularity-pass-refuses-boundary-carriers-its-meeting-reader-reads`
+
+The file the title names imports since 2026-11-25 (`an_obliquely_cut_open_cascade_cone_imports_as_stated`). What still refused is a face holding its pole or apex inside an ellipse boundary, the gate that row lifts.

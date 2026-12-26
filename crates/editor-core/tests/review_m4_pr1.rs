@@ -80,6 +80,7 @@ fn body(doc: Doc) -> (Doc, RecipeNodeId) {
             node: Box::new(editor_core::Node::Extrude {
                 profile: ids[0].into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         }],
@@ -294,7 +295,7 @@ fn r2_contradictory_param_dims_caught_downstream() {
     .unwrap();
     // eval: whichever binding q has, one read mismatches — typed.
     let mut env: VarEnv<f64> = VarEnv::default();
-    env.bindings.insert(
+    env.bind(
         q,
         editor_core::expr::ParamValue::Continuous {
             dim: Dimension::Length,
@@ -512,6 +513,7 @@ fn r4_cycle_unconstructible_by_any_edit_sequence() {
                 node: Box::new(Node::Extrude {
                     profile: ids[0].into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -540,9 +542,17 @@ fn r4_cycle_unconstructible_by_any_edit_sequence() {
     );
     assert!(matches!(res, Err(EditError::UnresolvedInput { .. })));
     // And no edit arm can touch `Extrude.profile` afterwards: the
-    // slot vocabulary for Extrude is exactly [Distance].
-    let slots = doc.node(extrude).unwrap().slots();
-    assert_eq!(slots, vec![SlotId::Distance]);
+    // slot vocabulary for Extrude is its depth and its two slides.
+    let slots = doc.node(extrude).unwrap().own_slots();
+    let slide = |axis| SlotId::Slide(axis);
+    assert_eq!(
+        slots,
+        vec![
+            SlotId::Distance,
+            slide(editor_core::SketchAxis::X),
+            slide(editor_core::SketchAxis::Y)
+        ]
+    );
 }
 
 /// R4 — DefineVar redefinition sweep + the flagged no-delete-arm
@@ -967,8 +977,8 @@ fn assert_bit_identical(a: &Doc, b: &Doc) {
     for id in a.ids() {
         let (na, nb) = (a.node(id).unwrap(), b.node(id).unwrap());
         assert_eq!(a.upstream(id), b.upstream(id), "upstream of {id:?}");
-        assert_eq!(na.slots(), nb.slots(), "slots of {id:?}");
-        for slot in na.slots() {
+        assert_eq!(na.own_slots(), nb.own_slots(), "slots of {id:?}");
+        for slot in na.own_slots() {
             let (ea, eb) = (
                 a.slot_expansion(id, slot).unwrap(),
                 b.slot_expansion(id, slot).unwrap(),

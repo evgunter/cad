@@ -5,6 +5,7 @@ title: the wholeness search reads no key and no foot bound against a spline face
 status: open
 opened: 2026-12-17
 priority: P2
+cost: M
 ---
 
 Found by both delta-2 reviews of `embed/near-run` (PR 8408), by inspection (fix pass 3, item 8).

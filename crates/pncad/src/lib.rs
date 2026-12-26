@@ -18,7 +18,7 @@
 //!    `sweep::blend::BlendError`, `topo::boolean::ContainError`,
 //!    `mesh::validate::MeshError`) — a longer path, never a second
 //!    crate — and it required **zero kernel edits**, which is the
-//!    ruling other crates cite when they need a payload type and find
+//!    rule other crates cite when they need a payload type and find
 //!    its owner does not re-export it: the answer is a direct edge on
 //!    the owning crate, never a new re-export added to somebody
 //!    else's root. `tests/all.rs` is the pin: it matches on the
@@ -135,7 +135,7 @@
 //!     .line_to(p2(0.0, 1.0), tol)?
 //!     .line_to(Start, tol)?;
 //! let profile = validated(SketchPlane::<f64>::xy(), vec![square.into()], tol)?;
-//! let body = extrude(&profile, Extrusion::Distance { depth: real(1.0), side: ExtrudeSide::Along }, tol)?.body;
+//! let body = extrude(&profile, Extrusion::straight(real(1.0), ExtrudeSide::Along), tol)?.body;
 //! // The door finishes its result: `body` is tier-3 valid, at rest.
 //! decisions! { enum Asked { UnitCube } }
 //! let unit = Settle::Contains { lo: 1.0 - 1e-6, hi: 1.0 + 1e-6, name: Asked::UnitCube.erased() };

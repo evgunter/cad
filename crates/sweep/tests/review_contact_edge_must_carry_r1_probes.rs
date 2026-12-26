@@ -78,7 +78,7 @@ fn contact_in_band_margin(result: Result<Filleted<f64>, BlendRefusal>, what: &st
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -302,10 +302,7 @@ fn block_with_d_bore(big_r: f64, flat: f64, len: f64) -> Body<f64> {
         .expect("the D-bore profile validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(len, ExtrudeSide::Along),
         tol(),
     )
     .expect("the D-bore extrudes")
@@ -422,10 +419,7 @@ fn r1_the_die_spends_the_rules_stations_once_per_contact_edge_beside_the_certifi
         .expect("the die's profile validates");
     let die: Body<Probe> = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
         tol(),
     )
     .expect("the die extrudes")
@@ -447,13 +441,13 @@ fn r1_the_die_spends_the_rules_stations_once_per_contact_edge_beside_the_certifi
     });
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(contact, 48, "the die's 24 trimlines and 24 corner arcs");
     let finish = crate::contact_edge_must_carry::finish_spend(
         &out.body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         tol(),
     );
     assert_eq!(

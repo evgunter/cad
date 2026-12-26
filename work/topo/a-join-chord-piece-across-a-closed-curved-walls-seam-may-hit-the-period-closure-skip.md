@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-23
 priority: P3
 cost: M
-refs: [the-closed-run-skip-is-described-as-unfinished-and-as-the-design, tier-3-does-not-check-maximal-faces]
 ---
 
 Filed by ORBIT's `orbit/transient-chart-cut` lane. Latent: not measured.
@@ -26,8 +25,8 @@ curved wall (a full-turn cylinder, cone, sphere or torus face) along
 chords, and the result can keep two of its pieces on one surface that
 meet across a chord *and* across the wall's own seam. The merge then
 meets the same same-face duplicate and skips the run with
-`PeriodClosure`. Neither naming nor tier 3 checks maximal faces
-(`work/restfront/tier-3-does-not-check-maximal-faces.md`), so such a
+`PeriodClosure`. Naming does not check maximal faces, and tier 3's
+check 12 reads them by the merge's own test (the last note), so such a
 result ships non-maximal.
 
 ## To do
@@ -38,3 +37,5 @@ region of its surface spanning the seam, built from two join fragments
 another chord elsewhere). Then decide, with the closed-run skip's row,
 whether the merge should kill the chord and keep the seam, as
 `close_cuts` does.
+
+**2026-12-24, tracker clean-up:** tier 3 now reads maximal faces (check 12), but by the merge's own test, so a pair the merge skips as `PeriodClosure` still passes it. The closed-run skip is the stated design (`crates/sweep/README.md`); what is open is only whether a chord is such a cut.

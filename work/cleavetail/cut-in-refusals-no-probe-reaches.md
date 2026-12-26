@@ -1,7 +1,7 @@
 ---
 id: cut-in-refusals-no-probe-reaches
 kind: issue
-title: Four of the cut-in's refusals have no row: a pole inside the circle, a hole inside it, ends on two loops, uncertified roots
+title: "Three of the cut-in's refusals have no row: a pole inside the circle, ends on two loops, a circle across an earlier cut of its face"
 status: open
 opened: 2026-10-06
 priority: P3
@@ -48,3 +48,32 @@ The cut-in's population has widened: closed balls now take it too, with every es
 
 `boolean/ops.rs` now refuses in two of the four places: the section
 circle that holds a pole, and the ends on two loops. No row pins either.
+
+## Merged from a-sphere-cut-in-circle-across-a-cut-of-its-face-refuses-in-the-voice-of-a-kernel-bug
+
+Carried from
+`a-fate-cut-end-on-an-edge-of-its-faces-division-lies-in-no-piece`,
+whose `## Owed` noted it and whose fix (branch
+`cleave/fate-cut-end-on-a-division-edge`) does not reach it: a
+different reading, of a sphere face's pieces against a section
+circle's crossings. Unmeasured.
+
+### What
+
+`boolean::ops`'s sphere cut-in places the section circle in the piece
+of a cut sphere face that holds both its crossings (`sphere_face_region`
+read at each crossing). Where no piece holds both, and no piece reads
+both on its boundary (the circle across an earlier cut's meridian), or
+where one piece holds them while another reads them on its boundary, it
+refuses `corrupt("cut-in: the section circle lies in no one piece of
+its face")` (`ops.rs`, the cut-in's `holder` / `across_a_cut` match,
+~7397): the voice of a kernel bug, for a placement the reading does not
+part.
+
+### Owed
+
+Whether any input reaches it (a probe, as
+`work/cleavetail/cut-in-refusals-no-probe-reaches.md` asks of its four
+siblings). If one does, read the placement or refuse in a typed voice
+that names it; if none can, say why and make it the invariant it
+claims to be.

@@ -43,6 +43,7 @@ fn prism(
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(height),
+        slide: pncad::document::straight(),
     };
     inserted(&doc, extrude, tol)
 }
@@ -151,6 +152,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -161,6 +163,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         Node::Extrude {
             profile: ring.into(),
             distance: len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -177,8 +180,12 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         &doc,
         Node::Revolve {
             profile: round.into(),
-            axis_through: [zero(), zero()],
-            axis_heading: Formula::turn_over(4).expect("a quarter"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [zero(), zero()],
+                Formula::turn_over(4).expect("a quarter"),
+            )
+            .into(),
             angle: common::ang(core::f64::consts::TAU),
         },
         tol,
@@ -206,6 +213,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
                     by: len(0.01),
                 }],
             }],
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
         tol,

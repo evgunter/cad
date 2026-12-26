@@ -4,7 +4,7 @@ kind: issue
 title: Nothing reds when an unlabelled current figure arrives in docs/TESS-BUDGET.md, and the fix that disclosed the hole walked into it
 status: open
 opened: 2026-09-16
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -88,3 +88,5 @@ remedies are available and they are not equivalent:
   to nothing because it was never a pointer.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+- 2026-12-24: re-banded P3 to P4: a guard on a doc's prose does not inherit the band of what the doc is about.

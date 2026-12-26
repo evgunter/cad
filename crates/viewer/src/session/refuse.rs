@@ -16,8 +16,8 @@
 
 use pncad::document::{
     Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, Node, Operand, ParseError,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode,
-    SpokenSpace, SpokenVar, VarId, VarKind, VarName, say,
+    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode, SpokenVar,
+    VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
 
@@ -37,6 +37,7 @@ use crate::docio::DocIoError;
 use crate::history::History;
 use crate::props::{self, Notation, SlotValue};
 use crate::session::SessionOp;
+use crate::spaces::Stands;
 
 /// The node kind a creation op's seat requires — the payload of
 /// [`Refusal::WrongNodeKind`], so the refusal names what was wanted
@@ -111,7 +112,7 @@ pub fn admits_read(doc: &Doc<ProfileProgram>, read: &Operand, wanted: NodeKindWa
         Operand::Name(name) => doc.var_named(name.as_str()),
         // A pick reads one piece of a copy, and a source one body.
         Operand::Pick { .. } | Operand::Source(_) => return wanted == NodeKindWanted::Body,
-        Operand::Select { .. } | Operand::Pose(_) => return false,
+        Operand::Select { .. } | Operand::Pose(_) | Operand::Pose2(_) => return false,
     };
     match wanted {
         NodeKindWanted::Body => holds_body(doc, var),
@@ -155,6 +156,7 @@ pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
         | Node::Fillet { .. }
         | Node::Chamfer { .. }
         | Node::Shell { .. }
+        | Node::Draft { .. }
         | Node::Subtract { .. }
         | Node::Union { .. }
         | Node::Intersect { .. }
@@ -241,6 +243,14 @@ pub enum BundleRefusal {
     /// [`Refusal::Workspace`]: the document the bundle makes is one the
     /// history does not hold.
     Unsaved(std::sync::Arc<WorkspaceError>),
+    /// [`Refusal::Stopped`].
+    Stopped(pncad::document::Stopped),
+}
+
+impl From<pncad::document::Stopped> for Refusal {
+    fn from(stopped: pncad::document::Stopped) -> Self {
+        Self::Stopped(stopped)
+    }
 }
 
 impl From<BundleRefusal> for Refusal {
@@ -250,6 +260,7 @@ impl From<BundleRefusal> for Refusal {
             BundleRefusal::Edit(error) => Self::Edit(error),
             BundleRefusal::Fails { fault } => Self::PlacementFails { fault },
             BundleRefusal::Unsaved(error) => Self::Workspace(error),
+            BundleRefusal::Stopped(stopped) => Self::Stopped(stopped),
         }
     }
 }
@@ -444,6 +455,37 @@ pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str 
     }
 }
 
+/// **Why a list cannot give up a body that a combine reads**
+/// ([`Refusal::ListedInOperand`], [`crate::lists::Why`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listed {
+    /// This operand is built from the list, which would be built from
+    /// itself.
+    Built(Box<SpokenNode>),
+    /// The list is a tool that holds the whole body it would cut.
+    Cuts,
+    /// The list shapes this cut or intersection, which would change without
+    /// the operand.
+    Shapes(Box<SpokenNode>),
+    /// The result would stand in the list, and so shape this cut or
+    /// intersection of the operand, which it is made of.
+    ShapesItself(Box<SpokenNode>),
+    /// `reader` reads the list too, and would lose the body with it.
+    ReadBy {
+        /// What reads it.
+        reader: Box<SpokenNode>,
+        /// Whether a press takes the body out of the list first: "Take out
+        /// of the product", on a member of a group it shows.
+        out: bool,
+    },
+    /// The product reads the list too.
+    ReadByTheProduct,
+    /// The list is an operand, and every body in it is picked beside it.
+    Emptied,
+    /// Every body in the list to be cut is a tool.
+    CutAway,
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -476,8 +518,8 @@ pub enum Refusal {
     NoSuchSlot {
         /// The node named, as the document held it at the refusal.
         node: SpokenNode,
-        /// The slot named.
-        slot: SlotId,
+        /// What the node calls the slot ([`Node::slot_label`]).
+        called: String,
     },
     /// No document variable with that id.
     ///
@@ -562,6 +604,12 @@ pub enum Refusal {
         /// at every other seat, and for anything else handed to one.
         each: Option<Box<crate::session::EachOffer>>,
     },
+    /// The step editor's program is of a node written in no steps: neither
+    /// a profile nor a path ([`Node::read_as`]).
+    NoSteps {
+        /// The node named, as the document held it at the refusal.
+        node: SpokenNode,
+    },
     /// A body seat's read names no output of the document: a selection,
     /// or a variable name nothing defines. A seat reads a node or one of
     /// its outputs.
@@ -574,6 +622,12 @@ pub enum Refusal {
     /// in two members, or in none the landed evaluation finds.
     PickedMember {
         /// The family, as the document held it at the refusal.
+        node: SpokenNode,
+    },
+    /// A family, one body for each of its members, where one body is
+    /// placed.
+    SeveralBodies {
+        /// The node named, as the document held it at the refusal.
         node: SpokenNode,
     },
     /// The step that clears a body could not be measured — its input's
@@ -717,7 +771,7 @@ pub enum Refusal {
     /// longer holds (an undo, or an edit from elsewhere, landed in
     /// between): it is an edit of something that is not there any
     /// more, and is not written over what is.
-    ProfileEditStale {
+    StepsEditStale {
         /// The profile node, as the document held it at the refusal.
         node: SpokenNode,
     },
@@ -755,14 +809,14 @@ pub enum Refusal {
         /// The placement, for the editor to open on.
         placement: RecipeNodeId,
         /// The space it would leave.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// How many of its constraints read that space.
         reading: usize,
         /// What the button that removes them all reads, in the editor
         /// this opens ([`crate::spaces::remove_readers`]).
         button: Box<str>,
         /// The space it would move into, `None` for a new space.
-        into: Option<Box<SpokenSpace>>,
+        into: Option<Box<Stands>>,
         /// The target the editor opens with.
         target: super::PlaceTarget,
     },
@@ -774,9 +828,19 @@ pub enum Refusal {
         /// The operand, as the document held it at the refusal.
         operand: SpokenNode,
         /// The space it stands in.
-        space: Box<SpokenSpace>,
-        /// The first operand's space.
-        into: Box<SpokenSpace>,
+        space: Box<Stands>,
+        /// The space the combine would stand in.
+        into: Box<Stands>,
+    },
+    /// A combine was asked of a body that a list shows, and the list
+    /// cannot give it up ([`Listed`]).
+    ListedInOperand {
+        /// The body, as the document held it at the refusal.
+        held: SpokenNode,
+        /// The `⊔` that lists it.
+        list: Box<SpokenNode>,
+        /// Why the list cannot.
+        why: Listed,
     },
     /// A combine would move a placement out of a space something else
     /// goes on reading it in ([`super::Relation::Move`]): the reader
@@ -790,7 +854,7 @@ pub enum Refusal {
         /// is read.
         placement: Option<RecipeNodeId>,
         /// The space it would move into.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
         /// What reads the space it would leave.
         reader: StillReads,
     },
@@ -838,6 +902,9 @@ pub enum Refusal {
         /// The fault the placement would evaluate to.
         fault: Option<Box<pncad::document::MateFault>>,
     },
+    /// The evaluation that tries the action stopped before it finished, so
+    /// nothing says what the action would leave.
+    Stopped(pncad::document::Stopped),
     /// A takeover would re-point a copy a pick reads onto a body that
     /// holds no pieces — a feature's result, a mirror's union, a
     /// combine. A pick is never re-pointed (D10
@@ -937,9 +1004,9 @@ impl Refusal {
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         let again = |node: SpokenNode| node.respoken(doc);
         match self {
-            Self::NoSuchSlot { node, slot } => Self::NoSuchSlot {
+            Self::NoSuchSlot { node, called } => Self::NoSuchSlot {
                 node: again(node),
-                slot,
+                called,
             },
             Self::WrongNodeKind { node, wanted, each } => Self::WrongNodeKind {
                 node: again(node),
@@ -947,7 +1014,9 @@ impl Refusal {
                 each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
-            Self::ProfileEditStale { node } => Self::ProfileEditStale { node: again(node) },
+            Self::SeveralBodies { node } => Self::SeveralBodies { node: again(node) },
+            Self::NoSteps { node } => Self::NoSteps { node: again(node) },
+            Self::StepsEditStale { node } => Self::StepsEditStale { node: again(node) },
             Self::BundleStale { node } => Self::BundleStale { node: again(node) },
             Self::PlaceOnACopy { copy } => Self::PlaceOnACopy { copy: again(copy) },
             Self::SeveralSources { body, sources } => Self::SeveralSources {
@@ -966,10 +1035,29 @@ impl Refusal {
                 copy: again(copy),
                 placement,
                 button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
-                space: Box::new(doc.spoken_space(space.id())),
+                space: Box::new(Stands::at(doc, space.id())),
                 reading,
-                into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
+                into: into.map(|into| Box::new(Stands::at(doc, into.id()))),
                 target,
+            },
+            Self::ListedInOperand { held, list, why } => Self::ListedInOperand {
+                held: again(held),
+                list: Box::new(again(*list)),
+                why: match why {
+                    Listed::Built(built) => Listed::Built(Box::new(again(*built))),
+                    Listed::Shapes(cut) => Listed::Shapes(Box::new(again(*cut))),
+                    Listed::ShapesItself(cut) => {
+                        Listed::ShapesItself(Box::new(again(*cut)))
+                    }
+                    Listed::ReadBy { reader, out } => Listed::ReadBy {
+                        reader: Box::new(again(*reader)),
+                        out,
+                    },
+                    why @ (Listed::Cuts
+                    | Listed::ReadByTheProduct
+                    | Listed::Emptied
+                    | Listed::CutAway) => why,
+                },
             },
             Self::OperandInAnotherSpace {
                 operand,
@@ -977,8 +1065,8 @@ impl Refusal {
                 into,
             } => Self::OperandInAnotherSpace {
                 operand: again(operand),
-                space: Box::new(doc.spoken_space(space.id())),
-                into: Box::new(doc.spoken_space(into.id())),
+                space: Box::new(Stands::at(doc, space.id())),
+                into: Box::new(Stands::at(doc, into.id())),
             },
             Self::SpaceStillRead {
                 copy,
@@ -988,7 +1076,7 @@ impl Refusal {
             } => Self::SpaceStillRead {
                 copy: again(copy),
                 placement,
-                into: Box::new(doc.spoken_space(into.id())),
+                into: Box::new(Stands::at(doc, into.id())),
                 reader: match reader {
                     StillReads::Node(node) => StillReads::Node(again(node)),
                     StillReads::Product { built } => StillReads::Product {
@@ -1015,6 +1103,7 @@ impl Refusal {
             Self::ValueNotRemoved { node } => Self::ValueNotRemoved { node: again(node) },
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
+            Self::Stopped(stopped) => Self::Stopped(stopped),
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
             Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
             Self::PieceRead { node, pick } => Self::PieceRead {
@@ -1137,7 +1226,9 @@ impl Refusal {
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
+            | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
             | Self::Frame(_)
@@ -1156,10 +1247,11 @@ impl Refusal {
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::PartHasNoProduct { .. }
-            | Self::ProfileEditStale { .. }
+            | Self::StepsEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
+            | Self::ListedInOperand { .. }
             | Self::OperandInAnotherSpace { .. }
             | Self::SpaceStillRead { .. }
             | Self::DrawnElsewhere { .. }
@@ -1169,6 +1261,7 @@ impl Refusal {
             | Self::ValueNotRemoved { .. }
             | Self::Draft(_)
             | Self::PlacementFails { .. }
+            | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::NotInTheProduct { .. }
@@ -1210,7 +1303,9 @@ impl Refusal {
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
+            | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
             | Self::Frame(_)
@@ -1224,10 +1319,11 @@ impl Refusal {
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::PartHasNoProduct { .. }
-            | Self::ProfileEditStale { .. }
+            | Self::StepsEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
+            | Self::ListedInOperand { .. }
             | Self::OperandInAnotherSpace { .. }
             | Self::SpaceStillRead { .. }
             | Self::DrawnElsewhere { .. }
@@ -1237,6 +1333,7 @@ impl Refusal {
             | Self::ValueNotRemoved { .. }
             | Self::Draft(_)
             | Self::PlacementFails { .. }
+            | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::NotInTheProduct { .. }
@@ -1532,6 +1629,25 @@ impl Refusal {
         out
     }
 
+    /// **Its sentence where a control is withheld over it**, before any
+    /// press: [`Self::said`] without the frame of an edit made, since
+    /// none was, and for a pick of the wrong kind what to pick in its
+    /// place.
+    #[must_use]
+    pub fn withheld_said(&self, by: Speaker<'_>) -> Sentence {
+        let mut out = match self {
+            Self::Edit(error) => return pncad::document::sentence!(Said(&**error, by)),
+            _ => self.said(by, None),
+        };
+        if let Self::WrongNodeKind {
+            wanted, each: None, ..
+        } = self
+        {
+            out.append(format!("; pick {}", wanted.name()).into());
+        }
+        out
+    }
+
     /// `edit`'s own words, in this layer's frame: an edit's refusal, or
     /// what a surface leaves of it.
     pub(crate) fn edit_said(edit: &impl pncad::document::Say, by: Speaker<'_>) -> Sentence {
@@ -1581,7 +1697,7 @@ impl Refusal {
                 " and ",
             )
         };
-        let space = |space: &SpokenSpace| Said(space, by).sentence();
+        let space = |space: &Stands| space.sentence().clone();
         let _ = match self {
             Self::DrivenByExpression {
                 dimension,
@@ -1593,11 +1709,9 @@ impl Refusal {
                 out,
                 Self::affordance_said(variables, *dimension, *current, *notation, by)
             ),
-            Self::NoSuchSlot { node: held, slot } => say!(
-                out,
-                node(held),
-                format_args!(" has no {} slot", slot.label())
-            ),
+            Self::NoSuchSlot { node: held, called } => {
+                say!(out, node(held), format_args!(" has no {called} slot"))
+            }
             Self::NoSuchVariable(id) => say!(
                 out,
                 Self::undeclared_said(&SpokenVar::new(*id, None), by),
@@ -1652,6 +1766,12 @@ impl Refusal {
                 node(held),
                 " is a family, and a selection reads one body: pick on one drawn member \
                  of it, once the document has landed"
+            ),
+            Self::SeveralBodies { node: held } => say!(
+                out,
+                node(held),
+                " is several bodies, one for each copy, and this takes one body: unite \
+                 them into one body first"
             ),
             Self::NotABodyRead { read } => match &**read {
                 Operand::Name(name) => say!(
@@ -1721,7 +1841,7 @@ impl Refusal {
                 say!(out, format_args!("nothing to {}", direction.verb()))
             }
             Self::Display(fault) => {
-                let text = fault.to_string();
+                let text = pncad::geom_brep::recourse::read_at(fault, at).to_string();
                 say!(out, text)
             }
             Self::SlotUnit(fault) => {
@@ -1822,6 +1942,87 @@ impl Refusal {
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
                 format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
+            Self::ListedInOperand { held, list, why } => match why {
+                Listed::Built(built) => say!(
+                    out,
+                    node(held),
+                    " is in ",
+                    node(list),
+                    ", where the result would take its place, so it cannot be combined with ",
+                    node(built),
+                    ", which is built from ",
+                    node(list)
+                ),
+                Listed::Cuts => say!(
+                    out,
+                    node(list),
+                    " holds ",
+                    node(held),
+                    ", so cutting by it would leave nothing"
+                ),
+                Listed::Shapes(cut) => say!(
+                    out,
+                    node(held),
+                    ", in ",
+                    node(list),
+                    ", shapes ",
+                    node(cut),
+                    ", which would change without it"
+                ),
+                Listed::ShapesItself(cut) => say!(
+                    out,
+                    "The result would stand in ",
+                    node(list),
+                    ", which shapes ",
+                    node(cut),
+                    ", and so shape ",
+                    node(held),
+                    ", which it is made of"
+                ),
+                Listed::ReadBy { reader, out: step } => {
+                    let step = if *step {
+                        pncad::document::sentence!(
+                            ": take ",
+                            node(held),
+                            " out of the product first"
+                        )
+                    } else {
+                        Sentence::default()
+                    };
+                    say!(
+                        out,
+                        node(reader),
+                        " reads ",
+                        node(list),
+                        ", and would lose ",
+                        node(held),
+                        " with it",
+                        step
+                    )
+                }
+                Listed::ReadByTheProduct => say!(
+                    out,
+                    "The product reads ",
+                    node(list),
+                    ", and would lose ",
+                    node(held),
+                    " with it"
+                ),
+                Listed::CutAway => say!(
+                    out,
+                    "Cutting every body in ",
+                    node(list),
+                    " away would leave nothing"
+                ),
+                Listed::Emptied => say!(
+                    out,
+                    "Every body in ",
+                    node(list),
+                    " is picked beside it: pick ",
+                    node(list),
+                    " alone, or the bodies alone"
+                ),
+            },
             Self::OperandInAnotherSpace {
                 operand,
                 space: from,
@@ -1907,7 +2108,9 @@ impl Refusal {
                     "deleting ",
                     node(held),
                     " would hand the product one member of a family, and the product reads a \
-                     whole body; set the product first"
+                     whole body: press “",
+                    crate::group::TAKE_OUT_OF_THE_PRODUCT,
+                    "” first"
                 ),
                 editor_core::continuation::SpliceFault::MemberOfAMember { .. } => say!(
                     out,
@@ -1949,11 +2152,17 @@ impl Refusal {
                 out,
                 "what the placement reads does not evaluate; the editor's draft was not written"
             ),
-            Self::ProfileEditStale { node: held } => say!(
+            Self::Stopped(stopped) => {
+                say!(out, format_args!("this could not be tried: {stopped}"))
+            }
+            Self::NoSteps { node: held } => {
+                say!(out, node(held), " is neither a profile nor a path")
+            }
+            Self::StepsEditStale { node: held } => say!(
                 out,
                 node(held),
                 " changed since the editor loaded it; the editor's program was not \
-                 written — the editor now shows the profile as it is"
+                 written — the editor now shows its steps as they are"
             ),
             Self::StrandedPick { copy, pick } => say!(
                 out,

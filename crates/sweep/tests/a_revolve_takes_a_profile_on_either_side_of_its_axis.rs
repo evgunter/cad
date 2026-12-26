@@ -143,7 +143,7 @@ struct FaceRead {
     origin: Point3<f64>,
     axis: Vec3<f64>,
     sense: bool,
-    /// The surface's own size: a radius, a minor radius, a half angle.
+    /// The surface's own size: a radius, a minor radius, a slope.
     size: f64,
 }
 
@@ -164,7 +164,7 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                         let (_, minor_radius) = surface.revolved_radii();
                         minor_radius
                     }
-                    geom::Surface::Cone { half_angle, .. } => half_angle.get(),
+                    geom::Surface::Cone { slope, .. } => slope.get(),
                     _ => 0.0,
                 },
             }

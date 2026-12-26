@@ -2,8 +2,9 @@
 id: conic-plane-parallel-offset-omits-the-in-band-amplitude
 kind: issue
 title: a conic read parallel to a face plane serves its offset without the in-band amplitude beside it
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -40,3 +41,7 @@ shrunk toward zero by the tilt, the tilt row kept only to route.
 The `bool_arc_plane_side` half is gone: `reduce::boundary_meets_circle_only_at` no longer reads plane crossings and reads the boundary pass (`geom_brep::curve_face::read`) over the circle instead. The `bool_conic_face_plane_offset` half stands.
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`conic_plane_candidates` and its separate offset row are gone. `geom_brep::curve_face::pose::plane_conic_offset_as` decides the height's own extremes over the conic, offset and swing in one value (`EdgeFacePose::PlaneOffset`).

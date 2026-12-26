@@ -2,8 +2,11 @@
 id: the-rectangle-lanes-re-derive-their-area-pass-on-every-window-entry
 kind: issue
 title: the rectangle lanes re-derive their area pass and hull blocks on every window entry
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
+priority: P3
+cost: M
 ---
 
 
@@ -22,3 +25,9 @@ On the conic quarter torus (`crates/step-import/tests/a_conic_quarter_torus_meas
 Either carry the set-up across a face's windows (the round state is already per face in `topo::props`' `FaceRun`), or say why it cannot be carried. The area is a function of the face alone and does not change between windows.
 
 - 2026-11-20 — **Note (EXCH, whole-patch promotion):** the conic quarter torus now imports as two torus walls (stage-1 recognition promotes each 9 × 9-span wall before the C⁰-knot split), so the split-conic case this row measured is carried by `the_conic_quarter_elliptic_tube_answers_a_bracket_holding_pappus` in the same file: the same file with the minor profile an ellipse of semi-axes `r` and `0.75 r`, which no kind promotes, 162 one-span walls. `the_conic_quarter_torus_answers_a_bracket_holding_pappus` is gone. (EXCH lane A)
+
+(2026-12-24) Banded P3: about 1.4 s of repeated set-up on a many-span wall, and no answer moves.
+
+## Closed (2026-12-24, tracker clean-up): merged into `quadrature-setup-is-re-derived-per-round-window`
+
+The same set-up paid once per window. That row's fix, a face prepared once that the rounds read from, carries the area pass too.

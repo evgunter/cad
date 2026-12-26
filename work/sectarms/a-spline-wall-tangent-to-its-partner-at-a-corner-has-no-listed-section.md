@@ -2,8 +2,9 @@
 id: a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section
 kind: issue
 title: A spline wall touching its partner on a side and at a corner of the wall has no listed section, so klein wall 3 stops at the interior-loop guard
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P0
 cost: H
 ---
@@ -88,3 +89,22 @@ Either of:
   at the end, and no other in the part of a box about it on the chart.
 
 Whether the union then builds is not known.
+
+**2026-12-24, the witness is a test fixture (PR 10224).** The Klein scene's
+loop is swept exactly now, so no demo join stops here. The fitted loop's
+union with the bulb still does, and `union_stop` in
+`demos/tour/tests/rim_tangent_loft.rs` (which was `klein::wall3_pinned`)
+holds it.
+
+## Closed: the guard reads the faces (PR 10060)
+
+By the first way above. `geom_brep`'s
+`pair_section::spline_implicit::faces` asks whether a loop can lie inside
+both faces before it asks how the surfaces meet, and clears both the graze
+past the neck's end and the corner on the shared rim. The bulb and the fitted
+loop, which is now the fixture `demos/tour/tests/rim_tangent_loft.rs`, join
+at ε 1e-6 and 1e-9, are one solid, and hold the two volumes less what they
+share. At 1e-12 the union stops at
+`sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12`.
+
+The section itself is still not listed, and nothing waits on it.

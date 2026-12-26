@@ -28,6 +28,7 @@ arcs. These are the pins citing this row in
 | cylinder r 50 | 6 / 40 / 200 | `[0, 1.15e-12]` / `2.08e-11` / `1.14e-10` |
 | cylinder r 213 | 6 / 40 / 200 | `[0, 8.70e-12]` / `6.28e-11` / `3.14e-10` |
 | cylinder r 410 | 1 / 6 / 40 / 200 | `[0, 1.05e-12]` / `1.86e-11` / `1.16e-10` / `5.70e-10` |
+| cylinder r 990, at ε = 1.37e-12 since `nearpoint/cylinder-axis` | 1 | `[0, 4.94e-12]` |
 | torus major 100 (minor 2.5) | 6 / 40 / 200 | `[0, 4.57e-12]` / `4.12e-11` / `2.11e-10` |
 | torus major 300 | 1 / 6 | `[0, 3.13e-12]` / `1.43e-11` |
 

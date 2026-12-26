@@ -2,10 +2,11 @@
 id: maintenance-strand-arms-run-past-the-word-budget
 kind: issue
 title: Maintenance's Strand and StrandedAppearance arms render 54 and 62 words
-status: open
+status: closed
 opened: 2026-10-01
 priority: P4
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -42,3 +43,7 @@ was filed, and is DOCTAIL's own since RECIPE closed (2026-10-11,
 P4, E: prose. Check the counts against the current `Maintenance`
 Display before rewriting, because `a-reshaping-that-joins-a-kept-piece-into-a-run-reports-nothing`
 may add or reshape a strand arm first.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`impl crate::Say for Maintenance` (`crates/editor-core/src/edit.rs`) says `Strand` in about 20 words and `StrandedAppearance` in about 33, both under the 50-word line.

@@ -5,6 +5,7 @@ title: A dual's point containment and role reads refuse a solid for a face of an
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 
@@ -32,3 +33,15 @@ The switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`) makes
 Copy out only the selection's solid (its shells, faces, loops, edges and their links) for a role read, or read the role on a sub-body. The copy-out map has no per-solid entry today (`copy_out::copied_out`). The same per-solid copy would also cut the cost the switch row records: a copy per role read re-certifies the whole body.
 
 - 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).
+
+
+## Read 2026-12-26 (nothing run)
+
+Still so. The dual's `AtRestPolicy::at_base` (`topo::props`) calls
+`copy_out::copied_out(body, tol)` on the whole body and then asks the
+question of the copy, and `roles_at_base` turns a refused copy into a
+refusal for every selection. The selections reach `at_base` only inside
+`RolesAsked`, after the copy is made, so a per-solid copy needs them (or
+their shells) handed to `at_base` beside `asked`. `at_base` is generic over
+the question (`lane_seal::AskedAtBase`), so one place to put it is a method
+on that trait that says which faces the question reads.

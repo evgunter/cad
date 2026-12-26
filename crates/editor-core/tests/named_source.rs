@@ -902,6 +902,35 @@ fn a_source_whose_body_is_gone_is_refused_by_name() {
         "{said}"
     );
 
+    // The product slot says the same state in the same words, and not that
+    // the source is no live variable.
+    for source in [bracket, spare] {
+        let refused = editor_core::apply(
+            &doc,
+            &DocEdit::SetProduct {
+                product: Some(Operand::Var(source)),
+            },
+            tol,
+        )
+        .expect_err("a source whose body is gone is no product");
+        assert!(
+            matches!(
+                &refused,
+                EditError::ProductRead {
+                    fault: editor_core::ProductReadFault::SourceBodyGone { source: held },
+                    ..
+                } if held.id() == source
+            ),
+            "{refused:?}"
+        );
+        assert!(
+            refused
+                .to_string()
+                .contains("a source whose body is no longer in this document"),
+            "{refused}"
+        );
+    }
+
     // One member of a family is a body whatever the family holds, so its
     // copy has a kind, and evaluation refuses it as it does a union.
     let one = insert_placed(&doc, member).map(|_| ());
@@ -958,7 +987,7 @@ fn a_union_over_a_source_whose_body_is_gone_is_evaluations_to_refuse() {
         },
     )
     .0;
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &editor_core::CancelToken::new(),

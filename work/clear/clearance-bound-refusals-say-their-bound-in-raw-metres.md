@@ -2,8 +2,9 @@
 id: clearance-bound-refusals-say-their-bound-in-raw-metres
 kind: issue
 title: A clearance bound's refusals (NotADistance, EmptyBand) say the bound as a raw metre count, not in the reader's notation
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -28,3 +29,7 @@ so a consumer spells it in its own notation, as the viewer spells
 every other computed value (`viewer::props::Computed::spelled`).
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `engine-refusals-give-no-recourse-and-name-raw-node-ids`
+
+Carried under `## Merged from clearance-bound-refusals-say-their-bound-in-raw-metres` in `work/clear/engine-refusals-give-no-recourse-and-name-raw-node-ids.md`.

@@ -2,8 +2,9 @@
 id: the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked
 kind: issue
 title: The box test reads two cells' carrier boxes where their faces' parts are asked
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -26,3 +27,8 @@ read again on the parts. No measured refusal has needed the box to
 read parts: this is latent. Split off from
 `the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked`
 when its curved half closed.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked`
+
+It was split off while the survivor stood closed. The survivor is open again and names the box
+test as its first bullet, so the two are one question.

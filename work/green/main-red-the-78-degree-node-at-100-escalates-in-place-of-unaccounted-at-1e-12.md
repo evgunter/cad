@@ -2,8 +2,9 @@
 id: main-red-the-78-degree-node-at-100-escalates-in-place-of-unaccounted-at-1e-12
 kind: issue
 title: main red: the 78° node at 100 refuses its chain as an escalation at eps 1e-12, where its slow-set row pins Unaccounted
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -25,3 +26,7 @@ the 78° node at 100: refuses its chain at 1e-12: Err(Escalated(Indeterminate { 
 The row (`node_rows.rs:981`) pins `SectionError::Unaccounted` for this node at ε 1e-12 ("straddles, as it does on main"). The section now refuses it earlier, as an escalation on `ssi_tube_transversality_straddle`. It is still a refusal, so no answer is lost. Either the pin is stale (re-pin it to the escalation), or something moved the refusal's kind, which would be owed a look. The row's other cases pass. This is the ε 1e-12 sibling of `main-red-eight-slow-rows-red-at-1e-6-on-main-c9cc651d9c`, which covers the 1e-6 reds.
 
 - 2026-12-22 — (SECTARMS, `sectarms/spline-node-at-rest`) The row passes at `CAD_TOLERANCE_EPS=1e-12` on main at `cef6ddf28` (48 to 56 s, debug), and the 78° node at 100 is carried there with every arc's chord certifying at rest, which `a_carried_node_arcs_chord_certifies_at_rest` now asks at that ε too. Which merge turned it green was not looked for. Left for GREEN to close.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+SECTARMS measured the row passing at 1e-12 on main `cef6ddf28` (2026-12-22; its note is above) and left the closing to GREEN. The two rows on this test close together.

@@ -221,7 +221,7 @@ Effort is days from opened to closed, a proxy (most fixes are same-day or next-d
 | 84 | `main-red-recourse-roster-misses-chain-parity-and-spline-trim-decide-sites` | 2026-11-21→open | 7193? | open | TEST | census/roster | topo recourse_roster | two indirect sites unlisted |
 | 85 | `main-red-recourse-roster-misses-intersect-rs-closed-form-shown-and-shown` | 2026-11-20→open | 7171 | open | TEST | census/roster | geom-brep recourse_roster | two indirect sites unlisted |
 | 86 | `main-red-recourse-roster-misses-two-ring-path-indirect-sites` | 2026-11-13→2026-11-14 | 6891 | 6921 (roster) | TEST | census/roster | topo recourse_roster | three .travel() calls listed |
-| 87 | `main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482` | 2026-11-14→open | 6482 | 6934 (pin), open | AMB | non-default-eps behaviour | revalue_boss_union @1e-6/1e-12 | two decisions flip on a margin of exactly 0; undecided |
+| 87 | `main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482` | 2026-11-14→2026-12-24 | 6482 | 6934 (pin), 10358 | AMB | non-default-eps behaviour | revalue_boss_union @1e-6/1e-12 | two decisions flip on a margin of exactly 0; owed, by F31 |
 | 88 | `main-red-revalue-boss-union-reads-two-period-near-mark-flips-at-1e-6` | 2026-11-11→2026-11-14 | 6482 | 6934 | DUP | non-default-eps behaviour | revalue_boss_union | duplicate of #87 |
 | 89 | `main-red-ringed-curved-doors-reds-four-sweep-rows` | 2026-10-26→2026-11-20 | 5664 | triage (rows elsewhere) | AMB | non-default-eps behaviour | bisector_nodes, review_4781_r1, germarms2, ray-wall twins @1e-12 | umbrella; scattered to owners |
 | 90 | `main-red-rows-two-lanes-found-red-on-their-merge-base-are-held-by-closed-rows-or-none` | 2026-11-22→open | - | - | - | excluded | meta | excluded: meta row about rows |
@@ -382,3 +382,9 @@ Caveats:
 - AMB is large among the ε rows (22) because those rows are still pinned at a kernel-limit refusal with no owner ruling. They are neither shown real nor shown to be tax.
 - "REAL-P" relies on the owner's or reviewer's judgement; 5 of the 8 are still open.
 - The breaking and fixing PR numbers come from the rows' own bisects. Where a row did not bisect, the column says `?`.
+
+## Read 2026-12-26 (nothing run)
+
+A first count for the "next month", from file names and `opened:` dates alone. 306 `work/*/main-red-*` rows were opened from 2026-11-23 to 2026-12-22. By name, 19 are the endpoint census, 13 the recourse rosters, 5 the bounds census, and 2 or 3 each the binding, flagged, impl and conic-centre censuses: 48 in all.
+This is not the 81's measure. Duplicate filings are not merged, digest, ledger and count pins are not in it, and no row was classified by what its fix touched.
+Of the 48, 32 were opened in December, after "Three families are done": 15 endpoint census and 10 recourse roster among them. The endpoint census is deleted since. The `recourse_roster` rosters are gone too: `crates/geom-brep/tests/recourse_roster.rs` is not in the tree, and no file under `crates`, `scripts` or `.github` names the test, except a module line for a review probe in `crates/sweep/tests/all.rs`. So the two largest named families of that month cannot red again, and later counts start without them.

@@ -2,8 +2,9 @@
 id: a-conic-on-a-cone-face-is-read-at-five-samples-unbounded-between
 kind: issue
 title: A conic is read on a cone face at five samples, with no bound on its offset between them
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -41,3 +42,7 @@ typed where that bound cannot meet the band.
 ## Claimed by PARTING (2026-11-01)
 
 Moved from `work/cleave/` on CLEAVE's hand-off after PR 6177: `slit::carrier_on_surface` is the parting's reader. (PARTING orchestrator)
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The "on" answer is no longer five samples. `slit::carrier_pose` reads `Pose::Lies(margin)` from the within-band reader (`crates/geom-brep/src/within_band.rs`, its `ConeOnSurface` lane), which bounds the whole span and answers its margin. The samples that remain (`off_by_a_point`) only prove a conic off.

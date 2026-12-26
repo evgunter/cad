@@ -5,12 +5,13 @@ title: A reference whose version the folder no longer holds reads no standing
 status: open
 opened: 2026-12-04
 priority: P2
+cost: E
 ---
 
 
 `viewer::parts::Standing` (`crates/viewer/src/parts.rs`, the enum and
-`StoreRead::standing`) has two arms, `Current` and `Behind`, read off the
-head alone: it never asks whether the folder still holds the version a
+`StoreRead::standing`) has `Current`, `Behind`, `Gone`, `GoneOrDamaged`
+and `Damaged`, read off the head: it never asks whether the folder still holds the version a
 reference pins. So once the folder stops holding a drawn instance's
 version (its store was dropped, or a clone left out the store, and the
 part's file has moved on), the instance reads `Ok`, because the memo

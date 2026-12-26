@@ -2,8 +2,9 @@
 id: prose-census-cannot-see-a-bypassed-prose-renderer
 kind: issue
 title: prose_census cannot see a Display that delegates, nor a Debug that spells an identifier
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 refs: [the-prose-word-for-a-kind-has-four-spellings-and-only-display-is-censused, 2053]
 priority: P4
 cost: E
@@ -166,3 +167,7 @@ loses coverage exactly as fast as the code gets better factored.
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
 
 - 2026-12-17: `prose_census` is deleted (PR 9505 point 2). Its successor `scripts/gates/prose-no-debug.sh` reads no type, so the second half of this row (a `Debug` that spells an identifier) no longer arises at a renderer; the first half stands against the gate: a `Display` that hands its payload to a helper that formats with `Debug` is in the gate's BLIND SPOTS.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`prose_census.rs` is deleted (PR 9505). Its successor `scripts/gates/prose-no-debug.sh` reads inherent methods that write into a `Formatter` and refuses any `Debug` placeholder, not only braces. What it cannot see, a helper that formats with `Debug`, is stated in its BLIND SPOTS.

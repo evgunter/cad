@@ -334,10 +334,9 @@ impl Azimuth<geom_core::Interval> {
     /// its half-plane.
     pub fn about_middle(self) -> Option<geom_core::Interval> {
         use geom_core::{Bounds, Interval, SpanLocate as _};
-        // from_computed: owed(constants-spelled-through-from-computed) — Azimuth::about_middle: a
-        //   reference angle chosen at f64 at the concrete Interval, about which the enclosed angle
-        //   is read: a choice, from_f64's
-        let theta = Interval::from_computed(Real::atan2(self.y.middle()?, self.x.middle()?));
+        // from_f64: concrete — the angle this reads about is whichever f64 is chosen here: the read
+        //   encloses the direction's angle about any
+        let theta = Interval::from_f64(Real::atan2(self.y.middle()?, self.x.middle()?));
         let (s, c) = theta.sin_cos();
         let along = self.x * c + self.y * s;
         let across = self.y * c - self.x * s;
@@ -430,11 +429,24 @@ impl<T: Decide> Azimuth<T> {
     ///
     /// An evaluation on a branch already decided, about a whole number of
     /// quarter turns, is [`Azimuth::about`]'s, which decides nothing.
+    pub fn near(self, reference: T) -> T {
+        self.named(reference, Period::near)
+    }
+
+    /// **The angle that a run from `from` ends at, the shorter way round**:
+    /// [`Self::near`]'s copy at a point and short of half a turn, and over an
+    /// enclosure astride it both ways round ([`Period::beside`]). A direction
+    /// that names no angle reads as `near` reads it.
+    pub(crate) fn beside(self, from: T) -> T {
+        self.named(from, Period::beside)
+    }
+
+    /// The angle window's read, named about `reference` by `name`, once.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
     )]
-    pub fn near(self, reference: T) -> T {
+    fn named(self, reference: T, name: impl FnOnce(Period<T>, T, T) -> T) -> T {
         if !(geom_core::real::is_finite_length(self.y) && geom_core::real::is_finite_length(self.x))
         {
             return T::from_f64(f64::NAN);
@@ -456,7 +468,7 @@ impl<T: Decide> Azimuth<T> {
                 Band::least(),
             )
         });
-        Period::angle().near(read, reference)
+        name(Period::angle(), read, reference)
     }
 
     /// `answer`, an undirected reading's, as refused as the direction it

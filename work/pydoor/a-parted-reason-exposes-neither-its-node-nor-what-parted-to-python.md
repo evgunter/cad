@@ -2,8 +2,9 @@
 id: a-parted-reason-exposes-neither-its-node-nor-what-parted-to-python
 kind: issue
 title: pncad-py's NotDecided names a parted floor "parted" and exposes neither its node nor what parted
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 ---
 
 
@@ -19,3 +20,7 @@ that walk. `node` was never exposed, so the gap predates PR 9198;
 `at` is new there. What it wants: a getter per field the reason
 carries, or a `gap:` saying why not, as the other reasons'
 getters (`budget`, `predicate`) do. (BOXFINISH parted-at lane)
+
+## Closed (2026-12-24, tracker clean-up): merged into `notdecided-names-the-bound-but-not-the-node-it-stopped-on`
+
+The finding is carried in `notdecided-names-the-bound-but-not-the-node-it-stopped-on` under "Merged from"; one lane would do both.

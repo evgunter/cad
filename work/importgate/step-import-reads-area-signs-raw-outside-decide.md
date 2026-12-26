@@ -2,8 +2,9 @@
 id: step-import-reads-area-signs-raw-outside-decide
 kind: issue
 title: step-import reads two area quantities' signs raw, outside Decide: infer_outer's shoelace orientation check and the NURBS-net plane recogniser's Newell alignment
-status: open
+status: closed
 opened: 2026-10-25
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -48,3 +49,7 @@ the margin) or a stated headroom argument at each site.
 A reviewer of TESSLANE's PR 8777 named `chart.rs`'s `signed_area` again, sweeping for the read that PR fixes in `mesh`. Read on main `a21071356c`: it sums `a.x·b.y − b.x·a.y` about the chart's origin, so each term is of the size of (distance from the origin)² and a thin ring far along its chart cancels to rounding. That is how `mesh`'s copy of this read came to call a retraced ring wound (`work/tesslane/shoelace2-sums-about-the-chart-origin-so-a-thin-face-far-up-a-chart-can-read-the-wrong-orientation.md`). Not run here.
 
 PR 8777 adds `geom_brep::PolygonOrientation::of_polygon`, the sign of the exact area of an `f64` polygon (`None` where it is exactly zero), which is a read this site could take in place of a band.
+
+## Closed (2026-12-24, tracker clean-up): merged into `import-infers-the-outer-loop-from-a-sampled-polygon` and `step-promotion-reads-the-chart-sense-at-an-unchecked-midpoint`
+
+The two sites have different fixes. `infer_outer`'s shoelace sign goes with the outer-loop row, and the plane recognizer's Newell alignment goes with the promotion row, since it is read against the same midpoint jet.

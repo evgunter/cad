@@ -5,6 +5,7 @@ title: A stand-in plan is refused two ways: the f64 appliers answer poison or Na
 status: open
 opened: 2026-10-19
 priority: P2
+cost: M
 ---
 
 
@@ -25,10 +26,22 @@ The ruled S5 end state is typed-refusing accessors in place of loud ones. For th
 - only the reference plan exposes `apply_points`, `apply_certified` and `weights()`;
 - both carry `apply_rational` and `apply_homogeneous`, which read the held values.
 
-The poison and NaI answers, and the `StandInPlan` guard (`a-stand-in-plan-refusal-is-unreachable`), then go away rather than being reconciled.
+The poison and NaI answers, and the `StandInPlan` guard (`a-stand-in-plan-refusal-is-unreachable`, merged below), then go away rather than being reconciled.
 
 If a type split costs more than S5z can carry, the fallback is the typed shape everywhere: the `f64` appliers return `Result<_, KnotAlgebraError>` with `StandInPlan`. The in-band poison stays only for a malformed plan, which the constructors rule out.
 
 ## Owed
 
 The type split, or the typed fallback, by S5z. Rows: a stand-in plan cannot reach an `f64` applier. With the split, that is a compile-fail doc test; with the fallback, an `Err` row.
+
+## Merged from `a-stand-in-plan-refusal-is-unreachable`
+
+`KnotAlgebraError::StandInPlan`, refused by `PlanChain::projective` (`crates/geom/src/curves/nurbs.rs`), is unreachable: a carrier at a projective scalar holds point knots and weights, so its plans are all reference plans. With the type split above, the guard and the variant go. With the typed fallback they stay, and the variant gains its first reachable case.
+
+## Read 2026-12-26 (nothing run)
+
+Which production code calls the two `f64` appliers? By search over `crates/*/src`:
+- `CurvePlan::apply_points`: none. Every call is in a test module (`algebra.rs`, `plan_inputs.rs`), beside a doc example in `projective.rs`.
+- `CurvePlan::apply_certified`: one, `RingRefinement::refine` (`algebra.rs`). Its plans come from `refine_plan_homogeneous`, and `CurvePlan::without_reference` is called only in `plan_inputs.rs`, so a `RingRefinement` holds reference plans only.
+
+So no production path reaches the poison or the NaI answer with a stand-in plan. What is left is a guard on a public function, as at `PlanChain::projective`, and the type split has one production holder to retype, `RingRefinement`. `plan_inputs.rs`'s own tests do pass stand-in plans to both appliers, and those rows would become the compile-fail ones.

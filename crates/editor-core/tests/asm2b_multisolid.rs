@@ -40,6 +40,7 @@ fn part(label: &str, cx: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -430,10 +431,10 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // Re-measured when a placement came to read its body through a source
 // it mints (VARIABLES VR4): one more minted variable per placement moves
 // every id the digest feeds; the volume did not move.
-const SINGLE_SOLID_NAMES_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 10_035_309_867_779_659_901),
-    (1e-6, 18_201_326_034_985_066_997),
-    (1e-12, 10_243_350_270_111_689_349),
+const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 17_883_205_110_766_293_039),
+    ("1e-6", 9_077_399_503_172_850_497),
+    ("least", 17_228_918_796_442_647_451),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 
@@ -453,7 +454,7 @@ fn row5_the_single_solid_path_is_bit_identical_across_the_lift() {
     let eps = Tol::witness().eps();
     let (_, names) = SINGLE_SOLID_NAMES_DIGEST
         .into_iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
+        .find(|(e, _)| *e == test_utils::eps_row(eps))
         .unwrap_or_else(|| panic!("no digest was measured at ε = {eps:e}"));
     assert_eq!(
         (digest(&ev), volume(&body).to_bits(), body.solids().count()),

@@ -25,10 +25,10 @@ use crate::common;
 use common::{pinned, pinned_constructed};
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Vec2};
-use profile::RawLoop;
 use profile::{
     ArcSweep, Bulge, Center, ConstructedLoop, Open, Profile, ProfileLoop, SketchPlane, Start, Via,
 };
+use profile::{End, RawLoop};
 
 // ---------------------------------------------------------------
 // The recorded fixtures (LIB-RETTAIL): what this suite compares against
@@ -76,6 +76,7 @@ fn recorded(name: &str, algebra: &ConstructedLoop<f64>) -> ConstructedLoop<f64> 
             let [cx, cy, r, sweep] = match *s {
                 profile::Segment::Line => [0.0; 4],
                 profile::Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep],
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             println!(
                 "            [{:?}, {:?}, {:?}, {:?}, {:?}, {:?}],",
@@ -354,6 +355,7 @@ fn segment_bits(s: profile::Segment<f64>) -> Option<[u64; 4]> {
             radius.to_bits(),
             sweep.to_bits(),
         ]),
+        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -463,7 +465,7 @@ fn sharp_arc_chain_matches_loopbuilder() {
     assert_validate_identically(&algebra, &hand);
 }
 
-/// D3 — constructed tangent leg: `.tangent().tangent_arc_to(p)` lowers to
+/// D3 — constructed tangent leg: `.tangent().arc_to(End { p })` lowers to
 /// a joint constructed tangent plus the arc whose sweep is 4·atan(X), X =
 /// tan(Δ/2) of the tangent-chord angle Δ spelled algebraically — with
 /// `along ≥ 0`, the home's arm `across / (|d| + along)`
@@ -484,7 +486,7 @@ fn tangent_arc_leg_matches_loopbuilder() {
         .line_to(b, Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(c, Tol::witness())
+        .arc_to(End { p: c }, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
@@ -1197,9 +1199,14 @@ fn line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner() {
                 p: Start,
             },
             Tol::witness(),
-        )
-        .unwrap();
-    let algebra = pinned_constructed(algebra);
+        );
+    if refuses_near_a_half_turn_at_the_least_eps(
+        "line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner",
+        &algebra,
+    ) {
+        return;
+    }
+    let algebra = pinned_constructed(algebra.unwrap());
     let hand = recorded(
         "line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner",
         &algebra,
@@ -1225,9 +1232,14 @@ fn the_advance_gate_discards_the_root_at_the_incoming_anchor() {
                 p: Start,
             },
             Tol::witness(),
-        )
-        .unwrap();
-    let lowered = pinned(lowered);
+        );
+    if refuses_near_a_half_turn_at_the_least_eps(
+        "the_advance_gate_discards_the_root_at_the_incoming_anchor",
+        &lowered,
+    ) {
+        return;
+    }
+    let lowered = pinned(lowered.unwrap());
     // Vertex 1 is the trim point on the straight side: it must sit
     // short of the FAR corner (4, 0), not of the discarded one at the
     // origin (which would have put it behind the entry).
@@ -1346,4 +1358,25 @@ fn an_arc_carrier_arrival_refuses_carriers_that_never_meet() {
         ),
         "a ray clear of the circle names no corner: {err:?}"
     );
+}
+
+/// **At the least ε, a corner near a half turn refuses** where the other
+/// rows build: `profile::Gate::FilletHalfTurn` reads the run's rounding reach, which
+/// the admission floor puts at half main's, so at 1.37e-12 the turn onto
+/// the far arc of these two rows (chord ≈ 0.425) is past it. `true` where
+/// the row stands down on that typed refusal.
+fn refuses_near_a_half_turn_at_the_least_eps<L: core::fmt::Debug, E: core::fmt::Debug>(
+    row: &str,
+    got: &Result<L, E>,
+) -> bool {
+    if test_utils::eps_row(Tol::witness().eps()) != "least" {
+        return false;
+    }
+    let said = format!("{got:?}");
+    assert!(
+        said.contains("NearHalfTurn"),
+        "{row}: at the least ε the corner refuses near a half turn: {said}"
+    );
+    test_utils::vacuity::stood_down(row, "the fillet refuses near a half turn at the least ε");
+    true
 }

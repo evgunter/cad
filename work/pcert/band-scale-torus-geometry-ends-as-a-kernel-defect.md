@@ -2,11 +2,11 @@
 id: band-scale-torus-geometry-ends-as-a-kernel-defect
 kind: issue
 title: chart_pcurve's torus arm ends band-scale geometry as Unsized::Defect: a thin tube or near-horn torus at the class gates, a near-horn Villarceau circle at its gates and incidence test, and the parallel route's unit_sign at K ≤ 3
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: M
-design: true
 refs: [a-villarceau-tangent-parts-gated-zero-ends-as-a-kernel-defect]
 ---
 
@@ -142,3 +142,13 @@ and the tube half as a radius under its producer's row
 `TorusConvention::{Tube, Ring}` ends in those mints' refusals
 (`geom::NotARingTorus`, the radius mint's) instead; the question this
 row asks is unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The answer of PR 5113 is built. The torus arm of `derive_class_zero`
+(`crates/geom-brep/src/pcurve_cache.rs`) sends an in-band `TorusAxial`,
+`TorusCentered` or `TorusMeridian` to the general lane
+(`incidence::undecided`), and what has no lane ends "not yet"
+(`ChartClass`). Incidence ends in the geometry's lever, and the
+Villarceau parts are a class reading. No class gate raises
+`ChartWinding`, whose one producer is the placement count.

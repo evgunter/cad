@@ -1,7 +1,7 @@
 ---
 id: collapsed-continuation-guard-belongs-in-the-prose-census
 kind: issue
-title: the collapsed-continuation class needs a mechanical guard, and PR 2364 measured the threshold that makes one possible: run >= 9, not 4
+title: No gate catches a collapsed string continuation, which ships a run of ten or more spaces to a user
 status: open
 opened: 2026-09-11
 refs: [2364, 1809]
@@ -132,3 +132,7 @@ you except where this note says Ev answered it.
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
 
 - 2026-12-17: `prose_census` is deleted (PR 9505 point 2); the gate that replaced it is `scripts/gates/prose-no-debug.sh`, a lexical gate in `scripts/gates/`, which is where this guard would go now.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+`prose_census.rs`, the home that the body argues for, is deleted (PR 9505). The home now is a lexical gate in `scripts/gates/`, whose Python readers already see string literals (`prose_no_debug.py`). The measured rule stands: a run of nine or more spaces inside a non-raw literal, not after `\n` or `\t`, with source-text fixtures named one by one.

@@ -1,9 +1,11 @@
 ---
 id: main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436
 kind: issue
-title: Main red (slow set, not in a PR's selection): sym_9_the_drive_writes_the_ladders_receipt reads symbolic 1492 against its pin 1436 on main's tip
+title: sym_9's receipts are re-pinned, and the merges that moved them are unnamed; `frozen` is not pinned
 status: open
 opened: 2026-12-05
+priority: P3
+cost: M
 ---
 
 
@@ -13,7 +15,7 @@ opened: 2026-12-05
 - Main's nightly on `2d018a06` had the row green, so the count moved in a merge after that commit and before `139954ba57`. Which merge is not known: the nightly's own report names it when it next runs.
 - No PR's change filter selected the row (it is in the slow set and its file was not edited), which is why no PR run shows it.
 
-Beside it and already rowed: `work/sym/the-ladders-receipt-row-has-no-drive-that-retries.md` (the same test's `retried=` column) and `main-red-the-numeric-column-moved-on-three-sym-pins.md`.
+Beside it and already rowed: `work/sym/the-ladders-receipt-row-has-no-drive-that-retries.md` (the same test's `retried=` column; closed as fixed) and `main-red-the-numeric-column-moved-on-three-sym-pins.md`.
 
 **Owed:** the merge that moved it named (the nightly, or a bisect over `2d018a06..139954ba57` on the one row), then the pin re-taken with what moved said, or the cause fixed if the move is wrong.
 
@@ -62,3 +64,26 @@ arm read outward), PR 9695 (a cone's arm per piece), PR 9775 (an extent
 gate's straddle) and PR 9827 (a section run through a junction). Which of
 them is not known. The deletion lane reads both rows as red on main at
 `7c533224af` too.
+
+2026-12-24 (tracker clean-up): retitled. What is left is naming the merges in the ranges above, and pinning `frozen` beside `symbolic`.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`): the bracket's leaf
+re-pinned.** On that branch with main `9fb01da604`'s merge in it, the leaf
+reads `[1457, 2280, 0, 4]` at the default budget and `[1455, 2282, 0, 20]`
+at `LADDER_TERMS`, the same at ε 1.37e-12, 1e-9 and 1e-6 and under all four
+settings of the ladder, against `[1437, 2166, 0, 4]` and
+`[1435, 2168, 0, 21]`.
+- **Named:** 86 of `numeric` are `SessionBoxRead::StoredReach`, which
+  PR 9580 asks once for each edge certified. Counted by predicate.
+- **Not named:** the other +20 `symbolic` and +28 `numeric`, and `frozen`
+  21 → 20. Main `05e52453b8`, without PR 9580, read `[1445, 2170, 0, 4]`,
+  so +8 and +4 came before it, and +12 and +24 between it and
+  `9fb01da604`.
+- **The ladder's receipt is still red, and is not re-pinned**
+  (`sym_9_the_drive_writes_the_ladders_receipt`): on the same tree it reads
+  `SymCounts { symbolic: 1598, numeric: 2637, retried: 5, frozen: 42 }`
+  at each of the three ε, against the pin 1638. That is 40 theorems fewer,
+  while the bracket's leaf proves more. The cause is not known.
+
+Seen again on 2026-12-24 with main's `crates/topo/src` in the tree (PR
+10591's lane): the row now reads `symbolic: 1598` against a pin of 1638.

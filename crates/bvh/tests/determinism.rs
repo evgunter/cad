@@ -26,6 +26,8 @@ use proptest::prelude::*;
 /// The query site every call in this file marks under.
 const SITE: geom_core::k_stats::QuerySite =
     geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const PAIRS: geom_core::k_stats::SearchSite =
+    geom_core::k_stats::SearchSite::new("bvh_test_pairs", "the test's search of pairs");
 
 /// The idealized candidate set: brute-force filter, input order.
 fn brute(boxes: &[Aabb], query: &Aabb) -> Vec<usize> {
@@ -53,6 +55,28 @@ proptest! {
     ) {
         let tree = Bvh::build(&boxes);
         prop_assert_eq!(tree.overlapping(SITE, &query), brute(&boxes, &query));
+    }
+
+    /// The pairs of two trees whose boxes overlap are brute force's, in its
+    /// order, whatever the trees' shapes, and poison pairs with every box.
+    #[test]
+    fn searched_pairs_equal_brute_force(
+        mut left in prop::collection::vec(arb_box(), 0..80),
+        right in prop::collection::vec(arb_box(), 0..80),
+        poison in 0usize..160,
+    ) {
+        if let Some(b) = left.get_mut(poison) {
+            *b = Aabb::poison();
+        }
+        let keep = |i: usize, j: usize| !(i + 2 * j).is_multiple_of(5);
+        let want: Vec<(usize, usize)> = left
+            .iter()
+            .enumerate()
+            .flat_map(|(i, b)| brute(&right, b).into_iter().map(move |j| (i, j)))
+            .filter(|&(i, j)| keep(i, j))
+            .collect();
+        let (a, b) = (Bvh::build(&left), Bvh::build(&right));
+        prop_assert_eq!(a.searched_pairs(PAIRS, &b, keep), want);
     }
 
     /// Same input ⇒ bit-identical tree (Debug form pins arena layout,
@@ -251,41 +275,4 @@ fn a_deep_tree_answers_the_brute_force_set_and_its_whole_permutation() {
     }
     let everything = boxed([-1.0, -1.0, -1.0], [101.0, 61.0, 31.0]);
     assert_eq!(tree.overlapping(SITE, &everything).len(), boxes.len());
-}
-
-/// `is_over` answers for the build input in its order and for nothing
-/// else — a tree that compared its leaf permutation, or a hull per
-/// item, or ignored order, would fail one of these; and poison equals
-/// itself, where `PartialEq` would make a poisoned tree never its own.
-#[test]
-fn is_over_holds_for_the_input_bits_in_input_order_only() {
-    let input: Vec<Aabb> = (0..40)
-        .map(|i| {
-            let f = f64::from(40 - i);
-            boxed([f, -f, 0.5 * f], [f + 1.0, -f + 2.0, 0.5 * f + 3.0])
-        })
-        .collect();
-    let tree = Bvh::build(&input);
-    assert!(tree.is_over(&input));
-    let mut permuted = input.clone();
-    permuted.swap(3, 29);
-    assert!(!tree.is_over(&permuted));
-    assert!(!tree.is_over(&input[..39]));
-    let mut nudged = input.clone();
-    nudged[7].max_z = nudged[7].max_z.next_up();
-    assert!(!tree.is_over(&nudged));
-    let mut signed = input.clone();
-    signed[0].min_y = -0.0;
-    let mut zero = input.clone();
-    zero[0].min_y = 0.0;
-    assert!(
-        !Bvh::build(&signed).is_over(&zero),
-        "-0.0 and 0.0 are different bits"
-    );
-    let poisoned = vec![Aabb::poison(), input[1]];
-    assert!(
-        Bvh::build(&poisoned).is_over(&poisoned),
-        "poison is its own bits"
-    );
-    assert!(Bvh::build(&[]).is_over(&[]));
 }

@@ -2,11 +2,12 @@
 id: space-reads-escape-the-edit-doors-cycle-check
 kind: issue
 title: check_acyclic walks Doc::upstream only, so a cycle through a space read is admitted while walk_readers and SpaceWalk assume none exists
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: E
 refs: [8567]
+closed: 2026-12-24
 ---
 
 
@@ -32,3 +33,7 @@ Each step passes `check_acyclic`.
 **Fix.** Build the example as a red test first. If it is reachable,
 make the check walk `upstream ∪ spaces_read`. If it is not, say why in
 `SpaceWalk`'s doc.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`edit::apply` ends every arm on `new.read_loop(edited, None, true)` and refuses `EditError::ReadsItsReader`; the load door asks `Doc::reader_cycle` (`persist/check.rs`). `draw_on_datum_doors_3::a_copy_retargeted_into_the_space_of_its_reader_is_refused` holds it.

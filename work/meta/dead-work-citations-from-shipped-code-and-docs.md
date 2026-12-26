@@ -2,8 +2,9 @@
 id: dead-work-citations-from-shipped-code-and-docs
 kind: issue
 title: Six shipped files cite work/ items at paths that no longer resolve
-status: open
+status: closed
 opened: 2026-09-13
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -364,3 +365,9 @@ PATHS closed on 2026-10-21 (`docs/doc-ledger/paths-leaves-the-tracker.md`). Cita
 No shipped source file (`crates/`, `demos/`) cites a closed PATHS row. Other programs' rows and logs that cite closed PATHS rows are history and are not listed.
 
 Moved from `work/issues/` to `work/meta/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `code-citations-of-work-rows-go-stale-when-rows-close-or-move`
+
+The same class, measured there over the whole tree (2026-10-30: 432 of
+1114 citations name a row that is closed, moved or gone). What this row
+adds is carried there. The per-program lists above stay as the record.

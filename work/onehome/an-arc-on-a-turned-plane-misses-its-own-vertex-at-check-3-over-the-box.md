@@ -62,3 +62,37 @@ at `Interval` and at `Sym<Interval>` and pins today's refusal on each:
 `carrier_endpoint_start` and `carrier_endpoint_end`, both escalated
 over a margin that reaches 3.37e-4. It goes red when either builds,
 which is this row's close.
+
+## Merged from `a-sweep-on-a-boxed-turned-sketch-plane-refuses-its-ends-at-first-order-in-the-box` (2026-12-24)
+
+The refusal over the width of the turn (a 5 mm disc, `sweep::extrude` at
+`Interval` on `RigidMotion::rotation(y, 30° ± δ)`; row
+`check1_turned_disc` on the unmerged `onehome/check1-turned-probe`):
+
+| δ | refusal | margin |
+|---|---|---|
+| 1° | `carrier_endpoint_start`, sample 0 | `[0, 3.37e-4]` |
+| 0.1° … 1e-5° | the same | ten times less each decade, to `[0, 3.37e-9]` |
+| 1e-6° | `pcurve_line_chart_incident` | `[0, 1.3e-9]` |
+| ≤ 1e-7° | builds, and check 1 decides | |
+
+The margin is first order in the box, about `3.9·r·δ`, and reads the
+same where the plane's frame is a boxed `RigidMotion` (PR 7131). No
+document reaches this door (`eval::wire` extrudes on `SketchPlane::xy()`
+and moves the body); it is reached by the API.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the two keeps the symbolic lane from closing (left as "inferred, not
+traced" above): likely the end parameter, not the square root. In
+`crates/geom-brep/src/certify.rs`, check 3 runs
+`spec.carrier.eval(t0).distance(start)` first and
+`spec.carrier.eval(t1).distance(end)` second, each through `end_residual`,
+and the first refusal returns. The pinned row refuses at `EndpointStart` at
+`Interval` and at `EndpointEnd` at `Sym<Interval>`, so at `Sym` the start pin
+passed. It is the same `distance`, over the same frame, on a disc whose start
+and end are one vertex. The root therefore folds at `t0`, and what differs at
+`t1` is the full turn's `cos` and `sin`.
+Next: look at how a closed circle's end parameter is stated at `Sym`. That
+could close the `Sym` half; the `Interval` half still needs the frame's width
+out of the pin.

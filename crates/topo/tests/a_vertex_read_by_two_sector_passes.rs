@@ -160,13 +160,15 @@ fn volume(b: &AtRestBody<f64>) -> f64 {
 /// read (`a-boolean-places-two-germs-along-a-slit-line` (closed with CLEAVE: `docs/doc-ledger/cleave-leaves-the-tracker.md`)).
 const SLIT_TOUCH: &str = "they touch where a face of one meets it along an edge and again";
 
-/// Every refusal of tier 3′ is at [`MEET`]: a contact there no record
-/// backs, an operand's own that the operand holds no record of, or a
-/// touch there between two
+/// Every refusal of tier 3′ is at [`MEET`]: a pair of vertices there no
+/// record backs, an operand's own that the operand holds no record of, or
+/// a touch there between two
 /// solids where one passes into the other (a pyramid notched by
 /// another, `TouchInterference`), or that the touch analysis does not
 /// read along a slit's line ([`SLIT_TOUCH`]). [`material_holds`] reads
-/// those results right. Where `along`, a pyramid's edge lies in a face
+/// those results right. A vertex at [`MEET`] resting on a face with no
+/// record is never admitted: every operand records its own, and the op
+/// carries it. Where `along`, a pyramid's edge lies in a face
 /// of the other's, and that edge's own contact, which no record
 /// carries, may refuse too
 /// (`work/flush/a-corner-pair-with-an-edge-in-the-partners-face-plane-builds-with-unrecorded-contacts.md`).
@@ -270,7 +272,7 @@ fn three_prime(
                 CensusContact::EdgeEdgeOverlap { a, b } if along_a_side(a) && along_a_side(b) => {
                     true
                 }
-                CensusContact::VertexOnFace { vertex, .. } => at_meet(vertex) || at_far(vertex),
+                CensusContact::VertexOnFace { vertex, .. } => at_far(vertex),
                 // The glued pieces' own area contact, one face pair.
                 CensusContact::ConformalPatch { ref finding } => {
                     in_glued_plane(finding.pair.a) && in_glued_plane(finding.pair.b)
@@ -318,7 +320,7 @@ fn classes_hold(
         if at(p) != meet {
             continue;
         }
-        let edge = own.get_edge(row.edge).unwrap();
+        let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
         let plus = own.get_half_edge(edge.he_plus).unwrap();
         let far = if row.starts {
             own.get_half_edge(plus.next).unwrap().start
@@ -659,7 +661,6 @@ fn builds_where(
     held
 }
 
-/// A refusal's site as `(operand, key)`, its points checked absent.
 /// The site `VertexReadTwice` owes: the vertex, its two reads on the
 /// other solid, then the in-band edge on its own and the face that
 /// refused it on the other, each entity once.
@@ -689,6 +690,7 @@ fn read_twice_site(
     once
 }
 
+/// A refusal's site as `(operand, key)`, its points checked absent.
 fn site_of(err: &BooleanError) -> Vec<(Operand, EntityId)> {
     let site = err.site();
     assert!(
@@ -1275,15 +1277,14 @@ fn a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once() {
 /// the arches' faces part around the ray, so the edge is on the solid's
 /// (`vtxfac::along_partners`). The pyramid lies outside both arches,
 /// inside the wedge between their far faces, or with a face in each,
-/// at every pose. Tier 3′ holds in all four results of the first
-/// pyramid, the plain doors carrying the arches' own records in, and in
-/// three of each other, at every pose; elsewhere it refuses only as
-/// [`three_prime`] allows.
+/// at every pose. Tier 3′ holds in every result at every pose, four of
+/// the first pyramid and six of each other, the plain doors carrying the
+/// arches' own records in.
 /// Slow set; the row below is its per-PR pose.
 #[test]
 fn a_touching_vertex_along_two_arches_shared_ray_builds_in_every_op() {
     for pose in &poses() {
-        for (shape, held) in ARCH_PYRAMIDS.iter().zip([4, 3, 3]) {
+        for (shape, held) in ARCH_PYRAMIDS.iter().zip([4, 6, 6]) {
             assert_eq!(
                 along_two_arches_shared_ray(pose, shape),
                 held,
@@ -1439,7 +1440,7 @@ fn through_glued_faces(pose: &Pose, &(label, along, corners, by_corner): &GluedP
             let Ok(p) = readback::vertex_point(&x, row.vertex) else {
                 return false;
             };
-            let edge = x.get_edge(row.edge).unwrap();
+            let edge = x.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
             let plus = x.get_half_edge(edge.he_plus).unwrap();
             let ends = [plus.start, x.get_half_edge(plus.next).unwrap().start]
                 .map(|v| at(readback::vertex_point(&x, v).unwrap()));
@@ -1664,9 +1665,7 @@ fn every_scene_builds_sound_or_refuses_typed_at_every_pose() {
 /// one arch less a pyramid hanging below `MEET` leaves the arch resting
 /// on the hollow. Each result's solids are read with their whole links
 /// at `MEET` — the top's disc less the void's cone, not the void's apex
-/// alone — and tier 3′ refuses no solid pair, at every pose: what it
-/// refuses is the operand's own contact at `MEET`, which the op called
-/// without records does not carry ([`three_prime`]).
+/// alone — and tier 3′ refuses no solid pair, at every pose.
 #[test]
 fn a_pyramid_resting_where_a_solid_touches_itself_holds_tier_three_prime() {
     for pose in poses() {
@@ -1873,7 +1872,7 @@ fn builds_or_refuses(
             if at(p) != meet {
                 continue;
             }
-            let edge = own.get_edge(row.edge).unwrap();
+            let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
             let plus = own.get_half_edge(edge.he_plus).unwrap();
             let far = if row.starts {
                 own.get_half_edge(plus.next).unwrap().start
@@ -1940,7 +1939,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 other => {
                     assert!(
                         (2.0..=5.0).contains(&f64::abs(k))
-                            && matches!(other, Err(BooleanError::Escalated { .. })),
+                            && matches!(other, Err(BooleanError::Escalated(..))),
                         "the plate and a pyramid lying {k}ε off the top, {}: builds out of \
                          band, escalates in it, got {:?}",
                         pose.label,
@@ -1973,7 +1972,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 let pins = (f64::abs(k) < 1.0).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
-                    matches!(e, BooleanError::Escalated { .. })
+                    matches!(e, BooleanError::Escalated(..))
                         || (faced
                             && matches!(
                                 e,
@@ -2065,6 +2064,7 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     )
     .records;
     assert!(

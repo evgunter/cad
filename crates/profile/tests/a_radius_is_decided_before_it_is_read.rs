@@ -141,7 +141,7 @@ fn a_bulge_whose_sign_does_not_read_stores_no_arc() {
         .iter()
         .find_map(|s| match *s {
             ConstructedSegment::Arc { arc, radials } => Some((arc, radials)),
-            ConstructedSegment::Line { .. } => None,
+            ConstructedSegment::Line { .. } | ConstructedSegment::Ellipse { .. } => None,
         })
         .expect("the leg is an arc");
     assert!(arc.radius.lo() > 0.0, "radius {:?}", arc.radius);
@@ -193,6 +193,7 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
             .find_map(|s| match s {
                 Segment::Arc(a) => Some(a.radius),
                 Segment::Line => None,
+                &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             })
             .expect("the verb stores an arc");
         assert!(radius > 1.0e7, "{verb}: radius {radius:e}");

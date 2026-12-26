@@ -2,8 +2,9 @@
 id: sweep-blind-spots-the-precheck-sweep-could-not-see
 kind: issue
 title: What the layer-3 pre-check sweep could not see: three named blind spots
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-24
 refs: [1846]
 priority: P4
 cost: E
@@ -164,3 +165,7 @@ could not see them. `tree.rs` is VNEWS's and `drafts.rs` is CHROME's
 and VIEW's, so neither is this file's to fix.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row records what one sweep could not match and says of its remaining entries that neither is claimed as a defect. The sweep was accurate at one merge base, nothing re-runs it, and the code it read has been replaced since, so there is nothing here to build.

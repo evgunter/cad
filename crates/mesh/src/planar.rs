@@ -1427,7 +1427,7 @@ mod tests {
     /// PROBE 2 (bit-keying, the direction it can MISS). The same 3-D
     /// point carried at two mesh ids whose coordinates differ only in
     /// the SIGN OF A ZERO is one point geometrically and one point to
-    /// spade (`-0.0 == 0.0`), but two points to `same_position`. The
+    /// spade (`-0.0 == 0.0`), but two points to `Point3::same_bits`. The
     /// write then reaches one traversal and not the other, and the one
     /// it misses keeps the sub-floor residue, which the crate's CDT feed
     /// (`crate::cdt::spade_point`) then writes `0.0`.
@@ -1821,7 +1821,7 @@ mod tests {
         }
 
         /// Bit-keying miss direction: the same geometric point stored
-        /// twice with ±0.0 in one coordinate. `same_position` (to_bits)
+        /// twice with ±0.0 in one coordinate. `Point3::same_bits`
         /// deliberately misses the -0.0 twin, so only the +0.0 instance
         /// is written; the twin reads its residue. This documents the
         /// EXISTING premise (D9: a repeated point must be bit-identical)

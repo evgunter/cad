@@ -168,7 +168,7 @@ So `Bar::Tier3` on a held record stays, for these kinds only.
 
 ## 2026-12-07 — PR 8476 merged; re-banded P2 (HELDRECORDS orchestrator)
 
-The case a suite reached is built. The census reads a face pair's touch over the two faces' meet (Ev's PR 8582), and the TRUE record over editor-core's 298-long merged face confirms at tier 3′. A plane across a cylinder's axis is contradicted. Skew cylinders read on a point lane. An edge on a carrier is read outside the face. What stays held unread is the list `crates/topo/README.md` gives, each kind owing the census a lane; no suite reaches those today, hence P2. The door's own use of the union extent is P1 `a-glued-tangency-is-decided-and-consumed-over-both-faces-union-at-the-door`. Follow-ups from the delta review are P2: `two-constructions-of-where-two-faces-covers-meet`, `a-meets-ball-at-interval-holds-both-centres-where-two-radii-are-equal` and `the-point-lanes-kappa-reorder-has-no-pin-on-the-sphere-arms`.
+The case a suite reached is built. The census reads a face pair's touch over the two faces' meet (Ev's PR 8582), and the TRUE record over editor-core's 298-long merged face confirms at tier 3′. A plane across a cylinder's axis is contradicted. Skew cylinders read on a point lane. An edge on a carrier is read outside the face. What stays held unread is the list `crates/topo/README.md` gives, each kind owing the census a lane; no suite reaches those today, hence P2. The door's own use of the union extent is P1 `a-glued-tangency-is-decided-and-consumed-over-both-faces-union-at-the-door`. Follow-ups from the delta review are P2: `two-constructions-of-where-two-faces-covers-meet` (which now carries `a-meets-ball-at-interval-holds-both-centres-where-two-radii-are-equal`) and `the-point-lanes-kappa-reorder-has-no-pin-on-the-sphere-arms`.
 
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the at-rest gate passes a record it could not confirm, on a measured
@@ -183,3 +183,29 @@ and cylinders. Where the wall or the face is a cone the record is held on
 its citation and the body stands at tier 3:
 `sweep a_recorded_line_in_a_face_is_confirmed_with_its_sides::a_line_along_a_cones_ruling_reads_its_walls_lean`.
 A cone lane in the table answers both.
+
+## 2026-12-25: false records on a donut, an everyday body (SCALAR)
+
+Found by the reviewer of PR 11058, whose door does not read these pairs. The
+bodies are a donut of one face, whole or with a notch, and a pad cut to its
+tube. One face-face record is stated by hand, the tube against a face of the
+pad, and `finish` is asked:
+
+| Pad | Record on | `finish` |
+|---|---|---|
+| at rest on the tube | each of its 7 flat faces, none of which rests on the tube | finishes 10 of 14, 4 stale |
+| lifted by 1e-6, 1e-3, 0.01 or 0.1, so that it touches nowhere | all 8 faces | finishes 48 of 64, the hollow each time; 16 stale |
+| lifted by 0.5 | all 8 faces | stale, 16 of 16 |
+
+The rows are `c8_` and `c10_which_false_records_the_finish_takes` on
+`scalar/review-loop-that-winds` @ `5a8b139f61d`.
+
+It is this row's second kind: a plane and a torus, or two tori off their coaxial
+circle, which no lane reads, and no axis of `decided_apart` parts a hollow from
+the tube that it surrounds. Two faces on **one** torus are the region door's, and
+there a false record is refused (3 of 3).
+
+**The order it leaves**: with PR 11058 the true record of a pad's hollow on a
+notched donut is refused as unread (`SeamBranch`), and a false one of the same
+hollow lifted by 1e-6 is held. A lane for a plane and a torus, and one for two
+tori, would answer both rows here.

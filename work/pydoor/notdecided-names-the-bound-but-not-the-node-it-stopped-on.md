@@ -1,8 +1,10 @@
 ---
 id: notdecided-names-the-bound-but-not-the-node-it-stopped-on
 kind: issue
-title: NotDecided.budget names the bound a range ran out of but not the node it stopped on
+title: NotDecided says "budget" or "parted" and exposes neither the node nor what stopped or parted there
 status: open
+priority: P3
+cost: E
 opened: 2026-12-20
 ---
 
@@ -18,3 +20,9 @@ though the Rust caller can.
 **Done when** the binding exposes the stopped-on node (and its
 unsettled kind) of a budget floor, or the program rules it out and
 says why.
+
+## Merged from `a-parted-reason-exposes-neither-its-node-nor-what-parted-to-python` (2026-12-24)
+
+`RefusalReason::Parted { node, at }` reaches Python as the word `"parted"`. No getter gives `node`, nor `at`: which walk parted (choices or checks), how, and at which step along it. The Rust facade and the viewer's sentence have both. It wants a getter per field, or a `gap:` that says why not.
+
+- 2026-12-24, tracker clean-up: P3, from unbanded: a Rust-to-Python gap in one report class.

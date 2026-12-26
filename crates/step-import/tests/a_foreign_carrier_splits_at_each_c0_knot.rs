@@ -61,7 +61,7 @@ fn creased(knots: &geom_core::spline::Knots<f64>) -> bool {
 fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
     let tol = Tol::witness();
     for (name, sense) in [("ridge_u.step", true), ("ridge_v.step", false)] {
-        let imported = import_step(&fixture(name), &ImportOptions::default(), tol)
+        let imported = import_step(fixture(name), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{name} imports: {e_at}", e_at = e.render()));
         let StepImport::Solid {
             body,
@@ -210,7 +210,7 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
 #[test]
 fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
     let tol = Tol::witness();
-    let imported = import_step(&fixture("seam_edge.step"), &ImportOptions::default(), tol)
+    let imported = import_step(fixture("seam_edge.step"), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the lone knot imports: {e_at}", e_at = e.render()));
     let StepImport::Solid {
         body,
@@ -283,7 +283,7 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
 fn a_rational_wall_splits_where_its_rims_carry_no_knot() {
     let tol = Tol::witness();
     let imported = import_step(
-        &fixture("half_elliptic_cone.step"),
+        fixture("half_elliptic_cone.step"),
         &ImportOptions::default(),
         tol,
     )
@@ -378,7 +378,7 @@ fn a_rational_wall_splits_where_its_rims_carry_no_knot() {
 #[test]
 fn the_circular_half_frustum_promotes_whole_instead_of_splitting() {
     let tol = Tol::witness();
-    let imported = import_step(&fixture("half_cone.step"), &ImportOptions::default(), tol)
+    let imported = import_step(fixture("half_cone.step"), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the half cone imports: {e_at}", e_at = e.render()));
     let StepImport::Solid {
         body,
@@ -397,14 +397,14 @@ fn the_circular_half_frustum_promotes_whole_instead_of_splitting() {
     let cones: Vec<f64> = b
         .faces()
         .filter_map(|(fk, _)| match b.face_surface(fk) {
-            Ok(geom::Surface::Cone { half_angle, .. }) => Some(half_angle.get()),
+            Ok(geom::Surface::Cone { slope, .. }) => Some(slope.get()),
             _ => None,
         })
         .collect();
     assert_eq!(cones.len(), 1, "one cone wall");
     assert!(
-        (cones[0] - 0.5_f64.atan()).abs() < 1e-12,
-        "the frustum's half-angle: {}",
+        (cones[0] - 0.5).abs() < 1e-12,
+        "the frustum's slope: {}",
         cones[0]
     );
     assert!(
@@ -445,7 +445,7 @@ fn gated(
     volume: f64,
 ) -> Vec<step_import::StructureNormalization> {
     let tol = Tol::witness();
-    let imported = import_step(&fixture(name), &ImportOptions::default(), tol)
+    let imported = import_step(fixture(name), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{name} imports: {e_at}", e_at = e.render()));
     let StepImport::Solid {
         body,
@@ -539,7 +539,7 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
     // embedded at rest.
     let tol = Tol::witness();
     let StepImport::Solid { body, .. } =
-        import_step(&fixture("c_prism.step"), &ImportOptions::default(), tol)
+        import_step(fixture("c_prism.step"), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("c_prism imports: {}", e.render()))
     else {
         panic!("c_prism is a solid");

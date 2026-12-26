@@ -2,11 +2,11 @@
 id: the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another
 kind: issue
 title: DESIGN says pieces that do not meet are more than Kε apart in [topology.tiers] and decided at least Kε apart in [verdicts]; Band reads ≥
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P3
 cost: E
-design: true
 refs: [a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget]
 ---
 
@@ -27,3 +27,7 @@ Both designers would say the principle once: *a reading that cannot be told from
 ## What deciding it needs
 
 Ev's call on which way the edge falls in text. It does not block the decided mechanism: the in-band or stuck refusal on the share-nothing face pair's bracket refuses at the edge whichever wording stands.
+
+## Closed (2026-12-24, tracker clean-up): merged into `design-says-more-than-the-band-where-the-kernel-reads-at-least`
+
+The same two wordings in DESIGN against the same comparison. One answer settles both.

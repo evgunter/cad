@@ -419,18 +419,19 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
         ("arch ∪ long", topo::union(&a, &long, Tol::witness())),
     ] {
         // The door's own stop on the pair, its cell budget, as the door
-        // row below pins it.
+        // row below pins it: the kernel's limit to a reader of the section.
         assert!(
             matches!(
                 &r,
-                Err(BooleanError::GermSectionUnbuilt {
+                Err(e @ BooleanError::GermSectionUnbuilt {
                     a_kind: geom::SurfaceKind::Torus,
                     b_kind: geom::SurfaceKind::Torus,
                     why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
                         geom_brep::SsiError::CellBudget { .. }
                     )),
                     ..
-                })
+                }) if matches!(e.refusal(), Ok(geom_core::ladder::Refusal::Unsettled))
+                    && e.render(geom_brep::recourse::Reading::Build).ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
             ),
             "{what}: the two tube walls refuse at their germs: {:?}",
             r.err()
@@ -490,9 +491,7 @@ fn an_arch_started_inside_the_stem_glues_to_the_same_volume() {
 /// but where the arch leaves the fork its core runs tangent to the
 /// stem's and its tube 8 mm inside the stem's, a near tube-circle
 /// tangency, and the accounting over the smaller torus's ball refuses
-/// `CellBudget` at the compiled ε and at 1e-6, and at 1e-12 stops on
-/// the thin stem's torus,
-/// as a cylinder × sphere pose near its node does
+/// `CellBudget` at every ε, as a cylinder × sphere pose near its node does
 /// (`work/sect/a-cylinder-sphere-march-near-its-node-costs-seconds-and-refuses-by-budget.md`).
 /// This row pins that stop: it goes red the day the door carries the
 /// lily's pair.
@@ -516,13 +515,8 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
         "a transverse gap, its components listed"
     );
     let got = geom_brep::torus_torus_ssi(&stem, &arch, section.pose().domain(), band);
-    let eps = Tol::witness().eps();
     assert!(
-        match &got {
-            Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == 1e-12,
-            Err(geom_brep::SsiError::CellBudget { .. }) => eps != 1e-12,
-            _ => false,
-        },
+        matches!(&got, Err(geom_brep::SsiError::CellBudget { .. })),
         "the door's stop on the lily's pair: {:?}",
         got.map(|o| o.branches.len())
     );

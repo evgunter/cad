@@ -5,7 +5,7 @@ title: Two names that differ only in a carry node the words never say read alike
 status: open
 opened: 2026-10-06
 priority: P3
-blocked_on: []
+cost: M
 ---
 
 

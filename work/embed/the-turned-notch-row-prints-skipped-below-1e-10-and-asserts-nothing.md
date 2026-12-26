@@ -5,6 +5,7 @@ title: the turned notch's thirtieth-of-a-band row prints SKIPPED and returns bel
 status: open
 opened: 2026-12-17
 priority: P3
+cost: E
 ---
 
 Found by R1's delta-3 review of `embed/near-run` (PR 8408), in a note.

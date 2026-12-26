@@ -12,12 +12,12 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
-    evaluate,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -59,7 +59,7 @@ fn profile_nodes_enumerate_program_slots() {
     let Some(node) = doc.node(doc.ids()[0]) else {
         panic!("profile node");
     };
-    let slots = node.slots();
+    let slots = node.own_slots();
     assert_eq!(
         slots,
         vec![
@@ -371,13 +371,10 @@ fn insert_node_checks_program_dimensions() {
 /// **Where the reach ends**, and it is the lattice's answer rather than
 /// addressing's: `profile`'s `family::ArrivalSpec` is implemented for
 /// `Center`, `Via` and `Radius` alone, so replay refuses one of these
-/// three modes in second position and the lattice door turns the program
-/// away at `InsertNode` (the persistence snapshot walk refuses the same
-/// program at load). No document holds the shape, so `SetParam`,
-/// `SetExpression` and `Doc::expr_at` have no node to route into — the
-/// payload's `expr`/`expr_mut`, which is the half of that route the
-/// three doors share and the only half a hand-built program reaches,
-/// is what the clauses below exercise.
+/// three modes in second position. A document holds the shape, and
+/// evaluation refuses it at the step. The payload's `expr`/`expr_mut`,
+/// the half of the route `SetParam`, `SetExpression` and `Doc::expr_at`
+/// share, is what the clauses below exercise.
 #[test]
 fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
     let sweep = |a: f64| ProgramArcData::Sweep {
@@ -447,7 +444,7 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
         });
 
         // Both roles are enumerated, once each.
-        let slots = program.slots();
+        let slots = program.own_slots();
         for arg in [incoming, arrival] {
             let hits = slots
                 .iter()
@@ -497,31 +494,26 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
             "writing the arrival argument moved the incoming one"
         );
 
-        // The document door: the shape is refused as a lattice
-        // transition, so no `SetParam`/`SetExpression`/`expr_at` row
-        // can exist for these three roles.
-        match doc.apply(
-            &DocEdit::InsertNode {
-                node: Box::new(program),
-                fresh: Vec::new(),
-            },
-            Tol::witness(),
-        ) {
-            Err(EditError::ProfileProgramRefused { refusal, .. }) => match *refusal {
-                ProgramRefusal::Transition {
-                    loop_: 0,
-                    step: 1,
-                    verb,
-                    ..
-                } => assert_eq!(verb, Some(profile::Verb::ArcFilletArc)),
-                other => panic!("the refusal names the arriving transition, got {other:?}"),
-            },
-            other => {
-                panic!(
-                    "a {arrival:?}-carrying program must refuse at the lattice door, got {other:?}"
-                )
-            }
-        }
+        // A document holds the shape, and evaluation refuses it at the
+        // arriving step.
+        let (held, id) = crate::fixture::insert(doc.clone(), program);
+        let ev = crate::corpus::eval::<f64>(&held);
+        let kind = crate::fixture::own_failure(&ev, id).map(|e| &e.kind);
+        assert!(
+            matches!(
+                kind,
+                Some(editor_core::NodeErrorKind::ProfileReplay { loop_: 0, error, .. })
+                    if error.raised_at() == 1
+                        && matches!(
+                            error.kind,
+                            profile::ReplayErrorKind::Transition {
+                                verb: Some(profile::Verb::ArcFilletArc),
+                                ..
+                            }
+                        )
+            ),
+            "{arrival:?}: the refusal names the arriving transition, got {kind:?}"
+        );
     }
 }
 
@@ -542,6 +534,7 @@ test_utils::f6_variants! {
         Fillet,
         Chamfer,
         Shell,
+        Draft,
         Split,
         Mirror,
         Subtract,
@@ -602,6 +595,15 @@ fn spin_mated(n: u64, turn: f64) -> editor_core::Constraint<Formula> {
     )
 }
 
+/// The leg step `step` draws.
+fn drawn_leg(step: u64) -> editor_core::DrawnPiece {
+    editor_core::DrawnPiece {
+        step: editor_core::StepId::new(0, step),
+        role: profile::PieceRole::Leg,
+        member: Vec::new(),
+    }
+}
+
 /// A `Slide(Z)` value sliding by `by`.
 fn slide_z(n: u64, by: f64) -> editor_core::Constraint<Formula> {
     value(
@@ -629,14 +631,19 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
         Node::Revolve {
             profile: nid(1).into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::zero(Dimension::Angle),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::zero(Dimension::Angle),
+            )
+            .into(),
             angle: ang(1.0),
         },
         Node::Tube {
@@ -665,6 +672,32 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+        Node::Loft {
+            first: nid(1).into(),
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: nid(2).into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(1.0),
+                }],
+            }],
+            matching: editor_core::LoftMatch::Struts(vec![editor_core::LoftStrut {
+                ends: vec![
+                    editor_core::LoftStrutEnd::Vertex {
+                        piece: drawn_leg(1),
+                    },
+                    editor_core::LoftStrutEnd::Along {
+                        piece: drawn_leg(2),
+                        fraction: editor_core::test_support::scl(0.25),
+                    },
+                ],
+                id: None,
+            }]),
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -684,6 +717,12 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Shell {
             thickness: len(0.1),
             open: editor_core::Operand::select(nid(1), Vec::new()),
+        },
+        Node::Draft {
+            walls: editor_core::Operand::select(nid(1), Vec::new()),
+            neutral: nid(2).into(),
+            pull: nid(3).into(),
+            angle: ang(0.1),
         },
         Node::Split {
             target: nid(1).into(),
@@ -800,7 +839,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
 fn every_node_kinds_slots_are_all_readable() {
     let nodes = one_of_every_node_shape();
     for node in &nodes {
-        let slots = node.slots();
+        let slots = node.own_slots();
         let distinct: std::collections::BTreeSet<SlotId> = slots.iter().copied().collect();
         assert_eq!(
             distinct.len(),
@@ -811,7 +850,7 @@ fn every_node_kinds_slots_are_all_readable() {
             let Some(expr) = node.expr(slot) else {
                 panic!(
                     "{node:?} names the slot {} and `expr` does not answer for it",
-                    slot.label()
+                    slot.label(profile::ReadAs::Loops)
                 )
             };
             // A bound's address fixes none: its claim does (E10).
@@ -826,7 +865,7 @@ fn every_node_kinds_slots_are_all_readable() {
                 Some(expr.dim()),
                 expected,
                 "{node:?}'s {} carries another dimension than its address or its claim fixes",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
         }
     }
@@ -863,15 +902,15 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
     let nodes = one_of_every_node_shape();
     let sentinel = scl(-271.828);
     let every_slot: std::collections::BTreeSet<SlotId> =
-        nodes.iter().flat_map(ProfileNode::slots).collect();
+        nodes.iter().flat_map(ProfileNode::own_slots).collect();
     for node in &nodes {
-        let slots = node.slots();
+        let slots = node.own_slots();
         for &slot in &slots {
             let mut written = node.clone();
             let Some(target) = written.expr_mut(slot) else {
                 panic!(
                     "{node:?} names the slot {} and `expr_mut` does not answer for it",
-                    slot.label()
+                    slot.label(profile::ReadAs::Loops)
                 )
             };
             *target = sentinel.clone();
@@ -879,15 +918,15 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
                 written.expr(slot),
                 Some(&sentinel),
                 "{node:?}: a write to {} through `expr_mut` is not what `expr` reads there",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             for &other in slots.iter().filter(|&&other| other != slot) {
                 assert_eq!(
                     written.expr(other),
                     node.expr(other),
                     "{node:?}: a write to {} through `expr_mut` moved {}",
-                    slot.label(),
-                    other.label()
+                    slot.label(profile::ReadAs::Loops),
+                    other.label(profile::ReadAs::Loops)
                 );
             }
         }
@@ -897,7 +936,7 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
                 probe.expr_mut(slot).is_some(),
                 node.expr(slot).is_some(),
                 "{node:?}: `expr_mut` and `expr` disagree on whether {} is carried",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
         }
     }
@@ -960,7 +999,7 @@ fn every_node_shapes_slot_table_is_pinned() {
             &node,
             |id, _| editor_core::VarId(id.0),
         );
-        let slots = node.slots();
+        let slots = node.own_slots();
         let tags: Vec<editor_core::VarId> = (0..slots.len())
             .map(|i| editor_core::VarId::new(0, 1000 + i as u64))
             .collect();
@@ -996,14 +1035,14 @@ fn every_node_shapes_slot_table_is_pinned() {
                 tagged.expr(slot),
                 Some(tag),
                 "{node:?}: {} does not read back the tag written through it",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             let rendered = format!("{tag:?}");
             assert_eq!(
                 fields.matches(&rendered).count(),
                 1,
                 "{node:?}: the tag written through {} is not in exactly one field",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             fields = fields.replace(&rendered, &format!("#{i}"));
         }

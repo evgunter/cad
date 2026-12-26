@@ -2,7 +2,7 @@
 id: a-spans-projection-is-read-from-its-own-start-and-charges-nothing
 kind: unit
 title: A span's projection, overlap and pierce are read from the span's own start, and the census's span charges and their precision refusals go
-status: review
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
@@ -10,6 +10,7 @@ parent: site-rounding-charges-owed-a-re-posing
 refs: [8333, the-census-pierce-refuses-a-grazing-edge-within-its-placement-span-of-the-boundary, rounding-pads-on-well-conditioned-formulas-are-deleted, a-vanishing-sine-is-posed-at-the-band-before-any-division, the-admission-floor-is-a-distance-budget-at-the-box-diagonal]
 branch: oneround/span-projection
 pr: 9599
+closed: 2026-12-24
 ---
 
 

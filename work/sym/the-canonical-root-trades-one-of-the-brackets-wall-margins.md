@@ -2,8 +2,9 @@
 id: the-canonical-root-trades-one-of-the-brackets-wall-margins
 kind: issue
 title: the canonical root trades one of the filleted bracket's carrier_on_surface margins: a theorem with rule G shut, numeric with it on
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -49,3 +50,7 @@ passes whatever the `traded` set holds for the bracket, since neither
 column falls). `carrier_on_surface_2` left that set on the branch.
 Which margin the trade was, and which dial moved it, were not measured
 before it went.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The line-to-line fillet records the radials its tangent points are built by (BOXFINISH, PR 9119) and the normal form is in lowest terms (PR 8960). `decide_3_split_rows_interval.rs` pins the bracket's `OnSurface1` at `[243, 0]` and `MappedSource` at `[333, 0]` with rule G shut and on, which is the row's own closing test.

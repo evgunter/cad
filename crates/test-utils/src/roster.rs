@@ -351,9 +351,8 @@ fn violations_against(
 /// the machine. What the number is for is the decision a reader is
 /// asked to accept — that one re-exec per adopting file is affordable —
 /// and the order of magnitude is what that decision turns on, which is
-/// why an exact byte count is not written down here. This is the third
-/// case in `work/ciw/measurements-have-no-mechanical-guard.md`:
-/// unguardable, with the reason written down.
+/// why an exact byte count is not written down here: the figure is
+/// unguardable, and this is the reason.
 ///
 /// # Where the row's name comes from
 ///

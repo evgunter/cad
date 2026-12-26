@@ -4,6 +4,8 @@ kind: issue
 title: UnitVec3::map_scalar takes any closure, so a caller can carry a unit direction off unit (a closure is no lift)
 status: open
 opened: 2026-12-06
+priority: P2
+cost: M
 ---
 
 

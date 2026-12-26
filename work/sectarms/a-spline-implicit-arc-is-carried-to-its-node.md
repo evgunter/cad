@@ -87,9 +87,9 @@ where the quantity read follows their relative one:
   (`ChartPhi::clear_of_zero`).
 
 At ε 1e-7 to 1e-11 the pair carries its four arcs and their chords
-certify at rest. At 1e-6 it escalates in the band. At 3e-12 and 1e-12 it
-refuses unaccounted
-(`a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung`).
+certify at rest. At 1e-6 it escalates in the band. It is carried at 1e-12
+too (`a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung`,
+closed).
 
 Neither reading is taken about a window on a crease
 (`ChartPhi::about_middle` answers `None` there), so

@@ -25,3 +25,14 @@ or the door must refuse that perimeter typed. The first step is to
 decide which by reading `area_gauge_denominator` against the probe.
 
 Moved from QUADTAIL to QUAD on 2026-11-20, by `git mv`, when QUADTAIL merged into QUAD: QUADTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## 2026-12-24 (tracker clean-up)
+
+The first step above is answered. `area_gauge_denominator` takes the larger
+of the caller's perimeter and the certified chord bound, so a short caller
+perimeter no longer decides, and its docs say that a fire is never an
+artifact of the denominator. What is open is the area rule on those two
+faces: `an-integral-patch-with-knots-hugging-its-edges-trips-the-area-gauge`
+closed a tripwire of this kind on 2026-10-27, where `range_hull` leaked a
+neighbouring span into a cell's hull. Re-run the 200-face probe first, and
+close this row if both now pass.

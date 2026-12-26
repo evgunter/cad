@@ -2,8 +2,9 @@
 id: the-ring-promotion-posture-row-reads-euler-kill-rs-by-hand
 kind: issue
 title: Two pcurves test files read Rust source as raw lines with a hand-rolled comment skip - staleness_posture.rs over euler_kill.rs, lift_agreement_rows.rs's maker census
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -45,3 +46,12 @@ count going up.
 to `Shared`, and lower `UNCONVERTED_TODAY` to 3.
 
 Reproduce: `cargo nextest run -p test-utils -E 'test(/reader_census/)'`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Neither file reads source by hand now. `staleness_posture.rs` reads through
+`test_utils::source` (`production_sites`), and the ring-promotion row and
+the maker census of `lift_agreement_rows.rs` are gone; doors state their
+posture at their site, held by `scripts/gates/mutation-doors.sh`. The two
+`Unconverted` entries in `crates/test-utils/tests/reader_census.rs` still
+cite this row and are due to go.

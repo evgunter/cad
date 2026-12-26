@@ -1,11 +1,11 @@
 ---
 id: face-selection-carries-a-bare-stable-name
 kind: issue
-title: FaceSelection::name is a bare StableName, so the placement editor re-checks what its door decided
+title: FaceSelection, EdgeSelection and VertexSelection hold a bare StableName, so the kind of a pick is held twice and checked nowhere
 status: open
 opened: 2026-09-17
 priority: P3
-cost: D
+cost: M
 ---
 
 

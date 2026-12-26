@@ -17,3 +17,8 @@ ACIS states a full cylinder with no seam edge. The importer adds one, but
 only between rims that are circles about the axis; here a rim is a section
 by something oblique or crossing. Zoo's exported robot stops here too once
 its uncertainty is read (`an-untyped-uncertainty-value-refuses`).
+
+A third file stops here since a band may hold rings
+(`step-import-refuses-a-ring-the-kernel-measures`):
+`usnistgov/engineering-design-models` @ `dc4ed1c352bf`,
+`models/STEP/STI/mohne/mohne.stp` (sha256 `6055a001a96b`), at `#2191`.

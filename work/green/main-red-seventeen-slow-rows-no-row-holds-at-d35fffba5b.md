@@ -25,6 +25,19 @@ The last column is the nightly of 2026-12-22 (run 50980679397, `3787c9bca9`). "N
 
 **What one costs with no limit** (ONEROUND, 2026-12-24): `a_rod_turned_in_the_tangent_plane_builds_in_every_order` passes at the default ε in 30 min 56 s, run alone in a cloud session on `1541ba5339` (PR 10260's reviewed head). It took 1,791 s in this nightly, nine seconds under the limit, so it is a seventh at the default ε on a slightly slower runner. It finishes and its answer is right: this one is cost, and no wrong reading.
 
+**Three of the six at the least ε, with no limit** (SECT, 2026-12-25). Main at `24bc50b194e`, ε 1.37e-12, debug build, two to four jobs on four cores, and the check of held readings switched off in a scratch checkout. Every body's volume agrees with the chords'.
+
+| row | points answered | cost |
+|---|---|---|
+| `a_rod_crossing_a_cones_side_builds_in_every_order` | six runs, 313 of 313 each, 0 wrong: passes | 12,640 s |
+| `a_narrow_cone_crossing_the_cones_side_builds_with_k_first` | three runs, 291 of 291 each, 0 wrong: passes | 14,857 s |
+| `a_narrow_cone_crossing_the_cones_side_builds_with_k_second` (once `…_but_its_difference`) | three runs, 291 of 291 each, 0 wrong: passes | 11,398 s |
+
+- **They answer since PR 10953**, by which a bisection's piece budget no longer counts the knot spans it starts from. The rod's section edges hold 4,444 and 4,449 spans at this ε, past the budget of 4,096. With that rule undone the rod's ∩, K first, builds, and refuses 154 of the 188 points it was read at, all as `EdgeCarrierUnsupported`, `Uncrossable`, `Spline`.
+- **They stay listed as timeouts**: three to four hours is no slow row's cost.
+- **What the cost is.** Nine stack samples, three a row, are all inside point queries and none inside the Boolean. Four are in `topo::region`'s `meetings`, a path read against a face's edges. Four are in `cover::face_ball_about` under `solid_contain::selection_ball`, which every query asks for each face: on a cone face `cone_hull_may_miss_apex` (`crates/topo/src/cover.rs:1279`) lifts each loop again (`Lift::decided`, `:1295`), which projects the edge's thousands of spans to the cone's chart. That repeat is `work/boxes/a-face-cover-is-read-again-for-every-direction.md`'s.
+- **Time them again after PR 11224**, whose fitted section curve holds only the spans that its branch needs.
+
 **The other eleven**, in `sweep` but for the last:
 
 | row | ε | reads | the day before |
@@ -40,6 +53,8 @@ The last column is the nightly of 2026-12-22 (run 50980679397, `3787c9bca9`). "N
 | `split_cylindrical_feature_box::a_box_with_a_bore_along_y_splits_on_the_cutaway_plane` | 1e-12 | the pads sum to 5.0e-10, past 4e-10 | not seen |
 | `wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt` | 1e-6, 1e-12 | at 1e-12 `pc_axis_plane_parallel` escalates where a body is wanted; at 1e-6 a body lands where an escalation is wanted | failed |
 | `topo`'s `a_circle_no_row_holds_ends_alike_in_every_form::a_rim_no_row_holds_ends_alike_in_every_form_at_interval` | 1e-12 | `pcurve_map_residual` escalates, over `[0, 2.5e-12]` | passed |
+
+- 2026-12-24 (PERF): `planes_nearly_along_the_axis_through_a_seam_vertex_split` is red at the default ε too, on main `309ecd214`: `Finish EdgeJoin`, at θ 3e-4 and 3e-5, for (1, 0) with c 50 and for (-1, 1) with c -50.
 
 **Where to start.** The run's `attribution` job was still bisecting when this was filed. Read its result first.
 

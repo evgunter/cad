@@ -5,6 +5,7 @@ title: A part past the band from a plane face, its foot less than ε outside the
 status: open
 opened: 2026-12-22
 priority: P2
+cost: M
 ---
 
 ## Finding
@@ -71,7 +72,8 @@ slab `1.002·K·ε` wide:
      along it, to tied pieces 7e-9 long. Why is not traced.
 
 So this is not
-`placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`: an
+`placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`
+(closed; its moved body is built): an
 unmoved body refuses, and a trim error carried through the move (ε) would
 still be past the foot's `0.9ε`.
 

@@ -5,6 +5,7 @@ title: Cone faces near their apex or with a needle half-angle mesh triangles as 
 status: open
 opened: 2026-11-14
 priority: P3
+cost: M
 ---
 
 ## Finding

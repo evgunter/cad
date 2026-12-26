@@ -4,7 +4,7 @@ kind: issue
 title: the per-predicate fold over a replay's DecisionShape stream is written four times across editor-core's suites
 status: open
 opened: 2026-09-21
-priority: P2
+priority: P4
 cost: E
 ---
 
@@ -45,3 +45,5 @@ carry none, so a reader cannot tell from `envelopes` whether its
 distinction DECIDE-1's measurement turned on.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+- 2026-12-24 — P4, from P2: it is duplication in test helpers, with no wrong answer behind it (`work/README.md`, Priority: P4). There are now at least seven folds, five of them outside `m10_8_harness.rs`.

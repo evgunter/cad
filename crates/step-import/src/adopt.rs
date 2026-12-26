@@ -30,6 +30,12 @@
 //!   rule's own refusal stands, and a join the rule answers with the
 //!   pair rather than a carrier refuses not-yet-supported, naming the
 //!   under-determined smooth join's lane;
+//! - `SharedRow` as the row of both charts that it is
+//!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
+//!   joints. Where one chart holds it as no row (a plane's axes askew to
+//!   it, a sphere's poles off it), or a ruling runs to a cone's apex, as the
+//!   must-carry rule describes it,
+//!   the pair among its answers, since the locus was built from both;
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped
 //!   self-description (an arc rim beside a cap plane, or a curve in one
@@ -338,7 +344,41 @@ fn adopt_edges(
         let pair = SurfacePair::new(fs_plus, fs_minus);
         let interval = (edge.t0, edge.t1);
         let witness = edge.carrier.mid_point(edge.t0, edge.t1);
+        let surface = |k| {
+            body.get_surface(k).unwrap_or_else(|miss| {
+                unreachable!("{k:?} names a face's surface `attach_surfaces` attached: {miss}")
+            })
+        };
+        let walls = [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))];
+        // A row that runs to a cone's apex has no certificate there.
+        let row = if matches!(edge.description, Description::SharedRow) {
+            match geom_brep::row_reaches_a_singularity(walls, &edge.carrier, interval, band) {
+                Ok(true) => None,
+                Ok(false) => {
+                    geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
+                }
+                Err(error) => {
+                    return Err(StepImportError::Adoption {
+                        id: edge_id,
+                        attempt: Box::new(AdoptionAttempt {
+                            candidate: AdoptionCandidate::Intersection,
+                            refusal: topo::EulerOpError::DescriptionUncertified {
+                                edge: topo::EdgeSubject::Keyed(edge_key),
+                                error,
+                            },
+                        }),
+                        file,
+                    });
+                }
+            }
+        } else {
+            None
+        };
         let (candidate, mut description) = match &edge.description {
+            Description::SharedRow if let Some(selector) = row => (
+                AdoptionCandidate::Intersection,
+                EdgeDescriptionSpec::Intersection { pair, selector },
+            ),
             Description::Intersection => (
                 AdoptionCandidate::Intersection,
                 EdgeDescriptionSpec::Intersection {
@@ -346,14 +386,9 @@ fn adopt_edges(
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
             ),
-            Description::Tangent => {
-                let surface = |k| {
-                    body.get_surface(k).unwrap_or_else(|miss| {
-                        unreachable!(
-                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
-                        )
-                    })
-                };
+            // A plane's or a sphere's chart may hold the shared locus as no
+            // row, or a cone's as one that reaches its apex.
+            Description::Tangent | Description::SharedRow => {
                 let reach_read = topo::wedge_reach(
                     body,
                     [sides.plus.face, sides.minus.face],
@@ -362,8 +397,8 @@ fn adopt_edges(
                     band,
                 );
                 let reach = reach_read.bounds();
-                match must_carry_rung(
-                    [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
+                let description = match must_carry_rung(
+                    walls,
                     &edge.carrier,
                     interval,
                     reach,
@@ -371,6 +406,8 @@ fn adopt_edges(
                     band,
                     edge_key,
                 ) {
+                    // The locus two walls share was built from both.
+                    Some(Ok(pair)) if matches!(edge.description, Description::SharedRow) => pair,
                     Some(Ok(_)) => {
                         return Err(StepImportError::NotYetSupported {
                             entity: crate::BuiltEntity::Edge,
@@ -389,19 +426,16 @@ fn adopt_edges(
                     Some(Err(refusal)) => {
                         return Err(StepImportError::Adoption {
                             id: edge_id,
-                            attempts: vec![AdoptionAttempt {
+                            attempt: Box::new(AdoptionAttempt {
                                 candidate: AdoptionCandidate::TangentIntersection,
                                 refusal,
-                            }],
+                            }),
                             file,
                         });
                     }
-                    None => {}
-                }
-                (
-                    AdoptionCandidate::TangentIntersection,
-                    EdgeDescriptionSpec::TangentIntersection { pair, witness },
-                )
+                    None => EdgeDescriptionSpec::TangentIntersection { pair, witness },
+                };
+                (AdoptionCandidate::TangentIntersection, description)
             }
             Description::Iso { wall, image } => (
                 AdoptionCandidate::IsoCurve,
@@ -425,7 +459,7 @@ fn adopt_edges(
                     fs_plus != fs_minus,
                 );
                 (
-                    AdoptionCandidate::MappedCurve,
+                    AdoptionCandidate::Chart,
                     match declared {
                         Some(mapped) => spec.declared_by(mapped),
                         None => spec,
@@ -445,17 +479,17 @@ fn adopt_edges(
         }
         let attempt = EdgeCurveSpec {
             description,
-            carrier: edge.carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(edge.carrier.clone()),
             param_start: edge.t0,
             param_end: edge.t1,
         };
         body.set_edge_curve(edge_key, attempt, tol)
             .map_err(|refusal| StepImportError::Adoption {
                 id: edge_id,
-                attempts: vec![AdoptionAttempt {
+                attempt: Box::new(AdoptionAttempt {
                     candidate,
                     refusal: refusal.from_driver(),
-                }],
+                }),
                 file,
             })?;
     }

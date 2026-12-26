@@ -4,6 +4,8 @@ kind: issue
 title: offset_fit's Composite bounds a polynomial surface looser through its polynomial arm than through the rational arm with weights all 2
 status: open
 opened: 2026-10-12
+priority: P3
+cost: M
 ---
 
 

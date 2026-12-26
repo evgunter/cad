@@ -1,7 +1,7 @@
 ---
 id: the-tours-chain-table-names-its-own-leaf-scalars-beside-replay-leaf
 kind: issue
-title: The tour's chain table names its own leaf scalars beside eval::replay_leaf, which the facade does not offer
+title: The tour's chain table names its own leaf scalar beside eval::replay_leaf, which the facade does not offer
 status: open
 opened: 2026-11-24
 priority: P3
@@ -28,3 +28,7 @@ Either the facade offers the leaf door (and the dial,
 and the cell goes through it, or the cell's two columns are the drive's
 own lanes stated as such. Not fixed here: the lane's fence is the gather.
 (gather-carries lane)
+
+## What remains (2026-12-24, tracker clean-up)
+
+`interval_leaf` is gone, since plain `Interval` binds no box of width. `demos/tour/src/chaintol.rs` `sym_leaf` still names its scalar and its session itself, and the facade still offers no `replay_leaf`.

@@ -43,6 +43,7 @@ fn shellfix1_bitdump_corpus() {
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap()
         .body
@@ -57,6 +58,7 @@ fn shellfix1_bitdump_corpus() {
             t,
             &[top],
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap()
         .body,
@@ -68,6 +70,7 @@ fn shellfix1_bitdump_corpus() {
             t,
             &[top, bottom],
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap()
         .body,
@@ -78,6 +81,7 @@ fn shellfix1_bitdump_corpus() {
             &finished("the operand", vessel(1.0, 2.0), Tol::witness()),
             0.2,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap()
         .body,
@@ -88,6 +92,7 @@ fn shellfix1_bitdump_corpus() {
             &finished("the operand", tube(0.6, 1.0, 2.0), Tol::witness()),
             0.1,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap()
         .body,

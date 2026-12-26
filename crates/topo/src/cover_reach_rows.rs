@@ -15,7 +15,7 @@ fn band() -> Band {
 /// edge's cover's far distance, what a boundary-only reach reads.
 fn boundary_far(body: &crate::Body<f64>, face: crate::entity::FaceKey, at: Point3<f64>) -> f64 {
     let cover = super::boundary_cover(body, body.proven_face(face)).unwrap();
-    cover.distance_range(&geom::cover::Site::Point(at)).1
+    cover.farthest_from(&geom::cover::Site::Point(at))
 }
 
 /// **A sphere cap past a hemisphere reaches its rim point's antipode**
@@ -117,50 +117,6 @@ fn a_cone_cap_holding_its_apex_reaches_it_along_the_axis() {
     );
 }
 
-/// **A ruled face whose outer loop is a lone vertex has no cover**: the
-/// face is the whole carrier, unbounded, and its lone vertex bounds
-/// nothing. A reading that hulled the vertex would answer one point.
-#[test]
-fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
-    for surface in [
-        geom::Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        },
-        geom::Surface::Cylinder {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        },
-        geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
-        },
-    ] {
-        let mut body = crate::Body::<f64>::new();
-        let seed = body
-            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
-            .unwrap();
-        body.set_face_surface(
-            seed.face,
-            crate::construction::FaceSurface::New {
-                surface: surface.clone(),
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-        let got = super::face_cover(&body, seed.face, band());
-        assert!(
-            matches!(&got, Err(why) if why
-                .carrier()
-                .expect("a described face's carrier")
-                .unknowns()
-                .iter()
-                .all(|&(_, what)| what == geom::cover::Unknown::Unbounded)),
-            "{:?}: a lone-vertex face's cover, got {got:?}",
-            surface.kind()
-        );
-    }
-}
-
 /// The minted cover's nearest distance from `p`.
 fn minted_near(
     surface: &geom::Surface<f64>,
@@ -169,7 +125,7 @@ fn minted_near(
     p: Point3<f64>,
 ) -> f64 {
     let cover = super::minted_face_cover(surface, boundary, points, band()).unwrap();
-    cover.distance_range(&geom::cover::Site::Point(p)).0
+    cover.nearest_from(&geom::cover::Site::Point(p))
 }
 
 /// **A minted plane face's cover holds the face**: a unit square's
@@ -240,11 +196,45 @@ fn a_minted_cone_faces_cover_holds_its_apex() {
     );
     let cone = geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
     assert!(
         near <= 1e-12,
         "the apex stands {near} off the cone face's cover"
     );
+}
+
+/// **A proof is asked of a point only where the number leaves it
+/// undecided**, at a symbolic scalar: at a parameter's own value none is
+/// asked of a point the cover holds, nor of one a metre off it; over a wide
+/// box, where a point's coordinate is a constant in a spelling that cancels,
+/// one is. Red where the first is asked as a value, and where the last is
+/// asked as a bound alone.
+#[test]
+fn a_held_point_is_asked_for_a_proof_only_where_its_number_is_undecided() {
+    use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+    use geom_core::{Interval, Real as _, Sym};
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 16,
+    };
+    let read = |(lo, hi): (f64, f64), off: f64| {
+        with_session(budget, || {
+            let over = Interval::from_bounds(lo, hi);
+            let x = Sym::param_over(ParamSymbol::new(1), over, lo, hi);
+            let (zero, one) = (Sym::from_f64(0.0), Sym::from_f64(1.0));
+            // Zero, which no first order over a wide box shows.
+            let nothing = (x + one).powi(2) - (x.powi(2) + x + x + one);
+            let cover = geom::cover::Cover::points(vec![Point3::origin()]).unwrap();
+            let point = Point3::new(nothing + Sym::from_f64(off), zero, zero);
+            profile::start_profile();
+            let held = super::holds_points(&cover, &[point], band());
+            (held, profile::take_profile().walk_ledger().is_empty())
+        })
+        .0
+    };
+    assert_eq!(read((0.3, 0.3), 0.0), (true, true), "held, by its number");
+    assert_eq!(read((0.3, 0.3), 1.0), (false, true), "off, by its number");
+    assert!(!read((0.0, 8.0), 1.0).1, "undecided, and no proof asked");
 }

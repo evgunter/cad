@@ -59,6 +59,22 @@ impl ReadAt {
         matches!(self, Self::Run(Reading::Build))
     }
 
+    /// Whether this is the import door ([`Self::File`]): the test a
+    /// refusal's `write` takes where its run doors' ending speaks to
+    /// whoever built the body, whom a file's reader is not.
+    #[must_use]
+    pub const fn is_file(self) -> bool {
+        matches!(self, Self::File(_))
+    }
+
+    /// This door where it is the import door, and `run` otherwise.
+    const fn or_run(self, run: Reading) -> Self {
+        match self {
+            Self::File(_) => self,
+            Self::Run(_) => Self::Run(run),
+        }
+    }
+
     /// **The culprit a defect ending names at this door** (D4 ¶1 (iv)):
     /// the one chooser every defect ending read through this module
     /// takes, sized or not. A run door names its own
@@ -151,22 +167,39 @@ pub fn undecided_at<'a, S: core::fmt::Display + 'a>(
     })
 }
 
-/// **A door for a nested refusal its holder ends at a build whatever
+/// **A door for a nested refusal its holder ends at a build whatever run
 /// door reads the holder**: `at` itself where the holder is its payload
-/// alone (`None`), and a build otherwise. Each call is a site that ends
-/// a refusal at a door other than the reader's, counted per file by
-/// `scripts/gates/display-payload-only.sh`.
+/// alone (`None`), the import door where the holder is read there, and a
+/// build otherwise. The import door is never replaced: everything it
+/// reads is the file's or derived from it (D4 ¶1 (iv)). Each call is a
+/// site that ends a refusal at a door other than the reader's, marked at
+/// the site (`scripts/gates/display-payload-only.sh`).
 #[must_use]
 pub fn at_build(at: Option<ReadAt>) -> Option<ReadAt> {
-    at.map(|_| ReadAt::Run(Reading::Build))
+    at.map(|at| at.or_run(Reading::Build))
 }
 
-/// **A door for a nested refusal its holder ends at rest whatever door
-/// reads the holder**: [`at_build`]'s sibling, for a finding of the
+/// **A door for a nested refusal its holder ends at rest whatever run
+/// door reads the holder**: [`at_build`]'s sibling, for a finding of the
 /// at-rest gate reported inside an operation's refusal.
 #[must_use]
 pub fn at_rest(at: Option<ReadAt>) -> Option<ReadAt> {
-    at.map(|_| ReadAt::Run(Reading::AtRest))
+    at.map(|at| at.or_run(Reading::AtRest))
+}
+
+/// **An arm's words of its own at the run doors, and the file's defect at
+/// the import door**, each after its joint (`". …"`), and nothing where the
+/// refusal is read at no door: `run` speaks to whoever built the body, whom
+/// a file's reader is not.
+pub fn builders_ending<R: core::fmt::Display>(
+    run: R,
+    at: Option<ReadAt>,
+) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| match at {
+        Some(ReadAt::File(_)) => write!(f, "{}", defect_after(at)),
+        Some(ReadAt::Run(_)) => write!(f, ". {run}"),
+        None => Ok(()),
+    })
 }
 
 /// **The three items of a refusal written once for both readings**: a
@@ -239,10 +272,23 @@ pub fn defect_ending(at: impl Into<ReadAt>) -> &'static str {
 ///
 /// The formatter's.
 pub fn defect_ended(f: &mut core::fmt::Formatter<'_>, at: Option<ReadAt>) -> core::fmt::Result {
-    match at {
-        Some(at) => write!(f, ". {}", defect_ending(at)),
-        None => Ok(()),
+    write!(f, "{}", defect_after(at))
+}
+
+/// [`defect_ended`] as a value, for an arm that writes it inside a
+/// sentence. An arm that names one culprit whatever run door reads it
+/// passes [`at_build`]`(at)` or [`at_rest`]`(at)`, so which culprit a door
+/// names stands in [`ReadAt::culprit`] alone.
+#[must_use]
+pub fn defect_after(at: Option<ReadAt>) -> impl core::fmt::Display + Copy {
+    #[derive(Clone, Copy)]
+    struct After(Option<&'static str>);
+    impl core::fmt::Display for After {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            self.0.map_or(Ok(()), |ending| write!(f, ". {ending}"))
+        }
     }
+    After(at.map(defect_ending))
 }
 
 /// The unreadable-margin note at `at`, by its culprit
@@ -268,6 +314,30 @@ pub fn unreadable_margin_note(at: impl Into<ReadAt>) -> &'static str {
 #[must_use]
 pub fn not_yet(arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
     noted(NOT_YET_ENDING, arm.unreadable_note(at))
+}
+
+/// **The ending of an edge's class not carried between its stations**
+/// ([`crate::WedgeRung::Span`]): the last resort where a cap ran out
+/// (`spent`), and [`not_yet`] on `diag` otherwise.
+#[must_use]
+pub fn span_ending(
+    diag: &Indeterminate,
+    spent: Option<geom_core::work::RanOut>,
+    at: impl Into<ReadAt>,
+) -> String {
+    match spent {
+        Some(_) => KERNEL_LIMIT_RECOURSE.to_owned(),
+        None => not_yet(RefusedArm::Undecided(diag), at),
+    }
+}
+
+/// **The standing [`span_ending`] renders as.**
+#[must_use]
+pub const fn span_standing(spent: Option<geom_core::work::RanOut>) -> Refusal {
+    match spent {
+        Some(_) => Refusal::Unsettled,
+        None => Refusal::Limit,
+    }
 }
 
 /// **A standing, as the class of the ending it renders as** (D4 ¶1
@@ -417,18 +487,21 @@ impl Unsized {
     /// reads as rest does, an arm whose margin was read but not decided
     /// never ends in the defect ending, which is for a stored
     /// contradiction or a breached invariant. A build's endings are its
-    /// own. Read over a box (an enclosure,
-    /// [`geom_core::MarginKind::Enclosure`]) it ends in the box scalars'
-    /// recourse ([`BOX_SCALAR_RECOURSE`]); read at a point, in the band,
-    /// in the last resort.
+    /// own. Read over a box ([`MarginDiag::over_a_box`]) it ends in the box scalars'
+    /// recourse ([`BOX_SCALAR_RECOURSE`]); read at a point, in the band or
+    /// between two bounds, in the last resort.
     #[must_use]
     pub fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         let defect = defect_ending(at);
         if let (Self::Defect, RefusedArm::Undecided(cause), false) = (self, arm, at.is_build()) {
             match cause.margin.kind() {
-                geom_core::MarginKind::Enclosure => return BOX_SCALAR_RECOURSE.to_owned(),
-                geom_core::MarginKind::Value => return KERNEL_LIMIT_RECOURSE.to_owned(),
+                geom_core::MarginKind::Enclosure if cause.margin.over_a_box() => {
+                    return BOX_SCALAR_RECOURSE.to_owned();
+                }
+                geom_core::MarginKind::Enclosure | geom_core::MarginKind::Value => {
+                    return KERNEL_LIMIT_RECOURSE.to_owned();
+                }
                 geom_core::MarginKind::Invalid => {}
             }
         }
@@ -575,10 +648,14 @@ pub enum RefusedArm<'a> {
     /// The margin classified with a definite sign that refuses, with the
     /// reporting margin where the verdict kept one.
     SignCertain(Option<MarginDiag>),
-    /// Two sound bounds on the one margin straddle the band — the lower
-    /// within the zero band, the upper beyond the escalation band — so
-    /// no single margin states the reading and none is carried to size a
-    /// tolerance by. Not a poisoned margin: neither bound is unreadable.
+    /// No single margin states the reading, so none is carried to size a
+    /// tolerance by, and the reading is not on the refused side: two
+    /// sound bounds on the one margin straddle the band (the lower within
+    /// the zero band, the upper beyond the escalation band), or the
+    /// reading has no margin of its own to carry (an approximation's
+    /// limit, such as a fit over samples kept on the locus, which shows
+    /// neither a miss nor none). Not a poisoned margin: nothing read was
+    /// unreadable.
     Straddle,
 }
 
@@ -972,7 +1049,7 @@ pub(crate) enum Decision<'a, C> {
     NotYet,
     /// Limb 2's kernel limit, whose story names the stop that ended its
     /// rounds.
-    KernelLimit(HullStop),
+    KernelLimit(BoundStop),
 }
 
 impl<C: DoorCheck> Decision<'_, C> {
@@ -1178,10 +1255,11 @@ pub const PENDING_SURFACE_RECOURSE: &str = "Recourse: describe the surface first
 pub const CARRIER_DOMAIN_RECOURSE: &str = "Recourse: give the curve a parameter range of moderate \
      width near zero, such as 0 to 1; an affine reparameterization moves no point of it";
 
-/// **What ended limb 2's rounds** (`ssi::certify::subdivide`): the
-/// stop a refusal on its bound names.
+/// **What limb 2's bound stopped at**, which a refusal on the bound names:
+/// what ended the rounds that lower it (`ssi::certify::subdivide`), or the
+/// end of a line that takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HullStop {
+pub enum BoundStop {
     /// A round's bound cleared the band's zero.
     Cleared,
     /// The rounds stopped lowering the bound: two rounds in a row left
@@ -1190,25 +1268,34 @@ pub enum HullStop {
     Stall,
     /// The rounds' work ran out before they stalled: the next round
     /// would pass `SSI_HULL_WORK` spans recomputed, or `SSI_HULL_CUTS`
-    /// breaks added.
+    /// breaks added. Both are part of the construction, and no caps: a
+    /// section's fit is refined, or its branch marched, on this refusal.
     Work,
+    /// No round was asked: the curve is a line read against a plane at its
+    /// ends ([`crate::within_band`]), and an end's own enclosure is as wide
+    /// as the bound.
+    End,
 }
 
 /// **The one story of limb 2's kernel limit** ([tolerance.recourse] (i),
-/// (iv)): the stop that ended the rounds, then loosening as the last
+/// (iv)): what the bound stopped at, then loosening as the last
 /// resort and the kernel bug it may be. An upper bound shows no miss and
 /// the stop shows no cause, so it claims none.
-pub(crate) fn kernel_limit_end(stop: HullStop) -> End<'static> {
+pub(crate) fn kernel_limit_end(stop: BoundStop) -> End<'static> {
     End::last_resort(match stop {
-        HullStop::Stall => concat!(
+        BoundStop::Stall => concat!(
             "Halving the curve's spans stopped lowering the bound. ",
             geom_core::kernel_limit_recourse!()
         ),
-        HullStop::Work => concat!(
+        BoundStop::Work => concat!(
             "The rounds that halve the curve's spans ran out of work before they stalled. ",
             geom_core::kernel_limit_recourse!()
         ),
-        HullStop::Cleared => concat!(
+        BoundStop::End => concat!(
+            "The line is read at its two ends, and rounding leaves one of them this wide. ",
+            geom_core::kernel_limit_recourse!()
+        ),
+        BoundStop::Cleared => concat!(
             "The bound cleared on the curve's spans but not as read over the edge. ",
             geom_core::kernel_limit_recourse!()
         ),
@@ -1302,7 +1389,7 @@ mod tests {
             let on = |v: f64| match passes {
                 SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
                 SizedPass::NonZero | SizedPass::AnySign => v != 0.0,
-                SizedPass::Negative => v < 0.0,
+                SizedPass::Negative | SizedPass::NonPositive => v < 0.0,
                 SizedPass::Zero => false,
             };
             match margin.diagnostic_f64_for_error_text() {

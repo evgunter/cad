@@ -9,7 +9,7 @@
 use geom_brep::EdgeReach;
 use geom_brep::PlacedReach;
 use geom_brep::sector_shape::CornerArm;
-use geom_core::{Band, Decide, Indeterminate, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Real, Sign, UnitVec3, Vec3};
 
 use crate::rows::WedgeNames;
 
@@ -27,8 +27,8 @@ pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
     reach: R,
     /// The edge's curvature vector where `dir` is its tangent: a line's
     /// zero, a circle's or an ellipse's. `None` for a secant, for a
-    /// spiric or a spline edge, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]), and for a direction with
+    /// spiric or a spline edge, whose curvature carries no bound
+    /// ([`geom_brep::BendBounds`]), and for a direction with
     /// no edge behind it. What tells a direction apart from a bound it
     /// leaves along at first order ([`corner_holds`]).
     bend: Option<Vec3<T>>,
@@ -282,7 +282,7 @@ pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
     d: Aim<T>,
     (out, back): (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, E>,
-    refuse: impl Fn(Indeterminate) -> E,
+    refuse: impl Fn(N::Escalation) -> E,
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, E> {
@@ -339,9 +339,10 @@ mod tests {
 
     use geom_brep::{EdgeReach, LeverBounds};
     use geom_core::test_support::fixture_lever;
-    use geom_core::{Band, Indeterminate, Point3, UnitVec3, Vec3};
+    use geom_core::{Band, Escalation, Point3, UnitVec3, Vec3};
 
     use super::{Holds, Leaving, corner_holds};
+    use crate::rows::FateRead;
 
     fn exact(l: f64) -> LeverBounds<f64> {
         LeverBounds::Exact(fixture_lever(l))
@@ -374,7 +375,7 @@ mod tests {
                 &crate::rows::FATE_CORNER,
                 d.ray().placed_at(Point3::origin()),
                 (out, back),
-                || Ok::<bool, Indeterminate>(false),
+                || Ok::<bool, Escalation<FateRead>>(false),
                 |e| e,
                 Vec3::new(0.0, 0.0, 1.0),
                 band,
@@ -421,7 +422,7 @@ mod tests {
             &crate::rows::FATE_CORNER,
             d.ray(),
             (out, back),
-            || Ok::<bool, Indeterminate>(false),
+            || Ok::<bool, Escalation<FateRead>>(false),
             |e| e,
             Vec3::new(0.0, 0.0, 1.0),
             band,

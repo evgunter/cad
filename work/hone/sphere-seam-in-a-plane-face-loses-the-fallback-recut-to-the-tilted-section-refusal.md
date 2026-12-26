@@ -2,8 +2,9 @@
 id: sphere-seam-in-a-plane-face-loses-the-fallback-recut-to-the-tilted-section-refusal
 kind: issue
 title: A sphere whose seam meridian lies in a plane face now takes the crossings path and refuses the tilted plane×sphere section, where the no-crossings re-cut answered
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [coplanar-conic-edge-skips-endpoint-treatment-in-the-sweep]
@@ -85,3 +86,7 @@ The pins that cite it:
   at the ball's point tangency with the slab's top.
 
 Whether this row closes is HONE's call.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`crates/sweep/tests/tilted_sphere_pair.rs` `a_pip_with_its_seam_in_the_cubes_top_builds_at_its_closed_form` builds every op of this pose at its closed form. The join reads the hemispheres' sides at the seam (`boolean::join`'s `seam_germ_side`).

@@ -1,7 +1,7 @@
 ---
 id: the-general-pose-cone-fuzzer-refuses-a-ruling-straddle-far-from-every-degeneracy-at-1e-12
 kind: issue
-title: section_cert's general-pose cone fuzzer refuses ruling_discriminant_straddle 0.48 m off every degeneracy at 1e-12, on seed 0x2f2f352d9c50d36d
+title: section_cert's general-pose cone fuzz row fails on three seeds, one a ruling_discriminant_straddle refusal 0.48 m off every degeneracy at 1e-12 and two untraced
 status: open
 opened: 2026-12-07
 priority: P2
@@ -46,3 +46,18 @@ It reproduces locally on `origin/main` at that seed and ε 1e-12, so it
 predates PR 9336, which changes no code this fuzzer reads. Unclassified
 beyond that: whether it is this row's straddle or a new mismatch is not
 traced.
+
+## Merged from `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb`
+
+A third seed of the same row, `0xadc3f60beda619bb`, failed at the default ε in slow-set probe run 49717612990 (2026-12-16, PR 9448's lane), as a mismatch against the traced section. Not traced: whether it is this straddle is open. Whoever takes this row replays all three seeds.
+
+## 2026-12-25 — a seed at 1e-9 (LEVER, PR 10639's slow rows)
+
+`CAD_FUZZ_SEED=0xe66a7fe93666b83b` at ε = 1e-9 fails the same row with one
+refusal, `DiscriminantStraddle`, on a cone near its apex. It fails the same
+way on `oneround/ev-definite-sign` at `35ae273702b`, before that PR. It was
+not tried on main and is not traced.
+The pose, with `CAD_FUZZ_EFFORT=1`: apex (−19.4027, 25.0716, −24.5584), axis
+(−0.21352, −0.28377, 0.93482), α 0.070535, scale 32.33; the other apex
+(−25.9705, 7.6377, 13.2892), axis (0.59846, −0.76726, 0.23055), α 0.073080.
+It stands 1.609 m off every degeneracy, 1.41 of the must-answer floor.

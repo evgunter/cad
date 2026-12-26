@@ -232,7 +232,8 @@ fn moves_by_chart(door: &str, offset: impl Fn(&mut Body<f64>, f64)) {
 fn replace_face_offset_moves_the_chart_in_either_winding() {
     moves_by_chart("replace_face_offset", |body, d| {
         let face = top(body);
-        topo::replace_face_offset(body, face, d, Tol::witness()).expect("the top face offsets");
+        topo::replace_face_offset(body, face, d, Tol::witness(), geom_core::WorkAllowance::ONE)
+            .expect("the top face offsets");
     });
 }
 

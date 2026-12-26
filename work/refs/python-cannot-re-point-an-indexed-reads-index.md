@@ -2,8 +2,9 @@
 id: python-cannot-re-point-an-indexed-reads-index
 kind: issue
 title: Python has no slot word for an indexed read's index slot, so an index cannot be re-pointed after insert
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -20,3 +21,7 @@ re-authoring the read. A spelling naming the seat and the position (e.g.
 already takes the edit.
 
 Found building FORK-DM4 unit 1's indexed read (`intent/dm4-names-keyed-by-read`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `python-slot-words-stop-short-of-a-step-index`
+
+The finding is carried in `python-slot-words-stop-short-of-a-step-index` under "Merged from"; one lane would do both.

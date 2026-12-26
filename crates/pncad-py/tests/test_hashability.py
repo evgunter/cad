@@ -30,7 +30,7 @@ import inspect
 import unittest
 
 import pncad
-from pncad import Doc, Formula, Node, SurfaceKind, evaluate, m
+from pncad import Coord, Doc, Formula, Node, PoseDef, RoleRead, SurfaceKind, evaluate, m, mm
 
 
 def enum_mirrors():
@@ -161,10 +161,17 @@ UNHASHABLE = {
     "McValue": "by design: `editor_core::McValue` derives "
     "`PartialEq` and no `Hash`, and this class mirrors its derives, "
     "for `McMeasure`'s reason: a row of empirical statistics",
+    "Pose2Def": "by design: a line is part of the revolve that holds "
+    "it, never keyed on, and its numbers are `Formula`s, which are "
+    "unhashed",
     "StationMove": "by design: `editor_core::StationMove` derives "
     "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
     "station move is part of the loft section that holds it, never "
     "keyed on, and its number is a `Formula`",
+    "LoftMatch": "by design: `editor_core::LoftMatch` derives "
+    "`PartialEq` and no `Hash`, for `StationMove`'s reason",
+    "LoftStrutEnd": "by design: `editor_core::LoftStrutEnd` derives "
+    "`PartialEq` and no `Hash`, for `StationMove`'s reason",
     "ValidationFinding": "by design: the binding's own "
     "`validation::Finding` projection derives `PartialEq` and `Eq` and "
     "no `Hash`, and this class mirrors its derives — unhashed to match "
@@ -269,6 +276,29 @@ class TestADenotationIsAKey(unittest.TestCase):
         self.assertEqual(hash(first), hash(second))
         self.assertEqual(len({first, second}), 1)
         self.assertEqual({first: "unique"}[second], "unique")
+
+
+class TestACoordIsAKey(unittest.TestCase):
+    """`Coord` compares by hand and hashes by hand. A read direction
+    can hold `Formula`s, whose equality ignores the display unit and
+    the sign of a zero, so the hash must ignore them too."""
+
+    def setUp(self):
+        self.world = Doc().world
+
+    def slid(self, by):
+        x, y = (RoleRead(self.world, axis) for axis in ("x", "y"))
+        return Coord.slide_along(PoseDef.slide(x, y, by))
+
+    def test_equal_reads_written_differently_are_one_key(self):
+        for left, right in (
+            (Formula.length_in(1.0, m), Formula.length_in(1000.0, mm)),
+            (Formula.length_in(0.0, m), Formula.length_in(-0.0, m)),
+        ):
+            a, b = self.slid(left), self.slid(right)
+            self.assertEqual(a, b)
+            self.assertEqual(hash(a), hash(b))
+            self.assertEqual(len({a, b}), 1)
 
 
 class TestNothingComparesWithoutHashing(unittest.TestCase):

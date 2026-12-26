@@ -152,7 +152,7 @@ fn e2e_rational_bases_through_the_storage_and_recertify_doors() {
 fn a_global_weight_scale_does_not_move_the_certificate() {
     let base = elliptic_wall(1.0, 1.0, 1.0);
     let d = 0.2;
-    let (fit, _) = fit_offset_at(&base, d, 1e-4, band()).unwrap();
+    let (fit, _) = fit_offset_at(&base, d, 1e-4, band(), geom_core::WorkAllowance::ONE).unwrap();
     let worst = sampled(&base, &fit, d);
     let tol = worst * 8.0;
     let mut first = f64::NAN;
@@ -200,7 +200,7 @@ fn a_global_weight_scale_does_not_move_the_certificate() {
 fn a_hostile_weight_spread_never_yields_a_finite_wrong_bound() {
     let base = elliptic_wall(1.0, 1.0, 1.0);
     let d = 0.2;
-    let (fit, _) = fit_offset_at(&base, d, 1e-4, band()).unwrap();
+    let (fit, _) = fit_offset_at(&base, d, 1e-4, band(), geom_core::WorkAllowance::ONE).unwrap();
     let n = fit.weights().len();
     let spreads: Vec<(&str, Vec<f64>)> = vec![
         (
@@ -270,12 +270,13 @@ fn a_hostile_weight_spread_never_yields_a_finite_wrong_bound() {
 fn the_elliptic_wall_certifies_at_the_tolerance_the_probes_ask_of_it() {
     let base = elliptic_wall(2.0, 1.0, 1.0);
     let (d, tol) = (0.1, 1e-3);
-    let (fit, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-        panic!(
-            "LIVENESS: the elliptic wall refused at d = {d}, tol = {tol}: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (fit, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "LIVENESS: the elliptic wall refused at d = {d}, tol = {tol}: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert!(
         cert.hull_sup <= tol,
         "LIVENESS: certified sup {} exceeds the tolerance {tol} it was asked for",
