@@ -103,7 +103,7 @@ fn agree(points: &[[f64; 3]]) {
     }
 }
 
-/// The lofted cylinder's middle alone: the one row here in the fast set.
+/// The lofted cylinder's middle alone, for the fast set.
 #[test]
 fn the_middle_of_a_lofted_cylinder_reads_inside() {
     let t = Tol::witness();
@@ -111,6 +111,69 @@ fn the_middle_of_a_lofted_cylinder_reads_inside() {
     let body = lofted_cylinder(2.0, t);
     let got = topo::point_in_solid(&body, Point3::new(0.0, 0.0, 1.0), band, t);
     assert!(matches!(got, Ok(SolidContainment::In)), "{got:?}");
+}
+
+/// **A thin bar whose farthest point is its tip**: pentagons in the planes
+/// `z` 0, `l` and `2l`, from `x = −0.5` to a tip at `y = 0` that stands `d`
+/// past the end's two corners, the middle one's tip at `x = 1`. The tip is
+/// blunt, and the bar so thin, that from anywhere along its middle the tip
+/// is the farthest point of the body.
+fn thin_bar(l: f64, d: f64, t: Tol) -> Body<f64> {
+    let section = |x: f64| {
+        let c = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+        vec![profile::test_support::bulge_loop(vec![
+            c(x, 0.0),
+            c(x - d, l),
+            c(-0.5, l),
+            c(-0.5, -l),
+            c(x - d, -l),
+        ])]
+    };
+    sweep::loft_body::<f64>(
+        &[section(1.0 - d), section(1.0), section(1.0 - d)],
+        &stacked_at(&[0.0, l, 2.0 * l]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        t,
+    )
+    .unwrap()
+    .body
+    .into_body()
+}
+
+/// **A ray to a loft's farthest point crosses it there.** From inside a
+/// [`thin_bar`], the first ray, along `+x`, has its only crossing at the
+/// tip, where four walls meet and each leaves it unread. Lost, the ray
+/// crosses nothing and the point reads outside.
+#[test]
+fn a_ray_to_a_lofts_farthest_point_crosses_it_there() {
+    let t = Tol::witness();
+    let e = t.eps();
+    let band = Band::linear(t).unwrap();
+    for (l, d) in [(0.01, 1e-4), (0.02, 4e-4), (0.05, 2e-3)] {
+        let bar = thin_bar(l, d, t);
+        for x in [0.0, 0.1] {
+            for off in [0.0, 0.3, 5.0, 30.0] {
+                let got = topo::point_in_solid(&bar, Point3::new(x, off * e, l), band, t);
+                assert!(
+                    matches!(got, Ok(SolidContainment::In)),
+                    "l {l}, x {x}, {off} ε aside: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A ball inside a thin bar is inside it by every op**: one whose top is
+/// on the bar's middle plane, so the point the ops ask of it is one whose
+/// first ray ends at the bar's tip.
+#[test]
+fn a_ball_inside_a_thin_bar_is_absorbed() {
+    let t = Tol::witness();
+    let l = 0.02;
+    let o = finished("the thin bar", thin_bar(l, 4e-4, t), t);
+    let ball = ball_poled_z(0.3 * l, Vec3::new(0.0, 0.0, 0.7 * l), t);
+    absorbs(&o, &finished("the ball", ball, t));
 }
 
 /// **A point within ε of a wall is on it or refused, never on a side**: on
@@ -197,21 +260,26 @@ fn counts(r: Result<BooleanResult<f64>, topo::BooleanError>) -> [usize; 3] {
     }
 }
 
-/// **A ball inside a lofted cylinder, on its axis**: absorbed by the union,
-/// kept by the meet, a cavity in the cylinder, and nothing left of the ball
-/// less the cylinder, in both orders.
+/// Every op of `o` and a solid `b` inside it, in both orders: the union is
+/// `o`, the meet `b`, `o` less `b` has `b` for a cavity, and nothing is left
+/// of `b` less `o`.
+fn absorbs(o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
+    let t = Tol::witness();
+    let (walls, inner) = (o.faces().count(), b.faces().count());
+    for (x, y) in [(o, b), (b, o)] {
+        assert_eq!(counts(topo::union(x, y, t)), [1, 1, walls], "the union");
+        assert_eq!(counts(topo::intersect(x, y, t)), [1, 1, inner], "the meet");
+    }
+    assert_eq!(counts(topo::subtract(o, b, t)), [1, 2, walls + inner]);
+    assert_eq!(counts(topo::subtract(b, o, t)), [0; 3]);
+}
+
+/// **A ball inside a lofted cylinder, on its axis**, is inside it by every
+/// op.
 #[test]
 fn a_ball_on_a_lofted_cylinders_axis_is_absorbed() {
-    let t = Tol::witness();
     let (o, b) = cylinder_and_ball(0.25, 1.0);
-    let walls = o.faces().count();
-    let ball = b.faces().count();
-    for (x, y) in [(&o, &b), (&b, &o)] {
-        assert_eq!(counts(topo::union(x, y, t)), [1, 1, walls], "the union");
-        assert_eq!(counts(topo::intersect(x, y, t)), [1, 1, ball], "the meet");
-    }
-    assert_eq!(counts(topo::subtract(&o, &b, t)), [1, 2, walls + ball]);
-    assert_eq!(counts(topo::subtract(&b, &o, t)), [0; 3]);
+    absorbs(&o, &b);
 }
 
 /// **A ball about the centre of a lofted cylinder's cap cuts it through
