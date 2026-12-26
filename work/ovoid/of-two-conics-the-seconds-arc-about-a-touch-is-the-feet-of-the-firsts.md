@@ -70,7 +70,11 @@ conics, and the three poses above read as sharing nothing in both orders.
 
 Each conic has its own arc, solved along it: two circles in closed form, and
 any other two conics by a search along each
-(`crates/geom-brep/src/curve_pair/parted.rs`). The three poses read as
+(`crates/geom-brep/src/curve_pair/parted.rs`). Each end is proved past `e`
+off, and stands `2e` off or as far as its curve gets before it comes back
+into the band. A touch of which either curve never leaves the band is
+`Undecided`.
+The three poses read as
 sharing nothing in both orders
 (`an_arcs_midpoint_by_a_slanted_ellipse_answers_as_the_touch` in
 `crates/topo/src/census.rs`).

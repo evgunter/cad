@@ -2928,6 +2928,8 @@ fn line_beside_conic<T: geom::StoresFoot>(
                 Extreme::Trough => (Flank::Left, Flank::Right),
                 Extreme::Crest => (Flank::Right, Flank::Right),
             };
+            // The conic swings past the escalation (`EdgePairPose::Swing`) and
+            // the line runs on for ever, so each gets clear.
             let [before, after] = extreme.about(big_r.roots(extreme.clear_level(band)));
             let foot = o + u.get() * unit.param(k.point_at(theta));
             let [enters, leaves] = line_clear_of(k, (foot, u.get()), clear_of_a_touch(band))
@@ -3989,16 +3991,18 @@ fn subdivided<T: Decide>(
     for touch in &found.touches {
         spread_held(touch.spread + touch.spread, band)?;
     }
-    Ok(match (roots, &found.touches[..]) {
+    let mut touches: Vec<_> = found.touches.iter().enumerate().map(touch).collect();
+    // Of one stretch of the band the first offered stands for the rest
+    // (`Found::offer`). The far flank of an ellipse thinner than the band is
+    // read as facing the other way and proves no arc, so what does comes first.
+    touches.sort_by_key(|c| !matches!(c.root, Root::Contact(_)));
+    Ok(match (roots, &touches[..]) {
         ([], []) if found.whole => Pose::Apart,
-        ([], [one]) if found.whole => Pose::Tangent(touch((0, one))),
-        _ => Pose::Generic(
-            roots
-                .iter()
-                .map(|&t| place(t, Root::Crossing))
-                .chain(found.touches.iter().enumerate().map(touch))
-                .collect(),
-        ),
+        ([], &[one]) if found.whole => Pose::Tangent(one),
+        _ => {
+            let crossings = roots.iter().map(|&t| place(t, Root::Crossing));
+            Pose::Generic(crossings.chain(touches).collect())
+        }
     })
 }
 

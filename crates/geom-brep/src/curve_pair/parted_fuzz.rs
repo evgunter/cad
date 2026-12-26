@@ -355,8 +355,8 @@ fn an_arc_ends_as_far_off_as_its_curve_gets() {
 
 /// **An arc stops short of the pair's next meeting** though its curve has not
 /// parted by twice the escalation there: a thin ellipse a few times the band
-/// wide and a circle that it runs back through. Red where the search does not
-/// read the other meetings.
+/// wide and a circle that it runs back through, after the touch and, in the
+/// mirror, before it. Red where either way runs on into the band.
 #[test]
 fn an_arc_stops_short_of_the_next_meeting() {
     let thin = Oval {
@@ -371,12 +371,74 @@ fn an_arc_stops_short_of_the_next_meeting() {
         axes: (0.00017349825366048775, 0.00017349825366048775),
         left: true,
     };
-    assert_eq!(judge(&[thin, round], 1e-6, &plain), 1);
+    let mirror = |o: Oval| Oval {
+        at: [-o.at[0], o.at[1]],
+        along: [o.along[0], -o.along[1]],
+        ..o
+    };
+    for pair in [[thin, round], [thin, round].map(mirror)] {
+        assert_eq!(judge(&pair, 1e-6, &plain), 1);
+    }
+}
+
+/// **A touch that the pose finds twice is one**: an ellipse's far flank, or
+/// what its thin tip reads as a root, lies within the stretch of the band that
+/// the touch is of. The arc runs on past it. A needle `23ε` wide by a circle,
+/// and one `43ε` wide whose tip is in a small ellipse's. Red where a candidate
+/// that the curve has not left the band before ends the arc.
+#[test]
+fn a_touch_found_twice_ends_no_arc() {
+    let oval = |at, along, axes, left| Oval {
+        at,
+        along,
+        axes,
+        left,
+    };
+    let round = |r: f64, at, left| oval(at, [1.0, 0.0], (r, r), left);
+    let eps = 1e-9;
+    // The needle's point at its angle, its outward normal up, on the circle.
+    let (a, b, r) = (1.4092e8 * eps, 22.83 * eps, 5484.0 * eps);
+    let (sin, cos) = (-0.01122_f64).sin_cos();
+    let size = (cos / a).hypot(sin / b);
+    let (nx, ny) = (cos / (a * size), sin / (b * size));
+    let along = [ny, nx];
+    let needle = oval(
+        [
+            -(along[0] * a * cos - along[1] * b * sin),
+            -(along[1] * a * cos + along[0] * b * sin),
+        ],
+        along,
+        (a, b),
+        true,
+    );
+    let pairs = [
+        ([needle, round(r, [0.0, r], true)], eps),
+        (
+            [
+                oval(
+                    [5.347103132974404e-14, -0.004329019717684404],
+                    [1.2351764330517315e-11, -1.0],
+                    (0.004329019717684404, 4.292115683918612e-8),
+                    false,
+                ),
+                oval(
+                    [0.0, 4.0164306326096056e-7],
+                    [0.0, -1.0],
+                    (4.0164306326096056e-7, 6.356527681254389e-8),
+                    false,
+                ),
+            ],
+            eps,
+        ),
+    ];
+    for (pair, eps) in pairs {
+        assert!(judge(&pair, eps, &plain) > 0, "{pair:?}");
+    }
 }
 
 /// **An arc is no longer than its curve needs**: a metre's ellipse parts from
-/// a circle of four times the escalation within a hundredth of twice the escalation, by
-/// its point's own distance. Red where the distance is bounded by the level's
+/// a circle of four times the escalation at twice the escalation, by its
+/// point's own distance. Red where the distance is bounded by the level's
 /// first order alone, which is two thirds of it out there.
 #[test]
 fn an_arc_ends_as_soon_as_its_curve_is_clear() {
@@ -402,7 +464,7 @@ fn an_arc_ends_as_soon_as_its_curve_is_clear() {
     for end in [lo, hi] {
         let off = small.distance(long.curve().eval(end)) / (20.0 * eps);
         assert!(
-            (0.999..1.01).contains(&off),
+            (0.999_999..1.000_001).contains(&off),
             "{off} of twice the escalation"
         );
     }

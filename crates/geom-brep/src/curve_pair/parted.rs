@@ -23,7 +23,7 @@
 //! # A proposal, and its proof
 //!
 //! **The search is `f64` structure** (DESIGN `[scalars]`), by the distance at
-//! the middle of what the scalar holds. What it proposes is a place, and an
+//! one member of what the scalar holds. What it proposes is a place, and an
 //! end only once the curve is proved there, at every member, past the band's
 //! escalation off the other ([`RunsBeside::parted`]). A curve that is not so
 //! proved on either side of the touch has no arc to give, and the touch is
@@ -97,8 +97,8 @@ impl<T: Decide> RunsBeside<'_, T> {
         let behind = look(&|c| turn.run_from(c, touch));
         let off = |theta: f64| self.off(placed(theta));
         let after = first_clear(&|run| off(from + run), widths, (least, whole), &ahead)?;
-        // What stands clear beyond the first end ends the arc from this side
-        // too, so the two leave no place of the turn in the arc twice.
+        // The first end is clear from this side too, so the two never pass
+        // each other and the arc is at most a turn.
         let rest = whole - after;
         let before = first_clear(&|run| off(from - run), widths, (least, rest), &behind)?;
         let ends = [touch - placed(before), touch + placed(after)];
@@ -108,7 +108,7 @@ impl<T: Decide> RunsBeside<'_, T> {
     }
 
     /// Its distance from the other at its angle `theta`, on the side it runs
-    /// and negative on the far one, at the middle of what the scalar holds.
+    /// and negative on the far one, at one member of what the scalar holds.
     /// `None` where that is no number.
     fn off(&self, theta: T) -> Option<f64> {
         let level = Level::middle_of(self.other, self.other.level_at(self.along.point_at(theta)))?;
@@ -131,8 +131,12 @@ impl<T: Decide> RunsBeside<'_, T> {
     ///   and exactly so far where `n` is the normal at its foot, which the
     ///   search's own foot gives. With `u` the point and `m` the normal in the
     ///   other's unit coordinates (`m = (a·nₓ, b·n_y)`), it is past the line
-    ///   by `(m·u − |m|)/|n|`, read as `(|m|²F − (m × u)²)/((m·u + |m|)·|n|)`,
-    ///   `F = |u|² − 1` the level: no difference of two sizes is taken.
+    ///   by `(m·u − |m|)/|n|`, which is
+    ///   `(|m|²F − (m × u)²)/((m·u + |m|)·|n|)`, `F = |u|² − 1` the level. The
+    ///   first loses the digits of a point beside a conic whose size is far
+    ///   past the band's, and over a box the second loses those of one beside
+    ///   a thin tip, where `|m|²F` and `(m × u)²` are each large. So the
+    ///   greater of the two is read.
     /// - **Inside**, [`geom::level_clearance`], `L`. The distance is at most
     ///   `φ·L`, `φ` the golden ratio: it is at most the way out along the
     ///   gradient, `x = |F|/g`, and across the narrow way, `y = s√|F|`, and
@@ -152,8 +156,9 @@ impl<T: Decide> RunsBeside<'_, T> {
             let (mx, my) = (a * nx, b * ny);
             let m2 = mx.powi(2) + my.powi(2);
             let cross = mx * uy - my * ux;
-            (m2 * f - cross.powi(2))
-                / ((mx * ux + my * uy + m2.sqrt()) * (nx.powi(2) + ny.powi(2)).sqrt())
+            let (past, support) = (mx * ux + my * uy, m2.sqrt());
+            let by_level = (m2 * f - cross.powi(2)) / (past + support);
+            by_level.max(past - support) / (nx.powi(2) + ny.powi(2)).sqrt()
         } else {
             T::zero() - geom::level_clearance((f, (gx, gy)), a.abs().min(b.abs()))
         };
@@ -187,14 +192,25 @@ struct Foot {
 }
 
 impl Level {
-    /// The level `(f, (gx, gy))` on `conic`, at the middle of what the scalar
-    /// holds.
+    /// The level `(f, (gx, gy))` on `conic` at one member: the one at the
+    /// middle of the gradient, which goes as the point does.
+    ///
+    /// Over a box the middle of `f` need be no member's: beside a thin tip,
+    /// `f` runs up far faster on one side of its foot than it falls. So `f`'s
+    /// own middle, with the digits that a point beside a large conic needs, is
+    /// read where it is that member's to rounding, and else the member's sum
+    /// of squares.
     fn middle_of<T: Decide>(conic: &dyn Conic<T>, (f, (gx, gy)): (T, (T, T))) -> Option<Self> {
         let (a, b) = conic.semi_axes();
+        let axes = (a.middle()?.abs(), b.middle()?.abs());
+        let gradient = (gx.middle()?, gy.middle()?);
+        let (u, v) = (gradient.0 * axes.0 / 2.0, gradient.1 * axes.1 / 2.0);
+        let (squares, middle) = (u * u + v * v, f.middle()?);
+        let member = (squares - 1.0 - middle).abs() <= 64.0 * f64::EPSILON * (squares + 1.0);
         Some(Self {
-            value: f.middle()?,
-            gradient: (gx.middle()?, gy.middle()?),
-            axes: (a.middle()?.abs(), b.middle()?.abs()),
+            value: if member { middle } else { squares - 1.0 },
+            gradient,
+            axes,
         })
     }
 
