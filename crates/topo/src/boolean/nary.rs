@@ -485,7 +485,8 @@ pub enum NaryRefusal {
     /// Two judgements' verdicts glue one accumulation face to one face
     /// of the member a step joins under two relations: two decisions
     /// from values, of two member pairs, that a merge across their
-    /// faces brought onto one pair.
+    /// faces brought onto one pair. Or one verdict shows apart a pair of
+    /// member faces that another glues, which no judgement states.
     VerdictsDisagree {
         /// The member the step joins.
         member: usize,
@@ -593,7 +594,7 @@ impl core::error::Error for NaryRefusal {}
 /// **One carrier pair a step is given**: the two members and a face of
 /// each, `a`'s then `b`'s, the decision, and the judgement row that
 /// recorded it, none for a face–face record's meaning
-/// ([`tool_parts`]).
+/// ([`tool_parts`]) and for a pair shown apart ([`super::PartedPair`]).
 struct PairVerdict<T: Real> {
     a: usize,
     b: usize,
@@ -910,6 +911,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                     row: verdict_row(&body.coincidences, verdict, (a, b)),
                 }),
             }));
+            judged.extend(parted_verdicts(&body, (a, b)));
             judgements.push(NaryJudgement { a, b, body });
         }
     }
@@ -1023,6 +1025,10 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
     let mut moves: BTreeMap<Node, BTreeSet<FaceKey>> = BTreeMap::new();
     let mut links: Vec<(Node, Node, bool, MemberFace, MemberFace)> = Vec::new();
     for v in verdicts {
+        // Two faces shown apart move no record, so they link no class.
+        if v.decision.is_parted() {
+            continue;
+        }
         let Some(aligned) = v.decision.class().aligned() else {
             continue;
         };
@@ -1401,6 +1407,7 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         naming,
         coincidences,
         verdicts,
+        parted,
         holdings: _,
         lost: _,
         // Asked for only at the vertex of an edge class or of an unread
@@ -1415,6 +1422,7 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
     };
     let apart = side_by_side
         && verdicts.is_empty()
+        && parted.is_empty()
         && coincidences.is_empty()
         && naming.edge_classes.is_empty()
         && naming.unread_partners.is_empty();
@@ -1468,6 +1476,21 @@ fn verdict_row<T: Real>(
         })
 }
 
+/// The pairs `body`, the judgement of members `a` and `b`, holds on one
+/// carrier and shown apart ([`super::PartedPair`]): a fact with no row.
+fn parted_verdicts<T: AtRestPolicy>(
+    body: &BooleanBody<T>,
+    (a, b): (usize, usize),
+) -> impl Iterator<Item = PairVerdict<T>> + '_ {
+    body.parted.iter().map(move |pair| PairVerdict {
+        a,
+        b,
+        faces: (pair.a(), pair.b()),
+        decision: pair.decision(),
+        row: None,
+    })
+}
+
 /// The face of `v` on `member`'s side and the other member's face, or
 /// `None` where `v` is not on `member`: which side of the verdict the
 /// accumulation holds, the other member's face, and `member`'s face.
@@ -1491,12 +1514,16 @@ type Handed<T> = (GluedPair<T>, Vec<JudgedRow>);
 /// The judgement's operand A may be either member, so either face may be
 /// `member`'s. One accumulation face and one member face are one pair,
 /// under the first verdict's decision, with the judged rows of every
-/// verdict on it, in judgement order.
+/// verdict on it, in judgement order. A pair that a judgement showed apart
+/// is given as that alone where no verdict on it is a meeting: a face's
+/// lineage holds every member face whose area it has, so where none of them
+/// meets the joining face, it does not.
 ///
 /// # Errors
 ///
 /// [`NaryRefusal::VerdictsDisagree`] where two verdicts glue one pair
-/// under two relations; [`NaryRefusal::Step`] with
+/// under two relations, or one shows a pair of member faces apart that
+/// another glues; [`NaryRefusal::Step`] with
 /// [`BooleanError::TangencyUnsupported`] where a rim junction would be
 /// given through a face the accumulation holds turned.
 fn given_pairs<T: geom_brep::ScalarLanes>(
@@ -1508,6 +1535,7 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
 ) -> Result<Vec<Handed<T>>, NaryRefusal> {
     let mut given: BTreeMap<(FaceKey, FaceKey), (GivenDecision<T>, Vec<JudgedRow>)> =
         BTreeMap::new();
+    let mut parted: BTreeMap<(MemberFace, FaceKey), bool> = BTreeMap::new();
     for (f, _) in acc.faces() {
         let parents = lineage.of(f);
         for v in verdicts {
@@ -1533,12 +1561,21 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
             let (prior, rows) = given
                 .entry((f, joining))
                 .or_insert_with(|| (decision, Vec::new()));
-            if prior.class() != decision.class() {
+            // One pair of member faces is apart or it meets.
+            let apart = decision.is_parted();
+            let contradicted = *parted.entry((at, joining)).or_insert(apart) != apart;
+            if contradicted || prior.class() != decision.class() {
                 return Err(NaryRefusal::VerdictsDisagree {
                     member,
                     face: f,
                     joining,
                 });
+            }
+            // The accumulation's face may hold several members' faces: one
+            // that stands apart from the joining face and another that meets
+            // it are two pairs, and the whole face meets it.
+            if prior.is_parted() {
+                *prior = decision;
             }
             if let Some(row) = v.row
                 && !rows.contains(&row)
@@ -1856,6 +1893,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                     row: verdict_row(&united.coincidences, verdict, (i, j)),
                 }),
             }));
+            verdicts.extend(parted_verdicts(united, (local(i), local(j))));
             // The union that judged a group's one pair is its fold.
             folded = (places.len() == 2).then_some(step);
         }

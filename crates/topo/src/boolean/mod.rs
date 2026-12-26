@@ -2369,7 +2369,44 @@ impl<T: Real> GlueVerdict<T> {
     }
 }
 
+/// **A face pair on one carrier that a boolean showed apart**
+/// ([`Glued::Parted`]): a face of each operand, in that operation's operand
+/// keys. The two do not meet, so the pair is no coincidence, moves no record
+/// and leaves no row. It is what an n-ary union's pairwise judgement hands
+/// its fold steps beside its [`GlueVerdict`]s, since a step that joins two
+/// members which stand apart may still read an edge of either face against
+/// the other's carrier, and decides no carrier pair itself. Only the kernel
+/// mints one ([`BooleanBody::parted`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartedPair {
+    a: FaceKey,
+    b: FaceKey,
+    aligned: bool,
+    margin: MarginDiag,
+}
+
+impl PartedPair {
+    /// The A-operand face.
+    pub fn a(&self) -> FaceKey {
+        self.a
+    }
+
+    /// The B-operand face.
+    pub fn b(&self) -> FaceKey {
+        self.b
+    }
+
+    /// The pair as the decision a fold step is given.
+    pub(in crate::boolean) fn decision<T: Real>(&self) -> GivenDecision<T> {
+        GivenDecision::Parted {
+            aligned: self.aligned,
+            margin: self.margin,
+        }
+    }
+}
+
 /// **The decision a given pair carries** ([`GlueVerdict::decision`],
+/// [`PartedPair::decision`],
 /// or a face–face record's meaning, [`nary`]): the margin the deciding
 /// operation decided it on, so a fold step handed it records the row
 /// deciding it records. A one-carrier pair's use is its orientation
@@ -2391,6 +2428,14 @@ pub(in crate::boolean) enum GivenDecision<T: Real> {
         /// The margin the face-pair door decided it on; none for a
         /// record's meaning.
         margin: Option<MarginDiag>,
+    },
+    /// One carrier, and the judged operation showed the two faces apart
+    /// ([`Glued::Parted`], [`PartedPair`]): the fact alone, no glue.
+    Parted {
+        /// Whether the two faces' senses are aligned.
+        aligned: bool,
+        /// The margin the face-pair door decided the carrier on.
+        margin: MarginDiag,
     },
     /// Distinct carriers tangent along a locus.
     Tangent {
@@ -2424,17 +2469,23 @@ impl<T: Real> GivenDecision<T> {
         match self {
             Self::Rest { margin } => Some(Self::Continuation { margin }),
             Self::Continuation { margin } => Some(Self::Rest { margin }),
+            Self::Parted { aligned, margin } => Some(Self::Parted {
+                aligned: !aligned,
+                margin,
+            }),
             tangent @ Self::Tangent { .. } => Some(tangent),
             // A point touch is two opposed faces; one turned is not one.
             Self::PointTouch { .. } | Self::Junction { .. } => None,
         }
     }
 
-    /// The class the decision glues under.
+    /// The class the decision glues under; for two faces shown apart,
+    /// which are not glued, the class their senses would open.
     pub(crate) fn class(&self) -> GlueClass {
         match self {
             Self::Rest { .. } => GlueClass::Rest,
             Self::Continuation { .. } => GlueClass::Continuation,
+            Self::Parted { aligned, .. } => GlueClass::one_carrier(*aligned),
             Self::Tangent { .. } | Self::PointTouch { .. } => GlueClass::Tangent,
             Self::Junction { .. } => GlueClass::Junction,
         }
@@ -2445,9 +2496,15 @@ impl<T: Real> GivenDecision<T> {
         match self {
             Self::Rest { margin } | Self::Continuation { margin } => *margin,
             Self::Tangent { margin, .. }
+            | Self::Parted { margin, .. }
             | Self::PointTouch { margin }
             | Self::Junction { margin, .. } => Some(*margin),
         }
+    }
+
+    /// Whether the two faces were shown apart ([`Self::Parted`]).
+    pub(in crate::boolean) fn is_parted(&self) -> bool {
+        matches!(self, Self::Parted { .. })
     }
 }
 
@@ -2569,8 +2626,8 @@ enum Glued<T: geom_brep::ScalarLanes> {
     /// record moves for the pair and it leaves no row. It is held for its
     /// fact, that an edge of either face lies on the other's carrier, which
     /// the crossing layer reads of an edge that also bounds a face that does
-    /// meet the other's. Only the operation that decides its pairs holds
-    /// one: a fold step is given the pairs that left a row.
+    /// meet the other's. A fold step is given the fact as the judgement
+    /// showed it ([`GivenDecision::Parted`]).
     Parted(SameCarrier<T>),
     /// Distinct carriers tangent along a locus the witness lane
     /// certified ([`verify_distinct`]).
@@ -2645,6 +2702,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
                 Some(OneCarrierGlue::read(verdict.clone()))
             }
             Origin::Decided(Glued::Parted(_) | Glued::Tangent(_) | Glued::Junction(_)) => None,
+            Origin::Given(decision) if decision.is_parted() => None,
             Origin::Given(_) => self.class().aligned().map(OneCarrierGlue::given),
             #[cfg(test)]
             Origin::Bare(class) => class.aligned().map(OneCarrierGlue::given),
@@ -2658,6 +2716,22 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
             Origin::Given(decision) => Some(decision),
             _ => None,
         }
+    }
+
+    /// The pair, where its two faces lie on one carrier and are shown
+    /// apart, by this operation or by the judgement that gave it.
+    fn shown_apart(&self) -> Option<PartedPair> {
+        let (aligned, margin) = match &self.origin {
+            Origin::Decided(Glued::Parted(verdict)) => (verdict.aligned(), verdict.margin()),
+            Origin::Given(GivenDecision::Parted { aligned, margin }) => (*aligned, *margin),
+            _ => return None,
+        };
+        Some(PartedPair {
+            a: self.a,
+            b: self.b,
+            aligned,
+            margin,
+        })
     }
 
     /// What a one-carrier glue of this pair keeps and moves, read off
@@ -3968,6 +4042,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// The radius each glued coaxial circle's carriers part at, by its
     /// pair in operand keys ([`GlueVerdict::of_rows`]).
     pub(in crate::boolean) tangent_partings: std::collections::BTreeMap<(FaceKey, FaceKey), T>,
+    /// The face pairs on one carrier that are shown apart
+    /// ([`PartedPair`]), in operand keys.
+    pub(in crate::boolean) parted: Vec<PartedPair>,
     /// Each pair of pierces one ring serves, decided one point
     /// ([`RingTie`]).
     pub(crate) ring_ties: Vec<RingTie>,
@@ -9614,6 +9691,11 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         glued,
         tangent_loci: declared.verified.loci.clone(),
         tangent_partings: declared.verified.partings.clone(),
+        parted: decls
+            .pairs
+            .iter()
+            .filter_map(GluedPair::shown_apart)
+            .collect(),
         pending,
         sections: declared.sections,
     })
@@ -10022,6 +10104,12 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                         .coincidences
                         .push(one_carrier_row(a, fa, b, fb, pair.class(), margin));
                 }
+            }
+            // The fact, and no row, as where the operation shows it.
+            (None, Some(GivenDecision::Parted { aligned, .. })) => {
+                verified
+                    .one_carrier
+                    .insert((fa, fb), OneCarrierGlue::given(aligned));
             }
             // Placed by the declaration door against the step's own
             // faces ([`point_touch::given`]).

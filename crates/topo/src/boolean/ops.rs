@@ -256,6 +256,9 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// The face pairs those coincidences glue, in their order
     /// ([`GlueVerdict`]).
     pub verdicts: Vec<GlueVerdict<T>>,
+    /// The face pairs on one carrier that the op showed apart, which no
+    /// row records ([`super::PartedPair`]).
+    pub parted: Vec<super::PartedPair>,
     /// Per face of [`Self::body`], and per discard row of
     /// [`Self::naming`], exactly the operand faces whose area it holds,
     /// operand A at place 0 and B at place 1, read from the naming's
@@ -1685,6 +1688,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
     let tangent_partings = red.tangent_partings.clone();
+    let shown_apart = red.parted.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
         Pass::First => super::slit::CutRoots::default(),
@@ -1886,6 +1890,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &point_touches,
             &tangent_partings,
         ),
+        parted: shown_apart,
         coincidences,
     }))
 }
@@ -3754,9 +3759,12 @@ impl OnDeferred {
     /// **Each deferred pair answered, or the first one's refusal**: the
     /// one home of the rule (`working` the shells' verdicts, `pristine`
     /// the operands their partners are named in, `kept` each operand's
-    /// kept shells). Nothing here reads the pair's patch. A pair is
-    /// answered
+    /// kept shells, `parted` the pairs shown apart). Nothing here reads the
+    /// pair's patch. A pair is answered
     ///
+    /// - where its two faces are shown apart ([`super::PartedPair`]): they
+    ///   share no patch, so there is no section, whichever shells the op
+    ///   keeps;
     /// - where each face's shell reads `On` the other's
     ///   ([`super::shell_witness`]): every vertex and edge midpoint of each
     ///   lies on the other solid's boundary, and every face of each is
@@ -3781,6 +3789,7 @@ impl OnDeferred {
         working: [(&Body<T>, &[super::shell_witness::Verdict]); 2],
         pristine: [&Body<T>; 2],
         kept: [&[ShellKey]; 2],
+        parted: &[super::PartedPair],
     ) -> Result<(), BooleanError> {
         // `f`'s shell, in `body`'s keys.
         let shell = |body: &Body<T>, f: FaceKey| body.get_face(f).map(|face| face.shell);
@@ -3804,11 +3813,11 @@ impl OnDeferred {
         let by_sides = |fa: FaceKey, fb: FaceKey| {
             sided(0, fa) && sided(1, fb) && !(keeps(0, fa) && keeps(1, fb))
         };
-        match self
-            .0
-            .into_iter()
-            .find(|(fa, fb, _)| !by_sides(*fa, *fb) && !(on(0, *fa, *fb) && on(1, *fb, *fa)))
-        {
+        let shown_apart =
+            |fa: FaceKey, fb: FaceKey| parted.iter().any(|pair| (pair.a(), pair.b()) == (fa, fb));
+        match self.0.into_iter().find(|(fa, fb, _)| {
+            !shown_apart(*fa, *fb) && !by_sides(*fa, *fb) && !(on(0, *fa, *fb) && on(1, *fb, *fa))
+        }) {
             None => Ok(()),
             Some((.., refusal)) => Err(refusal),
         }
@@ -10155,6 +10164,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [(&red.a, &a_sides), (&red.b, &b_sides)],
         [a_pristine, b_pristine],
         [&a_keep, &b_keep],
+        &red.parted,
     )?;
 
     let carve_kept = |body: &Body<T>, keep: &[ShellKey]| -> Result<Body<T>, BooleanError> {
@@ -10420,6 +10430,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &red.point_touches,
                     &red.tangent_partings,
                 ),
+                parted: red.parted.clone(),
                 coincidences,
             }))
         }
@@ -10791,6 +10802,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             &red.point_touches,
             &red.tangent_partings,
         ),
+        parted: red.parted.clone(),
         coincidences,
     }))
 }

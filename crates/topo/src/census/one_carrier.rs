@@ -393,4 +393,48 @@ mod rows {
         assert!(matches!(read, Err(Unanswered::Unrecorded { .. })));
         assert_eq!(escalations, 0);
     }
+
+    /// The sheet over the polyline (−1, −1), (1, 1), (1, −1), (−1, 1), the
+    /// unit of height along `v`: its first and last sides cross each other
+    /// along the line over the origin.
+    fn crossing_itself() -> geom::NurbsSurface<f64> {
+        use geom_core::{Point3, spline::KnotVector};
+        let control = [(-1.0, -1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 1.0)])
+            .collect();
+        geom::NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![1.0; 8],
+        )
+        .unwrap()
+    }
+
+    /// The face of `chart` over the rectangle `u` by `v`.
+    fn over(
+        chart: &geom::NurbsSurface<f64>,
+        (u0, u1): (f64, f64),
+        (v0, v1): (f64, f64),
+    ) -> (crate::Body<f64>, crate::FaceKey) {
+        let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)];
+        crate::spline_region::rows::sheet(chart, &corners)
+    }
+
+    /// **Two faces far apart in the chart of a carrier that crosses itself
+    /// are not shown apart by their boundaries.** They cross in the open
+    /// inside of each: no edge of one meets an edge of the other, and every
+    /// vertex of either is placed outside the other.
+    #[test]
+    fn a_carrier_that_crosses_itself_parts_no_two_faces_that_cross() {
+        let chart = crossing_itself();
+        let (a, fa) = over(&chart, (0.25, 0.75), (0.25, 0.6));
+        let (b, fb) = over(&chart, (2.25, 2.75), (0.4, 0.75));
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
+            let read = super::stand(x, y, band);
+            assert_ne!(read, super::Stand::Parted);
+        }
+    }
 }

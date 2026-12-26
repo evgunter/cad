@@ -353,6 +353,9 @@ impl Boolean {
                     verdicts,
                     holdings,
                     lost,
+                    // No contact, so no record of the result's: an n-ary
+                    // run's steps read a judgement's.
+                    parted: _,
                     // A pair's crossings are read at the vertices its
                     // result holds; only an n-ary run's judgements are
                     // asked at another body's.
