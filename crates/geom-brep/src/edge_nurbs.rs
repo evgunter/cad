@@ -624,7 +624,113 @@ impl core::fmt::Display for TubeRefusal {
     }
 }
 
+/// **What a refusal of an edge shows**, weakest first: of the refusals and
+/// incidence reads of one edge, the strongest ends it
+/// ([`crate::certify`]'s `Judged`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shows {
+    /// Nothing decided: an upper bound past the band, which the geometry may
+    /// be under, a reading in band or straddling its edge, or a search that
+    /// stopped at its caps.
+    Unproved,
+    /// The carrier is read in the band of a surface, neither on it nor off
+    /// ([`crate::IncidenceRefusal::shown_in_band`]).
+    InBand,
+    /// A definite refusal other than a miss: a stated image that is not the
+    /// edge, a crossing or a tube decided the wrong way, or data no lane
+    /// takes.
+    Refused,
+    /// The carrier is off a surface: its distance from it is measured past
+    /// the band, or read there.
+    Off,
+}
+
+impl Shows {
+    /// What an image the edge states on a wall shows where its certificate
+    /// refused it definitely at `check`. A sample's distance from the image
+    /// past the band is a wrong image, since the image is the edge's own
+    /// datum; in a lane's limb the same reading
+    /// ([`PlaneNurbsRefusal::shows`]) is through an image the kernel
+    /// derived, whose miss it may be. The bound between samples decides
+    /// nothing, and every other check refuses the image itself.
+    pub(crate) fn of_image(check: Option<crate::pcurve_cache::PcurveCheck>) -> Self {
+        match check.and_then(crate::pcurve_cache::PcurveCheck::incidence_limb) {
+            Some(SsiLimb::HullValueChart) | None => Self::Refused,
+            Some(_) => Self::Unproved,
+        }
+    }
+
+    /// What a definite refusal at a lane's `limb` shows. The limbs on a
+    /// chart read the carrier through the lane's own image of it, so their
+    /// numbers are the carrier's miss and the image's together; an image
+    /// the edge states is [`Self::of_image`]'s.
+    fn of_limb(limb: SsiLimb) -> Self {
+        match limb {
+            SsiLimb::OnLocus | SsiLimb::HullValue => Self::Off,
+            SsiLimb::Tube => Self::Refused,
+            SsiLimb::HullSup
+            | SsiLimb::HullSupChart
+            | SsiLimb::HullValueChart
+            | SsiLimb::ImageMiss => Self::Unproved,
+        }
+    }
+}
+
 impl PlaneNurbsRefusal {
+    /// What the refusal shows of the edge.
+    pub(crate) fn shows(&self) -> Shows {
+        use crate::WallImageStop as Stop;
+        match self {
+            Self::Limb { limb, .. } => Shows::of_limb(*limb),
+            // The fitted image's limb is what refused past the exact image.
+            // Its words are of the wall, whichever surface the limb measured
+            // a miss of, so a surface read off comes before it.
+            Self::ArcRim(refusal) => Shows::of_limb(refusal.limb).min(Shows::Refused),
+            Self::WallImage(stop) => match stop {
+                Stop::OffWall {
+                    every_sheet: true, ..
+                }
+                | Stop::AmbiguousBranch { .. } => Shows::Refused,
+                Stop::OffWall {
+                    every_sheet: false, ..
+                }
+                | Stop::Spent(_) => Shows::Unproved,
+            },
+            Self::StatedImage { iso, .. } => Shows::of_image(*iso),
+            Self::Escalated { .. }
+            | Self::FootPointInconclusive { .. }
+            | Self::TubeNotOneArc { .. }
+            | Self::TransversalityEscalated { .. }
+            | Self::ReportedTransversalityPoisoned(_) => Shows::Unproved,
+            Self::NotTransverse { .. }
+            | Self::PcurveFit
+            | Self::CarrierDomain(_)
+            | Self::TubeStraddles { .. }
+            | Self::ChartSpeed(_)
+            | Self::CarrierEnclosure(_)
+            | Self::Unsupported { .. }
+            | Self::WrongLane { .. }
+            | Self::Tube(_)
+            | Self::OutsideVocabulary => Shows::Refused,
+        }
+    }
+
+    /// Whether limb 3 refused, which is read only where limbs 1 and 2 hold
+    /// the carrier within the band of both surfaces.
+    pub(crate) fn of_tube(&self) -> bool {
+        matches!(
+            self,
+            Self::Limb {
+                limb: SsiLimb::Tube,
+                ..
+            } | Self::Escalated {
+                limb: SsiLimb::Tube,
+                ..
+            } | Self::TubeStraddles { .. }
+                | Self::TubeNotOneArc { .. }
+        )
+    }
+
     /// The ending this refusal's decision gives it, read at `at`
     /// ([`Self::decided`], through the one decision table's
     /// [`Decision::ending`]): a check's refused arm by its routing
@@ -2591,7 +2697,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 
 /// **The analytic kind whose closed forms are not built, where `surface`
 /// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image, wedge or measure is written on it.
+/// no edge certificate, chart image or wedge is written on it. A measure
+/// may be, and answers for itself ([`crate::props`]).
 /// A door that reads any of those asks this before it reads a margin, so
 /// its refusal names the kind and not a reading that nothing took. `None`
 /// for a spline, which the spline lanes read.
@@ -3188,7 +3295,7 @@ fn edge_piece<T: SpanLocate>(
             //   edge's parameter enclosure, a computed value entered as a constant (breakpoints
             //   keep their held values)
             let held = carrier.knot_values().restructure(kv, T::from_f64);
-            NurbsCurve3::new(held, control, vec![carrier.weights()[0]; n]).ok()
+            NurbsCurve3::new(held, control, vec![carrier.held_weights()[0]; n]).ok()
         })
         .ok_or_else(malformed)
 }
@@ -3328,9 +3435,9 @@ pub enum AnalyticRung3Refusal {
     /// the same fact).
     CarrierEnclosure(crate::CarrierEnclosureRefusal),
     /// **The operand's stored frame read past the rounding's reach**: the
-    /// carrier's lever from the point the surface stores, in the largest
-    /// coordinate, is not decided within the `reach` inside which the stored
-    /// frame's own rounding fits the band
+    /// carrier's lever from the point the surface stores, the farthest its
+    /// cover stands from it, is not decided within the `reach` inside which
+    /// the stored frame's own rounding fits the band
     /// ([`crate::curve_face::pose::within_reach`]). There a reading of the
     /// carrier on or off the surface reads the frame's rounding, not the
     /// stored numbers, so none is taken.
@@ -4407,7 +4514,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
+                predicate: SectionLimbRead::TubeOneArc.erased(),
                 terminal_sliver: false,
             }),
         };
@@ -4846,7 +4953,8 @@ mod tests {
         assert_eq!(piece.domain(), (a, b));
         assert!(
             piece
-                .weights_f64_interim()
+                .point_weights()
+                .unwrap()
                 .iter()
                 .all(|&x| x.to_bits() == w.to_bits())
         );

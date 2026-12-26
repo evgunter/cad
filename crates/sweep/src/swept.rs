@@ -403,7 +403,7 @@ impl<T: Real> SweptKind<T> {
     /// # Errors
     ///
     /// [`EllipseUnbuilt`], of an ellipse arc.
-    fn of(kind: SegmentKind<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
+    pub(crate) fn of(kind: SegmentKind<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
         match kind {
             SegmentKind::Line { stride } => Ok(Self::Line { stride }),
             SegmentKind::Arc { arc, turn, radials } => Ok(Self::Arc { arc, turn, radials }),
@@ -421,9 +421,10 @@ impl<T: Real> SweptKind<T> {
 /// A type of its own, not the canonical kind: a validated segment's
 /// kind is oriented by the profile's canonical winding, and a body that
 /// reads a traversal's orientation must not be handed that one. The
-/// mints are the two traversals below and [`Traversed::half_turn`],
-/// which takes no kind, so a canonical kind reaches a traversal's
-/// reader through [`swept_segments`] or not at all.
+/// mints are the two traversals below, [`Traversed::half_turn`] and
+/// [`SweptSeg::of_leg`], which take no validated kind, so a canonical
+/// kind reaches a traversal's reader through [`swept_segments`] or not at
+/// all.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Traversed<T: Real>(SweptKind<T>);
 
@@ -727,6 +728,44 @@ impl<T: Real> SweptSeg<T> {
             a: s.start,
             b: s.end,
             kind: Traversed::forward(SweptKind::of(s.kind, j)?),
+            canonical_vertex: j,
+            canonical_segment: j,
+        })
+    }
+}
+
+impl<T: Real> SweptSeg<T> {
+    /// Leg `j` of an open chain, forward: no loop, so no canonical winding
+    /// and no canonical form, and its vertices are numbered as the chain
+    /// has them. `turn` is the sense the caller decided its arc's sweep
+    /// has; a line's is not read. Where the chain recorded no radials they
+    /// are the ends' offsets from the centre, made unit.
+    ///
+    /// # Errors
+    ///
+    /// [`EllipseUnbuilt`], of an ellipse arc.
+    pub(crate) fn of_leg(
+        leg: &profile::Leg<T>,
+        j: usize,
+        turn: ArcSweep,
+    ) -> Result<Self, EllipseUnbuilt> {
+        let kind = match leg.segment {
+            profile::ConstructedSegment::Line { stride } => SweptKind::Line { stride },
+            profile::ConstructedSegment::Arc { arc, radials } => SweptKind::Arc {
+                arc,
+                turn,
+                radials: radials.unwrap_or_else(|| {
+                    [leg.from, leg.to].map(|p| UnitVec2::normalized(p - arc.centre))
+                }),
+            },
+            profile::ConstructedSegment::Ellipse { .. } => {
+                return Err(EllipseUnbuilt { segment_index: j });
+            }
+        };
+        Ok(Self {
+            a: leg.from,
+            b: leg.to,
+            kind: Traversed(kind),
             canonical_vertex: j,
             canonical_segment: j,
         })
@@ -2440,7 +2479,7 @@ mod tests {
     ) -> ([Option<Sign>; 5], geom_core::SymCounts) {
         use geom_core::sym::with_session_rules;
         use geom_core::{ParamSymbol, Sym, SymBudget};
-        use profile::{Bulge, Open, Start};
+        use profile::{Bulge, Start, start};
         type S = Sym<Interval>;
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
@@ -2459,8 +2498,7 @@ mod tests {
                         ParamSymbol::new(test_utils::symbol_id("b")),
                         Interval::from_bounds(-0.55, -0.45),
                     );
-                    let closed = Open
-                        .at(Point2::new(lit(0.0), lit(0.0)))
+                    let closed = start(Point2::new(lit(0.0), lit(0.0)))
                         .arc_to(
                             Bulge {
                                 p: Point2::new(lit(1.0), lit(0.0)),
@@ -2501,8 +2539,7 @@ mod tests {
                         Point2::new(-79.674_068_761_865_71, -8.743_422_184_344_226),
                         Point2::new(-79.456_229_843_363_16, -7.494_651_585_468_935),
                     );
-                    let closed = Open
-                        .at(a)
+                    let closed = start(a)
                         .arc_to(
                             Bulge {
                                 p: e,
@@ -3315,7 +3352,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3329,7 +3366,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+                predicate: geom_brep::WedgeChartRead::Span.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3361,7 +3398,7 @@ pub(crate) mod undecided_fixtures {
         let value = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let straddle = geom_core::k_stats::straddle(

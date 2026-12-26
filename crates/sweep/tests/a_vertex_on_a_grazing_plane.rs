@@ -114,7 +114,7 @@ fn reading(d: f64, psi: f64) -> Reading {
 /// number.
 fn reported(diag: &geom_core::Indeterminate) -> (geom_core::Predicate, f64) {
     (
-        diag.predicate.expect("a named decision"),
+        diag.predicate,
         diag.margin
             .diagnostic_f64_for_error_text()
             .value()
