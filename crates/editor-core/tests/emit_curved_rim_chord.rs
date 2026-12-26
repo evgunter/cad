@@ -43,7 +43,7 @@ enum Rim {
 fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
     let steps = match rim {
         Rim::Arc => vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(to(1.0, 0.0)),
             ProgramStep::ArcTo(ProgramArcData::Via {
                 q: len2([-1.0, 0.0]),
@@ -52,7 +52,7 @@ fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
         Rim::Circle => vec![
-            ProgramStep::At(len2([1.0, 0.0])),
+            ProgramStep::Start(len2([1.0, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Via {
                 q: len2([0.0, 1.0]),
                 target: to(-1.0, 0.0),

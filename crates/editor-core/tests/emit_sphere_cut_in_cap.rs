@@ -25,7 +25,7 @@ use geom_core::Tol;
 /// revolved a full turn about y.
 pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),

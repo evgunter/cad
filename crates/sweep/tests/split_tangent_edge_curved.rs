@@ -745,9 +745,9 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
 /// edges between each flat and its corner wall). Its NE corner wall is
 /// centred at (5.5, 3.5).
 fn rounded_outline() -> profile::ProfileLoop<f64> {
-    use profile::{Open, Start};
+    use profile::{Start, start};
     let (w, h, r, t) = (6.0, 4.0, 0.5, Tol::witness());
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)

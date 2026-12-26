@@ -11,7 +11,7 @@ use crate::common::{arc_arc, corners, line_arc, tol};
 use geom_core::Point2;
 use profile::{
     ArcSweep, Center, CornerReason, FilletLeg, Open, PathError, ProfileLoop, Recourse, Segment,
-    Start,
+    Start, start,
 };
 
 fn on(o: Point2<f64>, r: f64, a: f64) -> Point2<f64> {
@@ -368,8 +368,7 @@ fn a_short_straight_leg_reads_the_same_fit_in_any_frame() {
     for shift in [p(0.0, 0.0), p(500.0, -300.0)] {
         let at = |x: f64, y: f64| p(x + shift.x, y + shift.y);
         let built = (|| {
-            Ok(Open
-                .at(at(0.12210609939250015, 0.018941834249286273))
+            Ok(start(at(0.12210609939250015, 0.018941834249286273))
                 .toward(0.3894183423086505, -0.9210609940028851, tol())?
                 .fillet_arc(
                     0.1,
@@ -803,11 +802,10 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
         / r.powi(2);
     assert!((s - 0.1).abs() < 0.02, "the fillet turns about 6°: s = {s}");
     let build = |run: f64| {
-        let start = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
+        let from = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
         let w = tol();
         (|| {
-            Ok(Open
-                .at(start)
+            Ok(start(from)
                 .toward(dir.0, dir.1, w)?
                 .fillet_arc(
                     r,
@@ -927,8 +925,7 @@ fn by_the_other_crossing_a_design_reads_one_verdict_in_every_frame() {
         let point = |x: f64, y: f64| Point2::new(cos * x - sin * y + tx, sin * x + cos * y + ty);
         let w = tol();
         let built = (|| {
-            Ok(Open
-                .at(point(1.2210621642072776, 0.189415574514985))
+            Ok(start(point(1.2210621642072776, 0.189415574514985))
                 .toward(
                     cos * -0.3894183423086505 - sin * 0.9210609940028851,
                     sin * -0.3894183423086505 + cos * 0.9210609940028851,
@@ -1165,8 +1162,7 @@ fn cap(r_less: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let r = (big - h) / 2.0 - r_less;
     let w = tol();
     (|| {
-        Ok(Open
-            .at(Point2::new(-10.0, h))
+        Ok(start(Point2::new(-10.0, h))
             .toward(1.0, 0.0, w)?
             .fillet_arc(
                 r,
@@ -1307,8 +1303,7 @@ fn body_hex(line: &str, radius: Option<f64>) -> Result<ProfileLoop<f64>, PathErr
                     tol,
                 )?
                 .line_to(Start, tol)?,
-            "LA" => Open
-                .at(p(1))
+            "LA" => start(p(1))
                 .toward(f(3), f(4), tol)?
                 .fillet_arc(
                     radius.unwrap_or(f(5)),
