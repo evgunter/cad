@@ -1235,8 +1235,7 @@ mod reauthor_rows {
     /// axis.
     #[test]
     fn a_turned_point_moves_about_its_axis_on_any_plane() {
-        let askew = geom_core::UnitVec3::checked(Vec3::new(2.0, -1.0, 2.0) / 3.0)
-            .fixture_at(geom_core::lift::Embed);
+        let askew = geom_core::UnitVec3::checked(Vec3::new(2.0, -1.0, 2.0) / 3.0).fixture_at(|x| x);
         for dir in [geom_core::UnitVec3::exact_z(), askew] {
             let a: Vec3<f64> = dir.get();
             let out = a.cross(Vec3::new(1.0, 1.0, 0.0)).normalize();
