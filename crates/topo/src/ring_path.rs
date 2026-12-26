@@ -158,17 +158,14 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
-<<<<<<< HEAD
         /// How long a piece is that lies in an edge's plane from end to end.
         PieceLength,
-=======
         /// Two edges of a loop run along one curve.
         OneCurve,
         /// A loop runs back along itself, within the band.
         RunsBack,
         /// A ring stands farther from a piece's edges than the piece is wide.
         ClearOfThePiece,
->>>>>>> origin/main
     }
 }
 

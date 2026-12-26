@@ -407,11 +407,7 @@ use geom_brep::recourse::{
     defect_ending,
 };
 use geom_brep::{CertCheck, CertifyError, SideLength};
-<<<<<<< HEAD
-use geom_core::k_stats::{self, CandidateRead, read_candidate};
-=======
-use geom_core::k_stats::{CandidateRead, Wanting, one_sided, read_candidate};
->>>>>>> origin/main
+use geom_core::k_stats::{self, CandidateRead, Wanting, one_sided, read_candidate};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
