@@ -752,8 +752,9 @@ pub(crate) struct Placed<T> {
 /// A root whose residual does not read on the surface ([`placed_between`]).
 pub(crate) struct Unplaced<T> {
     pub(crate) why: RootRefusal,
-    /// The root and where it lies, its bracket, where the residual at the
-    /// root is in the band's gap. `None` says no more than the stretch.
+    /// The root and where it lies, its bracket, where that is open and the
+    /// residual at the root is in the band's gap. `None` says no more than
+    /// the stretch.
     pub(crate) located: Option<Located<T>>,
 }
 
@@ -770,10 +771,16 @@ pub(crate) struct Unplaced<T> {
 ///
 /// # Errors
 ///
-/// The residual at the root in the band's gap ([`RootRefusal::Touch`]),
-/// the root still within its bracket, whose ends are each proved on their
-/// side; or definitely off beside a sign change ([`Unsettled::Meter`]), its
-/// step between adjacent scalars past the band. Both under `row`.
+/// Both under `row`:
+/// - the residual at the root in the band's gap ([`RootRefusal::Touch`]).
+///   The root is within its bracket where that is open, its middle on no
+///   proved side: the gap is then the enclosure's width there. A bracket
+///   whose middle has a side is closed to neighbouring scalars, and steps
+///   past the band between them: its signs are no better than that step,
+///   and say only that the root is on the stretch;
+/// - the residual there definitely off, beside a sign change
+///   ([`Unsettled::Meter`]): its step between adjacent scalars is past the
+///   band.
 pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
     residual: &impl Fn(T) -> T,
     ((l, start), r): ((T, Sign), T),
@@ -782,10 +789,9 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Result<Placed<T>, Unplaced<T>> {
     let turn = geom_core::period::Period::angle();
+    let side =
+        |t: T| geom_core::k_stats::prove(HalfAngleRead::BisectedSide, Margin::sign_of(residual(t)));
     let close = |l: T, r: T| {
-        let side = |t: T| {
-            geom_core::k_stats::prove(HalfAngleRead::BisectedSide, Margin::sign_of(residual(t)))
-        };
         let start = match side(l) {
             Ok(s @ (Sign::Positive | Sign::Negative)) => s,
             _ => start,
@@ -828,17 +834,20 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
     let at_root = nearer.select_le_zero(at_lo, at_hi);
     match decide(row, Margin::of(at_root), band) {
         Ok(Sign::Zero) => Ok(Placed { root, bracket }),
-        Err(diag) => Err(Unplaced {
-            why: RootRefusal::Touch(N::erase(diag)),
-            located: (lo.is_bounded() && hi.is_bounded()).then(|| Located {
-                root,
-                slack: Bisected {
-                    lo: lo.min(hi),
-                    hi: lo.max(hi),
-                    speed_hi,
-                },
-            }),
-        }),
+        Err(diag) => {
+            let open = lo.is_bounded() && hi.is_bounded() && side(geom::mid_param(lo, hi)).is_err();
+            Err(Unplaced {
+                why: RootRefusal::Touch(N::erase(diag)),
+                located: open.then(|| Located {
+                    root,
+                    slack: Bisected {
+                        lo: lo.min(hi),
+                        hi: lo.max(hi),
+                        speed_hi,
+                    },
+                }),
+            })
+        }
         Ok(Sign::Positive | Sign::Negative) => Err(Unplaced {
             why: Unsettled::Meter {
                 row: row.predicate(),
@@ -864,7 +873,7 @@ pub struct ReadPast<T> {
     /// bracket's ends read off the surface, on either side.
     pub touched: bool,
     /// The windows, each with what refused it and, where it is one
-    /// root's slack about it, that root ([`Located`]).
+    /// root's slack or bracket, that root ([`Located`]).
     pub refused: Vec<UnsettledPiece<T>>,
 }
 
@@ -993,8 +1002,8 @@ struct Walk<T> {
 /// bracket's two scalars and read as one ([`Self::ends`],
 /// [`Self::length`]). Its slack meter refused it ([`RootSlack`]), and they
 /// are the parameters its slack away each side, the residual's sign proved
-/// at neither; or its residual reads in the band's gap
-/// ([`placed_between`]), and they are its own bracket's ends.
+/// at neither; or its residual reads in the band's gap beside an open
+/// bracket ([`placed_between`]), and they are that bracket's ends.
 ///
 /// The piece holds one root of `F`, and the true one lies within the
 /// slack of the root bisected: so the window holds the piece's root.
