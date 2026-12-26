@@ -4,7 +4,7 @@ A document of prisms along one axis, folded by two-member unions and then cut
 by a slab, driven through editor-core at `f64`, default ε. Each face at the
 height `zface` is told with its corners and its name.
 
-- `python3 names_docs.py > /dev/null` writes `names.docs`: `wlong/11609` and
+- `python3 names_docs.py > /dev/null` writes `names.docs`: `wlong/11609`, `/1405`, `/2119` and
   `wlong/12181` (wedges about the line y = 2, z = 1), and the two-triangle
   document in 54 poses and orders. `inset_docs.py` writes `inset.docs`: the six
   `plate ∩ lump` of `inset/32`, `/44` and `/55` whose holdings are unread.
