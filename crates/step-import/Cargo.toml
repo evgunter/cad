@@ -92,3 +92,9 @@ slotmap = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Probe branch only: the ovoid probe alone, so an edit to it does not
+# rebuild every other suite's generic code.
+[[test]]
+name = "ovoid"
+path = "tests/ovoid_probe.rs"

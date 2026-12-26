@@ -1,0 +1,854 @@
+//! **What a body with an exact rational NURBS wall of revolution does
+//! today** (`work/splinewall/measure-what-an-exact-nurbs-wall-of-revolution-does-today.md`).
+//! Probe branch only: it asserts nothing about the kernel and merges
+//! nowhere.
+//!
+//! One cell runs per process, so that each has its own time limit:
+//!
+//! ```text
+//! OVOID_BODY=egg OVOID_TURN=full4 OVOID_STAGE=import \
+//!   timeout 90 <the ovoid test binary> --exact cell --nocapture
+//! ```
+//!
+//! `ovoid-grid.sh` beside this file runs many. Bodies: `sphere`,
+//! `spheroid` (one cubic semicircle meridian), `sphere2`, `spheroid2`
+//! (the designer's two quadratic quarters), `egg` (poles), `vase` (none).
+//! Turns: `quarter`; the full turn as `full4` (four quarter arcs, one wall
+//! each), `full2` (two cubic semicircles), `full1q` (one wall, a
+//! single-span quintic), `full1c` (one wall, a two-span quartic C¹ at its
+//! inner knot and across its seam).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::print_stderr,
+    clippy::float_cmp,
+    dead_code,
+    unreachable_pub
+)]
+
+use core::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
+use std::time::Instant;
+
+use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+use step_import::{ImportOptions, StepImport, import_step};
+use topo::AtRestBody;
+
+#[path = "common/step_text.rs"]
+mod step_text;
+use step_text::{Text, refs};
+
+/// A rational plane curve: `(x, y)` control points with weights.
+#[derive(Clone, Debug)]
+pub struct Curve {
+    pub degree: usize,
+    /// The clamped knots, repeated.
+    pub knots: Vec<f64>,
+    pub pts: Vec<(f64, f64)>,
+    pub w: Vec<f64>,
+}
+
+impl Curve {
+    fn bezier(pts: Vec<(f64, f64)>, w: Vec<f64>) -> Self {
+        let n = pts.len();
+        Self {
+            degree: n - 1,
+            knots: [vec![0.0; n], vec![1.0; n]].concat(),
+            pts,
+            w,
+        }
+    }
+    /// The point and its first derivative, by de Boor on the homogeneous
+    /// net, written apart from the kernel's own evaluator.
+    pub fn at(&self, t: f64) -> ((f64, f64), (f64, f64)) {
+        let p = self.degree;
+        let n = self.pts.len();
+        let span = (p..n)
+            .rev()
+            .find(|&k| self.knots[k] <= t && self.knots[k] < self.knots[k + 1])
+            .unwrap();
+        let hom: Vec<[f64; 3]> = (0..n)
+            .map(|i| {
+                let ((x, y), w) = (self.pts[i], self.w[i]);
+                [x * w, y * w, w]
+            })
+            .collect();
+        let boor = |c: &[[f64; 3]], p: usize, u: &[f64], span: usize| {
+            let mut d: Vec<[f64; 3]> = (0..=p).map(|j| c[j + span - p]).collect();
+            for r in 1..=p {
+                for j in (r..=p).rev() {
+                    let i = j + span - p;
+                    let a = (t - u[i]) / (u[i + p + 1 - r] - u[i]);
+                    for k in 0..3 {
+                        d[j][k] = (1.0 - a) * d[j - 1][k] + a * d[j][k];
+                    }
+                }
+            }
+            d[p]
+        };
+        let c = boor(&hom, p, &self.knots, span);
+        let der: Vec<[f64; 3]> = (0..n - 1)
+            .map(|i| {
+                let h = self.knots[i + p + 1] - self.knots[i + 1];
+                core::array::from_fn(|k| {
+                    if h == 0.0 {
+                        0.0
+                    } else {
+                        p as f64 * (hom[i + 1][k] - hom[i][k]) / h
+                    }
+                })
+            })
+            .collect();
+        let d = boor(&der, p - 1, &self.knots[1..self.knots.len() - 1], span - 1);
+        let (x, y) = (c[0] / c[2], c[1] / c[2]);
+        ((x, y), ((d[0] - x * d[2]) / c[2], (d[1] - y * d[2]) / c[2]))
+    }
+}
+
+/// A quarter arc of the unit circle from the angle `q` quarters.
+fn quarter(q: usize) -> Curve {
+    let c = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+    let (a, b) = (c[q % 4], c[(q + 1) % 4]);
+    Curve::bezier(
+        vec![a, (a.0 + b.0, a.1 + b.1), b],
+        vec![1.0, FRAC_1_SQRT_2, 1.0],
+    )
+}
+
+/// The cubic semicircle from the angle `h` halves: weights 1, ⅓, ⅓, 1.
+fn half(h: usize) -> Curve {
+    let s = if h % 2 == 0 { 1.0 } else { -1.0 };
+    let w = 1.0 / 3.0;
+    Curve::bezier(
+        vec![(s, 0.0), (s, 2.0 * s), (-s, 2.0 * s), (-s, 0.0)],
+        vec![1.0, w, w, 1.0],
+    )
+}
+
+/// The whole circle on one quintic span: `x + iy = z²`, `w = |z|²` with
+/// `z = (1 − 2t) + 2i t(1 − t)`, raised once so that every weight is
+/// positive.
+fn whole_quintic() -> Curve {
+    // The quartic's Bernstein coefficients of x, y, w.
+    let q = |t: f64| {
+        let (a, b) = (1.0 - 2.0 * t, 2.0 * t * (1.0 - t));
+        [a * a - b * b, 2.0 * a * b, a * a + b * b]
+    };
+    let quartic = bernstein(4, &q);
+    Curve::of_hom(&raised(&quartic))
+}
+
+/// The whole circle on two quartic spans meeting C¹ in homogeneous
+/// coordinates, at the inner knot and across the seam: each half the
+/// quadratic semicircle times `1 + 2t − 2t²`, whose derivative cancels
+/// the weight's at both ends.
+fn whole_c1() -> Curve {
+    let h = |s: f64| {
+        bernstein(4, &move |t: f64| {
+            let g = 1.0 + 2.0 * t * (1.0 - t);
+            let (a, b) = (1.0 - t, t);
+            [s * g * (a * a - b * b), s * g * 2.0 * a * b, g * (a * a + b * b)]
+        })
+    };
+    let (a, b) = (h(1.0), h(-1.0));
+    // The joint's control point is the mean of its neighbours, so a triple
+    // knot (C¹) holds it.
+    for k in 0..3 {
+        let mean = 0.5 * (a[3][k] + b[1][k]);
+        assert!((a[4][k] - mean).abs() < 1e-14, "the joint is C¹");
+        assert!(
+            (a[0][k] - 0.5 * (a[1][k] + b[3][k])).abs() < 1e-14,
+            "so is the seam"
+        );
+    }
+    let hom: Vec<[f64; 3]> = a[..4].iter().chain(&b[1..]).copied().collect();
+    let mut c = Curve::of_hom(&hom);
+    c.degree = 4;
+    c.knots = [vec![0.0; 5], vec![0.5; 3], vec![1.0; 5]].concat();
+    c
+}
+
+/// The Bernstein coefficients of a polynomial of degree `n`, by solving at
+/// `n + 1` points.
+fn bernstein(n: usize, f: &dyn Fn(f64) -> [f64; 3]) -> Vec<[f64; 3]> {
+    let binom = |n: usize, k: usize| (0..k).fold(1.0, |b, i| b * (n - i) as f64 / (i + 1) as f64);
+    let mut m: Vec<Vec<f64>> = (0..=n)
+        .map(|i| {
+            let t = i as f64 / n as f64;
+            let mut r: Vec<f64> = (0..=n)
+                .map(|k| binom(n, k) * t.powi(k as i32) * (1.0 - t).powi((n - k) as i32))
+                .collect();
+            r.extend(f(t));
+            r
+        })
+        .collect();
+    for c in 0..=n {
+        let p = (c..=n)
+            .max_by(|&a, &b| m[a][c].abs().total_cmp(&m[b][c].abs()))
+            .unwrap();
+        m.swap(c, p);
+        for r in 0..=n {
+            if r != c {
+                let k = m[r][c] / m[c][c];
+                for j in c..n + 4 {
+                    let v = m[c][j];
+                    m[r][j] -= k * v;
+                }
+            }
+        }
+    }
+    // These charts' coefficients are all multiples of 1/120.
+    (0..=n)
+        .map(|r| {
+            core::array::from_fn(|k| {
+                let v = m[r][n + 1 + k] / m[r][r];
+                (v * 120.0).round() / 120.0
+            })
+        })
+        .collect()
+}
+
+fn raised(c: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let n = c.len();
+    (0..=n)
+        .map(|i| {
+            let a = i as f64 / n as f64;
+            core::array::from_fn(|k| {
+                let lo = if i > 0 { a * c[i - 1][k] } else { 0.0 };
+                let hi = if i < n { (1.0 - a) * c[i][k] } else { 0.0 };
+                lo + hi
+            })
+        })
+        .collect()
+}
+
+impl Curve {
+    fn of_hom(h: &[[f64; 3]]) -> Self {
+        Self::bezier(
+            h.iter().map(|p| (p[0] / p[2], p[1] / p[2])).collect(),
+            h.iter().map(|p| p[2]).collect(),
+        )
+    }
+}
+
+/// How a turn is built: its walls' arcs in order, and whether it closes.
+pub fn turn(name: &str) -> (Vec<Curve>, bool) {
+    match name {
+        "quarter" => (vec![quarter(0)], false),
+        "full4" => ((0..4).map(quarter).collect(), true),
+        "full2" => ((0..2).map(half).collect(), true),
+        "full1q" => (vec![whole_quintic()], true),
+        "full1c" => (vec![whole_c1()], true),
+        _ => panic!("no turn {name}"),
+    }
+}
+
+/// A body's meridian as `(r, z)`, from its south end to its north.
+pub fn meridian(name: &str) -> Curve {
+    let w = 1.0 / 3.0;
+    let third = |a: f64| {
+        Curve::bezier(
+            vec![(0.0, -a), (2.0, -a), (2.0, a), (0.0, a)],
+            vec![1.0, w, w, 1.0],
+        )
+    };
+    let two = |a: f64| Curve {
+        degree: 2,
+        knots: vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+        pts: vec![(0.0, -a), (1.0, -a), (1.0, 0.0), (1.0, a), (0.0, a)],
+        w: vec![1.0, FRAC_1_SQRT_2, 1.0, FRAC_1_SQRT_2, 1.0],
+    };
+    let spline = |pts: Vec<(f64, f64)>| Curve {
+        degree: 3,
+        knots: vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
+        pts,
+        w: vec![1.0, 1.1, 0.9, 1.05, 1.0],
+    };
+    match name {
+        "sphere" => third(1.0),
+        "spheroid" => third(1.6),
+        "sphere2" => two(1.0),
+        "spheroid2" => two(1.6),
+        // Horizontal at both poles, so the egg is smooth there.
+        "egg" => spline(vec![
+            (0.0, -1.0),
+            (0.95, -1.0),
+            (1.0, 0.35),
+            (0.5, 1.3),
+            (0.0, 1.3),
+        ]),
+        "vase" => spline(vec![
+            (0.6, -1.0),
+            (0.95, -0.4),
+            (0.95, 0.3),
+            (0.6, 0.8),
+            (0.5, 1.0),
+        ]),
+        _ => panic!("no body {name}"),
+    }
+}
+
+/// The volume the whole turn encloses, `π∫r²dz`, by Gauss–Legendre on 400
+/// panels a knot span, with no kernel code.
+pub fn volume(m: &Curve) -> f64 {
+    let (x, w) = (
+        [0.0, 0.538_469_310_105_683, 0.906_179_845_938_664],
+        [
+            0.568_888_888_888_888_9,
+            0.478_628_670_499_366_5,
+            0.236_926_885_056_189_1,
+        ],
+    );
+    let panels = 800;
+    let mut v = 0.0;
+    for i in 0..panels {
+        let (a, h) = (i as f64 / panels as f64, 0.5 / panels as f64);
+        for k in 0..3 {
+            for s in if k == 0 { vec![0.0] } else { vec![-1.0, 1.0] } {
+                let ((r, _), (_, dz)) = m.at(a + h + s * h * x[k]);
+                v += w[k] * h * r * r * dz;
+            }
+        }
+    }
+    PI * v
+}
+
+/// The wall's control net over one arc: `(points, weights)`, `u` round the
+/// axis and `v` up the meridian, listed by `u`.
+pub fn net(arc: &Curve, m: &Curve) -> (Vec<[f64; 3]>, Vec<f64>) {
+    let (mut p, mut w) = (Vec::new(), Vec::new());
+    for (&(x, y), &wa) in arc.pts.iter().zip(&arc.w) {
+        for (&(r, z), &wm) in m.pts.iter().zip(&m.w) {
+            p.push([r * x, r * y, z]);
+            w.push(wa * wm);
+        }
+    }
+    (p, w)
+}
+
+/// Every chart and meridian is what it says: the arcs lie on the unit
+/// circle and run once round it, and a net's rational point is its
+/// meridian's turned.
+#[test]
+fn the_charts_are_exact() {
+    for t in ["quarter", "full4", "full2", "full1q", "full1c"] {
+        let (arcs, closed) = turn(t);
+        let mut swept = 0.0;
+        let (mut speed_lo, mut speed_hi) = (f64::MAX, 0.0f64);
+        for a in &arcs {
+            assert!(a.w.iter().all(|&w| w > 0.0), "{t}: positive weights");
+            let mut last: Option<f64> = None;
+            for i in 0..=4000 {
+                let ((x, y), (dx, dy)) = a.at((i as f64 / 4000.0).min(1.0 - 1e-15));
+                assert!((x.hypot(y) - 1.0).abs() < 4e-15, "{t}: on the circle");
+                let s = x * dy - y * dx;
+                assert!(s > 0.0, "{t}: it runs one way");
+                speed_lo = speed_lo.min(s);
+                speed_hi = speed_hi.max(s);
+                let th = y.atan2(x);
+                if let Some(l) = last {
+                    swept += (th - l).rem_euclid(TAU);
+                }
+                last = Some(th);
+            }
+        }
+        let want = if closed { TAU } else { TAU / 4.0 };
+        assert!((swept - want).abs() < 1e-9, "{t}: swept {swept}");
+        let lo = arcs.iter().flat_map(|a| a.w.clone()).fold(f64::MAX, f64::min);
+        eprintln!(
+            "{t}: {} wall(s), degree {}, {} control columns, least weight {lo:.4}, speed {:.3}..{:.3}, {:?}",
+            arcs.len(), arcs[0].degree, arcs.iter().map(|a| a.pts.len()).sum::<usize>(),
+            speed_lo, speed_hi, arcs[0],
+        );
+    }
+    for b in ["sphere", "spheroid", "egg", "vase"] {
+        let m = meridian(b);
+        eprintln!("{b}: V = {:.12}", volume(&m));
+        for i in 0..=1000 {
+            let ((r, z), (dr, dz)) = m.at((i as f64 / 1000.0).min(1.0 - 1e-15));
+            assert!(r > -1e-15, "{b}: right of the axis");
+            assert!(dr.hypot(dz) > 0.1, "{b}: regular");
+            let a = match b {
+                "sphere" => 1.0,
+                "spheroid" => 1.6,
+                _ => continue,
+            };
+            assert!((r.hypot(z / a) - 1.0).abs() < 4e-15);
+        }
+    }
+    assert!((volume(&meridian("spheroid")) - 4.0 / 3.0 * PI * 1.6).abs() < 1e-11);
+    assert!((volume(&meridian("spheroid2")) - 4.0 / 3.0 * PI * 1.6).abs() < 1e-11);
+}
+
+/// Millimetres in the file per unit of the model, so a unit is
+/// `OVOID_SCALE` metres (1 by default).
+fn scale() -> f64 {
+    std::env::var("OVOID_SCALE").map_or(1.0, |s| s.parse().unwrap())
+}
+
+/// The body as a STEP file: a wall per arc, planes for the wedge's sides
+/// and for the vase's ends.
+pub fn step(body: &str, turn_name: &str) -> String {
+    let mm = 1000.0 * scale();
+    let m = meridian(body);
+    let (arcs, closed) = turn(turn_name);
+    let poles = m.pts[0].0 == 0.0;
+    let mut t = Text::default();
+    let list = |v: &[f64]| {
+        let v: Vec<String> = v.iter().map(|x| format!("{x:?}")).collect();
+        v.join(",")
+    };
+    // Distinct knots and multiplicities.
+    let runs = |k: &[f64]| {
+        let (mut v, mut n): (Vec<f64>, Vec<usize>) = (vec![], vec![]);
+        for &x in k {
+            if v.last() == Some(&x) {
+                *n.last_mut().unwrap() += 1;
+            } else {
+                v.push(x);
+                n.push(1);
+            }
+        }
+        let n: Vec<String> = n.iter().map(ToString::to_string).collect();
+        format!("({})", n.join(",")) + "|" + &format!("({})", list(&v))
+    };
+    let runs = |k: &[f64]| {
+        let s = runs(k);
+        let (a, b) = s.split_once('|').unwrap();
+        (a.to_owned(), b.to_owned())
+    };
+    let (mm_v, mk_v) = runs(&m.knots);
+    // The stations round the axis: each arc's start, and the last one's
+    // end on an open turn.
+    let mut stations: Vec<(f64, f64)> = arcs.iter().map(|a| a.pts[0]).collect();
+    if !closed {
+        stations.push(*arcs.last().unwrap().pts.last().unwrap());
+    }
+    let ends = [m.pts[0], *m.pts.last().unwrap()];
+    let place = |(x, y): (f64, f64), (r, z): (f64, f64)| [mm * r * x, mm * r * y, mm * z];
+    // Vertices: a pole once, else one per station.
+    let verts: Vec<[usize; 2]> = {
+        let pole = poles.then(|| ends.map(|e| t.vertex(place((1.0, 0.0), e))));
+        stations
+            .iter()
+            .map(|&s| pole.unwrap_or_else(|| ends.map(|e| t.vertex(place(s, e)))))
+            .collect()
+    };
+    let meridians: Vec<usize> = stations
+        .iter()
+        .enumerate()
+        .map(|(i, &s)| {
+            let ps: Vec<usize> = m.pts.iter().map(|&p| t.point(place(s, p))).collect();
+            let c = t.add(format!(
+                "( BOUNDED_CURVE() B_SPLINE_CURVE({},({}),.UNSPECIFIED.,.F.,.F.) \
+                 B_SPLINE_CURVE_WITH_KNOTS({mm_v},{mk_v},.UNSPECIFIED.) CURVE() \
+                 GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE(({})) \
+                 REPRESENTATION_ITEM('') )",
+                m.degree,
+                refs(&ps),
+                list(&m.w)
+            ));
+            t.edge(verts[i][0], verts[i][1], c)
+        })
+        .collect();
+    let next = |i: usize| if closed { (i + 1) % stations.len() } else { i + 1 };
+    let mut rims = [Vec::new(), Vec::new()];
+    if !poles {
+        for (e, rim) in rims.iter_mut().enumerate() {
+            for i in 0..arcs.len() {
+                let c = t.circle(
+                    [0.0, 0.0, mm * ends[e].1],
+                    [0.0, 0.0, 1.0],
+                    [stations[i].0, stations[i].1, 0.0],
+                    mm * ends[e].0,
+                );
+                rim.push(t.edge(verts[i][e], verts[next(i)][e], c));
+            }
+        }
+    }
+    let mut faces = Vec::new();
+    for (i, arc) in arcs.iter().enumerate() {
+        let (p, w) = net(arc, &m);
+        let ids: Vec<usize> = p.iter().map(|q| t.point(q.map(|c| c * mm))).collect();
+        let rows = |f: &dyn Fn(usize) -> String| {
+            let n = m.pts.len();
+            let r: Vec<String> = (0..arc.pts.len())
+                .map(|j| {
+                    let c: Vec<String> = (j * n..(j + 1) * n).map(f).collect();
+                    format!("({})", c.join(","))
+                })
+                .collect();
+            r.join(",")
+        };
+        let (um, uk) = runs(&arc.knots);
+        let s = t.add(format!(
+            "( BOUNDED_SURFACE() B_SPLINE_SURFACE({},{},({}),.UNSPECIFIED.,.F.,.F.,.F.) \
+             B_SPLINE_SURFACE_WITH_KNOTS({um},{mm_v},{uk},{mk_v},.UNSPECIFIED.) \
+             GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_SURFACE(({})) \
+             REPRESENTATION_ITEM('') SURFACE() )",
+            arc.degree,
+            m.degree,
+            rows(&|k| format!("#{}", ids[k])),
+            rows(&|k| format!("{:?}", w[k]))
+        ));
+        let mut uses = Vec::new();
+        if !poles {
+            uses.push((rims[0][i], true));
+        }
+        uses.push((meridians[next(i)], true));
+        if !poles {
+            uses.push((rims[1][i], false));
+        }
+        uses.push((meridians[i], false));
+        faces.push(t.face(s, &uses));
+    }
+    let n = stations.len();
+    let mut spokes = [vec![0; n], vec![0; n]];
+    if !closed {
+        let axis_ends = if poles {
+            verts[0]
+        } else {
+            ends.map(|e| t.vertex([0.0, 0.0, mm * e.1]))
+        };
+        let l = t.line([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let axis = t.edge(axis_ends[0], axis_ends[1], l);
+        if !poles {
+            for e in 0..2 {
+                for i in 0..n {
+                    let l = t.line([0.0, 0.0, mm * ends[e].1], [stations[i].0, stations[i].1, 0.0]);
+                    spokes[e][i] = t.edge(axis_ends[e], verts[i][e], l);
+                }
+            }
+        }
+        // The two sides: at the first station the outward normal runs back
+        // round the axis, at the last on round it.
+        for (i, s) in [(0, -1.0), (n - 1, 1.0)] {
+            let (x, y) = stations[i];
+            let f = t.frame([0.0; 3], [-s * y, s * x, 0.0], [x, y, 0.0]);
+            let p = t.add(format!("PLANE('',#{f})"));
+            let mut uses = vec![(meridians[i], true)];
+            if !poles {
+                uses.push((spokes[1][i], false));
+            }
+            uses.push((axis, false));
+            if !poles {
+                uses.push((spokes[0][i], true));
+            }
+            if s > 0.0 {
+                uses.reverse();
+                for u in &mut uses {
+                    u.1 = !u.1;
+                }
+            }
+            faces.push(t.face(p, &uses));
+        }
+    }
+    if !poles {
+        for (e, up) in [(0, -1.0), (1, 1.0)] {
+            let f = t.frame([0.0, 0.0, mm * ends[e].1], [0.0, 0.0, up], [1.0, 0.0, 0.0]);
+            let p = t.add(format!("PLANE('',#{f})"));
+            let mut uses: Vec<(usize, bool)> = rims[e].iter().map(|&r| (r, true)).collect();
+            if !closed {
+                uses.push((spokes[e][n - 1], false));
+                uses.insert(0, (spokes[e][0], true));
+            }
+            if e == 0 {
+                uses.reverse();
+                for u in &mut uses {
+                    u.1 = !u.1;
+                }
+            }
+            faces.push(t.face(p, &uses));
+        }
+    }
+    t.solid(&faces, "1.E-06")
+}
+
+fn describe(body: &topo::Body<f64>) {
+    let kinds: Vec<String> = body
+        .faces()
+        .map(|(fk, _)| match body.face_surface(fk) {
+            Ok(geom::Surface::Nurbs(n)) => format!(
+                "Nurbs{:?}deg({},{})",
+                n.control_counts(),
+                n.knot_values_u().degree(),
+                n.knot_values_v().degree()
+            ),
+            Ok(s) => format!("{:?}", s.kind()),
+            Err(e) => format!("{e:?}"),
+        })
+        .collect();
+    eprintln!(
+        "  {} vertices, {} edges, {} faces: {}",
+        body.vertices().count(),
+        body.edges().count(),
+        kinds.len(),
+        kinds.join(" ")
+    );
+    if std::env::var("OVOID_EDGES").is_ok() {
+        for (k, e) in body.edges() {
+            let d = body
+                .edge(k)
+                .and_then(topo::EdgeView::certified)
+                .map(|c| format!("{:?}", c.restated_spec().description));
+            eprintln!("  edge {k:?} {:?}: {}", e, clip(&format!("{d:?}")));
+        }
+    }
+}
+
+pub fn clip(s: &str) -> String {
+    let n = std::env::var("OVOID_CLIP").map_or(700, |s| s.parse().unwrap());
+    if s.chars().count() > n {
+        format!("{}…", s.chars().take(n).collect::<String>())
+    } else {
+        s.to_owned()
+    }
+}
+
+struct Clock(Instant);
+impl Clock {
+    fn start() -> Self {
+        Self(Instant::now())
+    }
+    fn said(&self) -> String {
+        format!("[{:.2} s]", self.0.elapsed().as_secs_f64())
+    }
+}
+
+fn vol(what: &str, body: &AtRestBody<f64>, want: Option<f64>) {
+    let c = Clock::start();
+    match body.measure(topo::test_support::pinned_resolution::<f64>(Tol::witness())) {
+        Ok(m) => {
+            let (v, pad) = (m.enclosure.volume, m.enclosure.volume_pad);
+            let verdict = want.map_or(String::new(), |w| {
+                let off = (v - w).abs();
+                format!(
+                    ", want {w:.12}, off {off:.2e}: {}",
+                    if off <= pad + 1e-12 { "HOLDS" } else { "WRONG" }
+                )
+            });
+            eprintln!(
+                "{what}: V = {v:.12} ± {pad:.2e}, stop {:?}{verdict} {}",
+                m.stop,
+                c.said()
+            );
+        }
+        Err(e) => eprintln!("{what}: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+    }
+}
+
+/// The volume of the turned meridian below `z = h`.
+fn below(m: &Curve, h: f64) -> f64 {
+    // The parameter where the meridian, rising, stands at h.
+    let (mut a, mut b) = (0.0, 1.0 - 1e-15);
+    for _ in 0..80 {
+        let c = 0.5 * (a + b);
+        if m.at(c).0.1 < h { a = c } else { b = c }
+    }
+    let n = 40_000;
+    let mut v = 0.0;
+    // Simpson, over a stretch the meridian is C² on.
+    let mut ends = vec![0.0];
+    if a > 0.5 {
+        ends.push(0.5);
+    }
+    ends.push(a);
+    for w in ends.windows(2) {
+        let d = (w[1] - w[0]) / f64::from(n);
+        for i in 0..=n {
+            let k = if i == 0 || i == n { 1.0 } else if i % 2 == 1 { 4.0 } else { 2.0 };
+            let ((r, _), (_, dz)) = m.at(w[0] + d * f64::from(i));
+            v += k * d / 3.0 * r * r * dz;
+        }
+    }
+    PI * v
+}
+
+fn cut(body: &AtRestBody<f64>, at: [f64; 3], n: [f64; 3], want: Option<[f64; 2]>, tol: Tol) {
+    let s = scale();
+    let plane = topo::SplitPlane {
+        origin: Point3::new(at[0] * s, at[1] * s, at[2] * s),
+        normal: UnitVec3::new(
+            Vec3::new(n[0], n[1], n[2]),
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol).unwrap(),
+        )
+        .unwrap(),
+    };
+    let what = format!("CUT at {at:?} normal {n:?}");
+    let c = Clock::start();
+    match topo::split(body, &plane, tol) {
+        Ok(r) => {
+            eprintln!("{what}: builds {}", c.said());
+            for (side, part, w) in [("above", &r.above, 1), ("below", &r.below, 0)] {
+                match part.body() {
+                    Some(b) => {
+                        describe(b);
+                        vol(&format!("  {side}"), b, want.map(|v| v[w]));
+                    }
+                    None => eprintln!("  {side}: empty"),
+                }
+            }
+        }
+        Err(e) => eprintln!("{what}: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+    }
+}
+
+fn boolean(name: &str, body: &AtRestBody<f64>, b: &AtRestBody<f64>, only: &str, tol: Tol) {
+    let mut got = Vec::new();
+    for op in ["union", "subtract", "intersect"] {
+        if !only.is_empty() && only != op {
+            continue;
+        }
+        let c = Clock::start();
+        let r = match op {
+            "union" => topo::union(body, b, tol),
+            "subtract" => topo::subtract(body, b, tol),
+            _ => topo::intersect(body, b, tol),
+        };
+        match r {
+            Ok(topo::BooleanResult::Body(bb)) => {
+                eprintln!("BOOL {name} {op}: builds {}", c.said());
+                describe(&bb.body);
+                if let Ok(m) = bb.body.measure(topo::test_support::pinned_resolution::<f64>(Tol::witness())) {
+                    got.push((op, m.enclosure.volume, m.enclosure.volume_pad));
+                }
+                vol("  result", &bb.body, None);
+            }
+            Ok(topo::BooleanResult::Empty) => {
+                got.push((op, 0.0, 0.0));
+                eprintln!("BOOL {name} {op}: empty {}", c.said());
+            }
+            Err(e) => eprintln!("BOOL {name} {op}: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+        }
+    }
+    eprintln!("BOOL {name} volumes: {got:?}");
+}
+
+/// Every stage named in `stages` on a finished body, whose volume is `want`.
+pub fn stages(body: &AtRestBody<f64>, m: &Curve, share: f64, stages: &str, tol: Tol) {
+    let s = scale();
+    let s3 = s.powi(3);
+    let want = volume(m) * share * s3;
+    let (z0, z1) = (m.pts[0].1, m.pts.last().unwrap().1);
+    for stage in stages.split(',') {
+        let c = Clock::start();
+        match stage {
+            "import" | "build" => {}
+            "measure" => vol("MEASURE", body, Some(want)),
+            "mesh" => match mesh::tessellate(body, 1e-3 * s, tol) {
+                Ok(t) => {
+                    let took = c.said();
+                    let v = mesh::validate::signed_volume(&t);
+                    eprintln!(
+                        "MESH: check {}, volume {v:.6} against {want:.6} (off {:.2e}), {} triangles {took}",
+                        clip(&format!("{:?}", mesh::validate::check_mesh(&t))),
+                        (v - want).abs(),
+                        t.patches.iter().map(|p| p.triangles.len()).sum::<usize>()
+                    );
+                }
+                Err(e) => eprintln!("MESH: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+            },
+            "export" => {
+                match step_export::step_string(body, &step_export::StepOptions::default(), tol) {
+                    Ok(t) => {
+                        eprintln!(
+                            "EXPORT: {} bytes, {} spline surfaces {}",
+                            t.len(),
+                            t.matches("B_SPLINE_SURFACE(").count(),
+                            c.said()
+                        );
+                        let c = Clock::start();
+                        match import_step(&t, &ImportOptions::default(), tol) {
+                            Ok(StepImport::Solid { body: b, .. }) => {
+                                eprintln!("REIMPORT: ok {}", c.said());
+                                describe(&b);
+                                vol("  reimported", &b, Some(want));
+                            }
+                            Ok(_) => eprintln!("REIMPORT: no solid"),
+                            Err(e) => eprintln!("REIMPORT: REFUSES {} {}", clip(&e.render()), c.said()),
+                        }
+                    }
+                    Err(e) => eprintln!("EXPORT: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+                }
+            }
+            // Across the axis, along it off every meridian, and leaning.
+            "cutz" => {
+                let h = 0.3;
+                let v = below(m, h) * share * s3;
+                cut(body, [0.0, 0.0, h], [0.0, 0.0, 1.0], Some([v, want - v]), tol);
+            }
+            // Beside the poles, where the section is a small ring.
+            "cutpole" => {
+                let h = z1 - 0.05 * (z1 - z0);
+                let v = below(m, h) * share * s3;
+                cut(body, [0.0, 0.0, h], [0.0, 0.0, 1.0], Some([v, want - v]), tol);
+            }
+            // Through both poles, 30° off a meridian.
+            "cutaxis" => {
+                let (sn, cs) = (0.5, 0.75f64.sqrt());
+                let part = if share == 1.0 { [want / 2.0, want / 2.0] } else { [want / 3.0, want * 2.0 / 3.0] };
+                cut(body, [0.0; 3], [-sn, cs, 0.0], Some(part), tol);
+            }
+            "cutmeridian" => {
+                let part = [want / 2.0, want / 2.0];
+                cut(body, [0.0; 3], [0.0, 1.0, 0.0], Some(part), tol);
+            }
+            "cutoff" => cut(body, [0.4, 0.1, 0.0], [0.8, 0.6, 0.0], None, tol),
+            "cutlean" => cut(body, [0.1, 0.05, 0.1], [0.48, 0.36, 0.8], None, tol),
+            _ if stage.starts_with("bool") => {
+                // boolside, boolcap, boolin, booltop; a ":op" suffix runs one.
+                let (which, op) = stage.split_once(':').unwrap_or((stage, ""));
+                let (x, y, z) = match which {
+                    // Across the wall, from outside it, about 45° round.
+                    "boolside" => ((0.3, 2.0), (0.25, 0.45), (-0.2, 0.2)),
+                    // The slab over the north end, off the pole's height.
+                    "boolcap" => ((-2.0, 2.0), (-2.0, 2.0), (z0 + 0.75 * (z1 - z0), z1 + 1.0)),
+                    "boolin" => ((0.1, 0.3), (0.1, 0.3), (-0.1, 0.1)),
+                    // A post down through the north pole.
+                    "boolpost" => ((-0.1, 0.13), (-0.12, 0.11), (0.5, 2.0)),
+                    _ => panic!("no stage {stage}"),
+                };
+                let k = |(a, b): (f64, f64)| (a * s, b * s);
+                let b = topo::test_support::finished(
+                    "brick",
+                    topo::test_support::brick_with_fresh_keys::<f64>(k(x), k(y), k(z), tol),
+                    tol,
+                );
+                boolean(which, body, &b, op, tol);
+            }
+            _ => panic!("no stage {stage}"),
+        }
+    }
+}
+
+fn var(k: &str) -> Option<String> {
+    std::env::var(k).ok()
+}
+
+/// One cell of the grid, imported from STEP.
+#[test]
+fn cell() {
+    let (Some(b), Some(t), Some(s)) = (var("OVOID_BODY"), var("OVOID_TURN"), var("OVOID_STAGE"))
+    else {
+        return;
+    };
+    let tol = Tol::witness();
+    let text = step(&b, &t);
+    if let Some(p) = var("OVOID_DUMP") {
+        std::fs::write(p, &text).unwrap();
+    }
+    let c = Clock::start();
+    let body = match import_step(&text, &ImportOptions::default(), tol) {
+        Ok(StepImport::Solid { body, .. }) => body,
+        Ok(_) => return eprintln!("IMPORT: no solid"),
+        Err(e) => {
+            return eprintln!("IMPORT: REFUSES {} {}", clip(&e.render()), c.said());
+        }
+    };
+    eprintln!("IMPORT: ok {}", c.said());
+    describe(&body);
+    let share = if t == "quarter" { 0.25 } else { 1.0 };
+    stages(&body, &meridian(&b), share, &s, tol);
+}

@@ -153,6 +153,8 @@ mod onb_wild_normal_census;
 mod one_record_forms_its_sets_first;
 #[path = "one_record_reads_facing_at_the_faces.rs"]
 mod one_record_reads_facing_at_the_faces;
+#[path = "ovoid_probe.rs"]
+mod ovoid_probe;
 #[path = "p1b_r1_import_scan.rs"]
 mod p1b_r1_import_scan;
 #[path = "parser.rs"]
