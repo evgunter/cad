@@ -106,7 +106,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         DocEdit::SetParam {
             node: copy,
             slot: SlotId::Operand(editor_core::OperandSlot::Space),
-            value: SlotValue::Read(Operand::Var(space)),
+            value: SlotValue::from(Operand::Var(space)),
             fresh: Vec::new(),
         },
     );

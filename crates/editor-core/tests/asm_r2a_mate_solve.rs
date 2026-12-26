@@ -857,7 +857,7 @@ fn row6f_the_slot_door_repairs_a_stranded_side() {
                     constraint: mate_ref.id,
                     side: MateSide::To,
                 }),
-                value: editor_core::SlotValue::Read(plane(head(kit.cap(ids[2], CapEnd::End)))),
+                value: editor_core::SlotValue::from(plane(head(kit.cap(ids[2], CapEnd::End)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),

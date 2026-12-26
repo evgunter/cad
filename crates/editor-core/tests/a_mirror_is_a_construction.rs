@@ -351,7 +351,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         &editor_core::DocEdit::SetParam {
             node: copy,
             slot: editor_core::SlotId::Operand(OperandSlot::Space),
-            value: editor_core::SlotValue::Read(Operand::Var(fixture::space(&doc, other))),
+            value: editor_core::SlotValue::from(Operand::Var(fixture::space(&doc, other))),
             fresh: Vec::new(),
         },
         Tol::witness(),

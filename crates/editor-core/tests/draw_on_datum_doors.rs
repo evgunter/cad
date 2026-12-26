@@ -95,7 +95,7 @@ fn a_datum_moved_into_the_space_of_what_is_drawn_on_it_is_refused() {
             DocEdit::SetParam {
                 node: datum,
                 slot: SlotId::Operand(editor_core::OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(space)),
+                value: SlotValue::from(Operand::Var(space)),
                 fresh: Vec::new(),
             },
         );

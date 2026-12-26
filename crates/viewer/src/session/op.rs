@@ -1454,8 +1454,7 @@ pub enum SessionOp {
     /// as at the insert; the door refuses the rest in its own words: a
     /// read of the wrong kind (`EditError::SlotVarKind`), in another
     /// space (`EditError::SpaceMismatch`), or that would cycle
-    /// (`EditError::WouldCycle`). A plane read through a frame's role
-    /// is a frame where the slot door writes it, so it refuses by kind.
+    /// (`EditError::WouldCycle`).
     Repick {
         /// The node whose read is re-picked.
         node: RecipeNodeId,

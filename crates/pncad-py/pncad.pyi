@@ -4403,7 +4403,9 @@ class DocEdit:
         `strut_ids_refused`."""
 
     @staticmethod
-    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
+    def set_param(
+        node: NodeId, slot: str, value: _SlotArg | _PoseRead | IndexedRead | Pose2Def
+    ) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
         `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
@@ -4422,9 +4424,12 @@ class DocEdit:
         here; the `bind_*_param` trio is where they are edited.
 
         An operand is a slot too: at an operand's word (`profile`,
-        `target`, `from`, `cut`, `input`, ...) the value is a read — a
-        `NodeId`, read at its output in that seat, or a `Var` — and the
-        node reads it from then on. A subtract's `tool` is the slot word
+        `target`, `from`, `cut`, `input`, ...) the value is a read,
+        whatever the node's constructor takes there: a `NodeId`, read at
+        its output in that seat, a `Var`, a `PoseDef`, a `RoleRead`, a
+        `PickRead` or a member `xs[i]`. The node reads it from then on,
+        in place of what it read, the role and the indices of that read
+        included. A subtract's `tool` is the slot word
         `cut` (`tool` is a split's plane). A placement's target is the
         word `target_space`: re-targeting it is admitted, and a read it
         leaves across two spaces is reported (`stranded_space`) and

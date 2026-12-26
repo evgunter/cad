@@ -142,7 +142,7 @@ impl Run {
         self.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(Operand::Node(from)),
+            value: SlotValue::from(Operand::Node(from)),
             fresh: Vec::new(),
         });
     }
@@ -1879,7 +1879,7 @@ fn a_picked_piece_says_which_copy_it_is_of() {
         run.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(to),
+            value: SlotValue::from(to),
             fresh: Vec::new(),
         });
         let ev = fixture::run(&run.doc, &opts);

@@ -350,7 +350,7 @@ fn an_edit_refusal_names_each_node_as_the_document_holds_it() {
         DocEdit::SetParam {
             node: extrude,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Profile),
-            value: editor_core::SlotValue::Read(extrude.into()),
+            value: extrude.into(),
             fresh: Vec::new(),
         },
     );
@@ -1273,7 +1273,7 @@ fn an_edit_refusal_respoken_from_a_later_version_says_its_labels_now() {
         DocEdit::SetParam {
             node: extrude,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Profile),
-            value: editor_core::SlotValue::Read(other.into()),
+            value: other.into(),
             fresh: Vec::new(),
         },
     );

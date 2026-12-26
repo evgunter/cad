@@ -2618,13 +2618,18 @@ NOT_BOUND = {
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
+    # A read at any seat, whole, which the slot door writes: Python hands
+    # `DocEdit.set_param` what the node's constructor takes there, a
+    # `RoleRead` or `op[i]` where it reads a part.
+    "SeatRead": SHAPE,
+    "ReadPart": SHAPE,
     # The kernel's operator choice: Python picks the node instead —
     # `Node.union`, `Node.intersect`, `Node.subtract` — so there is no
     # operator value to pass.
     "BooleanOp": SHAPE,
     # What the slot door writes: Python hands `DocEdit.set_param` a
-    # formula, a value, a `Var` or a `NodeId`, and the slot's word says
-    # which the kernel lowers it to.
+    # formula, a value or a read, and the slot's word says which the
+    # kernel lowers it to.
     "SlotValue": SHAPE,
     # A pose value's subgroup, its family, and the trait that answers
     # it, which the mate solve folds and the bundle rule meets: Python

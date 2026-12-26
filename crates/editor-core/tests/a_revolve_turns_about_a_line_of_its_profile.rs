@@ -365,7 +365,7 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
     DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::AxisLine),
-        value: SlotValue::Read(line.into()),
+        value: line.into(),
         fresh: Vec::new(),
     }
 }
@@ -1035,7 +1035,7 @@ fn a_deleted_variable_a_revolve_reads_does_not_stop_its_other_edits() {
                     DocEdit::SetParam {
                         node: body,
                         slot: SlotId::Operand(OperandSlot::Profile),
-                        value: SlotValue::Read(other.into()),
+                        value: other.into(),
                         fresh: Vec::new(),
                     },
                 ),

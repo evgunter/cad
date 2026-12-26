@@ -2589,9 +2589,9 @@ pub fn tool_notice(
             | crate::combine::RepickEvent::FrameGone(_)
             | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
             // A declined pick: the same pick says it again.
-            crate::combine::RepickEvent::Refused(_)
-            | crate::combine::RepickEvent::NotADraftedFace
-            | crate::combine::RepickEvent::NotAFrame(_) => Retold::Again,
+            crate::combine::RepickEvent::Refused(_) | crate::combine::RepickEvent::NotAFrame(_) => {
+                Retold::Again
+            }
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
             crate::combine::RepickEvent::Faces(event) => faces_retold(event),

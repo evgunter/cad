@@ -609,7 +609,7 @@ fn every_state_the_doors_reach_opens_again() {
     let point = |node, slot, read: Operand| DocEdit::SetParam {
         node,
         slot: SlotId::Operand(slot),
-        value: SlotValue::Read(read),
+        value: SlotValue::from(read),
         fresh: Vec::new(),
     };
     let edits = [
@@ -672,7 +672,7 @@ fn a_file_refuses_what_the_door_refuses() {
     let edit = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::AxisLine),
-        value: SlotValue::Read(Pose2Def::along(member.clone()).into()),
+        value: Pose2Def::along(member.clone()).into(),
         fresh: Vec::new(),
     };
     let door = editor_core::apply(&doc, &edit, Tol::witness()).map(|_| ());
@@ -731,7 +731,7 @@ fn a_like_profile_never_takes_the_line() {
     let swap = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::Profile),
-        value: SlotValue::Read(twin.into()),
+        value: twin.into(),
         fresh: Vec::new(),
     };
     let applied = editor_core::apply(&now, &swap, Tol::witness()).expect("re-pointed");
@@ -749,7 +749,7 @@ fn a_like_profile_never_takes_the_line() {
     let swap = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::Profile),
-        value: SlotValue::Read(twin.into()),
+        value: twin.into(),
         fresh: Vec::new(),
     };
     match editor_core::apply(&now, &swap, Tol::witness()) {

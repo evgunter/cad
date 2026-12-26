@@ -6847,25 +6847,7 @@ impl DocSession {
             Ok(read) if slot == OperandSlot::Frame => self.commit_written(
                 crate::combine::draw_on_write(self.committed_doc(), node, read.read),
             ),
-            Ok(read) => {
-                let set = crate::combine::repick_write(node, slot, read.read);
-                if read.at.is_empty() {
-                    self.commit_written(set)
-                } else {
-                    // A member's indices are the seat's own Count
-                    // slots, which the read's write keeps: each is
-                    // written beside it, in the one step.
-                    let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
-                        DocEdit::SetStructuralParam {
-                            node,
-                            slot: SlotId::Index { seat: slot, k },
-                            expr,
-                            fresh: Vec::new(),
-                        }
-                    });
-                    self.commit_action(core::iter::once(set).chain(indices).collect())
-                }
-            }
+            Ok(read) => self.commit_written(crate::combine::repick_write(node, slot, read)),
             Err(refusal) => OpOutcome::refused(refusal),
         }
     }
@@ -6875,11 +6857,8 @@ impl DocSession {
     /// read as the body it defines and gated as a body
     /// ([`Self::require_read`]), a profile seat's as a profile, a path's
     /// as a path; a plane
-    /// as a split's ([`tool_plane`]), a plane read through a role
-    /// written as the variable it reads, which the slot door refuses by
-    /// kind; a draft's pull off that plane as its insert reads it
-    /// ([`pull_of`]), and refused in the same way where it runs along the
-    /// normal; the face a profile is drawn on as its chart
+    /// as a split's ([`tool_plane`]); a draft's pull off that plane as its
+    /// insert reads it ([`pull_of`]); the face a profile is drawn on as its chart
     /// ([`pncad::document::chart_on_face`]), a face it traces as its
     /// pick ([`pick_read`]), any other reference as an assertion seat
     /// ([`Self::asserted`]); a set of entities as its insert reads it
@@ -6888,8 +6867,8 @@ impl DocSession {
         &self,
         slot: OperandSlot,
         pick: Repicked,
-    ) -> Result<pncad::document::BodyRead<Formula>, Refusal> {
-        let plain = |read: Result<Operand, Refusal>| read.map(pncad::document::BodyRead::plain);
+    ) -> Result<pncad::document::SeatRead, Refusal> {
+        let plain = |read: Result<Operand, Refusal>| read.map(Into::into);
         let doc = self.committed_doc();
         let picked = |node: RecipeNodeId| Refusal::PickedMember {
             node: doc.spoken(node),
@@ -6898,17 +6877,17 @@ impl DocSession {
             Repicked::Read(read) => match slot.kind() {
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Profile) => {
                     self.require_read(&read.read, NodeKindWanted::Profile)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Path) => {
                     self.require_read(&read.read, NodeKindWanted::Path)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 // A member read (`xs[i]`) is gated on its read being a
                 // family, as the subtract's insert gates its `from`.
                 _ if read.is_indexed() => {
                     self.require_read(&read.read, NodeKindWanted::Instances)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 _ => {
                     let read = as_body(doc, read.read);
@@ -6916,9 +6895,9 @@ impl DocSession {
                     plain(Ok(read))
                 }
             },
-            Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
+            Repicked::Plane(plane) => Ok(self.committed_plane(&plane)?.into()),
             Repicked::Pull { plane, sense } => {
-                plain(Ok(pull_of(self.committed_plane(&plane)?, sense).read))
+                Ok(pull_of(self.committed_plane(&plane)?, sense).into())
             }
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) = picked_body(doc, self.picked_in(face.node), &face)
@@ -10756,7 +10735,7 @@ pub(crate) fn retarget(
     run.apply(DocEdit::SetParam {
         node: placement,
         slot: SlotId::Operand(OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(read),
+        value: read.into(),
         fresh: Vec::new(),
     })?;
     Ok(())
@@ -11052,7 +11031,7 @@ fn tool_plane(
 /// **The pull square to `plane`**, running `sense`: the plane's normal, or
 /// a frame's axis where the plane is one of its coordinate planes. Turned
 /// round it is a flip of that, read plainly.
-fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
+pub(crate) fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
     let normal = match plane.role {
         Some(PoseRole::Xy) => PoseRole::Z,
         Some(PoseRole::Yz) => PoseRole::X,

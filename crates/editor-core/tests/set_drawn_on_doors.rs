@@ -270,7 +270,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::Read(Operand::Var(datum_frame)),
+            value: SlotValue::from(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     )
@@ -332,7 +332,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::Read(Operand::Var(datum_frame)),
+            value: SlotValue::from(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     );

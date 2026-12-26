@@ -5775,7 +5775,7 @@ fn asm2a_set_aside(
         DocEdit::SetParam {
             node: placement,
             slot: SlotId::Operand(OperandSlot::Space),
-            value: SlotValue::Read(Operand::Node(space)),
+            value: SlotValue::from(Operand::Node(space)),
             fresh: Vec::new(),
         },
     )
