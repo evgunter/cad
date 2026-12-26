@@ -6401,51 +6401,23 @@ impl ChordJoiner {
                 .get_half_edge(outside)
                 .ok_or_else(|| corrupt_he(outside))?
                 .parent_loop;
-            match plan.stands_in {
+            // Where the chord copies the segment's own edge, the piece left
+            // between the two has no area. Where that piece is `newf`, no
+            // ring is in it, and none is read: a ring that touches the edge
+            // reads on neither side of it.
+            let sliver = match plan.stands_in {
                 Some(between) => {
-                    let sliver = body
-                        .get_half_edge(between)
-                        .ok_or_else(|| corrupt_he(between))?
-                        .parent_loop;
-                    self.leave_sliver(body, (oldf, newf), (sliver, remainder), tol)?;
+                    let half = body.get_half_edge(between);
+                    Some(half.ok_or_else(|| corrupt_he(between))?.parent_loop)
                 }
-                None => self.rehome_rings(body, oldf, newf, remainder, tol)?,
+                None => None,
+            };
+            let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
+            if sliver != Some(run) {
+                self.rehome_rings(body, oldf, newf, remainder, tol)?;
             }
         }
         Ok(minted)
-    }
-
-    /// **Ring re-homing past a chord that copies the segment's own edge**:
-    /// `sliver` is the loop left between the edge and its copy, which has
-    /// no area and holds no ring, so which piece keeps `oldf`'s rings is
-    /// known without a reading of any:
-    /// - `sliver` is `newf`'s, and they stay in `oldf`;
-    /// - `sliver` is `remainder` and `oldf`'s outer loop, and they go to
-    ///   `newf`, which is all the rest of `oldf`. A pierce ring is still
-    ///   read ([`Self::rehome_rings`]), since one at a pinch of the run
-    ///   waits for its own polygon.
-    ///
-    /// A `sliver` left in a ring of `oldf` leaves `newf` to be read, as
-    /// any division of a ring does.
-    fn leave_sliver<T: geom_brep::ScalarLanes>(
-        &mut self,
-        body: &mut Body<T>,
-        (oldf, newf): (FaceKey, FaceKey),
-        (sliver, remainder): (LoopKey, LoopKey),
-        tol: Tol,
-    ) -> Result<(), JoinError> {
-        if sliver != remainder {
-            return Ok(());
-        }
-        let old = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?;
-        if sliver == old.outer {
-            for ring in old.rings.clone() {
-                if !is_pierce_ring(body, ring)? {
-                    body.ring_move_minting(ring, newf, tol)?;
-                }
-            }
-        }
-        self.rehome_rings(body, oldf, newf, remainder, tol)
     }
 
     /// **What a join minted, each stated once**: `made`, each chord with

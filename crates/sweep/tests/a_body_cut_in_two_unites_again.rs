@@ -692,24 +692,25 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
 }
 
 /// **A half ball and the ball less a cap that touches the half's rim**:
-/// the cap's rim is a ring of the sphere's face, on neither side of the
-/// chord along the half's rim by any path that clears it, and it stays
-/// with the face since what the chord walls off has no area.
+/// the cap's rim is a ring of the sphere's face that touches the chord
+/// along the half's rim to within rounding. A path to it may read
+/// neither side of that chord, and the ring stays with the face, since
+/// what the chord walls off has no area.
 ///
-/// Red where that ring's side is read by a path.
+/// Red where that ring's side is read by a path. The two turns are kept
+/// apart: one turn by their sum rounds to a pose whose path reads.
 #[test]
 fn a_half_ball_and_a_ball_less_a_cap_on_its_rim_unite() {
-    let lean = 0.5f64;
+    let (lean, quarter) = (0.5f64, PI / 2.0);
     let (half, less) = (cap(0.0), ball_volume(1.0) - cap(lean.cos()));
     let ball = ball_at(1.0, 0.0, X);
-    let past =
-        |y: f64, turn: f64| rest("a half space", placed(&above_y(y), (X, turn), Vec3::zero()));
-    let a = made(topo::subtract(&ball, &past(0.0, PI / 2.0), tol()));
-    let b = made(topo::subtract(
-        &ball,
-        &past(lean.cos(), PI / 2.0 + lean),
-        tol(),
-    ));
+    let past = |y: f64| brick::<f64>((-6.0, 6.0), (y, 6.0), (-6.0, 6.0), tol());
+    let turned = |body: &Body<f64>, angle| placed(body, (X, angle), Vec3::zero());
+    let [a, b] = [
+        turned(&past(0.0), quarter),
+        turned(&turned(&past(lean.cos()), lean), quarter),
+    ]
+    .map(|tool| made(topo::subtract(&ball, &rest("a half space", tool), tol())));
     for (op, out, want) in [
         ("half ∪ rest", topo::union(&a, &b, tol()), less),
         ("rest ∖ half", topo::subtract(&b, &a, tol()), less - half),
