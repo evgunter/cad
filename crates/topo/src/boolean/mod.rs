@@ -1057,6 +1057,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::SharesInterior => "whether two faces on one carrier share interior",
             R::RestsOverArea => "whether two faces on one plane rest on each other over an area",
+            R::OffSurface => "whether a point of one face lies off another face's surface",
+            R::OneWay => "whether two faces near one surface face the same way",
             // The census's other readings, which a finish's tier 3′ takes of
             // the whole body.
             R::VertexVertex => "whether two vertices of the body lie at one point",
@@ -2381,6 +2383,11 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     pub(crate) records_a: OperandRecords,
     /// Operand B's records, carried.
     pub(crate) records_b: OperandRecords,
+    /// Each operand's solids, A's then B's: the solid each face lies in,
+    /// where the operand holds two or more, and nothing where it holds one.
+    /// The pipeline reads an operand as one solid, so this is what says
+    /// which of its pieces a face of the result came from ([`ops::CameFrom`]).
+    pub(crate) solids: [std::collections::BTreeMap<FaceKey, crate::entity::SolidKey>; 2],
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(crate) verdicts: Verdicts,
@@ -2421,13 +2428,18 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             pairs: Vec::new(),
             records_a: OperandRecords::default(),
             records_b: OperandRecords::default(),
+            solids: Default::default(),
             verdicts: Verdicts::Decided,
         }
     }
 
-    /// The glue `inputs` carries, with `given`'s pairs under their
-    /// classes, or none, to be decided ([`glue::decided_glue`]).
-    pub(in crate::boolean) fn of(inputs: &BooleanInputs, given: Option<&[GluedPair<T>]>) -> Self {
+    /// The glue `inputs` carries between `operands`, with `given`'s pairs
+    /// under their classes, or none, to be decided ([`glue::decided_glue`]).
+    pub(in crate::boolean) fn of(
+        inputs: &BooleanInputs,
+        operands: [&Body<T>; 2],
+        given: Option<&[GluedPair<T>]>,
+    ) -> Self {
         let BooleanInputs {
             records_a,
             records_b,
@@ -2440,6 +2452,14 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             pairs,
             records_a: records_a.clone(),
             records_b: records_b.clone(),
+            solids: operands.map(|body| {
+                if body.solids().nth(1).is_none() {
+                    return std::collections::BTreeMap::new();
+                }
+                body.faces()
+                    .filter_map(|(f, _)| Some((f, body.solid_of_face(f)?)))
+                    .collect()
+            }),
             verdicts,
         }
     }
@@ -2945,7 +2965,7 @@ impl CoverSide {
 
 /// The side of `target`'s carrier the parent face lies on: the sign of
 /// the target's implicit residual at the parent's boundary arc ends and
-/// midpoints, each a reading of one fact ([`climb_agreeing`]). The record
+/// midpoints, each a reading of one fact ([`side_of_all`]). The record
 /// holds the side and no point's reading (`BooleanSiteRead::CoverSide`):
 /// a member of a box may decide a point that the box leaves open.
 ///
@@ -2981,8 +3001,6 @@ impl CoverSide {
 ///
 /// [`BooleanError::ClassificationInvariant`] where two points decide opposite
 /// sides, which the certificate rules out.
-///
-/// [`climb_agreeing`]: geom_core::ladder::climb_agreeing
 fn read_cover_side<T: Decide>(
     parent: &Body<T>,
     face: FaceKey,
@@ -3003,42 +3021,50 @@ fn read_cover_side<T: Decide>(
 /// The one side that `residuals` are on, for points known to be all on one
 /// closed side ([`read_cover_side`], which says why and what each outcome is).
 ///
+/// **That premise is why this is no [`climb_agreeing`]**, which answers past an
+/// undecided reading only where every member of a box leaves it undecided. It
+/// has to: it knows nothing of what a member would read there. Here a member
+/// that decides such a point reads the same side.
+///
 /// # Errors
 ///
 /// [`read_cover_side`]'s.
+///
+/// [`climb_agreeing`]: geom_core::ladder::climb_agreeing
 fn side_of_all<T: Decide>(
     residuals: impl Iterator<Item = T>,
     band: Band,
 ) -> Result<CoverSide, BooleanError> {
     use geom_core::Indeterminate;
-    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide};
-    use geom_core::ladder::{Climb, Disagree, Rung, climb_agreeing};
-    // The first point that a box's width leaves open, and not the band: what a
-    // smaller box may decide, so what the question is open on.
-    let by_width = core::cell::Cell::new(None::<Indeterminate>);
-    let side_of = |residual| match decide(BooleanSiteRead::CoverPoint, Margin::of(residual), band) {
-        Ok(Sign::Zero) => Rung::Passes,
-        Ok(side) => Rung::Answers(side),
-        Err(open) => {
-            let open = open.erased();
-            if !open.in_band() {
-                by_width.set(by_width.get().or(Some(open)));
+    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide, step};
+    // Refused on what is open, or on `None` where two points disagree.
+    let readings = || {
+        let mut side = None;
+        // The first point left open, or the first that a box's width leaves so
+        // and not the band, which is what a smaller box may decide.
+        let mut open = None::<Indeterminate>;
+        for residual in residuals {
+            match decide(BooleanSiteRead::CoverPoint, Margin::of(residual), band) {
+                Ok(Sign::Zero) => {}
+                Ok(read) if side.is_some_and(|side| side != read) => return Err(None),
+                Ok(read) => side = Some(read),
+                Err(left) => {
+                    let left = left.erased();
+                    if open.is_none_or(|first| first.in_band() && !left.in_band()) {
+                        open = Some(left);
+                    }
+                }
             }
-            Rung::InBand(open)
+        }
+        match (side, open) {
+            (None, Some(open)) => Err(Some(open)),
+            (side, _) => Ok(Answered::<Sign, ()>::bare(side.unwrap_or(Sign::Zero))),
         }
     };
-    // Refused on what is open, or on `None` where two points disagree.
+    let why = "one closed side holds every point, so one that decides names it at every member";
     let read = ask(
         BooleanSiteRead::CoverSide,
-        || {
-            // any-climb: pin — a_decided_corner_names_the_side_past_one_in_band
-            match climb_agreeing::<T, _, _, _>(residuals, side_of, |one, other| one == other) {
-                Ok(Climb::Answered { answer, .. }) => Ok(Answered::<Sign, ()>::bare(answer)),
-                Ok(Climb::Passed) => Ok(Answered::bare(Sign::Zero)),
-                Ok(Climb::Undecided(first)) => Err(Some(by_width.get().unwrap_or(first))),
-                Err(Disagree { .. }) => Err(None),
-            }
-        },
+        || step(why, readings, Result::is_ok),
         |open| open.map_or(AttemptEnd::Unread, AttemptEnd::Undecided),
     );
     match read {
@@ -4429,6 +4455,81 @@ impl TrimUnread {
     }
 }
 
+/// The way past an operation that joins two pieces resting on each other.
+const JOINED_REST_RECOURSE: &str = "Recourse: do the operation with one of those pieces at a \
+     time, or keep what joins them off one of them";
+
+/// The way past two faces that stay within the tolerance of each other on two
+/// surfaces: one piece at a time meets the same nearness, so the faces move
+/// apart first, or onto one surface, where [`JOINED_REST_RECOURSE`] is the way.
+const UNPARTED_REST_RECOURSE: &str = "Recourse: move those faces clearly apart, or make them one \
+     surface and do the operation with one piece at a time";
+
+/// **Why whether two faces rest on each other over an area was not read**
+/// ([`BooleanError::JoinedRestUnread`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`joined_rest_unread`) and carries its sentence, which says what was
+/// not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must tell two faces that no
+/// reading parts from two on one surface** without reading the sentence:
+/// their recourses differ, and each sentence ends in its own. When the
+/// façade carries the reading, delete this paragraph and the disposition
+/// row with it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RestUnread {
+    /// Whether the two lie on one surface did not decide.
+    Carriers(geom_brep::CarrierEqError),
+    /// The face-pair door has no reading of the two.
+    Pair(PairUnread),
+    /// They lie on one surface, facing each other, and whether they share an
+    /// area there was not read. The refusal's cells are the result's.
+    Area(Box<crate::ChartRegionError>),
+    /// No reading says that they share an area, and none proves that they do
+    /// not: two faces on two surfaces, one of which stays within the band of
+    /// the other's over every point of it read, or two spline faces.
+    Unparted,
+}
+
+impl RestUnread {
+    /// This cause's standing: the reading's own.
+    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::Refusal;
+        match self {
+            Self::Carriers(why) => Ok(Refusal::Margin(why.reported())),
+            Self::Pair(_) | Self::Unparted => Ok(Refusal::Limit),
+            Self::Area(why) => why.refusal(),
+        }
+    }
+}
+
+impl core::fmt::Display for RestUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Carriers(why) => write!(
+                f,
+                "whether two of their faces lie on one surface is too close to call ({})",
+                why.reported()
+            ),
+            Self::Pair(_) => f.write_str("two of their faces have no reading against each other"),
+            Self::Area(_) => f.write_str(
+                "two of their faces lie on one surface, and whether they share an area there \
+                 could not be read",
+            ),
+            Self::Unparted => {
+                f.write_str("whether two of their faces share an area could not be read")
+            }
+        }
+    }
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -4480,16 +4581,18 @@ pub enum BooleanError {
     /// its run certifies past the sagitta does not clear the band
     /// (`VertexGlueRead::HeldPierceCurved`, `vtxfac::faces_holding_pierce`); or a
     /// sector bound's charge (`BoundSideRead::SectorSideCurved`) was
-    /// decided Zero, which ties the bound (`bound_side::TiedBy::Charge`).
+    /// decided Zero at a lever that is read, which ties the bound
+    /// (`bound_side::TiedBy::Charge`). At one that is a bound (a spline
+    /// face's, or a curve's side of a bound, `sectors::charged_side`) a
+    /// charge not past the band is undecided instead.
     /// A bound against a carried face that no departure reads
     /// (`sectors::side_read`'s `charged_read`, which the vertex-pair
     /// passes take, and `vtxfac::read_vertex_on_face`) refuses such a tie
-    /// as it stands, never read one order down (`sectors::charge_tie`);
-    /// so does a curve's side of a bound charged for the carriers'
-    /// curvature (`sectors::charged_side`). A side handed to a cone
+    /// as it stands, never read one order down (`sectors::charge_tie`).
+    /// A side handed to a cone
     /// (`sectors::given_side_read`) descends the tie by its jet, and
     /// refuses where the descent reads no side: its bend or the face's
-    /// not certified (a spline face, a bisector of one), its parting from
+    /// not certified (a bisector of a spline face), its parting from
     /// the face within the zero band (an osculating bound) or not decided
     /// off it, or its jet in the gap or within the slack
     /// (`bound_side::ReadFault::Charge`). The charge decided negative
@@ -5248,16 +5351,33 @@ pub enum BooleanError {
     /// other inside one shell (`crates/topo/README.md`, the conventions:
     /// until the census and tier 3′ read an area self-touch inside one
     /// shell, an operator whose result holds one refuses, naming the
-    /// pair). Raised where the result is sorted into solids.
+    /// pair). Or one solid of it holds two faces, of two solids of
+    /// `operand`, that the op found resting on each other with no record
+    /// to say so. Raised where the result is sorted into solids.
     ///
-    /// A limit: a reading of an area self-touch inside one shell, not built (row 2).
+    /// A limit: a reading of an area self-touch inside one solid, not built (row 2).
     TouchesItself {
-        /// The operand whose record it is.
+        /// The operand whose pieces rest on each other.
         operand: Operand,
-        /// The record's index in that operand's records.
-        record: u32,
-        /// The record's two faces, keys of that operand.
+        /// The record that says so, its index in that operand's records;
+        /// `None` where the operand holds none.
+        record: Option<u32>,
+        /// The two faces, keys of that operand.
         faces: [FaceKey; 2],
+    },
+    /// **The result may touch itself over an area**: one solid of it holds
+    /// two faces, of two solids of `operand`, that no record names,
+    /// and whether they rest on each other was not read.
+    /// [`Self::TouchesItself`] where they were read to.
+    ///
+    /// Classed as the reading's refusal is.
+    JoinedRestUnread {
+        /// The operand whose pieces the operation joins.
+        operand: Operand,
+        /// The two faces, keys of that operand.
+        faces: [FaceKey; 2],
+        /// What did not read.
+        why: RestUnread,
     },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
@@ -6259,6 +6379,8 @@ pub enum BooleanErrorKind {
     PartnerAlongFace,
     /// [`BooleanError::TouchesItself`].
     TouchesItself,
+    /// [`BooleanError::JoinedRestUnread`].
+    JoinedRestUnread,
     /// [`BooleanError::ToolSeatUnread`].
     ToolSeatUnread,
     /// [`BooleanError::ToolFuseRefused`].
@@ -6625,6 +6747,7 @@ impl BooleanError {
             Self::VertexReadTwice { .. } => BooleanErrorKind::VertexReadTwice,
             Self::PartnerAlongFace { .. } => BooleanErrorKind::PartnerAlongFace,
             Self::TouchesItself { .. } => BooleanErrorKind::TouchesItself,
+            Self::JoinedRestUnread { .. } => BooleanErrorKind::JoinedRestUnread,
             Self::ToolSeatUnread { .. } => BooleanErrorKind::ToolSeatUnread,
             Self::ToolFuseRefused { .. } => BooleanErrorKind::ToolFuseRefused,
             Self::NonManifoldResult { .. } => BooleanErrorKind::NonManifoldResult,
@@ -6729,6 +6852,7 @@ impl BooleanError {
                 }
                 ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
             },
+            Self::JoinedRestUnread { why, .. } => why.refusal(),
             Self::ResultInvalid { findings } => findings.refusal(),
             Self::ShellWitnessExhausted { first_in_band, .. } => first_in_band
                 .as_ref()
@@ -7684,14 +7808,48 @@ impl BooleanError {
             ),
             Self::TouchesItself {
                 operand, record, ..
+            } => {
+                write!(
+                    f,
+                    "the result would be one solid touching itself over an area, where pieces \
+                     of the {} solid rest on each other",
+                    operand_word(*operand),
+                )?;
+                if let Some(record) = record {
+                    write!(f, " (its contact record {record})")?;
+                }
+                write!(
+                    f,
+                    " and the operation joins them elsewhere; the Boolean cannot yet hold that. \
+                     {JOINED_REST_RECOURSE}"
+                )
+            }
+            // The margin's own recourse, and no other: with one of the two in
+            // band of the other, one piece at a time meets the same margin.
+            Self::JoinedRestUnread {
+                operand,
+                why: RestUnread::Carriers(why),
+                ..
             } => write!(
                 f,
-                "the result would be one solid touching itself over an area, where pieces \
-                 of the {} solid rest on each other (its contact record {record}) and the \
-                 operation joins them elsewhere; the Boolean cannot yet hold that. \
-                 Recourse: unite the resting pieces first, or keep what joins them off one \
-                 of them",
+                "the operation joins pieces of the {} solid that may rest on each other \
+                 elsewhere, which the Boolean cannot yet hold; whether two of their faces lie on \
+                 one surface is too close to call: {}",
                 operand_word(*operand),
+                why.reported(),
+            ),
+            Self::JoinedRestUnread { operand, why, .. } => write!(
+                f,
+                "the operation joins pieces of the {} solid that may rest on each other \
+                 elsewhere over an area: {why}, and the Boolean cannot yet hold one solid \
+                 touching itself. {}",
+                operand_word(*operand),
+                match why {
+                    RestUnread::Unparted => UNPARTED_REST_RECOURSE,
+                    RestUnread::Carriers(_) | RestUnread::Pair(_) | RestUnread::Area(_) => {
+                        JOINED_REST_RECOURSE
+                    }
+                },
             ),
             Self::ToolSeatUnread {
                 record,
@@ -14154,8 +14312,13 @@ mod tests {
             },
             BooleanError::TouchesItself {
                 operand: Operand::A,
-                record: 0,
+                record: Some(0),
                 faces: [face; 2],
+            },
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [face; 2],
+                why: RestUnread::Pair(PairUnread::OutsideInventory),
             },
             BooleanError::ToolSeatUnread {
                 record: 0,
@@ -14392,6 +14555,7 @@ mod tests {
                 BooleanErrorKind::VertexReadTwice => "VertexReadTwice",
                 BooleanErrorKind::PartnerAlongFace => "PartnerAlongFace",
                 BooleanErrorKind::TouchesItself => "TouchesItself",
+                BooleanErrorKind::JoinedRestUnread => "JoinedRestUnread",
                 BooleanErrorKind::ToolSeatUnread => "ToolSeatUnread",
                 BooleanErrorKind::ToolFuseRefused => "ToolFuseRefused",
                 BooleanErrorKind::NonManifoldResult => "NonManifoldResult",

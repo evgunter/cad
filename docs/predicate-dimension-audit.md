@@ -391,6 +391,7 @@ which is what actually moves the number.
 | topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | topo::SlitRead::RiderSpiricTwoOvals / topo::SlitRead::RiderSpiricTwoOvalsFloor | `(R − r) − \|offset\|` of a spiric carrier, at no swing (`decide_across`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` (through `geom::spiric_regime`) | curve_face_pose_spiric_off_axis / curve_face_pose_spiric_two_ovals / curve_face_pose_spiric_two_ovals_floor | a spiric span's `offset`, then `(R − r) − \|offset\|`, at no swing (`decide_across`): outside the two-oval convention the arm refuses as a fault | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` | curve_face_pose_plane_parallel / curve_face_pose_plane_offset | the tilt `\|û × n̂\|` of the spiric's plane off the plane, levered by the oval's reach `R + r`; then the spiric's plane's height off the plane, to within that levered tilt | m | OK |
+| geom-brep/src/curve_face/pose.rs `stands_off` | geom_brep::EdgeFacePose::Clearance | how far a run stands off the surface at least, whichever way it leans: a conic's centre's distance less its larger semi-axis, and less `Kε` more (`culled`); a line's middle's distance off a cylinder wall less half its drift `\|d × â\|·(t1 − t0)` (`off_the_wall`), and a spiric's height over a plane at its cover ball less the ball's radius times the planes' tilt (`off_the_plane`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `plane_line` | geom_brep::EdgeFacePose::PlaneRun, over geom_brep::EndRunRead::At and geom_brep::EdgeFacePose::AxisParallel | a line's height over the plane at each end of its run, `(o − O)·n̂ + (d·n̂)·t`; then, where those do not settle it, its drift `\|d·n̂\|·(t1 − t0)`, `d` unit | m | OK |
 | geom-brep/src/curve_face/pose.rs `lies_in_plane` | geom_brep::SplinePlaneRead::Cover | `max \|x·n̂ − O·n̂\|` over the supports of a spline span's cover, its net met with its pieces': at or over the span's own distance from the plane | m | OK |
 | geom-brep/src/curve_face/spiric_plane.rs `on_the_oval` | spiric_plane_oval_side | a root on the torus of a line of the spiric's plane: its offset along `axis × û` from the axis's projection on that plane, at least `√((R − r)² − offset²)` from zero on either oval | m | OK |
@@ -509,7 +510,7 @@ which is what actually moves the number.
 | props/closure.rs (`require_axis_inside`: the cylinder once at its least rim's radius; the torus once at its minor radius and at each parallel's own) | props_chart_axis_inside | `radius`, bare (metres) | m | OK (the premise `curved::about_axis` and the tube's analogue are read under: a circle whose centre the parse holds within `ε` of the axis has the axis inside it once its radius is definite, at least `Kε` — the least radius the parse's axis class admits a rim at — so the turn carrying its stored turn to the axis stays under a quarter turn, clear of the branch cut. Positive passes; Zero or Negative refuses `NotIsoRectangle`, a circle within its own band; in band escalates. Each call reads a circle's own radius, so the axis class subsumes it on every face the parse admits; the cylinder's read the surface radius until `flux/e-bundle-lane-honesty` and escalated a cylinder narrower than `Kε` with rims the class admits (`tests/periodic_chart_closure.rs::a_cylinder_under_k_eps_with_admitted_rims_measures`)) |
 | props/curved.rs (`cylinder_material_sign`) | props_chart_area_side | `2·R·A_chart / P` — the chart area in m² over the boundary length, the mean width (F4) | m | OK (`over_lever`; the planar loop-winding comparand on the wall's chart) |
 | props/curved.rs (`torus_lift`, per rim of a torus loop) | props_torus_lift_turns | `Margin::metered(g − (k ± ½)·τ, InfSpeed(minor))` at the half-turn marks (`Period::decide`), `g` the running tube angle less the rim's own | m | OK (a branch decided as structure, an integer: every junction is decided closed and every edge's turn whole first (`closure::closed_form_windings`), so `g` is a whole number of turns to within `≈ Kε/minor`, half a turn clear of each mark, and the marks decide; the lift's shift `k·τ` is a literal at every scalar. Replaces `(at − angle).periodic_branch(τ)`, a floor opaque at `Sym`. Zero (on a mark) refuses `NotIsoRectangle`; in band escalates. Pinned by `props::curved::torus_lift_rows` at `Sym<Interval>` over a box, `k ∈ {−1, 0, 1, 2}`, red under a floor-restoring and a constant-branch mutant) |
-| props/curved.rs (`torus_chart`, `torus_material_sign`) | props_chart_area_side / props_ring_winding | `2·A / P` — the torus chart area (m², `−Σ∮ G(v) du`) over the boundary length | m | OK (`over_lever`; the cylinder's comparand on the torus chart) |
+| props/curved.rs (`torus_chart`, `TorusChart::is_the_rest`, `TorusChart::require_a_rest`) | props_chart_area_side / props_ring_winding | `2·A / P` — the torus chart area (m², `−Σ∮ G(v) du`) over the boundary length | m | OK (`over_lever`; the cylinder's comparand on the torus chart) |
 | props/curved.rs (`cone_loops`) | props_loop_closed | — | m | RETIRED — the cone's junctions are the periodic-chart closure's (`props_chart_junction_closed`, against its `3ε` slack), on every loop of every cone face, at the flux arm and the gate (FLUX `the-cone-closure-decide-is-a-fifth-spelling-of-the-periodic-chart-question`) |
 | props/curved.rs (`cone_loops`, signed by the nappe — the flux arm and the gate; `require_holes_against` for rings) | props_cone_area_side / props_ring_winding | `2·A / P` — the cone area `−ν·axis·A⃗ / sin α` (m², signed by the traversal and the nappe) over an upper bound on the boundary length | m | OK (`over_lever`; the hole meter the cylinder and torus share. A face of no width encodes no side and is degenerate) |
 | props/curved.rs (`cone_loop_winding`, a ring's) | props_cone_ring_off_apex | the radial distance from the axis of an edge's nearer end, bare | m | OK (where the azimuth is defined) |
@@ -850,6 +851,8 @@ which is what actually moves the number.
 | census.rs (`crossing_reading`) | CensusRead::EdgesCross | the reader door's question: whether two straight edges cross clear of their ends, Positive and Negative; no margin, the ends' distances from the other's line, each edge's least distance from it and how far one lies beyond the other are the attempt's | — | OK |
 | census.rs (`shared_interior`, `one_record_overlap`) | CensusRead::SharesInterior | the reader door's question: whether two faces on one carrier share interior, Positive and Zero, answered by the region door in either frame order, the faces' own reading, or the separation reading; no margin, theirs are the attempts' | — | OK |
 | census.rs (`pair_verified`) | CensusRead::RestsOverArea | the reader door's question: whether a recorded pair of faces rests over a positive area, Positive and Zero, answered by the rest verdict and the region door in either frame order; no margin, theirs are the attempts' | — | OK |
+| census/off_surface.rs (`carriers_part`) | CensusRead::OffSurface | how far a known point of one face stands off the other face's carrier, unsigned: exact on a plane, cylinder, sphere, cone (its nappe's line) and torus | m | OK |
+| census/off_surface.rs (`carriers_part`) | CensusRead::OneWay | the least cosine of the two faces' outward normals over one face's boundary points × that face's ball's radius | m | OK |
 | `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `DoorRead::Unanswered` where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
 | `geom` curves/on_carrier.rs (`Curve3::settle_foot`) | FootRead::Found | the reader door's question (`geom_core::k_stats::ask`): whether a point's foot on a carrier is found, Zero yes; no margin, the search's and the admission's rows are the attempt's (F55) | — | OK |
 | curve_pair/walk.rs (`return_in`) | PairWalkRead::Return / PairWalkRead::ReturnEnd / PairWalkRead::ReturnApart | the reader door's question (`geom_core::k_stats::ask`): whether a run of a part comes back to the point the part was cut at, `PairWalkRead::Return` Zero yes, with `PairWalkRead::ReturnEnd` at which of the part's ends (Negative the start, Positive the stop, Zero inside the run); no margin of their own. `PairWalkRead::ReturnApart` is a refusal's straddle, the run's distance between its pieces' floor and the foot's gap | m | OK |
@@ -1765,14 +1768,22 @@ Flagged, NOT fixed here (dispositions):
 
 - **F32** (added by ONECOPY's foot-certificate unit; renamed from
   `curve_foot_polish` when the polish became the one foot, PR 9203)
-  `curve_foot_nearer` — `geom/src/curves/on_carrier.rs` `smaller`, the
+  `curve_foot_nearer` — `geom/src/curves/on_carrier.rs` `Foot::least`, the
   tie-break between two candidate feet on an ellipse, a spiric oval or a
   spline: `b − a`, the difference of two gaps (metres). It keeps the
   nearer of a settled foot and an interval's end, of feet found over
   several intervals (`Foot::least`), and of a settled foot and its seed.
-  An undecided pick keeps the candidate already held, at `f64` and at
-  `Interval` alike, and two tied candidates can lie on different branches
-  of a spline: the pick moves the foot.
+  A tie keeps the candidate already held, at `f64` and at `Interval` alike,
+  and two tied candidates can lie on different branches of a spline: the pick
+  moves the foot. Over a box the kept foot stands for every member's: it
+  carries bounds on the gap of the foot that a member keeps (`Foot::own`), the
+  foot left out is dropped only where every member's is decided nearer, and
+  the kept one's reach holds its place else (`Foot::reach_over`), by the
+  shorter way where the carrier closes. Whether a clamped spline does is a
+  proof on its two ends (`FootRead::Closes`), taken outside the log here:
+  without it the carrier is read as open and the reach is the longer. Beside
+  a foot whose search did not settle over the box nothing is known of a
+  member's (`Foot::unknown`), and the reach bounds nothing.
   What keeps it off the logged doors is that **no reader can rest on
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
@@ -1811,11 +1822,13 @@ Flagged, NOT fixed here (dispositions):
     and no box answers.
 
   **Kind: search.** A foot is a place to read from, and
-  `Foot::on_carrier` decides it. *Not yet* held where two feet stand on
-  two branches that lie within the zero of the point both: `On` hands on
-  the kept one's parameter, with a reach that does not cover the other,
-  so a box answers at one branch and a member at the other
-  (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
+  `Foot::on_carrier` decides it, for every candidate in its reach. A member
+  of a box can keep the other foot, and the reach holds that one's
+  place too: `On` then needs both within the zero of the point along the
+  carrier, and two branches as near as that are one place to every reading
+  that takes the reach. Two readers take the parameter without it, each on
+  its own ground (`curve_pair`'s `Span::place_on` and `return_steps`). Else
+  the reading is open, or the walk's piece answers it, which the record says.
 
   **Carried as `k_stats::steer(.., "F32")`**, its tie (a decided
   zero or an undecided difference) keeping the held candidate. Its K samples
@@ -2784,9 +2797,13 @@ Flagged, NOT fixed here (dispositions):
   `editor-core` `witness_premises_rows`.
 
   **Kind: search.** The place is one to read from, and whether the point
-  stands on the carrier there is its caller's question.
-  *Not yet* of two feet that a box ties, which can lie on different
-  branches (F32).
+  stands on the carrier there is its caller's question. Two feet that were
+  both found, and that a box does not tell apart, are one with a reach over
+  both (F32). *Not yet* where only one was found: the search starts at the
+  middle of the box's seed, or at a conic's own angle for the box, and a
+  member's own start can lead to another branch within the zero of it, which
+  nothing says
+  (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 
 - **F56** (added by SECTARMS' one image function, PR 7537)
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
@@ -3619,6 +3636,9 @@ Notes (verified honest, kept for the design conversation):
   **Kind: answer.** The error handed on is a bound that holds at every
   member, and a row that gives none leaves the band. The closures pick
   between copies of a chart point a period apart, which are one point.
+  `vertex_errors` reads them by the trim's own door and band
+  (`ChartPeriods::of`), so a closure left open there was open to the trim,
+  which then took no copy a period off, and each joint lies on the base copy.
 
   **Carried as `k_stats::Sealed::dropped_under("F81")`.**
 
@@ -3666,7 +3686,9 @@ Notes (verified honest, kept for the design conversation):
   reader's stages and ends (`within_band.rs`).
 
   **Kind: answer.** Each step decides only what it proves, and how many
-  there are is the scalar's. A run that refuses is spliced whole.
+  there are is the scalar's. A run that refuses is spliced whole. What stands
+  on the record is one verdict of the question's own row, for each: a gap's
+  sign, `WithinBandRead::Within`, and a line's two ends as one.
 
   **Carried as `k_stats::Sealed::dropped_under("F85")`.**
 
@@ -3769,6 +3791,19 @@ Notes (verified honest, kept for the design conversation):
   `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`,
   `a_box_logs_an_aim_only_where_every_member_has_one` and
   `a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one`.
+
+- **F92** (added with `k_stats::Sealed`) `geom-core/src/k_stats.rs` `past_by`,
+  under every `decide_past` and `decide_past_between`: the sign of a length
+  that was read for its side of the band, where it lies within. The margin is
+  the question's own.
+
+  **Kind: answer.** The question is whether the length lies past the band, and
+  that is on the record. What is handed on beside it is an `InBandSign`: a
+  sign that it calls zero is zero at every member, and one that it does not
+  is open, never another sign. A reader that stops on an open one has only
+  `InBandSign::escalate`, and that puts it on the record.
+
+  **Carried as `k_stats::Sealed::dropped_under("F92")`.**
 
 - **F93** (added by BOXFINISH's ray walk) `topo/src/ray_walk.rs`
   `Crossings::closest`: which crossing of a ray is asked whether it is the

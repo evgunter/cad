@@ -2198,10 +2198,12 @@ pub enum BooleanValue<T: topo::AtRestPolicy + Decide> {
 /// cut apart.
 #[derive(Debug, Clone)]
 pub struct Pieces<T: topo::AtRestPolicy + Decide> {
-    /// The node whose names key them: each piece's names are spelled in
-    /// the holder's table under this node, keyed by the piece's read
-    /// ([`crate::names::RoleSeg::From`]).
-    pub by: RecipeNodeId,
+    /// The node whose names key them, for a `⊔`'s: each piece's names are
+    /// spelled in the holder's table under this node, keyed by the
+    /// piece's read ([`crate::names::RoleSeg::From`]). `None` for the
+    /// pieces of a cut `⊔`, whose own tables spell them as the holder's
+    /// does.
+    pub by: Option<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
 }
@@ -9670,7 +9672,6 @@ mod tag {
             AXIS = 2,
             POINT = 3,
             THROUGH = 5,
-            MEET = 6,
             FLIP = 7,
             CARRIED = 10,
             SLIDE = 11,
@@ -11619,6 +11620,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
+        S::Copy => 69,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,
@@ -11955,7 +11957,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.write_tag(rim(*support));
         }
-        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) => {
+        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::Copy(n) => {
             h.name(n);
         }
         RoleSeg::BandCut(n) => {

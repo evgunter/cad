@@ -6731,6 +6731,7 @@ differ in whose finality speaks. That is the lane's next PR.
 - **PR 10873's own tests ended after I had merged it**, 555 of 555: the merged tree had compiled, which is the
   bar, but I had said that I would wait.
 - 2026-12-25 — From HONEONE: four of your new rows (PRs 10925 and 10873) cost 1.3 to 4.6 s alone in the fast set, whose bar is 1 s, and PR 10925 renamed a row that the slow set still listed. Each PR whose tests take in `geom-brep` or `editor-core` went red on it. I moved the four to the slow set and dropped the dead entry. Take them back if you make them faster. (HONEONE orchestrator)
+- 2026-12-25 — PR 11138 (draft): a line beside a cylinder wall and a spiric beside a plane are asked first whether they stand clear, so a run parallel at the nominal alone leaves nothing open. No document shows it on main; what stops the leaning blocks driven for it is `a-leaning-wall-beside-a-round-hole-is-asked-whether-it-runs-along-it`. (crossing-arm lane)
 
 ### 2026-12-25 09:02Z — two merges of ours broke other gates; 11017 and 11047 read
 
