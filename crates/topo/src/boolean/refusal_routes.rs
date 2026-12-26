@@ -4196,7 +4196,7 @@ pub(in crate::boolean) mod tests {
         )];
         for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
-                predicate: predicate,
+                predicate,
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {

@@ -854,7 +854,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         }),
         (
             band,
-            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            pncad::geom_core::test_support::StandIn::Reading.erased(),
             "enclosure"
         )
     );

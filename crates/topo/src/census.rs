@@ -20130,7 +20130,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: predicate,
+            predicate,
             terminal_sliver: false,
         }
     }

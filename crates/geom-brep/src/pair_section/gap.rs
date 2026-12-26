@@ -1033,7 +1033,15 @@ mod tests {
                         };
                         match sweep.cell(far, arc) {
                             Cell::Clear => read[0] += 1,
-                            Cell::Open(_) => read[1] += 1,
+                            Cell::Open(apart) => {
+                                let refused = sweep.refusal(&apart);
+                                let rows = [sweep.rows.gap(), sweep.rows.straddle()];
+                                assert!(
+                                    rows.iter().any(|r| r.predicate() == refused.predicate),
+                                    "{refused:?}"
+                                );
+                                read[1] += 1;
+                            }
                             Cell::Tangent(gap) => panic!("{spine:?}: {gap:?}"),
                         }
                     }

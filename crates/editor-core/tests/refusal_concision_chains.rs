@@ -512,7 +512,7 @@ mod payloads {
     /// [`diag`] under a predicate name a door raises it with.
     pub(super) fn named(predicate: geom_core::Predicate) -> Indeterminate {
         Indeterminate {
-            predicate: predicate,
+            predicate,
             ..diag()
         }
     }
@@ -4554,7 +4554,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         sign,
     };
     let escalated = |predicate| Indeterminate {
-        predicate: predicate,
+        predicate,
         ..diag()
     };
     [

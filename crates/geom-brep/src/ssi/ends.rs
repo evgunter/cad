@@ -1474,7 +1474,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: predicate,
+                predicate,
                 terminal_sliver: false,
             },
         };

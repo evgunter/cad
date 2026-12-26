@@ -4051,7 +4051,7 @@ mod tests {
         assert_eq!(
             corner(&flush),
             Some((
-                Some(BoundSideRead::ChordSide.erased()),
+                BoundSideRead::ChordSide.erased(),
                 Some(geom_core::Sign::Zero)
             )),
             "flush, the flank's tie, Zero: {flush:?}"
@@ -4078,10 +4078,7 @@ mod tests {
         let slack = run(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
-            Some((
-                Some(BooleanSiteRead::CornerSideSlackStraddle.erased()),
-                None
-            )),
+            Some((BooleanSiteRead::CornerSideSlackStraddle.erased(), None)),
             "dipped within the slack, on the face to the orders read: the dip moved by the \
              slack either way straddles the band: {slack:?}"
         );

@@ -3940,7 +3940,7 @@ mod edge_on_faces_rows {
         let in_band = |predicate| Indeterminate {
             margin: MarginDiag::value(1e-9 * (1.0 + 5e-8)),
             band,
-            predicate: predicate,
+            predicate,
             terminal_sliver: false,
         };
         let escalated = |check, predicate| CertifyError::Escalated {

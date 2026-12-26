@@ -3608,10 +3608,7 @@ mod tests {
             frame: geom::Frame::new(c0, r(Vec3::new(0.0, -1.0, 0.0)), r(Vec3::unit_x())),
         };
         let p = c0 + r(Vec3::new(0.0, 0.0, 0.3));
-        assert_eq!(
-            quoted(&cyl, &pl, p),
-            (Some(WedgeRead::Arm.erased()), extent)
-        );
+        assert_eq!(quoted(&cyl, &pl, p), (WedgeRead::Arm.erased(), extent));
         if offers {
             assert_eq!(
                 classify_dihedral(
@@ -3632,7 +3629,7 @@ mod tests {
             let o = Point3::origin();
             assert_eq!(
                 quoted(&floor, &at(theta), o),
-                (Some(WedgeRead::Arm.erased()), extent),
+                (WedgeRead::Arm.erased(), extent),
                 "{theta:e}"
             );
             if !offers {
@@ -3659,10 +3656,10 @@ mod tests {
         let (predicate, m) = quoted(&floor, &at(theta), Point3::origin());
         if !offers {
             // No offer to decide the wedge by: the arm keeps its own margin.
-            assert_eq!((predicate, m), (Some(WedgeRead::Arm.erased()), extent));
+            assert_eq!((predicate, m), (WedgeRead::Arm.erased(), extent));
             return;
         }
-        assert_eq!(predicate, Some(WedgeRead::ArmWedge.erased()));
+        assert_eq!(predicate, WedgeRead::ArmWedge.erased());
         assert!((m - theta.sin() * extent).abs() <= 1e-6 * m, "{m:e}");
         let o = Point3::origin();
         assert!(
@@ -4163,11 +4160,7 @@ mod tests {
                 .diag()
                 .predicate
             };
-            assert_eq!(
-                quoted(1.5e-9, 0.5),
-                Some(WedgeRead::ArmWedge.erased()),
-                "{lane}"
-            );
+            assert_eq!(quoted(1.5e-9, 0.5), WedgeRead::ArmWedge.erased(), "{lane}");
             let arm = 7.123_456_789e-9;
             let (told, raw) = (b.offer_deciding(arm).unwrap(), b.tolerance_deciding(arm));
             assert!(
@@ -4176,12 +4169,12 @@ mod tests {
             );
             assert_eq!(
                 quoted(arm, 0.5 * (told + raw) / arm),
-                Some(WedgeRead::ArmWedge.erased()),
+                WedgeRead::ArmWedge.erased(),
                 "{lane}: between the told offer and the raw one"
             );
             assert_eq!(
                 quoted(arm, 0.999 * told / arm),
-                Some(WedgeRead::Arm.erased()),
+                WedgeRead::Arm.erased(),
                 "{lane}: below the told offer"
             );
         }
@@ -4218,12 +4211,12 @@ mod tests {
             };
             assert_eq!(
                 refused(0.2, 4e-9),
-                Some(WedgeRead::PairingWedge.erased()),
+                WedgeRead::PairingWedge.erased(),
                 "{lane}"
             );
             assert_eq!(
                 refused(0.05, 4e-9),
-                Some(WedgeRead::MaterialSide.erased()),
+                WedgeRead::MaterialSide.erased(),
                 "{lane}"
             );
             let arm = 7.123_456_789e-9;
@@ -4242,7 +4235,7 @@ mod tests {
             );
             assert_eq!(
                 refused(theta, arm),
-                Some(WedgeRead::PairingWedge.erased()),
+                WedgeRead::PairingWedge.erased(),
                 "{lane}"
             );
         }

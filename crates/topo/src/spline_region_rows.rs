@@ -1235,7 +1235,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         matches!(side, Side::Near(ChainSideUnread::InBand(_))),
         "{side:?}"
     );
-    assert_eq!((held, raised), (vec![], vec![Some(name)]));
+    assert_eq!((held, raised), (vec![], vec![name]));
 }
 
 /// **A trim's step in band leaves the record where something decided past
@@ -2994,7 +2994,7 @@ fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
         let log = bracket.finish();
         let ball = super::SplineRegionRead::Ball.erased();
         let left = log.escalations.iter().any(|e| e.source.predicate == ball);
-        let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
+        let decided = log.verdicts.iter().any(|v| v.predicate == ball);
         assert!(!decided && !(clear && left), "the ball's tests are route");
         (clear, left)
     };

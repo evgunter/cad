@@ -809,7 +809,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             }) => Indeterminate {
                 margin,
                 band,
-                predicate: predicate,
+                predicate,
                 terminal_sliver: false,
             },
         }

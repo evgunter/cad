@@ -3052,7 +3052,7 @@ mod tests {
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            predicate: predicate,
+            predicate,
             terminal_sliver: false,
         };
         let unsupported = |cause| ValidationError::CensusUnsupported {

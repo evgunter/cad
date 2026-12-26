@@ -268,7 +268,7 @@ fn a_decision_no_tolerance_decides_passing_is_offered_none() {
                     decision: *decision,
                     source: Indeterminate {
                         margin: m,
-                        ..escalation(Some(name))
+                        ..escalation(name)
                     },
                 }
                 .render(geom_brep::recourse::Reading::Build);
@@ -386,7 +386,7 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
     let text = BlendError::Escalated {
         site: BlendSite::Chain,
         decision: BlendDecision::ConvexitySign,
-        source: escalation(Some(BlendDecision::ConvexitySign.predicate())),
+        source: escalation(BlendDecision::ConvexitySign.predicate()),
     }
     .render(geom_brep::recourse::Reading::Build);
     assert!(
@@ -428,7 +428,7 @@ fn the_material_side_offer_names_the_margin_it_carries() {
         (BlendDecision::MaterialSide.predicate(), "length"),
         (geom_brep::WedgeRead::PairingWedge.erased(), "wedge opening"),
     ] {
-        let text = rendered(BlendDecision::MaterialSide, Some(name));
+        let text = rendered(BlendDecision::MaterialSide, name);
         assert!(
             text.contains(&format!(
                 "Recourse: {}",
@@ -469,7 +469,7 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
             edge: topo::EdgeKey::default(),
-            diag: escalation(Some(geom_brep::SpanRead::EndChord.erased())),
+            diag: escalation(geom_brep::SpanRead::EndChord.erased()),
         }),
     }
     .render(geom_brep::recourse::Reading::Build);
