@@ -4400,14 +4400,14 @@ fn a_part_indexes_a_patterns_instances_by_an_exact_count() {
     let Some(Node::Place { source, .. }) = session.committed_doc().node(part) else {
         panic!("the door authored a member read");
     };
-    let [index] = source.at[..] else {
+    let [index] = &source.at[..] else {
         panic!("one index per index of the family: {:?}", source.at);
     };
     assert_eq!(
         Formula::from(
             session
                 .committed_doc()
-                .written(&Expr::var(index, Dimension::Count))
+                .written(&Expr::var(index.count, Dimension::Count))
         ),
         Formula::count(1),
         "the index is the exact Count literal, not a continuous one",

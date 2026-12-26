@@ -852,6 +852,16 @@ fn remap_with_selects(
         None => rd_output(slot, var),
     };
     let mut carried = remap_node(node, &rd)?;
+    // Asked here, where the carry can refuse: the seat's own keys are
+    // written over by `VarCarry::author`.
+    for (seat, read) in node.body_reads() {
+        let less = node.family_read(seat).unwrap_or_default();
+        let less = (less.iter().enumerate()).map(|(k, key)| (Some(k), key));
+        for (left_out, key) in std::iter::once((None, &read.at)).chain(less) {
+            let at = crate::KeySeat { seat, left_out };
+            (key.iter()).try_for_each(|count| vars.index(at, count.of).map(drop))?;
+        }
+    }
     // A strut's end crosses at the piece the carried profile draws: the
     // step its insert minted, in the member of the carried index.
     if let Some(matching) = carried.loft_match_mut() {
@@ -929,7 +939,7 @@ fn remap_with_selects(
             .written_body(&select.body, crate::Operand::Var(body))
             .at
             .into_iter()
-            .map(|index| mapped(slot, var, index))
+            .map(|at| vars.key_count(slot, at, |count| mapped(slot, var, count)))
             .collect::<Result<Vec<_>, _>>()?;
         let names = select
             .names
@@ -937,7 +947,7 @@ fn remap_with_selects(
             .map(|n| carried_name(n, select.body.read))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(crate::Operand::select(
-            crate::BodyRead::indexed(crate::Operand::Var(body), at),
+            crate::BodyRead::keyed(crate::Operand::Var(body), at),
             crate::var::Select::canonical(selection_kind(source, var), names),
         ))
     };
@@ -1070,9 +1080,9 @@ fn resourced(
         .written_body(body, read.clone())
         .at
         .into_iter()
-        .map(|index| mapped(slot, var, index))
+        .map(|at| vars.key_count(slot, at, |count| mapped(slot, var, count)))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(crate::Operand::source(crate::BodyRead::indexed(read, at)))
+    Ok(crate::Operand::source(crate::BodyRead::keyed(read, at)))
 }
 
 /// **Each selection and pose a carried edit minted stands for its
@@ -2889,6 +2899,13 @@ enum RemapMiss {
         /// rather than a variable the carry moves on its own.
         output: bool,
     },
+    /// A key with a count of an index that the carry does not take: no
+    /// family that it reads is over it (DESIGN `[repetition.keys]`), so the
+    /// key names no member, and in the other document nothing would say so.
+    Key {
+        /// Where the key stands.
+        at: crate::KeySeat,
+    },
     /// An assertion's value reading an output no live operation
     /// defines: a stranded measured value, which the carry cannot
     /// re-point and must not keep.
@@ -3208,6 +3225,28 @@ struct VarCarry<'s> {
 }
 
 impl VarCarry<'_> {
+    /// **The index that a count of the key at `at` is of, in the target**:
+    /// it crosses with its binder.
+    fn index(&self, at: crate::KeySeat, of: VarId) -> Result<VarId, RemapMiss> {
+        self.map.get(&of).copied().ok_or(RemapMiss::Key { at })
+    }
+
+    /// **One count of the key of a definition read at `seat`, as the target
+    /// writes it**: its index carried, its formula by `mapped`.
+    fn key_count(
+        &self,
+        seat: crate::OperandSlot,
+        at: crate::KeyCount<Formula>,
+        mapped: impl Fn(Formula) -> Result<Formula, RemapMiss>,
+    ) -> Result<crate::KeyCount<Formula>, RemapMiss> {
+        let left_out = None;
+        let of = (at.of)
+            .map(|of| self.index(crate::KeySeat { seat, left_out }, of))
+            .transpose()?;
+        let count = mapped(at.count)?;
+        Ok(crate::KeyCount { of, count })
+    }
+
     /// `reads` with the carried index variables beside them: a name's
     /// `Member` indices are declared variables, mapped by the carry
     /// rather than read at a port.
@@ -3363,6 +3402,8 @@ impl<'s> VarCarry<'s> {
                     .cloned()
                     .unwrap_or(crate::Operand::Var(var))
             },
+            // An index that the carry did not move is the target's own.
+            &mut |index| self.map.get(&index).copied().unwrap_or(index),
         );
         (authored, carried)
     }
@@ -4373,6 +4414,12 @@ pub fn split(
                     read: Box::new(crate::Operand::Var(var)),
                 }),
             },
+            RemapMiss::Key { at } => SplitError::PartEdit {
+                error: Box::new(EditError::IndexedRead {
+                    node: doc.spoken(old),
+                    fault: crate::node::InputFault::KeyOfOthers { at },
+                }),
+            },
             RemapMiss::PayloadRead { var } => SplitError::PartEdit {
                 error: Box::new(EditError::PayloadUnresolvedVar {
                     var: doc.spoken_var(var),
@@ -5357,6 +5404,12 @@ pub fn inline(
                     read: Box::new(crate::Operand::Var(var)),
                 }),
             },
+            RemapMiss::Key { at } => InlineError::Edit {
+                error: Box::new(EditError::IndexedRead {
+                    node: part.spoken(old),
+                    fault: crate::node::InputFault::KeyOfOthers { at },
+                }),
+            },
             RemapMiss::PayloadRead { var } => InlineError::Edit {
                 error: Box::new(EditError::PayloadUnresolvedVar {
                     var: part.spoken_var(var),
@@ -5460,7 +5513,13 @@ pub fn inline(
             read: spliced,
             at: yielding
                 .map(|binder| current.doc().binder_indices(binder))
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_iter()
+                .map(|index| crate::KeyCount {
+                    of: index,
+                    count: index,
+                })
+                .collect(),
         },
         target: *target,
         constraints: bundle.clone(),
@@ -7241,10 +7300,9 @@ fn unwound_selection(
     names: Vec<StableName>,
 ) -> Option<crate::Operand> {
     let member = |name: &StableName| match name.path.as_slice() {
-        [RoleSeg::Member { at: values, of }] if name.node == at => Some((
-            values.iter().map(|&(_, value)| value).collect::<Vec<u32>>(),
-            (**of).clone(),
-        )),
+        [RoleSeg::Member { at: values, of }] if name.node == at => {
+            Some((values.clone(), (**of).clone()))
+        }
         _ => None,
     };
     let members: Vec<_> = names.iter().filter_map(member).collect();
@@ -7254,9 +7312,14 @@ fn unwound_selection(
     if members.len() != names.len() || members.iter().any(|(other, _)| other != values) {
         return None;
     }
-    let values = values.clone();
+    let key = (values.iter())
+        .map(|&(index, value)| crate::KeyCount {
+            of: Some(index),
+            count: Formula::count(i64::from(value)),
+        })
+        .collect();
     Some(crate::Operand::select(
-        crate::BodyRead::member(read, &values),
+        crate::BodyRead::keyed(read, key),
         members.into_iter().map(|(_, own)| own).collect(),
     ))
 }

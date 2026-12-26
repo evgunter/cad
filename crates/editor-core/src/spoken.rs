@@ -2026,6 +2026,21 @@ impl<'a> Speaker<'a> {
         })
     }
 
+    /// **The variables `vars`, each called by `noun`** ([`Self::var_as`]), in
+    /// their order: `index j, then index k`.
+    #[must_use]
+    pub fn vars_as(self, noun: &'static str, vars: &[crate::var::VarId]) -> Sentence {
+        Sentence::written(|out| {
+            for (i, &var) in vars.iter().enumerate() {
+                if i > 0 {
+                    out.write_str(", then ")?;
+                }
+                out.append(self.var_as(noun, var));
+            }
+            Ok(())
+        })
+    }
+
     /// **An operand, said**: [`crate::Operand`]'s words, each node it
     /// reads as [`Self::node_as`] says it and each variable as
     /// [`Self::held`] does.

@@ -129,7 +129,7 @@ tells apart only what that variable holds.
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
     A list's entry reads members, and leaves them out, by the same index
-    values. An entry's key may be shorter than the family's: it is then a
+    ids and values. An entry's key may be shorter than the family's: it is then a
     prefix, outermost index first, and names every member under it
     (`Spell`, `operand.rs`). The names carry each member's whole `at`
     however the entry was written.

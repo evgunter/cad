@@ -3139,6 +3139,21 @@ pub enum NodeErrorKind {
         /// The index values as authored, one per index of the family.
         at: Vec<i64>,
     },
+    /// **A read `xs[i, j]` whose key is not a key of its family**: a count
+    /// of the key is of an index that does not stand at its place among the
+    /// family's (DESIGN `[repetition.keys]`), so it names no member. An edit
+    /// elsewhere nested, dropped or re-ordered the family's indices since
+    /// the read was written, or made what is read one body.
+    MemberKeyUnfit {
+        /// The operation whose family was read.
+        input: RecipeNodeId,
+        /// Where the key stands, or the operand that it is read by way of.
+        at: crate::KeySeat,
+        /// The key: each count's value, with the index that it is of.
+        key: Vec<(crate::VarId, i64)>,
+        /// The family's indices, outermost first; none for one body.
+        over: Vec<crate::VarId>,
+    },
     /// **A family spliced into a list leaves out a member it cannot**
     /// (`…xs less xs[k]`): one the family has not, or one it leaves out
     /// already ([`LeftOutFault`]).
@@ -4112,6 +4127,49 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 )
             }
+            Self::MemberKeyUnfit {
+                input,
+                at,
+                key,
+                over,
+            } => {
+                let key = crate::Sentence::written(|out| {
+                    for (k, &(of, count)) in key.iter().enumerate() {
+                        out.write_str(if k > 0 { ", then " } else { "" })?;
+                        out.append(by.var_as("index", of));
+                        write!(out, " at {count}")?;
+                    }
+                    Ok(())
+                });
+                let named = format_args!("{at} names a member of ");
+                if over.is_empty() {
+                    say!(
+                        f,
+                        named,
+                        by.node(*input),
+                        " by ",
+                        key,
+                        format_args!(
+                            ", and that is one body. {}",
+                            crate::sentence::Recourse("read it whole")
+                        )
+                    )
+                } else {
+                    say!(
+                        f,
+                        named,
+                        by.node(*input),
+                        " by ",
+                        key,
+                        ", and its members are told apart by ",
+                        by.vars_as("index", over),
+                        format_args!(
+                            ". {}",
+                            crate::sentence::Recourse("write that key again, for the member meant")
+                        )
+                    )
+                }
+            }
             Self::MemberLeftOut { input, at, fault } => {
                 let at: Vec<String> = at.iter().map(i64::to_string).collect();
                 let (why, recourse) = match fault {
@@ -4435,6 +4493,7 @@ impl NodeErrorKind {
             | Self::EmptyOperand { .. }
             | Self::PastSessionBox { .. }
             | Self::MemberOutOfRange { .. }
+            | Self::MemberKeyUnfit { .. }
             | Self::MemberLeftOut { .. }
             | Self::TwoBinders { .. }
             | Self::YieldsNothing { .. }
@@ -8995,6 +9054,32 @@ where
             unreachable!("a run schedules what each of its nodes reads")
         }
     };
+    // A key that names no member of its family (DESIGN `[repetition.keys]`)
+    // refuses here, ahead of the content key, which holds a key's counts and
+    // not what they are of. The read that picks the member asks it again of
+    // the family that it holds (`wire::member_at`), for a reader outside a
+    // node's evaluation. A key with a count of no value is the slots' to
+    // refuse.
+    if let Some(unfit) = doc.node_unfit_key(node) {
+        let root = doc.through_sources(unfit.read).read;
+        let Some(input) = doc.operation_of(root) else {
+            unreachable!("a read whose body is gone refused above")
+        };
+        let counts = (unfit.key.iter())
+            .map(|at| Ok((at.of, crate::expr::eval_var_count(at.count, env)?)))
+            .collect::<Result<Vec<_>, crate::expr::EvalError>>();
+        if let Ok(key) = counts {
+            return fail(
+                bracket,
+                NodeErrorKind::MemberKeyUnfit {
+                    input,
+                    at: unfit.seat,
+                    key,
+                    over: unfit.over,
+                },
+            );
+        }
+    }
     // Slot evaluation — the (node, slot) context door (PR 1's banked
     // NonFiniteResult obligation lands here). TWICE, through the one
     // door: at the evaluation scalar, which is what the op runs on,
@@ -10710,7 +10795,7 @@ where
     }
     // Which reads leave members out, and how many of what rank: the keys
     // themselves are slot values, fed below.
-    let less: Vec<(usize, &[Vec<crate::VarId>])> = node
+    let less: Vec<(usize, &[Vec<crate::KeyCount<crate::VarId>>])> = node
         .body_reads()
         .into_iter()
         .enumerate()

@@ -629,7 +629,8 @@ impl AtArg {
 /// count per index. It is a read of the family, not a variable: an
 /// operation reading it keys the member's names by the family's read.
 /// Every body seat takes one; an index out of the family's range
-/// refuses `member_out_of_range` at `evaluate`.
+/// refuses `member_out_of_range` at `evaluate`, and one whose family has
+/// other indices than it had refuses `member_key_unfit`.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct IndexedRead {

@@ -852,6 +852,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
+        | K::MemberKeyUnfit { .. }
         | K::MemberLeftOut { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }
@@ -1035,7 +1036,8 @@ fn count_set(current: Current<'_>, node: RecipeNodeId, kind: &NodeErrorKind) -> 
     let members = crate::world::members_of(doc, *input)?;
     (source.at.iter().zip(at))
         .enumerate()
-        .find_map(|(place, (&index, &read))| {
+        .find_map(|(place, (at, &read))| {
+            let index = at.count;
             // The copies there are along this index.
             let last = members.iter().filter_map(|member| member.get(place)).max();
             let there = last.map_or(0, |last| last + 1);

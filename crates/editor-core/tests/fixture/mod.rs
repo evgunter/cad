@@ -1270,7 +1270,7 @@ pub fn member_here(
         .into_iter()
         .map(|index| Formula::var(index, editor_core::Dimension::Count))
         .collect();
-    editor_core::BodyRead { read, at }
+    editor_core::BodyRead::indexed(read, at)
 }
 
 /// **A family of copies of each member of `family`**, written inside

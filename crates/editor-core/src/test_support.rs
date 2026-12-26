@@ -200,6 +200,32 @@ pub fn stored_reading(
     read: impl Fn(RecipeNodeId, u8) -> crate::VarId,
 ) -> Node<ProfileProgram> {
     use crate::program::ProfilePayload;
+    // Each index of a key that says none is its family's there, or the read
+    // itself where it is of no family, as a read is taken as given.
+    fn given_indices(
+        doc: &ProfileDoc,
+        read: crate::VarId,
+        key: &[crate::KeyCount<Formula>],
+    ) -> Vec<crate::VarId> {
+        let over = doc.family_indices(read).unwrap_or_default();
+        (key.iter().enumerate())
+            .map(|(k, at)| at.of.or(over.get(k).copied()).unwrap_or(read))
+            .collect()
+    }
+    fn given_key(
+        doc: &core::cell::RefCell<&mut ProfileDoc>,
+        read: crate::VarId,
+        key: &[crate::KeyCount<Formula>],
+    ) -> Vec<crate::KeyCount<crate::VarId>> {
+        let indices = given_indices(&doc.borrow(), read, key);
+        (key.iter().zip(indices))
+            .map(|(at, of)| crate::KeyCount {
+                of,
+                count: crate::edit::lower_slot_into(&mut doc.borrow_mut(), &at.count)
+                    .expect("an index lowers as given"),
+            })
+            .collect()
+    }
     fn given(
         doc: &core::cell::RefCell<&mut ProfileDoc>,
         slot: crate::OperandSlot,
@@ -215,14 +241,7 @@ pub fn stored_reading(
             }
             crate::Operand::Select { body, names } => {
                 let read = given(doc, slot, &body.read, read);
-                let at = body
-                    .at
-                    .iter()
-                    .map(|index| {
-                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), index)
-                            .expect("an index lowers as given")
-                    })
-                    .collect();
+                let at = given_key(doc, read, &body.at);
                 let body = crate::BodyRead { read, at };
                 crate::edit::selection_into(&mut doc.borrow_mut(), slot, body, names)
             }
@@ -232,14 +251,7 @@ pub fn stored_reading(
             }
             crate::Operand::Source(body) => {
                 let read = given(doc, slot, &body.read, read);
-                let at = body
-                    .at
-                    .iter()
-                    .map(|index| {
-                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), index)
-                            .expect("an index lowers as given")
-                    })
-                    .collect();
+                let at = given_key(doc, read, &body.at);
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
             crate::Operand::Pose2(def) => {
@@ -284,6 +296,7 @@ pub fn stored_reading(
         |p, f, r| ProfileProgram::lower(p, f, r),
         &mut |f| crate::edit::lower_slot_into(&mut doc.borrow_mut(), f),
         &mut |slot, operand| Ok(given(&doc, slot, operand, &read)),
+        &mut |_, &read, key| Ok(given_indices(&doc.borrow(), read, key)),
     )
     .expect("a node the document can answer lowers")
 }

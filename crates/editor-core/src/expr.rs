@@ -409,6 +409,15 @@ pub trait LeafSet: Clone + core::fmt::Debug + PartialEq + sealed::Sealed {
         + PartialEq
         + serde::Serialize
         + for<'de> serde::Deserialize<'de>;
+    /// What says which index a count of a member's key is for in this form
+    /// ([`crate::KeyCount::of`]): the index's id, or, as authored, that or
+    /// nothing, for the one at the count's place.
+    type Index: Copy
+        + core::fmt::Debug
+        + Eq
+        + Into<Option<VarId>>
+        + serde::Serialize
+        + for<'de> serde::Deserialize<'de>;
     /// The text of one such leaf, read at `dim` ([`unparse`]).
     fn write(&self, dim: Dimension, out: &mut String);
     /// Pushes the bits of every float the leaf holds
@@ -459,6 +468,15 @@ pub trait Slot:
         + PartialEq
         + serde::Serialize
         + for<'de> serde::Deserialize<'de>;
+    /// What says which index a count of a member's key is for in this form
+    /// ([`crate::KeyCount::of`]): the index's id, or, as authored, that or
+    /// nothing, for the one at the count's place.
+    type Index: Copy
+        + core::fmt::Debug
+        + Eq
+        + Into<Option<VarId>>
+        + serde::Serialize
+        + for<'de> serde::Deserialize<'de>;
     /// The variables it reads by id, in pre-order.
     fn var_ids(&self, out: &mut Vec<VarId>);
     /// How many levels the value nests, itself included: a stored
@@ -476,6 +494,7 @@ where
     Self: serde::Serialize + for<'de> serde::Deserialize<'de>,
 {
     type Read = L::Read;
+    type Index = L::Index;
     fn var_ids(&self, out: &mut Vec<VarId>) {
         let mut reads = Vec::new();
         ExprTree::var_reads(self, &mut reads);
@@ -493,6 +512,7 @@ impl sealed::Sealed for VarId {}
 
 impl Slot for VarId {
     type Read = VarId;
+    type Index = VarId;
     fn var_ids(&self, out: &mut Vec<VarId>) {
         out.push(*self);
     }
@@ -514,6 +534,7 @@ impl sealed::Sealed for StoredLeaf {}
 impl LeafSet for StoredLeaf {
     const FORM: &'static str = "Expr";
     type Read = VarId;
+    type Index = VarId;
     fn write(&self, _dim: Dimension, _out: &mut String) {
         match *self {}
     }
@@ -617,6 +638,7 @@ impl sealed::Sealed for AuthoredLeaf {}
 impl LeafSet for AuthoredLeaf {
     const FORM: &'static str = "Formula";
     type Read = crate::Operand;
+    type Index = Option<VarId>;
     fn write(&self, dim: Dimension, out: &mut String) {
         match self {
             Self::Name(name) => out.push_str(name.as_str()),

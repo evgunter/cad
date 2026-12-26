@@ -1541,10 +1541,13 @@ fn carrier_of(
     let var = crate::world::read_var(doc, &body.read)?;
     let on = |name| carrier_in(ev, var, name)?.ok();
     let member = if body.is_indexed() {
+        if !doc.key_fits(var, &body.at, false) {
+            return None;
+        }
         body.at
             .iter()
-            .map(|index| {
-                let index = doc.resolve(index).ok()?;
+            .map(|at| {
+                let index = doc.resolve(&at.count).ok()?;
                 let at = pncad::document::eval_count(&index, doc.nominal_env()).ok()?;
                 u32::try_from(at).ok()
             })

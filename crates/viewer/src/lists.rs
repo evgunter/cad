@@ -20,8 +20,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Bodies, BodyRead, Doc, DocEdit, EditError, Formula, KeptMember, Node, Operand, ProfileProgram,
-    RecipeNodeId, Recording, Spell, VarId,
+    Bodies, BodyRead, Doc, DocEdit, EditError, Formula, KeptMember, KeyCount, Node, Operand,
+    ProfileProgram, RecipeNodeId, Recording, Spell, VarId,
 };
 
 use crate::world::{Covers, MemberAt, Named, ReadBody};
@@ -87,7 +87,7 @@ impl From<Written> for Rewritten {
 
 /// `entry` leaving out the members at `keys` too, where it splices a
 /// family in: the ones it leaves out already as they were written.
-fn less(mut entry: Written, keys: &[Vec<Formula>]) -> Written {
+fn less(mut entry: Written, keys: &[Vec<KeyCount<Formula>>]) -> Written {
     if let Spell::All { less, .. } = &mut entry {
         less.extend(keys.iter().cloned());
     }
@@ -95,9 +95,44 @@ fn less(mut entry: Written, keys: &[Vec<Formula>]) -> Written {
 }
 
 /// The members at the index values `keys`, as a list writes them.
-fn keys_written(keys: &[Vec<i64>]) -> Vec<Vec<Formula>> {
-    let key = |key: &Vec<i64>| key.iter().map(|&value| Formula::count(value)).collect();
+fn keys_written(keys: &[Vec<i64>]) -> Vec<Vec<KeyCount<Formula>>> {
+    let written = |&value: &i64| Formula::count(value).into();
+    let key = |key: &Vec<i64>| key.iter().map(written).collect();
     keys.iter().map(key).collect()
+}
+
+/// **`key`, of what `from` reads, as a key of a family keyed alike**: each
+/// count of the index at its place there. One that names no member of its
+/// own family names none of another, and stays of the indices it is of.
+fn on_another(
+    doc: &Doc<ProfileProgram>,
+    from: VarId,
+    key: &[KeyCount<Formula>],
+) -> Vec<KeyCount<Formula>> {
+    let over = doc.family_indices(from).unwrap_or_default();
+    let fits = pncad::document::is_key_of(key.iter().map(KeyCount::index), &over, true);
+    let at = |at: &KeyCount<Formula>| KeyCount {
+        of: at.of.filter(|_| !fits),
+        count: at.count.clone(),
+    };
+    key.iter().map(at).collect()
+}
+
+/// [`on_another`] of a key as the document holds it, for what `to` reads.
+fn held_on(
+    doc: &Doc<ProfileProgram>,
+    (from, to): (VarId, VarId),
+    key: &[KeyCount<VarId>],
+) -> Vec<KeyCount<VarId>> {
+    let over = doc.family_indices(to).unwrap_or_default();
+    if key.len() > over.len() || !doc.key_fits(from, key, true) {
+        return key.to_vec();
+    }
+    let at = |(at, of): (&KeyCount<VarId>, VarId)| KeyCount {
+        of,
+        count: at.count,
+    };
+    key.iter().zip(over).map(at).collect()
 }
 
 impl Rewritten {
@@ -136,18 +171,15 @@ impl Entry {
             let node = doc.operation_of(doc.through_sources(var).read);
             node.and_then(|node| doc.node_reach(node).chain().map(<[VarId]>::len))
         };
+        let (from, to) = (other.var(), self.var());
+        let row = on_another(doc, from, &other.written.afresh.read().at);
+        let held = held_on(doc, (from, to), &other.reads.read().at);
         if other.is_member() && rank(self.var()) == rank(other.var()) {
             let as_member = |entry: &Written| {
                 let read = entry.read().read.clone();
-                Spell::One(BodyRead::indexed(
-                    read,
-                    other.written.afresh.read().at.clone(),
-                ))
+                Spell::One(BodyRead::keyed(read, row.clone()))
             };
-            self.reads = Spell::One(BodyRead {
-                read: self.var(),
-                at: other.reads.read().at.clone(),
-            });
+            self.reads = Spell::One(BodyRead::keyed(to, held));
             self.written = Rewritten {
                 kept: as_member(&self.written.kept),
                 afresh: as_member(&self.written.afresh),
@@ -155,14 +187,16 @@ impl Entry {
             return self;
         }
         if let Spell::All { family, less } = &mut self.reads {
-            family.at.clone_from(&other.reads.read().at);
-            less.extend(other.reads.left_out().iter().cloned());
+            family.at = held;
+            let out = other.reads.left_out().iter();
+            less.extend(out.map(|key| held_on(doc, (from, to), key)));
         }
-        let keys = other.written.afresh.left_out();
-        let row = &other.written.afresh.read().at;
+        let keys: Vec<_> = (other.written.afresh.left_out().iter())
+            .map(|key| on_another(doc, from, key))
+            .collect();
         let as_other = |mut entry: Written| {
-            entry.read_mut().at.clone_from(row);
-            less(entry, keys)
+            entry.read_mut().at.clone_from(&row);
+            less(entry, &keys)
         };
         self.written = Rewritten {
             kept: as_other(self.written.kept),
@@ -286,7 +320,14 @@ pub fn shows(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Stored) -> O
     };
     let lists = |member: &KeptMember| {
         readers.iter().any(|&reader| {
-            let value = |key: &[VarId]| key.iter().map(|&at| doc.count_at(at, reader)).collect();
+            // A key that names no member is taken to be of no body.
+            let value = |key: &[KeyCount<VarId>]| {
+                if !doc.key_fits(read.read, key, true) {
+                    return None;
+                }
+                let values = key.iter().map(|at| doc.count_at(at.count, reader));
+                values.collect()
+            };
             entry.lists(&member.at, value) != Some(false)
         })
     };
@@ -406,7 +447,7 @@ fn named_by(
     doc: &Doc<ProfileProgram>,
     list: RecipeNodeId,
     family: RecipeNodeId,
-    key: &[VarId],
+    key: &[KeyCount<VarId>],
 ) -> Named {
     if doc
         .node_reach(list)
@@ -436,8 +477,12 @@ pub fn names_a_member_gone(
     family_of(doc, var).is_some_and(|family| {
         let mut its = entries.iter().filter(|entry| is_it(entry.var()));
         its.any(|entry| {
-            entry.reads.read().is_indexed()
-                && named_by(doc, list, family, &entry.reads.read().at) == Named::Gone
+            let read = &entry.reads.read().at;
+            !read.is_empty()
+                && matches!(
+                    named_by(doc, list, family, read),
+                    Named::Gone | Named::Unfit
+                )
         })
     })
 }
@@ -458,7 +503,8 @@ fn keeping(mut entry: Rewritten, stays: &[bool]) -> Rewritten {
 /// leaves it out no more, and one that no entry leaves out by its own key is an
 /// entry of its own after the rest: a row left out stays out beside it. What
 /// names a member or a row that the family does not have any more goes with
-/// it, a key or an entry. `None` where no entry spells the
+/// it, a key or an entry; a key of other indices than the family's stays as
+/// it was written, since nothing says what it named. `None` where no entry spells the
 /// member.
 pub fn with_member(
     doc: &Doc<ProfileProgram>,
@@ -479,12 +525,12 @@ pub fn with_member(
             continue;
         }
         let rank = doc.node_reach(family).chain().map_or(0, <[VarId]>::len);
-        let stays = |key: &Vec<VarId>| match named_by(doc, list, family, key) {
+        let stays = |key: &Vec<KeyCount<VarId>>| match named_by(doc, list, family, key) {
             Named::Members(members) if key.len() == rank && members == [at] => {
                 absent = false;
                 false
             }
-            Named::Members(_) | Named::Unsaid => true,
+            Named::Members(_) | Named::Unsaid | Named::Unfit => true,
             Named::Gone => false,
         };
         let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
@@ -501,7 +547,8 @@ pub fn with_member(
 /// follows the family's count. It stands where the first entry of the family
 /// did, and the entries of the members and of the rows go into it, with any that
 /// names one the family does not have any more. An entry that reads a member for
-/// each of the list's own stays as it is. `None` where a member has no key.
+/// each of the list's own stays as it is, and so does a key of other indices
+/// than the family's. `None` where a member has no key.
 pub fn with_the_family(
     doc: &Doc<ProfileProgram>,
     (list, entries): (RecipeNodeId, Vec<Entry>),
@@ -512,7 +559,10 @@ pub fn with_the_family(
     let goes_in = |entry: &Entry| {
         is_it(entry.var())
             && !(entry.reads.read().is_indexed()
-                && named_by(doc, list, family, &entry.reads.read().at) == Named::Unsaid)
+                && matches!(
+                    named_by(doc, list, family, &entry.reads.read().at),
+                    Named::Unsaid | Named::Unfit
+                ))
     };
     // The family's own entry keeps the keys of the members still left out as
     // they were written, and those that say nothing here. A row's is no entry
@@ -523,7 +573,7 @@ pub fn with_the_family(
     let mut left = less.clone();
     let written = match own {
         Some(entry) => {
-            let stays = |key: &Vec<VarId>| match named_by(doc, list, family, key) {
+            let stays = |key: &Vec<KeyCount<VarId>>| match named_by(doc, list, family, key) {
                 // A key stays while all that it covers is left out.
                 Named::Members(members) => {
                     let out = members.iter().all(|member| left.contains(member));
@@ -532,7 +582,7 @@ pub fn with_the_family(
                     }
                     out
                 }
-                Named::Unsaid => true,
+                Named::Unsaid | Named::Unfit => true,
                 Named::Gone => false,
             };
             let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
@@ -716,12 +766,12 @@ pub enum Piece {
     /// The result.
     Result,
     /// The result of one member, read at these indices.
-    Member(Vec<Formula>),
+    Member(Vec<KeyCount<Formula>>),
     /// The result of each member of a family but those left out, or of a
     /// row of it.
     Family {
         /// The row's key, none for all of the family.
-        row: Vec<Formula>,
+        row: Vec<KeyCount<Formula>>,
         /// The members left out.
         less: Vec<LeftOut>,
     },
@@ -731,7 +781,7 @@ pub enum Piece {
 #[derive(Debug, Clone)]
 pub struct LeftOut {
     /// Its indices.
-    pub key: Vec<Formula>,
+    pub key: Vec<KeyCount<Formula>>,
     /// Whether the list shows another body where it stood, made of it.
     pub stood_for: bool,
 }
@@ -1227,7 +1277,7 @@ impl<'d> Planning<'d> {
             .filter(|other| other.reads != entry.reads)
             .filter_map(|other| shows(doc, list, &other.reads))
             .collect();
-        let stood_for = |key: &[VarId]| {
+        let stood_for = |key: &[KeyCount<VarId>]| {
             let family = shown.as_ref()?.node;
             let member = *crate::world::members_read(doc, list, family, key)?.first()?;
             let of_it = bodies_of_member(doc, family, member).into_iter();
@@ -1237,7 +1287,7 @@ impl<'d> Planning<'d> {
         let keys = entry.reads.left_out().iter();
         keys.zip(entry.written.afresh.left_out())
             .map(|(read, key)| LeftOut {
-                key: key.clone(),
+                key: on_another(doc, entry.var(), key),
                 stood_for: stood_for(read).unwrap_or(false),
             })
             .collect()
@@ -1599,9 +1649,10 @@ impl Planning<'_> {
                 return Vec::new();
             }
             if self.of_the_family(list, entry) {
+                let family = entry.var();
                 // The key of the row read, none for all of the family.
                 let read = |entry: &Written| match entry {
-                    Spell::All { family, .. } => family.at.clone(),
+                    Spell::All { family: row, .. } => on_another(doc, family, &row.at),
                     Spell::One(_) => Vec::new(),
                 };
                 let of_family = || Piece::Family {
@@ -1716,9 +1767,14 @@ impl Planning<'_> {
 
 /// The index at which `entry` reads its one member of a family, itself or
 /// through a source; `None` for a read of the family.
-fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Option<Vec<Formula>> {
+fn member_of(
+    doc: &Doc<ProfileProgram>,
+    list: RecipeNodeId,
+    entry: &Entry,
+) -> Option<Vec<KeyCount<Formula>>> {
     if entry.is_member() {
-        return Some(entry.written.afresh.read().at.clone());
+        let key = &entry.written.afresh.read().at;
+        return Some(on_another(doc, entry.var(), key));
     }
     // One of which one is left is a family still, and follows its count.
     if entry.reads.is_splice() {
@@ -1736,7 +1792,8 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
     let values = crate::world::members_of(doc, read.node)?
         .into_iter()
         .nth(at)?;
-    Some(values.into_iter().map(Formula::count).collect())
+    let written = |value| Formula::count(value).into();
+    Some(values.into_iter().map(written).collect())
 }
 
 /// `pieces` as a list writes them, the results being `results`.
@@ -1754,7 +1811,10 @@ pub fn written(pieces: Vec<Piece>, results: &Results) -> Vec<Written> {
                 .iter()
                 .map(|family| {
                     let keys = less.iter().map(|left| left.key.clone()).collect();
-                    Spell::less(BodyRead::indexed(family.clone(), row.clone()), keys)
+                    Spell::All {
+                        family: BodyRead::keyed(family.clone(), row.clone()),
+                        less: keys,
+                    }
                 })
                 .collect(),
             (Piece::Result, Results::Copies(family)) => {
@@ -1764,20 +1824,20 @@ pub fn written(pieces: Vec<Piece>, results: &Results) -> Vec<Written> {
             // body stands for it: the first copy alone would stand on that.
             (Piece::Family { row, less }, Results::Copies(family)) => {
                 let keys = less.into_iter().map(|left| {
-                    let first = left.stood_for.then(|| Formula::count(0));
+                    let first = left.stood_for.then(|| Formula::count(0).into());
                     left.key.into_iter().chain(first).collect()
                 });
-                vec![Spell::less(
-                    BodyRead::indexed(family.clone(), row),
-                    keys.collect(),
-                )]
+                vec![Spell::All {
+                    family: BodyRead::keyed(family.clone(), row),
+                    less: keys.collect(),
+                }]
             }
             (Piece::Member(at), Results::Copies(family)) => {
-                vec![Spell::all(BodyRead::indexed(family.clone(), at))]
+                vec![Spell::all(BodyRead::keyed(family.clone(), at))]
             }
             (Piece::Member(at), Results::EachMember(families)) => families
                 .iter()
-                .map(|family| Spell::One(BodyRead::indexed(family.clone(), at.clone())))
+                .map(|family| Spell::One(BodyRead::keyed(family.clone(), at.clone())))
                 .collect(),
         })
         .collect()
@@ -1805,14 +1865,20 @@ fn read_by(doc: &Doc<ProfileProgram>, read: &BodyRead<Formula>) -> Option<ReadBo
     let split = matches!(doc.node(shown.node), Some(Node::Split { .. }));
     let source = doc.through_sources(var);
     let values: Vec<i64> = if read.is_indexed() {
-        let values = read.at.iter().map(|index| {
-            let index = doc.resolve(index).ok()?;
+        if !doc.key_fits(var, &read.at, false) {
+            return None;
+        }
+        let values = read.at.iter().map(|at| {
+            let index = doc.resolve(&at.count).ok()?;
             pncad::document::eval_count(&index, doc.nominal_env()).ok()
         });
         values.collect::<Option<_>>()?
     } else if source.is_indexed() {
         // A source of a member is that member or nothing.
-        let values = source.at.iter().map(|&index| doc.count_at(index, None));
+        if !doc.key_fits(source.read, &source.at, false) {
+            return None;
+        }
+        let values = source.at.iter().map(|at| doc.count_at(at.count, None));
         values.collect::<Option<_>>()?
     } else {
         // A half whose members do not evaluate does not say which it is.

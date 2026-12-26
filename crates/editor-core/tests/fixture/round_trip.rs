@@ -284,8 +284,8 @@ fn written_read(d: &ProfileDoc, read: editor_core::VarId) -> String {
             written_read(d, body.read),
             body.at
                 .iter()
-                .map(|&index| d.written(&editor_core::Expr::var(
-                    index,
+                .map(|at| d.written(&editor_core::Expr::var(
+                    at.count,
                     editor_core::Dimension::Count
                 )))
                 .collect::<Vec<_>>()

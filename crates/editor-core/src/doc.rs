@@ -1317,6 +1317,19 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
     }
 }
 
+/// **A key that names no member of what it reads** ([`Doc::node_unfit_key`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct UnfitKey {
+    /// Where the key stands, or the operand that it is read by way of.
+    pub seat: crate::KeySeat,
+    /// The family read.
+    pub read: VarId,
+    /// The key.
+    pub key: Vec<crate::KeyCount<VarId>>,
+    /// What keys the family, none for one body.
+    pub over: Vec<VarId>,
+}
+
 impl<P> Doc<P> {
     /// The empty document under the given identity: no nodes, no
     /// params, recorded ε = the process's ambient tolerance (M4 PR 6
@@ -1987,13 +2000,13 @@ impl<P> Doc<P> {
             }
             Some(VarDef::Select(select)) => {
                 return core::iter::once(select.body.read)
-                    .chain(select.body.at.iter().copied())
+                    .chain(select.body.at.iter().map(|at| at.count))
                     .collect();
             }
             Some(VarDef::Pick(pick)) => return vec![pick.placement],
             Some(VarDef::Source(body)) => {
                 return core::iter::once(body.read)
-                    .chain(body.at.iter().copied())
+                    .chain(body.at.iter().map(|at| at.count))
                     .collect();
             }
             Some(VarDef::Pose(def)) => {
@@ -2932,19 +2945,23 @@ impl<P> Doc<P> {
     }
 
     /// **A selection's body read as it was written, over `read`**: a
-    /// member read's indices each the formula it was written as
-    /// ([`Self::written`]), so a selection authored afresh over another
-    /// read of its body reads the same member.
+    /// member read's counts each the formula it was written as
+    /// ([`Self::written`]), of the index that it was of, so a selection
+    /// authored afresh over another read of its body reads the same
+    /// member.
     pub(crate) fn written_body(
         &self,
         body: &crate::BodyRead<VarId>,
         read: crate::Operand,
     ) -> crate::BodyRead<crate::Formula> {
-        crate::BodyRead::indexed(
+        crate::BodyRead::keyed(
             read,
             body.at
                 .iter()
-                .map(|&index| self.written(&crate::Expr::var(index, Dimension::Count)))
+                .map(|at| crate::KeyCount {
+                    of: Some(at.of),
+                    count: self.written(&crate::Expr::var(at.count, Dimension::Count)),
+                })
                 .collect(),
         )
     }
@@ -3703,10 +3720,139 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        self.unresolved_read(read).is_none().then(|| {
-            self.yielding(self.through_sources(read).read)
-                .map_or(0, |binder| self.binder_indices(binder).len())
+        self.family_indices(read).map(|over| over.len())
+    }
+
+    /// **The indices that key what `read` reads**, outermost first: its
+    /// binder's, or none for one body. `None` where its body is gone, so
+    /// that nothing says what a key of it counts.
+    pub fn family_indices(&self, read: VarId) -> Option<Vec<VarId>>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        if self.unresolved_read(read).is_some() {
+            return None;
+        }
+        let body = self.through_sources(read);
+        let binder = (!body.is_indexed())
+            .then(|| self.yielding(body.read))
+            .flatten();
+        Some(binder.map_or_else(Vec::new, |binder| self.binder_indices(binder)))
+    }
+
+    /// **The first key that names no member of what it reads**, of those
+    /// that `node` reads by (DESIGN `[repetition.keys]`), wherever it is
+    /// written: at the node's own seats, or in a selection, a source or a
+    /// pose that one of them reads.
+    pub(crate) fn node_unfit_key(&self, node: &Node<P>) -> Option<UnfitKey>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let unfit = |seat, left_out, read, key: &[crate::KeyCount<VarId>], row| {
+            self.unfit_key(read, key, row).map(|over| UnfitKey {
+                seat: crate::KeySeat { seat, left_out },
+                read,
+                key: key.to_vec(),
+                over,
+            })
+        };
+        let own = node.body_reads().into_iter().find_map(|(seat, read)| {
+            let less = node.family_read(seat);
+            let mut left_out = less.into_iter().flatten().enumerate();
+            unfit(seat, None, read.read, &read.at, less.is_some()).or_else(|| {
+                left_out.find_map(|(k, key)| unfit(seat, Some(k), read.read, key, true))
+            })
+        });
+        own.or_else(|| {
+            let mut front: Vec<(crate::OperandSlot, VarId)> =
+                node.operand_rows().into_iter().rev().collect();
+            let mut seen = BTreeSet::new();
+            while let Some((seat, var)) = front.pop() {
+                if !seen.insert(var) {
+                    continue;
+                }
+                let body = match self.vars.get(&var).map(Var::def) {
+                    Some(VarDef::Select(select)) => &select.body,
+                    Some(VarDef::Source(body)) => body,
+                    Some(VarDef::Pose(def)) => {
+                        let reads = def.reads().into_iter();
+                        front.extend(reads.map(|(_, &read, _, _)| (seat, read)));
+                        continue;
+                    }
+                    Some(VarDef::Pick(pick)) => {
+                        front.push((seat, pick.placement));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                let key = unfit(seat, None, body.read, &body.at, false);
+                if key.is_some() {
+                    return key;
+                }
+                front.push((seat, body.read));
+            }
+            None
         })
+    }
+
+    /// **Whether `key` is a key of what `read` reads** ([`crate::is_key_of`]),
+    /// so that its counts name a member there, or where a `row` may be read a
+    /// row. A key of a body that is gone is not judged, and passes.
+    #[must_use]
+    pub fn key_fits<S: crate::Slot>(
+        &self,
+        read: VarId,
+        key: &[crate::KeyCount<S>],
+        row: bool,
+    ) -> bool
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.unfit_key(read, key, row).is_none()
+    }
+
+    /// **The indices of what `read` reads, where `key` is no key of it**;
+    /// `None` where [`Self::key_fits`]. A read of a body that is gone
+    /// answers for itself, and so does a read by no key.
+    fn unfit_key<S: crate::Slot>(
+        &self,
+        read: VarId,
+        key: &[crate::KeyCount<S>],
+        row: bool,
+    ) -> Option<Vec<VarId>>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        if key.is_empty() {
+            return None;
+        }
+        self.family_indices(read)
+            .filter(|over| !crate::is_key_of(key.iter().map(crate::KeyCount::index), over, row))
+    }
+
+    /// **The index that each count of `key` is of**, for a read of `read`
+    /// about to be written: the one that the key says, and where a person
+    /// wrote the count by its place, the family's index at that place.
+    /// `None` where the family is gone and a count says no index, or says
+    /// one that this document never had. A count past the family's last
+    /// index is given the read itself, which is no index: that there are
+    /// too many is the rank rule's to say ([`Node::input_fault`]).
+    pub(crate) fn key_indices<S: crate::Slot<Index = Option<VarId>>>(
+        &self,
+        read: VarId,
+        key: &[crate::KeyCount<S>],
+    ) -> Option<Vec<VarId>>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let over = self.family_indices(read);
+        key.iter()
+            .enumerate()
+            .map(|(k, at)| match at.of {
+                Some(of) => self.has_minted_var(of).then_some(of),
+                None => Some(over.as_ref()?.get(k).copied().unwrap_or(read)),
+            })
+            .collect()
     }
 
     /// **The variable `node`'s first port defines** ([`Self::output`]
@@ -3782,6 +3928,25 @@ impl<P> Doc<P> {
                     .map(|port| (id, port))
             })
             .collect()
+    }
+
+    /// **The variable that `read` names**, as authored: one by its id or
+    /// its name, an output, or a node's one output. `None` for what a read
+    /// defines in place (a selection, a source, a pose, a pick), and where
+    /// this document does not define it.
+    #[must_use]
+    pub fn authored_var(&self, read: &crate::Operand) -> Option<VarId> {
+        match read {
+            crate::Operand::Node(node) => self.read_of_node(*node),
+            crate::Operand::Output { node, port } => self.output(*node, *port),
+            crate::Operand::Var(var) => Some(*var),
+            crate::Operand::Name(name) => self.var_named(name.as_str()),
+            crate::Operand::Select { .. }
+            | crate::Operand::Pose(_)
+            | crate::Operand::Pose2(_)
+            | crate::Operand::Pick { .. }
+            | crate::Operand::Source(_) => None,
+        }
     }
 
     /// **What an operand naming `node` alone reads**

@@ -69,6 +69,7 @@ all_classes! {
     PastSessionBoxComputingFrame,
     UnfinishedLeaf,
     MemberOutOfRange,
+    MemberKeyUnfit,
     MemberLeftOut,
     MemberRefused,
     TwoBinders,
@@ -352,6 +353,15 @@ fn witness(class: C, tol: Tol) -> K {
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
             at: vec![7],
+        },
+        C::MemberKeyUnfit => K::MemberKeyUnfit {
+            input: n(3),
+            at: crate::KeySeat {
+                seat: crate::OperandSlot::Member(1),
+                left_out: Some(0),
+            },
+            key: vec![(crate::VarId::new(2, 0), 1)],
+            over: vec![crate::VarId::new(3, 1), crate::VarId::new(2, 0)],
         },
         C::MemberLeftOut => K::MemberLeftOut {
             input: n(3),

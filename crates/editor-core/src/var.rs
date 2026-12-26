@@ -991,7 +991,10 @@ impl VarDecl {
                 at: body
                     .at
                     .into_iter()
-                    .map(|at| crate::Formula::var(at, Dimension::Count))
+                    .map(|at| crate::KeyCount {
+                        of: Some(at.of),
+                        count: crate::Formula::var(at.count, Dimension::Count),
+                    })
                     .collect(),
             })),
             VarDef::Output { .. }

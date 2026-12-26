@@ -159,9 +159,12 @@ impl<T: Decide> Reader<T> {
 
 /// A member's key as `env` values it, `None` where an index has no
 /// value or one no member stands at.
-fn key_at<T: Decide>(key: &[VarId], env: &crate::expr::VarEnv<T>) -> Option<Vec<u32>> {
+fn key_at<T: Decide>(
+    key: &[crate::KeyCount<VarId>],
+    env: &crate::expr::VarEnv<T>,
+) -> Option<Vec<u32>> {
     (key.iter())
-        .map(|&index| u32::try_from(crate::expr::eval_var_count(index, env).ok()?).ok())
+        .map(|at| u32::try_from(crate::expr::eval_var_count(at.count, env).ok()?).ok())
         .collect()
 }
 
@@ -431,7 +434,11 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         };
         let mut out = self.read(read, reader);
         // A key with no value refused the list where it was evaluated.
-        let value = |key: &[VarId]| key_at(key, self.env_of(reader));
+        let value = |key: &[crate::KeyCount<VarId>]| {
+            (self.doc.key_fits(entry.read().read, key, true))
+                .then(|| key_at(key, self.env_of(reader)))
+                .flatten()
+        };
         out.retain(|read| match read {
             Read::Body(at) if entry.is_splice() => entry.lists(&at.member, value) != Some(false),
             Read::Body(_) | Read::Part(_) => true,
@@ -466,6 +473,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             Stand::Family(family) => &family.members,
         };
         if !at.is_empty() {
+            if !self.doc.key_fits(var, at, false) {
+                return Vec::new();
+            }
             let env = self.env_of(reader);
             return key_at(at, env)
                 .filter(|member| family.at(member).is_some())

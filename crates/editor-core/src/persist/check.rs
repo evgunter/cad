@@ -779,15 +779,21 @@ fn selection_fault(
             fault,
         });
     }
-    if let Some((k, found)) = select.body.at.iter().enumerate().find_map(|(k, &index)| {
-        let found = snapshot.var(index)?.kind();
+    if let Some(at) = unminted_index(snapshot, &select.body.at) {
+        return Some(SnapshotError::DefinitionReadsUnmintedVar {
+            var: spoken(),
+            read: at,
+        });
+    }
+    if let Some((k, found)) = select.body.at.iter().enumerate().find_map(|(k, at)| {
+        let found = snapshot.var(at.count)?.kind();
         (found != crate::VarKind::Count).then_some((k, found))
     }) {
         return Some(SnapshotError::SelectionBody {
             var: spoken(),
             fault: SelectionBodyFault::Index {
                 k,
-                index: Box::new(snapshot.spoken_var(select.body.at[k])),
+                index: Box::new(snapshot.spoken_var(select.body.at[k].count)),
                 found,
             },
         });
@@ -998,6 +1004,13 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     })
 }
 
+/// The first index that a count of `key` is of and the mint log never held.
+/// One it held is a key of its family or names no member of it, as
+/// evaluation says.
+fn unminted_index<P>(snapshot: &crate::Doc<P>, key: &[crate::KeyCount<VarId>]) -> Option<VarId> {
+    (key.iter().map(|at| at.of)).find(|&index| !snapshot.has_minted_var(index))
+}
+
 /// **What a source's read holds that no door writes**: an id the mint
 /// log never held, or a live read of a kind no source reads, by the
 /// predicate the edit door asks ([`crate::Doc::read_fault`]). A read of
@@ -1010,9 +1023,10 @@ pub(crate) fn source_read_fault<P: crate::program::ProfilePayload>(
     body: &crate::BodyRead<VarId>,
 ) -> Option<SnapshotError> {
     let var = || snapshot.spoken_var(id);
-    if let Some(&read) = core::iter::once(&body.read)
-        .chain(&body.at)
-        .find(|&&read| !snapshot.has_minted_var(read))
+    if let Some(read) = core::iter::once(body.read)
+        .chain(body.at.iter().map(|at| at.count))
+        .find(|&read| !snapshot.has_minted_var(read))
+        .or_else(|| unminted_index(snapshot, &body.at))
     {
         return Some(SnapshotError::DefinitionReadsUnmintedVar { var: var(), read });
     }
@@ -1099,7 +1113,16 @@ fn first_operand_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             });
         }
         node.operand_rows().into_iter().find_map(|(slot, var)| {
-            if !snapshot.has_minted_var(var) {
+            let keyed = node.body_read(slot).and_then(|read| {
+                let less = node.family_read(slot).unwrap_or_default();
+                core::iter::once(&read.at)
+                    .chain(less)
+                    .find_map(|key| unminted_index(snapshot, key))
+            });
+            if let Some(var) = Some(var)
+                .filter(|&var| !snapshot.has_minted_var(var))
+                .or(keyed)
+            {
                 return Some(SnapshotError::OperandUnminted {
                     node: snapshot.spoken(id),
                     slot,

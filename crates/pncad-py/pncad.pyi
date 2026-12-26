@@ -2241,6 +2241,12 @@ class IndexedRead:
     refuses `member_out_of_range` at `evaluate`. The index is a
     structural slot of the reading node (slot word `index`).
 
+    The document keeps which of the family's indices each count is of,
+    so a family that comes to have others, or its own in another order,
+    refuses `member_key_unfit` at `evaluate`: no edit makes the read
+    mean another member. A read of a family whose body is gone refuses
+    at the door, since nothing says what its counts are of.
+
     Fewer counts than the family has indices name a row of it, `g[i]`
     of a grid, which a list takes as `g[i].less()`."""
 

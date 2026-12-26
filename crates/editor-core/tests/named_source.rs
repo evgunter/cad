@@ -932,9 +932,19 @@ fn a_source_whose_body_is_gone_is_refused_by_name() {
     }
 
     // One member of a family is a body whatever the family holds, so its
-    // copy has a kind, and evaluation refuses it as it does a union.
+    // copy has a kind. But its key is written by position, and no family is
+    // there to say which index the count is of.
     let one = insert_placed(&doc, member).map(|_| ());
-    assert!(one.is_ok(), "{one:?}");
+    assert!(
+        matches!(
+            &one,
+            Err(EditError::OperandUnresolved {
+                slot: SlotId::Operand(OperandSlot::Source),
+                ..
+            })
+        ),
+        "{one:?}"
+    );
 
     let mended = redefine(&doc, bracket, VarDecl::source(Operand::Node(other))).expect("mends");
     for source in [bracket, spare] {

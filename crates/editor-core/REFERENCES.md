@@ -86,7 +86,12 @@ face.
   reach one. It is a read with its index written in the slot, not a
   variable, so two readers wanting one member share the family and a
   named `Count`. An index outside the range leaves the reader
-  unresolved, never re-pointed.
+  unresolved, never re-pointed, and so does a count of an index that is
+  not the family's at that place (DESIGN `[repetition.keys]`). A
+  read pointed at another family keeps its counts there, a member's key a
+  member's and a row's a row's; where the families do not allow it, or the
+  first is gone and the key is not as long as the second's indices, the
+  edit is refused and says which key.
 - **The index is said once.** A member read alone answers with its
   source's names, unqualified, since the read already says which. The
   names carry `Member { (i, …), of }` where the family is read whole, or
@@ -123,8 +128,9 @@ the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 **A list is a `Bodies`**, a family a binder yields or reads written out,
 and a family is spliced into a written one as `[a, …xs]`, or as
 `[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
-as a member's is: one outside the family's range is unresolved and typed,
-and the members that stay keep their own keys and names. Every reader of
+as a member's is: one outside the family's range, or of other indices
+than the family's, is unresolved and typed, and the members that stay
+keep their own keys and names. Every reader of
 a `Bodies` takes any of these. A list of one builds that body, and an
 empty one builds the typed empty body, so a family whose count reaches 1
 or 0 still builds. *Not yet:* naming a written-out list so that several
