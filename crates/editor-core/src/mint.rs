@@ -429,6 +429,29 @@ impl Mint {
         }
     }
 
+    /// **A mint that has minted `held` and no more**, for a document cut
+    /// out of another ([`crate::coincide`]), whose own history is no part
+    /// of it: the zero chain, each id at its ordinal, and at an ordinal
+    /// between them a node of digest zero, which no document names. An id
+    /// drawn from it orders after every one of `held`.
+    pub(crate) fn holding(held: impl IntoIterator<Item = Minted>) -> Self {
+        let mut mint = Self::empty();
+        for entry in held {
+            let ordinal = entry.id().ordinal();
+            // The world's ids are of no mint.
+            let Some(at) = (ordinal as usize).checked_sub(1) else {
+                continue;
+            };
+            while mint.log.len() <= at {
+                let next = u32::try_from(mint.log.len()).map_or(u32::MAX, |minted| minted + 1);
+                mint.log
+                    .push(Minted::Node(RecipeNodeId(MintId::new(next, 0))));
+            }
+            mint.log[at] = entry;
+        }
+        mint
+    }
+
     /// The chain digest the next minting edit extends.
     #[cfg(test)]
     #[must_use]

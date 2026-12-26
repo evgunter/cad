@@ -1107,6 +1107,7 @@ impl PairLane<'_> {
 /// The most halvings [`branch_witness`] takes of a slice about the
 /// branch's middle before it gives up. A cap: a branch with no witness is
 /// one the pair's rule cannot place, which refuses.
+// work-bound: cap — the branch has no witness, and the section's certificate refuses
 const WITNESS_HALVINGS: u32 = 48;
 
 /// **A point of a certified branch, and how far it may stand from it**,

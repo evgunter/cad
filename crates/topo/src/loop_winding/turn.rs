@@ -67,6 +67,8 @@
 //! *Not yet*: a search that misses none
 //! (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
+use core::cell::OnceCell;
+
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
 use geom_brep::recourse::{End, LeverOnly, ReadAt, RefusedArm, RefusedSide, SizedDecision};
@@ -122,30 +124,41 @@ geom_core::decisions! {
 /// are, spread evenly over a loop of more. Each look measures every edge,
 /// so a loop that nothing reads costs this many times its edges, and not
 /// their square.
+///
+/// [`crate::clear_point`] is the same search over a spline face's sheet, with
+/// counts of its own.
+// work-bound: construction — where the search looks: another number finds another point, or none, or sees a second lobe of a loop that crosses itself, which refuses; and a refusal names another two edges
 const LOOKED: usize = 256;
 
 /// The chords that the search reads a curved edge as.
+// work-bound: unspendable — every chord is read, and which points are tried turns on how many
 const CHORDS: usize = 16;
 
 /// The middle of an edge, in shares of [`CHORDS`].
+// work-bound: unspendable — no loop: a place on an edge
 const MIDDLE: usize = CHORDS / 2;
 
 /// The places on an edge that a disc is grown at, in the same shares.
+// work-bound: unspendable — every place is tried, and which points are found turns on them
 const PLACES: [usize; 7] = [2, 4, 6, 8, 10, 12, 14];
 
 /// How often such a disc is grown: each time by half of what its centre
 /// still has beyond its radius.
+// work-bound: unspendable — every growing is made, and which points are found turns on how many
 const GROWN: usize = 6;
 
 /// On how many edges it is grown: the ones with the most room beside them.
 /// One of them suffices wherever a point half way from a straight edge's
 /// middle to the nearest other edge stands clear.
+// work-bound: construction — where the search looks: a lobe whose edges have less room than these is not seen, and a loop that crosses itself then reads a turn
 const GROWN_ON: usize = 16;
 
 /// From how many centres, of each turn, a point is moved on to where it
 /// stands farther from every edge, and how often its step is halved there.
+// work-bound: construction — which points the turn is read at: the deepest is always one, and one more can be the one that a box leaves undecided, which refuses
 const CLIMBS: usize = 4;
 /// See [`CLIMBS`].
+// work-bound: unspendable — every step is taken, and how far from the edges a point comes turns on how many
 const HALVED: usize = 24;
 
 /// One edge of a loop as a refusal names it ([`LoopTurnUnread`]).
@@ -430,12 +443,26 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         }
     }
 
-    /// The same where one is read by its enclosure, at the first count.
+    /// The same where one is read by its enclosure, at `pieces`.
     #[cfg(test)]
-    pub(crate) fn enclosure(&self) -> Option<(Interval, Interval)> {
+    pub(crate) fn enclosure(&self, pieces: usize) -> Option<(Interval, Interval)> {
         match &self.measured {
             Measured::Closed(..) => None,
-            Measured::Enclosed(_, sum) => sum.at(ENCLOSURE_PIECES[sum.first]),
+            Measured::Enclosed(_, sum) => sum.enclosed(pieces),
+        }
+    }
+
+    /// The piece counts that the area has been enclosed at so far.
+    #[cfg(test)]
+    pub(crate) fn pieces_read(&self) -> Vec<usize> {
+        match &self.measured {
+            Measured::Closed(..) => Vec::new(),
+            Measured::Enclosed(_, sum) => sum
+                .rungs
+                .iter()
+                .filter(|rung| rung.read.get().is_some())
+                .map(|rung| rung.pieces)
+                .collect(),
         }
     }
 
@@ -1049,13 +1076,21 @@ fn turn_past<S: Decide>(
 /// alone** ([`SegmentKind::Enclosed`]), at the interval scalar: every
 /// point and carrier lifted by the scalar's certified lane, each edge
 /// built once, and a spiric's or a spline's bulge its enclosure at each of
-/// [`ENCLOSURE_PIECES`]' counts in turn.
+/// [`ENCLOSURE_PIECES`]' counts in turn, as far as a question climbs. Each
+/// count is enclosed once, and kept.
 pub(crate) struct EnclosedSum {
     /// Each side in its pieces ([`joined`]).
     sides: Vec<(Point3<Interval>, Point3<Interval>, Option<SegmentQ>)>,
     normal: Vec3<Interval>,
-    /// The first count at which every edge has a term.
-    first: usize,
+    /// One for each of [`ENCLOSURE_PIECES`], coarse to fine.
+    rungs: Vec<Rung>,
+}
+
+/// A piece count, and what [`EnclosedSum::enclosed`] reads at it, once
+/// that is asked for.
+struct Rung {
+    pieces: usize,
+    read: OnceCell<Option<(Interval, Interval)>>,
 }
 
 impl EnclosedSum {
@@ -1086,24 +1121,38 @@ impl EnclosedSum {
             let (ends, term) = curve.unzip();
             joined(&mut pieces, (point(s.from), point(s.to)), ends, term);
         }
-        let mut sum = Self {
+        let sum = Self {
             sides: pieces,
             normal: Vec3::new(
                 lane.lift(normal.x),
                 lane.lift(normal.y),
                 lane.lift(normal.z),
             ),
-            first: 0,
+            rungs: ENCLOSURE_PIECES
+                .into_iter()
+                .map(|pieces| Rung {
+                    pieces,
+                    read: OnceCell::new(),
+                })
+                .collect(),
         };
-        sum.first = (0..ENCLOSURE_PIECES.len())
-            .find(|&k| sum.at(ENCLOSURE_PIECES[k]).is_some())
-            .ok_or(Unwound::Uncertified)?;
+        if sum.readings().next().is_none() {
+            return Err(Unwound::Uncertified);
+        }
         Ok(sum)
+    }
+
+    /// The area and length at each count where every edge has a term,
+    /// coarse to fine, a count enclosed only once the climb comes to it.
+    fn readings(&self) -> impl Iterator<Item = (Interval, Interval)> + '_ {
+        self.rungs
+            .iter()
+            .filter_map(|rung| *rung.read.get_or_init(|| self.enclosed(rung.pieces)))
     }
 
     /// The area and length at `pieces`, `None` where an edge has no term
     /// there.
-    fn at(&self, pieces: usize) -> Option<(Interval, Interval)> {
+    fn enclosed(&self, pieces: usize) -> Option<(Interval, Interval)> {
         let terms = self
             .sides
             .iter()
@@ -1127,10 +1176,7 @@ impl EnclosedSum {
         turns: &[NonzeroSign],
     ) -> Result<Option<NonzeroSign>, Indeterminate> {
         let mut finest = None;
-        for &pieces in &ENCLOSURE_PIECES[self.first..] {
-            let Some((area, length)) = self.at(pieces) else {
-                continue;
-            };
+        for (area, length) in self.readings() {
             let past = past(length);
             for &turn in turns {
                 let margin = excess(area, turn, past);
@@ -1141,7 +1187,7 @@ impl EnclosedSum {
             finest = Some((area, past));
         }
         let Some((area, past)) = finest else {
-            unreachable!("every edge has a term at the first count kept")
+            unreachable!("every edge has a term at some count, or the sum is not built")
         };
         turn_past(area, past, turns)
     }
@@ -1152,6 +1198,22 @@ impl EnclosedSum {
 fn moved_area<S: Real>(length: S, dropped: usize, band: Band) -> S {
     let eps: S = band.zero_width().at();
     (length * eps + S::pi() * eps.powi(2) * S::integer(dropped)) * S::lit(lit!(2.0))
+}
+
+/// **Which way a loop turns, off twice its signed `area` alone**: the one
+/// that is past what a movement of the loop by less than ε can change it by
+/// (module docs), and `None` where neither is. For a reader that holds its
+/// loop as a polygon and so has its area and `length` in hand.
+///
+/// # Errors
+///
+/// The reading that did not decide, as an area over a box can leave it.
+pub(crate) fn turn_of_polygon<T: Decide>(
+    area: T,
+    length: T,
+    band: Band,
+) -> Result<Option<NonzeroSign>, Indeterminate> {
+    turn_past(area, moved_area(length, 0, band), &TURNS)
 }
 
 /// Twice the area of a disc of ε: a loop that winds one way round the

@@ -134,8 +134,8 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// The cone's frame, as its surface holds it: its origin the apex and
     /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
     pub frame: geom::Frame<T>,
-    /// The half-angle between a ruling and the axis.
-    pub half_angle: geom::HalfAngle<T>,
+    /// The slope of a ruling off the axis.
+    pub slope: geom::ConeSlope<T>,
     /// The face's `sense` bit.
     pub sense: geom_brep::FaceSense,
 }
@@ -165,7 +165,7 @@ impl<T: geom_core::Real> ConeApex<T> {
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
             sense,
         }
     }
@@ -176,7 +176,7 @@ impl<T: Decide> ConeApex<T> {
     pub(crate) fn surface(&self) -> geom::Surface<T> {
         geom::Surface::Cone {
             frame: self.frame,
-            half_angle: self.half_angle,
+            slope: self.slope,
         }
     }
 
@@ -252,10 +252,11 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's half-angle lies inside `(0, π/2)`, held by its type, so
+        // A cone's slope is positive and bounded, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
-        let along = self.nappe_axis(from).get() * self.half_angle.cos();
-        along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.half_angle.sin()
+        let (sin, cos) = self.slope.sin_cos();
+        let along = self.nappe_axis(from).get() * cos;
+        along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * sin
     }
 
     /// The sweep's frame square to the axis at the ruling along `from`:
@@ -296,8 +297,8 @@ pub(crate) enum SectorFaceError {
     /// sector's side: the vertex lies within the band of an irregular point
     /// of the chart (a pole, coincident control rows), or of a line its
     /// normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam) whose side
-    /// the sector lies on the band does not read
+    /// multiplicity at least the degree, a corner at a closed chart's seam)
+    /// whose side the sector lies on the band does not read
     /// ([`geom_brep::chart_normal_beside`]).
     Crease {
         /// The spline face.
@@ -434,7 +435,7 @@ pub(crate) fn resolve<T: Decide>(
         // A cone's implicit gradient IS its chart normal, nappe sign
         // included, everywhere off its axis. On the axis it is `0/0`, and
         // the axis point of the surface is the apex, read as its rulings.
-        s @ &geom::Surface::Cone { frame, half_angle } => {
+        s @ &geom::Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             let p = point();
             match crate::face_normal::cone_point(
@@ -461,7 +462,7 @@ pub(crate) fn resolve<T: Decide>(
                     face,
                     at_vertex: VertexFace::Apex(ConeApex {
                         frame,
-                        half_angle,
+                        slope,
                         sense,
                     }),
                     carrier: SectorCarrier::Cone,
@@ -708,7 +709,7 @@ pub(crate) mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        half_angle: geom::HalfAngle::fixture(alpha),
+                        slope: geom::ConeSlope::fixture_half_angle(alpha),
                     },
                     sense: geom_brep::FaceSense::ALONG,
                 },

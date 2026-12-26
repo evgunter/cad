@@ -115,12 +115,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     let start = u_ref() * U1.cos() + w * U1.sin();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin() + axis() * v,
             -axis(),
             geom_core::Size::fixture(1.0),
             start,
-        ),
+        )),
         param_start: 0.0,
         param_end: U1 - U0,
     }
@@ -130,12 +130,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
 fn rim_fwd(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin() + axis() * v,
             axis(),
             geom_core::Size::fixture(1.0),
             u_ref(),
-        ),
+        )),
         param_start: U0,
         param_end: U1,
     }
@@ -1875,12 +1875,12 @@ fn a_listed_edges_row_on_a_kept_chart_follows_what_its_listing_says() {
         let w = axis().cross(u_ref());
         let start = u_ref() * (U1 + by).cos() + w * (U1 + by).sin();
         EdgeCurveSpec {
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 Point3::origin() + axis() * VM,
                 -axis(),
                 geom_core::Size::fixture(1.0),
                 start,
-            ),
+            )),
             param_start: by,
             param_end: by + (U1 - U0),
             ..rim_back(VM, topo::SurfaceKey::default())

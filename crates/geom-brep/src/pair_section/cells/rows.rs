@@ -12,7 +12,7 @@ use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 use super::super::spline_implicit::carry_rows::{band, pt, rod, rod_arcs, wall};
 use super::super::spline_implicit::{Bracketed, SplineImplicitPose};
 use super::super::spline_pair::carry_rows::Sheet;
-use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, stand};
+use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, clearing, stand};
 use crate::pair_section::{
     CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
     TubeRun,
@@ -238,7 +238,7 @@ fn cells_stand_apart_exactly_where_no_site_is_read_in_both() {
         let carrier = geom::Curve3::line(pt(0.0, mid(1), mid(2)), geom_core::UnitVec3::exact_x());
         CarriedComponent {
             witness: carrier.eval(0.5),
-            carrier,
+            carrier: crate::StatedCurve::new(carrier),
             span: (0.0, 1.0),
             shape: open(),
             certificate: None,
@@ -997,6 +997,19 @@ fn a_bending_one_span_arcs_pad_stands_within_two_rungs() {
     }
 }
 
+/// **A cell is cleared past the band's escalation, and past twice the
+/// branch's limb-2 bound**, whichever is more.
+///
+/// Red against: either left out.
+#[test]
+fn a_cell_is_cleared_past_the_band_and_past_twice_the_hull_bound() {
+    let eps = 1e-9;
+    let wide = Band::new(eps, 10.0 * eps).unwrap();
+    assert_eq!(clearing(eps, wide), 10.0 * eps);
+    let narrow = Band::new(eps, 1.25 * eps).unwrap();
+    assert_eq!(clearing(eps, narrow), 2.0 * eps);
+}
+
 /// **Two walls' cell is cleared exactly where they stand farther apart
 /// than the clearing distance**: two parallel sheets, `y = 1` and
 /// `y = 1 + gap`, over one cell of both charts. At half the distance the
@@ -1024,9 +1037,9 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
             let walls = TwoWalls {
                 boxes: [NurbsBoxes::new(&a), NurbsBoxes::new(&b)],
                 past,
-                pads: [0.1; 4],
+                pads: (0.1, 0.1),
             };
-            let image = |second, within| walls.image(Box4([over, over, second, over]), within);
+            let image = |second, within| walls.kept(Box4([over, over, second, over]), within);
             assert_eq!(image(over, None).unwrap().is_some(), kept, "gap {gap}");
             assert!(image(beside, None).unwrap().is_none(), "gap {gap}, beside");
         }
@@ -1034,9 +1047,33 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
     let walls = TwoWalls {
         boxes: [NurbsBoxes::new(&level), NurbsBoxes::new(&level)],
         past,
-        pads: [0.1; 4],
+        pads: (0.1, 0.1),
     };
-    let first = |u| walls.image(Box4([u, over, u, over]), None).unwrap();
-    let off = walls.image(Box4([over, over, over, over]), first(beside));
+    let first = |u| walls.kept(Box4([u, over, u, over]), None).unwrap();
+    let off = walls.kept(
+        Box4([over, over, over, over]),
+        first(beside).map(|(_, image)| image),
+    );
     assert!(off.unwrap().is_none(), "a half off what its cell kept");
+    // The second wall's sides follow the first's: from the whole of its
+    // chart, each trim a quarter off an end, four at most, and never what
+    // stands over the first wall's cell.
+    let whole = Box4([over, over, (0.0, 1.0), (0.0, 1.0)]);
+    let (rect, _) = walls.kept(whole, None).unwrap().expect("over itself");
+    for k in [2, 3] {
+        let (lo, hi) = rect.0[k];
+        assert!(lo <= over.0 && over.1 <= hi, "{rect:?} holds the cell");
+        assert!(hi - lo < 0.5, "{rect:?} is trimmed to it");
+    }
+    // A cell holds what of the first wall stands by the second's sides
+    // alone: the second's stop at `u = 3/8` here, and so does the image,
+    // though the first's run on past `1/2`.
+    let wide = Box4([(0.25, 0.625), over, over, over]);
+    let (_, image) = walls.kept(wide, None).unwrap().expect("they meet");
+    let past_it = walls.enclosed(Box4([beside, over, over, over]), None);
+    assert!(image.definitely_disjoint(past_it.unwrap()), "{image:?}");
+    let halves = walls.halves_of(rect).expect("halves");
+    for half in halves {
+        assert_eq!(half.0[2..], rect.0[2..], "the first wall's sides alone");
+    }
 }

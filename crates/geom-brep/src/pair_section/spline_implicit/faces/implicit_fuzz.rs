@@ -9,11 +9,13 @@ test_utils::gated_to![
     "crates/geom-brep/src/pair_section/spline_implicit/faces.rs",
     "crates/geom-brep/src/pair_section/spline_implicit/faces/",
     "crates/geom-brep/src/pair_section/spline_implicit/sweep.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use geom::{Frame, HalfAngle, Radius, RingTorus, Surface};
+use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
@@ -91,8 +93,8 @@ impl Face {
         let (rho, _, z) = self.about(p);
         match self.surface {
             Surface::Cylinder { radius, .. } => rho - radius.get(),
-            Surface::Cone { half_angle, .. } => {
-                let (s, c) = half_angle.get().sin_cos();
+            Surface::Cone { slope, .. } => {
+                let (s, c) = slope.sin_cos();
                 rho * c - z.abs() * s
             }
             Surface::Sphere { radius, .. } => rho.hypot(z) - radius.get(),
@@ -107,7 +109,7 @@ impl Face {
     /// as [`Face::along`] reads it.
     pub(super) fn at(&self, a: f64, s: f64) -> P {
         match self.surface {
-            Surface::Cone { half_angle, .. } => self.surface.eval(a, s / half_angle.get().cos()),
+            Surface::Cone { slope, .. } => self.surface.eval(a, s / slope.cos()),
             Surface::Sphere { radius, .. } => self
                 .surface
                 .eval(a, (s / radius.get()).clamp(-1.0, 1.0).asin()),
@@ -125,8 +127,8 @@ impl Face {
         let out = (q - f.axis() * z).normalize();
         match self.surface {
             Surface::Cylinder { .. } => out,
-            Surface::Cone { half_angle, .. } => {
-                let (s, c) = half_angle.get().sin_cos();
+            Surface::Cone { slope, .. } => {
+                let (s, c) = slope.sin_cos();
                 out * c - f.axis() * if z < 0.0 { -s } else { s }
             }
             Surface::Sphere { .. } => q.normalize(),
@@ -251,7 +253,7 @@ fn face(rng: &mut fuzz::Rng, frame: Frame<f64>) -> Face {
             Face {
                 surface: Surface::Cone {
                     frame,
-                    half_angle: HalfAngle::new(rng.range(0.2, 1.2)).unwrap(),
+                    slope: ConeSlope::fixture_half_angle(rng.range(0.2, 1.2)),
                 },
                 turn,
                 along: if below { (-along.1, -along.0) } else { along },
@@ -337,7 +339,7 @@ pub(super) fn moved(f: &Face, (at, n, x): (P, V, V), (p, m, u): (P, V, V)) -> Fa
     );
     let surface = match f.surface.clone() {
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
+        Surface::Cone { slope, .. } => Surface::Cone { frame, slope },
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
         _ => unreachable!("an implicit face"),
@@ -657,7 +659,7 @@ fn a_loop_round_an_apex_leaves_a_face_short_of_a_turn() {
     let cone = Face {
         surface: Surface::Cone {
             frame,
-            half_angle: HalfAngle::new(0.888_508_804_573_796_1).unwrap(),
+            slope: ConeSlope::fixture_half_angle(0.888_508_804_573_796_1),
         },
         turn: (-2.194_071_811_330_884_4, 0.440_131_370_640_244_3),
         along: (0.0, 0.234),

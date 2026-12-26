@@ -948,7 +948,7 @@ fn sym_difference(
     sym_session(|| {
         let leaf = editor_core::ParamBox::from_axes(std::collections::BTreeMap::new());
         let env = editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf).expect("binds");
-        let bound = |var: VarId| match env.bindings[&var] {
+        let bound = |var: VarId| match *env.binding(var).expect("bound") {
             editor_core::expr::ParamValue::Continuous { value, .. } => value,
             ref other => panic!("{var}: {other:?}"),
         };

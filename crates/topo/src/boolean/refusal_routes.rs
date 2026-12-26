@@ -133,6 +133,13 @@ pub enum BooleanDecision {
     },
     /// Where a crossing lands along its edge.
     Crossing(CrossingDecision),
+    /// Whether an end of an edge of one solid lies on a face of the other,
+    /// read on the edge's own curve there
+    /// ([`geom_brep::curve_face::CrossWhy::End`]): the question the sweep
+    /// asks of the vertex there ([`EndAtFace::question`]), whose words and
+    /// ending it takes, and which is asked again of the curve because a
+    /// vertex stands within the tolerance of its edges and not on them.
+    EdgeEnd(EndAtFace),
     /// A reading the result's gate took of a pair the operation recorded
     /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
     /// the census's own decision. Asked of the result, after every
@@ -341,6 +348,29 @@ pub enum BooleanDecision {
     /// negative. Its definite refusals are the kernel's, and so is its
     /// escalation.
     SelfCheck(SelfCheck),
+}
+
+/// **An edge's end, by the vertex it stands at, against a face**
+/// ([`BooleanDecision::EdgeEnd`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndAtFace {
+    /// The solid the edge is of.
+    pub operand: super::Operand,
+    /// The vertex at that end of the edge.
+    pub vertex: crate::entity::VertexKey,
+    /// The face, of the other solid.
+    pub face: crate::entity::FaceKey,
+    /// The reading the sweep takes of the vertex against that face, which
+    /// the face chooses.
+    pub read: super::VertexFaceRead,
+}
+
+impl EndAtFace {
+    /// The coincidence asked of the vertex, and so of the end.
+    #[must_use]
+    pub const fn question(self) -> Coincide {
+        self.read.question()
+    }
 }
 
 /// **What a coincidence's door read of the face pair's declaration
@@ -1396,6 +1426,7 @@ impl BooleanDecision {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
             Self::Crossing(decision) => decision.subject(),
+            Self::EdgeEnd(end) => end.question().subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
             Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
             Self::LoopTurn(why) => why.subject(),
@@ -1545,6 +1576,7 @@ impl BooleanDecision {
                 Ending::Lever(crate::boolean::placement_lever(None))
             }
             Self::Crossing(decision) => Ending::Sized(decision.sized()),
+            Self::EdgeEnd(end) => end.question().ending(),
             // Both definite verdicts pass (the vertices meet, or lie
             // apart); a negative distance is not a verdict.
             Self::VertexOnVertex => sized(
@@ -1727,7 +1759,6 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
-    use crate::boolean::face_reading::FaceReadingRead;
     use crate::boolean::{BooleanError, Operand, PoisonedDatum};
     use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
@@ -1972,6 +2003,19 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::Crossing => CrossingDecision::iter()
                     .map(BooleanDecision::Crossing)
                     .collect(),
+                BooleanDecisionKind::EdgeEnd => {
+                    <crate::VertexFaceRead as geom_core::decision::Decision>::ALL
+                        .iter()
+                        .map(|&read| {
+                            BooleanDecision::EdgeEnd(super::EndAtFace {
+                                operand: Operand::A,
+                                vertex: VertexKey::default(),
+                                face: crate::entity::FaceKey::default(),
+                                read,
+                            })
+                        })
+                        .collect()
+                }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
                 BooleanDecisionKind::SplitPointOnCircle => {
                     vec![BooleanDecision::SplitPointOnCircle]
@@ -1990,7 +2034,10 @@ pub(in crate::boolean) mod tests {
                     .to_vec()
                 }
                 BooleanDecisionKind::Census => [
-                    crate::CensusDecision::Touch,
+                    crate::CensusDecision::Touch {
+                        a: crate::EntityId::Edge(EdgeKey::default()),
+                        b: crate::EntityId::Face(crate::entity::FaceKey::default()),
+                    },
                     crate::CensusDecision::FacesTouch,
                     crate::CensusDecision::RegionsOverlap,
                 ]
@@ -2574,6 +2621,18 @@ pub(in crate::boolean) mod tests {
                     SizedPass::NonNegative,
                 ),
             ),
+            // Its vertex's own question, as the face chooses it.
+            BooleanDecision::EdgeEnd(end) => want(
+                BooleanDecision::Coincidence(
+                    match end.read {
+                        crate::VertexFaceRead::Plane => Coincide::VertexOnFace,
+                        crate::VertexFaceRead::Curved => Coincide::VertexOnCurvedFace,
+                        crate::VertexFaceRead::Covered => Coincide::VertexOnCoveredFace,
+                    },
+                    DeclarationRead::Moot,
+                ),
+                readable,
+            ),
             BooleanDecision::SplitPointOnCircle => (
                 "whether a split point lies on the circle it was placed on",
                 Ending::Defect,
@@ -2619,7 +2678,7 @@ pub(in crate::boolean) mod tests {
             v != 0.0
                 && match passes {
                     SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
-                    SizedPass::Negative => v < 0.0,
+                    SizedPass::Negative | SizedPass::NonPositive => v < 0.0,
                     SizedPass::NonZero | SizedPass::AnySign => true,
                     SizedPass::Zero => false,
                 }
@@ -3064,6 +3123,7 @@ pub(in crate::boolean) mod tests {
             .render(geom_brep::recourse::Reading::Build);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
+                crate::boolean::reduce::EdgeEnds::unnamed(),
                 |diag| BooleanError::Escalated {
                     decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
@@ -4204,25 +4264,19 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// A junction end's two raised readings, and two touching sheets'
-    /// parting, each ask the question their own name states.
+    /// A junction end's side, and two touching sheets' parting, each ask
+    /// the question their own name states.
     #[test]
     fn a_junction_end_and_a_touch_raise_under_their_own_questions() {
         use crate::{JunctionRead, TouchSheetsRead};
         let b = band();
         let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
-        for (reading, question) in [
-            (JunctionRead::OnRim, BooleanDecision::JunctionEndOnRim),
-            (JunctionRead::Side, BooleanDecision::JunctionEndSide),
-        ] {
-            let escalation =
-                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
-            assert_eq!(
-                BooleanError::from(escalation).escalated(),
-                Some((question, escalation.erased())),
-                "{reading:?}"
-            );
-        }
+        let side = crate::validate::decide(JunctionRead::Side, mid, b)
+            .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::from(side).escalated(),
+            Some((BooleanDecision::JunctionEndSide, side.erased()))
+        );
         for reading in [TouchSheetsRead::Part, TouchSheetsRead::Straddle] {
             let escalation =
                 crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
@@ -4495,7 +4549,6 @@ pub(in crate::boolean) mod tests {
             geom_brep::StoredRootRead::SplineFaceOn.erased(),
             geom_brep::StoredRootRead::ConicBracket.erased(),
             geom_brep::LiftRead::Slope.erased(),
-            FaceReadingRead::RunBoxApart.erased(),
         ] {
             let words = super::super::decision_words(name);
             assert!(
