@@ -1,0 +1,173 @@
+Faults for PR 11443, against a86c3d2c672cae4b1c541f1d48e5f0c5e111c597.
+Apply with `git apply review-11443/mutants.patch`; choose with R1_MUT=n (or n,m) at run time. Unset is no fault.
+ 1 displaced off                 2 passed off                    (3 unused: use 1,2)
+ 4 every line taken off          6 pieces not sorted             7 faces beside a cut swapped
+ 8 vertex map reversed           9 a piece called a whole edge  10 sketch record not moved
+11 sketch record reversed       12 a crossing's `starts` flipped 13 rings on the other side
+14 moved_edges_apart not asked of laid cuts                     15 undecided side counts as unchanged
+16 past_the_loops_tip off       17 displaced only if the count grows
+18 displaced only if it shrinks 19 sketch record dropped        20 "alone" ignored
+Pass every row that I ran: 7, 8, 10, 12, 14, 15, 19, 20.
+
+diff --git a/crates/topo/src/cuts.rs b/crates/topo/src/cuts.rs
+index 8bb53315a..59d169f76 100644
+--- a/crates/topo/src/cuts.rs
++++ b/crates/topo/src/cuts.rs
+@@ -29,6 +29,13 @@ use crate::live::proven;
+ use crate::moved_cells::{Laid, LineTrace, Trace};
+ use crate::replace_face::ReplaceFaceError;
+ 
++/// Review mutant switch.
++#[allow(clippy::all, clippy::disallowed_methods)]
++pub(crate) fn mutant(n: u32) -> bool {
++    static M: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("R1_MUT").map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default()).contains(&n)
++}
++
+ geom_core::decisions! {
+     /// How a straight cut of a round wall stands to what is on the wall.
+     pub enum CutRead {
+@@ -338,6 +345,8 @@ pub(crate) fn displaced<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+ ) -> Option<(CutLine<T>, Vec3<T>)> {
+     let changed = |line: &CutLine<T>| {
++        if mutant(1) { return false; }
++        if mutant(4) { return true; }
+         let mid = on(&line.line, line.pieces[0].span.0);
+         let Some(delta) = moved.line(line.chart, &line.line, mid) else {
+             return false;
+@@ -372,6 +381,8 @@ pub(crate) fn displaced<T: Decide + crate::props::AtRestPolicy>(
+                 meets(line.line, run, before, band),
+                 meets(after, run, &moved.surface(key), band),
+             );
++            if mutant(17) { return then < now; }
++            if mutant(18) { return then > now; }
+             then != now
+         })
+     };
+@@ -411,6 +422,7 @@ pub(crate) fn passed<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+ ) -> Option<(CutLine<T>, Vec3<T>)> {
+     let turned = |line: &CutLine<T>| {
++        if mutant(2) { return false; }
+         let Some(axis) = described(body, line.chart).and_then(axis_of) else {
+             return false;
+         };
+@@ -434,7 +446,7 @@ pub(crate) fn passed<T: Decide + crate::props::AtRestPolicy>(
+                 let now = side(&axis, at, to, band);
+                 match (side(&axis, at, from, band), now) {
+                     (Ok(Some(a)), Ok(Some(b))) => a != b,
+-                    (_, Err(_)) => true,
++                    (_, Err(_)) => !mutant(15),
+                     _ => false,
+                 }
+             })
+@@ -730,11 +742,13 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
+         // An authored record goes with the cut, moved as the wall moved it
+         // and running from where the new edge starts to where it ends.
+         let declared = |carrier: &geom_brep::StatedCurve<T>, [a, b]: [T; 2]| {
++            let (a, b) = if mutant(11) { (b, a) } else { (a, b) };
+             let ends = (on(line, a), on(line, b));
+             let moved = |record| {
+-                let (delta, edge) = (self.delta, piece.edge);
++                let (delta, edge) = (if mutant(10) { self.delta * T::zero() } else { self.delta }, piece.edge);
+                 crate::offset_restate::record_between(record, delta, carrier, ends, edge, band)
+             };
++            if mutant(19) { return Ok(None); }
+             piece.declared.map(moved).transpose()
+         };
+         let spec = |backward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
+@@ -774,7 +788,8 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
+         }
+         // The run from `out` to `back` is on the line's right, and the run
+         // the new face takes starts at the first half named.
+-        let [left, right] = piece.sides;
++        let [mut left, mut right] = piece.sides;
++        if mutant(7) { core::mem::swap(&mut left, &mut right); }
+         let own = trace.face(face);
+         let taken = |side: FaceKey, other: FaceKey| {
+             owed.iter()
+@@ -799,7 +814,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
+             .map_err(op)?;
+         trace.faces.insert(made.face, owed.remove(k));
+         for ring in rings {
+-            if ring_moves(body, (face, made.face), ring, band)? {
++            if ring_moves(body, (face, made.face), ring, band)? != mutant(13) {
+                 body.ring_move_minting(ring, made.face, tol).map_err(op)?;
+             }
+         }
+@@ -848,7 +863,7 @@ fn order<T: Decide, X>(
+         for k in (1..=end).rev() {
+             let past = Margin::of(at(&items[k - 1]) - at(&items[k]));
+             // question-mark: not-a-search — the order takes every one it compares.
+-            if decide(CutRead::Order, past, band).map_err(esc)? != Sign::Positive {
++            if mutant(6) || decide(CutRead::Order, past, band).map_err(esc)? != Sign::Positive {
+                 break;
+             }
+             items.swap(k - 1, k);
+diff --git a/crates/topo/src/moved_cells.rs b/crates/topo/src/moved_cells.rs
+index 7746593f6..0e015f825 100644
+--- a/crates/topo/src/moved_cells.rs
++++ b/crates/topo/src/moved_cells.rs
+@@ -369,10 +369,11 @@ impl Trace {
+                 let mut same = old.iter().zip(&was).filter(|(_, f)| *f == faces);
+                 let alone = is.iter().filter(|f| *f == faces).count() == 1;
+                 let origin = match (same.next(), same.next()) {
+-                    (Some((&one, _)), None) if alone && new.len() <= old.len() => {
++                    (Some((&one, _)), None) if (alone || crate::cuts::mutant(20)) && new.len() <= old.len() => {
+                         EdgeOrigin::Edge(one)
+                     }
+                     _ if new.len() == 1 => EdgeOrigin::Whole(old.clone()),
++                    _ if crate::cuts::mutant(9) => EdgeOrigin::Edge(old[0]),
+                     _ => EdgeOrigin::PartOf(old.clone()),
+                 };
+                 out.insert(edge, origin);
+@@ -426,7 +427,7 @@ impl Trace {
+                         let new = VertexOrigin::Crossing {
+                             edge,
+                             face,
+-                            starts: first == forward,
++                            starts: (first == forward) != crate::cuts::mutant(12),
+                         };
+                         are.entry(chart).or_default().push((v, new));
+                     }
+@@ -438,7 +439,7 @@ impl Trace {
+                     let origin = if before.get_vertex(v).is_some() {
+                         VertexOrigin::Vertex(v)
+                     } else if then.len() == now.len() {
+-                        VertexOrigin::Vertex(then[k])
++                        VertexOrigin::Vertex(then[if crate::cuts::mutant(8) { then.len() - 1 - k } else { k }])
+                     } else {
+                         new
+                     };
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index d8dcef007..117336c7a 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -2649,7 +2649,7 @@ fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
+     work.close_gated("offset_charts_staged")
+         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
+     let moved = trace.cells(body, &staged);
+-    moved_edges_apart(&staged, &laid, band).map_err(|error| match error {
++    if !crate::cuts::mutant(14) { moved_edges_apart(&staged, &laid, band).map_err(|error| match error {
+         ReplaceFaceError::MovedEdgesMeet { edge, other } => ReplaceFaceError::MovedEdgesMeet {
+             edge: trace.edge(edge),
+             other: trace.edge(other),
+@@ -2662,7 +2662,7 @@ fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
+             }
+         }
+         error => error,
+-    })?;
++    })?; }
+     // The corners of the walls that moved, and those that the cuts' own ends
+     // left: the door writes no other.
+     let ends: std::collections::BTreeSet<crate::VertexKey> = moves
+@@ -6681,7 +6681,7 @@ fn past_the_loops_tip<T: Decide>(
+     moved: &BTreeMap<VertexKey, Point3<T>>,
+ ) -> Option<[Point3<T>; 2]> {
+     let centre = read_over?.center();
+-    let open = plan.marched && plan.spec.carrier.period().is_none();
++    let open = plan.marched && plan.spec.carrier.period().is_none() && !crate::cuts::mutant(16);
+     open.then(|| landed(plan, moved).map(|at| at + (at - centre)))
+ }
+ 
