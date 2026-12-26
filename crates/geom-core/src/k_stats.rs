@@ -478,7 +478,7 @@ impl Spawner {
 /// stated by any verdict it recorded otherwise; a second record of a
 /// decided sign would read as two choices.
 pub fn answered(name: impl Names, sign: Sign) {
-    record_verdict(Verdict {
+    record_verdict(Verdict { trace: Trace(0),
         predicate: name.predicate(),
         sign,
         role: current_role(),
@@ -632,7 +632,7 @@ fn classify_as(
     // a verdict, an indeterminate outcome as an escalation.
     match outcome {
         Ok(decided) => {
-            record_verdict(Verdict {
+            record_verdict(Verdict { trace: Trace(0),
                 predicate: name,
                 sign: decided.sign,
                 role: current_role(),
@@ -930,7 +930,12 @@ fn identity_pass(name: Predicate) -> bool {
 /// Pushes one definite decision onto the innermost open frame — the
 /// only write to the verdict channel. With no frame open the verdict is
 /// recorded nowhere, which is what a decision outside every bracket is.
-fn record_verdict(verdict: Verdict) {
+fn record_verdict(mut verdict: Verdict) {
+    if verdict.sign == Sign::Zero && format!("{:?}", verdict.predicate).contains("IsoImageRead::Boundary") {
+        let id = TRACE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        verdict.trace = Trace(id);
+        println!("TRACE {id} {:?}\n{}ENDTRACE", verdict.role, std::backtrace::Backtrace::force_capture());
+    }
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
             top.recorded.verdicts.push(verdict);
@@ -1900,7 +1905,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                 for (predicate, sign) in
                     core::iter::once((name, sign)).chain(beside.into_iter().flatten())
                 {
-                    record_verdict(Verdict {
+                    record_verdict(Verdict { trace: Trace(0),
                         predicate,
                         sign,
                         role: current_role(),
@@ -3013,7 +3018,21 @@ pub struct Verdict {
     /// Whether its sign could change what the node builds or only
     /// whether it refuses ([`Role`], stamped from [`checking`]).
     pub role: Role,
+    /// Trace.
+    pub trace: Trace,
 }
+
+/// Trace id, equal to every other.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Trace(pub usize);
+impl PartialEq for Trace {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Trace {}
+/// The ids given.
+pub static TRACE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
 
 /// One recorded indeterminate outcome: the funnel's static name and
 /// the [`Indeterminate`] the predicate produced, in the frame beside
