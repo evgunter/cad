@@ -702,15 +702,13 @@ pub(crate) fn sphere_face_widest_cos(
         }
         // A section with another curved surface (a cylinder's, as in
         // `sweep`'s `cylinder_sphere_frame`) is a spline.
-        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => image_box(
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => spline_heights(
             body,
-            hek,
-            ek,
-            curve,
+            (hek, ek, curve),
+            radius,
             "a sphere face's spline edge carries no stored chart image, so the \
                  face's latitude range is unread",
-        )
-        .map(|image| image_heights(&image, radius)),
+        ),
     })?;
     Ok(if lo <= 0.0 && hi >= 0.0 {
         1.0
@@ -748,15 +746,13 @@ pub(crate) fn spheroid_face_latitudes(
                        spheroid",
             })
         }
-        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => image_box(
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => spline_heights(
             body,
-            hek,
-            ek,
-            curve,
+            (hek, ek, curve),
+            polar,
             "a spheroid face's spline edge carries no stored chart image, so the \
                  face's latitude range is unread",
-        )
-        .map(|image| image_heights(&image, polar)),
+        ),
     })?;
     let cos = |height: f64| (1.0 - (height / polar).min(1.0).powi(2)).sqrt();
     let near = if lo <= 0.0 && hi >= 0.0 {
@@ -792,9 +788,9 @@ fn latitude_heights(
     Ok((lo, hi))
 }
 
-/// The heights a circle or an ellipse covers `over` an interval, along `frame`'s axis
-/// from its origin: `c + a·cos t + b·sin t` in its parameter, `c` halfway
-/// between two opposite points'.
+/// The heights a circle or an ellipse covers `over` an interval, along
+/// `frame`'s axis from its origin: `c + a·cos t + b·sin t` in its
+/// parameter, `c` halfway between two opposite points'.
 fn conic_heights(
     conic: &geom::Curve3<f64>,
     over: (f64, f64),
@@ -807,15 +803,23 @@ fn conic_heights(
     geom_brep::harmonic_range(c, from - c, b, over)
 }
 
-/// The heights of a chart image's latitudes, `polar` the pole's.
-fn image_heights(image: &geom_brep::ChartWindow<f64>, polar: f64) -> (f64, f64) {
+/// The heights that a spline edge's stored chart image covers
+/// ([`image_box`]), its latitudes taken on a pole `polar` from the
+/// centre. `missing` is the refusal's note where no image is stored.
+fn spline_heights(
+    body: &topo::Body<f64>,
+    (hek, ek, curve): LoopCurve<'_>,
+    polar: f64,
+    missing: &'static str,
+) -> Result<(f64, f64), TessellateError> {
+    let image = image_box(body, hek, ek, curve, missing)?;
     let height = |v: f64| {
         polar
             * geom_core::Real::sin(
                 v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
             )
     };
-    (height(image.v_min), height(image.v_max))
+    Ok((height(image.v_min), height(image.v_max)))
 }
 
 /// A loop's half-edge, its edge and the edge's certified curve.
