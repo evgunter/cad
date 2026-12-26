@@ -249,13 +249,20 @@
 //!    designated face");
 //! 4. `kfmrh` on the pair: the cavity counterpart dies, its outer loop
 //!    becomes a RING of the designated face, and the cavity shell fuses
-//!    into the outer one. A counterpart HOLE is promoted to its own rim
-//!    face first (`mfkrh`) and collects the designated face's matching
-//!    hole after (`ring_move`).
+//!    into the outer one. A counterpart HOLE and the designated face's
+//!    matching one are promoted to faces of their own first (`mfkrh`),
+//!    and glued to each other after;
+//! 5. the rim divided where the two outlines cross ([`outline`]).
 //!
 //! The result is CLOSED, and the thin solid that carries the
-//! designation has one shell: the designated face is now annular — the
-//! rim, where the wall thickness shows. (Every other thin solid, of
+//! designation has one shell: the rim lies between the two outlines,
+//! where the wall thickness shows. **Which side of the opened face it is
+//! on is the wall's**: a wall that goes down from the face's edge ends in
+//! the opened face, which is annular where every wall does, and a wall
+//! that RISES from the edge — an L's other leg beside its inner side, a
+//! pocket's walls round its floor — keeps its thickness, so the cavity
+//! goes on past the edge under it, and its end faces down into the
+//! cavity. (Every other thin solid, of
 //! this operand solid or of any other, keeps its two.)
 //!
 //! A designation names a face on ANY solid, and each opens the thin
@@ -265,7 +272,7 @@
 //! minted solid they moved to.
 //!
 //! **A designation on a VOID face** of a hollow operand runs the same
-//! four steps one solid over — the sealed construction has already put
+//! steps one solid over — the sealed construction has already put
 //! the void and its dilated twin in a solid of their own — with the
 //! glue's ROLES swapped: the counterpart's boundary ENCLOSES the
 //! designated face's (its walls were dilated), so
@@ -320,8 +327,10 @@
 //! # Why step 3 exists, and what the arm is expressible over
 //!
 //! The glue's only output shape is "one region per face, an outer loop
-//! plus rings", so a designated face is safe exactly when its cavity
-//! counterpart's boundary can become an INTERIOR-DISJOINT ring of it.
+//! plus rings", so a designated face is safe exactly when one of the two
+//! boundaries, its own and its cavity counterpart's, can become an
+//! INTERIOR-DISJOINT ring of the other, or when the two cross and step 5
+//! parts them there.
 //! A chart need not arrive that way: it may be several faces meeting
 //! along edges only they share — two half-discs meeting at an apex —
 //! or one face SLIT, its loop walking one edge both ways to join a hole
@@ -343,8 +352,9 @@
 //! region and is refused typed
 //! ([`ShellError::OpenFaceRimNotExpressible`]): a chart whose faces are
 //! not one region, a counterpart boundary that still meets the
-//! designated face's, a promoted rim face whose own boundary meets the
-//! hole it would carry, or more than one hole to pair. The invariant is
+//! designated face's at a corner or along an edge, a promoted rim face
+//! whose own boundary so meets the hole it would carry, or more than one
+//! hole to pair. The invariant is
 //! stated once more at rest by tier 3's check 9
 //! ([`ValidationError::RingMeetsOuter`](crate::ValidationError::RingMeetsOuter)), so a ring standing on its own
 //! outer loop is loud wherever it is minted and not only here.
@@ -669,16 +679,16 @@ pub enum ShellError<T: Real> {
     },
     /// **The rim the designation asks for is not expressible.** The
     /// surgery builds three output shapes: on a chart that does not
-    /// wrap its period, one rim face bounded by the designated face's
-    /// boundary with the counterpart's as a disjoint ring (and one more
-    /// per hole); on a chart that wraps through a pole, a seamed band
+    /// wrap its period, one rim face between the designated face's
+    /// boundary and the counterpart's (and one more per hole), or one per
+    /// part where those two cross; on a chart that wraps through a pole, a seamed band
     /// keeping the chart's branches and seams; on a chart that wraps
     /// between two boundaries, two seamed bands, one at each. The rim of
     /// this designated face is none of them: the chart could not be
     /// reduced to the face the glue needs (its faces do not merge into
     /// one region, or a slit is neither a hole's nor a band's seam); the
     /// cavity counterpart's boundary meets the designated face's own
-    /// boundary rather than sitting strictly inside it; the two
+    /// boundary otherwise than by crossing it; the two
     /// boundaries' holes do not correspond; or a wrapping chart is not
     /// the band its surgery cuts (neither one face whose seam ends at a
     /// pole nor two branches whose seams meet at one, not one face
@@ -2515,9 +2525,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // that encloses — the
         // counterpart survives as the rim, facing the gap, and the
         // mouth dies. The role is read off the sealed arm's decided
-        // shell list and nothing re-derives it HERE: `ring_outer_contact`
-        // below decides CONTACT between the two loops, not which
-        // encloses which.
+        // shell list, and turned below where every wall beside the mouth
+        // stands on its other side.
         //
         // What an inverted assignment meets first is not a validator
         // but the NAMING RECORD: `ring_rows` walks the glued ring's
