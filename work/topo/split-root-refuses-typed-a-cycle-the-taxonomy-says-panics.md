@@ -15,7 +15,7 @@ cost: M
 cycling lineage as `SplitLineageCycle`, and its callers carry it typed:
 `BooleanError::SplitLineage` (`discard_row`, ~`discard.rs:229`;
 `boolean::join`) and `NamingError::SplitLineage` (editor-core
-`emit_topo`'s `fused_seam` ~`emit_topo.rs:2229` and `chase_b`
+`emit_topo`'s `root_of` in `name_boolean_edges`
 ~`emit_topo.rs:2439`). A body's `SplitEdge` records are written only
 inside `topo` and point only to older keys (`Provenance::SplitEdge`),
 so only a kernel bug reaches that refusal. `[failure]` and
@@ -26,8 +26,8 @@ PR 9601 (`the-split-edge-lineage-walk-has-four-homes`) made the walks
 it touched panic by that row (`chase_edge_until`, `material`'s
 tool-edge chase), leaving `split_root`'s published refusal and its
 pass-throughs as they were. So one emitter function (`name_boolean`'s
-edge grouping) now panics on a cycle through `chase_edge_to_table` and
-refuses typed on one through `chase_b`'s `split_root`.
+`root_of`) now panics on a cycle through `chase_edge_until` and
+refuses typed on one through `split_root`.
 
 ## The fix
 
