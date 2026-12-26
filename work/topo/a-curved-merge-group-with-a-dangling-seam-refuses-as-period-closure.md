@@ -20,3 +20,12 @@ curved-properties side.
 Moved from SECTOR to CONTACTHOLD on 2026-11-20, by `git mv`, when SECTOR merged into CONTACTHOLD: SECTOR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/topo/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Re-banded P3 → P4: a loud refusal that names the wrong cause.
+
+## Half answered (2026-12-24, BORDERS)
+
+On a cylinder or a torus a curved group prunes a dangling edge now, as a
+planar one does (`crates/topo/src/strut.rs`, `regular`; branch
+`borders/ring-through-a-wall`), so the refusal there names a real closure.
+What is left is a cone, where the free end may be the apex, and a spline,
+whose chart is not asked whether it has a singular point: both still say
+`PeriodClosure` of an edge that only dangles.

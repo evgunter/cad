@@ -77,10 +77,7 @@ fn a_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
     let body = extrude(
         &validated(plane, vec![lp(&A_OUTLINE, tol), lp(&A_COUNTER, tol)], tol).expect("A profile"),
-        Extrusion::Distance {
-            depth: S::from_f64(2.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(2.0), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude A")
@@ -93,10 +90,7 @@ fn z_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_yz(p3(0.0, 0.0, 0.0)));
     let body = extrude(
         &validated(plane, vec![lp(&Z_OUTLINE, tol)], tol).expect("Z profile"),
-        Extrusion::Distance {
-            depth: S::from_f64(2.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(2.0), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude Z")

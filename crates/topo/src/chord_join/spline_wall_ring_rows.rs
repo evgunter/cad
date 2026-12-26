@@ -169,7 +169,7 @@ fn side(
             pair: geom_brep::SurfacePair::new(wall, plane),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, 1.0)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     }

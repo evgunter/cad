@@ -209,6 +209,22 @@ fn every_scalars_place_is_its_number_and_moves_with_nothing() {
     );
 }
 
+/// **A computed number at a dual is its base scalar's**, and at `Sym` over
+/// a dual an unknown over that: the number's own bits, and no tangent for
+/// either to hold. Red where an impl answers another number, or `Sym`'s
+/// answers a literal.
+#[test]
+fn a_computed_number_at_a_dual_is_its_base_scalars() {
+    let x = 0.1_f64 + 0.2;
+    let d: f64 = <crate::Dual64 as Real>::from_computed(x);
+    assert_eq!(d.to_bits(), x.to_bits());
+    shipped(|| {
+        let s: Sym<f64> = <Sym<crate::Dual64> as Real>::from_computed(x);
+        assert_eq!(s.value().to_bits(), x.to_bits());
+        assert_ne!(s.node(), <Sym<f64> as Real>::from_f64(x).node());
+    });
+}
+
 /// **The door's sign through a place is each member's own at that
 /// place**: both margins above at `f64`, at members across the box.
 /// Red where the door reads a place as anything but the number the

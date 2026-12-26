@@ -101,7 +101,7 @@ fn near_parabola_at(
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let q = Point3::new(alpha.sin(), 0.0, 1.0 + alpha.cos()) + off;
     let n = Vec3::new((alpha + delta).cos(), 0.0, (alpha + delta).sin());
@@ -167,7 +167,7 @@ fn against_moved_cone(
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
     Some(curved_face_loops(
@@ -450,11 +450,11 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
     let half = 0.5 / b.min(a);
     let embed = geom_core::lift::Embed;
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
-    let Surface::Cone { frame, half_angle } = cone.fixture_at(embed) else {
+    let Surface::Cone { frame, slope } = cone.fixture_at(embed) else {
         unreachable!("a cone")
     };
     let curve = section.fixture_at(embed);
-    let (sin_a, cos_a) = half_angle.sin_cos();
+    let (sin_a, cos_a) = slope.sin_cos();
     let arc: Vec<geom_core::Interval> = (0..=128)
         .map(|i| t - half + 2.0 * half * f64::from(i) / 128.0)
         .map(|s| {

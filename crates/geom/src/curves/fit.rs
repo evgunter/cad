@@ -80,6 +80,7 @@ use crate::curves::{NurbsCurve2, NurbsCurve3};
 /// Fixed cap on `remove_knot` attempts across the whole Type-2 loop
 /// (D9: a named constant, never data-dependent tuning). Generous for
 /// fitting-sized inputs (hundreds of samples); expiry is typed.
+// work-bound: cap — refuses as `FitError::BudgetExhausted`
 pub const FIT_REMOVAL_BUDGET: usize = 16_384;
 
 /// A typed fitting refusal (fail-loud; the kernel never panics).

@@ -91,17 +91,10 @@ fn solid(
     let profile = Profile::new(sketch_at(z0), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    let mut body = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
-    .body
-    .into_body();
+    let mut body = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
+        .body
+        .into_body();
     if turned {
         body = topo::transform_rigid(&body, &geom_core::test_support::rigid(&turn(), tol()))
             .expect("the turn is rigid");

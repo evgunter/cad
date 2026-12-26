@@ -10,36 +10,17 @@ mod verbs_gate_r1_probes {
     //! twenty-minute answer to a one-second question, and the walls
     //! are exactly what an operand-gate change moves.
     //!
-    //! Same pin as the walls themselves, `join_pinned`, so the two
+    //! The scene's own reading of them, `joins_measure`, so the two
     //! cannot drift.
 
     use demo_tour::klein::*;
     use pncad::geom_core::Tol;
-    use pncad::topo::BooleanOp;
 
     #[test]
-    fn the_bottles_two_boolean_walls_name_the_pairs_the_scene_claims() {
+    fn the_bottle_joins_and_cuts_to_its_volumes() {
         let tol = Tol::witness();
-        let Bottle {
-            bulb: bulb_body,
-            top,
-        } = bottle::<f64>(tol);
-
-        let joined = pncad::topo::union(&bulb_body, &top, tol)
-            .expect_err("the bottle's pieces still cannot be joined");
-        println!("klein wall 3: {joined:?}");
-        assert!(
-            join_pinned(&joined, BooleanOp::Union, &bulb_body, &top),
-            "wall 3 must refuse at its pinned stop: {joined:?}"
-        );
-
-        let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
-            .expect_err("the self-intersection still cannot be trimmed");
-        println!("klein wall 4: {trimmed:?}");
-        assert!(
-            join_pinned(&trimmed, BooleanOp::Subtract, &bulb_body, &top),
-            "wall 4 must refuse at its pinned stop: {trimmed:?}"
-        );
+        let Bottle { bulb, top } = bottle::<f64>(tol);
+        joins_measure(&bulb, &top, tol);
     }
 }
 

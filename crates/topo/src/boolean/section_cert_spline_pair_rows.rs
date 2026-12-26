@@ -27,6 +27,7 @@ fn read(f: &Surface<f64>, g: &Surface<f64>, known: KnownPair<f64>) -> Section<f6
         Some(geom_brep::SsiLane::marched()),
         band(),
         known,
+        &|| false,
     )
 }
 
@@ -181,19 +182,19 @@ fn ramp(h: f64) -> Surface<f64> {
     })
 }
 
-/// The two ramps' shared row, the `v = 0` side of each, over the carrier
-/// parameter `x`.
-fn shared_rim() -> KnownPair<f64> {
-    let image = geom_brep::Pcurve::IsoLine {
-        line: geom_brep::ChartLine::row(0.0),
-        at0: 0.0,
-        rate: 1.0,
-    };
+/// `f`'s and `g`'s shared row, the `v = 0` side of each, over the segment
+/// `x ∈ [0, 1]` of the `x` axis, certified on both.
+fn shared_rim(f: &Surface<f64>, g: &Surface<f64>) -> KnownPair<f64> {
+    let axis = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: geom_core::UnitVec3::exact_x(),
+    });
+    let images = [f, g].map(|wall| {
+        let image = geom_brep::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        geom_brep::PcurveCache::certify(image, 0.0, 1.0, &axis, wall, band()).expect("on the wall")
+    });
     KnownPair {
-        rows: vec![geom_brep::KnownRow {
-            images: [image.clone(), image],
-            span: (0.0, 1.0),
-        }],
+        rows: vec![geom_brep::KnownRow { images }],
         corners: Vec::new(),
     }
 }
@@ -210,7 +211,7 @@ fn shared_rim() -> KnownPair<f64> {
 #[test]
 fn a_shared_rim_handed_in_clears_and_one_not_refuses() {
     let (f, g) = (ramp(0.5), ramp(-0.5));
-    let s = read(&f, &g, shared_rim());
+    let s = read(&f, &g, shared_rim(&f, &g));
     let c = lone(&s);
     assert_eq!(c.reaches, Some(Side::F), "the rim reaches both: {c:?}");
     assert_eq!(
@@ -450,7 +451,7 @@ fn loop_beside_row(y0: f64, rho: f64) -> (Surface<f64>, Surface<f64>) {
 fn r1_a_loop_beside_a_shared_row_is_never_cleared() {
     for (y0, rho) in [(0.0501, 0.05), (0.05 + 1e-6, 0.05)] {
         let (f, g) = loop_beside_row(y0, rho);
-        let s = read(&f, &g, shared_rim());
+        let s = read(&f, &g, shared_rim(&f, &g));
         for place in [at(IN, IN), at(None, None)] {
             let v = certify_section_pair(&s, false, band(), |_| Sheet::Not, place);
             assert!(
@@ -471,7 +472,8 @@ fn r1_a_branch_beside_a_shared_row_is_never_cleared() {
     for d in [0.05, 1e-3, 1e-5] {
         let f = |x: f64, y: f64| 0.5 * y + 0.2 * x * (1.0 - x) * y;
         let g = move |x: f64, y: f64| f(x, y) - 10.0 * y * (y - d);
-        let s = read(&bicubic(&f), &bicubic(&g), shared_rim());
+        let (f, g) = (bicubic(&f), bicubic(&g));
+        let s = read(&f, &g, shared_rim(&f, &g));
         let v = certify_section_pair(&s, false, band(), |_| Sheet::Not, at(None, None));
         assert!(
             v.is_err(),

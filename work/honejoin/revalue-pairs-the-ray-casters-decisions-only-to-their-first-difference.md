@@ -33,3 +33,13 @@ Then `a_side_reader_laundering_is_caught_and_its_flips_part_nothing`
 extends with a laundering past a divergence.
 
 Moved from FLUSHTAIL to HONEJOIN on 2026-11-20, by `git mv`, when FLUSHTAIL merged into HONEJOIN: FLUSHTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+**2026-12-24 (PR 10841): most of the identity is there.** The symbolic
+recorder now says which question a decision is a step of
+(`geom_core::sym::revalue::Question`: a number, and the ledger row of its
+unlogged scope or the key of what its attempt answers), and `revalue_corpus`
+pairs those steps question by question. So a caster's steps taken inside an
+attempt are read past a difference. What is left is the checks on the record,
+which still pair only to their first difference, and a question's aim: two
+questions of one name pair by their order, so a build that asks one ray more
+pairs the later ones out of step, which reds.

@@ -23,7 +23,8 @@ SITES holds one site per line, tab-separated: the file, the line its
 statement record starts at, the word the site matched, the site's
 ordinal among that word's matches in the record, the payload columns
 the gate reads, and last the record's text. LINES is the code-line view
-of the same files (`FILE:LINE:CODE`, comments and literals stripped).
+of the files the sites stand in (`FILE:LINE:CODE`, comments and
+literals stripped); records of other files are passed over.
 FILES lists the files read for markers.
 
 Prints, per site, its file and payload columns, then `FILE:LINE` of the site, its
@@ -40,20 +41,35 @@ marker_re = re.compile(r'(^|[^/`])//[ \t]+' + re.escape(name) + r':(.*)$')
 grammar = re.compile(r'^[ \t]*(\S+)(?:[ \t]+—[ \t]*(.*?))?[ \t]*$')
 stop = re.compile(r'^\s*($|(pub(\([^)]*\))?\s+)?((const|async|unsafe|extern\s+"[^"]*")\s+)*fn\s|#!?\[)')
 
-code = {}
-with open(lines_path, encoding='utf-8') as fh:
-    for rec in fh:
-        parts = rec.rstrip('\n').split(':', 2)
-        if len(parts) == 3 and parts[1].isdigit():
-            code.setdefault(parts[0], []).append((int(parts[1]), parts[2]))
+with open(sites_path, encoding='utf-8') as fh:
+    sites = [rec.rstrip('\n').split('\t') for rec in fh if rec.rstrip('\n')]
 
-sources = {}
+# The code lines of the files a site stands in: no walk asks for another's.
+code = {col[0]: [] for col in sites}
+with open(lines_path, encoding='utf-8') as fh:
+    passed = '\n'  # the prefix of the records of the file being passed over
+    for rec in fh:
+        if rec.startswith(passed):
+            continue
+        parts = rec.rstrip('\n').split(':', 2)
+        if parts[0] not in code:
+            passed = parts[0] + ':'
+        elif len(parts) == 3 and parts[1].isdigit():
+            code[parts[0]].append((int(parts[1]), parts[2]))
+
+texts, sources = {}, {}
+
+
+def text_of(path):
+    if path not in texts:
+        with open(path, encoding='utf-8') as fh:
+            texts[path] = fh.read()
+    return texts[path]
 
 
 def source(path):
     if path not in sources:
-        with open(path, encoding='utf-8') as fh:
-            sources[path] = fh.read().split('\n')
+        sources[path] = text_of(path).split('\n')
     return sources[path]
 
 
@@ -115,28 +131,25 @@ def parse(path, ln):
 
 
 used = set()
-with open(sites_path, encoding='utf-8') as fh:
-    for rec in fh:
-        rec = rec.rstrip('\n')
-        if not rec:
-            continue
-        col = rec.split('\t')
-        path, start, word, ordinal = col[0], int(col[1]), col[2], int(col[3])
-        payload, text = col[4:-1], col[-1]
-        ln = site_line(path, start, word, ordinal, text)
-        at = marker_of(path, ln)
-        cls, why = '-', ''
-        if at is not None:
-            used.add((path, at))
-            parsed = parse(path, at)
-            cls, why = parsed if parsed else ('<malformed>', '')
-        print('\t'.join([path, *payload, f'{path}:{ln}', cls, why]))
+for col in sites:
+    path, start, word, ordinal = col[0], int(col[1]), col[2], int(col[3])
+    payload, text = col[4:-1], col[-1]
+    ln = site_line(path, start, word, ordinal, text)
+    at = marker_of(path, ln)
+    cls, why = '-', ''
+    if at is not None:
+        used.add((path, at))
+        parsed = parse(path, at)
+        cls, why = parsed if parsed else ('<malformed>', '')
+    print('\t'.join([path, *payload, f'{path}:{ln}', cls, why]))
 
 with open(files_path, encoding='utf-8') as fh:
     files = [f for f in fh.read().split('\n') if f]
 for path in files:
+    if f'{name}:' not in text_of(path):
+        continue
     for i, raw in enumerate(source(path), 1):
-        if not marker_re.search(raw):
+        if f'{name}:' not in raw or not marker_re.search(raw):
             continue
         if parse(path, i) is None:
             print(f'MALFORMED {path}:{i}: {raw.strip()}')
