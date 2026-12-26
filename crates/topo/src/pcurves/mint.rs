@@ -221,6 +221,30 @@ pub enum PcurveMintError {
 }
 
 impl PcurveMintError {
+    /// The face of `body` whose images this refuses; `None` where it names
+    /// no place on one, or a half-edge that does not resolve.
+    pub(crate) fn on_face<T: Real>(&self, body: &Body<T>) -> Option<FaceKey> {
+        match *self {
+            Self::NoCarrier { half_edge }
+            | Self::Certify { half_edge, .. }
+            | Self::LoopDiscontinuity { half_edge }
+            | Self::FitGap { half_edge }
+            | Self::MissingCache { half_edge }
+            | Self::RowInterval { half_edge }
+            | Self::Escalated { half_edge, .. }
+            | Self::NetStretchUndecided { half_edge, .. }
+            | Self::SingularTurn { half_edge, .. } => {
+                let on = body.get_half_edge(half_edge)?.parent_loop;
+                Some(body.get_loop(on)?.face)
+            }
+            Self::LoopNotClosed { face }
+            | Self::JointWithoutRoom { face, .. }
+            | Self::Unminted { face }
+            | Self::PendingChart { face } => Some(face),
+            Self::Stale { .. } | Self::Band(_) => None,
+        }
+    }
+
     /// **The ending this refusal gives at `at`**, for a door that reports
     /// it under its own sentence: a nested
     /// certification refusal's decision's ([`PcurveCertifyError::ending`]);
