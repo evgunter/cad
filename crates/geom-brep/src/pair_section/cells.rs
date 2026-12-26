@@ -61,7 +61,8 @@ mod rows;
 /// first reading's pad is about a rung and a half of the section, plus
 /// that slack and half the spacing of the carrier's points
 /// ([`SAMPLES_PER_RUNG`]). The carry rows hold it within two rungs as a
-/// measurement, not a bound.
+/// measurement, not a bound: where the surfaces run nearly tangent the
+/// slack is wider, within five on two arcs of two walls 6 mm apart.
 const FIRST_CELL_RUNGS: f64 = 1.0;
 
 /// How many times the first reading halves a window, at most, toward
@@ -86,7 +87,8 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 /// halved along the chart axis it is longer along (between two walls, of
 /// the first wall's chart), so two rounds halve it along both. The stall is
 /// read once a cycle: a round that halves along the arcs clears nothing,
-/// and says nothing.
+/// and says nothing. Read each round it could only speak sooner, and no
+/// row turns on it.
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
@@ -206,6 +208,7 @@ const TRIM: f64 = 0.25;
 /// How many times a side is tried at most, both its ends each time. The
 /// sides a cell starts from are its parent's, already trimmed, so a side
 /// has about one halving to follow.
+// work-bound: cap — a side is left wider than more would leave it, for the next halving to trim
 const TRIMS: u32 = 4;
 
 impl TwoWalls<'_> {
@@ -577,25 +580,21 @@ impl<'a> Enclosure<OneWall<'a>> {
         let domain = walls.boxes.domain();
         let windows = windows
             .iter()
-            .map(|w| {
-                Some(Window {
-                    rect: crate::ssi::one_arc::meet(w.rect, domain)?,
-                    ends: w.ends,
-                    mid: w.mid,
-                    node: w.node,
-                })
+            .map(|w| Window {
+                rect: crate::ssi::one_arc::meet(w.rect, domain),
+                ends: w.ends,
+                mid: w.mid,
+                node: w.node,
             })
-            .collect::<Option<Vec<_>>>()
-            .ok_or(CarryError::Desync(
-                "a window of a certified chart tube lies off the wall's knot rectangle",
-            ))?;
+            .collect::<Vec<_>>();
         Self::over(b, carrier, (walls, grid), &windows, rung, ends)
     }
 }
 
-/// One window of a tube, cut to the walls' rectangles.
+/// One window of a tube, cut to the walls' rectangles: `None` where it
+/// lies off them.
 struct Window<R> {
-    rect: R,
+    rect: Option<R>,
     ends: (f64, f64),
     mid: f64,
     node: bool,
@@ -632,18 +631,13 @@ impl<'a> Enclosure<TwoWalls<'a>> {
         let windows = crate::ssi::certify::pair_tube_windows((pa, pb), (pad_a, pad_b))
             .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?
             .into_iter()
-            .map(|(rect, ends)| {
-                Some(Window {
-                    rect: rect.meet(domain)?,
-                    ends,
-                    mid: geom::mid_param(ends.0, ends.1),
-                    node: false,
-                })
+            .map(|(rect, ends)| Window {
+                rect: rect.meet(domain),
+                ends,
+                mid: geom::mid_param(ends.0, ends.1),
+                node: false,
             })
-            .collect::<Option<Vec<_>>>()
-            .ok_or(CarryError::Desync(
-                "a window of a two-chart tube lies off the walls' knot rectangles",
-            ))?;
+            .collect::<Vec<_>>();
         let walls = TwoWalls {
             boxes: [NurbsBoxes::new(na), NurbsBoxes::new(nb)],
             past: clearing(b, band),
@@ -669,7 +663,9 @@ impl<W: Walls> Enclosure<W> {
         let last = windows.len() - 1;
         let mut cells = Vec::new();
         for (k, w) in windows.iter().enumerate() {
-            let whole = w.rect;
+            let whole = w.rect.ok_or(CarryError::Desync(
+                "a window of a certified tube lies off its walls' knot rectangles",
+            ))?;
             // The carrier point at the middle of the window's parameter range.
             #[allow(
                 clippy::cast_possible_truncation,

@@ -233,17 +233,20 @@ fn two_branches_that_do_not_part_carry_neither() {
     );
 }
 
-/// **Two arcs that near one another and part again are each read to about a
-/// rung of the carrier**, however many times finer than the arcs' length the
-/// rung is. The bulged wall against a sheet that dips toward its top line:
+/// **Two arcs that near one another and part again are each read to a few
+/// rungs of the carrier**, however many times finer than the arcs' length
+/// the rung is: within two at 2 cm apart, and within five at 6 mm, where the
+/// walls run so nearly tangent that a cell between the arcs does not clear
+/// (1.6 mm a rung). The bulged wall against a sheet that dips toward its top line:
 /// the arcs run at `z − 1 = ±√(δ² + 0.09·x²)`, `2δ` apart at the middle.
 ///
-/// Red against: the cuts of the first reading shared between the two walls'
-/// charts, whose cells are read many rungs long.
+/// Red against: the second wall's sides not trimmed; the cuts of the first
+/// reading shared between the two walls' charts, whose cells are read many
+/// rungs long.
 #[test]
 fn two_arcs_that_near_one_another_are_read_to_the_rung() {
     let w = wall(1.0);
-    for near in [1e-2, 3e-3] {
+    for (near, rungs) in [(1e-2, 2.0), (3e-3, 5.0)] {
         let dip = Sheet {
             c: 1.15 - 0.15 * near * near,
             by: 0.0,
@@ -261,7 +264,7 @@ fn two_arcs_that_near_one_another_are_read_to_the_rung() {
                     panic!("{what}: a pair's branch holds a two-chart tube");
                 };
                 assert!(
-                    c.pad < 2.0 * rung,
+                    c.pad < rungs * rung,
                     "{what}, {near:e}: pad {:e}, rung {rung:e}",
                     c.pad
                 );
@@ -278,8 +281,7 @@ fn two_arcs_that_near_one_another_are_read_to_the_rung() {
 /// first reading's, about a rung.
 ///
 /// Red against: each wall's chart halved in its turn, which cuts the arc
-/// into pairs of pieces that are not one piece and refuses `PadsMeet`; the
-/// second wall's sides not trimmed.
+/// into pairs of pieces that are not one piece and refuses `PadsMeet`.
 #[test]
 fn two_long_walls_crossing_at_a_slant_are_carried() {
     let slant = |p: geom_core::Point3<f64>| {

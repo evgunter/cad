@@ -407,6 +407,12 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
+- **A branch beside a spline is carried with the region that it can lie
+  in**, against an equation or another spline alike: the tube that its
+  certificate proved, less every part where the two surfaces stand
+  farther apart than the band. A point is read on a branch only in its
+  region, and two branches whose regions cannot be told apart are not
+  carried (`src/pair_section/cells.rs`).
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
   a graze or a tangency of the two surfaces that is not on both faces is

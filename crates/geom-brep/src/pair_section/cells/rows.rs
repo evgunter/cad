@@ -1052,6 +1052,13 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
         assert!(lo <= over.0 && over.1 <= hi, "{rect:?} holds the cell");
         assert!(hi - lo < 0.5, "{rect:?} is trimmed to it");
     }
+    // A cell holds what of the first wall stands by the second's sides
+    // alone: the second's stop at `u = 3/8` here, and so does the image,
+    // though the first's run on past `1/2`.
+    let wide = Box4([(0.25, 0.625), over, over, over]);
+    let (_, image) = walls.kept(wide, None).unwrap().expect("they meet");
+    let past_it = walls.enclosed(Box4([beside, over, over, over]), None);
+    assert!(image.definitely_disjoint(past_it.unwrap()), "{image:?}");
     let halves = walls.halves_of(rect).expect("halves");
     for half in halves {
         assert_eq!(half.0[2..], rect.0[2..], "the first wall's sides alone");
