@@ -4,23 +4,52 @@
 //! carried returns to what it carried wherever a later selection holds it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+test_utils::gated_to![
+    "crates/editor-core/src/continuation.rs",
+    "crates/editor-core/src/names/",
+    "crates/editor-core/tests/delete_hands_over.rs",
+];
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use crate::blocks::block;
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, ang, len};
+use editor_core::names::{EntityKey, Entry};
 use editor_core::{
-    Bodies, BodyRead, DocEdit, EvalOptions, Node, Operand, OperandSlot, ProfileDoc, RecipeNodeId,
-    RoleSeg, SlotId, SlotValue, StableName, pose::RoleRead,
+    Bodies, BodyRead, DocEdit, EntityKind, EvalOptions, Evaluation, Maintenance, NameTable, Node,
+    Operand, OperandSlot, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SlotValue, StableName, VarId,
+    pose::RoleRead,
 };
 use geom_core::Tol;
 
-/// `node` deleted by the gesture.
-fn deleted(doc: &ProfileDoc, node: RecipeNodeId) -> ProfileDoc {
+/// `node` deleted by the gesture, and what it reported: `None` where a member
+/// of a family would land where no edit writes one.
+///
+/// # Errors
+///
+/// The door that refused.
+fn try_deleted(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+) -> Option<Result<(ProfileDoc, Vec<Maintenance>), String>> {
     let plan = editor_core::continuation::splice(doc, node)
-        .expect("the delete splices")
+        .ok()?
         .expect("the node is live");
     let mut run = editor_core::Recording::start(doc, Tol::witness());
-    plan.apply(&mut run).expect("the plan applies");
-    run.finish().expect("the action finishes").doc
+    let applied = plan.apply(&mut run).and_then(|()| run.finish());
+    Some(
+        applied
+            .map(|r| (r.doc, r.maintenance))
+            .map_err(|e| format!("{e}")),
+    )
+}
+
+/// `node` deleted by the gesture.
+fn deleted(doc: &ProfileDoc, node: RecipeNodeId) -> ProfileDoc {
+    let done = try_deleted(doc, node).expect("the delete splices");
+    done.expect("the plan applies").0
 }
 
 /// The faces and the volume of `node`'s body, or why it has none.
@@ -373,14 +402,10 @@ fn a_piece_of_what_a_deleted_gather_carried_returns_as_a_piece() {
 /// a part's copy of it.
 ///
 /// *Not yet*: a ⊔ below an intersect
-/// (`work/doctail/an-assemble-deleted-below-an-intersect-strands-its-names.md`),
-/// and a gather over a part's copy, whose names the operation that then comes
-/// first over the copy marks
-/// (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+/// (`work/doctail/an-assemble-deleted-below-an-intersect-strands-its-names.md`).
 #[test]
 fn every_feature_goes_from_below_every_other() {
     use Step::*;
-    let gathers = [Union, Intersect, Assemble];
     let gones = [
         Chamfer(0),
         Fillet(0),
@@ -408,18 +433,15 @@ fn every_feature_goes_from_below_every_other() {
         &[Union, Place],
         &[Chamfer(1), Union, Cut],
     ];
-    let rows = |placed: bool| -> Vec<(Step, &[Step])> {
-        gones
-            .iter()
-            .flat_map(|&gone| nexts.iter().map(move |&next| (gone, next)))
-            // No blend carries a fillet's band through a draft.
-            .filter(|&row| row != (Fillet(0), &[Draft][..]))
-            .filter(|&row| row != (Assemble, &[Intersect][..]))
-            .filter(|(gone, _)| !placed || !gathers.contains(gone))
-            .collect()
-    };
-    all_return(Chain::new, &rows(false));
-    all_return(Chain::placed, &rows(true));
+    let rows: Vec<(Step, &[Step])> = gones
+        .iter()
+        .flat_map(|&gone| nexts.iter().map(move |&next| (gone, next)))
+        // No blend carries a fillet's band through a draft.
+        .filter(|&row| row != (Fillet(0), &[Draft][..]))
+        .filter(|&row| row != (Assemble, &[Intersect][..]))
+        .collect();
+    all_return(Chain::new, &rows);
+    all_return(Chain::placed, &rows);
 }
 
 /// **A name that the deleted node minted stays as it is**: it strands, and
@@ -436,7 +458,7 @@ fn a_name_that_a_deleted_gather_minted_stays_as_it_is() {
     let foot = (ev.table_at(union).expect("it builds").iter())
         .map(|(name, _)| name)
         .find(|name| {
-            name.kind == editor_core::EntityKind::Edge
+            name.kind == EntityKind::Edge
                 && !matches!(name.path.first(), Some(RoleSeg::From { .. }))
         })
         .expect("the union makes the boss's foot")
@@ -661,4 +683,654 @@ fn a_cut_that_loses_a_tool_and_what_it_cuts_gets_both_edits() {
     let doc = deleted(&chain.doc, both);
     assert!(doc.node(first).is_none());
     is_with_holes(&doc, second, 1);
+}
+
+// ---- Every name, by where its entity stands ----
+
+/// Where an entity stands: the corners of a face, or the ends of an edge, in
+/// space, to a micron.
+type Place = Vec<[i64; 3]>;
+
+fn places(ev: &Evaluation<f64>, var: VarId, table: &NameTable) -> BTreeMap<EntityKey, Place> {
+    let Ok(Ok(framed)) = ev.read_body(var, 0) else {
+        return BTreeMap::new();
+    };
+    let body = fixture::in_space(framed);
+    let at = |p: geom_core::Point3<f64>| p.to_array().map(|x| (x * 1e6).round() as i64);
+    let points: BTreeMap<_, _> = body.vertex_points().map(|(v, p)| (v, at(p))).collect();
+    let mut corners: BTreeMap<EntityKey, Place> = BTreeMap::new();
+    for (&v, &p) in &points {
+        for face in body.faces_of_vertex(v).unwrap_or_default() {
+            corners.entry(EntityKey::Face(face)).or_default().push(p);
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (_, entry) in table.iter() {
+        let Entry::Unique(entity) = entry else {
+            continue;
+        };
+        let mut place = match entity.key {
+            EntityKey::Face(_) => corners.get(&entity.key).cloned().unwrap_or_default(),
+            EntityKey::Edge(edge) => {
+                let (a, b) = body.edge_vertices(edge).expect("a live edge");
+                vec![points[&a], points[&b]]
+            }
+            EntityKey::Vertex(_) | EntityKey::Body => continue,
+        };
+        place.sort_unstable();
+        out.insert(entity.key, place);
+    }
+    out
+}
+
+/// Whether `now` is what is left of `was`, or `was` grown: on its line and
+/// over a part of it, or in its plane.
+fn same_carrier(was: &Place, now: &Place) -> bool {
+    let f = |p: [i64; 3]| p.map(|x| x as f64 / 1e6);
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let size = |a: [f64; 3]| dot(a, a).sqrt();
+    if let ([a, b], [c, d]) = (was.as_slice(), now.as_slice()) {
+        let (from, along) = (f(*a), sub(f(*b), f(*a)));
+        let [c, d] = [c, d].map(|&p| sub(f(p), from));
+        let [s, t] = [c, d].map(|p| dot(along, p) / dot(along, along));
+        return size(cross(along, c)) < 1e-4
+            && size(cross(along, d)) < 1e-4
+            && s.max(t) > 1e-6
+            && s.min(t) < 1.0 - 1e-6;
+    }
+    let Some(&from) = was.first() else {
+        return false;
+    };
+    let spokes: Vec<_> = was.iter().map(|&p| sub(f(p), f(from))).collect();
+    let normal = (spokes.iter())
+        .flat_map(|&a| spokes.iter().map(move |&b| cross(a, b)))
+        .fold([0.0; 3], |n, m| if size(m) > size(n) { m } else { n });
+    now.iter()
+        .all(|&p| dot(normal, sub(f(p), f(from))).abs() < 1e-3)
+}
+
+/// What became of the names that a delete's readers held.
+#[derive(Default, Debug)]
+struct Names {
+    /// Those that denote their entity, or what is left of it.
+    held: usize,
+    /// Those whose entity went, and that resolve to nothing.
+    lost: usize,
+    /// Those that resolve to nothing though the entity stands, and spell a
+    /// deleted node, which told it or its piece.
+    told: usize,
+    /// Those that resolve to nothing though the entity stands, and spell no
+    /// deleted node.
+    missed: Vec<String>,
+    /// Those that denote something else, were changed and resolve to nothing
+    /// by a node that is gone, or that went and nobody said.
+    wrong: Vec<String>,
+}
+
+/// **Every named face and edge of every body that `target` is upstream of,
+/// each held by a selection of its own, and `target` deleted.** Each name is
+/// told by where its entity stood before and stands after, and one that still
+/// spells a deleted node has to be as it was and in the delete's report.
+///
+/// # Errors
+///
+/// The door that refused the delete.
+fn every_name(doc: &ProfileDoc, opts: &EvalOptions, target: RecipeNodeId) -> Result<Names, String> {
+    let mut names = Names::default();
+    let before = fixture::run(doc, opts);
+    let mut below = BTreeSet::from([target]);
+    loop {
+        let reads = |id: &RecipeNodeId| doc.upstream(*id).iter().any(|at| below.contains(at));
+        let more: Vec<_> = (doc.ids().into_iter())
+            .filter(|id| !below.contains(id) && reads(id))
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        below.extend(more);
+    }
+    let mut holding = doc.clone();
+    let mut held = Vec::new();
+    for id in doc.ids().into_iter().filter(|id| below.contains(id)) {
+        for (port, var) in (0u8..).zip(doc.outputs(id)) {
+            let one_body = matches!(before.read_body(var, 0), Ok(Ok(_)))
+                && !matches!(before.read_body(var, 1), Ok(Ok(_)));
+            let Some(table) = before.table(var).filter(|_| one_body) else {
+                continue;
+            };
+            for (name, entry) in table.iter() {
+                let read = BodyRead::plain(Operand::output(id, port));
+                let held_by = match (name.kind, entry) {
+                    (EntityKind::Edge, Entry::Unique(_)) => {
+                        Node::chamfer(read, len(0.01), vec![name.clone()])
+                    }
+                    (EntityKind::Face, Entry::Unique(_)) => {
+                        Node::shell(read, len(0.01), vec![name.clone()])
+                    }
+                    _ => continue,
+                };
+                let (doc, holder) = fixture::insert(holding, held_by);
+                holding = doc;
+                held.push((var, holder, name.clone()));
+            }
+        }
+    }
+    let Some(done) = try_deleted(&holding, target) else {
+        return Ok(names);
+    };
+    let (now, said) = done?;
+    let said: BTreeSet<StableName> = said
+        .iter()
+        .filter_map(|row| match row {
+            Maintenance::StrandedSelection { name, .. } => Some(name.name().clone()),
+            _ => None,
+        })
+        .collect();
+    let bare = deleted(doc, target);
+    let after = fixture::run(&bare, opts);
+    let gone: Vec<String> = (doc.ids().into_iter())
+        .filter(|&id| bare.node(id).is_none())
+        .flat_map(|id| {
+            let reads = doc.outputs(id).into_iter().map(|var| format!("{var:?}"));
+            reads.chain([format!("{id:?}")])
+        })
+        .collect();
+    let mut stood = BTreeMap::new();
+    let mut stands = BTreeMap::new();
+    for (was_in, holder, was) in held {
+        if now.node(holder).is_none() {
+            continue;
+        }
+        let select = now
+            .selection(fixture::selection_read(&now, holder))
+            .unwrap();
+        let (is_in, [is]) = (select.body.read, select.names.as_slice()) else {
+            panic!("one name stays one")
+        };
+        let table = before.table(was_in).unwrap();
+        let old = stood
+            .entry(was_in)
+            .or_insert_with(|| places(&before, was_in, table));
+        let Some(Entry::Unique(entity)) = table.lookup(&was) else {
+            unreachable!("held as a row")
+        };
+        let place = &old[&entity.key];
+        let what = || format!("{was}\n   is now {is}\n   stood at {place:?}");
+        let spells_gone = {
+            let is = format!("{is:?}");
+            gone.iter().any(|id| is.contains(id))
+        };
+        if spells_gone && *is != was {
+            names.wrong.push(format!("half rewritten: {}", what()));
+        }
+        if spells_gone && !said.contains(is) {
+            names.wrong.push(format!("strands unsaid: {}", what()));
+        }
+        // A member read alone has no table of its own, and a body that does
+        // not build has none.
+        let Some(table) = after.table(is_in).filter(|_| !select.body.is_indexed()) else {
+            continue;
+        };
+        let new = stands
+            .entry(is_in)
+            .or_insert_with(|| places(&after, is_in, table));
+        match table.denotes(is) {
+            Some(Entry::Unique(entity)) => {
+                let now = &new[&entity.key];
+                if now == place || !new.values().any(|p| p == place) && same_carrier(place, now) {
+                    names.held += 1;
+                } else {
+                    names
+                        .wrong
+                        .push(format!("another's: {}, at {now:?}", what()));
+                }
+            }
+            _ if new.values().any(|p| p == place) => match spells_gone {
+                true => names.told += 1,
+                false => names.missed.push(what()),
+            },
+            _ => names.lost += 1,
+        }
+    }
+    Ok(names)
+}
+
+fn read(node: RecipeNodeId) -> BodyRead<editor_core::Formula> {
+    Operand::output(node, 0).into()
+}
+
+fn listed(of: &[RecipeNodeId]) -> Bodies<editor_core::Formula> {
+    Bodies::spelled(of.iter().copied().map(read).collect())
+}
+
+impl Chain {
+    fn at(&self) -> RecipeNodeId {
+        match self.end {
+            Operand::Output { node, .. } => node,
+            _ => unreachable!("the end is an output"),
+        }
+    }
+
+    fn unite(&mut self, of: &[RecipeNodeId]) -> RecipeNodeId {
+        self.end = Operand::output(
+            self.insert(Node::Union {
+                members: listed(of),
+            }),
+            0,
+        );
+        self.at()
+    }
+
+    fn assemble(&mut self, of: &[RecipeNodeId]) -> RecipeNodeId {
+        self.end = Operand::output(
+            self.insert(Node::Assemble {
+                members: listed(of),
+            }),
+            0,
+        );
+        self.at()
+    }
+
+    fn intersect(&mut self, of: &[RecipeNodeId]) -> RecipeNodeId {
+        self.end = Operand::output(
+            self.insert(Node::Intersect {
+                members: listed(of),
+            }),
+            0,
+        );
+        self.at()
+    }
+
+    fn cut_by(&mut self, from: RecipeNodeId, tools: &[RecipeNodeId]) -> RecipeNodeId {
+        let (from, tool) = (read(from), listed(tools));
+        self.end = Operand::output(self.insert(Node::Subtract { from, tool }), 0);
+        self.at()
+    }
+
+    fn bevel(&mut self, corner: usize) -> RecipeNodeId {
+        self.put(Step::Chamfer(corner), 0.0)
+    }
+
+    /// `body` placed beside the block, slid by values alone.
+    fn shifted(&mut self, body: RecipeNodeId, by: [f64; 3]) -> RecipeNodeId {
+        use editor_core::TargetAxis::{X, Y, Z};
+        let space = fixture::space(&self.doc, self.beside);
+        let slides = [X, Y, Z]
+            .into_iter()
+            .zip(by)
+            .filter(|&(_, by)| by != 0.0)
+            .map(|(axis, by)| (editor_core::Coord::slide(axis), len(by)))
+            .collect();
+        let bundle = editor_core::Placed::unmated(slides).bundle();
+        self.insert(Node::place(read(body), Operand::Var(space), bundle))
+    }
+
+    fn boss(&mut self) -> RecipeNodeId {
+        self.bar((1.0, 2.0), (1.0, 2.0), (1.0, 3.0))
+    }
+
+    fn apart(&mut self) -> RecipeNodeId {
+        self.bar((9.0, 10.0), (0.0, 1.0), (0.0, 1.0))
+    }
+
+    fn notch(&mut self) -> RecipeNodeId {
+        self.bar((1.5, 2.5), (-1.0, 0.5), (-1.0, 4.0))
+    }
+
+    fn through(&mut self) -> RecipeNodeId {
+        self.bar((3.0, 3.4), (1.0, 2.0), (-1.0, 9.0))
+    }
+}
+
+/// A recipe, and what is deleted from it, each with how many names strand
+/// whose entity stands: what the deleted node made and another has the place
+/// of, and a piece that its wall told.
+type Recipe = (&'static str, fn() -> (Chain, Vec<(RecipeNodeId, usize)>));
+
+/// The recipes whose names are all looked at.
+const RECIPES: &[Recipe] = &[
+    ("one extrude is a cut's tool and a union's member", || {
+        let mut c = Chain::new();
+        let (doc, x) = block(c.doc.clone(), (1.0, 2.0), (1.0, 2.0), 3.0);
+        c.doc = doc;
+        let tool = c.shifted(x, [0.0, 0.0, -0.5]);
+        let member = c.shifted(x, [1.5, 0.0, 1.0]);
+        let cut = c.cut_by(c.block, &[tool]);
+        let union = c.unite(&[cut, member]);
+        let slot = c.bar((3.0, 3.4), (0.3, 0.6), (-1.0, 9.0));
+        c.cut_by(union, &[slot]);
+        c.bevel(2);
+        c.bevel(3);
+        (c, vec![(x, 0), (tool, 0), (member, 0), (cut, 0)])
+    }),
+    (
+        "one extrude is a cut's tool and an assemble's member",
+        || {
+            let mut c = Chain::new();
+            let (doc, x) = block(c.doc.clone(), (1.0, 2.0), (1.0, 2.0), 3.0);
+            c.doc = doc;
+            let tool = c.shifted(x, [0.0, 0.0, -0.5]);
+            let member = c.shifted(x, [9.0, 0.0, 0.0]);
+            let cut = c.cut_by(c.block, &[tool]);
+            c.assemble(&[cut, member]);
+            c.bevel(2);
+            (c, vec![(x, 0)])
+        },
+    ),
+    ("a cut united with its own tool", || {
+        let mut c = Chain::new();
+        let tool = c.bar((1.0, 2.0), (1.0, 2.0), (-1.0, 4.0));
+        let cut = c.cut_by(c.block, &[tool]);
+        c.unite(&[cut, tool]);
+        c.bevel(0);
+        c.bevel(2);
+        (c, vec![(tool, 0)])
+    }),
+    ("a notched part's copy in a union", || {
+        let mut c = Chain::placed();
+        let (part, notch) = (c.at(), c.notch());
+        let cut = c.cut_by(part, &[notch]);
+        let boss = c.bar((3.0, 3.5), (1.0, 2.0), (1.0, 3.0));
+        let union = c.unite(&[cut, boss]);
+        let slot = c.bar((3.0, 3.4), (-1.0, 0.3), (-1.0, 9.0));
+        c.cut_by(union, &[slot]);
+        (c, vec![(notch, 3), (boss, 0), (slot, 0)])
+    }),
+    ("a notched part's copy in an assemble", || {
+        let mut c = Chain::placed();
+        let (part, notch, apart) = (c.at(), c.notch(), c.apart());
+        let cut = c.cut_by(part, &[notch]);
+        c.assemble(&[cut, apart]);
+        (c, vec![(notch, 0), (apart, 0)])
+    }),
+    ("a notched part's copy split, and a half united", || {
+        let mut c = Chain::placed();
+        let (part, notch) = (c.at(), c.notch());
+        c.cut_by(part, &[notch]);
+        c.put(Step::Split, 0.0);
+        let boss = c.bar((3.0, 3.5), (1.0, 2.0), (1.0, 3.0));
+        c.unite(&[c.at(), boss]);
+        (c, vec![(notch, 0), (boss, 0)])
+    }),
+    ("a part's copy united, then bevelled and cut", || {
+        let mut c = Chain::placed();
+        let (part, boss, slot) = (c.at(), c.boss(), c.through());
+        c.unite(&[part, boss]);
+        let bevel = c.bevel(1);
+        c.cut_by(bevel, &[slot]);
+        (c, vec![(boss, 0), (bevel, 0)])
+    }),
+    ("a part's copy united, copied, and united again", || {
+        let mut c = Chain::placed();
+        let (part, boss) = (c.at(), c.boss());
+        let union = c.unite(&[part, boss]);
+        let copy = c.shifted(union, [2.0, 0.5, 0.0]);
+        let bevel = c.bevel(1);
+        c.unite(&[bevel, copy]);
+        (c, vec![(boss, 0), (bevel, 2)])
+    }),
+    ("an assemble in a union, copied and split", || {
+        let mut c = Chain::new();
+        let (apart, boss) = (c.apart(), c.boss());
+        let both = c.assemble(&[c.block, apart]);
+        c.shifted(both, [0.0, 5.0, 0.0]);
+        c.put(Step::Split, 0.0);
+        c.unite(&[both, boss]);
+        (c, vec![(apart, 0), (boss, 0)])
+    }),
+    ("a union read beside its own member", || {
+        let mut c = Chain::new();
+        let boss = c.boss();
+        let union = c.unite(&[c.block, boss]);
+        let moved = c.shifted(union, [2.0, 0.5, 0.0]);
+        c.unite(&[union, moved]);
+        c.bevel(0);
+        (c, vec![(boss, 0)])
+    }),
+    ("a blend in a union, slotted and halved", || {
+        let mut c = Chain::new();
+        let (boss, notch) = (c.boss(), c.notch());
+        let bevel = c.bevel(0);
+        let union = c.unite(&[bevel, boss]);
+        c.cut_by(union, &[notch]);
+        c.put(Step::Split, 0.0);
+        c.put(Step::Mirror, 0.0);
+        (c, vec![(bevel, 6), (boss, 0), (notch, 0)])
+    }),
+    ("a cut that is another's tool", || {
+        let mut c = Chain::new();
+        let (notch, slot) = (c.notch(), c.through());
+        let cut = c.cut_by(c.block, &[notch, slot]);
+        let slab = c.bar((-1.0, 9.0), (0.2, 9.0), (1.0, 1.7));
+        c.cut_by(slab, &[cut]);
+        (c, vec![(notch, 0), (cut, 0)])
+    }),
+];
+
+/// **Every name that a delete's readers hold denotes what it denoted, or
+/// strands whole and is reported.**
+#[test]
+fn every_name_past_a_delete_is_its_entitys_or_is_reported() {
+    let mut wrong = Vec::new();
+    for (what, recipe) in RECIPES {
+        let (chain, targets) = recipe();
+        let ev = fixture::run(&chain.doc, &chain.opts);
+        for id in chain.doc.ids() {
+            assert!(ev.stand(id).is_ok(), "{what}: {:?}", ev.node_error(id));
+        }
+        for (i, (target, told)) in targets.into_iter().enumerate() {
+            match every_name(&chain.doc, &chain.opts, target) {
+                Ok(names) => {
+                    assert!(names.held > 0, "{what}, {i}");
+                    if names.told != told {
+                        let now = names.told;
+                        wrong.push(format!(
+                            "{what}, {i}: {now} are told by what went, not {told}"
+                        ));
+                    }
+                    let bad = names.wrong.into_iter().chain(names.missed);
+                    wrong.extend(bad.take(2).map(|e| format!("{what}, {i}: {e}")));
+                }
+                Err(e) => wrong.push(format!("{what}, {i}: refused, {e}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **What an intersect or a cut says of a piece of an assemble is not
+/// returned yet**
+/// (`work/doctail/an-assemble-deleted-below-an-intersect-strands-its-names.md`):
+/// each such name resolves to nothing, and to nothing else.
+#[test]
+fn a_name_through_an_assembles_piece_refuses_and_is_no_others() {
+    for cut in [false, true] {
+        let mut c = Chain::new();
+        let (apart, notch) = (c.apart(), c.notch());
+        let both = c.assemble(&[c.block, apart]);
+        if cut {
+            c.cut_by(both, &[notch]);
+        } else {
+            let all = c.bar((-20.0, 21.0), (-20.0, 20.0), (-20.0, 20.0));
+            c.intersect(&[both, all]);
+        }
+        let names = every_name(&c.doc, &c.opts, apart).expect("it applies");
+        assert!(names.wrong.is_empty(), "{}", names.wrong.join("\n"));
+        assert!(!names.missed.is_empty(), "the row is done: cut {cut}");
+    }
+}
+
+/// **A selection of several names is handed over whole**, in whichever order
+/// what they return to sorts: an edge of a bevelled block and one of a boss,
+/// blended together on their union.
+#[test]
+fn a_selection_of_two_names_is_handed_over() {
+    let mut c = Chain::new();
+    let boss = c.boss();
+    let is_boss =
+        |id: &RecipeNodeId| *id != c.block && matches!(c.doc.node(*id), Some(Node::Extrude { .. }));
+    let drawn = c.doc.ids().into_iter().find(is_boss).unwrap();
+    let bevel = c.bevel(0);
+    let union = c.unite(&[bevel, boss]);
+    let rim = fixture::prism_edges(&c.doc, drawn, 4)[1].clone();
+    let mut names = vec![c.upright(2), c.name(&rim)];
+    names.sort();
+    let last = c.insert(Node::chamfer(read(union), len(0.1), names));
+    built(&c.doc, last, &c.opts).expect("it builds");
+    for gone in [bevel, boss] {
+        let (doc, _) = try_deleted(&c.doc, gone).unwrap().expect("it applies");
+        let held = fixture::selected(&doc, fixture::selection_read(&doc, last));
+        assert_eq!(held.len(), 2);
+    }
+}
+
+/// **A paint that holds a deleted feature's body is reported** (DM7), though
+/// a node that stays minted its name: a face of a bevelled block, painted on
+/// the block's union with a boss.
+#[test]
+fn a_paint_that_spells_a_deleted_node_is_reported() {
+    let mut c = Chain::new();
+    let (boss, bevel) = (c.boss(), c.bevel(0));
+    let union = c.unite(&[bevel, boss]);
+    let name = c.name(&c.cap());
+    let paint = DocEdit::SetAppearance {
+        body: fixture::out(&c.doc, union),
+        name: name.clone(),
+        attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(9, 8, 7)),
+    };
+    c.doc = c.doc.apply(&paint, Tol::witness()).expect("it paints").doc;
+    let (_, said) = try_deleted(&c.doc, bevel).unwrap().expect("it applies");
+    let paints = said.iter().filter(|row| {
+        matches!(row, Maintenance::StrandedAppearance { name: held, .. } if *held.name() == name)
+    });
+    assert_eq!(paints.count(), 1, "{said:?}");
+}
+
+/// **A mated copy of what a deleted feature made copies what the feature
+/// continues**, its mate's own side with it.
+///
+/// *Not yet* where the copy holds several mates
+/// (`work/doctail/a-delete-under-a-copy-with-several-mates-is-refused.md`).
+#[test]
+fn a_mated_copy_is_handed_the_body_and_its_mate_the_names() {
+    for united in [false, true] {
+        let mut c = Chain::new();
+        let gone = if united {
+            let boss = c.boss();
+            c.unite(&[c.block, boss]);
+            boss
+        } else {
+            c.bevel(0)
+        };
+        let face = |of: Operand, name| Operand::select(of, vec![name]);
+        let mate = fixture::same(
+            fixture::plane(face(c.end.clone(), c.name(&c.cap()))),
+            fixture::plane(face(Operand::output(c.block, 0), c.cap())),
+        );
+        let bundle = editor_core::Placed::of(&c.doc, vec![mate], Vec::new()).bundle();
+        let space = fixture::space(&c.doc, c.block);
+        let node = Node::place(read(c.at()), Operand::Var(space), bundle);
+        let copy = c.insert(node);
+        built(&c.doc, copy, &c.opts).expect("it builds");
+        let (doc, said) = try_deleted(&c.doc, gone).unwrap().expect("it applies");
+        assert!(
+            said.iter().all(|row| row.stranded_name().is_none()),
+            "{said:?}"
+        );
+        editor_core::persist::save(&doc, Tol::witness()).expect("it saves");
+        assert_eq!(built(&doc, copy, &c.opts).expect("it builds").0, 6);
+    }
+}
+
+/// **Random chains, one feature deleted from each**: no name lands on another
+/// entity, none is half rewritten, none that spells a deleted node goes
+/// unsaid, and no delete is refused by a door.
+#[test]
+fn no_random_delete_moves_a_name_or_strands_one_unsaid() {
+    let mut rng = test_utils::fuzz::start("delete-hands-over-every-name");
+    let (mut held, mut deletes) = (0, 0);
+    for _ in 0..test_utils::fuzz::scaled(40) {
+        let mut chain = if rng.below(4) == 0 {
+            Chain::placed()
+        } else {
+            Chain::new()
+        };
+        let mut ends = vec![chain.at()];
+        let mut gone = Vec::new();
+        for _ in 0..3 + rng.below(3) {
+            let mut next = chain.clone();
+            let (kind, end) = (rng.below(12), chain.at());
+            let mut span = |lo: f64, hi: f64, least: f64, most: f64| {
+                let from = (rng.range(lo, hi) * 100.0).round() / 100.0;
+                (
+                    from,
+                    from + (rng.range(least, most) * 100.0).round() / 100.0,
+                )
+            };
+            let (x, y, z) = (
+                span(-0.5, 3.5, 0.3, 3.0),
+                span(-0.5, 2.5, 0.3, 3.0),
+                span(-0.5, 1.5, 0.5, 3.0),
+            );
+            let old = ends[rng.below(ends.len())];
+            let corner = rng.below(4);
+            // A step that a kernel refuses is drawn again as another.
+            let put = catch_unwind(AssertUnwindSafe(|| {
+                let target = match kind {
+                    0 | 1 => next.bevel(corner),
+                    2 => next.put(Step::Split, 0.0),
+                    3 => next.put(Step::Mirror, 0.0),
+                    4 => next.put(Step::Place, 0.0),
+                    5 | 6 => {
+                        let bar = next.bar(x, y, z);
+                        next.unite(&[end, bar]);
+                        bar
+                    }
+                    7 | 8 => {
+                        let bar = next.bar(x, y, z);
+                        next.cut_by(end, &[bar]);
+                        bar
+                    }
+                    9 => {
+                        let copy = next.shifted(old, [x.1, y.1, z.1]);
+                        next.unite(&[end, copy]);
+                        copy
+                    }
+                    10 => next.unite(&[end, old]),
+                    _ => next.put(Step::Assemble, 20.0),
+                };
+                let ev = fixture::run(&next.doc, &next.opts);
+                let builds = |id| ev.stand(id).is_ok();
+                assert!(next.doc.ids().into_iter().all(builds));
+                target
+            }));
+            if let Ok(target) = put {
+                ends.push(next.at());
+                gone.push(target);
+                chain = next;
+            }
+        }
+        let Some(&target) = gone.get(rng.below(gone.len().max(1))) else {
+            continue;
+        };
+        let names = every_name(&chain.doc, &chain.opts, target)
+            .unwrap_or_else(|e| panic!("refused, {e}; {}", test_utils::fuzz::replay()));
+        assert!(
+            names.wrong.is_empty(),
+            "{}\n{}",
+            names.wrong.join("\n"),
+            test_utils::fuzz::replay()
+        );
+        held += names.held;
+        deletes += 1;
+    }
+    println!("{deletes} deletes, {held} names held");
 }
