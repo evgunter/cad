@@ -2535,29 +2535,29 @@ pub struct ScrewSweepRefusal {
 }
 
 impl ScrewSweepRefusal {
-    /// The kernel's text with each segment it names written as the piece
-    /// it is. The kernel writes text alone, so each stands there as its
-    /// index in `segments` between two marks, and is written in its place.
+    /// The kernel's sentence, each segment it names written as the piece
+    /// it is.
+    ///
+    /// # Panics
+    ///
+    /// For a segment whose piece `segments` does not hold: the door that
+    /// built the refusal lists each one its sentence names.
     fn say_source(
         &self,
         f: &mut crate::Sentence,
         by: crate::spoken::Speaker<'_>,
     ) -> core::fmt::Result {
-        const MARK: char = '\0';
-        let label = |at: sweep::LoopSegment| {
-            self.segments
-                .iter()
-                .position(|(named, _)| *named == at)
-                .map_or_else(|| at.to_string(), |k| format!("{MARK}{k}{MARK}"))
-        };
         // reads-at: build — a node's refusal is read at the build that ran it
         let at = Some(geom_brep::recourse::Reading::Build.into());
-        let text = core::fmt::from_fn(|f| self.source.write_labelled(f, at, &label)).to_string();
-        for (i, part) in text.split(MARK).enumerate() {
-            let named = (i % 2 == 1).then(|| part.parse::<usize>().ok()).flatten();
-            match named.and_then(|k| self.segments.get(k)) {
-                Some((_, piece)) => f.append(crate::names::words::piece(piece, self.section, by)),
-                None => f.write_str(part)?,
+        for part in self.source.parts(at) {
+            match part {
+                sweep::RefusalPart::Words(words) => f.write_str(&words)?,
+                sweep::RefusalPart::Segment(named) => {
+                    let Some((_, piece)) = self.segments.iter().find(|(at, _)| *at == named) else {
+                        unreachable!("the refusal names {named} and holds no piece for it")
+                    };
+                    f.append(crate::names::words::piece(piece, self.section, by));
+                }
             }
         }
         Ok(())

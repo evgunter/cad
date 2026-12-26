@@ -77,7 +77,7 @@ fn no_piece(l: usize, at: &[usize]) -> ! {
 
 /// The piece canonical segment `k` of loop `l` is.
 #[track_caller]
-fn edge_at(pieces: &ProfilePieces, l: usize, k: usize) -> ProfileEdgeRef {
+pub(crate) fn edge_at(pieces: &ProfilePieces, l: usize, k: usize) -> ProfileEdgeRef {
     match pieces.edge(l, k) {
         Some(piece) => piece,
         None => no_piece(l, &[k]),

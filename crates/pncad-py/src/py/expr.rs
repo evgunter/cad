@@ -480,7 +480,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for Wide {
         let written = obj.cast::<pyo3::types::PyInt>()?;
         // An int past every float has none near it.
         let nearest = written.extract::<f64>().unwrap_or(f64::INFINITY);
-        let exact = nearest.is_finite() && written.eq(nearest)?;
+        let exact = nearest.is_finite() && PyAnyMethods::eq(&**written, nearest)?;
         Ok(Self {
             nearest,
             inexact: (!exact).then(|| written.to_string()),

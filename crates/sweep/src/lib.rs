@@ -171,7 +171,7 @@ pub use revolve::{
     RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
     revolve, revolve_admits, revolved_caps,
 };
-pub use screw::{ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
+pub use screw::{RefusalPart, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path
 // legs through it — the LIB-U4 exact-path territory): a caller must

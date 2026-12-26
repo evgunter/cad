@@ -260,193 +260,164 @@ fn outline_leg(segment: usize) -> LoopSegment {
     }
 }
 
-impl ScrewSweepError {
-    /// The segments of the section that the refusal names, each once.
-    #[must_use]
-    pub fn segments(&self) -> Vec<LoopSegment> {
-        match self {
-            Self::EllipseUnbuilt { segment } | Self::Wall { segment, .. } => vec![*segment],
-            Self::DegenerateArc { segment } => vec![outline_leg(*segment)],
-            Self::TurnsMeet { segments, .. }
-            | Self::TurnsUndecided { segments, .. }
-            | Self::TurnsFault { segments, .. } => {
-                let [a, b] = *segments;
-                if a == b { vec![a] } else { vec![a, b] }
-            }
-            Self::Band(_)
-            | Self::EmptyProfile
-            | Self::NotCertifying
-            | Self::Axis { .. }
-            | Self::NoClimb
-            | Self::NoRise
-            | Self::MeetsAxis
-            | Self::OutlineOpen
-            | Self::Undecided { .. }
-            | Self::Turn(_)
-            | Self::SeamStructure { .. }
-            | Self::NotFinished { .. }
-            | Self::Op { .. } => Vec::new(),
-        }
+/// **One stretch of a refusal's sentence** ([`ScrewSweepError::parts`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefusalPart {
+    /// Words, as they stand.
+    Words(String),
+    /// A segment of the section, where the sentence names it.
+    Segment(LoopSegment),
+}
+
+/// A sentence being put together, in order.
+struct Parts(Vec<RefusalPart>);
+
+impl Parts {
+    fn said(words: impl fmt::Display) -> Self {
+        Self(Vec::new()).words(words)
     }
 
+    fn words(mut self, words: impl fmt::Display) -> Self {
+        self.0.push(RefusalPart::Words(words.to_string()));
+        self
+    }
+
+    fn segment(mut self, segment: LoopSegment) -> Self {
+        self.0.push(RefusalPart::Segment(segment));
+        self
+    }
+
+    /// `[a, b]` as two places of the section `turns` climbs apart.
+    fn apart(self, turns: usize, joint: &str, [a, b]: [LoopSegment; 2]) -> Self {
+        let on = match turns {
+            0 => " of itself".to_owned(),
+            1 => " of itself one climb on".to_owned(),
+            k => format!(" of itself {k} climbs on"),
+        };
+        self.segment(a).words(joint).segment(b).words(on)
+    }
+}
+
+impl ScrewSweepError {
+    /// Its sentence, each segment as the kernel counts it.
     fn write(
         &self,
         f: &mut fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> fmt::Result {
-        self.write_labelled(f, at, &|segment| segment.to_string())
+        self.parts(at).iter().try_for_each(|part| match part {
+            RefusalPart::Words(words) => f.write_str(words),
+            RefusalPart::Segment(segment) => write!(f, "{segment}"),
+        })
     }
 
-    /// **This refusal's text with each segment spelled by `label`**, so a
-    /// door whose author counts the section's segments another way can
-    /// name them in its own count. `at` reads the ending as `render` does;
-    /// `None` is the payload alone.
-    ///
-    /// # Errors
-    ///
-    /// What `f` returns.
-    pub fn write_labelled(
-        &self,
-        f: &mut fmt::Formatter<'_>,
-        at: Option<geom_brep::recourse::ReadAt>,
-        label: &dyn Fn(LoopSegment) -> String,
-    ) -> fmt::Result {
-        let apart = |turns: usize| match turns {
-            0 => "itself".to_owned(),
-            1 => "itself one climb on".to_owned(),
-            k => format!("itself {k} climbs on"),
-        };
-        match self {
-            Self::Band(e) => write!(f, "{e}"),
-            Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
-            Self::EllipseUnbuilt { segment } => write!(
-                f,
-                "the section's {} {}",
-                label(*segment),
-                crate::swept::ELLIPSE_UNBUILT
-            ),
-            Self::NotCertifying => write!(
-                f,
+    /// **This refusal's sentence as its parts, in order**: a door whose
+    /// author counts the section's segments another way writes each
+    /// [`RefusalPart::Segment`] in its own count and the words as they
+    /// stand. `Display` joins the parts with the kernel's count. `at` reads
+    /// the ending as `render` does; `None` is the payload alone.
+    #[must_use]
+    pub fn parts(&self, at: Option<geom_brep::recourse::ReadAt>) -> Vec<RefusalPart> {
+        use geom_brep::recourse::read_at;
+        let said = match self {
+            Self::Band(e) => Parts::said(e),
+            Self::EmptyProfile => Parts::said(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt { segment } => Parts::said("the section's ")
+                .segment(*segment)
+                .words(format_args!(" {}", crate::swept::ELLIPSE_UNBUILT)),
+            Self::NotCertifying => Parts::said(format_args!(
                 "a screw's wall is a certified fit, and a derivative carries no certificate. {}",
                 geom_core::NOT_YET_ENDING
-            ),
-            Self::Axis { source } => {
-                write!(
-                    f,
-                    "the screw's axis: {}",
-                    geom_brep::recourse::read_at(source.as_ref(), at)
-                )
-            }
-            Self::NoClimb => write!(
-                f,
+            )),
+            Self::Axis { source } => Parts::said(format_args!(
+                "the screw's axis: {}",
+                read_at(source.as_ref(), at)
+            )),
+            Self::NoClimb => Parts::said(
                 "the screw's climb is zero at tolerance, so it does not leave its own turn. \
-                 Recourse: give a climb, or revolve the section"
+                 Recourse: give a climb, or revolve the section",
             ),
-            Self::NoRise => write!(
-                f,
+            Self::NoRise => Parts::said(
                 "the screw's turns are not a positive number that rises by a height at \
                  tolerance. Recourse: give a positive number of turns; the climb's sign is the \
-                 hand"
+                 hand",
             ),
-            Self::MeetsAxis => write!(
-                f,
+            Self::MeetsAxis => Parts::said(
                 "the section touches or crosses the screw's axis. Recourse: move it clear of \
-                 the axis"
+                 the axis",
             ),
-            Self::OutlineOpen => write!(
-                f,
+            Self::OutlineOpen => Parts::said(
                 "the outline's end is not its start moved along the axis by one climb, so a \
                  turn does not close onto the next. Recourse: end the outline one climb from \
-                 its start, at the same distance from the axis"
+                 its start, at the same distance from the axis",
             ),
-            Self::DegenerateArc { segment } => write!(
-                f,
-                "the arc of the outline's {} has no radius or no sweep at tolerance. {}",
-                label(outline_leg(*segment)),
-                geom_core::MOVE_RECOURSE
-            ),
-            Self::Undecided { read, source } => write!(
-                f,
-                "{}",
-                source.undecided(
-                    question(*read),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE)
-                )
-            ),
-            Self::TurnsMeet { turns, segments } => write!(
-                f,
-                "two turns of the sweep would meet: the section's {} meets {} of {}. Recourse: \
-                 give a longer climb, or a section that is shorter along the axis",
-                label(segments[0]),
-                label(segments[1]),
-                apart(*turns)
-            ),
+            Self::DegenerateArc { segment } => Parts::said("the arc of the outline's ")
+                .segment(outline_leg(*segment))
+                .words(format_args!(
+                    " has no radius or no sweep at tolerance. {}",
+                    geom_core::MOVE_RECOURSE
+                )),
+            Self::Undecided { read, source } => Parts::said(source.undecided(
+                question(*read),
+                source.ending(geom_core::COINCIDENCE_RECOURSE),
+            )),
+            Self::TurnsMeet { turns, segments } => {
+                Parts::said("two turns of the sweep would meet: the section's ")
+                    .apart(*turns, " meets ", *segments)
+                    .words(
+                        ". Recourse: give a longer climb, or a section that is shorter along \
+                         the axis",
+                    )
+            }
             Self::TurnsUndecided {
                 turns,
                 segments,
-                source: Some(source),
-            } => write!(
-                f,
-                "{}",
-                source.undecided(
-                    format_args!(
-                        "whether the section's {} is clear of {} of {}",
-                        label(segments[0]),
-                        label(segments[1]),
-                        apart(*turns)
+                source,
+            } => {
+                let asked =
+                    Parts::said("whether the section's ").apart(*turns, " is clear of ", *segments);
+                match source {
+                    // The question is said already, so its verdict follows it.
+                    Some(source) => asked.words(
+                        source.undecided("", source.ending(geom_core::COINCIDENCE_RECOURSE)),
                     ),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE)
-                )
-            ),
-            Self::TurnsUndecided {
-                turns,
-                segments,
-                source: None,
-            } => write!(
-                f,
-                "whether the section's {} is clear of {} of {} has no answer here. {}",
-                label(segments[0]),
-                label(segments[1]),
-                apart(*turns),
-                geom_core::NOT_YET_ENDING
-            ),
-            Self::TurnsFault { segments, readings } => write!(
-                f,
-                "the kernel's readings of where the section's {} and {} meet a turn on \
-                 contradict each other ({readings}). {}",
-                label(segments[0]),
-                label(segments[1]),
-                geom_core::KERNEL_DEFECT_ENDING
-            ),
-            Self::Wall { segment, source } => {
-                write!(
-                    f,
-                    "the wall of the section's {}: {source}. {}",
-                    label(*segment),
-                    source.recourse()
-                )
+                    None => asked.words(format_args!(
+                        " has no answer here. {}",
+                        geom_core::NOT_YET_ENDING
+                    )),
+                }
             }
-            Self::Turn(source) => {
-                write!(f, "the screw's turn: {source}. {}", source.recourse())
+            Self::TurnsFault { segments, readings } => {
+                Parts::said("the kernel's readings of where the section's ")
+                    .segment(segments[0])
+                    .words(" and ")
+                    .segment(segments[1])
+                    .words(format_args!(
+                        " meet a turn on contradict each other ({readings}). {}",
+                        geom_core::KERNEL_DEFECT_ENDING
+                    ))
             }
-            Self::SeamStructure { source } => write!(
-                f,
+            Self::Wall { segment, source } => Parts::said("the wall of the section's ")
+                .segment(*segment)
+                .words(format_args!(": {source}. {}", source.recourse())),
+            Self::Turn(source) => Parts::said(format_args!(
+                "the screw's turn: {source}. {}",
+                source.recourse()
+            )),
+            Self::SeamStructure { source } => Parts::said(format_args!(
                 "a wall's boundary row did not stand as a curve: {source}. {}",
                 geom_core::KERNEL_DEFECT_ENDING
-            ),
-            Self::NotFinished { findings } => {
-                write!(
-                    f,
-                    "the swept body is not a finished body: {}",
-                    geom_brep::recourse::read_at(findings, at)
-                )
-            }
-            Self::Op { source } => write!(
-                f,
+            )),
+            Self::NotFinished { findings } => Parts::said(format_args!(
+                "the swept body is not a finished body: {}",
+                read_at(findings, at)
+            )),
+            Self::Op { source } => Parts::said(format_args!(
                 "an Euler operation of the screw sweep refused: {}",
-                geom_brep::recourse::read_at(source, at)
-            ),
-        }
+                read_at(source, at)
+            )),
+        };
+        said.0
     }
 }
 

@@ -6784,10 +6784,16 @@ fn screw_refusal(
     section: RecipeNodeId,
     pieces: &super::ProfilePieces,
 ) -> super::ScrewSweepRefusal {
+    // Which segments a sentence names is one list, whoever reads its ending.
     let segments = source
-        .segments()
+        .parts(None)
         .into_iter()
-        .filter_map(|at| Some((at, pieces.edge(at.loop_index, at.segment)?)))
+        .filter_map(|part| match part {
+            sweep::RefusalPart::Segment(at) => {
+                Some((at, names::edge_at(pieces, at.loop_index, at.segment)))
+            }
+            sweep::RefusalPart::Words(_) => None,
+        })
         .collect();
     super::ScrewSweepRefusal {
         source,

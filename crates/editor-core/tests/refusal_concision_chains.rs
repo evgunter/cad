@@ -2416,14 +2416,19 @@ fn revolve() -> Vec<(String, NodeErrorKind)> {
         .collect()
 }
 
-/// Every arm of a screw's refusal, its segments said as the kernel counts
-/// them: `a_document_sweeps_along_a_screw` holds them said as steps.
+/// Every arm of a screw's refusal, its segments said as the steps that
+/// draw them.
 fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     use sweep::ScrewSweepError as E;
     let at = |segment| sweep::LoopSegment {
         loop_index: 0,
         segment,
+    };
+    let leg = |k: usize| editor_core::ProfileEdgeRef::Piece {
+        step: editor_core::StepId::new(0, k as u64),
+        role: editor_core::PieceRole::Leg,
+        member: Vec::new(),
     };
     let segments = [at(0), at(2)];
     [
@@ -2515,7 +2520,7 @@ fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
         let refusal = editor_core::ScrewSweepRefusal {
             source,
             section: RecipeNodeId::new(0, tagged(3)),
-            segments: Vec::new(),
+            segments: (0..4).map(|k| (at(k), leg(k))).collect(),
         };
         row(
             &format!("ScrewSweep/{n}"),
