@@ -48,8 +48,9 @@
 //! stretch of the side, as a region of the locus, not a curve. Where the
 //! partner crosses the stretch at two points decided more than ε apart,
 //! one arc leaves the wall there and another enters, and the region says
-//! nothing of which the carrier follows: a chain that passes through such a
-//! stretch in its middle is refused ([`Shortfall::JoinsArms`]). Two
+//! nothing of which the carrier follows: a chain that comes to such a
+//! stretch, or leaves it, and holds both crossings on its own part of it is
+//! refused ([`Shortfall::JoinsArms`]). Two
 //! stretches of one side link where their overlap reads within ε. A
 //! carrier near a side that it does not run along is an arc's or none:
 //! nothing ties two arcs it joins to each other.
@@ -159,8 +160,8 @@ pub(crate) enum Shortfall {
     Short,
     /// A walk resolved no count, or a linking or end reading no sign.
     Undecided,
-    /// The chain passes through a side's stretch in its middle, and the
-    /// partner crosses the stretch at two points decided apart
+    /// The chain comes to a side's stretch or leaves it, and the partner
+    /// crosses the chain's part of the stretch at two points decided apart
     /// ([`joins_two_arms`]): it is within ε of the locus and joins two arcs.
     JoinsArms,
     /// [`Self::Undecided`] from the reading of whether a chart chain's
@@ -1085,35 +1086,57 @@ fn arms_apart<T: CertifiedBounds>(
             .any(|run| nearest(at(run[0].0), at(run[run.len() - 1].1)) > eps)
 }
 
-/// Whether a chain of `pieces` over the windows `clipped` passes through a
-/// side's stretch in its middle, from one arm of the locus to another
-/// ([`arms_apart`]): a run of windows holding one side's stretch, neither
-/// the chain's first nor its last, whose stretch the partner crosses at two
-/// points decided apart. A run that starts or ends the chain holds an end
-/// of the carrier on the side, and a chain that is all one run lies along
-/// it: neither joins two arms.
+/// Whether a chain of `pieces` over the windows `clipped` passes along a
+/// side's stretch from one arm of the locus to another ([`arms_apart`]): a
+/// run of windows holding one side's stretch, over which the carrier meets
+/// two crossings of the partner decided apart. A run that starts or ends the
+/// chain is read from the carrier's own end `ends` on, for the side past
+/// that end is no part of the chain's: an arc that starts at its crossing
+/// keeps to one side of it, and a chain that ends past two has joined their
+/// arms. A chain that is all one run lies along the side, which is its edge,
+/// and joins nothing.
+///
+/// `through` is where the carrier passes from window `k - 1` to window `k`,
+/// for `k` from 1.
 fn joins_two_arms<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     readers: &[Option<SectionReader>; 4],
     (domain, eps): (UvRect, f64),
     (pieces, clipped): (&[Piece], &[UvRect]),
+    (ends, through): ([(f64, f64); 2], impl Fn(usize) -> (f64, f64)),
 ) -> bool {
     let mut from = 0;
     pieces.chunk_by(|p, q| p == q).any(|run| {
         let held = from..from + run.len();
         from = held.end;
-        let (Piece::Side(side), true) = (run[0], held.start > 0 && held.end < pieces.len()) else {
+        let (starts, stops) = (held.start == 0, held.end == pieces.len());
+        let (Piece::Side(side), false) = (run[0], starts && stops) else {
             return false;
         };
-        let stretch =
-            clipped[held]
-                .iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
-                    let (a, b) = along(side, *r);
-                    (lo.min(a), hi.max(b))
-                });
-        reader_of(readers, side)
-            .is_some_and(|reader| arms_apart(boxes, reader, (side, domain), stretch, eps))
+        let place = |p| split(p, side).1;
+        // The run's stretch, cut at the carrier's end there where it has
+        // one, which lies the way the carrier leaves the run.
+        let (lo, hi) = clipped[held.clone()]
+            .iter()
+            .map(|r| along(side, *r))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+                (lo.min(a), hi.max(b))
+            });
+        let cut = if starts {
+            Some((place(ends[0]), place(through(held.end))))
+        } else if stops {
+            Some((place(ends[1]), place(through(held.start))))
+        } else {
+            None
+        };
+        let stretch = match cut {
+            Some((end, on)) if end < on => (lo.max(end), hi),
+            Some((end, on)) if on < end => (lo, hi.min(end)),
+            _ => (lo, hi),
+        };
+        stretch.0 < stretch.1
+            && reader_of(readers, side)
+                .is_some_and(|reader| arms_apart(boxes, reader, (side, domain), stretch, eps))
     })
 }
 
@@ -1127,7 +1150,7 @@ fn joins_two_arms<T: CertifiedBounds>(
 ///   whose claim is the node's own reading and whose arc ends at the
 ///   node, the carrier's end.
 /// - **Consecutive windows:** their pieces meet ([`link`]).
-/// - **A side's stretch in the chain's middle** joins no two arms
+/// - **A side's stretch that the chain comes to or leaves** joins no two arms
 ///   ([`joins_two_arms`]).
 /// - **The last window and the first:** their pieces meet too, where the
 ///   carrier's ends are not read apart ([`closes`]), each window holds
@@ -1207,7 +1230,15 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         }
         other => other?,
     };
-    if joins_two_arms(boxes, &readers, (domain, band.zero()), (&pieces, &clipped)) {
+    if joins_two_arms(
+        boxes,
+        &readers,
+        (domain, band.zero()),
+        (&pieces, &clipped),
+        ([start.0, end.0], |k: usize| {
+            chart_point(pcurve, windows[k].0.ends.0)
+        }),
+    ) {
         return Err(Shortfall::JoinsArms.into());
     }
     let n = windows.len() - 1;

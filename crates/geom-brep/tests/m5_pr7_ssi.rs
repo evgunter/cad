@@ -5818,6 +5818,96 @@ fn two_arms_are_not_joined_across_the_gap_between_them() {
     }
 }
 
+/// The wall `y = z − f(x)`, `x` from `−½` to `x1` along `u` and `z` over
+/// `[0, 1]` along `v`, for the quadratic `f` of coefficients `c`: the plane
+/// `y = 0` cuts it in `z = f(x)`, which leaves by the low side at each root.
+fn dipping_wall([c0, c1, c2]: [f64; 3], x1: f64) -> NurbsSurface<f64> {
+    let x0 = -0.5;
+    let f = |x: f64| c0 + x * (c1 + x * c2);
+    let w = x1 - x0;
+    let rows = [
+        (x0, f(x0)),
+        (x0 + 0.5 * w, f(x0) + 0.5 * w * (c1 + 2.0 * c2 * x0)),
+        (x1, f(x1)),
+    ];
+    let control = rows
+        .into_iter()
+        .flat_map(|(x, f)| [0.0, 1.0].map(|z| Point3::new(x, z - f, z)))
+        .collect();
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap()
+}
+
+/// **Nor where the chain ends beside the side it passes along.** On
+/// [`dipping_wall`] the right arm leaves by the wall's right side while it
+/// is under ε above the low one, so a chain from the left arm's top past
+/// both crossings ends on the low side's stretch, and no window of it past
+/// them holds an arc. Two such walls refuse. On a third the arms stand far
+/// enough apart to be read, each starts at its own crossing on the side, and
+/// they are answered: what a chain passes past its own end is not read
+/// against it. All at ε 1e-6, whatever the run's.
+///
+/// Red on the first two with `one_arc::joins_two_arms` reading only a run in
+/// a chain's middle.
+#[test]
+fn an_arm_that_ends_beside_the_side_is_not_joined_to_the_other() {
+    let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let dom = SsiDomain {
+        center: Point3::new(0.0, 0.0, 0.5),
+        half_extent: 3.0,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    let cut = |c, x1| ssi::plane_nurbs_ssi(&plane, &dipping_wall(c, x1), dom, band);
+    for (c, x1) in [
+        (
+            [
+                -6.237_883_148_239_444e-9,
+                8.768_301_702_817_984e-5,
+                0.738_762_503_642_055_4,
+            ],
+            0.000_924_910_296_487_415_3,
+        ),
+        (
+            [
+                9.248_871_071_233_908e-9,
+                -8.623_133_806_031_213e-5,
+                0.042_413_897_858_838_94,
+            ],
+            0.004_336_780_085_084_536,
+        ),
+    ] {
+        let refused = cut(c, x1).map(|out| out.branches.len());
+        assert!(
+            matches!(&refused, Err(e) if e.to_string().contains("it joins two arcs")),
+            "{c:?} to {x1}: {refused:?}"
+        );
+    }
+    // `8x² − 2·gap²`, whose roots are `±gap/2`, at a gap of 1e-3.
+    let out = cut([-2e-6, 0.0, 8.0], 0.5).expect("two arms");
+    assert_eq!(out.branches.len(), 2);
+    for br in &out.branches {
+        let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
+        let [p, q] = [pc.eval(br.params().0), pc.eval(br.params().1)];
+        assert!(
+            (p.x > 0.5) == (q.x > 0.5) && (p.y - q.y).abs() > 0.5,
+            "({}, {}) to ({}, {})",
+            p.x,
+            p.y,
+            q.x,
+            q.y
+        );
+    }
+}
+
 // ---- graph walls against a truth tracer ----
 //
 // A graph wall `S(u, v) = (x(u, v), y(u, v), f(u, v))`, exact for a
