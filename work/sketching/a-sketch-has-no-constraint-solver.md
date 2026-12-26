@@ -35,3 +35,29 @@ DESIGN `[sketches]`; W1 to W9. This joins the four rows it waits on.
 
 The slot and the triangle of PR 11481 build, follow their edits and
 refuse as that PR says.
+
+## Notes for whoever builds it
+
+From the solver's build and reviews (PR 11573, `geom_core::homotopy`):
+
+- `System::new` states the equations over unknowns and values. A witness
+  is `Start` (the drawing's numbers and the values that they were accepted
+  at), and `solve` answers `Found { value, within }` for each unknown, or
+  refuses. The length to judge against ε comes from how far `within` lets
+  a *point* move, so evaluation works it out at the pieces, and not from
+  one number alone: a coordinate is a length, and an angle is not.
+- `Solution::loosened_by(unknown)` names the equations behind a loose one:
+  that is the list of relations that the ε refusal says.
+- `Stopped` tells equations that were found to depend from a cause that is
+  unclear. Say the second as unclear, and do not guess at relations.
+- `over` holds a whole box of values, for the interval lane, and refuses
+  with `TooWide` where the box is too large for one proof. That is no
+  verdict on the sketch: split the box. `derivative` serves the dual lane,
+  and `derivative_enclosure` the bounded one.
+- State an angle between two directions by the cross product as well as
+  the dot product. By its cosine alone it is followed very slowly near the
+  line (`a-direction-told-by-its-cosine-is-not-followed-close-to-its-line`).
+- `Structure::Count` says only that the counts differ. Which numbers are
+  loose is the graph's to say
+  (`a-profile-states-relations-between-its-own-pieces`), before the solver
+  is called.

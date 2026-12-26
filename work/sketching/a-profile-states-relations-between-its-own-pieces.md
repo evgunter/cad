@@ -31,3 +31,15 @@ DESIGN `[sketches.drawn]` and `[sketches.fixed]`; W9.
 A profile stores relations, and evaluation refuses one that is loose or
 over-stated, naming the numbers or the set. One that is neither still
 refuses as unsolved, until `a-sketch-has-no-constraint-solver` lands.
+
+## Notes for whoever builds it
+
+- In the corpus of real sketches (`sketching/sketch-corpus` at
+  `278b900f5bd`, `analysis/sketch-corpus/REPORT.md`), 57% and 66% of those
+  analysed relate two things without saying how much (equal, parallel,
+  tangent), so relations with no value of their own are the usual case.
+- Loose or over-stated is a question of the graph (the whole dependent
+  set, and not the last relation added). Relations that depend only at
+  today's numbers are the solver's to find.
+- An angle is stated so that it can be solved near 0 and 180°: see
+  `a-direction-told-by-its-cosine-is-not-followed-close-to-its-line`.
