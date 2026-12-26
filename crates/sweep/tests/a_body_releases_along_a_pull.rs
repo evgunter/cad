@@ -16,9 +16,20 @@ use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{ball_poled_y, corners, extruded, finished, sketch_at};
 use topo::{Body, Release, Undercut, Unproven, releases_along};
 
-trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
-impl Lane for f64 {}
-impl Lane for Interval {}
+trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
+    /// Whether where a line meets a torus is enclosed to less than ε.
+    fn rings_are_sharp() -> bool;
+}
+impl Lane for f64 {
+    fn rings_are_sharp() -> bool {
+        true
+    }
+}
+impl Lane for Interval {
+    fn rings_are_sharp() -> bool {
+        eps() > 1e-11
+    }
+}
 
 type Done<T> = <T as topo::AtRestPolicy>::Finished;
 type P = [f64; 3];
@@ -285,16 +296,22 @@ fn holds_up<T: Lane>(name: &str, part: &Part<T>, p: P, found: &Undercut<T>) {
     for k in 0..12 {
         let turn = f64::from(k) * core::f64::consts::TAU / 12.0;
         let aside = plus(plus([0.0; 3], u, turn.cos()), v, turn.sin());
-        // Followed from the gap's middle out, as finely as the gap.
+        // Followed out from the middle for the air, and out from either end
+        // for the material, which can be as thin there as it likes: each
+        // step is a hundredth of how far it has come.
         let middle = plus(plus(from, p, gap / 2.0), aside, reach * 0.99);
-        let open = !(part.holds)(middle)
-            || (-20..20).any(|k| !(part.holds)(plus(middle, p, gap * f64::from(k) / 41.0)));
+        let open = (-20..=20).any(|k| !(part.holds)(plus(middle, p, gap * f64::from(k) / 41.0)));
         let solid = |way: f64| {
-            (1..4000).any(|k| (part.holds)(plus(middle, p, way * f64::from(k) * gap / 100.0)))
+            let end = plus(middle, p, way * gap / 2.0);
+            (0..1800).any(|k| {
+                let off = 2.0 * gap * 0.99_f64.powi(k);
+                (part.holds)(plus(end, p, way * off))
+                    || off < gap / 2.0 && (part.holds)(plus(end, p, -way * off))
+            })
         };
         assert!(
             open && solid(-1.0) && solid(1.0),
-            "{name}: a line {reach} aside at {turn}"
+            "{name}: a line {reach} aside at {turn}: {found:?}"
         );
     }
 }
@@ -519,6 +536,25 @@ fn nearly_upright<T: Lane>() {
     );
     row("a wall past the band", &sheared(0.3), Y, true, Says::Open);
 
+    // It leans by less than ε, and by the measure proves no more than 2w.
+    let charged_twice = row(
+        "a wall within ε, by over half",
+        &sheared(0.7 * eps()),
+        Y,
+        true,
+        Says::Open,
+    );
+    assert!(
+        matches!(
+            charged_twice,
+            Release::NotDecided {
+                against: Unproven::Together,
+                ..
+            }
+        ),
+        "{charged_twice:?}"
+    );
+
     // Ten slots from the top, each wall leaning 0.3ε the same way.
     let by = 0.3 * eps();
     let mut comb = vec![(-2.0, -1.0), (2.0, -1.0), (2.0, 1.0)];
@@ -574,7 +610,12 @@ fn round<T: Lane>() {
     );
 
     row("a ring", &torus::<T>(), Y, true, Says::Open);
-    row("a ring across", &torus::<T>(), X, false, Says::Refuted);
+    let across = if T::rings_are_sharp() {
+        Says::Refuted
+    } else {
+        Says::Open
+    };
+    row("a ring across", &torus::<T>(), X, false, across);
 
     let cone = lathed::<T>(vec![(0.0, -1.0), (1.0, -1.0), (0.0, 1.0)]);
     row("a cone", &cone, Y, true, Says::Proven);

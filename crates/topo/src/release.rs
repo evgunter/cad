@@ -524,7 +524,7 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
             let y = x + into * off;
             let next = off * half;
             off = next;
-            if let Some((_, to_point, found)) = self.from_near(from, y, &[to]) {
+            if let Some((_, to_point, found)) = self.line_near(from, y, &[to]) {
                 if found.is_some() {
                     return found;
                 }
@@ -558,7 +558,7 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
             self.scene.inside(from)?.sought(e).find_map(|start| {
                 let mut y = start;
                 for _ in 0..HALVINGS {
-                    let (at, to, found) = self.from_near(from, y, &mates)?;
+                    let (at, to, found) = self.line_near(from, y, &mates)?;
                     if found.is_some() {
                         return found;
                     }
@@ -576,7 +576,7 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
     /// surface, and the undercut where the two are one. `None` where the
     /// line leaves nothing there, or comes to none of them.
     #[allow(clippy::type_complexity)]
-    fn from_near(
+    fn line_near(
         &self,
         from: usize,
         y: Point3<T>,
