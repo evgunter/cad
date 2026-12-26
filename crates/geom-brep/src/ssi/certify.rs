@@ -502,7 +502,7 @@ impl SsiLimb {
 /// spacing), where it would raise the knot's multiplicity or open a
 /// narrow span beside it. Each caller names the curves its reading merges
 /// the grid with, and whether it needs one at all.
-fn spans_grid((lo, hi): (f64, f64), clear_of: &[&KnotVector]) -> Vec<f64> {
+pub(super) fn spans_grid((lo, hi): (f64, f64), clear_of: &[&KnotVector]) -> Vec<f64> {
     let knots: Vec<f64> = clear_of
         .iter()
         .flat_map(|kv| kv.interior_knots())

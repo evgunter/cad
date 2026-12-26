@@ -1313,6 +1313,48 @@ impl KnownRow {
         Ok(Self { row, line })
     }
 
+    /// The same row, its line cut at the certificate's grid
+    /// ([`super::certify::spans_grid`]): limb 3 lays its windows by the
+    /// line's spans, and one over the whole of a long row holds every
+    /// direction that the wall leaves it in, so its margin can hold zero
+    /// where no part's does. The line is the same, each new control point on
+    /// the side and at its own knot, stored.
+    ///
+    /// # Errors
+    ///
+    /// [`SsiError::UnsupportedCertificate`] where the line does not build.
+    pub(crate) fn cut(self) -> Result<Self, SsiError> {
+        let Self { row, line } = self;
+        let (lo, hi) = line.knot_values().domain();
+        let grid = super::certify::spans_grid((lo, hi), &[]);
+        let (from, to) = (line.control()[0], line.control()[1]);
+        let along_u = geom_core::is_exact_zero(from.y - to.y);
+        let on = |t: f64| {
+            if along_u {
+                geom_core::Point2::new(t, from.y)
+            } else {
+                geom_core::Point2::new(from.x, t)
+            }
+        };
+        let breaks = || {
+            core::iter::once(lo)
+                .chain(grid.iter().copied())
+                .chain(core::iter::once(hi))
+        };
+        let control: Vec<_> = breaks().map(on).collect();
+        let knots = core::iter::once(lo)
+            .chain(breaks())
+            .chain(core::iter::once(hi))
+            .collect();
+        let unbuilt = || SsiError::UnsupportedCertificate {
+            what: "a side region's line on the wall's chart does not build",
+        };
+        let knots = geom_core::spline::KnotVector::clamped(knots, 1).map_err(|_| unbuilt())?;
+        let ones = vec![1.0; control.len()];
+        let line = geom::NurbsCurve2::new(knots, control, ones).map_err(|_| unbuilt())?;
+        Ok(Self { row, line })
+    }
+
     /// The row's parameter domain.
     pub(crate) fn domain(&self) -> (f64, f64) {
         self.row.knot_values().domain()
