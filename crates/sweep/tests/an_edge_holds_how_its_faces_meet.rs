@@ -45,15 +45,15 @@ fn disc<T: AtRestPolicy>(x: f64, y: f64, r: f64) -> profile::ProfileLoop<T> {
     bulge_loop(vec![v(x - r), v(x + r)])
 }
 
-/// A plate with a row of `n` holes and room for one more, whose place
-/// [`Tool::Hole`] cuts at.
+/// A plate with a row of `n` holes and room for two more, at `n` and at
+/// `n + 1` ([`tool`]).
 fn plate<T>(n: u32) -> T::Finished
 where
     T: AtRestPolicy,
     T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let v = |x: f64, y: f64| (Point2::new(x, y).map(T::from_f64), T::zero());
-    let w = f64::from(n) + 0.5;
+    let w = f64::from(n) + 1.5;
     let mut loops = vec![bulge_loop(vec![
         v(-0.5, -0.5),
         v(w, -0.5),
@@ -67,14 +67,15 @@ where
 
 #[derive(Clone, Copy, Debug)]
 enum Tool {
-    /// One more hole beside `n`.
+    /// One more hole.
     Hole,
-    /// A dimple there.
+    /// A dimple.
     Ball,
     /// The plate's near corner, across two walls and both its floors.
     Corner,
 }
 
+/// The tool that cuts `kind` at the place `n`.
 fn tool<T>(kind: Tool, n: u32) -> T::Finished
 where
     T: AtRestPolicy + geom_core::Bounds + CertifiedEnclosure,
@@ -171,16 +172,19 @@ fn a_held_contact_logs_what_reading_it_again_does_at_interval() {
 
 /// **A cut reads afresh the contacts it makes, and not the plate's**: as
 /// many in a plate of three holes as in one of twelve, while the contacts
-/// read off the edges grow with them. *Breaks if* no edge holds its
-/// contact, or a door on the way drops it.
+/// read off the edges grow with them. The plate has been cut before: the
+/// first cut after an extrusion reads two afresh for each hole. *Breaks if*
+/// no edge holds its contact, or a door on the way drops it.
 #[test]
 fn a_cut_reads_no_standing_edges_contact_again() {
     for kind in [Tool::Hole, Tool::Ball, Tool::Corner] {
-        let [few, many] = [3, 12].map(|n| {
-            let (plate, tool) = (plate::<f64>(n), tool::<f64>(kind, n));
-            contacts(|| cut::<f64>(&plate, &tool)).0
+        let counted = [3, 12].map(|n| {
+            let (first, next) = (tool::<f64>(Tool::Hole, n), tool::<f64>(kind, n + 1));
+            let (one, once) = contacts(|| cut::<f64>(&plate::<f64>(n), &first));
+            (one, contacts(|| cut::<f64>(&once, &next)).0)
         });
-        println!("COUNT {kind:?} {few:?} {many:?}");
+        println!("COUNT {kind:?} {counted:?}");
+        let [(_, few), (_, many)] = counted;
         assert_eq!(few.1, many.1, "{kind:?} reads afresh");
         assert!(many.0 > few.0, "{kind:?} reads off the edges");
     }
