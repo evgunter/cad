@@ -109,7 +109,7 @@ pub use shell_witness::ShellWitnessRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
-pub use vtxfac::{VertexGlueRead, VertexGlueUnraisedRead};
+pub use vtxfac::VertexGlueRead;
 pub use zip::ZipRead;
 
 geom_core::decisions! {
@@ -976,12 +976,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Join => "whether two stored points are one point",
         });
-    }
-    if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::vtxfac::VertexGlueUnraisedRead as R;
-        return match read {
-            R::PierceApexPlane => None,
-        };
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::SlitRead as R;

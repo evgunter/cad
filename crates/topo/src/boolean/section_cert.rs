@@ -468,9 +468,9 @@
 //!   the cone's rulings, and claims each loop's winding about both
 //!   carriers; a crossing tangency, or the apex on the partner where the
 //!   cone's form is indefinite there, is a node its arcs end at; the apex
-//!   on the partner where the form is definite is a touch at the apex,
-//!   read as [`Touch`] where it is the whole section and R-tan where
-//!   other components stand beside it. A component the region cuts is
+//!   on the partner where the form is definite is a touch at the apex, a
+//!   component of its own beside the others, cleared as the vertex the
+//!   cone's face holds there ([`Component::apex_touch`]). A component the region cuts is
 //!   unbounded (W1). Two cones through one apex, and two of one aperture
 //!   on parallel axes, the value reads elsewhere, and so does the arm
 //!   here: the lines through the apex both double cones hold, or a touch
@@ -587,6 +587,12 @@ pub(crate) struct Component<T: Real> {
     /// `foot(w)` is the surface point nearest `w`, no farther than `c`.
     /// So a margin at `c` is within twice `pad` of the one read at `w`.
     pub pad: f64,
+    /// **It is a cone's apex on the partner, an isolated point of the
+    /// section** (C5's touch, the cone's form definite on the partner's
+    /// tangent plane there), its row the predicate: a vertex of the cone's
+    /// face, whose neighbourhood the vertex lanes read
+    /// ([`Cleared::TouchAtVertex`]). `None` for every other component.
+    pub apex_touch: Option<geom_core::Predicate>,
 }
 
 impl<T: Real> Component<T> {
@@ -604,6 +610,7 @@ impl<T: Real> Component<T> {
             witness: witness.map(|w| w.map(T::without_tangent)),
             reaches: None,
             pad: 0.0,
+            apex_touch: None,
         }
     }
 }
@@ -679,9 +686,10 @@ pub(crate) enum Cleared {
     /// named face.
     TouchOut(Side),
     /// Two cones' touch at their common apex ([`Touch::apex`]), a vertex
-    /// of both faces: the touch is that vertex pair's, whose contact is
-    /// the pair's event there and whose neighbourhood the vertex lanes
-    /// read with their fan arms.
+    /// of both faces, or a cone's apex touching a curved partner
+    /// ([`Component::apex_touch`]), a vertex of the cone's: the touch is
+    /// that vertex's, whose contact is the pair's event there and whose
+    /// neighbourhood the vertex lanes read with their fan arms.
     TouchAtVertex,
 }
 
@@ -1781,6 +1789,7 @@ pub(super) fn of_pair_section<T: Decide>(
                     witness: None,
                     reaches: Some(side),
                     pad: 0.0,
+                    apex_touch: None,
                 }],
                 single: false,
             };
@@ -1806,29 +1815,10 @@ pub(super) fn of_pair_section<T: Decide>(
         && !pinched
         && !components.is_empty()
         && components.iter().all(|c| ends(c).cut);
-    // A cone's apex on its partner where the cone's form is definite there
-    // is a touch at the apex (C5), decided a coincidence, not a tangency:
-    // read as one where the region lists its point, named by the row the
-    // section decided it on (`kc_apex_on_partner`, or a coaxial partner's
-    // root station at the apex).
-    let apex_touch = components.iter().any(|c| {
-        matches!(
-            c.carrier,
-            ClassCarrier::Unminted(geom_brep::NoCarrier::ApexTouch)
-        )
-    });
-    let zero = section.tangency().map(|z| z.decision.name()).or_else(|| {
-        use geom_brep::Coincident as C;
-        apex_touch.then(|| {
-            section
-                .coincidences()
-                .map(|(c, _)| c)
-                .find(|c| matches!(c, C::SphereThroughApex | C::TorusThroughApex))
-                .unwrap_or(C::ConeApex)
-                .name()
-        })
-    });
-    if let (Some(zero), false) = (zero, crossed || unbounded) {
+    if let (Some(zero), false) = (
+        section.tangency().map(|z| z.decision.name()),
+        crossed || unbounded,
+    ) {
         return match components.as_slice() {
             [c] if c.shape == ComponentShape::Point => match c.witness {
                 Some(at) => Section::touch(zero, at, false),
@@ -1837,6 +1827,20 @@ pub(super) fn of_pair_section<T: Decide>(
             _ => Section::Tangent(zero),
         };
     }
+    // A cone's apex on its partner where the cone's form is definite there
+    // is a touch at the apex (C5), decided a coincidence, not a tangency:
+    // a component of its own beside the others, named by the row the
+    // section decided it on (`kc_apex_on_partner`, or a coaxial partner's
+    // root station at the apex).
+    let apex_row = || {
+        use geom_brep::Coincident as C;
+        section
+            .coincidences()
+            .map(|(c, _)| c)
+            .find(|c| matches!(c, C::SphereThroughApex | C::TorusThroughApex))
+            .unwrap_or(C::ConeApex)
+            .name()
+    };
     // Each component's node-joined set, the value's own ([`geom_brep::NodeSet`]),
     // which claims the set's winding: an arc of it claims none.
     let sets = section.node_sets();
@@ -1862,6 +1866,11 @@ pub(super) fn of_pair_section<T: Decide>(
                 None
             },
             pad: c.pad,
+            apex_touch: matches!(
+                c.carrier,
+                ClassCarrier::Unminted(geom_brep::NoCarrier::ApexTouch)
+            )
+            .then(apex_row),
         };
         match parts.iter_mut().find(|(s, _)| set.is_some() && *s == set) {
             Some((_, joined)) => {
@@ -1992,6 +2001,7 @@ pub(super) fn of_carried<T: Decide>(
                 witness: Some(c.witness.map(T::without_tangent)),
                 reaches: None,
                 pad: c.reach,
+                apex_touch: None,
             })
             .collect(),
         single: components.len() == 1,
@@ -2054,6 +2064,21 @@ pub(crate) fn certify_section_pair<T: Decide>(
     };
     let mut out = Vec::with_capacity(parts.len());
     for c in parts {
+        // The apex is a vertex of the cone's face wherever the face holds
+        // it, and the pierce there, or the vertex pair, reads which side of
+        // the partner each of its rulings leaves on; anywhere else it is no
+        // point of the face.
+        if let Some(name) = c.apex_touch {
+            let placed = c.witness.map_or([None, None], |at| place(at, band));
+            out.push(match placed {
+                [Some(FaceContainment::Out), _] => Cleared::Out(Side::F),
+                [_, Some(FaceContainment::Out)] => Cleared::Out(Side::G),
+                [Some(FaceContainment::OnVertex(_)), Some(_)]
+                | [Some(_), Some(FaceContainment::OnVertex(_))] => Cleared::TouchAtVertex,
+                _ => return Err(Refusal::Tangent(name)),
+            });
+            continue;
+        }
         if c.unbounded {
             out.push(Cleared::Unbounded);
             continue;

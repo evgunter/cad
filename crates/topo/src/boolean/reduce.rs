@@ -1073,6 +1073,9 @@ fn vertex_refusal(
         VertexRefusal::Section(undecided) | VertexRefusal::TangencyUndecided(undecided) => {
             BooleanError::reading(undecided, read)
         }
+        VertexRefusal::ApexStandOff(diag) => {
+            BooleanError::coincidence(Coincide::VertexOnSection, DeclarationRead::Moot, diag)
+        }
         VertexRefusal::Tangent { face, kind } => BooleanError::CurvedBooleanUnsupported {
             operand: x_is,
             face,
@@ -3307,8 +3310,9 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
     let mut placed = [None, None];
     for (slot, ((w, p), on)) in placed.iter_mut().zip(ends.into_iter().zip(on)) {
         if let Some(margin) = on {
+            let on = OnFace::Read(margin);
             *slot = Some(vertex_on_curved_face(
-                x_is, y, w, p, face, margin, contacts, band, tol,
+                x_is, y, w, p, face, on, contacts, band, tol,
             )?);
         }
     }
@@ -4664,8 +4668,20 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // uncovered circle reaches the endpoint arms (the circle rung above).
     let on_line = !curve.carrier().is_curved();
     let on_face = |undecided| BooleanError::reading(undecided, read);
-    let (d1, d2) = (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?);
-    let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
+    let side_at = |end: End<T>| match apex_on_partner(
+        (x, x_is),
+        end,
+        (y, face),
+        &declared.sections,
+        band,
+    ) {
+        Some(posed) => Ok(posed),
+        None => side(end.1).map(|side| (side.sign, OnFace::Read(side.margin))),
+    };
+    let ((s1, m1), (s2, m2)) = (
+        side_at((u, pu)).map_err(on_face)?,
+        side_at((v, pv)).map_err(on_face)?,
+    );
     // What a covered line with the ends `on` the carrier touches strictly
     // inside itself. Against a cylinder or a sphere it is not asked: the
     // line's residual there is convex, so the band holds it over one
@@ -5026,7 +5042,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         x_is,
                         edge_key,
                         ends: [(u, pu, m1), (v, pv, m2)]
-                            .map(|(w, p, m)| (w, crate::held::Held::decided(p, m))),
+                            .map(|(w, p, m)| (w, held_by(p, m))),
                         face,
                         side: VertexFaceRead::Curved,
                         band,
@@ -7137,18 +7153,31 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
-        let decided = geom_core::k_stats::decide_reported(
-            side,
-            Margin::of(geom_brep::implicit_residual(surface, pw)),
+        let posed = apex_on_partner(
+            (x, x_is),
+            (w, pw),
+            (y, face),
+            &declared.sections,
             band,
-        )
-        .map_err(|undecided| {
-            BooleanError::reading(undecided, |which| {
-                edge_face_read(x, x_is, edge, face, declared, which)
-            })
-        })?;
-        sides[i] = decided.sign;
-        match decided.sign {
+        );
+        let (sign, on) = match posed {
+            Some(posed) => posed,
+            None => {
+                let decided = geom_core::k_stats::decide_reported(
+                    side,
+                    Margin::of(geom_brep::implicit_residual(surface, pw)),
+                    band,
+                )
+                .map_err(|undecided| {
+                    BooleanError::reading(undecided, |which| {
+                        edge_face_read(x, x_is, edge, face, declared, which)
+                    })
+                })?;
+                (decided.sign, OnFace::Read(decided.margin))
+            }
+        };
+        sides[i] = sign;
+        match sign {
             Sign::Zero => {}
             sign if covers.iter().any(|c| c.admits(sign)) || !covered => continue,
             Sign::Positive | Sign::Negative => return Err(frontier()),
@@ -7162,7 +7191,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             w,
             pw,
             face,
-            decided.margin,
+            on,
             contacts,
             band,
             tol,
@@ -8311,12 +8340,12 @@ pub(super) fn vertex_on_curved_face<T: Decide + crate::props::AtRestPolicy>(
     vx: VertexKey,
     px: Point3<T>,
     face: FaceKey,
-    on_carrier: MarginDiag,
+    on: OnFace,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
 ) -> Result<Placement, BooleanError> {
-    let held = crate::held::Held::decided(px, on_carrier);
+    let held = held_by(px, on);
     vertex_on_curved_face_at(x_is, y, vx, held, face, contacts, band, tol).map(|(p, _)| p)
 }
 
@@ -8324,9 +8353,13 @@ pub(super) fn vertex_on_curved_face<T: Decide + crate::props::AtRestPolicy>(
 /// the face quotes its own offset, so a vertex that is there by its values
 /// is a row of its own (`[coincidence.door]`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum OnFace {
+pub(super) enum OnFace {
     /// Its offset, decided at this margin.
     Read(MarginDiag),
+    /// It is a cone's apex, and the pose of the cone and the face's surface
+    /// decided it there at this margin ([`apex_on_partner`]): the distance
+    /// its offset linearizes.
+    Pose(MarginDiag),
     /// The glue's record: it is a corner of a face glued one carrier with
     /// the face. The offset is quoted for the row alone ([`quoted`]).
     Glue(MarginDiag),
@@ -8346,8 +8379,59 @@ fn quoted<T: Decide>(name: VertexFaceRead, off: T, band: Band) -> MarginDiag {
 fn held_by<T: Decide>(p: Point3<T>, on: OnFace) -> crate::held::Held<T> {
     match on {
         OnFace::Read(margin) => crate::held::Held::decided(p, margin),
-        OnFace::Glue(margin) => crate::held::Held::settled_by(p, margin),
+        OnFace::Pose(margin) | OnFace::Glue(margin) => {
+            crate::held::Held::settled_by(p, margin)
+        }
     }
+}
+
+/// **Where a cone's apex stands to a curved face of the other solid**, by
+/// the pose the section table holds of the cone and the face's surface
+/// (`geom_brep::ConeRuledPose::apex`), the one home of that distance: the
+/// section that lists the apex as a node or a touch, and the pierce that
+/// reads it there ([`super::node::apex_node`]), stand on the same margin.
+/// `w` is the vertex of `x` at `p`. `None` where no face of it is a cone at
+/// its apex whose pose with `face`'s surface is held: its own offset reads
+/// it.
+fn apex_on_partner<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is): (&Body<T>, Operand),
+    (w, p): End<T>,
+    (y, face): (&Body<T>, FaceKey),
+    sections: &super::section_table::SectionTable<T>,
+    band: Band,
+) -> Option<(Sign, OnFace)> {
+    use geom_brep::PairPose;
+    use geom_brep::pair_section::PairSide;
+    // Every cone at one apex stands as far from the face, so any one of
+    // the vertex's cones answers for it.
+    // question-mark: which — the answer is the first cone's whose pose is held.
+    x.vertex_orbit_linked(w).into_iter().find_map(|he| {
+        let cone = crate::sector_face::face_of(x, w, he);
+        let Ok(&geom::Surface::Cone { frame, .. }) = x.proven_face(cone).surface() else {
+            return None;
+        };
+        let (a, b, side) = match x_is {
+            Operand::A => ((x, cone), (y, face), PairSide::First),
+            Operand::B => ((y, face), (x, cone), PairSide::Second),
+        };
+        let Some(Ok(section)) = sections.held(a, b) else {
+            return None;
+        };
+        let pose = match section.pose() {
+            PairPose::ConeCylinder(pose) | PairPose::ConeCone(pose) | PairPose::ConeSphere(pose)
+                if pose.ruled_side() == side =>
+            {
+                pose
+            }
+            _ => return None,
+        };
+        let at = crate::face_normal::cone_point(frame.axis_line(), p, band);
+        if !matches!(at, Ok(crate::face_normal::ConePoint::Apex)) {
+            return None;
+        }
+        let geom_core::Decided { sign, margin } = pose.apex();
+        Some((sign, OnFace::Pose(margin)))
+    })
 }
 
 /// [`vertex_on_curved_face`] of a vertex the caller holds on `face`'s
@@ -12094,7 +12178,7 @@ mod spline_face_rows {
             w,
             at,
             face,
-            geom_core::MarginDiag::value(0.0),
+            super::OnFace::Read(geom_core::MarginDiag::value(0.0)),
             &mut acc,
             band(),
             Tol::witness(),

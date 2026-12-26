@@ -1461,7 +1461,7 @@ fn vertex_near_a_sheet_corner() -> Result<(), BooleanError> {
         VertexKey::default(),
         px,
         face,
-        geom_core::MarginDiag::value(0.0),
+        crate::boolean::reduce::OnFace::Read(geom_core::MarginDiag::value(0.0)),
         &mut acc,
         band(),
         tol,

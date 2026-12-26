@@ -526,6 +526,7 @@ fn a_marched_witness_is_placed_padded() {
                 witness: Some(p(0.0, 0.0, 0.0)),
                 reaches: None,
                 pad,
+                apex_touch: None,
             }],
             single: true,
         };

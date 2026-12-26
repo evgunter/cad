@@ -3124,68 +3124,115 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
     Ok(Some(WallSection { wall, case }))
 }
 
-/// **The section ruling inside a sub-sector at a cone's apex**: of the
-/// rulings the plane through `origin` along `normal` cuts `face`, a cone
-/// at its apex `at`, in ([`wall_section`]: a line pair, or one line where
-/// the plane is tangent), each turned onto the face's nappe, the one
-/// strictly inside the sub-sector the face's sweep turns through from the
-/// ruling along `from` to the one along `to`, which the walk read with the
-/// plane's side turning across it. Which one is read as its turn from
-/// each bound into the sweep ([`ConeApex::turn`](crate::sector_face::ConeApex::turn)), levered at the
-/// sub-sector's `arm` (`ChordJoinRead::GermApex`).
-///
-/// The one trace both lanes read a germ at an apex by: the split's
-/// section germ and the Boolean's pierce germ.
+/// How the plane through `origin` along `normal` stands to the apex `at` of
+/// `face`, a cone, its offset from it read Zero: [`wall_section`]'s pose.
 ///
 /// # Errors
 ///
-/// [`ApexRulingFault`].
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
+/// The pose's escalation, how far the section stands off the apex or how
+/// the plane meets the cone in band.
+pub(crate) fn apex_stand<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     (origin, normal): (Point3<T>, UnitVec3<T>),
     (face, at): (FaceKey, VertexKey),
-    apex: &crate::sector_face::ConeApex<T>,
-    (from, to): (Vec3<T>, Vec3<T>),
-    arm: geom_core::Lever<T>,
-) -> Result<Vec3<T>, ApexRulingFault> {
-    let lines = match wall_section(body, band, origin, normal, face, at) {
+) -> Result<crate::vertex_section::ApexStand, Indeterminate> {
+    use crate::vertex_section::ApexStand;
+    match wall_section(body, band, origin, normal, face, at) {
         Ok(Some(WallSection {
-            case: SectionCase::Straight([l1, l2]),
+            case: SectionCase::Conic(_),
             ..
-        })) => vec![l1, l2],
-        Ok(Some(WallSection {
-            case: SectionCase::Tangent(l),
-            ..
-        })) => vec![l.curve().clone()],
-        Err(JoinError::Escalated { diag, .. }) => {
-            return Err(ApexRulingFault::Escalated(diag));
-        }
+        }))
+        | Err(JoinError::OpenConicChord { .. }) => Ok(ApexStand::Clear),
+        Err(
+            JoinError::Escalated { diag, .. }
+            | JoinError::Section {
+                source: geom_brep::SectionError::ApexStandOff(diag),
+                ..
+            },
+        ) => Err(diag),
+        // Any other refusal is no reading of the stand-off, and the germ
+        // at the apex refuses on it ([`apex_section_rulings`]).
+        _ => Ok(ApexStand::Through),
+    }
+}
+
+/// **The rulings a plane's section leaves a cone's apex along**, as lines
+/// through it: what the section table reads of the plane through `origin`
+/// along `normal` against `face`, a cone at its apex `at`
+/// ([`wall_section`]). Two where the plane cuts the cone, its section's
+/// node there (C5), one where it is tangent.
+///
+/// # Errors
+///
+/// [`ApexRulingFault`], a section that does not run through the apex among
+/// them.
+pub(crate) fn apex_section_rulings<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+    (origin, normal): (Point3<T>, UnitVec3<T>),
+    (face, at): (FaceKey, VertexKey),
+) -> Result<Vec<Vec3<T>>, ApexRulingFault> {
+    let case = match wall_section(body, band, origin, normal, face, at) {
+        Ok(Some(section)) => section.case,
+        Err(JoinError::Escalated { diag, .. }) => return Err(ApexRulingFault::Escalated(diag)),
         Err(section) => {
             return Err(ApexRulingFault::Disagrees(
                 ApexSectionReading::of_table_refusal(section),
             ));
         }
-        Ok(Some(WallSection {
-            case: SectionCase::Conic(_),
-            ..
-        })) => {
+        Ok(None) => unreachable!("{face:?} carries a cone, which is no plane"),
+    };
+    let lines = match case {
+        SectionCase::Straight([l1, l2]) => vec![l1, l2],
+        SectionCase::Tangent(l) => vec![l.curve().clone()],
+        SectionCase::Conic(_) => {
             return Err(ApexRulingFault::Disagrees(
                 ApexSectionReading::clear_of_apex(false),
             ));
         }
-        Ok(_) => unreachable!(
+        SectionCase::Loops { .. } => unreachable!(
             "{face:?} carries a cone, whose section table reads a conic, a line pair or a \
              tangent line"
         ),
     };
+    Ok(lines
+        .iter()
+        .map(|line| {
+            let Some(geom::Line { dir, .. }) = line.as_line() else {
+                unreachable!("{face:?}: a cone's section ruling through its apex is a line")
+            };
+            dir.get()
+        })
+        .collect())
+}
+
+/// **The section ruling inside a sub-sector at a cone's apex**: of
+/// `rulings`, the lines a section leaves the apex along, as its pair's one
+/// reading lists them (the Boolean's node, or a plane's section,
+/// [`apex_section_rulings`]), each turned onto the face's nappe, the one
+/// strictly inside the sub-sector the face's sweep turns through from the
+/// ruling along `from` to the one along `to`, which the walk read with the
+/// surface's side turning across it. Which one is read as its turn from
+/// each bound into the sweep ([`ConeApex::turn`](crate::sector_face::ConeApex::turn)), levered at the
+/// sub-sector's `arm` (`ChordJoinRead::GermApex`).
+///
+/// The one reading both lanes take a germ at an apex by: the split's
+/// section germ and the Boolean's pierce germ.
+///
+/// # Errors
+///
+/// [`ApexRulingFault`].
+pub(crate) fn apex_section_ruling<T: Decide>(
+    rulings: &[Vec3<T>],
+    apex: &crate::sector_face::ConeApex<T>,
+    (from, to): (Vec3<T>, Vec3<T>),
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<Vec3<T>, ApexRulingFault> {
     let mut inside = None;
-    for line in lines {
-        let Some(geom::Line { dir, .. }) = line.as_line() else {
-            unreachable!("{face:?}: a cone's section ruling through its apex is a line")
-        };
-        let z = apex.onto_nappe_of(dir.get(), to);
+    for &ruling in rulings {
+        let z = apex.onto_nappe_of(ruling, to);
         let into = apex.turn(from, z).min(apex.turn(z, to));
         // question-mark: not-a-search — both rulings are read: exactly one may lie inside.
         match decide(ChordJoinRead::GermApex, Margin::levered(into, arm), band)

@@ -355,15 +355,15 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
         reading,
     };
     let arm = star.sectors[c].seam;
-    crate::chord_join::apex_section_ruling(
+    crate::chord_join::apex_section_rulings(
         body,
         band,
         (plane.origin, plane.normal),
         (face, vertex),
-        apex,
-        (w, u),
-        arm,
     )
+    .and_then(|rulings| {
+        crate::chord_join::apex_section_ruling(&rulings, apex, (w, u), arm, band)
+    })
     .map_err(|fault| match fault {
         ApexRulingFault::Escalated(diag) => escalated(diag),
         ApexRulingFault::Disagrees(reading) => disagrees(reading),

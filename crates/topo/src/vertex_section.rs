@@ -28,6 +28,19 @@
 //! too; a ruling's own distance from the vertex is read where its
 //! crossing is placed, not here. Every other entered face is read.
 //!
+//! **At a cone's apex the reading is the pose's.** The wall has no tangent
+//! plane there, and a plane within the band of the apex cuts the cone along
+//! rulings through it or in a conic that stands off it, as the pair's pose
+//! reads it ([`ApexStand`]): the one home of whether the apex is on the
+//! plane's section. The split asks it here, so its walk starts no germ at
+//! an apex the section clears, and the germs of one it runs through are
+//! that pose's rulings (`chord_join::apex_section_rulings`). The Boolean's
+//! pierce asks its own pair's section where it mints the germ
+//! (`boolean::join::plane_apex_rulings`), which refuses where the section
+//! clears the apex: its sweep reads an edge's crossings against its ends'
+//! sides, and an edge leaving the apex steeply crosses such a plane within
+//! the band of it.
+//!
 //! The reading divides by `sin ψ`, so the tangency it divides through is
 //! a pose decided first: each entered face's `sin ψ`, levered at the
 //! face's reach from the vertex, is decided in the band
@@ -127,6 +140,9 @@ pub(crate) enum VertexRefusal<N: geom_core::Decision> {
         /// Its surface's kind.
         kind: geom::SurfaceKind,
     },
+    /// How far the section of a cone face stands from its apex, the
+    /// vertex, or how the plane meets the cone there, lies in the band ([`ApexStand`]): the input's.
+    ApexStandOff(Indeterminate),
     /// Whether the plane is tangent to a face the section enters at the
     /// vertex is undecided (`VertexSectionRead::Sine` in band, or its
     /// straddle): the input's.
@@ -157,6 +173,17 @@ pub(crate) enum VertexRefusal<N: geom_core::Decision> {
     /// The door could not read its plane into the section table; the
     /// clause says why.
     Plane(&'static str),
+}
+
+/// How the plane's section of a cone face stands to the cone's apex, a
+/// vertex whose offset from the plane reads Zero: the pair's pose, as the
+/// door's own table reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ApexStand {
+    /// The section runs through the apex, to the band.
+    Through,
+    /// The section is a conic standing past the band off the apex.
+    Clear,
 }
 
 /// Decides `vertex` of `body`, whose slit tips at rest are `tips`, at
@@ -194,12 +221,20 @@ pub(crate) fn decide_vertex_on_plane<N: geom_core::Decision, T: geom_brep::Scala
         (vertex, at),
         plane,
         (offset, on_plane, far),
+        None,
         band,
     )
 }
 
 /// [`decide_vertex_on_plane`] past the offset: `on_plane` is the
-/// offset's Zero verdict.
+/// offset's Zero verdict, and `apex_stand` the door's reading of a cone
+/// face at its apex, `None` where the door asks the apex's pose elsewhere
+/// and such a face is not read here.
+///
+/// An entered cone face at its apex is read by its pose first. Where the
+/// section clears the apex the vertex is off the plane, on the side its
+/// offset's sign names, by the offset over the sine the plane dips inside
+/// the cone by ([`apex_dip`]).
 ///
 /// Each entered face's `sin ψ` is posed first ([`ApartSine::posed`]).
 /// Where every one stands apart, the reading is the vertex's offset from
@@ -221,6 +256,7 @@ pub(crate) fn read_sections<N: geom_core::Decision, T: geom_brep::ScalarLanes>(
         Decided,
         impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal<N>>,
     ),
+    apex_stand: Option<&dyn Fn(FaceKey) -> Result<ApexStand, Indeterminate>>,
     band: Band,
 ) -> Result<Decided, VertexRefusal<N>> {
     let orbit = body.vertex_orbit_linked(vertex);
@@ -228,13 +264,29 @@ pub(crate) fn read_sections<N: geom_core::Decision, T: geom_brep::ScalarLanes>(
         .iter()
         .map(|&he| crate::sector_face::face_of(body, vertex, he))
         .collect();
-    if !faces.iter().any(|&face| read_kind(body, face, at, band)) {
+    let read_as = |face: FaceKey| match read_kind(body, face, at, band) {
+        ReadAs::Apex if apex_stand.is_none() => ReadAs::Unread,
+        read_as => read_as,
+    };
+    if faces.iter().all(|&face| read_as(face) == ReadAs::Unread) {
         return Ok(on_plane);
     }
     let plane = plane()?;
-    let entered = entered_faces((body, tips), (vertex, at), plane, &far, band)?;
+    let entered = entered_faces((body, tips), vertex, plane, &far, &read_as, band)?;
+    let unit = plane.normal.get();
+    let sense = unit.dot(offset.normal).select_le_zero(-T::one(), T::one());
+    let signed = sense * geom::plane_offset(plane.origin, unit, at);
     let mut read = Vec::new();
-    for face in entered {
+    for (face, read_as) in entered {
+        if let (ReadAs::Apex, Some(apex_stand)) = (read_as, apex_stand) {
+            let stand = apex_stand(face).map_err(VertexRefusal::ApexStandOff)?;
+            if stand == ApexStand::Clear {
+                let dip = apex_dip(body, face, unit);
+                return decide_reported(VertexSectionRead::Side, Margin::of(signed / dip), band)
+                    .map_err(VertexRefusal::Section);
+            }
+            continue;
+        }
         if let Some(sine) = section_sine(body, (vertex, at), face, plane, band) {
             let reach = face_reach(body, face, at, band)
                 .map_err(|why| VertexRefusal::Reach { face, why })?;
@@ -249,9 +301,7 @@ pub(crate) fn read_sections<N: geom_core::Decision, T: geom_brep::ScalarLanes>(
     let Some(sine) = least_posed::<N, T>(read, kind, band)? else {
         return Ok(on_plane);
     };
-    let unit = plane.normal.get();
-    let sense = unit.dot(offset.normal).select_le_zero(-T::one(), T::one());
-    let reading = sine.divide(sense * geom::plane_offset(plane.origin, unit, at));
+    let reading = sine.divide(signed);
     decide_reported(VertexSectionRead::Side, Margin::of(reading), band)
         .map_err(VertexRefusal::Section)
 }
@@ -378,14 +428,13 @@ fn face_reach<T: geom_brep::ScalarLanes>(
     Ok(geom_brep::LeverBounds::Between { below, above })
 }
 
-/// Whether `face` is read at `at`: a curved face with an implicit form
-/// and a decided tangent plane there. A planar face's section is a line
+/// How `face` is read at `at`: by its dihedral, a curved face with an
+/// implicit form and a decided tangent plane there. A planar face's section is a line
 /// through its ends; a fitted face has no implicit normal to read `ψ`
 /// from, and the section the join fits in it is certified at the fit's
-/// own resolution. At a cone's apex (decided as the star decides it,
-/// [`crate::face_normal::cone_point`]) the wall has no tangent plane,
-/// and a plane through the apex cuts the cone along rulings, which are
-/// minted straight, or meets it at the apex alone. Near the axis but off
+/// own resolution. A cone at its apex (decided as the star decides it,
+/// [`crate::face_normal::cone_point`]) is read by its pose
+/// ([`ReadAs::Apex`]). Near the axis but off
 /// the apex its tangent plane is not decided either, and the star reads
 /// no corner there ([`crate::star::StarFault::NearAxis`]): the face is
 /// not read here, and the verb's own walk refuses the vertex typed where
@@ -397,35 +446,57 @@ fn face_reach<T: geom_brep::ScalarLanes>(
 /// kinds wherever the plane may meet them; the Boolean serves them, so
 /// this reading resolves corners through [`crate::sector_face::resolve`],
 /// which has an arm for every kind read here.
-fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band) -> bool {
+fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band) -> ReadAs {
     let f = body.proven_face(face);
     // A pending face is not read, as a spline face is not.
     let Ok(surface) = f.surface() else {
-        return false;
+        return ReadAs::Unread;
     };
     match *surface {
         geom::Surface::Cone { frame, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            !matches!(
-                crate::face_normal::cone_point(
-                    geom::Line {
-                        origin: apex,
-                        dir: axis
-                    },
-                    at,
-                    band
-                ),
-                Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
-            )
+            let axis = geom::Line {
+                origin: apex,
+                dir: axis,
+            };
+            match crate::face_normal::cone_point(axis, at, band) {
+                Ok(crate::face_normal::ConePoint::Apex) => ReadAs::Apex,
+                Ok(crate::face_normal::ConePoint::NearAxis) => ReadAs::Unread,
+                _ => ReadAs::Sine,
+            }
         }
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
-        | geom::Surface::Torus { .. } => true,
+        | geom::Surface::Torus { .. } => ReadAs::Sine,
         geom::Surface::Plane { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
-        | geom::Surface::Approx(_) => false,
+        | geom::Surface::Approx(_) => ReadAs::Unread,
     }
+}
+
+/// What a face of the vertex is read by ([`read_kind`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReadAs {
+    /// The dihedral of its tangent plane there ([`section_sine`]).
+    Sine,
+    /// The pose of the plane and its cone, whose apex the vertex is
+    /// ([`ApexStand`]).
+    Apex,
+    /// Not read: the offset stands.
+    Unread,
+}
+
+/// How far the plane of unit normal `n` dips inside the cone of `face`, as
+/// the sine `sin α·|a × n| − cos α·|a · n|`: the least that a ruling
+/// leaves the plane by, so a plane `δ` off the apex cuts the farther nappe
+/// `δ` over it away.
+fn apex_dip<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> T {
+    let Ok(&geom::Surface::Cone { frame, slope }) = body.proven_face(face).surface() else {
+        unreachable!("{face:?} was read as a cone at its apex")
+    };
+    let (sin, cos) = slope.sin_cos();
+    sin * frame.axis().cross(n).norm() - cos * frame.axis().dot(n).abs()
 }
 
 /// The read faces ([`read_kind`]) whose corner at the vertex holds the
@@ -442,11 +513,12 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
 /// the first divider across from its edges.
 fn entered_faces<N: geom_core::Decision, T: Decide>(
     (body, tips): (&Body<T>, &SlitTips),
-    (vertex, at): (VertexKey, Point3<T>),
+    vertex: VertexKey,
     plane: SectionPlane<T>,
     far: &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal<N>>,
+    read_as: &impl Fn(FaceKey) -> ReadAs,
     band: Band,
-) -> Result<Vec<FaceKey>, VertexRefusal<N>> {
+) -> Result<Vec<(FaceKey, ReadAs)>, VertexRefusal<N>> {
     let orbit = Orbit::of(body, vertex).map_err(VertexRefusal::Star)?;
     let n = orbit.edges.len();
     let face_of = |i: usize| crate::sector_face::face_of(body, vertex, orbit.edges[i].he);
@@ -459,10 +531,11 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
     let edges = (0..n)
         .map(|i| side(&orbit.edges[i], face_of(i)))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut entered = Vec::new();
+    let mut entered: Vec<(FaceKey, ReadAs)> = Vec::new();
     for i in 0..n {
         let face = face_of(i);
-        if !read_kind(body, face, at, band) || entered.contains(&face) {
+        let read_as = read_as(face);
+        if read_as == ReadAs::Unread || entered.iter().any(|e| e.0 == face) {
             continue;
         }
         let (a, b) = (edges[i], edges[(i + 1) % n]);
@@ -471,7 +544,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
         let cut = |x: PlaneSide, y: PlaneSide| crate::star::apart(x.strict(), y.strict());
         let holds = match (a, b) {
             _ if cut(a, b) => true,
-            (PlaneSide::On, _) | (_, PlaneSide::On) => false,
+            (PlaneSide::On, _) | (_, PlaneSide::On) if read_as == ReadAs::Sine => false,
             _ => {
                 // The corner and the edge after it, refined in the corner
                 // alone.
@@ -494,18 +567,25 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
                     .map_err(VertexRefusal::Star)?;
+                // Along the corner's bounds, one strict side then the
+                // other. At an apex a bound in the plane between them is a
+                // ruling the section leaves along, and the trace is its.
                 let mut cut_inside = false;
+                let mut last = a;
                 for divider in &corner.bounds[1..corner.bounds.len() - 1] {
-                    if cut(side(divider, face)?, a) {
+                    let here = side(divider, face)?;
+                    let from = if read_as == ReadAs::Apex { last } else { a };
+                    if cut(here, from) {
                         cut_inside = true;
                         break;
                     }
+                    last = here;
                 }
-                cut_inside
+                cut_inside || cut(last, b)
             }
         };
         if holds {
-            entered.push(face);
+            entered.push((face, read_as));
         }
     }
     Ok(entered)
@@ -671,6 +751,7 @@ mod tests {
             (vertex, at),
             || Ok(plane),
             (offset, on_plane, far),
+            None,
             band,
         )
     }

@@ -156,15 +156,6 @@ geom_core::decisions! {
     }
 }
 
-geom_core::decisions! {
-    /// The pierce's reading that no site raises: undecided, it is refused
-    /// as the kernel's fault, so the family has no question.
-    pub enum VertexGlueUnraisedRead {
-        /// The pierced face's normal is a direction.
-        PierceApexPlane,
-    }
-}
-
 /// Each reading asks one question: how the sectors at the point coincide,
 /// whether the pierce's crossing stands past the face's bend, or whether
 /// the vertex is on a face.
@@ -1013,8 +1004,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // A corner at a cone's apex is subdivided where the pierced face's
     // tangent plane turns its side along the cone's rulings: a divider's
     // direction, built at `T` on an analytic face's normal. A spline
-    // face hands no datum, which only an apex sector reads, and a curved
-    // pierced face at an apex refuses below.
+    // face hands no datum, which only an apex sector reads, and refuses
+    // one below.
     let datum: Vec<_> = n_analytic
         .map(|n| crate::star::Datum::Plane(n.vec()))
         .into_iter()
@@ -1035,47 +1026,17 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     )?;
     let n = sectors.len();
     // At a cone's apex the corner is subdivided by the pierced face's
-    // tangent plane, and each germ is the face pair's section node's
-    // (C5): it rides the arc the node lists along the ruling, so on a
-    // curved face the section's curving off the ruling is the arc's,
-    // not read here. A spline face hands no tangent-plane datum, and on
-    // a curved face an apex no node of a carried section reads
-    // (`node::apex_node`: a touch, as a cylinder wall resting there
-    // makes, `a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`;
-    // or a pair the value reads elsewhere, as a ball centred on the
-    // cone's axis) has no arc to leave along: both refuse C5's typed
-    // refusal, naming the pierced kind. A plane through the apex reads
-    // the node where its section is the two generators crossing there
-    // (`geom_brep::PlaneConeSection::ApexLinePair`); a plane whose
-    // section holds no node there (its one tangent generator, or the
-    // apex alone) has no arc to leave along, and each germ there takes
-    // its own branch (`join::germ_branch`), which refuses typed where
-    // the section carries nothing.
-    let at_apex = sectors.iter().any(|s| s.apex().is_some());
-    let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane && at_apex;
-    // The face pair of a sector's face and the pierced face, A's first.
-    let pair_of = |face| match piercing {
-        Operand::A => ((orbit_body, face), (pierced_body, contact.face)),
-        Operand::B => ((pierced_body, contact.face), (orbit_body, face)),
-    };
-    // Each apex sector's node, by sector, read once.
-    let mut apex_nodes = vec![None; n];
-    if at_apex {
-        if curved_apex && n_analytic.is_none() {
-            return Err(unbuilt());
-        }
-        for (t, s) in sectors.iter().enumerate() {
-            if s.apex().is_none() {
-                continue;
-            }
-            if curved_apex {
-                let node = super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
-                apex_nodes[t] = Some(node.ok_or_else(unbuilt)?);
-            } else if apex_line_pair(&declared.sections, pair_of(s.face)) {
-                apex_nodes[t] =
-                    super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
-            }
-        }
+    // tangent plane, and what its germs ride is the face pair's section
+    // there ([`pierce_apex_germ`]). Where that plane meets the cone at the
+    // apex alone every bound reads one side, no germ leaves, and the apex
+    // is a touch, a plane's or a curved face's alike. A spline face hands
+    // no datum above, so its corner is not subdivided and its bounds' sides
+    // say nothing of the rulings between them: it refuses C5's typed
+    // refusal, naming the kind.
+    let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane
+        && sectors.iter().any(|s| s.apex().is_some());
+    if curved_apex && n_analytic.is_none() {
+        return Err(unbuilt());
     }
     // The pierced face's smallest radius of curvature within each
     // bound's reach — the lever the sector side verdicts charge their
@@ -1611,63 +1572,40 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             Operand::A => ((s.face, contact.face), (own, pierced)),
             Operand::B => ((contact.face, s.face), (pierced, own)),
         };
+        if let Some(apex) = s.apex() {
+            let (dir, branch) = pierce_apex_germ(
+                &declared.sections,
+                (orbit_body, pierced_body),
+                (piercing, cells),
+                (s, apex, codes),
+                p,
+                band,
+            )?;
+            return Ok((cells, dir, branch));
+        }
         let dir = match on_wall[t] {
             Some(plane) => pierce_germ_dir(s, plane.projected().vec(), out, band)?,
             None => {
                 // A tangent sector's germ runs along its bound on the
                 // tangency locus, where its plane and the pierced face's
                 // tangent plane are one.
-                match (tangent[t], codes, s.apex()) {
-                    (true, (SideCode::On, _), _) => Leaned::upright(s.start.map(v).normalize()),
-                    (true, (_, SideCode::On), _) => Leaned::upright(s.end.map(v).normalize()),
-                    // At a cone's apex a bound the plane holds is a section
-                    // ruling, and the germ the fold put there.
-                    (false, (SideCode::On, _), Some(_)) => {
-                        Leaned::upright(s.start.map(v).normalize())
-                    }
-                    (false, (_, SideCode::On), Some(_)) => {
-                        Leaned::upright(s.end.map(v).normalize())
-                    }
-                    // A face reaching an apex is analytic (a spline face
-                    // refuses there above), so its normal is the analytic
-                    // one; this ruling names the node ray the germ below
-                    // leaves along, its approximant on a curved face.
-                    (false, _, Some(apex)) => {
-                        let plane = n_analytic.ok_or(BooleanError::ClassificationInvariant {
-                            what: "a pierced face at a cone's apex has no analytic normal",
-                        })?;
-                        let ruling = pierce_apex_germ(
-                            (orbit_body, piercing),
-                            (vertex, s, apex),
-                            (p, plane),
-                            band,
-                        )?;
-                        Leaned::upright(ruling.map(v))
-                    }
+                match (tangent[t], codes) {
+                    (true, (SideCode::On, _)) => Leaned::upright(s.start.map(v).normalize()),
+                    (true, (_, SideCode::On)) => Leaned::upright(s.end.map(v).normalize()),
                     _ => pierce_germ_dir(s, n_pierced.vec(), out, band)?,
                 }
             }
         };
         // The germ's branch is its site's reading on the pair's section,
         // the plane the sweep found it on included.
-        // At a cone's apex the germ is the node's: the arc the pair's
-        // section lists leaving the apex along the ruling read above, and
-        // that arc's ray (C5: a germ leaving a node is minted from its
-        // arc end).
-        let (dir, branch) = if let Some(node) = apex_nodes[t] {
-            let (branch, ray) = super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
-            (Leaned::upright(ray), branch)
-        } else {
-            let branch = germ_branch(
-                &declared.sections,
-                (orbit_body, pierced_body),
-                piercing,
-                cells,
-                p,
-                band,
-            )?;
-            (dir, branch)
-        };
+        let branch = germ_branch(
+            &declared.sections,
+            (orbit_body, pierced_body),
+            piercing,
+            cells,
+            p,
+            band,
+        )?;
         // The plane the sweep found the pierce a root of and the arc the
         // site reads on are one ellipse's: the datum is that plane's
         // normal, the arc's carrier lies in it.
@@ -4484,59 +4422,110 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     Ok(line)
 }
 
-/// **A pierce transition sector's germ at a cone's apex**: the section
-/// ruling inside it, of the cone face by the pierced face's plane through
-/// the pierce point `p` ([`crate::chord_join::apex_section_ruling`], the
-/// trace the split reads its apex germs by). The walk subdivided the
-/// apex corner where the plane's side along its rulings turns
-/// ([`super::sectors::build_sectors`]), so the transition sector's
-/// bounds read opposite sides and exactly one section ruling lies inside
-/// it; a ruling is a ray from the apex, so the germ needs no sense read
-/// off its bounds.
+/// **A pierce transition sector's germ at a cone's apex**, its direction
+/// and its branch, read off the face pair's section there, the one home of
+/// the apex's incidence on the pierced face: where the section lists the
+/// apex as a node (C5: a plane cutting the cone in two generators, an
+/// analytic curved face whose tangent plane holds two rulings) the germ is
+/// the node's, the ray inside the sector and the arc that leaves along it
+/// ([`super::node::apex_arc`]). A plane whose section holds no node over the
+/// operation's region has no arc to name, and the germ is the ruling its
+/// section leaves the apex along ([`super::join::plane_apex_rulings`]), on
+/// its own branch.
+///
+/// The walk subdivided the apex corner where the pierced face's tangent
+/// plane turns side along the rulings ([`super::sectors::build_sectors`]),
+/// so the sector's bounds read opposite sides and exactly one section
+/// ruling lies inside it ([`crate::chord_join::apex_section_ruling`]); a
+/// ruling is a ray from the apex, so the germ needs no sense read off its
+/// bounds. A bound the pierced face holds is itself a section ruling, and
+/// the germ the fold put there.
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] where the reading escalates;
-/// [`BooleanError::ApexSection`] where the table and the walk disagree
-/// on the apex, the split's rating of the same reading
+/// [`BooleanError::CurvedBooleanUnsupported`] on a curved face whose
+/// section reads the apex at no node (a touch, or a pair the value reads
+/// elsewhere): no arc leaves it. The section's own refusals, carried;
+/// [`BooleanError::coincidence`] where a reading escalates;
+/// [`BooleanError::ApexSection`] where the section and the walk disagree on
+/// the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).
-fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
-    (piercing_body, operand): (&Body<T>, Operand),
-    (vertex, s, apex): (VertexKey, &BoolSector<T>, &crate::sector_face::ConeApex<T>),
-    (p, n_pierced): (geom_core::Point3<T>, OutwardNormal<T>),
+fn pierce_apex_germ<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    (piercing_body, pierced_body): (&Body<T>, &Body<T>),
+    (piercing, cells): (Operand, GermCells),
+    (s, apex, codes): (
+        &BoolSector<T>,
+        &crate::sector_face::ConeApex<T>,
+        (SideCode, SideCode),
+    ),
+    p: geom_core::Point3<T>,
     band: Band,
-) -> Result<Vec3<T>, BooleanError> {
+) -> Result<(Leaned<T::Value>, SectionPick), BooleanError> {
     use crate::chord_join::ApexRulingFault;
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    // The outward normal is a pure number: its length is levered by the
-    // sector's arm, the reach its plane is read over.
-    let normal = geom_core::UnitVec3::levered(
-        n_pierced.vec(),
-        VertexGlueUnraisedRead::PierceApexPlane,
-        band,
-        s.arm,
-    )
-    .map_err(|_| BooleanError::ClassificationInvariant {
-        what: "a pierced face's outward normal is not a unit direction",
-    })?;
-    crate::chord_join::apex_section_ruling(
-        piercing_body,
-        band,
-        (p, normal),
-        (s.face, vertex),
-        apex,
-        (s.start, s.end),
-        s.arm,
-    )
-    .map_err(|fault| match fault {
-        ApexRulingFault::Escalated(diag) => escalated(diag),
-        ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
-            operand,
-            face: s.face,
-            reading,
-        },
-    })
+    let v = geom_core::Real::without_tangent;
+    let (body_a, body_b) = match piercing {
+        Operand::A => (piercing_body, pierced_body),
+        Operand::B => (pierced_body, piercing_body),
+    };
+    let pair = ((body_a, cells.0.0), (body_b, cells.0.1));
+    let pierced = match piercing {
+        Operand::A => pair.1,
+        Operand::B => pair.0,
+    };
+    let kind = pierced.0.proven_face(pierced.1).expect_described().kind();
+    let node = if kind != geom::SurfaceKind::Plane {
+        let node = super::node::apex_node(sections, pair, p, band)?;
+        Some(node.ok_or(BooleanError::CurvedBooleanUnsupported {
+            operand: piercing.other(),
+            face: pierced.1,
+            kind,
+        })?)
+    } else if apex_line_pair(sections, pair) {
+        super::node::apex_node(sections, pair, p, band)?
+    } else {
+        None
+    };
+    let dir = match codes {
+        (SideCode::On, _) => s.start.map(v).normalize(),
+        (_, SideCode::On) => s.end.map(v).normalize(),
+        _ => {
+            let rulings = match node {
+                Some((section, n)) => super::node::carried_node(section, n)?.lines.to_vec(),
+                None => super::join::plane_apex_rulings(sections, pair.0, pair.1, band)?,
+            };
+            crate::chord_join::apex_section_ruling(&rulings, apex, (s.start, s.end), s.arm, band)
+                .map_err(|fault| match fault {
+                    ApexRulingFault::Escalated(diag) => {
+                        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+                    }
+                    ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
+                        operand: piercing,
+                        face: s.face,
+                        reading,
+                    },
+                })?
+                .map(v)
+        }
+    };
+    let (dir, branch) = match node {
+        Some(node) => {
+            let (branch, ray) = super::node::apex_arc(node, dir, s.arm.projected(), band)?;
+            (ray, branch)
+        }
+        None => {
+            let branch = germ_branch(
+                sections,
+                (piercing_body, pierced_body),
+                piercing,
+                cells,
+                p,
+                band,
+            )?;
+            (dir, branch)
+        }
+    };
+    Ok((Leaned::upright(dir), branch))
 }
 
 /// **Whether the face pair `(a, b)`'s held section is the two
@@ -4564,13 +4553,17 @@ type OrderedGerm<T> = (
     geom_core::Lever<<T as geom_core::Real>::Value>,
 );
 
-/// A pierce germ as a run reads it: `(A face, B face)` and
-/// `(A locus, B locus)`, then its direction and its branch.
+/// The cells a pierce germ runs in: `(A face, B face)` and
+/// `(A locus, B locus)`.
+type GermCells = (
+    (crate::entity::FaceKey, crate::entity::FaceKey),
+    (super::Locus, super::Locus),
+);
+
+/// A pierce germ as a run reads it: its cells, then its direction and its
+/// branch.
 type Germ<T> = (
-    (
-        (crate::entity::FaceKey, crate::entity::FaceKey),
-        (super::Locus, super::Locus),
-    ),
+    GermCells,
     super::sectors::Leaned<<T as geom_core::Real>::Value>,
     SectionPick,
 );

@@ -2904,44 +2904,14 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
     // is a straight locus, and any other reading there refuses, naming
     // that reading ([`held_off_the_value`]).
     if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
-        let unminted = |why| {
-            let refusal = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::Unminted(why));
-            faces_section_unbuilt(
-                super::section_table::Uncarried::Carry(&refusal),
-                (body_a, face_a),
-                (body_b, face_b),
-            )
-        };
         return match pair_at_the_face((body_a, face_a), (body_b, face_b), band)? {
             Some(geom_brep::PlaneConeSection::ApexLinePair { .. }) => Ok(()),
-            Some(geom_brep::PlaneConeSection::OpenConic(section)) => {
-                Err(unminted(match section.conic() {
-                    geom_brep::OpenConic::Parabola => geom_brep::NoCarrier::Parabola,
-                    geom_brep::OpenConic::Hyperbola => geom_brep::NoCarrier::Hyperbola,
-                }))
-            }
-            Some(geom_brep::PlaneConeSection::ApexTangentLine(_)) => {
-                Err(unminted(geom_brep::NoCarrier::Tangent))
-            }
-            Some(geom_brep::PlaneConeSection::ApexPoint(_)) => {
-                Err(unminted(geom_brep::NoCarrier::ApexTouch))
-            }
-            // A circle or an ellipse at the face, where the region read
-            // an open conic or refused: the join holds no locus for it
-            // here, and refuses as the pair's carry does.
-            Some(
-                geom_brep::PlaneConeSection::AxisNormalCircle(_)
-                | geom_brep::PlaneConeSection::TiltedEllipse(_),
-            ) => match sections.carried((body_a, face_a), (body_b, face_b)) {
-                Some(Err(why)) => Err(faces_section_unbuilt(
-                    why,
-                    (body_a, face_a),
-                    (body_b, face_b),
-                )),
-                _ => Err(BooleanError::JoinDesync {
-                    what: "a plane × cone pair the table holds off the value carried",
-                }),
-            },
+            Some(section) => Err(plane_cone_unbuilt(
+                sections,
+                (body_a, face_a),
+                (body_b, face_b),
+                &section,
+            )),
             None => Err(BooleanError::JoinDesync {
                 what: "a pair the table holds off the value as plane × cone is not one",
             }),
@@ -2950,6 +2920,104 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
     let refused = |e| straight_refusal(e, (face_a, sa), (face_b, sb));
     pair_section_straight_at(sa, sb, band).map_err(refused)
+}
+
+/// **The refusal of a plane × cone pair held off the value**
+/// ([`held_off_the_value`]) whose reading at the cone face's reach is
+/// `section`, which is not the line pair through the apex: no locus holds
+/// it here, and it refuses naming that reading.
+fn plane_cone_unbuilt<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+    section: &geom_brep::PlaneConeSection<T>,
+) -> BooleanError {
+    use geom_brep::{NoCarrier, PlaneConeSection as Section};
+    let why = match section {
+        Section::OpenConic(section) => match section.conic() {
+            geom_brep::OpenConic::Parabola => NoCarrier::Parabola,
+            geom_brep::OpenConic::Hyperbola => NoCarrier::Hyperbola,
+        },
+        Section::ApexTangentLine(_) => NoCarrier::Tangent,
+        Section::ApexPoint(_) => NoCarrier::ApexTouch,
+        // A circle or an ellipse at the face, where the region read an
+        // open conic or refused: it refuses as the pair's carry does.
+        Section::AxisNormalCircle(_) | Section::TiltedEllipse(_) | Section::ApexLinePair { .. } => {
+            return match sections.carried(a, b) {
+                Some(Err(why)) => faces_section_unbuilt(why, a, b),
+                _ => BooleanError::JoinDesync {
+                    what: "a plane × cone pair the table holds off the value carried",
+                },
+            };
+        }
+    };
+    let refusal = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::Unminted(why));
+    faces_section_unbuilt(super::section_table::Uncarried::Carry(&refusal), a, b)
+}
+
+/// **The rulings a plane's section leaves a cone's apex along, off the
+/// operation's one reading of the pair**, as lines through it: the held
+/// section, or for a pair the table holds off the value
+/// ([`held_off_the_value`]) the reading at the cone face's reach the join
+/// pairs its germs by ([`pair_at_the_face`]). Two where the plane cuts the
+/// cone, one where it is tangent, none where it meets the apex alone.
+///
+/// # Errors
+///
+/// Where the plane's section does not run through the apex, that reading's
+/// refusal ([`plane_cone_unbuilt`]); [`pair_at_the_face`]'s. A closed conic
+/// on the value is [`BooleanError::ApexSection`].
+pub(super) fn plane_apex_rulings<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+    band: Band,
+) -> Result<Vec<Vec3<T>>, BooleanError> {
+    use geom_brep::PlaneConeSection as Section;
+    let off = held_off_the_value(sections, a, b);
+    let at_the_face;
+    let section = match sections.held(a, b) {
+        Some(Ok(held)) if !off => match held.pose() {
+            geom_brep::PairPose::PlaneCone(pose) => pose.section(),
+            _ => {
+                return Err(BooleanError::JoinDesync {
+                    what: "a cone's apex on a plane whose pair is no plane × cone",
+                });
+            }
+        },
+        _ => {
+            at_the_face = pair_at_the_face(a, b, band)?.ok_or(BooleanError::JoinDesync {
+                what: "a cone's apex on a plane whose pair is no plane × cone",
+            })?;
+            &at_the_face
+        }
+    };
+    let along = |line: &geom::Curve3<T>| {
+        let Some(geom::Line { dir, .. }) = line.as_line() else {
+            unreachable!("a cone's section ruling through its apex is a line")
+        };
+        dir.get()
+    };
+    match section {
+        Section::ApexLinePair { l1, l2 } => Ok(vec![along(l1), along(l2)]),
+        Section::ApexTangentLine(l) => Ok(vec![along(l)]),
+        Section::ApexPoint(_) => Ok(Vec::new()),
+        _ if off => Err(plane_cone_unbuilt(sections, a, b, section)),
+        Section::AxisNormalCircle(_) | Section::TiltedEllipse(_) | Section::OpenConic(_) => {
+            let (operand, face) = match keyed_surface(a.0, a.1).1.kind() {
+                geom::SurfaceKind::Cone => (Operand::A, a.1),
+                _ => (Operand::B, b.1),
+            };
+            Err(BooleanError::ApexSection {
+                operand,
+                face,
+                reading: crate::ApexSectionReading::clear_of_apex(matches!(
+                    section,
+                    Section::OpenConic(_)
+                )),
+            })
+        }
+    }
 }
 
 /// **What a plane × cone face pair reads at the cone face's reach**:

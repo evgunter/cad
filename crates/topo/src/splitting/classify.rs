@@ -283,9 +283,21 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 on_plane,
                 far,
             ),
+            Some(&|face| {
+                crate::chord_join::apex_stand(
+                    body,
+                    band,
+                    (plane.origin, plane.normal),
+                    (face, vertex_key),
+                )
+            }),
             band,
         )
         .map_err(|refusal| match refusal {
+            VertexRefusal::ApexStandOff(diag) => SplitReduceError::SliverSection {
+                vertex: vertex_key,
+                diag,
+            },
             VertexRefusal::Offset(diag) => SplitReduceError::SliverVertex {
                 vertex: vertex_key,
                 diag: diag.erased(),
