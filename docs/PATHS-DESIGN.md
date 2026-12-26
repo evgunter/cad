@@ -12,8 +12,8 @@ not built:
 | Rule | What the code does today | Tracker row |
 |---|---|---|
 | the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` and the shapes of §5 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
-| the chain reads each joint off its two drawn pieces (§4), a straight leg to a point after an arc included | the walk remembers the last piece's arm for it, and that straight leg is checked by its distance from the ray | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
-| every joint has a spelling (§4) | a straight leg to a point, after a much shorter straight piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
+| the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
+| every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
 | a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
@@ -50,10 +50,15 @@ leave along.** The position is always known.
 
 A `Point` is either of the first two. The outgoing bearing carries its
 joint as part of its value: smooth, reversed or a corner. Only the
-junction check (§4) reads that. It is the chain's and no step's: it reads
-a joint off the two pieces that meet there, once both are drawn, and it
-may only accept or refuse. It moves nothing, and tells no step anything.
-From this one rule:
+junction check (§4) reads that.
+
+**The junction check is outside the steps.** A joint is a relation between
+two pieces, so the chain judges it, once both are drawn. Today's means:
+the check is a function of the two pieces and the declaration, it returns
+a refusal or nothing, and no step's function can call it or see a piece
+(§2c). So what it reads cannot reach a step.
+
+From the first rule:
 
 - **A step reads the state, its own written data, and values the program
   names** (`Start`, `Next` in a run, a named definition), and nothing
@@ -102,17 +107,16 @@ it.**
   or `End`. They need a `Directed` tip.
 - **Self-aiming**: `line_to(q)`, `arc_onto`, `ellipse_to`, and `arc_to`
   with `Bulge`, `Via` or `Center`. From a Point they bind the outgoing bearing. From a
-  `Directed` tip the departure they derive is checked against it. Where
-  the bound bearing is the last piece's, by `.tangent()` or `.cusp()`,
-  that check is the joint's own (§4), except for a straight leg that
-  carries on a straight run. Against a written direction, and there:
+  `Directed` tip the departure they derive is checked against it:
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
     written `q`, never its projection.
-  - An arc checks its start tangent, as an angle levered by its own arm,
-    since a written direction belongs to no piece, and refuses
+  - An arc checks its start tangent against a written direction, as an
+    angle levered by the arc's own arm, and refuses
     `DepartureOffDirection`, or `JunctionCusp` where it leaves in
-    reverse.
+    reverse. After `.tangent()` or `.cusp()` there is nothing for the
+    step to check: the two directions are the joint's, and the junction
+    check judges them (§4).
 
 **`ArcData` is the family of arc specs**, and which are admitted at a
 tip follows from the split above:
