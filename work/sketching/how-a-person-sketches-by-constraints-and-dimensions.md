@@ -2,14 +2,14 @@
 id: how-a-person-sketches-by-constraints-and-dimensions
 kind: issue
 title: design: how a person sketches by constraints and dimensions - what a constrained sketch is in the document, what solves it, and what the GUI shows
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-26
+pr: 11481
 priority: P1
 cost: X
 points: 20
-design: true
 refs: [a-sketch-has-no-constraint-solver, the-viewer-has-no-sketcher, S40]
-branch: sketching/orchestrator
 ---
 
 ## What is missing
@@ -57,3 +57,10 @@ rounds (as a hard row, 8), a spike of ezpz and of a hand-written solver
 on a handful of real sketches, since question 3 cannot be settled by
 reading (8), and the `[ev]` PR with the cut of the build (4). The build
 is a program's worth on its own and is not in this number.
+
+## Closed
+
+Ev answered on PR 11481: a sketch is a profile whose drawn numbers are
+fixed by relations, the accepted figure is the witness to which solution
+is built, and the solver is our own. DESIGN `[sketches]` holds it. The
+build is cut into the rows that `work/sketching/plan.md` lists.

@@ -8,15 +8,12 @@ group: kernel/sketch
 prefix: sketching/
 tag: (SKETCHING orchestrator)
 paths: [crates/viewer/src/sketch.rs, docs/PATHS-DESIGN.md]
-keep_out: [the profile lattice and its editor belong to PROFILE SELFREF FACELOOP and REPEAT and to the viewer programs - this track decides what a constrained sketch is and touches their files only once that is ruled, docs/PATHS-DESIGN.md is a RATIFIED page]
+keep_out: [the profile lattice and its editor belong to PROFILE SELFREF FACELOOP and REPEAT and to the viewer programs - this track builds what a constrained sketch is and announces each crossing on their logs, docs/PATHS-DESIGN.md is a RATIFIED page]
 ---
 
 **A person cannot sketch by constraints.** A profile is a chain of steps
 with typed numbers. No sketch holds "these two are parallel", "this is
-tangent", "this is 20 mm", with the rest solved. `docs/DESIGN.md` names
-the solver as open (`[open.sketch-solver]`) and the interactive sketcher
-as the largest single item of the GUI (Band 2).
-
-This track holds one row, the design. Its builds are cut from the answer.
+tangent", "this is 20 mm", with the rest solved. Ev ruled what one is on
+PR 11481 (`docs/DESIGN.md` `[sketches]`), and this track builds it.
 
 Charter and order: `work/sketching/plan.md`; narrative in `work/sketching/log.md`.

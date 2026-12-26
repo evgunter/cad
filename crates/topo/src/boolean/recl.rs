@@ -50,7 +50,7 @@ use super::sectors::{
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
-use super::{BooleanError, BooleanOp, Coincide, Operand, SideCode, SlitLineGap};
+use super::{BooleanError, BooleanOp, Operand, SideCode, SlitLineGap};
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
@@ -189,7 +189,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // Neighbours take each shared bound's own code below.
         let pair = (super::Operand::A, sa.face, super::Operand::B, sb.face);
         let class = declared.class_of(pair.0, pair.1, pair.2, pair.3);
-        let read = declared.read(&[pair], Coincide::TangentSide, &[]);
+        let read = declared.declared_read(&[pair]);
         // Declared-`Junction` (two faces ending on one rim, their
         // interiors meeting nowhere near it): the all-on reading is the
         // rim's shared tangent plane, and each bound reads the junction's
@@ -393,11 +393,12 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 }
             }
             if !runs {
-                // The kept copy holds the dropped sector wholly, so the
-                // dropped sector's direction names the piece of the kept
-                // face over it, wherever the join divides that face after;
-                // the kept sector's own may lie in another piece.
-                let inside = super::fate::bisector(other, band)?;
+                // No edge of the kept sector runs into the dropped one, so the
+                // kept corner holds it wholly, and a direction over the
+                // dropped sector names the piece of the kept face over it,
+                // wherever the join divides that face after; the kept
+                // sector's own may lie in another piece.
+                let inside = super::fate::inside(other, Some(own), band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
                     dropped: super::fate::SectorAt {
@@ -1577,13 +1578,15 @@ fn line_unread_of<T: Decide>(
 /// within the plane matters only where it could turn the flank across the
 /// line `axis`. That error is not measured, and is taken to be no more than
 /// the one that is dropped. Where the flank does not stand clear of the line
-/// by it, the refusal is `unplaced`'s.
+/// by it, the refusal is `unclear`'s. A flank of an apex's sector is laid in
+/// no plane, and refuses by name (`BoolSector::plane`, `operand` the
+/// sectors').
 fn laid_in_faces<'a, T: Decide>(
-    sectors: &'a [BoolSector<T>],
+    (operand, sectors): (Operand, &'a [BoolSector<T>]),
     wedges: &[Wedge],
     axis: Vec3<T>,
     band: Band,
-    unplaced: impl Fn() -> BooleanError,
+    unclear: impl Fn() -> BooleanError,
 ) -> Result<std::borrow::Cow<'a, [BoolSector<T>]>, BooleanError> {
     use super::sectors::Which;
     let mut laid = std::borrow::Cow::Borrowed(sectors);
@@ -1597,17 +1600,17 @@ fn laid_in_faces<'a, T: Decide>(
                 Which::Start => (s.start, s.start_reach),
                 Which::End => (s.end, s.end_reach),
             };
-            let m = s.tangent().vec();
+            let m = s.plane(operand)?.vec();
             let ray = geom_core::UnitVec3::squared(dir).get();
             let off = ray.dot(m);
             let along = ray - m * off;
             let across = m.cross(axis).normalize();
             geom_core::k_stats::decide_positive(
-                super::BooleanSiteRead::CornerSideSlackStraddle,
+                super::BooleanSiteRead::RecordedEdgeClear,
                 geom_core::Margin::levered(along.dot(across).abs() - off.abs(), reach.lever()),
                 band,
             )
-            .map_err(|_| unplaced())?;
+            .map_err(|_| unclear())?;
             let along = geom_core::UnitVec3::squared(along).get();
             let reach = match reach {
                 BoundSupport::Chord { base, far } => BoundSupport::Chord {
@@ -1662,8 +1665,8 @@ fn laid_in_faces<'a, T: Decide>(
 /// solid touches itself there ([`super::LineUnread::Along`]). A reading
 /// that refuses refuses by its cause ([`crate::link::Unread`]): the
 /// representative on a flank's plane, where in it in band, the
-/// membership tie between the two flanks ([`Coincide::FlankSense`]); its
-/// side of a face's plane in band, that side ([`Coincide::SectorSide`]);
+/// membership tie between the two flanks ([`super::Coincide::FlankSense`]); its
+/// side of a face's plane in band, that side ([`super::Coincide::SectorSide`]);
 /// the parity arc in band, the sectors' coincidence; and where no gate's
 /// margin refused (no reference to read by, an arc's crossing left
 /// unplaced), the faces about the line too close to place it
@@ -1715,17 +1718,34 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             .chain(faces.iter().map(|face| face.wedge))
             .collect::<Vec<_>>()
     };
-    let start_of = |body: &Body<T>, secs: &[BoolSector<T>]| {
-        proven(&body.half_edges, secs[0].he, EntityId::HalfEdge).start
+    let vertices = || {
+        [(a_body, a_sectors), (b_body, b_sectors)]
+            .map(|(body, secs)| proven(&body.half_edges, secs[0].he, EntityId::HalfEdge).start)
     };
-    let unplaced = || BooleanError::LineMaterialUnread {
-        a_vertex: start_of(a_body, a_sectors),
-        b_vertex: start_of(b_body, b_sectors),
-        why: super::LineUnread::Unplaced,
+    let unread = |why| {
+        let [a_vertex, b_vertex] = vertices();
+        BooleanError::LineMaterialUnread {
+            a_vertex,
+            b_vertex,
+            why,
+        }
     };
+    let unclear = || unread(super::LineUnread::EdgeByLine);
     let laid = [
-        laid_in_faces(a_sectors, &wedges_of(aw, faces[0]), axis, band, unplaced)?,
-        laid_in_faces(b_sectors, &wedges_of(bw, faces[1]), axis, band, unplaced)?,
+        laid_in_faces(
+            (Operand::A, a_sectors),
+            &wedges_of(aw, faces[0]),
+            axis,
+            band,
+            unclear,
+        )?,
+        laid_in_faces(
+            (Operand::B, b_sectors),
+            &wedges_of(bw, faces[1]),
+            axis,
+            band,
+            unclear,
+        )?,
     ];
     let [a_sectors, b_sectors] = [&*laid[0], &*laid[1]];
     let ([fa_s, _], [fb_s, _]) = (aw.flankers, bw.flankers);
@@ -1776,15 +1796,6 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             });
         }
     }
-    let vertex_of = |slot: usize| {
-        let secs = secs_of(slot);
-        proven(&body_of(slot).half_edges, secs[0].he, EntityId::HalfEdge).start
-    };
-    let unread = |why| BooleanError::LineMaterialUnread {
-        a_vertex: vertex_of(0),
-        b_vertex: vertex_of(1),
-        why,
-    };
     let point_of = |slot: usize| corner_of(body_of(slot), &secs_of(slot)[wedges[slot].flankers[0]]);
     let points = [point_of(0), point_of(1)];
     // Each solid's line cone, read about the other's point, and what
@@ -1859,11 +1870,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // relative to the other face's material — not carrier identity
         // (whose Same± question is ill-posed across distinct carriers).
         let class = declared.class_of(own_op, own_sec.face, other_op, other_sec.face);
-        let read = declared.read(
-            &[(own_op, own_sec.face, other_op, other_sec.face)],
-            Coincide::TangentSide,
-            &[],
-        );
+        let read = declared.declared_read(&[(own_op, own_sec.face, other_op, other_sec.face)]);
         let site = || {
             own_body.half_edge_start_point(own_sec.he).ok_or(
                 BooleanError::ClassificationInvariant {
@@ -1946,11 +1953,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         } else {
             Flanks::Curved
         };
-        let read = declared.read(
-            &[(operand_of(own), own_face, operand_of(other), other_face)],
-            flanks.sense(),
-            &[],
-        );
+        let read =
+            declared.declared_read(&[(operand_of(own), own_face, operand_of(other), other_face)]);
         (flanks, read)
     };
     // Membership of one flanker's representative in the other solid's
@@ -2046,11 +2050,12 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 unreachable!("only a sheet of the other solid's sectors abstains")
             };
             let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
-            let read = declared.read(
-                &[(operand_of(own), own_face, operand_of(other), other_face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(
+                operand_of(own),
+                own_face,
+                operand_of(other),
+                other_face,
+            )]);
             match cause.and_then(|cause| AskedReading::of_abstained(cause, band, read)) {
                 Some(asked) => asked.raise(),
                 None => BooleanError::ClassificationInvariant {
@@ -2146,10 +2151,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     let cross_a = crossings(true, a_fl, a_in)?;
     let cross_b = crossings(false, b_fl, b_in)?;
     if cross_a.len() > 1 || cross_b.len() > 1 {
-        return Err(BooleanError::CrossingsAlongAContactLine {
-            a_vertex: vertex_of(0),
-            b_vertex: vertex_of(1),
-        });
+        let [a_vertex, b_vertex] = vertices();
+        return Err(BooleanError::CrossingsAlongAContactLine { a_vertex, b_vertex });
     }
     if cross_a.is_empty() != cross_b.is_empty() {
         return Err(BooleanError::ClassificationInvariant {
@@ -2288,13 +2291,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     } else {
         (super::Operand::B, super::Operand::A)
     };
-    let tangent_read = |face| {
-        declared.read(
-            &[(own_op, face, ref_op, ref_sector.face)],
-            Coincide::TangentSide,
-            &[],
-        )
-    };
+    let tangent_read = |face| declared.declared_read(&[(own_op, face, ref_op, ref_sector.face)]);
     let site_point = |sec: &BoolSector<T>| {
         own_body
             .half_edge_start_point(sec.he)
@@ -2507,6 +2504,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
             decided: geom_core::Decided {
                 sign: geom_core::Sign::Zero,
                 margin: geom_core::MarginDiag::enclosure(-band.zero(), band.zero()),
+                predicate: ReclassifyRead::BisectorSide.erased(),
             },
             by: crate::bound_side::TiedBy::Band,
         };
@@ -2532,7 +2530,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::{BooleanSiteRead, DeclarationRead};
+    use crate::boolean::{BooleanSiteRead, Coincide, DeclarationRead};
     use crate::bound_side::BoundSideRead;
     use crate::contact::GlueClass;
     use crate::link::LinkRead;
@@ -3077,6 +3075,7 @@ mod tests {
                         above: lever(2e-3),
                     }),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(Vec3::new(0.0, 40.0, 0.0), z * 40.0)
             },
@@ -3124,6 +3123,7 @@ mod tests {
                     arm: geom_core::test_support::fixture_lever(40.0),
                     reach: DividerReach::Without(NoReach::CutWithoutFarSide),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(z * 40.0, Vec3::new(-40.0, 0.0, 0.0))
             },
@@ -3603,30 +3603,46 @@ mod tests {
         Divider,
     }
 
+    /// The face about the line that B has beside its wedge
+    /// ([`recorded_wall_edge`]).
+    #[derive(Clone, Copy, Debug)]
+    enum Beside {
+        /// None.
+        Nothing,
+        /// One that A's vertex touches, on the plane that starts at the
+        /// angle, its material the half turn from there.
+        Held(f64),
+        /// B's wall itself, folded at the line, its material the half turn
+        /// above it, where B's wedge starts at another face.
+        Wall,
+    }
+
     /// Two tangents that run in their wall, square to the line.
     const ON: [(f64, f64); 2] = [(0.0, 0.0); 2];
 
     /// A's wedge about `+z` from `a.0` to `a.1` rad against B's from
     /// `b.0` to `b.1`, each convex and counterclockwise and starting at
     /// its wall, both walls on the plane `y = 0`, B with a face about the
-    /// line beside its wedge where `held` gives the angle its plane starts
-    /// at. The direction of A's wall's `bound` and the tangent of B's wall's edge
-    /// each stand `off` rad past the plane and lean `lean` rad toward the line
-    /// (`tilts`), and A's wall stands off it too where the record does not put
-    /// its bound on B's.
+    /// line `beside` its wedge. `mirrored` turns every angle `t` to `π − t`,
+    /// where each wedge ends at its wall. The direction of A's wall's `bound`
+    /// and the tangent of B's wall's edge each stand `off` rad past the plane
+    /// and lean `lean` rad toward the line (`tilts`), and A's wall stands off
+    /// it too where the record does not put its bound on B's.
     fn recorded_wall_edge(
         bound: WallBound,
         a: (f64, f64),
         tilts: [(f64, f64); 2],
         b: (f64, f64),
-        held: Option<f64>,
+        beside: Beside,
         record: OnRecord,
+        mirrored: bool,
     ) -> Result<(EdgeEdge, FlankRead), BooleanError> {
         use crate::boolean::{Glue, GluedPair, GluedPairs};
         use crate::bound_side::{BoundCarriers, BoundCurve};
         use crate::test_support_fixtures::prism_z;
         use geom_brep::OutwardNormal;
         use geom_core::{Point3, Tol};
+        use std::f64::consts::PI;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let o = Point3::origin();
@@ -3636,6 +3652,7 @@ mod tests {
         let (wall_a, wall_b) = (pa.side_faces[0], pb.side_faces[0]);
         let z = Vec3::unit_z();
         let ray = |t: f64| Vec3::new(t.cos(), t.sin(), 0.0);
+        let turned = |t: f64| if mirrored { PI - t } else { t };
         let chord = |d: Vec3<f64>| BoundSupport::Chord {
             base: o,
             far: o + d,
@@ -3655,11 +3672,18 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
-        // Each wedge's faces, its far one and the one it starts at.
+        // Each wedge's faces: its wall, and its far one. The bound that is
+        // the wall's edge starts the wedge, and ends it mirrored.
+        let near = usize::from(!mirrored);
         let wedge =
-            |(from, to): (f64, f64), p: &crate::test_support_fixtures::Prism<f64>, near, far| {
+            |(from, to): (f64, f64), p: &crate::test_support_fixtures::Prism<f64>, wall, far| {
                 let he = p.body.half_edges.keys().next().expect("a half-edge");
-                [sector(z, ray(to), he, far), sector(ray(from), z, he, near)]
+                if mirrored {
+                    let (from, to) = (turned(to), turned(from));
+                    [sector(z, ray(to), he, wall), sector(ray(from), z, he, far)]
+                } else {
+                    [sector(z, ray(to), he, far), sector(ray(from), z, he, wall)]
+                }
             };
         // An unrecorded wall is a wall of its own, standing where its edge
         // does; the recorded one is on the plane, its edge's tangent alone
@@ -3668,21 +3692,40 @@ mod tests {
             OnRecord::TheWall => a.0,
             OnRecord::AnotherFace | OnRecord::Nothing => a.0 + tilts[0].0,
         };
-        let mut sa = wedge((stands, a.1), &pa, wall_a, pa.side_faces[2]);
-        let mut sb = wedge(b, &pb, wall_b, pb.side_faces[2]);
-        let walls = [(&mut sa[1], a.0), (&mut sb[1], b.0)];
+        let sa = wedge((stands, a.1), &pa, wall_a, pa.side_faces[2]);
+        let mut sb = wedge(b, &pb, wall_b, pb.side_faces[2]).to_vec();
+        let mut sa = sa.to_vec();
+        // Where B's wall is the face beside its wedge, its wedge starts at a
+        // face of its own.
+        let (b_wall, b_from) = if let Beside::Wall = beside {
+            sb[near].face = pb.side_faces[1];
+            sb.extend(wedge((0.0, PI), &pb, wall_b, wall_b));
+            (2 + near, 0.0)
+        } else {
+            (near, b.0)
+        };
+        let walls = [(&mut sa[near], a.0), (&mut sb[b_wall], b_from)];
         for ((wall, stands), (off, lean)) in walls.into_iter().zip(tilts) {
-            wall.start = ray(stands + off) * lean.cos() + z * lean.sin();
-            wall.start_reach = chord(wall.start);
+            let dir = ray(turned(stands + off)) * lean.cos() + z * lean.sin();
+            if mirrored {
+                (wall.end, wall.end_reach) = (dir, chord(dir));
+            } else {
+                (wall.start, wall.start_reach) = (dir, chord(dir));
+            }
         }
         if let WallBound::Divider = bound {
-            sa[1].start_reach = BoundSupport::Bisector {
-                arm: sa[1].arm,
+            let arm = sa[near].arm;
+            let divider = BoundSupport::Bisector {
+                arm,
                 bend: None,
-                reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
-                    sa[1].arm,
-                )),
+                run: None,
+                reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
             };
+            if mirrored {
+                sa[near].end_reach = divider;
+            } else {
+                sa[near].start_reach = divider;
+            }
         }
         let (on_b, on_a) = match record {
             OnRecord::TheWall => (vec![(Operand::B, wall_b)], vec![(Operand::A, wall_a)]),
@@ -3690,28 +3733,44 @@ mod tests {
             OnRecord::Nothing => (Vec::new(), Vec::new()),
         };
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
+            let dir = if mirrored { s.end } else { s.start };
+            let edge = recorded.is_some().then(|| BoundCurve {
+                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(dir)),
+                params: (0.0, 1.0),
+                from: geom_brep::curve_pair::SpanEnd::Start,
+                rims: Vec::new(),
+            });
+            let on = recorded.unwrap_or_default();
+            let ((start, start_on), (end, end_on)) = if mirrored {
+                ((None, Vec::new()), (edge, on))
+            } else {
+                ((edge, on), (None, Vec::new()))
+            };
             s.carried = Some(std::sync::Arc::new(BoundCarriers {
-                start: recorded.is_some().then(|| BoundCurve {
-                    carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(s.start)),
-                    params: (0.0, 1.0),
-                    from: geom_brep::curve_pair::SpanEnd::Start,
-                    rims: Vec::new(),
-                }),
-                end: None,
-                start_on: recorded.unwrap_or_default(),
-                end_on: Vec::new(),
+                start,
+                end,
+                start_on,
+                end_on,
                 face: None,
                 at: o,
                 arm: None,
+                clear: [false; 2],
                 who: (operand, s.face),
             }));
         };
-        carry(&mut sa[0], Operand::A, None);
-        carry(&mut sa[1], Operand::A, Some(on_b));
-        carry(&mut sb[0], Operand::B, None);
-        carry(&mut sb[1], Operand::B, Some(on_a));
+        for (k, s) in sa.iter_mut().enumerate() {
+            carry(s, Operand::A, (k == near).then(|| on_b.clone()));
+        }
+        for (k, s) in sb.iter_mut().enumerate() {
+            carry(s, Operand::B, (k == b_wall).then(|| on_a.clone()));
+        }
         // The face's material is the half turn from its plane's start.
-        let held = held.map(|from| HeldFace {
+        let held_at = match beside {
+            Beside::Held(from) if mirrored => Some(-from),
+            Beside::Held(from) => Some(from),
+            Beside::Nothing | Beside::Wall => None,
+        };
+        let held = held_at.map(|from| HeldFace {
             datum: super::super::vtxfac::PierceDatum {
                 normal: OutwardNormal::from_chart(
                     Vec3::new(from.sin(), -from.cos(), 0.0),
@@ -3737,6 +3796,15 @@ mod tests {
             ..Glue::none()
         };
         let declared = GluedPairs::of_one_carrier(&decls, [(wall_a, wall_b)].into_iter().collect());
+        let folded = if let Beside::Wall = beside {
+            let wall = Wedge {
+                flankers: [2, 3],
+                edge: false,
+            };
+            vec![Folded::of(&sb, wall).expect("a plane")]
+        } else {
+            Vec::new()
+        };
         resolve_edge_edge(
             &sa,
             &sb,
@@ -3746,9 +3814,15 @@ mod tests {
             &declared,
             band,
             [None, held],
-            [&[], &[]],
-            Wedge::at_bound(&sa, 0),
-            Wedge::at_bound(&sb, 0),
+            [&[], &folded],
+            Wedge {
+                flankers: [0, 1],
+                edge: true,
+            },
+            Wedge {
+                flankers: [0, 1],
+                edge: true,
+            },
             None,
         )
     }
@@ -3766,7 +3840,7 @@ mod tests {
             let band = Band::linear(geom_core::Tol::witness()).unwrap();
             let tilt = 2.9 * band.escalate();
             let (a, b) = ((0.0, 1.0), (0.0, 1.5));
-            let on = recorded_wall_edge(bound, a, ON, b, None, OnRecord::TheWall)
+            let on = recorded_wall_edge(bound, a, ON, b, Beside::Nothing, OnRecord::TheWall, false)
                 .expect("the exact edge reads");
             for t in [tilt, -tilt] {
                 let got = recorded_wall_edge(
@@ -3774,8 +3848,9 @@ mod tests {
                     a,
                     [(t, 0.0), (0.0, 0.0)],
                     b,
-                    None,
+                    Beside::Nothing,
                     OnRecord::TheWall,
+                    false,
                 )
                 .expect("on the wall");
                 assert_eq!(
@@ -3784,9 +3859,16 @@ mod tests {
                     "tilted {t:e} and recorded on the wall"
                 );
                 for record in [OnRecord::AnotherFace, OnRecord::Nothing] {
-                    let (_, [a_in, _]) =
-                        recorded_wall_edge(bound, a, [(t, 0.0), (0.0, 0.0)], b, None, record)
-                            .unwrap_or_else(|e| panic!("{record:?} at {t:e} is measured: {e:?}"));
+                    let (_, [a_in, _]) = recorded_wall_edge(
+                        bound,
+                        a,
+                        [(t, 0.0), (0.0, 0.0)],
+                        b,
+                        Beside::Nothing,
+                        record,
+                        false,
+                    )
+                    .unwrap_or_else(|e| panic!("{record:?} at {t:e} is measured: {e:?}"));
                     assert_eq!(a_in[1], t > 0.0, "{record:?} at {t:e}: the side it is on");
                 }
             }
@@ -3806,17 +3888,24 @@ mod tests {
             let band = Band::linear(geom_core::Tol::witness()).unwrap();
             let (short, off) = (2.5 * band.escalate(), 6.0 * band.escalate());
             for (a, off, b, held) in [
-                ((PI, PI + 1.0), -off, (0.0, PI - short), None),
-                ((0.0, 1.0), -off, (0.0, 1.5), Some(PI - short)),
+                ((PI, PI + 1.0), -off, (0.0, PI - short), Beside::Nothing),
+                ((0.0, 1.0), -off, (0.0, 1.5), Beside::Held(PI - short)),
             ] {
                 let read = |off, record| {
-                    let (_, [a_in, _]) =
-                        recorded_wall_edge(bound, a, [(off, 0.0), (0.0, 0.0)], b, held, record)
-                            .unwrap_or_else(|e| panic!("{held:?}, {off:e}, {record:?}: {e:?}"));
+                    let (_, [a_in, _]) = recorded_wall_edge(
+                        bound,
+                        a,
+                        [(off, 0.0), (0.0, 0.0)],
+                        b,
+                        held,
+                        record,
+                        false,
+                    )
+                    .unwrap_or_else(|e| panic!("{held:?}, {off:e}, {record:?}: {e:?}"));
                     a_in[1]
                 };
                 let on = read(0.0, OnRecord::TheWall);
-                if held.is_none() {
+                if matches!(held, Beside::Nothing) {
                     assert_ne!(read(off, OnRecord::Nothing), on, "the premise");
                 }
                 assert_eq!(read(off, OnRecord::TheWall), on, "{held:?}");
@@ -3825,7 +3914,8 @@ mod tests {
     }
 
     /// **Two recorded edges off their wall, or a divider and an edge, are read
-    /// as on it wherever they are read**, as the direction ordered and as the bound of its own
+    /// as on it wherever they are read**, as the direction ordered and as the
+    /// bound of its own
     /// solid's wall: the site answers what it answers for tangents in the
     /// wall that lean toward the line alike, and refuses where it refuses
     /// them. The tangents stand `±29 ε` off, one or both, each way, leaning
@@ -3840,21 +3930,32 @@ mod tests {
             let band = Band::linear(geom_core::Tol::witness()).unwrap();
             let [near, tilt, clear] = [1.2, 2.9, 6.0].map(|x| x * band.escalate());
             let (mut answered, mut refused) = (0, 0);
-            for (a, b, held) in [
-                (near, 2.0 * PI - near, None),
-                (PI - near, PI + near, None),
-                (PI + near, PI - near, None),
-                (1.0, 2.0 * PI - near, None),
-                (1.0, PI - near, None),
-                (1.0, PI - clear, None),
-                (PI + near, PI + clear, None),
-                (PI - near, 1.5, None),
-                (1.0, 1.5, Some(PI - near)),
-                (1.0, 1.5, Some(PI - clear)),
-                (1.0, 1.5, Some(2.5)),
-            ] {
+            for (a, b, held, mirrored) in [
+                (near, 2.0 * PI - near, Beside::Nothing),
+                (PI - near, PI + near, Beside::Nothing),
+                (PI + near, PI - near, Beside::Nothing),
+                (1.0, 2.0 * PI - near, Beside::Nothing),
+                (1.0, PI - near, Beside::Nothing),
+                (1.0, PI - clear, Beside::Nothing),
+                (PI + near, PI + clear, Beside::Nothing),
+                (PI - near, 1.5, Beside::Nothing),
+                (1.0, 1.5, Beside::Held(PI - near)),
+                (1.0, 1.5, Beside::Held(PI - clear)),
+                (1.0, 1.5, Beside::Held(2.5)),
+            ]
+            .into_iter()
+            .flat_map(|(a, b, held)| [false, true].map(|mirrored| (a, b, held, mirrored)))
+            {
                 let read = |tilts| {
-                    recorded_wall_edge(bound, (0.0, a), tilts, (0.0, b), held, OnRecord::TheWall)
+                    recorded_wall_edge(
+                        bound,
+                        (0.0, a),
+                        tilts,
+                        (0.0, b),
+                        held,
+                        OnRecord::TheWall,
+                        mirrored,
+                    )
                 };
                 for lean in [0.0, tilt, -0.5] {
                     let on = read([(0.0, lean), (0.0, -lean)]);
@@ -3865,8 +3966,9 @@ mod tests {
                         (0.0, -1.0),
                         (1.0, 0.0),
                     ] {
-                        let at =
-                            format!("A to {a}, B to {b}, {held:?}, off {ta}, {tb}, lean {lean}");
+                        let at = format!(
+                            "A to {a}, B to {b}, {held:?}, off {ta}, {tb}, lean {lean}, mirrored {mirrored}"
+                        );
                         match (read([(ta * tilt, lean), (tb * tilt, -lean)]), &on) {
                             (Ok(got), Ok(on)) => {
                                 assert_eq!(format!("{got:?}"), format!("{on:?}"), "{at}");
@@ -3888,9 +3990,42 @@ mod tests {
         }
     }
 
+    /// **A recorded edge of a face folded at the line is laid in it**: B's
+    /// wall holds the line beside B's wedge, and A's wedge stands on it, `25 ε`
+    /// wide, inside the matter above it. The tangent of the wall's edge `60 ε`
+    /// off, on A's side, puts all of A's wedge below the wall. The site reads
+    /// what it reads for a tangent in the wall, each way round.
+    #[test]
+    fn a_folded_faces_recorded_edge_is_laid_in_it() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (thin, off) = (2.5 * band.escalate(), 6.0 * band.escalate());
+        for mirrored in [false, true] {
+            let read = |off| {
+                recorded_wall_edge(
+                    WallBound::Edge,
+                    (0.0, thin),
+                    [(0.0, 0.0), (off, 0.0)],
+                    (4.0, 4.5),
+                    Beside::Wall,
+                    OnRecord::TheWall,
+                    mirrored,
+                )
+            };
+            let (_, [a_in, _]) = read(0.0).expect("the exact edge reads");
+            assert!(a_in[usize::from(mirrored)], "A's far face is inside B");
+            for off in [off, -off] {
+                assert_eq!(
+                    format!("{:?}", read(off)),
+                    format!("{:?}", read(0.0)),
+                    "off {off:e}, mirrored {mirrored}"
+                );
+            }
+        }
+    }
+
     /// **A recorded edge whose tangent is worth nothing refuses**: laid in
     /// its wall, it has to stand clear of the line by as much as its
-    /// tangent stands off the wall. A tangent past an eighth of a turn off
+    /// tangent stands off the wall, to either side. A tangent past an eighth of a turn off
     /// the wall does not, nor one `20 ε` from the line and `29 ε` off the
     /// wall; `40 ε` from the line does.
     #[test]
@@ -3905,24 +4040,28 @@ mod tests {
             ((0.3 * PI, 0.0), true),
             (by_the_line(clear, tilt), false),
             (by_the_line(near, tilt), true),
-        ] {
+        ]
+        .into_iter()
+        .flat_map(|((off, lean), refuses)| [off, -off].map(|off| ((off, lean), refuses)))
+        {
             let got = recorded_wall_edge(
                 WallBound::Edge,
                 (0.0, 1.0),
                 [tilt, (0.0, 0.0)],
                 (0.0, 1.5),
-                None,
+                Beside::Nothing,
                 OnRecord::TheWall,
+                false,
             );
-            let unplaced = matches!(
+            let by_line = matches!(
                 got,
                 Err(BooleanError::LineMaterialUnread {
-                    why: super::super::LineUnread::Unplaced,
+                    why: super::super::LineUnread::EdgeByLine,
                     ..
                 })
             );
             assert!(
-                unplaced == refuses && got.is_err() == refuses,
+                by_line == refuses && got.is_err() == refuses,
                 "{tilt:?}: {got:?}"
             );
         }
@@ -4399,7 +4538,8 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to a parity arc read in band. Dipped
+    /// material, and the pass goes on to the parity arcs, which read nothing:
+    /// halfway along either sheet the two are one within the band. Dipped
     /// `1.2·zero` at one point, in band, the reading hands no side and the
     /// cone reads the flank in band of A's face: its side. With the tie
     /// `0.9·zero`, the band decides the dip and the tie as slack does
@@ -4422,36 +4562,43 @@ mod tests {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
-        let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
-        let (pb, fb) = face_on(crate::test_support_fixtures::plane(&[o, o + z, o + x], tol));
-        let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
-            carried: None,
-            he: crate::entity::HalfEdgeKey::default(),
-            start,
-            end,
-            start_reach: BoundSupport::Chord {
-                base,
-                far: base + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base,
-                far: base + end,
-            },
-            face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                start.cross(end).normalize(),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
+        // A under the plane `y = 0` and B over it, each with a face on it.
+        let block = |y: [f64; 2]| {
+            let corners = [(0.0, y[0]), (1.0, y[0]), (1.0, y[1]), (0.0, y[1])];
+            crate::test_support::prism_z::<f64>(&corners, 0.0, 1.0, tol)
         };
-        let sa = [sector(o, z, x, fa), sector(o, -y, z, fa)];
+        let (pa, pb) = (block([-1.0, 0.0]), block([0.0, 1.0]));
+        let (fa, fb) = (pa.side_faces[2], pb.side_faces[0]);
+        let (pa, pb) = (pa.body, pb.body);
+        let sector =
+            |body: &crate::Body<f64>, base: Point3<f64>, start: Vec3<f64>, end, face| BoolSector {
+                carried: None,
+                he: body.half_edges.keys().next().unwrap(),
+                start,
+                end,
+                start_reach: BoundSupport::Chord {
+                    base,
+                    far: base + start,
+                },
+                end_reach: BoundSupport::Chord {
+                    base,
+                    far: base + end,
+                },
+                face,
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    start.cross(end).normalize(),
+                    geom_brep::FaceSense::ALONG,
+                )),
+                arm: geom_core::test_support::fixture_lever(1.0),
+                bend: crate::bound_side::FaceBend::Plane,
+            };
+        let sa = [sector(&pa, o, z, x, fa), sector(&pa, o, -y, z, fa)];
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let run = |tie: f64, d: f64| {
             let at = o + z * tie;
             let flank = Vec3::new(1.0, -d, 0.0).normalize();
-            let sb = [sector(at, z, -x, fb), sector(at, flank, z, fb)];
-            match resolve_edge_edge(
+            let sb = [sector(&pb, at, z, -x, fb), sector(&pb, at, flank, z, fb)];
+            resolve_edge_edge(
                 &sa,
                 &sb,
                 &pa,
@@ -4464,15 +4611,20 @@ mod tests {
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
-            ) {
-                Err(BooleanError::Escalated(asked)) => (asked.decision(), asked.reading()),
-                other => panic!("a typed escalation: {other:?}"),
-            }
+            )
+            .expect_err("a typed refusal")
         };
         // The corner's own reading: its predicate, and the sign it rejected.
-        let corner = |(d, diag): &(BooleanDecision, geom_core::Indeterminate)| {
-            matches!(d, BooleanDecision::Coincidence(Coincide::CornerBound, _))
+        let corner = |read: &BooleanError| match read {
+            BooleanError::Escalated(asked) => {
+                let diag = asked.reading();
+                matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::CornerBound, _)
+                )
                 .then(|| (diag.predicate, diag.margin.rejected_sign()))
+            }
+            _ => None,
         };
         let flush = run(0.0, 0.0);
         assert_eq!(
@@ -4488,8 +4640,11 @@ mod tests {
         let in_band = run(0.0, 1.2 * zero);
         assert!(
             matches!(
-                in_band.0,
-                BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                &in_band,
+                BooleanError::Escalated(asked) if matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                )
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
@@ -4513,9 +4668,12 @@ mod tests {
         // way: the flank dips under A's face, `d = −1.5·zero` as the side
         // is read, so `[d − s, d + s] = [−2.4·zero, −0.6·zero]`, whose upper end
         // the band reads Zero.
-        let geom_core::ErrorTextReading::Enclosure { lo, hi } =
-            slack.1.margin.diagnostic_f64_for_error_text()
-        else {
+        let geom_core::ErrorTextReading::Enclosure { lo, hi } = (match &slack {
+            BooleanError::Escalated(asked) => {
+                asked.reading().margin.diagnostic_f64_for_error_text()
+            }
+            other => panic!("an escalation: {other:?}"),
+        }) else {
             panic!("an enclosure: {slack:?}");
         };
         assert!(
@@ -5526,6 +5684,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(0.0),
+                        predicate: BoundSideRead::ChordSide.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 },

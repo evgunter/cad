@@ -109,3 +109,10 @@ mend, so it goes in with it.
 
 **Claimed by ATTEMPTS, 2026-12-25**: the lane of the check on held readings has
 it, after the one-sided door's first PR is frozen for review.
+
+## Read 2026-12-26 (nothing run)
+
+This checkout has the check that runs once for each held reading (`Held::leave`
+in `kept_reading.rs`, its `checked` cell). It still compares the `Debug` text of
+the held value and the one derived again, so by reading the panic stands, at the
+first later ask that the record stands for.

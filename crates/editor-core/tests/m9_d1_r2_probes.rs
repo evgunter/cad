@@ -12,7 +12,7 @@ use editor_core::Formula;
 
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    CancelToken, EvalOptions, Evaluation, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
 };
 use fixture::{ang, insert, len2, table};
@@ -29,7 +29,7 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 /// XY-plane revolve about the y axis, from loop programs.
-fn revolve_programs(loops: Vec<LoopProgram<Formula>>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
+fn revolve_programs(loops: Vec<LoopEntry<Formula>>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("m9_d1_r2_probes", Tol::witness());
     let (doc, p) = insert(
         doc,
@@ -47,7 +47,7 @@ fn revolve_programs(loops: Vec<LoopProgram<Formula>>, angle: f64) -> (ProfileDoc
 
 fn semicircle(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -r])),
+        ProgramStep::Start(len2([0.0, -r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, r])),
             b: fixture::scl(1.0),
@@ -60,7 +60,7 @@ fn semicircle(r: f64) -> LoopProgram<Formula> {
 /// all-on-axis wedge must name identically to the +θ row.
 #[test]
 fn negative_angle_wedge_of_an_all_on_axis_loop_names_both_poles() {
-    let (doc, rev) = revolve_programs(vec![semicircle(1.0)], -std::f64::consts::FRAC_PI_2);
+    let (doc, rev) = revolve_programs(vec![semicircle(1.0).into()], -std::f64::consts::FRAC_PI_2);
     let ev = run(&doc);
     let t = table(&ev, rev);
     assert_eq!(t.len(), 9);
@@ -84,14 +84,14 @@ fn negative_angle_wedge_of_an_all_on_axis_loop_names_both_poles() {
 #[test]
 fn partial_revolve_with_hole_and_axis_run_names_totally_both_signs() {
     let hole = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.7, -0.3])),
+        ProgramStep::Start(len2([0.7, -0.3])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.3, -0.3]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.3, 0.3]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.7, 0.3]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     for theta in [std::f64::consts::FRAC_PI_2, -std::f64::consts::FRAC_PI_2] {
-        let (doc, rev) = revolve_programs(vec![semicircle(2.0), hole.clone()], theta);
+        let (doc, rev) = revolve_programs(vec![semicircle(2.0).into(), hole.clone().into()], theta);
         let ev = run(&doc);
         let t = table(&ev, rev);
         for v in 0..2 {

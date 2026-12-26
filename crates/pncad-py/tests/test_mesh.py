@@ -16,6 +16,7 @@ divergence-theorem sum is the more honest cross-check anyway.
 import itertools
 import math
 import unittest
+from types import SimpleNamespace
 
 import pncad
 from pncad import (
@@ -24,7 +25,7 @@ from pncad import (
     Frame,
     Node,
     NodePick,
-    Open,
+    start,
     Pose2Def,
     Start,
     TubeWindow,
@@ -79,9 +80,15 @@ def unmatched_half_edges(mesh):
     what the shared position buffer buys: two faces meeting along a
     boundary share the indices, so no coordinate comparison and no
     tolerance enters this check at all.
+
+    A mesh with no triangles has no edge to be unmatched and is the mesh
+    of no solid, so it fails here rather than answering empty.
     """
+    triangles = mesh.triangles
+    if not triangles:
+        raise AssertionError("a mesh with no triangles is the mesh of no solid")
     seen = {}
-    for tri in mesh.triangles:
+    for tri in triangles:
         for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
             seen[(a, b)] = seen.get((a, b), 0) + 1
     return sorted(e for e, n in seen.items() if n != 1 or seen.get(e[::-1], 0) != 1)
@@ -90,7 +97,7 @@ def unmatched_half_edges(mesh):
 def box(doc, width, depth, height):
     """An axis-aligned box at the origin, in metres."""
     outline = (
-        Open.at((0 * m, 0 * m))
+        start((0 * m, 0 * m))
         .line_to((width * m, 0 * m))
         .line_to((width * m, depth * m))
         .line_to((0 * m, depth * m))
@@ -287,6 +294,10 @@ class TestBoundaryPolylines(unittest.TestCase):
 class TestWatertight(unittest.TestCase):
     """The closure contract, checked on indices."""
 
+    def test_the_check_fails_on_a_mesh_with_no_triangles(self):
+        with self.assertRaisesRegex(AssertionError, "no triangles"):
+            unmatched_half_edges(SimpleNamespace(triangles=[]))
+
     def test_a_closed_body_has_no_unmatched_half_edge(self):
         doc = Doc()
         body = body_of(doc, box(doc, 2.0, 3.0, 1.0))
@@ -305,7 +316,7 @@ class TestWatertight(unittest.TestCase):
     def test_a_body_with_a_hole_is_watertight(self):
         doc = Doc()
         outer = (
-            Open.at((-3 * m, -1.5 * m))
+            start((-3 * m, -1.5 * m))
             .line_to((3 * m, -1.5 * m))
             .line_to((3 * m, 1.5 * m))
             .line_to((-3 * m, 1.5 * m))
@@ -440,7 +451,7 @@ class TestATriangleWithNoAreaInTheFileIsNotWritten(unittest.TestCase):
     def stepped(self, x):
         doc = Doc()
         outline = (
-            Open.at((x * m, 0 * m))
+            start((x * m, 0 * m))
             .line_to(((x + 1.0) * m, 0 * m))
             .line_to(((x + 1.0) * m, 1 * m))
             .line_to(((x + 1.0 - 1e-5) * m, 1 * m))
@@ -482,7 +493,7 @@ class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
         doc = Doc()
         r = math.sqrt(1.0 - 0.1 * 0.1)
         outline = (
-            Open.at((r * m, -0.1 * m))
+            start((r * m, -0.1 * m))
             .arc_to(Via((1.0 * m, 0 * m), (r * m, 0.1 * m)))
             .line_to(Start)
         )
@@ -596,7 +607,7 @@ class TestCrossCheckConverges(unittest.TestCase):
     def test_the_error_shrinks_with_the_budget(self):
         doc = Doc()
         outline = (
-            Open.at((0.5 * m, 0 * m))
+            start((0.5 * m, 0 * m))
             .line_to((1.5 * m, 0 * m))
             .line_to((1.5 * m, 2 * m))
             .line_to((0.5 * m, 2 * m))

@@ -237,3 +237,23 @@
   (fixes), PR 11130 (waits for BORDERS' PR 11316).
 - **The gate holds every row over 0.25 s in a test file that the diff edits**
   to the slow set, not only the rows that the diff wrote.
+
+## 2026-12-26, 10:52Z: PR 11130 is stacked on PR 11316; what 11316 refuses was never built
+
+- PR 11316 is pushed (29df93616f) and lands after a short review. Our lane
+  merges it into PR 11130 now.
+- Of the 205 outputs that panicked on main since PR 11074, 74 build there and
+  131 refuse. BORDERS read each before PR 11074: none of the 131 built, 108
+  refused as a kernel bug and 23 with today's words. So no loss.
+- `a-vertex-where-a-cuts-tool-pieces-cross-has-no-name` is closed into BORDERS'
+  row on the same refusal, which is next there.
+
+## 2026-12-26, 11:00Z: piece C is specified, and starts on PR 11130's frozen head
+
+- Taken from TALLY: the row that retires the editor's distribution (P1 now, H,
+  dual) and the one that closes with it. Its lane is PR 11130's, stacked.
+- Piece E waits for EMBEDGATE's gate, on
+  `work/embedgate/the-at-rest-gate-certifies-embedding.md`. Nothing else of the
+  umbrella is left to dispatch.
+
+- 2026-12-26 (from IMPORTGATE): Ev decided on PR 11653 that an op which makes one solid of several pieces of an operand answers for every meeting between them: a record states it, or it reads them apart, or it refuses and names the pieces (`[topology.tiers]`). Today `block − (rod ⊔ rod)`, two rods touching along a line, finishes with that touch unstated (`the-at-rest-gate-certifies-embedding`, the section of this date). A lane of ours is sketching a narrow form in the Boolean's finish (`Held::joined`, `tool_parts`), which the gate retires when it lands. If you have this built, or object to the place, say so on `work/importgate/log.md`. (IMPORTGATE orchestrator)

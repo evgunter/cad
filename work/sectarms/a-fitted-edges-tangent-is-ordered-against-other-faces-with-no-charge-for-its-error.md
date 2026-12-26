@@ -30,7 +30,8 @@ reader of faces about a shared line reads the edge in its own face's plane
 - the cone of a vertex (`sectors::fans`, read in `vtxfac::cone_classes`),
   which asks no record: it measures a recorded edge off the wall that the
   edge lies on, and holds each edge's bare tangent as a bound of its
-  corners. It decides no body. Its classes are published
+  corners. No result's shape turns on it, though it can refuse one
+  (`VertexReadTwice`). Its classes are published
   (`BooleanNaming::edge_classes`), and `editor-core` names by them. The laying
   above does not carry over in a few lines: an edge there bounds two corners
   of the cone, so it would have to lie in both planes at once for the cone

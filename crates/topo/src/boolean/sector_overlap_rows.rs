@@ -222,6 +222,7 @@ fn a_tie_of_two_ellipses_overlaps_where_its_crescent_opens() {
     };
     let carried = |start, end| {
         Some(std::sync::Arc::new(BoundCarriers {
+            clear: [false; 2],
             start_on: Vec::new(),
             end_on: Vec::new(),
             start,
