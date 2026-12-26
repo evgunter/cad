@@ -78,6 +78,7 @@ from pncad import (
     Body,
     CurvePromotion,
     FaceCensus,
+    HeldBy,
     ImportReport,
     MassProperties,
     PlacedInstance,
@@ -1190,6 +1191,11 @@ for _instance in _report.instances:
     transform: int | None = _i.transform
     placement: Frame | None = _i.placement
     read_at: float = _i.eps_in
+    for _holder in _i.within:
+        _h: HeldBy = _holder
+        held_through: int = _h.relationship
+        held_by_map: int = _h.transform
+        held_occurrence: int | None = _h.occurrence
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 

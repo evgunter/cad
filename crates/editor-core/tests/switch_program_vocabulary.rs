@@ -119,8 +119,8 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault, ProgramStep,
-    ProgramTarget, SlotId, StepArg, VarEnv,
+    Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault,
+    ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
@@ -368,19 +368,23 @@ fn corpus() -> ProfileProgram {
 fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = lowered(&ProfileProgram {
         loops: vec![
-            LoopProgram::Chain(chain_steps()),
-            LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
-            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
-            LoopProgram::Chain(traced_steps()),
-            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75).unwrap(),
-            LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
+            LoopProgram::Chain(chain_steps()).into(),
+            LoopProgram::circle(1.0, 1.0, 0.5).unwrap().into(),
+            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2)
+                .unwrap()
+                .into(),
+            LoopProgram::Chain(traced_steps()).into(),
+            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75)
+                .unwrap()
+                .into(),
+            LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap().into(),
             // A block. Its index slot holds a literal count, which the
             // door would refuse as no index; the corpus is never
             // inserted, only lowered for its slots and spelling, and
             // resolved without its block.
-            LoopProgram::Each {
+            LoopEntry::Each {
                 index: Formula::count(2),
-                body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
+                body: LoopProgram::circle(7.0, 7.0, 0.25).unwrap(),
             },
         ],
         ids: Vec::new(),
@@ -408,7 +412,7 @@ fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
     program
         .loops
-        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopProgram::Each { .. }));
+        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. }));
     program.on = None;
     (program, env)
 }
@@ -532,6 +536,14 @@ fn position_label<S: std::fmt::Debug>(loop_: usize, step: usize, what: &ProgramS
     format!("loop {loop_} chain step {step} ({})", step_label(what))
 }
 
+/// An entry's own label: the loop it draws, and whether it repeats it.
+fn entry_label<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> String {
+    match entry {
+        LoopEntry::Drawn(drawn) => loop_label(drawn),
+        LoopEntry::Each { body, .. } => format!("Each of {}", loop_label(body)),
+    }
+}
+
 /// A loop's own label: the chain's length, or the carrier's form.
 fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
     match loop_ {
@@ -540,7 +552,6 @@ fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
         | LoopProgram::CircleSplit { .. }
         | LoopProgram::Ellipse { .. }
         | LoopProgram::Rectangle { .. } => variant_name(&format!("{loop_:?}")),
-        LoopProgram::Each { body, .. } => format!("Each of {}", loop_label(body)),
     }
 }
 
@@ -569,7 +580,7 @@ fn every_table_verb_is_a_document_program() {
 
     let mut chains = 0usize;
     for (l, loop_) in program.loops.iter().enumerate() {
-        let LoopProgram::Chain(authored) = loop_ else {
+        let LoopEntry::Drawn(LoopProgram::Chain(authored)) = loop_ else {
             continue;
         };
         chains += 1;
@@ -653,9 +664,9 @@ fn every_table_verb_is_a_document_program() {
 fn every_target_form_is_a_document_program() {
     for kind in TargetKind::ALL {
         let (program, env) = lowered(&ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::LineTo(
-                target_witness(*kind),
-            )])],
+            loops: vec![
+                LoopProgram::Chain(vec![ProgramStep::LineTo(target_witness(*kind))]).into(),
+            ],
             ids: Vec::new(),
             on: None,
         });
@@ -762,9 +773,7 @@ fn every_target_form_is_a_document_program() {
 fn every_arc_mode_is_a_document_program() {
     for mode in ArcMode::ALL {
         let (program, env) = lowered(&ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(
-                *mode,
-            ))])],
+            loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(*mode))]).into()],
             ids: Vec::new(),
             on: None,
         });
@@ -872,7 +881,10 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
             continue;
         }
         match (was, now) {
-            (LoopProgram::Chain(was_steps), LoopProgram::Chain(now_steps)) => {
+            (
+                LoopEntry::Drawn(LoopProgram::Chain(was_steps)),
+                LoopEntry::Drawn(LoopProgram::Chain(now_steps)),
+            ) => {
                 if was_steps.len() != now_steps.len() {
                     out.push(format!(
                         "loop {l} went over with {} chain steps and came back with {}",
@@ -896,8 +908,8 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
             // the finest thing there is to say.
             _ => out.push(format!(
                 "loop {l}: {} went over the wire and came back as {}",
-                loop_label(was),
-                loop_label(now)
+                entry_label(was),
+                entry_label(now)
             )),
         }
     }
@@ -909,7 +921,7 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
 // ------------------------------------------------------------------
 
 /// Every document vocabulary member the CORPUS carries, by vocabulary:
-/// the loop forms, the verbs, the arc-spec modes, the target forms.
+/// the entry and loop forms, the verbs, the arc-spec modes, the target forms.
 ///
 /// The corpus is what the wire round-trip and the slot bijection below
 /// walk, so a member witnessed here is a member those clauses cover —
@@ -919,7 +931,11 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
 /// that matter would still say nothing about it.
 fn corpus_vocabulary() -> CorpusVocabulary {
     let mut seen = CorpusVocabulary::default();
-    for loop_ in &corpus().loops {
+    for entry in &corpus().loops {
+        // An entry's own forms are lowered by `resolve_loops`, which
+        // reads each member of a block out of the loop it repeats.
+        seen.entries.push(variant_name(&format!("{entry:?}")));
+        let (LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. }) = entry;
         // The loop forms are a vocabulary in their own right, and
         // `LoopProgram::resolve` is their construct hop: it matches
         // this enum and builds `Step::Circle` / `Step::CircleSplit`, so
@@ -950,6 +966,8 @@ fn corpus_vocabulary() -> CorpusVocabulary {
 /// The witness sets, one per document vocabulary.
 #[derive(Default)]
 struct CorpusVocabulary {
+    /// [`LoopEntry`] variant names.
+    entries: Vec<String>,
     /// [`LoopProgram`] variant names.
     loops: Vec<String>,
     /// [`ProgramStep`] variant names.
@@ -995,8 +1013,12 @@ fn unwitnessed_report(vocabulary: &str, declared: &[&str], witnessed: &[String])
 /// and when one does, every kernel-anchored clause here stays green
 /// while the document form authors something nobody wrote.
 ///
-/// There are four such construct hops and this covers all four:
-/// `res_step`, `res_spec`, `res_target`, and `LoopProgram::resolve`.
+/// There are five such construct hops and this covers all five:
+/// `res_step`, `res_spec`, `res_target`, `LoopProgram::resolve`, and
+/// `resolve_loops` over the entries of a list. That last one builds no
+/// step of its own but a block's members, which want a document: this
+/// file witnesses that a block is declared and persists, and
+/// `repeat_a_loop_with_each.rs` that it draws one loop a value.
 ///
 /// # Two bijections, one per level
 ///
@@ -1028,6 +1050,7 @@ fn every_document_vocabulary_member_is_witnessed() {
     let seen = corpus_vocabulary();
     let witnesses: Vec<(&str, &Vec<String>)> = vec![
         ("LoopProgram", &seen.loops),
+        ("LoopEntry", &seen.entries),
         ("ProgramStep", &seen.verbs),
         ("ProgramArcData", &seen.specs),
         ("ProgramTarget", &seen.targets),
@@ -1170,23 +1193,25 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
         // One (label, one-loop program) per position: a chain's steps
         // individually, a carrier whole — a carrier is a one-step
         // program by construction, so it has no finer position.
-        let positions: Vec<(String, LoopProgram)> = match loop_ {
-            LoopProgram::Chain(steps) => steps
+        let positions: Vec<(String, LoopEntry)> = match loop_ {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => steps
                 .iter()
                 .enumerate()
                 .map(|(i, step)| {
                     (
                         position_label(l, i, step),
-                        LoopProgram::Chain(vec![step.clone()]),
+                        LoopProgram::Chain(vec![step.clone()]).into(),
                     )
                 })
                 .collect(),
-            LoopProgram::Circle { .. }
-            | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. }
-            | LoopProgram::Each { .. } => {
-                vec![(format!("loop {l} ({})", loop_label(loop_)), loop_.clone())]
+            LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => {
+                vec![(format!("loop {l} ({})", entry_label(loop_)), loop_.clone())]
             }
         };
         for (label, one) in positions {
@@ -1601,6 +1626,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Drawn",
     "Each",
     "Ellipse",
     "Rectangle",

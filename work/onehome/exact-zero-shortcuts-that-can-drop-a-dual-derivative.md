@@ -44,10 +44,20 @@ site shows (no site was run at `Dual` for this row):
   `bulge_leg` (a bulge parameter passing through zero lowers to a line,
   and the arc's first-order bulge is lost), and `Tube::new` (a major
   radius passing through zero). `lower_to` is the same rule behind a
-  test-only cfg.
-- **Cannot drop a derivative.** The three weight sites: their weights
-  are held (`pcurve_cache.rs:8671`: "a held weight is a point at
-  every scalar"), so the derivative is zero in every channel already. The
+  test-only cfg. Measured there too: a ray whose start is 0 and moves at
+  rate one gives the tangent 0 at `start_point`, `from_start` and
+  `past_start`.
+- **Can, and were read as unable to.** The three weight sites. A held
+  weight is a point at every scalar, and a point can move. Measured in
+  PR 11485's review on a quarter-arc wall of weights `1, cos(π/4), 1`,
+  the last end weight moving at rate one (`edge_nurbs::row_end_weights`,
+  the arc rim's end weights): the image's `x` at `t = 0.8` has the tangent
+  0, and the central difference is −0.125. `arc_rim_normal_weight` answers
+  `w₁/w₀` for `w₁/√(w₀·w₂)`, by reading twice the right tangent in `w₀`
+  and none in `w₂`. CURVE's
+  `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`
+  fixes the three, in its second PR.
+- **Cannot drop a derivative.** The
   four domain-end sites return a label (`ChartEnd`, `ChartSide`) and
   build no value, so nothing is dropped. They can only name an end
   whose derivative moves off it, which is a question about the label,
@@ -64,6 +74,8 @@ them red).
 
 **That fix read the tangent in a selection, and is replaced (MSOLVE, 2026-12-24,
 `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`):** DL5.3 has a dual select on its value alone, so `zero_everywhere` reads a dual's value, and the aligned branches are written so that their tangent flows. DL5.3 rules out "What would fix it" above for the same reason: a general spelling chosen by the tangent makes a seeded build take another construction than the plain one.
+
+**The door for it (CURVE, 2026-12-26):** `SpanLocate::moving_as` (`crates/geom-core/src/spline/locate.rs`) gives a value by the formula chosen on it, and the tangent of the general formula in each slot that moves what the choice read as still.
 
 ## Read 2026-12-26 (nothing run)
 
