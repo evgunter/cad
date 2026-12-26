@@ -51,7 +51,7 @@ use std::collections::VecDeque;
 /// `half_angle`, 249 in `carrier_touch`, 271 in `spiric_arc`'s point
 /// and ray readings and 367 in `census::curved`. Two rows run a walk past
 /// it by construction, each a reading with no answer outside the band:
-/// `sweep`'s `a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on`
+/// `sweep`'s `a_leaned_edge_lies_on_the_wall_where_the_band_holds_it`
 /// (`carrier_touch`) and `a_spiric_bounded_face_answers_off_its_spiric_edge`
 /// (`spiric_arc`'s ray reading). The tangency floor and the
 /// tangency's own half-length both scale with `√(K·ε)`, so the pieces a

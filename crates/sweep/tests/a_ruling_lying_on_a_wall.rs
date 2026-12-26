@@ -10,10 +10,9 @@
 //!   a ruling cannot cross a seam ruling mid-span: it shares a stretch of
 //!   it or misses it. The prism turned onto either seam ruling of the
 //!   two-face tube is that shared stretch, and builds the same.
-//! - **In band of the wall but not on it**: the edge's ends in the
-//!   sliver band of the wall escalate, a lean in the sliver band of the
-//!   axis escalates, and a lean decided off the axis keeps the crossing
-//!   layer's door. None is taken as ON.
+//! - **In band of the wall**: the edge's ends in the sliver band of the
+//!   wall escalate. An edge that leans off the axis and is within the zero
+//!   band of the wall from end to end lies on it (C5), as a ruling does.
 //! - **Across an ellipse**: on a tube whose bottom is cut obliquely, the
 //!   ruling meets the ellipse at its plane, and every op builds. A
 //!   coaxial rod's rim lying on that tube's walls meets the ellipse the
@@ -140,8 +139,8 @@ type Want = Option<(Census, [usize; 6])>;
 /// (`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`).
 /// Across the rim, the prism's part above `z = H` is `b ∖ t`, and
 /// `t ∖ b` is a notch whose edge runs down the wall from the rim: off a
-/// seam ruling two edges, a slit of the curved wall, which refuses
-/// `CurvedFace` as well. On a seam ruling `t ∖ b` refuses
+/// seam ruling two edges, a slit of the curved wall, recorded as one
+/// edge–edge pair. On a seam ruling `t ∖ b` refuses
 /// `LineWedges`, inside and across: its result keeps the seam edge
 /// (180°) and the void's edge along it (270°) on one line, overlapping,
 /// which every tier passed; the material there is two 45° wedges, each
@@ -167,8 +166,9 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
         } else {
             (9, 19, 12, 1)
         };
-        // Off a seam ruling `t ∖ b` refuses (below) and holds nothing here.
-        let across: [Want; 4] = [Some((rim, nothing)), None, prism, prism];
+        // Off a seam ruling the notch's edge is two, recorded as one pair.
+        let slit = (!on_seam).then_some(((9, 20, 13, 1), [0, 0, 0, 1, 0, 0]));
+        let across: [Want; 4] = [Some((rim, nothing)), slit, prism, prism];
         for (extent, z0, h, census, [union, t_less_b, b_less_t, common]) in [
             ("inside", 0.5, 1.0, inside, [tube, tube - AREA, 0.0, AREA]),
             (
@@ -190,7 +190,7 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
             ];
             for ((op, r), (want, volume)) in six(&t, &b).into_iter().zip(wants) {
                 let label = format!("turn {turn}, {extent}: {op}");
-                if !on_seam && op == "t ∖ b" {
+                if !on_seam && extent == "inside" && op == "t ∖ b" {
                     assert!(
                         matches!(
                             r,
@@ -265,93 +265,90 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
     }
 }
 
-/// **A ruling in band of the wall but not on it is never taken as ON.**
-/// The `0.3` rad prism, both extents, moved off the wall three ways, by
-/// multiples of the band's zero threshold `z` (the sliver band runs from
-/// `z` to `10·z`):
+/// **An edge that leans off the axis lies on the wall where the zero band
+/// holds it from end to end.** The `0.3` rad prism, both extents, moved off the
+/// wall two ways, by multiples of the band's zero threshold `z` (the sliver
+/// band runs from `z` to `10·z`):
 ///
 /// - **shifted** `±3·z` along the wall's normal: its ends sit in the
 ///   sliver band of the wall, and the vertex placement escalates;
-/// - **leaned** about the wall's normal through its lower end, so the
-///   upper end slides `±3·z` along the wall: both ends are on it, and
-///   whether the edge runs along the axis escalates, at the edge and the
-///   wall (`CurvedPierceEscalated`);
-/// - **leaned** `±40·z`: the edge is decided off the axis, over its
-///   whole span and over either half the rim splits it into: a chord
-///   whose two crossings the root door cannot separate, which keeps the
-///   door.
+/// - **leaned** `±3·z` and `±40·z` about the wall's normal through its lower
+///   end, so the upper end slides that far along the wall: the edge is a chord
+///   whose sagitta is some `z²` of the wall's radius. Every op holds the
+///   ruling's closed form or refuses typed. By `40·z` the prism's faces are
+///   decided off the axis, and inside one wall face every op builds but `t ∖ b`,
+///   a ring of no area, as the ruling's does.
+///
+/// Red where the edge's lean, and not where it is, says whether it lies on the
+/// wall.
 #[test]
-fn a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on() {
+fn a_leaned_edge_lies_on_the_wall_where_the_band_holds_it() {
     let tol = Tol::witness();
     let z = geom_core::Band::linear(tol).unwrap().zero();
     let t = rod_z(0.0, H);
     let turn: f64 = 0.3;
     let (s, c) = turn.sin_cos();
     let normal = Vec3::new(c, s, 0.0);
-    for (z0, h) in [(0.5, 1.0), (1.0, 2.0)] {
+    let tube = PI * R * R * H;
+    for (z0, h, common) in [(0.5, 1.0, AREA), (1.0, 2.0, AREA)] {
         let foot = Point3::new(c, s, z0);
-        let lean = |slide: f64| Affine3::rotation_about_axis(foot, normal, slide / h);
+        let moved = |xf: Affine3<f64>| {
+            let by = geom_core::test_support::rigid(&xf, tol);
+            let b = topo::transform_rigid(&square(turn, z0, h), &by).unwrap();
+            finished("the moved prism", b, tol)
+        };
         for d in [3.0 * z, -3.0 * z] {
-            for (how, xf) in [
-                ("shifted", Affine3::translation(normal * d)),
-                ("leaned", lean(d)),
-            ] {
-                let b = finished(
-                    "the moved prism",
-                    topo::transform_rigid(
-                        &square(turn, z0, h),
-                        &geom_core::test_support::rigid(&xf, tol),
-                    )
-                    .unwrap(),
-                    tol,
+            for (op, r) in six(&t, &moved(Affine3::translation(normal * d))) {
+                assert!(
+                    r.as_ref().err().and_then(BooleanError::escalated).is_some(),
+                    "z0 = {z0}, shifted {d}: {op}: escalates: {r:?}"
                 );
-                for (op, r) in six(&t, &b) {
-                    let label = format!("z0 = {z0}, {how} {d}: {op}");
-                    // The span's door reads the lean in band, located at
-                    // the edge and the wall; the shift, elsewhere.
-                    let decision = match r {
-                        Err(BooleanError::CurvedPierceEscalated { decision, .. })
-                            if how == "leaned" =>
-                        {
-                            decision
-                        }
-                        r => match r.as_ref().err().and_then(BooleanError::escalated) {
-                            Some((decision, _)) => decision,
-                            None => panic!("{label}: escalates: {r:?}"),
-                        },
-                    };
-                    if how == "leaned" {
-                        assert_eq!(
-                            decision,
-                            topo::BooleanDecision::WallRoots(topo::WallRung::AxisParallel),
-                            "{label}: on whether the edge runs along the axis"
-                        );
-                    }
-                }
             }
         }
-        for d in [40.0 * z, -40.0 * z] {
-            let b = finished(
-                "the leaned prism",
-                topo::transform_rigid(
-                    &square(turn, z0, h),
-                    &geom_core::test_support::rigid(&lean(d), tol),
-                )
-                .unwrap(),
-                tol,
-            );
-            for (op, r) in six(&t, &b) {
-                let label = format!("z0 = {z0}, leaned {d}: {op}");
+        let prism = AREA * h;
+        let wants = [
+            tube + prism - common,
+            tube + prism - common,
+            tube - common,
+            prism - common,
+            common,
+            common,
+        ];
+        for k in [3.0, -3.0, 40.0, -40.0] {
+            let b = moved(Affine3::rotation_about_axis(foot, normal, k * z / h));
+            for ((op, r), want) in six(&t, &b).into_iter().zip(wants) {
+                let label = format!("z0 = {z0}, leaned {k} zeros: {op}");
+                let volume = match r {
+                    Ok(BooleanResult::Body(b)) => {
+                        let v =
+                            topo::test_support::pinned_volume("the measured body", &b.body, tol);
+                        v.volume
+                    }
+                    Ok(BooleanResult::Empty) => 0.0,
+                    Err(e) => {
+                        let ring = matches!(
+                            e,
+                            BooleanError::EdgeInFace {
+                                gap: topo::EdgeInFaceGap::CurvedFace,
+                                ..
+                            }
+                        );
+                        let decided = k.abs() > 10.0 && z0 == 0.5;
+                        assert!(!decided || op == "t ∖ b" && ring, "{label}: {e:?}");
+                        continue;
+                    }
+                };
+                // The prism's volume is the ruling's to within what the lean moves.
                 assert!(
-                    matches!(r, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                    "{label}: the crossing layer's door: {r:?}"
+                    (volume - want).abs() <= 1e-12 + 100.0 * z,
+                    "{label}: the closed form: {volume} vs {want}"
                 );
             }
         }
     }
 }
 
-/// **A ruling across an ellipse builds every op undeclared but `t ∖ b`.** The tube
+/// **A ruling across an ellipse builds every op undeclared.** The tube
 /// from `z = −1` with its bottom cut by the plane `z = 0.5 + 0.2·x`, so
 /// each wall face is bounded below by an ellipse arc, and the prism
 /// from `z = 0` to `1`, its edge on the wall running out through that
@@ -360,13 +357,11 @@ fn a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on() {
 /// the plane holds `A·(0.5 − 0.2·x̄)`, `x̄ = 0.6·cos turn` its
 /// centroid's `x`. `t ∖ b` is a notch whose edge runs up the wall from
 /// the ellipse, both its faces going into the wall's material, so it is
-/// two edges, a slit of the curved wall, which refuses `EdgeInFace`
-/// (`CurvedFace`) rather than ship one edge
-/// (`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`). The wall's
+/// two edges, a slit of the curved wall, one edge–edge record. The wall's
 /// ellipse trim is measured by certified quadrature, so each volume is
 /// read to the enclosure's own half-width.
 #[test]
-fn a_ruling_across_an_ellipse_builds_every_op_but_its_slit() {
+fn a_ruling_across_an_ellipse_builds_every_op() {
     let tol = Tol::witness();
     let t = slanted_tube();
     let tube = PI * R * R * 1.5;
@@ -376,7 +371,7 @@ fn a_ruling_across_an_ellipse_builds_every_op_but_its_slit() {
         let wants = [
             (tube + AREA - common, whole, [0; 4]),
             (tube + AREA - common, whole, [0; 4]),
-            (tube - common, (0, 0, 0, 0), [0; 4]),
+            (tube - common, (9, 20, 13, 1), [0; 4]),
             (AREA - common, prism, [0; 4]),
             (common, prism, [0; 4]),
             (common, prism, [0; 4]),
@@ -385,19 +380,6 @@ fn a_ruling_across_an_ellipse_builds_every_op_but_its_slit() {
             six(&t, &square(turn, 0.0, 1.0)).into_iter().zip(wants)
         {
             let label = format!("turn {turn}: {op}");
-            if op == "t ∖ b" {
-                assert!(
-                    matches!(
-                        r,
-                        Err(BooleanError::EdgeInFace {
-                            gap: topo::EdgeInFaceGap::CurvedFace,
-                            ..
-                        })
-                    ),
-                    "{label}: {r:?}, not the curved slit's refusal"
-                );
-                continue;
-            }
             let Ok(BooleanResult::Body(bb)) = r else {
                 panic!("{label}: builds: {r:?}");
             };
@@ -435,6 +417,8 @@ fn a_ruling_across_an_ellipse_builds_every_op_but_its_slit() {
                 contacts,
                 "{label}: [v-v, v-f, e-f, f-f] records"
             );
+            let slit = usize::from(op == "t ∖ b");
+            assert_eq!(c.edge_edge().count(), slit, "{label}: the slit's pair");
         }
     }
 }
