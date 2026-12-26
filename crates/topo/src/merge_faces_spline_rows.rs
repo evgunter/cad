@@ -1338,7 +1338,8 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
     );
     let whole = barrel_solid(&wall, (0.25, 0.75), tol);
     let whole = crate::finish(crate::Built::of(whole), tol).expect("at rest");
-    let parts = crate::splitting::split(&whole, &plane, tol).expect("the plane parts it");
+    // engine-leaves: row work/onedoor/a-merge-row-cuts-its-fixture-with-the-splitting-engine
+    let parts = crate::split(&whole, &plane, tol).expect("the plane parts it");
     let mut pane = Body::clone(parts.above.body().expect("the part beyond"));
     pane.pcurves.clear();
     let [host] = side_by_side(std::slice::from_ref(&pane)).1[0];

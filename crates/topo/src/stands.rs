@@ -723,14 +723,13 @@ fn curved_offer<T: crate::props::AtRestPolicy>(
             return Ok(Offered { at: None, open });
         }
         for (line, s) in &mut steps {
-            let ahead = line.origin + line.dir.get() * T::from_place(*s);
+            let ahead = line.origin + line.dir.get() * step_ahead(*s);
             *s *= 0.5;
             let Some((_, q, _)) = geom_brep::curve_face::carrier_distance::foot(surface, ahead)
             else {
                 continue;
             };
-            // question-mark: not-a-search — a containment that refuses is held as undecided here,
-            // and no refusal leaves by `?`.
+            // A containment that refuses is held as undecided.
             match crate::contain::curved_face_containment(body, face, q, band) {
                 Ok(Some(crate::contain::FaceContainment::In)) => {
                     return Ok(Offered { at: Some(q), open });
@@ -740,6 +739,11 @@ fn curved_offer<T: crate::props::AtRestPolicy>(
             }
         }
     }
+}
+
+/// A step length that [`curved_offer`] chose, at the scalar it is taken in.
+fn step_ahead<T: Decide>(s: f64) -> T {
+    T::from_place(s)
 }
 
 /// The first candidate strictly inside planar `face` (module docs,
