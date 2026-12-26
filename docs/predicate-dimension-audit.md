@@ -997,6 +997,8 @@ which is what actually moves the number.
 | draft.rs (`Wall::turned_over`) | DraftRead::FeatureSide | a point's offset from a wall's plane before and after, or from the plane between its two directions out from the pivot line (metre vectors on unit normals, or on a sum of two of them, whose sign alone is read). Asked only after a pass is decided, to find the wall that did it, and recorded nowhere: whatever it cannot decide names no wall, and it changes no verdict | m | OK |
 | release.rs (`proven`) | ReleaseRead::Upright | twice the sum of the runs, from above, of the faces off the one convex surface that lean one way (`lean.rs`, lengths): no less than the farthest a line that enters twice stands from one that does not. Zero proves a release; anything else leaves it undecided | m | OK |
 | release.rs (`undercut`) | ReleaseRead::Undercut | the lesser of the gap that a line along the pull crosses in air and the distance every line about it does so within (metres). Positive refutes a release; the search hands it none that is not | m | OK |
+| least_draft.rs (`Asked::of_face`) | LeastDraftRead::Held | how far sideways, at most, a face falls behind one at the asked angle over the height its steepest line climbs (metres). Zero holds; anything else is read from below | m | OK |
+| least_draft.rs (`least_draft`) | LeastDraftRead::Short | how far, at least, the face that falls the farthest behind does (metres). Positive refutes; the caller hands it none that is not | m | OK |
 | stands.rs (`across_edges`) | stands_across_meeting | `s`, where the inward line `m + s·w` from an edge's midpoint meets a line or conic carrier of the face's loops; `w` is a unit vector, so `s` is the distance along the line | m | OK (JOIN, `join/annular-tube-roles`) |
 
 Funnel bypasses found: **boolean/ops.rs:634/649** (`sign_within`
@@ -2008,7 +2010,7 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F38** (added by ONECOPY's held-points unit) `held_on_carrier` —
-  `topo/src/held.rs` `Held::check`: in debug builds, the premise of a
+  `topo/src/held.rs` `Held::read`, for `Held::check`: in debug builds, the premise of a
   point its caller holds on a face's carrier, the point's implicit
   residual against the carrier placing it within the zero band (a point
   margin reads `Zero`; an enclosure, whose width at `Interval` grows with
@@ -2021,6 +2023,10 @@ Flagged, NOT fixed here (dispositions):
   panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
+  `Held::is_off` asks the same reading of a point another decision settled
+  on a curved face's carrier (PR 10706), in every build and before the check:
+  definitely off answers `OffCarrier`, which its callers refuse on, and zero
+  or in band changes nothing, so it finds a defect and decides nothing.
   Logged, the K counts would turn on whether debug assertions are on.
   Deciding the premise in every build moves outcomes, and is
   `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
@@ -3871,3 +3877,18 @@ Notes (verified honest, kept for the design conversation):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+
+- **F96** (added by SECTARMS's glued-face unit)
+  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
+  from the face it is glued on. The glue's record has put the corner there
+  (C4), so the reading decides nothing. It is taken for its margin, which
+  the corner's row quotes (`[coincidence.door]`), with whether the symbolic
+  tier proved it zero. Its sign, or that it did not decide, stays inside
+  the door. Nothing is picked by it, so it states no kind.
+  - Logged, an offset in band would leave an escalation on a node that was
+    never in doubt, and refining could not answer it: the corner may stand
+    its own face's error off the partner.
+
+  **Carried as `k_stats::quote(.., "F96")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.

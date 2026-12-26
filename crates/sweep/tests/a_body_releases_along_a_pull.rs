@@ -160,8 +160,8 @@ fn prism<T: Lane>(outline: Outline, holes: Vec<(f64, f64, f64)>) -> Part<T> {
     })
 }
 
-/// A loop turned once about `y`.
-fn turned<T: Lane>(loop_: ProfileLoop<T>) -> Body<T> {
+/// A loop turned once about `y`, or `None` where its rounding is past ε.
+fn turned<T: Lane>(loop_: ProfileLoop<T>) -> Option<Body<T>> {
     let profile = Profile::new(SketchPlane::<T>::xy(), vec![loop_])
         .validate(tol())
         .unwrap();
@@ -169,16 +169,20 @@ fn turned<T: Lane>(loop_: ProfileLoop<T>) -> Body<T> {
         origin: Point2::new(T::zero(), T::zero()),
         dir: Vec2::new(T::zero(), T::one()),
     };
-    let made = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol()).unwrap();
-    topo::LeafBody::into_body(made.body)
+    let made = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol()).ok()?;
+    Some(topo::LeafBody::into_body(made.body))
 }
 
 /// `outline`, its first number a distance from the `y` axis, turned about it.
-fn lathed<T: Lane>(outline: Outline) -> Part<T> {
-    let body = turned(polygon(&outline));
-    Part::new(body, ([0.0; 3], 1.5), move |[x, y, z]| {
+fn lathe<T: Lane>(outline: Outline) -> Option<Part<T>> {
+    let body = turned(polygon(&outline))?;
+    Some(Part::new(body, ([0.0; 3], 1.5), move |[x, y, z]| {
         in_polygon(&outline, x.hypot(z), y)
-    })
+    }))
+}
+
+fn lathed<T: Lane>(outline: Outline) -> Part<T> {
+    lathe(outline).expect("the outline turns")
 }
 
 fn torus<T: Lane>() -> Part<T> {
@@ -188,7 +192,7 @@ fn torus<T: Lane>() -> Part<T> {
         tol(),
     );
     Part::new(
-        turned(circle.unwrap().into()),
+        turned(circle.unwrap().into()).expect("the circle turns"),
         ([0.0; 3], 2.1),
         |[x, y, z]| (x.hypot(z) - 1.5).powi(2) + y * y < 0.25,
     )
@@ -770,7 +774,7 @@ fn ramps_and_two_solids_interval() {
 #[test]
 fn drawn_parts_answer_as_their_lines_count() {
     let mut rng = test_utils::fuzz::start("a_body_releases_along_a_pull");
-    let (mut proofs, mut witnesses) = (0, 0);
+    let (mut proofs, mut witnesses, mut unbuilt) = (0, 0, 0);
     let draws = test_utils::fuzz::scaled(60);
     for draw in 0..draws {
         let corners = 3 + rng.below(5);
@@ -790,7 +794,11 @@ fn drawn_parts_answer_as_their_lines_count() {
             let mut half = outline;
             let ends = [half[corners - 1].1.max(0.2), half[0].1.min(-0.2)];
             half.extend(ends.map(|y| (0.0, y)));
-            lathed::<f64>(half)
+            let Some(part) = lathe::<f64>(half) else {
+                unbuilt += 1;
+                continue;
+            };
+            part
         } else {
             prism::<f64>(outline, vec![])
         };
@@ -814,6 +822,7 @@ fn drawn_parts_answer_as_their_lines_count() {
             }
         }
     }
+    assert!(unbuilt <= draws / 10, "{unbuilt} of {draws} were not built");
     println!("{proofs} proofs and {witnesses} witnesses of {}", 3 * draws);
     assert!(
         proofs > draws / 10 && witnesses > draws / 10,

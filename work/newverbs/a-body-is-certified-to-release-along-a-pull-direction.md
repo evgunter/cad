@@ -9,21 +9,29 @@ cost: H
 parent: a-mould-draft-cannot-be-applied
 ---
 
-DR6 of `docs/DRAFT-DESIGN.md`: from bounds on its surfaces' normals, that
-a body is one-to-one along the pull direction. Not limited to planes, nor
-to drafted bodies. A drafted box should certify at its own angle.
+DR6 of `docs/DRAFT-DESIGN.md`: that a part leaves its mould is two claims
+that its author makes, and the kernel answers each of a body.
 
-The kernel's question is built: `topo::releases_along`
-(`crates/topo/src/release.rs`) answers proven, refuted with a line, or not
-decided, by the arguments its module doc gives.
+Built, in `crates/topo/src/`:
+
+- `topo::releases_along` (`release.rs`): whether every line along the pull
+  meets the material in one stretch.
+- `topo::least_draft` (`least_draft.rs`): whether each of a set of faces
+  leans by at least an angle at every point.
+
+Each answers that it holds, that it does not and where, or that it was not
+decided and why. The arguments are in the module docs.
 
 ## Owed
 
-- The bodies it does not decide
+- The bodies whose release is not decided
   (`a-body-releases-by-the-outline-of-its-shadows.md`).
-- Where a document says it, among its checks and assertions (DESIGN
-  `[assertions]`, `[open.lint-output]`, `crates/editor-core/CHECKS.md` DS8).
-  The texts point two ways, so it is a fork.
-- "At its own angle": that every face leans by an angle or more, which is
-  a second question from releasing. What it means at a silhouette, where a
-  round face's lean falls to zero, needs its own answer.
+- The two claims as assertions of a document, in Python and in the viewer
+  (DR6; DESIGN `[assertions]`).
+- Spindle and spline faces, whose lean nothing bounds
+  (`a-spline-or-spindle-faces-lean-is-not-bounded.md`).
+- **A face that leans by barely less than was asked, over a small part of
+  it.** Off a sphere, `least_draft`'s bound from above takes the least lean
+  over the whole length of the face, where the bound from below takes it
+  over the part that is short, so a cylinder or a torus whose edge passes
+  the asked angle by a hair can be left undecided where it holds.

@@ -17,9 +17,8 @@ asks for beyond them:
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
-| the selector (DR3) | [a selector picks walls by their lean](../work/newverbs/a-selector-picks-walls-by-which-way-they-lean.md) |
-| the checker (DR6) in a document, and at an angle: `topo::releases_along` asks a body whether it releases | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
-| the checker (DR6) on a body where several surfaces lean each way, unless a fold or a hollow shows that it does not release | [a body releases by the outline of its shadows](../work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md) |
+| the two claims (DR6), as assertions of a document: `topo::releases_along` and `topo::least_draft` answer them of a body | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
+| whether a body releases (DR6) where several surfaces lean each way, unless a fold or a hollow shows that it does not | [a body releases by the outline of its shadows](../work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots
@@ -65,10 +64,33 @@ is the recipe's.
 name, and has no birth row. Only a variant that splits a wall at the
 neutral plane would mint names, on `SplitNaming`'s template.
 
-**DR6 — A moldability checker rides with it.** The checker certifies
-that a body is one-to-one along the pull direction, from bounds on its
-surfaces' normals. It shares draft's vocabulary and is the verb's
-natural acceptance test, since a drafted body should certify mouldable
-at its own angle. It is not limited to planes: normal enclosures exist
-per surface kind, so it can judge bodies the verb cannot touch, imported
-ones included.
+**DR6 — That a part leaves its mould is two claims, and its author makes
+them** (DESIGN `[assertions]`). They are two facts, since each can hold
+without the other: an upright box leaves its mould and has no draft, and a
+box with every wall tilted and a slot in its side has draft and is held
+fast.
+
+- **A body releases along a pull** where some two-part mould of it opens
+  that way, which is that every line along the pull meets the material in
+  one stretch. It is a fact of the whole body. A face that leans against
+  the pull is not in itself a fault (a mushroom pulled along its stem
+  releases), and an overhang between two towers is one that no single face
+  shows. Upright walls release. It has no bound: it holds where no part of
+  the body overhangs another by more than ε, measured square to the pull
+  (DESIGN `[verdicts.bound]`).
+- **Faces have a least draft** where they lean from the pull by at least
+  the asked angle **at every point**. The faces are a selection or a whole
+  body, and a face square to the pull leans the most there is. An angle
+  matters by what it moves (DESIGN `[tolerance.epsilon]`), so a face is
+  short by how far sideways it falls behind one that leans the asked angle.
+  Where a round face turns over, as a ball does at its equator, it is
+  upright and so short, and the answer says how tall the short part is.
+  Whether that much is too much is for the author to say, who then claims
+  the draft of the other faces.
+
+The pull is read as the draft's own is, so one variable serves the draft and
+both claims, and the draft's angle can serve as the asked one. Reversing the
+pull changes neither answer. A claim that fails shows where: the line, and
+the faces by which it leaves and re-enters the material; or the face, and
+its point of least lean. It stops no build. The kernel answers of a body,
+and so of imported ones, whatever the kinds of their faces.
