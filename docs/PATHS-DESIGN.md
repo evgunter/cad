@@ -127,7 +127,7 @@ tip follows from the split above:
 | `Bulge { p, b }`, `Via { q, p }`, `Center { c, winding, p }` | the endpoint and the shape | self-aiming |
 | `Sweep { r, side, angle }`, `ArcLen { r, side, len }` | the shape. The endpoint is derived | bearing-taking |
 | `End { p }` | the endpoint. The shape is the one arc that leaves along the bound bearing | bearing-taking |
-| `Radius { r, side }` | the carrier only. A fillet's incoming side alone | bearing-taking |
+| `Radius { r, side }` | the carrier only. A fillet's alone: its incoming side, or its round | bearing-taking |
 
 **An ellipse's arc is a leg of its own, `ellipse_to(Stretched { c,
 along, factor, winding, p })`**: the circle about `c` through the tip,
@@ -168,7 +168,7 @@ direction.
 **Every written point is in the profile's own coordinates.** Only
 lengths and `turn` angles are relative.
 
-### Fillet: `fillet(from, r, to)`
+### Fillet: `fillet(from, round, to)`
 
 **One verb rounds every corner, and both sides are its own data.** The
 tip holds no carrier, so a fillet cannot learn the arc it rounds off,
@@ -192,6 +192,25 @@ where the step may be written, and `to` where it ends.
 
 The token is a declared tangent seam (Closure, below).
 
+**The author says which corner is rounded, and the kernel never picks
+between two.** Two lines meet once, and their directions say which way
+the path turns there. Where a side is an arc, the two carriers may cross
+twice. The path then turns left at one crossing and right at the other,
+always, so the way it turns names the corner.
+
+- **Today's means** is the `round`. Between two straight sides, `Ahead`
+  and a `Line`, it is a length `r`. Where a side is an arc it is
+  `Radius { r, side }`, the arc of radius `r` that bends to `side`. The
+  other pairings are a missing `impl`.
+- **The side is written wherever a side is an arc**, also where only one
+  corner is ahead of the tip. Whether one is or two are depends on the
+  values, and what a program must say may not.
+- **A corner that cannot take the round refuses, and names that corner.**
+  The other one never answers for it. The refusal may say where the other
+  is, and that it turns the other way.
+- *Not yet*:
+  `work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`.
+
 Each ends at an ordinary leg end. After `along`, `.tangent()` carries on
 along the arrival line, and a director makes a corner there.
 
@@ -202,7 +221,7 @@ line alone, so any point of the line will do, the unrounded corner
 among them, and the side is one straight piece.
 
 - **The corner is never written.** It is where the two carriers meet,
-  and once both are fixed the arc has only `r` left to choose. So the
+  and once both are fixed the arc has only its round left to choose. So the
   verb takes no corner, and a side whose carrier no written datum fixes
   cannot be written.
 - **A trim that would pass a written point of the path refuses**
@@ -450,7 +469,7 @@ which every authoring scalar can.
 | `line(len)` | Directed → leg end |
 | `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
-| `fillet(from, r, to)` | as `from` says → leg end |
+| `fillet(from, round, to)` | as `from` says → leg end |
 | a step that ends at a point, given `Start` or the token | → closed |
 | `circle`, `circle_split`, `ellipse`, `rectangle` | → closed |
 
