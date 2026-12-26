@@ -1,8 +1,10 @@
 //! Two solids of one operand may lie on each other over an area with no
 //! record to say so: the at-rest census reports two bars whose seat holds
-//! an arc, and records nothing. An op that makes one solid of the two asks
-//! of their faces itself, and refuses rather than build the seat in as a
-//! crack. One that leaves them two solids, or takes the seat away, answers
+//! an arc, and records it only where every wall about it clears. An op that
+//! makes one solid of the two asks of their faces itself where nothing is on
+//! record, and refuses rather than build the seat in as a crack. Where the
+//! seat is on record a cut opens it, and a union that joins the two refuses
+//! by the record. One that leaves them two solids, or takes the seat away, answers
 //! as before.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -116,7 +118,7 @@ fn built(what: &str, result: Result<BooleanResult<f64>, BooleanError>) -> AtRest
 }
 
 /// `result` refuses the seat of the operand `side`: the pair of faces at
-/// `z = 1` of it, by no record.
+/// `z = 1` of it, by its record where it holds one.
 fn refuses_the_seat(
     what: &str,
     side: topo::Operand,
@@ -132,7 +134,8 @@ fn refuses_the_seat(
     else {
         panic!("{what}: {refused}")
     };
-    assert_eq!((operand, record), (side, None), "{what}");
+    let held = seat_on_record(of).then_some(0);
+    assert_eq!((operand, record), (side, held), "{what}");
     let seat = at_height(of, 1.0);
     assert!(
         faces[0] != faces[1] && faces.iter().all(|f| seat.contains(f)),
@@ -140,7 +143,29 @@ fn refuses_the_seat(
     );
 }
 
+/// Whether `two` holds a record, which is of its seat.
+fn seat_on_record(two: &AtRestBody<f64>) -> bool {
+    match two.records().rows() {
+        [] => false,
+        [row] => {
+            let seat = at_height(two, 1.0);
+            assert!(
+                (row.cells().iter()).all(|c| matches!(c, topo::Cell::Face(f) if seat.contains(f)))
+            );
+            true
+        }
+        more => panic!("{} records: {more:?}", more.len()),
+    }
+}
+
+fn area(body: &AtRestBody<f64>) -> f64 {
+    topo::props::mass_properties_structural(body, tol())
+        .unwrap()
+        .surface_area
+}
+
 /// What a cut by one of the arc tools answers.
+#[derive(Clone, Copy)]
 enum Cut {
     /// Refuses the tool's seat.
     Seat,
@@ -148,21 +173,32 @@ enum Cut {
     Before(BooleanErrorKind),
     /// One solid of this volume, clear of the seat.
     Builds(f64),
+    /// One solid of this volume and area, the seat open in it: a crack left
+    /// there would add its two sides to the area, and nothing to the volume.
+    Opens(f64, f64),
 }
 
 /// **A cut by two bars at rest over an arc never leaves their seat in the
-/// target as a crack**, for the three seats in three poses: the seat inside
+/// target as a crack**, refused or opened, for the three seats in three
+/// poses: the seat inside
 /// the target with the tool through it, the tool wholly inside, whose crack
 /// parts two cavities of one solid, and the seat outside.
 #[test]
 fn a_cut_by_two_bars_at_rest_leaves_no_crack_at_their_seat() {
-    use Cut::{Before, Builds, Seat};
+    use Cut::{Before, Builds, Opens, Seat};
     let revert = || Before(BooleanErrorKind::Revert);
     let half_disc = core::f64::consts::PI / 8.0;
     // The block of 13 × 12 × 1 less the bar below the seat, half its height.
     let outside = |foot: f64| Builds(156.0 - 0.5 * foot);
+    // The first two bars' feet and outlines; they share one unit of area.
+    let feet = 19.0 + 2.0 * half_disc;
+    let round = 40.0 + core::f64::consts::PI;
     let cuts = [
-        [Seat, revert(), outside(10.0 + half_disc)],
+        [
+            Opens(156.0 - 0.5 * feet, 362.0 - 2.0 + 0.5 * round),
+            Opens(468.0 - feet, 462.0 + 2.0 * feet + round - 2.0),
+            outside(10.0 + half_disc),
+        ],
         [Seat, Seat, outside(10.0 + half_disc)],
         [Seat, revert(), outside(10.0)],
     ];
@@ -177,13 +213,20 @@ fn a_cut_by_two_bars_at_rest_leaves_no_crack_at_their_seat() {
             let what = format!("{what}, {pose}");
             let target = finished(prism::<f64>(BLOCK, z0, height));
             let cut = op(BooleanOp::Subtract, &target, &tool);
+            let want_area = want;
             match want {
                 Seat => refuses_the_seat(&what, topo::Operand::B, &tool, cut),
                 Before(kind) => {
                     assert_eq!(cut.map(|_| ()).map_err(|e| e.kind()), Err(kind), "{what}");
                 }
-                Builds(want) => {
+                Builds(want) | Opens(want, _) => {
                     let out = built(&what, cut);
+                    if let Opens(_, want) = want_area {
+                        let got = area(&out);
+                        assert!((got - want).abs() < 1e-9, "{what}: area {got} for {want}");
+                        // A cavity, where there is one, is one.
+                        assert!(out.shells().count() <= 2, "{what}");
+                    }
                     assert_eq!(out.solids().count(), 1, "{what}");
                     let v = volume(&out);
                     assert!((v - want).abs() < 1e-9, "{what}: {v} for {want}");
@@ -208,9 +251,10 @@ fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
     }
 }
 
-/// **The pieces are known through a cut-in**: a ball of the tool pokes out
-/// of the block with no edge crossing it, so the op re-enters on operands
-/// whose faces it cut, and still tells the two bars apart.
+/// **The pieces are known where the op cuts a face in**: a ball of the tool
+/// pokes out of the block with no edge crossing it, so the op re-enters on a
+/// tool whose ball it cut, and still tells the two bars apart. The seat's own
+/// faces are not cut in, since only a sphere's are.
 #[test]
 fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
@@ -223,7 +267,23 @@ fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
             (topo::test_support::take_cut_ins().iter()).any(|&[_, tool]| tool > 0),
             "{what}: the ball's face is cut in"
         );
-        refuses_the_seat(what, topo::Operand::B, &three, cut);
+        if !seat_on_record(&three) {
+            refuses_the_seat(what, topo::Operand::B, &three, cut);
+            continue;
+        }
+        let out = built(what, cut);
+        // The tools one at a time leave no seat to open.
+        let mut whole = block.clone();
+        for tool in [
+            prism(a, 0.0, 1.0),
+            prism(b, 1.0, 1.0),
+            ball_poled_y(0.4, Vec3::new(8.0, 8.0, 2.7), tol()),
+        ] {
+            whole = built(what, op(BooleanOp::Subtract, &whole, &finished(tool)));
+        }
+        for (got, want) in [(volume(&out), volume(&whole)), (area(&out), area(&whole))] {
+            assert!((got - want).abs() < 1e-9 * want, "{what}: {got} for {want}");
+        }
     }
 }
 
@@ -253,14 +313,59 @@ fn a_dual_refuses_the_seat_its_base_refuses() {
 }
 
 /// Two bars at rest that stay two solids are not asked about: a knob on the
-/// end of one builds.
+/// end of one builds, and a seat on record stays there.
 #[test]
 fn two_bars_at_rest_that_stay_two_solids_build() {
     let knob = finished(brick::<f64>((9.0, 9.5), (-1.0, 2.0), (0.25, 0.75), tol()));
     for (what, a, b) in SEATS {
-        let out = built(what, op(BooleanOp::Union, &bars::<f64>(a, b).body, &knob));
+        let two = bars::<f64>(a, b).body;
+        let out = built(what, op(BooleanOp::Union, &two, &knob));
         assert_eq!(out.solids().count(), 2, "{what}");
         assert_eq!(at_height(&out, 1.0).len(), 2, "{what}");
+        assert_eq!(seat_on_record(&out), seat_on_record(&two), "{what}");
+    }
+}
+
+/// **A split carries a seat on record to each side that holds both its
+/// faces**: cut beside the seat, and through it. Through it, the cut makes an
+/// edge of each bar at the seat's height, and the two lie along each other: a
+/// touch of its own, on record too.
+#[test]
+fn a_split_keeps_a_seat_on_record_where_both_its_faces_are() {
+    let (what, a, b) = SEATS[0];
+    let two = bars::<f64>(a, b).body;
+    assert!(seat_on_record(&two), "{what}: the premise");
+    for (x, solids) in [(5.0, [1, 2]), (0.3, [2, 2])] {
+        let at = Point3::new(x, 0.0, 0.0);
+        let plane = topo::test_support::split_plane(at, Vec3::unit_x(), tol());
+        let cut = topo::split(&two, &plane, tol()).unwrap();
+        let sides = [&cut.above, &cut.below].map(|side| side.body().unwrap());
+        for (side, solids) in sides.into_iter().zip(solids) {
+            assert_eq!(side.solids().count(), solids, "{what}, at {x}");
+            let seat = at_height(side, 1.0);
+            let (seats, cuts): (Vec<_>, Vec<_>) = (side.records().rows().iter())
+                .map(|row| row.cells())
+                .partition(|cells| {
+                    (cells.iter()).all(|c| matches!(c, topo::Cell::Face(f) if seat.contains(f)))
+                });
+            assert_eq!(seats.len(), usize::from(solids == 2), "{what}, at {x}");
+            let points: std::collections::BTreeMap<_, _> = side.vertex_points().collect();
+            let on_the_cut = |cell: &topo::Cell| {
+                let topo::Cell::Edge(e) = *cell else {
+                    return false;
+                };
+                let (a, b) = side.edge_vertices(e).unwrap();
+                [a, b].iter().all(|v| {
+                    let p = points[v];
+                    (p.x - x).abs() < 1e-9 && (p.z - 1.0).abs() < 1e-9
+                })
+            };
+            assert_eq!(cuts.len(), usize::from(x < 1.0), "{what}, at {x}: {cuts:?}");
+            assert!(cuts.iter().flatten().all(on_the_cut), "{what}: {cuts:?}");
+            topo::validate_pseudomanifold(side, side.records(), tol()).unwrap();
+        }
+        let sum: f64 = sides.into_iter().map(volume).sum();
+        assert!((sum - volume(&two)).abs() < 1e-9, "{what}, at {x}: {sum}");
     }
 }
 
@@ -722,7 +827,12 @@ fn an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time() {
     for (what, a, b) in SEATS {
         let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
         builds_in_turn(what, Union, &u, flat());
-        builds_in_turn(what, Subtract, &block, flat());
+        // A cut opens a seat on record, with both at once.
+        if seat_on_record(&assembled(flat())) {
+            built(what, op(Subtract, &block, &assembled(flat())));
+        } else {
+            builds_in_turn(what, Subtract, &block, flat());
+        }
     }
     let seated = [bored(), pin(0.4, 1.0, -0.5, 1.5)];
     builds_in_turn("a seated pin", Union, &clamp(), seated);
@@ -783,6 +893,91 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
             ),
             "{r}: {refused:?}"
         );
+    }
+}
+
+/// **A seat's face that merges with the other operand's keeps its piece**:
+/// a bridge whose top lies in the seat's plane, flush with the lower bar's
+/// beside the seat, so the two tops become one face, on either key.
+#[test]
+fn a_seat_merged_with_a_flush_bridge_still_refuses() {
+    for (what, a, b) in SEATS {
+        let two = bars::<f64>(a, b).body;
+        for z0 in [0.5, 1.0] {
+            let what = format!("{what}, bridge from {z0}");
+            let bridge = finished(prism::<f64>(U, z0, 0.5));
+            let last = op(BooleanOp::Union, &bridge, &two);
+            refuses_the_seat(&what, topo::Operand::B, &two, last);
+            let first = op(BooleanOp::Union, &two, &bridge);
+            refuses_the_seat(&what, topo::Operand::A, &two, first);
+        }
+    }
+}
+
+/// **A seat's face the output stage parts keeps its piece**: the target's
+/// tunnel has its apex line in the seat's plane, under the upper bar and
+/// beside the seat, and the cut parts that bar's bottom along the line, the
+/// seat falling to the face the parting made.
+#[test]
+fn a_seat_parted_along_a_tunnels_edge_still_refuses() {
+    let turn = |axis: Vec3<f64>, angle: f64| {
+        let about = geom_core::Point3::new(0.0, 0.0, 0.0);
+        let turned = geom_core::Affine3::rotation_about_axis(about, axis, angle);
+        geom_core::test_support::rigid(&turned, tol())
+    };
+    let tau = core::f64::consts::TAU;
+    // Drawn across `y` and `z`, run along `x`, then turned half about.
+    let tunnel = prism::<f64>(
+        &[(-3.4, 0.3, 0.0), (-2.6, 0.3, 0.0), (-3.0, 1.0, 0.0)],
+        -14.0,
+        18.0,
+    );
+    let tunnel =
+        topo::transform_rigid(&tunnel, &turn(Vec3::new(1.0, 1.0, 1.0), tau / 3.0)).unwrap();
+    let tunnel =
+        topo::transform_rigid(&tunnel, &turn(Vec3::new(0.0, 0.0, 1.0), tau / 2.0)).unwrap();
+    let [_, (what, a, b), _] = SEATS;
+    let two = bars::<f64>(a, b).body;
+    let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
+    let target = built(
+        "the tunnel",
+        op(BooleanOp::Subtract, &block, &finished(tunnel)),
+    );
+    refuses_the_seat(
+        what,
+        topo::Operand::B,
+        &two,
+        op(BooleanOp::Subtract, &target, &two),
+    );
+}
+
+/// **Two pieces that stand apart are joined, whatever the gap between their
+/// planes**: two round pins side by side, 0.02 apart, one's foot three
+/// tolerances above the other's top. They share no area at any height.
+#[test]
+fn two_pins_apart_with_planes_in_band_are_joined() {
+    const PIN: Outline = &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)];
+    const BESIDE: Outline = &[(1.0, 0.3, 1.0), (3.0, 0.3, 1.0)];
+    let block = finished(prism::<f64>(
+        &[
+            (-5.0, -5.0, 0.0),
+            (5.0, -5.0, 0.0),
+            (5.0, 5.0, 0.0),
+            (-5.0, 5.0, 0.0),
+        ],
+        -0.5,
+        3.0,
+    ));
+    for gap in [0.0, 3.0, -3.0, 9.0] {
+        let two = assembled([
+            prism(PIN, 0.0, 1.0),
+            prism(BESIDE, 1.0 + gap * tol().eps(), 1.0),
+        ]);
+        let out = built(
+            &format!("{gap} tolerances"),
+            op(BooleanOp::Subtract, &block, &two),
+        );
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
     }
 }
 
