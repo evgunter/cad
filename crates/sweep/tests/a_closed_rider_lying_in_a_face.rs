@@ -298,10 +298,10 @@ fn a_rim_on_a_sphere_divides_its_face() {
 }
 
 /// **A rim whose own vertex rests on the seam it crosses again divides the
-/// ball's face** (module docs), to the counts of a rim whose vertex is
-/// clear of the seam: five faces, the two cones and the three pieces of
-/// the sphere; the volume alone reads the same where the rim stays one
-/// edge. The keel is turned about `z`, its axis in the seam's plane; and
+/// ball's face** (module docs) into the five faces that a rim whose vertex
+/// is clear of the seam leaves; that rim is cut into three arcs, not two,
+/// so it holds two more edges and vertices. The
+/// volume alone reads the same where the rim stays one edge. The keel is turned about `z`, its axis in the seam's plane; and
 /// then 0.3 about `y`, its axis off that plane, its spin about its own axis
 /// the one of the two that put the vertex on the plane `z = 0`. *Breaks if*
 /// the record's meeting at the rim's own vertex hides its other one.
@@ -309,20 +309,20 @@ fn a_rim_on_a_sphere_divides_its_face() {
 fn a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face() {
     let (keel, volume) = keel_in_the_ball();
     let spun = spun_ball();
-    let cells = |what: &str, keel: &AtRestBody<f64>| divides(what, &spun, keel, volume, 2);
+    let cells = |what: &str, keel, pairs| divides(what, &spun, keel, volume, pairs);
     let posed = |spin: f64, about_z: f64, about_y: f64| {
         let keel = turned("the keel", &keel, Vec3::unit_y(), spin);
         let keel = turned("the keel", &keel, Vec3::unit_z(), about_z);
         turned("the keel", &keel, Vec3::unit_y(), about_y)
     };
     assert_eq!(
-        cells("the vertex clear", &posed(0.6, -1.0, 0.0)),
-        [5, 11, 8]
+        cells("the vertex clear", &posed(0.6, -1.0, 0.0), 3),
+        [5, 13, 10]
     );
     for about_z in [-1.0, -2.0] {
         let what = format!("the keel turned {about_z} about z");
         assert_eq!(
-            cells(&what, &posed(0.0, about_z, 0.0)),
+            cells(&what, &posed(0.0, about_z, 0.0), 2),
             [5, 11, 8],
             "{what}"
         );
@@ -339,7 +339,7 @@ fn a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face() {
     for spin in [mid + half, mid - half] {
         let what = format!("the keel spun {spin}, turned -1 about z and 0.3 about y");
         assert_eq!(
-            cells(&what, &posed(spin, about_z, about_y)),
+            cells(&what, &posed(spin, about_z, about_y), 2),
             [5, 11, 8],
             "{what}"
         );

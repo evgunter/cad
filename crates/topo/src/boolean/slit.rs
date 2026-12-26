@@ -1940,11 +1940,11 @@ struct Names {
 /// is divided first unless both its ends lie on `f` and no record
 /// names a crossing, read or not.
 ///
-/// **A crossing no reader reads** ([`Cuts::unread`]) leaves open where the
-/// edge leaves `f`, so it refuses wherever the parting would be asked:
-/// where a piece reads in `f`, [`divide`] reads its record again and
-/// refuses; where none does, the reading here refuses, unless the edge's
-/// faces go out of `f`'s material.
+/// **A crossing that is not read** ([`Cuts::unread`]) leaves open where the
+/// edge leaves `f`, so it refuses wherever the parting would be asked,
+/// whatever names the pair: where a piece reads in `f`, [`divide`] reads
+/// its record again and refuses; where none does, the reading here
+/// refuses, unless the edge's faces go out of `f`'s material.
 ///
 /// Where whether the carrier lies on `f`'s surface is in band, the
 /// edge's faces are read against `f` first ([`walls_inside`]): the
@@ -1965,18 +1965,19 @@ struct Names {
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] where a crossing lies, or whether
-/// `f` holds a piece's midpoint, is in band and something other than a
-/// crossing names the pair; or where whether the carrier lies on `f`'s
-/// surface is in band, both the edge's faces go into `f`'s material and
-/// something other than a crossing names the pair.
+/// [`BooleanError::Escalated`] where whether `f` holds a piece's midpoint
+/// is in band and something other than a crossing names the pair; or
+/// where whether the carrier lies on `f`'s surface is in band, both the
+/// edge's faces go into `f`'s material and something other than a
+/// crossing names the pair.
 /// [`BooleanError::EdgeInFace`] with [`EdgeInFaceGap::Unread`] where the
 /// containment door does not place a piece's midpoint and no piece reads
 /// in `f`, in the same cases as an in-band midpoint; with
 /// [`EdgeInFaceGap::SplineFace`] or [`EdgeInFaceGap::CarrierUnread`]
 /// where an unread carrier's edge has both its faces going into `f`'s
-/// material; and with [`crossing_named`]'s gap where a crossing is not
-/// read and no piece reads in `f`. [`walls_inside`]'s refusals but
+/// material. [`crossing_named`]'s refusal where a crossing is not read
+/// (its gap, or in band), no piece reads in `f`, and the edge's faces do
+/// not go out of `f`'s material. [`walls_inside`]'s refusals but
 /// `Crossed`, where it reads the faces.
 fn holding<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -1989,9 +1990,10 @@ fn holding<T: crate::props::AtRestPolicy>(
     let Some((carrier, (t0, t1))) = span_of(body, e) else {
         return Ok(None);
     };
-    // A face only a crossing names, which an in-band reading cannot
-    // place the edge in, is not asked: nothing else says the edge lies
-    // in it.
+    // A face only a crossing names, which a reading in band or the door
+    // cannot place the edge in, is not asked: nothing else says the edge
+    // lies in it. An unread crossing is not passed over so: it says that
+    // the edge passes the face's boundary, at a point no piece is cut at.
     let crossed_only = !names.ends && !names.record;
     let unplaced = |read: BooleanError| match read {
         BooleanError::Escalated(..)
@@ -2009,23 +2011,24 @@ fn holding<T: crate::props::AtRestPolicy>(
     // Where the edge lies matters only where both its faces go into the
     // face's material: where they do not, the parting is not asked
     // whatever `read` left open.
-    let unless_out = |read: BooleanError| match walls_inside(body, e, f, band) {
-        Ok(Some(_)) => unplaced(read),
-        // A definite `Crossed` cannot hold of an edge lying in the face's
-        // interior: a face of the edge leaving on the material side would
-        // part two sectors of the face's material, which no solid holds.
-        // So the edge does not lie in the face.
-        Ok(None)
-        | Err(BooleanError::EdgeInFace {
-            gap: EdgeInFaceGap::Crossed,
-            ..
-        }) => Ok(None),
-        // The walls' own refusals (a wall tangent to the face, a wall
-        // with no normal) presuppose the edge lies in the face; where
-        // that is what is unread, the refusal is the unread one.
-        Err(_) if matches!(read, BooleanError::EdgeInFace { .. }) => Err(read),
-        Err(other) => Err(other),
-    };
+    let unless_out =
+        |read: BooleanError, refuse: &dyn Fn(_) -> _| match walls_inside(body, e, f, band) {
+            Ok(Some(_)) => refuse(read),
+            // A definite `Crossed` cannot hold of an edge lying in the face's
+            // interior: a face of the edge leaving on the material side would
+            // part two sectors of the face's material, which no solid holds.
+            // So the edge does not lie in the face.
+            Ok(None)
+            | Err(BooleanError::EdgeInFace {
+                gap: EdgeInFaceGap::Crossed,
+                ..
+            }) => Ok(None),
+            // The walls' own refusals (a wall tangent to the face, a wall
+            // with no normal) presuppose the edge lies in the face; where
+            // that is what is unread, the refusal is the unread one.
+            Err(_) if matches!(read, BooleanError::EdgeInFace { .. }) => Err(read),
+            Err(other) => Err(other),
+        };
     let on = match carrier_on_surface(body, &carrier, (t0, t1), f, band) {
         Ok(Placed::On(lies)) => Ok(Some(lies)),
         Ok(Placed::Off) => Ok(None),
@@ -2044,13 +2047,10 @@ fn holding<T: crate::props::AtRestPolicy>(
     let lies = match on {
         Ok(Some(lies)) => lies,
         Ok(None) => return Ok(None),
-        Err(read) => return unless_out(read),
+        Err(read) => return unless_out(read, &unplaced),
     };
     let along = Span::new(&carrier, (t0, t1));
-    let Cuts { at, unread: missed } = match cuts(body, contacts, named, e, f, &along, band) {
-        Ok(at) => at,
-        Err(read) => return unplaced(read),
-    };
+    let Cuts { at, unread: missed } = cuts(body, contacts, named, e, f, &along, band)?;
     // An edge with an unread crossing is divided first too: [`divide`]
     // reads the crossing again and refuses, where parting the edge whole
     // would pass it over.
@@ -2077,8 +2077,11 @@ fn holding<T: crate::props::AtRestPolicy>(
         // The pieces run between the crossings that are read, so past an
         // unread one, none of them in the face does not say that the edge
         // lies out of it.
-        Ok(false) => missed.map_or(Ok(None), unless_out),
-        Err(stop) => unplaced(stop.kept(unread)?),
+        Ok(false) => missed.map_or(Ok(None), |read| unless_out(read, &Err)),
+        Err(stop) => {
+            let read = stop.kept(unread)?;
+            missed.map_or_else(|| unplaced(read), |missed| unless_out(missed, &Err))
+        }
     }
 }
 
@@ -2181,9 +2184,10 @@ impl PieceUnread {
 struct Cuts<T> {
     /// The edge's parameters at the crossings read, from its far end back.
     at: Vec<T>,
-    /// The refusal of the first record that names a crossing no reader
-    /// reads. The edge then crosses the boundary at a point `at` lacks, so
-    /// its pieces do not say where it lies ([`holding`]).
+    /// The refusal of the first record whose crossing is not read: a gap
+    /// of the reader's, or a crossing or its order along the edge in band.
+    /// The edge then crosses the boundary at a point `at` lacks, so its
+    /// pieces do not say where it lies ([`holding`]).
     unread: Option<BooleanError>,
 }
 
@@ -2211,7 +2215,7 @@ fn cuts<T: geom::StoresFoot>(
                 gap: EdgeInFaceGap::Overlap,
                 ..
             }) => continue,
-            Err(read @ BooleanError::EdgeInFace { .. }) => {
+            Err(read @ (BooleanError::EdgeInFace { .. } | BooleanError::Escalated { .. })) => {
                 unread.get_or_insert(read);
                 continue;
             }
@@ -2233,6 +2237,9 @@ fn cuts<T: geom::StoresFoot>(
             ) {
                 Ok(slot) => at.insert(slot, crossing.at),
                 Err(BooleanError::EdgeInFace { .. }) => {}
+                Err(read @ BooleanError::Escalated { .. }) => {
+                    unread.get_or_insert(read);
+                }
                 Err(other) => return Err(other),
             }
         }
@@ -5107,16 +5114,17 @@ mod spline_rider {
     }
 
     /// **A crossing that is not read refuses, where no piece reads in the
-    /// face.** The keel from the notch's edge `y = 1` to `y = 5/2` lies
-    /// in the U face past the notch. Its lower end is placed by its own
-    /// record, and the notch's edge `y = 2`, which it crosses, is a
-    /// straight NURBS, whose crossing with a line the curve-pair reader
-    /// does not settle. The keel's midpoint reads over the notch, so whether
-    /// the face holds a piece of it is not read. Red on a reading that
-    /// passes the record over (no rider).
+    /// face, though only a crossing names the pair.** The keel from the
+    /// notch's edge `y = 1` to `y = 5/2` lies in the U face past the
+    /// notch, one end placed on the notch's edge and the other on nothing.
+    /// It crosses the edge `y = 2` at `1/2` from both that edge's ends,
+    /// which a band reaching past `1/2` does not place, so whether the
+    /// face holds a piece of it is not read. Red on a reading that passes
+    /// the crossing over (no rider). At the witness band the crossing is
+    /// read, and the keel is a rider that [`divide`] divides.
     #[test]
     fn a_crossing_not_read_refuses_where_no_piece_reads_in() {
-        let (mut body, face, keel, [lo, hi]) = keel_on_the_u((1.0, 2.5));
+        let (body, face, keel, [lo, _]) = keel_on_the_u((1.0, 2.5));
         let [first, second] = [1.0, 2.0].map(|y| {
             edge_between(
                 &body,
@@ -5124,25 +5132,26 @@ mod spline_rider {
                 vertex_at(&body, Point3::new(1.0, y, 2.0)),
             )
         });
-        as_spline(&mut body, second);
         let contacts = records(
             &body,
             &[
-                (Cell::Vertex(hi), Cell::Face(face)),
                 (Cell::Vertex(lo), Cell::Edge(first)),
                 (Cell::Edge(keel), Cell::Edge(second)),
             ],
         );
-        let got = riders(&body, &contacts, band());
+        let read = riders(&body, &contacts, band()).unwrap();
         assert!(
             matches!(
-                got,
-                Err(BooleanError::EdgeInFace {
-                    edge,
-                    face: f,
-                    gap: EdgeInFaceGap::CrossedCurve,
-                }) if edge == keel && f == face
+                &read[..],
+                [(e, lies)] if *e == keel
+                    && matches!(lies[..], [LiesIn { face: f, held }] if f == face && held.divides)
             ),
+            "the crossing read, the keel is one rider, to divide"
+        );
+        let wide = Band::new(band().zero(), 0.55).unwrap();
+        let got = riders(&body, &contacts, wide);
+        assert!(
+            matches!(got, Err(BooleanError::Escalated { .. })),
             "the keel's crossing is not read, got {:?}",
             got.map(|found| found.len())
         );
