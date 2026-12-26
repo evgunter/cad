@@ -912,3 +912,82 @@ fn roots<T: geom_brep::ScalarLanes>(
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// **Every line within [`aside`] of one crosses the surface within the
+    /// room it was given, and leans the same way there**: read on a plane, a
+    /// ball, a rod and cones, at every slant, by the crossing itself.
+    #[test]
+    fn a_line_moved_aside_still_crosses_nearby() {
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let axis = Vec3::new(0.0, 0.0, 1.0);
+        let ruled = |radius: f64, gamma: f64| {
+            Shape::Ruled(crate::lean::Ruled {
+                base: origin,
+                axis,
+                radius,
+                sin: gamma.sin(),
+                cos: gamma.cos(),
+                cone: gamma > 0.0,
+            })
+        };
+        let shapes = [
+            Shape::Flat {
+                origin,
+                normal: axis,
+            },
+            Shape::Sphere {
+                centre: origin,
+                radius: 1.0,
+            },
+            ruled(1.0, 0.0),
+            ruled(0.0, 0.05),
+            ruled(0.0, 0.7),
+            ruled(0.0, 1.4),
+        ];
+        let band = Band::linear(Tol::witness()).unwrap();
+        let turns = |n: u32| {
+            (0..n).map(move |k| core::f64::consts::TAU * (f64::from(k) + 0.3) / f64::from(n))
+        };
+        let mut read = 0;
+        for shape in &shapes {
+            let spot = shape.under(Point3::new(0.8, 0.1, 0.6)).unwrap();
+            let [u, v] = {
+                let u = direction(off_axis(spot.normal, axis + Vec3::new(1.0, 0.0, 0.0))).unwrap();
+                [u, spot.normal.cross(u)]
+            };
+            for sine in [0.01_f64, 0.1, 0.5, 0.9, 1.0] {
+                for way in turns(12) {
+                    let level = (1.0 - sine * sine).max(0.0).sqrt();
+                    let pull = spot.normal * sine + (u * way.cos() + v * way.sin()) * level;
+                    let pull = UnitVec3::squared(pull);
+                    let [a, b] = {
+                        let a = direction(off_axis(pull.get(), u + v * 0.3 + spot.normal * 0.1));
+                        let a = a.unwrap();
+                        [a, pull.get().cross(a)]
+                    };
+                    for room in [1e-3, 0.1, 1.0, 10.0] {
+                        let by = aside(&spot, sine, room) * 0.999;
+                        assert!(by > 0.0);
+                        for turn in turns(12) {
+                            let x = spot.at + (a * turn.cos() + b * turn.sin()) * by;
+                            let met = roots(shape, x, pull, band).unwrap();
+                            let crossed = met.into_iter().any(|t| {
+                                let end = x + pull.get() * t;
+                                let there = shape.under(end).unwrap();
+                                (end - spot.at).norm() <= room && there.normal.dot(pull.get()) > 0.0
+                            });
+                            assert!(crossed, "{sine} {way} {room} {turn}: {by}");
+                            read += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(read, 6 * 5 * 12 * 4 * 12);
+    }
+}

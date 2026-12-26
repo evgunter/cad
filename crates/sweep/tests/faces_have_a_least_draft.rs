@@ -264,6 +264,18 @@ fn round<T: Lane>() {
         0.93,
     );
 
+    // Pulled off its axis it leans the least on one ruling.
+    let askew = [0.1 * 0.3_f64.cos(), 1.0, 0.1 * 0.3_f64.sin()];
+    let least = (lean - 0.1_f64.atan()).sin();
+    let said = both_ways(&cone, &all(&cone), askew, lean);
+    let LeastDraft::Short(found) = said else {
+        panic!("a cone askew: {said:?}");
+    };
+    assert!(
+        mid(found.least) <= least + 1e-12 && mid(found.sine) >= least - 1e-12,
+        "a cone askew leans by {least}: {found:?}"
+    );
+
     // Cut by a slanted plane or bored across, every point of its wall still
     // leans by the wall's own angle, however far from the axis the rim goes.
     for (degrees, size) in [(1.0, 0.02), (3.0, 0.5), (10.0, 0.5)] {
@@ -377,14 +389,23 @@ fn a_cones_steepest_lines_fall_behind_as_far_as_is_said() {
     let unit = |a: [f64; 3]| a.map(|x| x / dot(a, a).sqrt());
     let mut rng = test_utils::fuzz::start("faces_have_a_least_draft");
     let (mut held, mut short) = (0, 0);
-    for draw in 0..test_utils::fuzz::scaled(24) {
+    for draw in 0..test_utils::fuzz::scaled(30) {
+        // Short and tall, blunt and thin, and pulled along the axis, near it,
+        // any way, and nearly square to it, where a steepest line can turn
+        // back along the rulings or go half way round.
+        let kind = draw % 5;
+        let thin = if kind == 4 { 0.1 } else { 1.0 };
         let (foot, top, tall) = (
-            rng.range(0.3, 1.0),
-            rng.range(0.3, 1.0),
-            rng.range(0.3, 1.5),
+            thin * rng.range(0.3, 1.0),
+            thin * rng.range(0.3, 1.0),
+            rng.range(0.05, 1.5),
         );
-        let aside = [0.0, 0.15, 1.0][draw % 3];
-        let p = unit([rng.range(-1.0, 1.0) * aside, rng.range(0.2, 1.0), 0.0]);
+        let p = unit(match kind {
+            0 => [0.0, 1.0, 0.0],
+            1 => [0.15 * rng.range(-1.0, 1.0), rng.range(0.2, 1.0), 0.0],
+            2 => [rng.range(-1.0, 1.0), rng.range(0.2, 1.0), 0.0],
+            _ => [1.0, rng.range(-0.1, 0.1), 0.0],
+        });
         let slope = (top - foot) / tall;
         // The foot of a point on the cone, and the normal there.
         let under = |x: [f64; 3]| {
@@ -448,10 +469,17 @@ fn a_cones_steepest_lines_fall_behind_as_far_as_is_said() {
                 }
                 LeastDraft::Short(found) => {
                     short += 1;
+                    // The steps past either end of a line.
+                    let round = 4.0 * step * asked.tan();
                     assert!(
-                        found.short.below < 1.02 * most + 4.0 * step * asked.tan()
-                            && found.short.above > 0.98 * most,
+                        found.short.below < 1.02 * most + round
+                            && found.short.above > 0.98 * most - round,
                         "{name}: {found:?}, traced {most}"
+                    );
+                    let least = least.sin();
+                    assert!(
+                        found.least <= least + 1e-9 && found.sine >= least - 1e-9,
+                        "{name}: {found:?}, least {least}"
                     );
                 }
                 LeastDraft::NotDecided { .. } => {}

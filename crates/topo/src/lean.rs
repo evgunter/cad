@@ -448,8 +448,6 @@ fn nearest<'s, T: geom_brep::ScalarLanes>(
         if best.as_ref().is_some_and(farther) {
             return best;
         }
-        // cover-reader: refuses — an edge's cover bounds how near the edge
-        // comes, and a looser one leaves more undecided.
         let near = side.cover.distance_range(&Site::Point(x)).0;
         Some(best.map_or(near, |best| best.min(near)))
     })
@@ -1155,6 +1153,77 @@ mod tests {
                     assert!(got <= runs + 1e-15, "{turned} {a} {b}: {got} over {runs}");
                     if turned + a.max(b) < core::f64::consts::FRAC_PI_2 {
                         assert!(got >= runs / 3.0, "{turned} {a} {b}: {got} of {runs}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The greatest sine over a region of a cone is no less than any
+    /// point's**, and no more than a hundredth over it, however much the
+    /// region's distance from the axis varies: `o·e` turns on nothing but the
+    /// way round. Read over chords, whose points have a height and a way
+    /// round like any other. Over the apex it only bounds.
+    #[test]
+    fn a_regions_greatest_sine_is_over_its_points() {
+        let ruled = |gamma: f64| Ruled {
+            base: Point3::new(0.0, 0.0, 0.0),
+            axis: Vec3::new(0.0, 0.0, 1.0),
+            radius: 0.0,
+            sin: gamma.sin(),
+            cos: gamma.cos(),
+            cone: true,
+        };
+        let on = |gamma: f64, height: f64, turn: f64| {
+            let off = height.abs() * gamma.tan();
+            Point3::new(off * turn.cos(), off * turn.sin(), height)
+        };
+        let ends = [
+            (1.0, 1.0),
+            (1.0, 1.3),
+            (1.0, 2.0),
+            (-1.5, -1.0),
+            (-0.5, 1.0),
+        ];
+        for gamma in [0.02, 0.3, 1.2] {
+            let ruled = ruled(gamma);
+            for (from, to) in ends {
+                for k in 0..24 {
+                    let turn = core::f64::consts::TAU * f64::from(k) / 24.0;
+                    let (a, b) = (on(gamma, from, turn), on(gamma, to, turn + 0.4));
+                    let chord = Curve3::Line(geom::Line {
+                        origin: a,
+                        dir: UnitVec3::squared(b - a),
+                    });
+                    let region = chord.cover_over(ParamWindow::new(0.0, (b - a).norm()));
+                    let region = region.unwrap();
+                    for e in [
+                        [0.0, 0.0, 1.0],
+                        [0.6, 0.0, 0.8],
+                        [1.0, 0.0, 0.0],
+                        [0.6, 0.0, -0.8],
+                    ] {
+                        let e = Vec3::new(e[0], e[1], e[2]);
+                        let round = RoundAxis::of(&ruled, e);
+                        let got = round.sine_over(&region, a + (b - a) * 0.5);
+                        let most = (0..=200)
+                            .map(|k| a + (b - a) * (f64::from(k) / 200.0))
+                            .map(|x| {
+                                let out = (x.x * e.x + x.y * e.y) / (x.z.abs() * gamma.tan());
+                                gamma.cos() * out - x.z.signum() * gamma.sin() * e.z
+                            })
+                            .filter(|sine| sine.is_finite() && from * to > 0.0)
+                            .fold(f64::NEG_INFINITY, f64::max);
+                        let name = format!("{gamma}, {from} to {to} at {turn}, {e:?}");
+                        assert!(most <= got + 1e-12, "{name}: {most} over {got}");
+                        assert!(
+                            from * to < 0.0 || got <= most + 0.01,
+                            "{name}: {got} for {most}"
+                        );
+                        if from * to < 0.0 {
+                            // Each nappe leans along the axis its own way.
+                            assert!(got >= (gamma.sin() * e.z).abs() - 1e-12, "{name}: {got}");
+                        }
                     }
                 }
             }
