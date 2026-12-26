@@ -4,6 +4,7 @@
 //! claim it attacks; none is a spec row.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::bool6_per_slab_stacking::crossed_walls;
 use crate::common::arc_spine_places;
 use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Tol};
@@ -337,28 +338,21 @@ fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
     );
 }
 
-/// **What the fold newly admits.** A unit-radius circular spine past a
-/// full turn returns through its own start: the suite's own
-/// `2.2π / 17 stations` row lofts a tube that passes through itself.
-/// This row records what the tiers say about that body — the fold is
-/// local by ruling, so this is not the fold's to refuse, but the PR
-/// presents 9.0 and 13.0 rad as plain wins and nothing downstream
-/// says otherwise.
+/// **What the fold admits and the finish refuses.** A unit-radius
+/// circular spine past a full turn returns through its own start, so the
+/// tube passes through itself. The fold is local by ruling, and it is
+/// tier 3 that refuses the body, for walls whose edges cross.
 #[test]
-fn r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body() {
+fn r2_a_spine_past_a_full_turn_is_refused_for_walls_that_cross() {
     let sections = vec![quad([(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]); 17];
-    let tol = Tol::witness();
     let curl = 2.2 * core::f64::consts::PI;
     let built = loft_body::<f64>(
         &sections,
         &arc_spine_places(curl, 17),
         &sweep::LoftMatch::InOrder,
         3,
-        tol,
-    )
-    .expect("the suite's own row says this builds");
-    let g = topo::validate_geometric(&built.body, tol);
-    println!("R2 self-overlap: tier-3 says {g:?}");
-    assert!(topo::validate(&built.body).is_ok());
-    assert!(topo::validate_closed(&built.body).is_ok());
+        Tol::witness(),
+    );
+    let out = built.map(|_| ());
+    assert!(crossed_walls(&out), "{out:?}");
 }

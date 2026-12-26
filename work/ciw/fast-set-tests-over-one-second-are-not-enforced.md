@@ -563,7 +563,7 @@ The local fast set went from 1463 to 360 cpu-s.
 | 0.38 |  | `editor-core::all` | `m10_9_pins_interval::m10_9_the_value_channel_is_untouched_on_a_certifying_box` |
 | 0.38 |  | `sweep::all` | `operand_gate_pose::a_brick_beside_a_ball_builds_at_every_pose` |
 | 0.38 |  | `geom-brep::all` | `pn_apex_reach::apex_outcomes_agree_with_the_oracle` |
-| 0.38 |  | `sweep::all` | `bool6_per_slab_stacking::a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself` |
+| 0.38 |  | `sweep::all` | `bool6_per_slab_stacking::a_curl_past_a_full_turn_is_refused_for_walls_that_cross` |
 | 0.37 |  | `topo` | `boolean::section_cert::section_cert_cone_pair_rows::twin_cones_side_by_side_meet_in_a_hyperbola` |
 | 0.37 |  | `geom-brep::all` | `m7_8_plane_nurbs_edge::without_the_lane_a_non_lane_defect_on_this_class_is_not_reported` |
 | 0.37 |  | `sweep::all` | `encl_curved_loft_shell::a_tilted_caps_marched_rim_refuses_at_its_certificate` |

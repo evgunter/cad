@@ -301,3 +301,13 @@ Two square holes that change places on the way up build too, with no
 corner wall. `crates/sweep/tests/a_corner_walls_slices_stay_simple.rs`
 (`a_loft_whose_walls_cross_builds_and_says_nothing`) pins both, so it goes
 red when the certificate lands, and should then ask for the refusal.
+
+## Some of these refuse today (RESTFRONT, 2026-12-26)
+
+Check 9 now reads every two edges of a curved face against each other. So a
+planar spine past a full turn refuses at its finish, `LoopCrossesItself` on
+the walls whose long edges run over themselves: 9.0 and 13.0 rad over 17
+stations, a closed spine, and a flat ribbon turned 370°. What is left for
+this row is a body that overlaps itself where no edge of one face meets
+another edge of that face, such as a tube whose second pass is a little out
+of the first one's plane.

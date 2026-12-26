@@ -10,7 +10,7 @@
 //! counts reaches.
 //!
 //! Two of these rows are not here: `a_spine_curled_past_pi_still_faces_out_everywhere`
-//! and `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`
+//! and `a_curl_past_a_full_turn_is_refused_for_walls_that_cross`
 //! were taken into the unit's own suite at the fix pass, on the
 //! ruling that the accept side's orientation and the self-overlap the
 //! fold newly reaches are acceptance facts and not review probes.
@@ -18,6 +18,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::bool6_per_slab_stacking::crossed_walls;
 use crate::common::arc_spine_places;
 use geom_core::k_stats::Bracket;
 use geom_core::predicate::{Band, Margin, Sign};
@@ -264,18 +265,23 @@ fn a_triangle_under_a_square_is_refused_before_the_fold() {
     println!("   triangle-under-square refuses: {:?}", out.err());
 }
 
-/// **The straddle set the PR's table names, executed.** Curls 3.5,
-/// 4.7, 6.0, 9.0 and 13.0 at 17 stations — the last two past two full
-/// turns — all build, and the same total curl refuses once the
-/// sampling puts a slab past π.
+/// **The straddle set the PR's table names, executed.** Curls 3.5, 4.7
+/// and 6.0 at 17 stations build. Curls 9.0 and 13.0, past a full turn,
+/// pass the fold as well, and the finish refuses them for walls that
+/// cross. A curl of 10.0 refuses at the fold once the sampling puts a
+/// slab past π.
 #[test]
 fn the_straddle_set_builds_and_the_sampling_wall_refuses() {
-    for curl in [3.5, 4.7, 6.0, 9.0, 13.0] {
+    for curl in [3.5, 4.7, 6.0] {
         let out = arc_spine_loft(curl, 17);
         assert!(
             out.is_ok(),
             "curl {curl} rad over 17 stations must build, got {out:?}"
         );
+    }
+    for curl in [9.0, 13.0] {
+        let out = arc_spine_loft(curl, 17);
+        assert!(crossed_walls(&out), "curl {curl} rad: {out:?}");
     }
     match arc_spine_loft(10.0, 4) {
         Err(LoftError::ReversedStacking { slab }) => {
