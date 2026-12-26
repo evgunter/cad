@@ -1406,10 +1406,11 @@ fn group<W: Ord, I: Copy>(walls: Vec<BTreeSet<W>>, items: &[I]) -> BTreeMap<Vec<
 mod tests {
     use super::{Answers, Obstacles};
     use crate::names::NamingError;
+    use crate::names::emit::face_half_edges;
     use geom_core::{Band, Tol};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use topo::test_support::{brick, finished, prism_z};
-    use topo::{EdgeKey, FaceKey};
+    use topo::{Body, EdgeKey, FaceKey};
 
     /// A stop that ends the walk at a key an earlier walk saw does not
     /// end a walk that comes back to its own key: the cycle panics.

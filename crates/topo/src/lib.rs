@@ -479,10 +479,10 @@ pub mod test_support {
 
     use crate::body::Body;
 
-    /// **The side a spline face's loops encode in its chart**
-    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// **The side a face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):
     /// `Ok(sign)` where it decides a side, else why not
-    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    /// (`ChartSideUnread`, a plane's or a torus's face among them), as text.
     #[cfg(any(test, feature = "test-support"))]
     pub fn spline_chart_side<T: geom_core::Decide>(
         body: &Body<T>,
@@ -747,6 +747,28 @@ pub mod test_support {
     #[must_use]
     pub fn pinned_budget() -> crate::Budget {
         crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK)
+    }
+
+    /// **Whether the census shows that `wall` stands on the planar face
+    /// `floor`** and touches it only where told: at `corners`, along the edges
+    /// of `seats`, and at `edges`, each of `wall`'s. The two may be of two
+    /// bodies. One wall against one plane, with no other finding to refuse
+    /// it.
+    #[must_use]
+    #[allow(clippy::unwrap_used)]
+    pub fn stands_as_recorded(
+        wall: (&crate::Body<f64>, crate::FaceKey),
+        floor: (&crate::Body<f64>, crate::FaceKey),
+        (corners, seats, edges): (&[crate::VertexKey], &[crate::EdgeKey], &[crate::EdgeKey]),
+        tol: geom_core::Tol,
+    ) -> bool {
+        let held = crate::census::stands_on::Held {
+            vertices: corners.iter().copied().collect(),
+            seats: seats.iter().copied().collect(),
+            edges: edges.iter().copied().collect(),
+        };
+        let band = geom_core::Band::linear(tol).unwrap();
+        crate::census::stands_on::touches_as_recorded(wall, floor, &held, band).is_ok()
     }
 
     /// **`body`'s volume and area as numbers met at
@@ -2123,7 +2145,7 @@ pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
     CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, OneCarrierRead,
-    PointTouchRead,
+    PointTouchRead, StandsOnRead,
 };
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
@@ -2203,8 +2225,8 @@ pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
-pub use spline_trim::side::SplineSideRead;
-pub use spline_trim::{SplineSideWhy, SplineTrimRead};
+pub use spline_trim::side::CurvedSideRead;
+pub use spline_trim::{CurvedSideWhy, SplineTrimRead};
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{
