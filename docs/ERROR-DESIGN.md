@@ -303,7 +303,7 @@ loses exactly its uses. It prunes nothing, and its advisory entries say
 |---|---|
 | a parameter's distribution | the driver's verdict |
 | the measurement | the stackup report |
-| an assertion: `{ value, relation, bound }`, for `≥`, `≤` and `=`, or a clearance with its bounds (E3) | clearance verdicts |
+| an assertion: `{ value, relation, bound }`, for `≥`, `≤` and `=`, or a requirement decided with no value: a clearance with its bounds (E3), a release, a least draft (DRAFT-DESIGN DR6) | the verdicts |
 
 An assertion is a requirement recorded in the document, versioned with
 it, as a test suite is. A value and its bound are scalar variables of

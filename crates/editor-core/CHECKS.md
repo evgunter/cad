@@ -128,9 +128,12 @@ alone.
 
 Shared machinery lands with the first check that needs it. Kernel
 refusals share the sink only where a second consumer makes the sharing
-real, and their predicates stay beside their geometry. A candidate, such
-as the moldability checker (DRAFT-DESIGN DR6), becomes a resident with
-Ev's sign-off (`docs/LONGTERM-IDEAS.md`).
+real, and their predicates stay beside their geometry. A candidate
+becomes a resident with Ev's sign-off (`docs/LONGTERM-IDEAS.md`).
+
+**A check asks what every document can be asked.** What needs its author
+to say something first, as which way a part leaves its mould, is an
+assertion (DESIGN `[assertions]`).
 
 ## DS9 — Checks from outside the tree
 
