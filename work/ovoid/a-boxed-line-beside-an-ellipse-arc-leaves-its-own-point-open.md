@@ -28,10 +28,21 @@ certified over a box where a reading is left open, so one with an ellipse arc is
 refused where the same sketch with a circle's arc may not be. A line that crosses in
 every member is refused as undecided and not as a crossing.
 
-I have not traced which point the reading is of. That its margin starts at zero and
-ends at the box's width is what a point of the line reads against that same line with
-the box taken twice, which is where I would look first
-(`crates/geom-brep/src/curve_pair/span.rs`, `Span::read`).
+**Which point it is: the line's own end, read against the line.** `closed` offers each
+span's ends as candidates, and `Found::read` (`crates/geom-brep/src/curve_pair.rs`)
+reads a candidate on both spans, its own included. Over a box the end is as far from
+itself as the box is wide, so `Span::read` leaves whether it is on its own carrier
+open. Which end a candidate is, is known where it is made (`pose::end_candidates`).
+
+Tried: `Span::contact` answering `Hit::End` for a point that is the span's own end,
+told by its printed bounds, which is no way to tell it. Nothing is left open at `x` = 3
+at any width in the table. The crossing at 0.5 stays undecided, so that is another
+cause, not traced. Two rows of `geom-brep` go red with it and I have not looked why:
+`end_rule_rows::a_gap_is_read_over_a_box_and_an_open_one_joins_nothing` and
+`a_closed_box_of_two_conics_answers_as_its_members`.
+
+`two-ends-that-are-one-vertex-are-read-against-each-other` is the same want of a name,
+between two spans' ends.
 
 **Done when** the pair above leaves nothing open over each of those boxes, and the
 crossing is one over the narrow ones. The row is
