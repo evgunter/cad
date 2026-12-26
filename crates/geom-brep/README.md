@@ -455,10 +455,26 @@ arcs meet.
     inside the face, where each side that it reaches is an edge of the
     face.
   - Two spline walls are read with what their faces share handed in from
-    the topology: each side that both hold over its whole length, whatever
-    part of it their edges cover, since the reading is over the two whole
-    charts; along any other side, each edge that runs along a side of
-    both, or the stretch of it that does; and each corner.
+    the topology: each side of either that the other holds over the whole
+    of it, whatever part of it their edges cover, since the reading is over
+    the two whole charts; along any other side, each edge that runs along a
+    side of both, or the stretch of it that does; and each corner, of both
+    or of one where it stands on a side of the other.
+    *Not yet*: a corner on a side whose edge has a spline carrier is not
+    handed in
+    ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
+    and a corner near one of the other's corners and not at it refuses
+    before the guard is asked
+    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
+    or in it
+    ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
+  - What is set aside beside a shared edge leaves no strip of the side
+    unread. A shared edge that ends within the band's zero of the side's
+    own end is taken to run to it, and what the walls may stand apart
+    over the strip is charged with the strip's length. It is needed
+    because an edge's image ends where its map's value does, which can be a
+    rounding short of the side's end. Today's means is the charge in
+    `ssi/pair.rs`, `side_ends`.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
@@ -1288,6 +1304,13 @@ stores the intent, which is the base and the distance, beside a fit
   the description (O5). Anything that asks for the *kind* gets a kind of
   its own, and the closed enum makes every such place answer.
 
+**A screw's wall is stored the same way** (`crates/sweep/README.md`
+`[sweep.screw]`): it describes the screw and the curve that it moves.
+Its certificate bounds one span of the turn and shows the others
+congruent, and what is asked of the wall is read off its flat section
+(`geom::surfaces::screw_fit`). A stage that reads one the general way is
+reported (`geom::surfaces::screw`).
+
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;
 `work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
@@ -1373,7 +1396,9 @@ body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
-inside out, two parallel planar walls closer than `2t`, or a wall no
+inside out, a moved face two of whose edges meet away from a corner
+(`MovedEdgesMeet`),
+two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`).
@@ -1383,6 +1408,18 @@ and a cavity that crosses itself (`CavityCrosses`).
   and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
   (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+- A moved face's boundary is read edge against edge: each edge that the
+  move wrote, against every other edge of its two faces, in one loop or
+  two and on any carrier. Two that meet anywhere but at a corner they
+  share refuse, and so do two that are not read to an answer. Every door
+  that offsets a solid's faces asks it of the body it made
+  (`topo/src/edges_apart.rs`), and so does a draft. Two flat walls are
+  then read against each other along the line their planes share, which
+  is exact only for a face whose boundary does not cross itself.
+  *Not yet*: an edge is not read against itself, so the offset serves a
+  spline edge that crosses itself, and a shell refuses one only where tier 3
+  finishes its body
+  (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
@@ -1391,17 +1428,12 @@ at three points of it, runs as it ran about the two surfaces. Points that
 name different components, or two equally near, refuse. A corner on that pair
 alone lands on their moved section, and at its node where the walls are
 tangent there. The march runs at `f64` alone, and another scalar refuses by
-name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
-sketch record
-(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
-a corner of three curved walls
+name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
 (`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
 offset that slides a wall's seam past another corner, off the loop, or into
 another edge of its face
 (`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
-The last is read on the moved body: every edge that a chart-by-chart move
-wrote, against every other edge of its two faces, and two that meet
-anywhere but at a corner they share refuse (`MovedEdgesMeet`).
+The last is read as every moved face is (`MovedEdgesMeet`, above).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).

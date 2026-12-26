@@ -8,6 +8,7 @@ closed: 2026-12-26
 priority: P1
 cost: M
 pr: 11543
+branch: importgate/turned-ring
 ---
 
 Found by a review of PR 10888. No loft that main built before that PR has

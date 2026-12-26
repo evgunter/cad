@@ -35,8 +35,9 @@
 //! 3. **Vertices.** Each vertex is the root of a surface around it along
 //!    a built carrier through it that the surface does not hold
 //!    ([`topo::root_along`]), or the end of a wall's side that it stands
-//!    at, else the foot of the printed point on its one carrier; the move from the printed point is read at the file
-//!    band and reported where it passes rounding.
+//!    at, else the foot of the printed point on its one carrier. Its move
+//!    from the printed point is read at the file band and reported where
+//!    it passes rounding.
 //! 4. **Parameters.** Each edge's interval is its built ends read on its
 //!    built carrier by the carrier's own inverse.
 //!
@@ -2532,10 +2533,11 @@ impl WallSide {
 /// itself is withheld: lying on it does not say which way round the edge
 /// runs.
 ///
-/// The edge's distance from the second wall's side is within the file's
-/// band and no less than that, as an iso's from the plane that holds it is
-/// ([`level_iso`]): the description says that it is the first wall's iso
-/// and claims nothing exact of the second.
+/// The edge can stand off the second wall's side by anything up to the
+/// file's band, as an iso can off the plane that holds it ([`level_iso`]).
+/// The description says only that it is the first wall's iso. How far it is
+/// from the second wall is stated by that wall's certificate, which is held
+/// at ε, so an edge further off than that refuses.
 fn side_piece(
     spec: &EdgeSpec,
     walls: [(Side, &geom::NurbsSurface<f64>); 2],
@@ -4962,7 +4964,7 @@ mod tests {
             edges,
             vertices,
             surfaces,
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let mut moves = Vec::new();
         let refused = build_vertices(
@@ -5069,7 +5071,7 @@ mod tests {
                 let frame = geom::Frame::new(Point3::new(c0, 0.0, 0.0), normal, y);
                 (id, Surface::Plane { frame })
             })),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -5403,7 +5405,8 @@ mod tests {
             ]),
             edges,
             vertices,
-            band_seams: std::collections::BTreeSet::new(),
+            // The builder states every cell.
+            made: crate::origin::Made::past(u64::MAX),
         }
     }
 
@@ -5435,7 +5438,7 @@ mod tests {
             };
             let file = geom_core::FileCoincidence::new(1e-3);
             crate::assemble::build_one_solid(&record, tol, file)
-                .and_then(|(body, _, _)| crate::gate(body, Some(1), tol, file))
+                .and_then(|built| crate::gate(built.body, Some(1), tol, file))
         };
         let done = import(1e-2).unwrap_or_else(|e| panic!("a 1e-2 fold: {e}"));
         assert_eq!((done.faces().count(), done.edges().count()), (5, 7));
@@ -5798,7 +5801,7 @@ mod tests {
             )]),
             vertices: BTreeMap::from([(1, Point3::origin()), (2, line.eval(1.0))]),
             surfaces: crate::entities::records_of(stated.into_iter().map(|(id, s)| (id + 100, s))),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let sides = BTreeMap::from([(1, (0, 1))]);
         let chosen = BTreeMap::from([(1, Chosen::built(Description::Intersection, line))]);

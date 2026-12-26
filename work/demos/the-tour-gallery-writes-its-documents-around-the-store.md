@@ -2,10 +2,11 @@
 id: the-tour-gallery-writes-its-documents-around-the-store
 kind: issue
 title: the tour's gallery writes each standalone document with persist save and fs write, around the store
-status: open
+status: closed
 opened: 2026-10-31
 priority: P3
 cost: E
+closed: 2026-12-26
 ---
 
 
@@ -30,3 +31,7 @@ user writing a gallery would call (implementer-discipline §3, demos
 through the public doors). It moves no frame; the bytes are the same.
 
 Moved from `work/issues/` to `work/vseam/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+Closed 2026-12-26: `gallery::run` opens its folder as a `Workspace`, and
+`write_one` calls `save_at` with `Replaces::Overwrite`, so that a rerun
+replaces what the last one wrote.

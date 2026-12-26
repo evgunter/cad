@@ -159,7 +159,7 @@ fn pad_built(
         .concat(),
     );
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![pad_loop],
+        loops: vec![pad_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -171,10 +171,13 @@ fn pad_built(
     });
 
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: plen("bore_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: plen("bore_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
