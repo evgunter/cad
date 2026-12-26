@@ -2079,20 +2079,6 @@ pub use pcurves::{
     ChartWinding, PcurveMintError, SiteRowRefusal, UndecidedPcurve, loop_windings, pcurve_of,
 };
 
-/// **`faces` of a body that an operation cut in, made ready to read**: their
-/// pcurve rows completed, as a finish completes a body's. Such a body is not
-/// finished: the operation keeps it only for the carry to read what was removed
-/// in ([`ContactRecords::carried_through_removing`]). A face whose rows do not
-/// derive is left as found, and a touch on it does not read.
-// pcurve-posture: Maintains — completes the rows of a face subset, keeping every stored row, as
-// the finish does over the whole body
-// tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
-// no topology touched
-pub fn read_ready<T: AtRestPolicy>(body: &mut Body<T>, faces: &[FaceKey], tol: geom_core::Tol) {
-    // A refusal leaves its face unread, which the carry refuses.
-    let _unread = pcurves::complete_faces(body, faces, tol);
-}
-
 /// **The minting pass, for a test** (`test-support` only): every curved
 /// face's rows cleared and minted again. Crate-private otherwise — no
 /// production door closes with it: the finish completes a body's rows,

@@ -2,11 +2,13 @@
 id: a-blends-shrunk-cap-and-end-faces-are-unnamed-so-a-touch-there-refuses-stale
 kind: issue
 title: A blend's shrunk cap and end faces are unnamed, so a touch on the part it cut off refuses stale
-status: open
+status: closed
 opened: 2026-10-12
 priority: P3
 cost: M
 refs: [the-shells-retired-seams-slits-and-apexes-map-to-every-outer-rim-face]
+closed: 2026-12-26
+branch: bypiece/blend-rest-within-fill
 ---
 
 ## What
@@ -38,19 +40,21 @@ meets this refusal as `NodeErrorKind::ContactCarry`.
 
 Moved from `work/contacthold/` to `work/band/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
 
-- 2026-12-26 (BYPIECE) — **The refusal above is not what an unnamed cap gives
-  today.** A cap whose outline the blend changed counts as a cell held whole that
-  moved, and the carry lets such a cell take its record with it unread. So a real
-  touch on the part cut off was used up, and so was a record that holds no touch,
-  in silence. On the branch, with the naming taken out, the two real rests below
-  still pass; a false record on a cap that a fill made larger was used up.
-  Done for the plane–plane band, and every cap where the bands that end there
-  are all convex or all concave (`crates/sweep/src/blend/strips.rs`,
-  `Strips::hold`): the corner cut off is named removed, a cap made larger is named
-  as grown, and a false record on either refuses `Stale`
-  (`a_false_record_on_a_cap_refuses_stale` in
-  `crates/sweep/tests/blend_carries_records.rs`,
-  `a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer` in
-  `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`).
-  Left: a cap where a convex and a concave band both end, of which nothing is
-  said, and a row at the ruled band's cut-off, which runs the same code.
+## Built (BYPIECE, 2026-12-26)
+
+Every carve names the corner that a band's end cuts off a cap, as a removed part
+of it, and the edge that cuts it off; a cap that a fill's end makes larger is
+named as grown, whatever another band takes of it
+(`crates/sweep/src/blend/strips.rs`, pushed by `cut_off` in
+`crates/sweep/src/blend/open/end_face.rs`, the one cut-off of the plane–plane
+and the ruled bands).
+
+What refused `Stale` before was a touch by an edge or a corner on the part cut
+off, or up to the cut. A rest of two faces there did not: a cap whose outline
+changed counts as moved whole, and its record was used up unread, a false one
+too. Both are read now: `a_piece_on_the_corner_cut_off_an_end_rests_there_no_longer`,
+`a_top_that_one_band_cuts_and_another_fills_is_read_where_it_grew` and, for the
+ruled band, `a_piece_beside_a_band_on_a_round_wall_is_read_as_beside_a_flat_one`
+(`crates/editor-core/tests/a_blend_over_an_assembly_is_each_pieces_blend.rs`), and
+`a_false_record_on_a_cap_refuses_stale`
+(`crates/sweep/tests/blend_carries_records.rs`).

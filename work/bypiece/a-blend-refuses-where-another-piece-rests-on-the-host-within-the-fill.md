@@ -46,25 +46,26 @@ fill, one whose foot is half in it, and one that only meets the fill's edge.
 ## Built (BYPIECE, 2026-12-26)
 
 The blend's lineage names what each carve cuts off, in the body that the carve
-cut it in: the strip of each support, and the piece of each side edge
+cut it in, and what a band gives more to: the strip of each support with the
+trimline, the corner that a band's end takes off a cap, the piece of each side
+edge with the vertex that split it, and each face that a fill's end makes larger
 (`crates/sweep/src/blend/strips.rs`). The carry already used up a record whose
 touch it reads on a named removed part, so a touch wholly in the fill goes, and
-one that lies on nothing still refuses `Stale`. A touch on a strip that the
-fill covers is a certain overlap, said once with whatever the clearance reads.
+one that lies on nothing still refuses `Stale`. What still touches a covered
+strip once every band has cut is a certain overlap, said once with whatever the
+clearance reads.
 
 `TouchInterference` had another cause: the trimline that crosses the rest took
 a record beside the two faces' own. Where a piece rests over an area of a face
 its rest holds its bound too, so a cell made there takes no second record, in
 every operation's carry. Beside a touch along a line it keeps its own.
 
-Pinned in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`:
-`a_piece_resting_where_a_fill_goes_is_in_the_fill`,
-`a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer`,
-`a_block_resting_in_the_fill_round_a_foot_is_in_the_fill`; in
-`crates/sweep/tests/blend_carries_records.rs`:
-`a_corner_resting_where_a_fill_goes_is_in_the_fill`,
-`a_minted_edge_beside_a_line_touch_keeps_its_record`; in
-`crates/topo/tests/one_record_carry.rs`:
-`a_removed_member_is_read_where_the_op_names_it`; and in
-`crates/topo/tests/vertex_on_edge_records.rs`:
-`a_cell_minted_on_a_resting_pieces_bound_takes_no_record_of_its_own`.
+A piece that ends on the trimline is held to what the gate reads there: a touch
+of the trimline, a rest on a chamfer's own face, or an overlap where it leans
+into the chamfer's material (`crates/topo/src/census/made_touches.rs`).
+
+Held scene by scene against each piece blended alone and then assembled, in
+`crates/editor-core/tests/a_blend_over_an_assembly_is_each_pieces_blend.rs`. The
+carry's own rules are held in `crates/sweep/tests/blend_carries_records.rs`,
+`crates/topo/tests/one_record_carry.rs` and
+`crates/topo/tests/vertex_on_edge_records.rs`.

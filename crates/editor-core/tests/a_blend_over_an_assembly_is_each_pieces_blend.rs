@@ -43,6 +43,8 @@ enum Piece {
     Rod((f64, f64), f64, (f64, f64)),
     /// Two united.
     Both(Box<Piece>, Box<Piece>),
+    /// The first less the second.
+    Less(Box<Piece>, Box<Piece>),
 }
 
 /// What to blend: an edge by its ends, or the rim round an axis, at a height,
@@ -95,10 +97,15 @@ fn made(doc: ProfileDoc, on: RecipeNodeId, piece: &Piece) -> (ProfileDoc, Recipe
     match piece {
         Piece::Prism(ring, z) => piece_on(doc, on, vec![ring.clone()], *z),
         Piece::Rod(at, r, z) => rod_on(doc, on, *at, *r, *z),
-        Piece::Both(a, b) => {
+        Piece::Both(a, b) | Piece::Less(a, b) => {
+            let op = if matches!(piece, Piece::Both(..)) {
+                '∪'
+            } else {
+                '−'
+            };
             let (doc, a) = made(doc, on, a);
             let (doc, b) = made(doc, on, b);
-            boolean(doc, '∪', a.into(), b)
+            boolean(doc, op, a.into(), b)
         }
     }
 }
@@ -150,6 +157,9 @@ where
 {
     if let Some(why) = refusal(ev, node) {
         return Err(why);
+    }
+    if ev.value(node).is_none() {
+        return Err("a piece of it refused".to_owned());
     }
     let value = framed(ev, node, 0);
     let body = value.body();
@@ -548,15 +558,19 @@ fn an_edge_on_the_trimline_to_the_walls_ends_and_past_them() {
 /// against both.** A triangle whose edge is on the trimline leans into the
 /// chamfer's material, steeply or by a little: an overlap, no touch, and no
 /// refusal. One with a face on the chamfer's own plane rests on it, and the
-/// edge that bounds that rest has no record of its own. By a chamfer alone,
-/// since the round leaves the wall tangent to it, and all three stand off it.
-/// Red where the edge's touch is kept, which the body then refuses, and where
-/// it is kept beside the rest.
+/// edge that bounds that rest has no record of its own. A round leaves the wall
+/// tangent to it, so all three stand off it at that edge and touch there; the
+/// steep one dips into it farther on, and the blend says both. Red where the
+/// edge's touch is kept, which the body then refuses, where it is kept beside
+/// the rest, and where a round's goes with the overlap though it was not read.
 #[test]
 fn a_piece_on_the_chamfers_edge_is_read_against_the_chamfer() {
     let q = |to, up| tri((1.0, 1.5), to, up, MID);
+    hold(vec![Scene {
+        by_a_round: Some((ALONG, 5)),
+        ..beside_the_fill("leaning in", q((1.02, 1.2), (1.2, 1.3)), 1, &[])
+    }]);
     let wrong: Vec<String> = [
-        beside_the_fill("leaning in", q((1.02, 1.2), (1.2, 1.3)), 1, &[]),
         beside_the_fill("leaning in by a little", q((1.2, 1.2), (1.4, 1.7)), 1, &[]),
         beside_the_fill("flush with it", q((1.4, 1.1), (1.4, 1.5)), 0, &["FF"]),
     ]
@@ -939,4 +953,55 @@ fn a_piece_in_the_pocket_of_a_mixed_corner_is_in_what_the_bands_did() {
         foot("past it", (1.4, 1.6), 0, &["FF"]),
         top,
     ]);
+}
+
+/// **A band between a flat wall and a round one, and the two ends it cuts**: a
+/// rod sunk in a block's side, filled along one of the lines where it comes out,
+/// with a block on the side in the fill or clear of it; then most of a rod, cut
+/// along one of its edges, with a block on its end in the corner that goes, or
+/// clear of it. By a round, since no chamfer is built along such an edge. Red
+/// where a band beside a round wall names less than one between two flat ones.
+#[test]
+fn a_piece_beside_a_band_on_a_round_wall_is_read_as_beside_a_flat_one() {
+    let rod = |at| Box::new(Piece::Rod(at, 0.5, (0.0, 2.0)));
+    let of = |what, host, q, crease: (f64, f64), overlaps, left| Scene {
+        what,
+        pieces: vec![host, q],
+        blend: (vec![upright(crease.0, crease.1, (0.0, 2.0))], 0.1),
+        overlaps,
+        left,
+        by_a_round: None,
+        round_already: true,
+        blend_alone: false,
+        undecided: 0,
+    };
+    // The rod's axis is 0.3 behind the flat side, which its wall leaves at
+    // x = 0.4.
+    let sunk = |what, x, y, overlaps, left| {
+        let side = Box::new(slab((-2.0, 2.0), (-1.0, 0.0), (0.0, 2.0)));
+        let host = Piece::Both(side, rod((0.0, -0.3)));
+        of(
+            what,
+            host,
+            slab(x, (0.0, y), (0.5, 1.5)),
+            (0.4, 0.0),
+            overlaps,
+            left,
+        )
+    };
+    // The rod is cut flat at x = 0.3, and its wall ends there at y = 0.4.
+    let flat = |what, x, y, left| {
+        let cut = Box::new(slab((0.3, 1.0), (-1.0, 1.0), (-1.0, 3.0)));
+        let host = Piece::Less(rod((0.0, 0.0)), cut);
+        of(what, host, slab(x, y, (2.0, 2.4)), (0.3, 0.4), 0, left)
+    };
+    let scenes = [
+        sunk("in the fill", (0.41, 0.43), 0.01, 1, &[]),
+        sunk("half in it", (0.42, 0.9), 0.01, 1, &["FF"]),
+        sunk("clear of it", (0.6, 0.9), 0.1, 0, &["FF"]),
+        flat("in the corner", (0.29, 0.298), (0.392, 0.4), &[]),
+        flat("clear of the corner", (-0.3, -0.2), (-0.1, 0.1), &["FF"]),
+    ];
+    let wrong: Vec<String> = scenes.iter().flat_map(|scene| scene.wrong(true)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

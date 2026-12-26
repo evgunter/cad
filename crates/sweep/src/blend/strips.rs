@@ -129,12 +129,6 @@ impl<T: Decide> Strips<T> {
                 }
             }
             cut.sweep_and_close();
-            // On a curved support a strip is read through its chart.
-            let strips = members.iter().filter_map(|m| match m {
-                Cell::Face(f) => Some(*f),
-                Cell::Edge(_) | Cell::Vertex(_) => None,
-            });
-            topo::read_ready(kept, &strips.collect::<Vec<_>>(), tol);
         }
     }
 

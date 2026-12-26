@@ -562,6 +562,9 @@ whether the body has a touch at all.
   face of the other solid that dips a little way into `F` can go uncertified
   over plane supports too. Both are said undecided, and never clear
   (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
+- A band of the request on the other solid is not read by which side of it `F`
+  lies on, so a fill flush with its face, or clear of it, is said undecided too
+  (`work/bypiece/a-fill-flush-with-the-cut-of-another-piece-is-said-undecided.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
