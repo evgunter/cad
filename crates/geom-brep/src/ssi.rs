@@ -2213,7 +2213,7 @@ mod counter_rows {
         let ((), record) = run_replayable(derive);
         let once = marches();
         assert_eq!(once, before + 1, "the premise");
-        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        let got = replay_or_derive(Some(((), &record)), derive);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
         assert_eq!(marches(), once);
