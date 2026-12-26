@@ -129,6 +129,9 @@ pub enum ConeTorusRefusal {
     Aperture {
         /// Which end, in words.
         what: &'static str,
+        /// The magnitude decided `Zero`, in metres over the extent the
+        /// section reads the cone on.
+        at: Classified,
     },
     /// The apex lies on the torus and the torus's tangent plane there
     /// holds one of the cone's rulings (`ConeTorusRead::ApexForm` decided `Zero`):
@@ -152,7 +155,7 @@ pub enum ConeTorusRefusal {
 impl From<ApertureRefusal<ConeTorusRead>> for ConeTorusRefusal {
     fn from(refusal: ApertureRefusal<ConeTorusRead>) -> Self {
         match refusal {
-            ApertureRefusal::AtTheBand { what } => Self::Aperture { what },
+            ApertureRefusal::AtTheBand { what, at } => Self::Aperture { what, at },
             ApertureRefusal::Undecided(why) => undecided(KtQuestion::Aperture, why.erased()),
         }
     }
@@ -161,7 +164,7 @@ impl From<ApertureRefusal<ConeTorusRead>> for ConeTorusRefusal {
 impl From<ConeTorusRefusal> for SectionError {
     fn from(refusal: ConeTorusRefusal) -> Self {
         match refusal {
-            ConeTorusRefusal::Aperture { what } => Self::ConeAtTheBand { what },
+            ConeTorusRefusal::Aperture { what, at } => Self::ConeAtTheBand { what, at },
             ConeTorusRefusal::ApexRuling { .. } => Self::RoutesToGeneralRung {
                 pair: "cone×torus",
                 why: APEX_RULING,

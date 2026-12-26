@@ -398,6 +398,9 @@ pub enum SsiError {
     DegenerateCone {
         /// Which end, in words.
         what: &'static str,
+        /// The magnitude decided `Zero`, in metres over the extent the
+        /// section reads the cone on.
+        at: crate::recourse::Classified,
     },
     /// An operand's stored datum is not a finite number, so the operand
     /// describes no surface. Refused at the door, as that operand's own
@@ -983,7 +986,7 @@ impl core::fmt::Display for SsiError {
                 "ssi: the two tori are one surface, a coincidence, so the pair has no section to \
                  trace"
             ),
-            Self::DegenerateCone { what } => {
+            Self::DegenerateCone { what, .. } => {
                 write!(f, "ssi: {what}, so the pair has no section to trace")
             }
             Self::OperandNotFinite { operand, datum } => write!(
@@ -1563,7 +1566,7 @@ impl SsiError {
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Aperture { what } => Self::DegenerateCone { what },
+            ConeTorusRefusal::Aperture { what, at } => Self::DegenerateCone { what, at },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
             },
@@ -1597,7 +1600,7 @@ impl SsiError {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
-            E::ConeAtTheBand { what } => Self::DegenerateCone { what },
+            E::ConeAtTheBand { what, at } => Self::DegenerateCone { what, at },
             E::Pinched { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's pose is pinched: a generator along the cylinder's axis, \
                        both apexes on the other cone, a degenerate form at the apex, or a \
@@ -1710,7 +1713,7 @@ impl SsiError {
             Self::ArmCollapsed { verdict } => CertCheck::TransversalityArm.end(verdict.arm()),
             Self::PairTangent { pair, verdict } => End::Sized(*pair.sized(), verdict.arm()),
             Self::CoincidentTori => End::Sized(TORI_COINCIDENT, RefusedArm::SignCertain(None)),
-            Self::DegenerateCone { .. } => End::Sized(CONE_APERTURE, RefusedArm::SignCertain(None)),
+            Self::DegenerateCone { at, .. } => End::Sized(CONE_APERTURE, RefusedArm::Zero(*at)),
             Self::Escalated { decision, cause } => SsiDecision::Trace(*decision).end(cause),
             Self::CertificateEscalated { limb, cause } => SsiDecision::Limb(*limb).end(cause),
             Self::CertificateLimb { limb, .. } => limb.check().end(RefusedArm::SignCertain(None)),
@@ -1892,8 +1895,8 @@ impl SsiError {
             Self::CellBudget { .. } => End::lever(CELL_BUDGET_RECOURSE),
             // The idealized step is the extent's. The diagonal ends an
             // open branch in one step, so its spending the budget is the
-            // kernel's. A curvature-held count
-            // goes as the curvature against the tolerance.
+            // kernel's. A curvature-held count goes as the curvature
+            // against the tolerance.
             Self::StepBudget { bound, .. } => step_budget_end(*bound),
             // The certifying doors read a seed that will not settle as no
             // branch; only a door seeded by its caller reports it.
@@ -3682,7 +3685,7 @@ const CONE_RULED_POSE: SizedDecision = SizedDecision {
 
 /// The cone's convention `0 < α < π/2` (`ConeTorusRead::ApertureSin`,
 /// `ConeTorusRead::ApertureCos`), as [`PAIR_COAXIAL`].
-const CONE_APERTURE: SizedDecision = SizedDecision {
+pub(crate) const CONE_APERTURE: SizedDecision = SizedDecision {
     lever: "open or close the cone so its half-angle lies clearly inside 0 < α < π/2",
     size: "half-angle",
     ..PAIR_COAXIAL
@@ -6262,6 +6265,10 @@ mod ending_tests {
                 "cone",
                 SsiError::DegenerateCone {
                     what: "the cone's half-angle is a right angle within the tolerance",
+                    at: Classified {
+                        margin: MarginDiag::value(5e-10),
+                        band: band(),
+                    },
                 },
             ),
             (

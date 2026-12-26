@@ -279,6 +279,28 @@ fn an_in_band_pose_escalates() {
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
 }
 
+/// **A cone on its convention's edge offers the tolerance that parts it.**
+/// A cone half a tolerance short of a right angle is decided Zero, and a
+/// smaller tolerance decides it open, so the section and the march both
+/// name one, sized by the margin decided.
+#[test]
+fn a_cone_on_its_conventions_edge_offers_a_smaller_tolerance() {
+    let band = Band::new(1e-6, 1e-5).unwrap();
+    let cone = cone_z(5.0e-7f64.acos());
+    let cut = plane(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z());
+    let refused = plane_cone_section(&cut, &cone, &at_apex(1.0), band).unwrap_err();
+    assert!(
+        matches!(refused, SectionError::ConeAtTheBand { .. }),
+        "{refused:?}"
+    );
+    let offer = "or, if this half-angle is intended, tighten the tolerance below ";
+    let said = refused.to_string();
+    assert!(said.contains(offer), "the section: {said}");
+    let said =
+        geom_brep::SsiError::of_cone_section(refused).ending(geom_brep::recourse::Reading::Build);
+    assert!(said.contains(offer), "the march: {said}");
+}
+
 /// **The axis-normal lane's `cos α` clause, decided on the band.** One
 /// ulp under a right angle `cos α` is `2.8e-16`, inside the band, and
 /// the arm used to mint a "circle" of radius `h·tan α ≈ 1e16` from it.

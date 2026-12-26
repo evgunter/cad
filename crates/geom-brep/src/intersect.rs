@@ -744,9 +744,9 @@ pub fn route_pose<T: Decide>(
         // Refused BEFORE the pose was classified: an operand guard the
         // arm runs ahead of its pose trileans. The pose is unknown, and
         // a gate must not admit what it cannot classify.
-        Err(SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what }) => {
-            refused(what)
-        }
+        Err(
+            SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what, .. },
+        ) => refused(what),
         // The section value's readings of the pose disagree: the pose is
         // not classified, and a gate must not admit what it cannot
         // classify.
@@ -888,6 +888,9 @@ pub enum SectionError {
     ConeAtTheBand {
         /// Which clause of the convention failed, and on what.
         what: &'static str,
+        /// The magnitude decided `Zero`, in metres over the extent the
+        /// section reads the cone on.
+        at: Classified,
     },
     /// The two surfaces are coincident (coaxial equal-radius cylinders):
     /// a same-surface locus is a coincidence to declare/merge, never an
@@ -978,7 +981,7 @@ impl SectionError {
 impl<D: geom_core::decision::Decision> From<ApertureRefusal<D>> for SectionError {
     fn from(refusal: ApertureRefusal<D>) -> Self {
         match refusal {
-            ApertureRefusal::AtTheBand { what } => Self::ConeAtTheBand { what },
+            ApertureRefusal::AtTheBand { what, at } => Self::ConeAtTheBand { what, at },
             ApertureRefusal::Undecided(why) => Self::undecided(why),
         }
     }
@@ -1116,12 +1119,14 @@ impl SectionError {
             Self::DegenerateOperand { what } => {
                 write!(f, "a section operand is degenerate: {what}")
             }
-            Self::ConeAtTheBand { what } => write!(
+            Self::ConeAtTheBand { what, at } => write!(
                 f,
                 "a section's cone stands on the edge of its convention at this \
-                 tolerance: {what}. Recourse: open the cone clearly off its axis and \
-                 clearly short of a right angle, or run the operation at a smaller \
-                 tolerance"
+                 tolerance: {what}. {}",
+                crate::ssi::CONE_APERTURE.recourse(
+                    crate::recourse::RefusedArm::Zero(*at),
+                    crate::recourse::Reading::Build,
+                )
             ),
             // Raised by the cylinder×cylinder and sphere×sphere tables
             // only. The chord join reads plane-inclusive pairs and never
@@ -4778,7 +4783,13 @@ mod section_error_standing_rows {
             ),
             (
                 "a cone at its convention's edge",
-                SectionError::ConeAtTheBand { what: "w" },
+                SectionError::ConeAtTheBand {
+                    what: "w",
+                    at: crate::recourse::Classified {
+                        margin: geom_core::MarginDiag::value(5e-10),
+                        band: Band::new(1e-9, 1e-8).unwrap(),
+                    },
+                },
                 Ok(Refusal::InBand),
             ),
             (

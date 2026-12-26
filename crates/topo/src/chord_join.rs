@@ -9613,7 +9613,11 @@ mod apex_section_standing_rows {
         );
         assert_eq!(
             table(geom_brep::SectionError::ConeAtTheBand {
-                what: geom_brep::SectionPoseRead::PlaneConeSin.key()
+                what: geom_brep::SectionPoseRead::PlaneConeSin.key(),
+                at: geom_brep::recourse::Classified {
+                    margin: geom_core::MarginDiag::value(5e-10),
+                    band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                },
             }),
             Ok(Refusal::InBand),
             "a cone on its convention's edge"
