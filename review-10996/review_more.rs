@@ -151,6 +151,28 @@ fn ball(tol: Tol) {
     } }
 }
 
+/// A circle of one arc under a circle of two: two struts, the second at the
+/// middle of the one arc; its volume, and two cuts.
+fn unlike(tol: Tol) {
+    use sweep::{Strut, StrutEnd};
+    for (a, b) in [(1usize, 2usize), (2, 1)] {
+        let s = [circles(&[1.0], a).remove(0), circles(&[0.7], b).remove(0)];
+        let end = |arcs: usize, k: usize| if k < arcs { StrutEnd::Vertex(k) } else { StrutEnd::Within { side: 0, fraction: 0.5 } };
+        let m = LoftMatch::Struts((0..2).map(|k| Strut { loop_index: 0, ends: vec![end(a, k), end(b, k)] }).collect());
+        match loft_body::<f64>(&s, &stacked_at(&[0.0, 1.0]), &m, 1, tol) {
+            Err(e) => println!("UNLIKE {a} under {b}: refused {e:.200?}"),
+            Ok(l) => {
+                let vol = |b: &topo::AtRestBody<f64>| topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).map(|m| (m.enclosure.volume, m.enclosure.volume_pad)).map_err(|e| format!("{e:.60?}"));
+                println!("UNLIKE {a} under {b}: faces {} volume {:?} (closed form {:.7})", l.body.faces().count(), vol(&l.body), PI * (1.0 + 0.7 + 0.49) / 3.0);
+                for (what, x, y, z) in [("sliced", (-3.0, 3.0), (-3.0, 3.0), (0.41, 9.0)), ("notched", (0.4, 3.0), (-0.3, 0.25), (0.3, 0.6)), ("notched opposite", (-3.0, -0.4), (-0.3, 0.25), (0.3, 0.6))] {
+                    let t = finished("box", brick::<f64>(x, y, z, tol), tol);
+                    println!("  {what}: {:?}", topo::subtract(&l.body, &t, tol).map_err(|e| format!("{e:.120?}")).and_then(|r| vol(&r.body().unwrap().body)));
+                }
+            }
+        }
+    }
+}
+
 /// Two round lofts stacked on one rim, each circle drawn as `arcs` arcs from
 /// the angle `start`, no motion.
 fn stacked(tol: Tol) {
@@ -161,7 +183,7 @@ fn stacked(tol: Tol) {
     let of = |r: [f64; 2], x: [f64; 2], start, arcs, zs: [f64; 2]| loft_body::<f64>(&[circle(r[0], x[0], start, arcs), circle(r[1], x[1], start, arcs)], &stacked_at(&zs), &LoftMatch::InOrder, 1, tol).unwrap().body;
     for (what, top, x) in [("frustum on frustum", 0.7, 0.0), ("equal cylinders", 1.0, 0.0), ("leaning", 0.7, 0.2)] {
         let foot = if top == 1.0 { 1.0 } else { 0.8 };
-        for (arcs, s1, s2) in [(1, 0.0, 0.0), (1, 0.0, 1.0), (2, 0.0, 0.0), (3, 0.0, 0.0)] {
+        for (arcs, s1, s2) in [(1, 0.0, 0.0), (1, 0.0, 1.0), (1, 0.0, PI), (2, 0.0, 0.0), (3, 0.0, 0.0)] {
             let (a, b) = (of([1.0, top], [0.0, x], s1, arcs, [0.0, 1.0]), of([foot, 1.0], [0.0, 0.0], s2, arcs, [-1.0, 0.0]));
             for (order, x, y) in [("a+b", &a, &b), ("b+a", &b, &a)] {
                 let t = Instant::now();
@@ -179,6 +201,7 @@ fn main() {
     match a[0].as_str() {
         "cost" => cost(a.get(1).map_or("", |s| s.as_str()), tol),
         "ball" => ball(tol),
+        "unlike" => unlike(tol),
         "stacked" => stacked(tol),
         "ulp" => ulp(tol),
         _ => dual(tol),

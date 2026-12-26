@@ -8,8 +8,9 @@ Harness: `review-10996/`, examples of `sweep`. ε 1e-9 unless said.
 
 **The wall itself is right**: the exact form is its definition to a rounding.
 No Boolean gave a wrong volume. What stops it: one kind of loft passes at rest
-that should not, circles of one arc lost their plainest cuts, and one digit of
-an angle changed the surface (that one is mended by the delta).
+that should not (M1, open), circles of one arc lost their plainest cuts (M2,
+mended at `9a6c8c69b`), and one digit of an angle changed the surface (M3,
+mended by `e843f992cd`). With M1 mended and read, I would approve with fixes.
 
 ## MAJOR
 
@@ -20,8 +21,12 @@ beside a wall that holds *another* section's joint is read whole. The loft's
 cut, the Boolean's cut and tier 3 are left with seven stations.
 `review_wall hidden 1124 1` (RV_SHOW=1): arcs of 25.8° under 170.1°, tilted;
 tier 3 Ok, V 3.343964, and the cap rim's sine runs −0.37 to +0.35 with no
-vertex. Main refuses it (`MixedDihedral`, a turn). A second one came up by
-itself at an interior section (`bool 7008`, family 2). The same gap refuses
+vertex. Main refuses it (`MixedDihedral`, a turn). **It is not rare:
+of 300 random tilted lofts (`hidden_any 1 300`, run at `9a6c8c69b`, which leaves
+the reader as it was) 224 build and 7 of them hold such an edge**, seeds 45, 77,
+111, 112, 134, 216, 245, most at an interior section's rim, sines up to −1.0 and
++0.85. Main refuses all seven and holds none among the 77 it builds. (I traced
+the cause by print at `bool 7001` and `7002`; the seven I did not trace.) The same gap refuses
 unions (`bool 7001`, `7002`: `NotTransverse`, turns with sines of 0.2 between
 them; main refuses these too).
 
@@ -51,10 +56,17 @@ pieces ... change no point of the body") and
 `a-lofts-spacing-reads-its-sections-control-points` ("three sections or more")
 do not say it. No ε-fit reaches it.
 
-**m2. A ball that touches a round loft's foot rim costs 21 times main's**: 18.9 s
-against 0.9, two arcs, centres −0.018 and 0.1; four arcs cost the same.
+**m2. A ball that touches a round loft's foot rim costs about 20 times main's**,
+18 to 20 with PRs 11052 and 11222 on both sides: 13.7 and 12.4 s against 0.68
+and 0.70 (two arcs, centres −0.018 and 0.1). Four arcs cost the same on both.
 
-**m3. Pads.** Mostly equal; the widest 2.0 times main's. The PR's own rows give
+**m2b. One rim loses its body where main has room for it only just**: a ball
+whose parallel is the rim of a loft of three arcs (`bool 3012`, family 0,
+shared) builds on main in 116 s, and head refuses it after 14 s,
+`GermSectionUnbuilt`, a tube escalated.
+
+**m3. Pads.** The median is main's own; the widest of the random runs is 3.9
+times main's. The PR's own rows give
 up two targets, and only one is said in the PR's body: `encl_curved_loft_shell`'s
 area pad 1.6e-6 → 5.8e-6, and the slab B∖O no longer measured at 1e-9
 (`spline_subtract_intersect_census.rs`, `UNMEASURED`).
@@ -67,7 +79,59 @@ the Boolean's cut has nothing to be asked at either.
 
 ## Item by item
 
-@@
+**1. The wall.** `wall` and `walls.py`: the outlines in closed form at 40 digits,
+the interpolation solved on the wall's own v knots. 1, 2 and 3 arcs, stadiums,
+lines beside arcs, holes, 2 to 6 sections, v-degree 1 to 5, sweeps from 1e-3 to
+6.1, π ± 1e-9, three ε: every wall of the exact form (480, some seeds at two ε) lies within 1e-13
+of its definition, all but four within 1e-14. No interior u knot has more than the
+degree less one. The seven that do not (degree 2, up to 8e-2 off) are past the limit; some ten cut
+ones I did not compare. By reading,
+the common weight, the joints' factor and the dropped coefficient are right.
+Sweeps of 1e-5 on their chord were refused as outlines (`NonSimple`) in four
+cases. Walls that come to a point: by reading and the lane's rows only.
+
+**2. The form.** M3 and m1. `WallFormUndecided`: read; its unit rows are sound.
+
+**3. Booleans**, under random rigid motions, tier 3 on every result, V against
+each identity and a quasi-random sum of 60,000 points. Round lofts on shared
+rims with boxes, cylinders, cones, balls, tori and lofts; the same through a
+wall; outlines of lines and arcs on their own feet and with every partner. 178
+poses, 475 results; union, meet and A∖B nearly everywhere, the union's other order
+in some 25, B∖A and the meet's other order in some ten only. **No volume off, no identity broken, no tier 3
+failure.** ε 1e-6 and 1.37e-12: 23 and 17 poses, the same. Some
+poses ran into my time limit (60 to 200 s) on either side. 26 poses a hair past
+or short of a tangent rim, `near`, turn stretch down to 1e-7: 18 built with the
+operands' volume and no uncut turn; the other 8 refused, four of them M2's.
+Undecided turns: none ended in a wrong body; M1's are not undecided but unread.
+
+**4. Against main**, paired by seed. Lost, circles of one arc aside: m2b alone.
+Gained: 40 or so, most where a rim turns. Lofts: of 300 tilted ones main builds
+77 and head 224, none lost; of 90 others none lost, 10 gained.
+
+**5. The three rows.** The sheath: V − E + F = 8 − 12 + 6 holds with two turns,
+and the crease's sign needs both; right. The kiss: two walls and a seam for four;
+right. The bent tube leaves the cylinder along its ruling, so the rim is smooth
+and P0's gap is the true stop; main refused there too. By reading, all three.
+
+**6. Cost**, ms, medians of three, release without debug assertions, one thread,
+head and main at once; `drawn` is a circle's arc through three computed points.
+
+| Body (degree) | Rim cut | Pocket | Half cut away | Mass whole |
+|---|---|---|---|---|
+| **with 11052 and 11222**: circ2 (3) | 8865 → 31424 | 12019 → 36704 | 11892 → 39182 | 758 → 908 |
+| two sections of 170° (3) | 2294 → 3747 | 4800 → 5456 | 3088 → 4512 | 137 → 173 |
+| 60°, 90°, 75° (6) | 4415 → 10857 | 5020, no mass → 13765 | 4651 → 9094 | 791 → 369 |
+| 30° throughout (2) | 1590 → 1638 | 2192 → 2264 | 2280 → 2227 | 53 → 54 |
+| **without them**: circ2 | 9501 → 29968 | 13846 → 41067 | 13798 → 52305 | 766 → 912 |
+| four quarter arcs (2) | 10441 → 13521 | 14519 → 19542 | 14929 → 19581 | 807 → 1097 |
+| `drawn` (5) | 13122 → 25100 | 23620 → 43741 | 8838 → 17307 | 3672 → 705 |
+
+So a wide round body's Booleans cost **3.1 to 3.5 times** main's with both PRs, more
+than the body's 2.0 to 3.3. Of 40 drawn tapers of three stations 31 take a degree
+above the least, by a rounding. The random runs' median is 0.9 to 2.2, 3.1 for
+discs cut by a chord. Four quarter arcs, whose form did not change, still cost 1.3 times main's without the PRs; I did not look why.
+
+**7.** n1. No Boolean at a dual to compare; `Sym` not run.
 
 ## Style (all sure unless said)
 
@@ -118,9 +182,21 @@ go over to the other surface, 5e-2 away: the step the README names.
   the same, one wall. The nets differ, so a comparison of stored numbers between a
   dual's body and an `f64` build of the same loft no longer holds; `copy_out`'s own
   rows hold no loft.
-- M1, M2 and m1 stand in the delta: it changes neither file.
+- M1 and m1 stand in the delta.
+
+## The delta to `9a6c8c69b` (one-arc loops)
+
+**Good.** M2's poses build with main's volumes: `verbs` (sliced, notched over the
+strut, cut twice), `rings` (a hole of one arc, on every partner), `stacked` in both orders from the same start, 1 rad apart and half a
+turn apart, so that one's joint stands on the other's strut, and `balls` at
+−0.018 and 0.1 (18 and 20 s: m2). A circle of one arc under one of two and the
+other way (`review_more unlike`, struts by hand): V 2.2933626, the closed form,
+and it slices and notches at either end. `halved` is right by reading: a knot of
+full multiplicity at 1/2, no point moved. The README says the *Not yet*, and that
+one loft has two surfaces at two scalars; d1 is not said there.
 
 ## Not run
 
 The crates' own test suites, STEP import, the viewer and Python; matches with
-struts inside an arc; `Sym`; sweeps along a path, but by reading.
+struts inside an arc but for `unlike`; `Sym`; sweeps along a path, but by reading;
+a fillet or a shell of a round loft refuses on main and here alike.
