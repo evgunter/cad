@@ -1035,10 +1035,10 @@ BOUND_AS = {
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
-    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` and
-    # the `FaceCensus` pair a normalization maps between — is NOT
-    # mapped here and needs no entry: each crosses as a frozen row
-    # class Python spells identically, so all four are accounted for by
+    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
+    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
+    # between — is NOT mapped here and needs no entry: each crosses as a
+    # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
     # payload gets a word on the exception. Only the two discriminants
@@ -2160,8 +2160,8 @@ FAMILIES: dict[str, str] = {
 #: profile ladder's rungs (`Profile`, `ProfileLoop`,
 #: `ValidatedLoop`, `ValidatedProfile`, `SegmentKind`,
 #: `FilletLegShape`, `validated`) and the recorded program the node
-#: stores (`ProfileProgram`, `LoopProgram`, `ProgramStep`,
-#: `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
+#: stores (`ProfileProgram`, `LoopEntry`, `LoopProgram`,
+#: `ProgramStep`, `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
 #: hands `Node.profile` a `ClosedLoop` and the program is built inside
 #: Rust, so no Python value is ever one of these. The naming table and
 #: its provenance payloads (`NameTable`, `SeatingRefusal`,
@@ -2572,6 +2572,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # How a node reads the line it turns about, held by
+    # `EditError::AxisLine` to choose the way through its sentence gives;
+    # the message says it.
+    "LineReader": INTERIOR,
     # The proof a mesh passed the STL writers' door: the read runs behind
     # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
     # one.
@@ -2619,13 +2623,17 @@ NOT_BOUND = {
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
+    # A read at any seat, whole, which the slot door writes: Python hands
+    # `DocEdit.set_param` what the node's constructor takes there, a
+    # `RoleRead` or `op[i]` where it reads a part.
+    "SeatRead": SHAPE,
     # The kernel's operator choice: Python picks the node instead —
     # `Node.union`, `Node.intersect`, `Node.subtract` — so there is no
     # operator value to pass.
     "BooleanOp": SHAPE,
     # What the slot door writes: Python hands `DocEdit.set_param` a
-    # formula, a value, a `Var` or a `NodeId`, and the slot's word says
-    # which the kernel lowers it to.
+    # formula, a value or a read, and the slot's word says which the
+    # kernel lowers it to.
     "SlotValue": SHAPE,
     # A pose value's subgroup, its family, and the trait that answers
     # it, which the mate solve folds and the bundle rule meets: Python
@@ -2766,6 +2774,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # A screw sweep's refusal (`NodeErrorKind::ScrewSweep`'s payload): the
+    # kernel's, and the piece of the section each segment it names is. It
+    # crosses as a path sweep's does, the tag `screw_sweep` and its arm on
+    # `inner_kind`, the pieces in its prose.
+    "ScrewSweepRefusal": SHAPE,
     # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
     # as `EvaluationError.inner_kind`, and which section, strut and piece in
     # the failure's own `str()`.
@@ -3147,6 +3160,9 @@ NOT_BOUND = {
     "BooleanResult": INTERIOR,
     "BooleanResultKind": INTERIOR,
     "BooleanValue": INTERIOR,
+    # A path node's value, its chain and each leg's piece: Python reads
+    # the body that a sweep along it, or around with it, makes.
+    "PathValue": INTERIOR,
     # The instantiation seam's bookkeeping. `Route` is what a carried
     # row says it came by, which Python reads as `of` and `via` without
     # holding the type. `CarriedFindings` is the evaluation VALUE
@@ -3316,6 +3332,7 @@ NOT_BOUND = {
     # The element of `Lofted::seam_edges`, behind the same door.
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
+    "LoopEntry": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
@@ -3484,6 +3501,8 @@ NOT_BOUND = {
     "ProfileProgram": INTERIOR,
     "ProfileVertexRef": INTERIOR,
     "ProgramArcData": INTERIOR,
+    "ProgramDirectedTarget": INTERIOR,
+    "ProgramDirection": INTERIOR,
     "ProgramStep": INTERIOR,
     "ProgramTarget": INTERIOR,
     "Revolution": INTERIOR,
@@ -4215,6 +4234,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
     "ValidationError::ApproxCertification": "ValidationFinding.variant",
+    "ValidationError::ScrewCertification": "ValidationFinding.variant",
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",

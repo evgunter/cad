@@ -41,7 +41,8 @@ fn on_datum(doc: ProfileDoc, frame: Operand) -> (ProfileDoc, RecipeNodeId, Recip
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -95,7 +96,7 @@ fn a_datum_moved_into_the_space_of_what_is_drawn_on_it_is_refused() {
             DocEdit::SetParam {
                 node: datum,
                 slot: SlotId::Operand(editor_core::OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(space)),
+                value: SlotValue::from(Operand::Var(space)),
                 fresh: Vec::new(),
             },
         );
@@ -187,7 +188,7 @@ fn set_program_adding_a_trace_step_to_a_profile_on_a_datum_is_refused() {
         &doc,
         DocEdit::SetProgram {
             node: profile,
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids,
             fresh: Vec::new(),
         },

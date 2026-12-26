@@ -130,7 +130,9 @@ fn stepped_shaft_sized(
     });
     let base_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-o, -o), (o, -o), (o, o), (-o, o)]).expect("finite corners"),
+            LoopProgram::polygon([(-o, -o), (o, -o), (o, o), (-o, o)])
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -142,7 +144,9 @@ fn stepped_shaft_sized(
     });
     let boss_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-i, -i), (i, -i), (i, i), (-i, i)]).expect("finite corners"),
+            LoopProgram::polygon([(-i, -i), (i, -i), (i, i), (-i, i)])
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -212,7 +216,7 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
     // touch.
     let half_w = Formula::mul(param("w", Dimension::Length), scl(0.5)).expect("Length · Scalar");
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([
             param("w", Dimension::Length),
             len(0.0),
@@ -228,7 +232,7 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));

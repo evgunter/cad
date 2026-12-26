@@ -1627,7 +1627,12 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// on, not a certified parameter.
 pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
-    s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a foot's seed: a candidate the pose reads the pair at, which certifies nothing"
+    )]
+    let at = s.carrier().foot(q, geom::mid_param(t0, t1), band).seed();
+    at
 }
 
 /// **Each span's ends, read against the other** (module docs, "The
@@ -4636,9 +4641,7 @@ mod held_bound_rows {
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
             let log = bracket.finish().escalations;
-            let same = |p: Option<geom_core::Predicate>| {
-                p == Some(crate::curve_pair::MeetRead::Same.erased())
-            };
+            let same = |p: geom_core::Predicate| p == crate::curve_pair::MeetRead::Same.erased();
             let open = log.iter().filter(|e| same(e.source.predicate)).count();
             (offered, open)
         };

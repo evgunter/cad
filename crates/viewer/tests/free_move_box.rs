@@ -25,7 +25,7 @@ const MARGIN: f64 = 1.0e-3;
 fn free_circle(tol: Tol) -> (DocSession, RecipeNodeId) {
     let mut session = DocSession::inline(Doc::empty_derived("free-move-box", tol), tol);
     let made = session.perform(SessionOp::AddProfile {
-        loops: vec![common::circle_at([0.0, 0.0], RADIUS)],
+        loops: vec![common::circle_at([0.0, 0.0], RADIUS).into()],
     });
     assert!(made.refusal.is_none(), "{:?}", made.refusal);
     session.pump();
@@ -79,7 +79,7 @@ fn a_free_paths_arc_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
         &mut session,
         SessionOp::AddPath {
             chain: common::shape(&[
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
                 Step::Tangent,
                 Step::ArcTo(ArcData::End {
