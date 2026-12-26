@@ -429,7 +429,7 @@ struct Kept {
 struct Interpreted {
     surface: Surface<f64>,
     /// Whether the file's normal of the surface is the kernel chart's
-    /// reversed ([`Resolver::swept_against`]), composed into each citing
+    /// reversed ([`Within::swept_against`]), composed into each citing
     /// face's sense.
     opposed: bool,
     /// How far each net side healing made one point moved
