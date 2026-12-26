@@ -228,7 +228,7 @@ that each has there. *Not yet*: a point inside an edge of each is read
 from the faces of those two edges alone
 (`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`),
 and a touch whose curved face or edge no reading reaches is held on its
-record
+record, or on the confirmed pair that answers for it
 (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
 
 The census reads all of these. The gate reads them but for a point that

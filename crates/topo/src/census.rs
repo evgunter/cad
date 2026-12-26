@@ -12527,6 +12527,10 @@ impl Named {
 enum Recorded {
     /// A v-on-f or v-v record: a touch site the analysis reads.
     Site(TouchSite),
+    /// A touch that no finding says while its record or its confirmed pair
+    /// stands, whatever else is found between the two: a v-on-e record, or
+    /// a touch a sweep vouched for ([`Declared::vouched`]).
+    Vouched(TouchSite),
     /// A curve or patch face-pair record. It answers for the events on
     /// its boundary only once confirmed, and a confirmed pair is a rest
     /// ([`Said::FacePair`]); an unconfirmed one answers for nothing, so
@@ -13175,10 +13179,11 @@ fn between_scan<T: Real>(
 /// and a fault count whatever does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum VouchedBy {
-    /// Something beside a record: a shared key, or a finding that the two
+    /// A shared key, or a vertex's record beside a finding that the two
     /// solids meet. The touch owes its reading.
     Owed,
-    /// Records alone. The touch owes its reading too, but where a curved
+    /// A record or a confirmed pair, which is all that says this touch
+    /// ([`Recorded::Vouched`]), or records alone. The touch owes its reading too, but where a curved
     /// face or edge takes part that no reading reaches
     /// ([`TouchUnread::curved_unread`]). *Not yet*: such a touch is held on
     /// its record
@@ -16130,35 +16135,31 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // confirmed one's touches are among the vouched.
     let vouched = declared.vouched.borrow();
     let recorded = |sa: SolidKey, sb: SolidKey| -> Vec<Recorded> {
-        let sites = declared
+        let between = |site: &TouchSite| {
+            let (x, y) = site.entities();
+            straddles(sa, sb, x, y)
+        };
+        let on_face = declared
             .vf
             .iter()
-            .map(|&(v, f)| TouchSite::VertexOnFace(v, f))
-            .chain(
-                declared
-                    .vv
-                    .iter()
-                    .filter(|(a, b)| a < b)
-                    .map(|&(a, b)| TouchSite::VertexVertex(a, b)),
-            )
-            .chain(
-                declared
-                    .ve
-                    .iter()
-                    .map(|&(v, e)| TouchSite::VertexOnEdge(v, e)),
-            )
+            .map(|&(v, f)| TouchSite::VertexOnFace(v, f));
+        let on_vertex = declared.vv.iter().filter(|(a, b)| a < b);
+        let on_vertex = on_vertex.map(|&(a, b)| TouchSite::VertexVertex(a, b));
+        let on_edge = declared
+            .ve
+            .iter()
+            .map(|&(v, e)| TouchSite::VertexOnEdge(v, e));
+        let sites = on_face.chain(on_vertex).filter(between).map(Recorded::Site);
+        let vouched = on_edge
             .chain(vouched.iter().copied())
-            .filter(|site| {
-                let (x, y) = site.entities();
-                straddles(sa, sb, x, y)
-            })
-            .map(Recorded::Site);
+            .filter(between)
+            .map(Recorded::Vouched);
         let pairs = declared
             .faces
             .iter()
             .filter(|&&(a, b)| a < b && straddles(sa, sb, EntityId::Face(a), EntityId::Face(b)))
             .map(|_| Recorded::FacePair);
-        sites.chain(pairs).collect()
+        sites.chain(vouched).chain(pairs).collect()
     };
     // ---- The clear's condition: every finding about the pair is a
     // rest, unless one already decides the pair interferes
@@ -16237,7 +16238,10 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         let sites = records
             .iter()
             .filter_map(|r| match *r {
-                Recorded::Site(site) if in_band => Some((site, VouchedBy::InBand)),
+                Recorded::Site(site) | Recorded::Vouched(site) if in_band => {
+                    Some((site, VouchedBy::InBand))
+                }
+                Recorded::Vouched(site) => Some((site, VouchedBy::Records)),
                 Recorded::Site(site) if records_alone => Some((site, VouchedBy::Records)),
                 Recorded::Site(site) => Some((site, VouchedBy::Owed)),
                 Recorded::FacePair => None,
