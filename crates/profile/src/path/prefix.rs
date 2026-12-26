@@ -171,17 +171,13 @@ pub struct Prefix {
     pub steps: usize,
 }
 
-/// **Where the loop starts**: the position its entry binds — `at`,
-/// alone or after a direction, or the anchor of a fused entry's
-/// incoming arc (the one form the lattice admits there, `center` at a
-/// point). The kernel seeds its start from the same field and exposes
-/// no seed, so this reads the entry the lattice reads; a later `at`
-/// binds an arrival anchor, never the start.
+/// **Where the loop starts**: the point `start` names, or the anchor of
+/// a fused entry's incoming arc (the one form the lattice admits there,
+/// `center` at a point). The kernel seeds its start from the same field
+/// and exposes no seed, so this reads the entry the lattice reads.
 pub fn loop_start(steps: &[Step<f64>]) -> Option<Point2<f64>> {
     match steps {
-        [Step::At(start), ..] | [Step::Angle(_) | Step::Toward { .. }, Step::At(start), ..] => {
-            Some(*start)
-        }
+        [Step::Start(start), ..] => Some(*start),
         [
             Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. },
             ..,
@@ -355,6 +351,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         // far-end anchor. `arc_onto`'s target is landed by the director
         // after it, so retargeting it alone closes nothing.
         Step::ArcOnto(_)
+        | Step::Start(_)
         | Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
@@ -395,8 +392,8 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 ///   sweeps to: the arc alone ([`Step::ArcTo`]), its fillet still
 ///   pending.
 ///
-/// `None` where the last steps bind no side, or bind the entry's own,
-/// which is anchored where it starts and has no end: its refusal in this
+/// `None` where the last steps bind no side, or are a fused entry, whose
+/// arc is anchored where it starts and has no end: its refusal in this
 /// spelling would be of a step nobody wrote.
 fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
     let (before, bound) = match *prefix {
@@ -433,6 +430,9 @@ mod prefix_rule_rows {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_core::{ArcSweep, Point2, Tol};
 
+    fn start(x: f64, y: f64) -> Step<f64> {
+        Step::Start(Point2::new(x, y))
+    }
     fn at(x: f64, y: f64) -> Step<f64> {
         Step::At(Point2::new(x, y))
     }
@@ -467,14 +467,14 @@ mod prefix_rule_rows {
     fn every_leg_before_a_refused_one_draws() {
         let tol = Tol::witness();
         for (steps, want) in [
-            (vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)], 1),
+            (vec![start(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)], 1),
             (
-                vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0), to(1.0, 1.0)],
+                vec![start(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0), to(1.0, 1.0)],
                 2,
             ),
             (
                 vec![
-                    at(0.0, 0.0),
+                    start(0.0, 0.0),
                     to(1.0, 0.0),
                     to(1.0, 1.0),
                     to(0.0, 0.0),
@@ -526,7 +526,11 @@ mod prefix_rule_rows {
     /// shift with the re-spelling, or if one binder is enough.
     #[test]
     fn a_side_past_a_fillet_is_drawn_to_its_anchor() {
-        let lead = vec![at(0.0, 0.0), Step::Angle(0.0), Step::Fillet { radius: 0.5 }];
+        let lead = vec![
+            start(0.0, 0.0),
+            Step::Angle(0.0),
+            Step::Fillet { radius: 0.5 },
+        ];
         let side = [at(2.0, 1.5), Step::Angle(FRAC_PI_2)];
         let north = Step::Toward { dx: 0.0, dy: 1.0 };
         let vertices = [[0.0, 0.0], [1.5, 0.0], [2.0, 0.5], [2.0, 1.5]];
@@ -553,7 +557,7 @@ mod prefix_rule_rows {
             side: ArcSide::Left,
             angle: FRAC_PI_2,
         };
-        let lead = [at(0.0, 0.0), to(2.0, 0.0), Step::Tangent];
+        let lead = [start(0.0, 0.0), to(2.0, 0.0), Step::Tangent];
         for fused in [
             Step::ArcFillet {
                 spec: quarter,
@@ -588,7 +592,7 @@ mod prefix_rule_rows {
     #[test]
     fn a_side_no_close_can_leave_is_drawn() {
         let steps = [
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(2.0, 0.0),
             Step::Angle(FRAC_PI_2),
             Step::Fillet { radius: 0.25 },
@@ -619,7 +623,7 @@ mod prefix_rule_rows {
     fn what_stops_a_drawing_stays_at_the_step_that_raised_it() {
         let tol = Tol::witness();
         let cusped = [
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(4.0, 0.0),
             to(4.0, 3.0),
             Step::Cusp,

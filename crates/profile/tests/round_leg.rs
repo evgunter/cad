@@ -15,8 +15,8 @@ use geom_core::{ArcSweep, Dual, Ellipse2, Interval, Point2, Real, Sym, Tol, Unit
 use profile::lift::{LiftOutcome, lift_checked};
 use profile::{
     CanonicalStructure, ClosedLoop, ConstructedLoop, ConstructedProfile, Decision, JointCarriers,
-    Open, Profile, ProfileError, ProfileLoop, RawLoop, Segment, SegmentKind, SegmentShape,
-    SketchPlane, Start, Stretched, ValidatedProfile, ellipse,
+    Profile, ProfileError, ProfileLoop, RawLoop, Segment, SegmentKind, SegmentShape, SketchPlane,
+    Start, Stretched, ValidatedProfile, ellipse, start,
 };
 
 fn tol() -> Tol {
@@ -111,13 +111,11 @@ fn half_and_slot(step: f64) -> [ClosedLoop<f64>; 2] {
         winding: ArcSweep::Ccw,
         p: p(x, c.y),
     };
-    let half = Open
-        .at(p(1.0, 0.0))
+    let half = start(p(1.0, 0.0))
         .ellipse_to(end(p(0.0, 0.0), -1.0), tol())
         .and_then(|t| t.line_to(Start, tol()))
         .unwrap_or_else(|e| panic!("half at {step}: {e}"));
-    let slot = Open
-        .at(p(-1.0, 0.0))
+    let slot = start(p(-1.0, 0.0))
         .ellipse_to(end(p(0.0, 0.0), 1.0), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(end(p(0.0, 5.0), -1.0), tol()))
@@ -815,8 +813,7 @@ fn a_paths_round_leg_is_a_circles_arc_to_what_sweeps_along_it() {
     for step in STEPS {
         let factor = 1.0 + step * tol().eps();
         // Along x, a quarter turn up, and on along y.
-        let path = Open
-            .at(p(0.0, 0.0))
+        let path = start(p(0.0, 0.0))
             .toward(1.0, 0.0, tol())
             .and_then(|t| t.line(1.0, tol()))
             .and_then(|t| {
@@ -863,8 +860,7 @@ fn a_path_is_swept_where_it_was_drawn() {
     let round = |gap: f64, run: f64, reach: f64| {
         let factor = 1.0 + gap * tol().eps();
         let (s, c) = (-FRAC_PI_4).sin_cos();
-        let path = Open
-            .at(p(0.0, 0.0))
+        let path = start(p(0.0, 0.0))
             .toward(1.0, 0.0, tol())
             .and_then(|t| t.line(1.0, tol()))
             .and_then(|t| {
@@ -910,7 +906,7 @@ fn a_paths_strays_add() {
         (legs.iter()).all(|l| !matches!(l.segment, profile::ConstructedSegment::Ellipse { .. }))
     };
     let start = || {
-        Open.at(p(0.0, 0.0))
+        start(p(0.0, 0.0))
             .toward(1.0, 0.0, tol())
             .and_then(|t| t.line(1.0, tol()))
             .expect("the first run")
@@ -984,8 +980,7 @@ fn a_paths_joints_keep_the_ellipse_as_a_loops_do() {
     // From a line along x into a quarter turn, off it by a corner.
     let corner = |gap: f64, past: f64| {
         let turn = (tol().k() + past) * eps;
-        let path = Open
-            .at(p(-turn.cos(), turn.sin()))
+        let path = start(p(-turn.cos(), turn.sin()))
             .line_to(p(0.0, 0.0), tol())
             .and_then(|t| t.ellipse_to(bend(gap, 0.0), tol()))
             .and_then(|t| t.end(tol()))
@@ -1005,8 +1000,7 @@ fn a_paths_joints_keep_the_ellipse_as_a_loops_do() {
             radius: rho,
             sweep: 0.4,
         };
-        let path = Open
-            .at(p(-1.0, 0.0))
+        let path = start(p(-1.0, 0.0))
             .toward(1.0, 0.0, tol())
             .and_then(|t| t.line(1.0, tol()))
             .and_then(|t| t.tangent().ellipse_to(leg, tol()))
