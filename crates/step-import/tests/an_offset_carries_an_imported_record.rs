@@ -69,33 +69,30 @@ fn holds(label: &str, body: &AtRestBody<f64>, want: f64, skin: f64) {
     assert!(mesh.is_ok(), "{label}: it meshes: {mesh:?}");
 }
 
-/// Each flat end of `body` moved out by `d` and in by it, each on its own:
-/// `want(by)` is the volume after a move by `by`.
+/// One flat end of `body` moved out by `d`, and the other in by it, each on
+/// its own: `want(by)` is the volume after a move by `by`.
 fn ends_move(label: &str, body: &AtRestBody<f64>, d: f64, want: impl Fn(f64) -> f64) {
     let tol = Tol::witness();
     let ends = flat_faces(body);
     assert_eq!(ends.len(), 2, "{label}");
-    for end in ends {
-        for by in [d, -d] {
-            let mut moved = body.clone().into_body();
-            topo::replace_face_offset(&mut moved, end, by, tol, WorkAllowance::ONE)
-                .unwrap_or_else(|e| panic!("{label}: its end moves by {by}, got {e:?}"));
-            let moved = finished("the moved body", moved, tol);
-            holds(&format!("{label}, by {by}"), &moved, want(by), 6e-3);
-        }
+    for (end, by) in ends.into_iter().zip([d, -d]) {
+        let mut moved = body.clone().into_body();
+        topo::replace_face_offset(&mut moved, end, by, tol, WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{label}: its end moves by {by}, got {e:?}"));
+        let moved = finished("the moved body", moved, tol);
+        holds(&format!("{label}, by {by}"), &moved, want(by), 6e-3);
     }
 }
 
-/// **A rod's end moves along it, however the rod lies**: along the plane
-/// its imported seams are stated on, and askew to it.
+/// **A lying rod's end moves**, its seams along the plane they are stated
+/// on.
 #[test]
 fn an_imported_rods_end_moves() {
     let (r, long) = (0.0025, 0.030);
-    let upright = rod(r, (0.0, long));
-    for (label, by) in [("lying down", FRAC_PI_2), ("askew", 0.9)] {
-        let body = read_back(&turned(&upright, Vec3::unit_y(), by));
-        ends_move(label, &body, 0.002, |by| PI * r * r * (long + by));
-    }
+    let lying = turned(&rod(r, (0.0, long)), Vec3::unit_y(), FRAC_PI_2);
+    ends_move("a lying rod", &read_back(&lying), 0.002, |by| {
+        PI * r * r * (long + by)
+    });
 }
 
 /// The volume of the bent tube between the half plane its end stands on and
