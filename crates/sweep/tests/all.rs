@@ -1614,8 +1614,12 @@ mod shell8_r2_probes;
 
 #[path = "a_ball_on_a_round_lofts_axis_is_inside_it.rs"]
 mod a_ball_on_a_round_lofts_axis_is_inside_it;
+#[path = "a_cap_with_poles_on_its_loop_is_held.rs"]
+mod a_cap_with_poles_on_its_loop_is_held;
 #[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
 mod a_lone_flipped_spline_face_is_refused_at_it;
+#[path = "a_side_no_lane_reads_is_read_at_a_point.rs"]
+mod a_side_no_lane_reads_is_read_at_a_point;
 #[path = "shell7_seam_corner.rs"]
 mod shell7_seam_corner;
 #[path = "spiric_rim.rs"]
