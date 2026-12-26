@@ -3314,7 +3314,7 @@ impl core::fmt::Display for SsiDecision {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Trace(decision) => write!(f, "whether {}", decision.question()),
-            Self::Limb(limb) => write!(f, "whether the fitted carrier passes {}", limb.name()),
+            Self::Limb(limb) => write!(f, "whether {}", limb.question()),
         }
     }
 }
