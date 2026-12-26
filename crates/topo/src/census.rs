@@ -4024,7 +4024,7 @@ fn turned_band<T: Decide>(
     length: geom_brep::EdgeReach<T>,
 ) -> Option<Band> {
     let arm = length.outside_the_arm();
-    let Some(e) = error(arm.below().length()).get() else {
+    let Some(e) = error(arm.below().length()).get().filter(|_| !crate::link::rmut(2)) else {
         return Some(band);
     };
     let far = arm.above().length();

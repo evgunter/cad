@@ -396,7 +396,8 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     fn against_plane(self, p: Point3<T>, s: &Sector<T, Self>, rd: ConeReading<T>) -> Reading<T> {
         let tilt = s.tilt().times(self.arm().above().length());
-        rd.over(self.leaves().from(s.apex - p)).drifted(tilt)
+        rd.over(self.leaves().from(s.apex - p))
+            .drifted(if super::rmut(3) { Drift::NONE } else { tilt })
     }
 
     /// The far point's offset from below, in metres, as the point
@@ -424,8 +425,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let alpha = r.cross(ub).dot(m) / d;
         let beta = ua.cross(r).dot(m) / d;
         // The cut lies along the cutting ray, and is known as well as it is.
-        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
-            .map(|cut| cut.as_astray_as(self))
+        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm()).map(|cut| {
+            if super::rmut(5) {
+                cut
+            } else {
+                cut.as_astray_as(self)
+            }
+        })
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -467,7 +473,11 @@ impl<T: Decide> Picture<T> for Dir<T> {
             }
             let far = |d: Self| d.sum() / d.spread(below);
             let along = (far(self) - far(w)).norm() * off / (ox.abs() + oy.abs() - off);
-            Some(met.loosened(along))
+            Some(if super::rmut(4) {
+                met
+            } else {
+                met.loosened(along)
+            })
         } else {
             None
         }

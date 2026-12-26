@@ -264,7 +264,11 @@ fn along_faces<T: Decide>(
             continue;
         };
         let lean = (a + b) * here;
-        let turn = lean * T::from_f64(2.0) / sin;
+        let turn = if crate::link::rmut(1) {
+            lean * T::from_f64(2.0)
+        } else {
+            lean * T::from_f64(2.0) / sin
+        };
         return Ok(Some(Heading {
             dir,
             error: Some(DirError::Across { turn, lean }),
@@ -444,7 +448,8 @@ fn arm_by<T: Decide>(
         // `third` are each no more than about `strays`: the argument needs
         // them, and no row can tell one from it.
         let third = (x.powi(2) + y.powi(2)) * stretch.powi(3) * half;
-        let past = here + strays + tilt * stretch * two + third;
+        let keep = |n: u32, x: T| if crate::link::rmut(n) { T::zero() } else { x };
+        let past = keep(6, here) + strays + keep(7, tilt * stretch * two) + keep(8, third);
         let unit = UnitVec3::squared(on).get();
         if structure_ascends(past * two, bulge * run.powi(2) * half)
             && structure_ascends(gap.along(unit).along.abs() * two, bulge)
@@ -459,3 +464,7 @@ fn arm_by<T: Decide>(
 #[cfg(test)]
 #[path = "ground_rows.rs"]
 mod rows;
+
+#[cfg(test)]
+#[path = "ground_review_a.rs"]
+mod review_a;

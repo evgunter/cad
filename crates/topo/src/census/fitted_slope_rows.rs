@@ -615,3 +615,6 @@ fn two_voids_that_meet_under_a_spline_top_only_touch() {
     }
     assert!(wrong.is_empty(), "{wrong:?}");
 }
+
+#[path = "recheck_a.rs"]
+mod recheck_a;

@@ -1332,6 +1332,13 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Option<Vec3<T>>,
 }
 
+/// Recheck probe: the mutant this run reads as.
+pub(crate) fn rmut(n: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("REVIEW_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
+}
+#[cfg(test)]
+mod review_a_rows;
 mod dir;
 pub(crate) use dir::{Dir, DirError, Drift, EdgeWay, Heading, Way};
 

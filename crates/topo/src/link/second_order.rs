@@ -1253,6 +1253,8 @@ fn kind<T: Decide>(
     // they read, a charge of the second order that no row tells from none.
     let tilts = s.tilt().plus(t.tilt());
     let parting = (t.outward.turned_toward(s.outward) - s.outward).norm();
+    let parting = if super::rmut(10) { T::zero() } else { parting };
+    let tilts = if super::rmut(11) { Drift::NONE } else { tilts };
     let parts = |q: Dir<T>, l: T| q.error_over(l).times(parting * l).plus(tilts.times(l));
     // The most the gap bends along any unit, so a form of two units, one
     // moved by `e`, moves by `turns·e` at most.
