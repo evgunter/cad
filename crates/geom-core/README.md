@@ -556,8 +556,8 @@ far from unit they are. One type serves every direction that is stored
 or moved.
 
 Today a direction is made unit where it is made and where it is moved,
-and no read divides. At `f64` a vector is divided by its length, and
-again only while that brings the length nearer one. So a direction made
+and no read divides. At `f64` a vector is divided by its length for
+as long as that brings the length nearer one. So a direction made
 again from its own numbers keeps every bit, which a file's reader relies
 on: written and read back, it does not move. At `Interval` making takes
 each component's range over the box. A move keeps length over the reals,
