@@ -78,3 +78,15 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "rv_compare"
+path = "tests/rv/compare.rs"
+
+[[test]]
+name = "rv_line"
+path = "tests/a_line_meets_a_screws_wall_in_its_section.rs"
+
+[[test]]
+name = "rv_near"
+path = "tests/rv/near.rs"
