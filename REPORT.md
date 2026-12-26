@@ -115,8 +115,8 @@ is minted there. Sure.
 3. **Move changed nothing unnamed: fell** (M1, m1, m4). In the zoo four calls
    that built now refuse, all M1. Every other changed verdict is a refusal that
    now serves, or a refusal that now reads otherwise. Nothing newly served
-was invalid: 144 results do not finish at rest, the same 144 on both sides
-(sphere poles, no records).
+   was invalid: 144 results do not finish at rest, the same 144 on both sides
+   (sphere poles, no records).
 4. **Kept refusals unreached: held for the two named, not settled for imports**
    (m5). The refusal that ordinary bodies do reach is neither of the two (M1).
 5. **Off-plane segment refuses: held.** The unit row fails with the check off.
@@ -224,7 +224,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7. Q8 in part. The first two matter most.
 - `united` on head: the poses in claim 2; `cap` and `tee` on both.
 - Ten mutants as tabled. All seven new rows at the default ε and at 1.37e-12.
 - `demos/tour`: `verbs_teapot` and its probes, 21 pass. `tour_runs_green_at_default_eps`
-  had not finished after four minutes in a dev build, with no failure shown.
+  was cut off before it finished (dev build), so it has no result.
 - `editor-core`: the 79 rows matching `shell`, `offset` and
   `refusal_concision`, all pass. `step-import`: 37 rows, all pass.
 - Built in release at opt-level 1, debug assertions on.
