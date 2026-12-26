@@ -8,50 +8,73 @@ within `few_ulps` of the side as on it, the reach took an end's outward
 bound as covered, and the corner cut gave up on a line enclosed wider
 than `few_ulps`.
 
-### The one home: an end no wider than a joint concedes
+### The one home: `injective::joint`
 
-Both reviews of the first pass found one cause under five findings: a
-reader concluded something from "the cell lies inside this enclosure" and
-did not ask how wide the enclosure is. `JointEnd` is now the one place it
-is asked. Its one constructor (`JointEnd::of`) measures the enclosure's own
-box in metres and gives a value only where that box lies in a ball of
-`2 ε`. A reader that concedes anything takes a `JointEnd`; one that holds a
-plain enclosure can claim only what is true of every value in it.
+The reviews found one cause under seven findings: a reader concluded
+something from "the cell lies inside this enclosure" and did not ask how wide
+the enclosure is. Each was fixed by a check, and the next reader had none. So
+the claim itself now carries what was measured. What names a vertex, covers a
+side or empties a cell is a type with private fields, built only by a door
+that measures an enclosure or states a claim true of every value in it. A
+reader that skips the question does not compile.
+
+| type | what it lets a reader say | its doors |
+|---|---|---|
+| `JointEnd` | the two faces meet, if at all, at one vertex in here | `of`: the enclosure's own box lies in a ball of `2ε` |
+| `ThinLine` | what goes unread across this line is a joint's | `of`: the line is at most `4ε` across, along the cell |
+| `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only with a `JointEnd`; `across_vertex` and `past_corner`, true at every value; `WHOLE` |
+| `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, with a `JointEnd`; `built_at`, where the map is built at the vertex |
+
+### Every place that names, covers, empties or runs on, and what it holds
+
+| place | holds |
+|---|---|
+| a vertex, by the corner of two clips (`zero_of`) | every value: the vertex's quadrant holds the face's part |
+| a vertex, by the rectangle's corner (`rect_corners`) | every value beside both lines; a `JointEnd` of both lines' box inside one |
+| a vertex, in a plane's or a spline's quadrant or wedge | the map is built at the vertex |
+| the shared edge past its certain run (`Reach::Joint`) | the `JointEnd`s that reach the cell, one of which holds it whole |
+| a cell at a vertex (`joint_box`) | the `JointEnd` it returns |
+| an edge's cover to its far bound (`line_run`) | a `JointEnd` at that end |
+| the cover across a vertex two edges share (`joints`) | every value: the one edge runs up to the vertex, the other on from it |
+| a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line |
+| a side left open (`sides_are_the_faces`) | every value beside the line; a `ThinLine` inside its enclosure |
+| an empty cell's touch (`vacuous`) | every value past the cell, or a `ThinLine` |
+| a cell off the extent (`sheets`) | every value of the extent's ends |
+
+`joints` and `run_on` also take two readings of one vertex for one place, by
+its key. The body's certificates bind those within `4ε`; no enclosure's width
+is conceded there.
 
 ### What each reader claims, and why it is true of every value held
 
 - **A line is a cell's side** (`on_cell_side`) where its bound nearest the
-  cell equals the side: then no value of it lies inside the cell. Or
-  where the cell lies whole inside the line's enclosure: then the line is
-  the cell's side away from the face. The face may lie anywhere in that
-  cell, and the reading claims that no part of it is filled for certain.
-  A sphere's line in a turned chart is read by the same rule.
-- **What an edge reaches** (`reach`): *certainly*, from its low end's far
+  cell equals the side: then no value of it lies inside the cell
+  (`OnSide::Beside`). Or where the cell lies whole inside the line's
+  enclosure (`OnSide::Around`): then the line is the cell's side away from
+  the face, which may lie anywhere in that cell, and no part of it is filled
+  for certain. A sphere's line in a turned chart is read by the same rule.
+- **What an edge reaches** (`reach_into`): *certainly*, from its low end's far
   bound to its high end's near bound; *at a joint*, which carries the
   `JointEnd`s that reach the cell; *perhaps*, where a wider end may lie in
   the cell; or nowhere. *Perhaps* names nothing, and keeps the cell from
   being read as empty.
-- **What an edge covers** of a cell's side runs to an end's far bound only
-  where the end is a `JointEnd`, and to its near bound otherwise. Neither
-  review named this one; it is the sixth reader of the class.
 - **A shared edge near its end** is named past its certain run only where
   the cell, clipped across the edge, lies whole inside a `JointEnd`, to one
   side of the edge's line, and the edge is itself the whole line or circle.
-- **A cell at a vertex** (`joint_box`) is conceded where it lies inside
-  both lines' enclosures at a vertex both faces hold by key, the box of
-  those two enclosures is itself a `JointEnd`, no other vertex's end may
-  reach it, and the partner's cell is one sheet that its own place of the
-  vertex reaches. An end that does not certify may end anywhere, so it
-  counts as reaching.
+- **A cell at a vertex** (`joint_box`) also asks that no other vertex's end
+  may reach the box, and that the partner's cell is one sheet that its own
+  place of the vertex reaches. An end that does not certify may end
+  anywhere, so it counts as reaching.
 - **A cell off the face's extent** (`sheets`) is empty only where no value
   of the extent's ends puts the face in it.
 - **A range a turn on** has one enumerator, `copies_near`. Each copy says
   what it *possibly* holds, rounded outward, and what it *certainly* does,
   rounded inward.
 - **Where a whole-turn window starts** (`clearance::turn_start`): past a
-  seam's far bound, or inside the gap a face leaves round the turn, and in
-  both cases for a whole turn. So no such line lies where the window's end
-  overlaps its start. Every clearance question's window goes through it.
+  seam's far bound, the farthest of its edges', or inside the gap a face
+  leaves round the turn, and in both cases for a whole turn. So no such line
+  lies where the window's end overlaps its start. The cover's whole-turn
+  window starts in its gap by the same rule (`start_in_gap`). Every clearance question's window goes through it.
 - **Where the walk cuts** (`corner_cut`, `line_cut`): at a line's own
   bound, whatever its width. The cut decides which cells are read, never
   what one of them claims. A seam's line, which the face crosses, is not
@@ -116,24 +139,32 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_joint_names_a_shared_edge_alone` | an edge the pair does not share is named at its joint |
 | `a_wide_end_reaches_a_cell_by_the_turns_rounding` | a possible range a turn on is rounded inward |
 | `a_cell_inside_a_line_at_a_reflex_corner_has_it_away_from_the_face` | the line is put on the face's side |
-| `a_poses_line_touches_a_cell_by_its_far_bound` | a turned chart's line touches by its near bound |
+| `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` | a rectangle's corner names the vertex whatever the enclosure's width, or nowhere inside one |
+| `a_side_inside_a_wide_lines_enclosure_is_not_open` | a side is open inside a line's enclosure of any width |
+| `a_line_touches_a_cell_by_every_value_or_a_joints_width` | a line of any width touches by its near bound; or one `1e-13` off the cell touches; or the width conceded is not `4ε` |
+| `a_window_started_at_a_split_seam_is_off_all_its_edges` | only one of a seam's edges is read |
+| `a_whole_turn_window_is_a_turn_from_inside_the_widest_gap` (`cover`) | the cover's window starts at the gap's middle |
 | `a_window_started_at_a_wide_seam_holds_a_whole_turn` | the window starts late or at the near bound, or ends short of a turn, or stays |
-| `a_whole_turn_starts_in_the_gap_its_face_leaves` | the start stays; moves where it need not; is taken with no gap; or is the face's end or the gap's middle |
+| `a_whole_turn_starts_in_the_gap_its_face_leaves` | the start stays, or stays for a face that starts inside the strip above 0; moves where it need not; is taken with no gap; or is the face's end or the gap's middle |
 | `a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous` | an end's enclosure of any width is read as a joint |
 | `an_axis_no_float_splits_gives_way_to_the_other` (`clearance`) | the walk picks an axis no float splits |
 | `a_window_takes_exactly_its_dials_halvings`, `an_axis_the_window_does_not_span_counts_whole`, `the_budget_is_read_before_the_grid`, `the_splits_past_the_budget_run_out_as_the_budget` (`clearance`) | the depth budget is read one cut late |
 | `the_walk_probes_a_pair_with_a_cell_at_the_budget` (`clearance`) | a cut is not counted |
 
-Two changes red no unit row, only the bodies of
-`a_reflex_corner_on_a_cells_side`, and only at ε 1e-12: without
-`line_cut` six of its eight rows red, and with the side of a shared line
-read the wrong way round `the_bar_on_the_meridian_plane_at_f64` does.
+Some changes show at bodies alone. An edge covering only to its near bound
+where the end is a joint's reds no unit row, and loses five bodies' rows at the
+default ε: the bar on the meridian plane at `Interval`, the notched half donut
+at `f64`, the node of one shared arc, and the wedge through a collar beside the
+seam and at other scales. At the least ε (`1.37e-12`) six of the eight rows of
+`a_reflex_corner_on_a_cells_side` also red without `line_cut`, and
+`the_bar_on_the_meridian_plane_at_f64` with the side of a shared line read the
+wrong way round.
 
 ### What newly holds
 
 Against main at `cc226939dc`, over five poses of each solid:
 
-- **The reflex-corner solids at `Interval`, ε 1e-12**: all 75 solids and
+- **The reflex-corner solids at `Interval`, ε `1.37e-12`**: all 75 solids and
   poses hold; main refuses 23. They are the coaxial seam, on the grid
   and off it, turned, moved out and mirrored, and the bar, the vertex on
   the box face and the notched half donut, mirrored. Main holds all of them at the default ε and at 1e-6, and so
@@ -148,7 +179,7 @@ Against main at `cc226939dc`, over five poses of each solid:
   way and holds too: EMBED measured it on `1f3cb68e80`, and PR 10824 brings
   its row.
 
-The cone top across a box edge refused at 1e-12 in the pose main then
+The cone top across a box edge refused at the least ε in the pose main then
 pinned. All 30 poses now hold there, on main as well: that comes from
 PR 10274's splits past the budget. The row asks for `Embedded` at every ε.
 
@@ -167,8 +198,9 @@ The README's *Not yet* list, each with its row:
 
 - a line at the canonical turn's end on a face that spans the turn with no
   seam;
-- the empty cell's touch (`vacuous`). A stored line touches by its near
-  bound alone and its width is not asked; no body is known to turn on it;
+- the empty cell's touch (`vacuous`), a few ulps past the cell's side. The
+  line's own width is asked now. Without the few ulps the notched half donut,
+  mirrored, is lost at `f64` at the least ε;
 - the cover's ask (`inward`);
 - a turned chart's line whose hull holds the whole cell. What was wider is
   gone: such a line was read as past a cell, or as its side, where any one
@@ -186,7 +218,9 @@ its crown, which main refuses with the same words.
   113,794 against 112,319. Three such torus bends cut by a block, two
   profiles each, at `f64`: 1,756 against 1,468; 1,693 against 1,678; 1,828
   against 1,522; 1,769 against 1,812; 1,473 against 1,064; 1,410 against
-  1,399. Those six refuse on main too, across the same edge.
+  1,399. Those six refuse on main too, across the same edge
+  (`a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`,
+  which now names them).
 - A tube of two torus walls whose shared line is about `±2e-5` wide, at the
   symbolic box scalar, takes some fifty times as long as with the line
   exact. Main is the same: 211 splits either way on both, 9 s there and 8 s
