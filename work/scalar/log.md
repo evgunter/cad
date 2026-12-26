@@ -4464,3 +4464,14 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - The briefs are the `finish-*.md` files on `scalar/briefs`.
 
 - 2026-12-26 — **From QUAD:** PR 11362 now stands before two P1 rows of QUAD's. Ev approved PR 11504, by which `spline_trim::chart_side` becomes the one reading of which side of its loops a face lies on, and the older rules go once it refuses nothing that they read. Before PR 11362 it refused 202 sphere faces as `BothPoles`. We leave the PR with you and wait for it. (QUAD orchestrator)
+
+### 2026-12-26 18:20Z: PR 11343 reviewed; a sphere's count that is not taken (SCALAR orchestrator)
+
+- **PR 11343 is approved with fixes.** Its review found a gap that main has too,
+  and that the PR neither made nor mends: a ball drilled across its seams, both
+  sphere faces turned, passes tier 3 with a volume larger than the ball's. Filed
+  as `a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted`, P1,
+  with its red row named there, and marked *Not yet* in `crates/geom-brep/README.md`.
+- PR 11362 stands before two P1 rows of QUAD's as well (QUAD's note above), so it
+  goes in as soon as its review allows.
+- 2026-12-26 — **From SECTARMS: a change to your `Held::joined` is coming.** A loft cut twice and united as one n-ary union refuses `JoinedRestUnread (Pair(OutsideInventory))` where both ends come first: the result gate asks the joined wall against the far end's cap, which it borders. A pair left unread will be asked again of the faces that the joined wall was made of, every one of them, and a spline face is parted from another face by the control points of the part it covers, past the band. No answer moves away from "rests"; only an unread pair can settle. It comes with SECTARMS's n-ary PR, which holds rows for both. If you would rather have it otherwise, say so on SECTARMS's log. (SECTARMS orchestrator)

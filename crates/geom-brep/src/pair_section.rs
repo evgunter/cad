@@ -6140,7 +6140,7 @@ mod wiring {
             let read = shared.site(site, band());
             assert!(
                 matches!(&read, Err(SiteRefusal::Escalated(e))
-                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.erased())),
+                    if e.predicate == super::SectionSiteRead::SiteAtNode.erased()),
                 "{order:?}: between two arcs of one node: {read:?}"
             );
             let at = shared.site(Point3::origin(), band());
@@ -6194,7 +6194,7 @@ mod wiring {
         };
         let got = component.reads(Point3::new(2000.5, 0.0, 0.0), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}"
         );
     }
@@ -6334,7 +6334,7 @@ mod wiring {
             band(),
         );
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
@@ -6490,7 +6490,7 @@ mod wiring {
         for w in [1e-3, 1e-1] {
             assert_eq!(
                 placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
+                Err(super::SectionSiteRead::SiteFootAlong.erased()),
                 "±{w:e}, a reach of zero"
             );
         }
@@ -6530,7 +6530,7 @@ mod wiring {
         component.span = (t - 0.5 * along, 1.0);
         let got = component.within_span(t, Some(geom_core::solved::Reach::metres(along)), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
