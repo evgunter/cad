@@ -31,34 +31,18 @@ use crate::common;
 use geom_core::Tol;
 use topo::{Body, CensusContact, ContactRecords, FaceKey, ValidationError};
 
-/// The straddle seat of the MATE-9 suite, verbatim: a cap
+/// [`common::straddle_seat`] as this file's tuple: a cap
 /// `[0.30, 0.60] x [0.20, 0.42]` under a shelf `[0, 0.9] x [0, 0.30]`,
 /// contact plane `z = 0.5`, the cap's side edges crossing the shelf's
 /// `y = 0.30` boundary at `(0.30, 0.30)` and `(0.60, 0.30)`.
 fn straddle_parts() -> (Body<f64>, FaceKey, FaceKey, FaceKey, FaceKey) {
-    let post: common::Prism<f64> = common::prism_z(
-        &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
-    let post_side_x030 = post.side_faces[3];
-    let mut body = post.body;
-    let keys = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
-    let shelf_bottom = keys.face(shelf.bottom_face).unwrap();
-    let shelf_side_y030 = keys.face(shelf.side_faces[2]).unwrap();
+    let seat = common::straddle_seat(Tol::witness());
     (
-        body,
-        post.top_face,
-        post_side_x030,
-        shelf_bottom,
-        shelf_side_y030,
+        seat.body,
+        seat.post_top,
+        seat.post_side_x030,
+        seat.shelf_bottom,
+        seat.shelf_side_y030,
     )
 }
 
@@ -213,32 +197,15 @@ fn r2_the_side_question_is_order_free_and_never_duplicated() {
 /// this unit owes.
 #[test]
 fn r2_an_unverified_opposed_pair_backs_no_crossing() {
-    let (body_base, post_top, _, shelf_bottom, _) = straddle_parts();
-    let _ = (post_top, shelf_bottom);
-    let post: common::Prism<f64> = common::prism_z(
-        &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
+    let (mut body, _, _, shelf_b, _) = straddle_parts();
     let far: common::Prism<f64> = common::prism_z(
         &[(0.62, 0.02), (0.86, 0.02), (0.86, 0.26), (0.62, 0.26)],
         0.2,
         0.5,
         Tol::witness(),
     );
-    let mut body = post.body;
-    let skeys = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
-    let shelf_b = skeys.face(shelf.bottom_face).unwrap();
     let fkeys = topo::graft_disjoint_all_keyed(&mut body, &far.body).unwrap();
     let far_top = fkeys.face(far.top_face).unwrap();
-    let _ = body_base;
 
     // The far post genuinely rests under the shelf, so declaring it is
     // honest; what it must NOT do is answer for the OTHER post's
