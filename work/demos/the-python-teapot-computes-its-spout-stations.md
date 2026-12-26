@@ -5,7 +5,7 @@ title: The Python teapot computes its spout's stations with sines, where the tou
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 
