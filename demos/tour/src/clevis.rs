@@ -82,7 +82,7 @@ use pncad::topo::Body;
 use pncad::trace::{Chain, drawn_profile};
 
 use crate::booleans::volume;
-use crate::world::{evaluated, held_of, slides};
+use crate::world::{evaluated, held_of, prism, seat, slides};
 use crate::{SceneBody, TourStop, View};
 
 /// The foot's half-depth: the half runs `0 ≤ z ≤ FOOT`.
@@ -152,15 +152,6 @@ fn top_of(ev: &Evaluation<f64>, foot: RecipeNodeId) -> StableName {
     });
     assert_eq!(tops.len(), 1, "a box has one top: {tops:?}");
     tops.remove(0)
-}
-
-/// One loop, drawn on the document's own `xy`.
-fn profile(outline: LoopProgram<Formula>) -> AuthoredNode {
-    Node::Profile(ProfileProgram {
-        loops: vec![outline.into()],
-        ids: Vec::new(),
-        on: None,
-    })
 }
 
 /// `profile` extruded `distance` up its `z`.
@@ -239,8 +230,7 @@ pub fn document(tol: Tol) -> Result<Recipe, EditError> {
         width: len(2.0 * FOOT_X),
         height: named("foot"),
     };
-    let foot = rec.insert(profile(rectangle))?;
-    let foot = rec.insert(extrude(foot, FOOT))?;
+    let foot = prism(&mut rec, [rectangle], len(FOOT))?;
     // The two faces of the foot that the rest is built on: its top, and
     // the start cap, the part's mid-plane.
     let ev = evaluated(rec.doc(), tol);
@@ -288,13 +278,11 @@ pub fn document(tol: Tol) -> Result<Recipe, EditError> {
 
     // A round bar about the pin's axis, through both ears and `past`
     // each hub: the bore is one, and so is the pin.
-    let space = Operand::Var(rec.doc().node_space(foot).expect("the foot is in a space"));
     let mut bar = |r: f64, past: f64| -> Result<RecipeNodeId, EditError> {
         let long = 2.0 * (HUB_FACE + past);
-        let round = rec.insert(profile(about_the_pin(r)))?;
-        let round = rec.insert(extrude(round, long))?;
-        let centred = Placed::unmated(slides([0.0, 0.0, -long / 2.0]));
-        rec.insert(Node::place(round, space.clone(), centred.bundle()))
+        let round = prism(&mut rec, [about_the_pin(r)], len(long))?;
+        let centred = slides([0.0, 0.0, -long / 2.0]);
+        Ok(seat(&mut rec, round, foot, centred)?.copy)
     };
     let (bore, pin) = (bar(BORE_R, BORE_PAST)?, bar(PIN_R, PIN_PROUD)?);
     let part = rec.insert(Node::Subtract {
