@@ -490,7 +490,11 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     bounds,
                     sectors,
                 };
-                crate::star::place(&mut [&mut corner], Around::plane(plane.normal.get()), band);
+                crate::star::place(
+                    &mut [(body, &mut corner)],
+                    Around::plane(plane.normal.get()),
+                    band,
+                );
                 // The corner's own pieces, all but the edge after it.
                 let pieces = corner.sectors.len() - 1;
                 corner

@@ -53,3 +53,21 @@ floor is at the same two floors that the lever reads. What an image's chart
 point is there has to be asked too: check 4 bounds the distance from
 `N(ξ)`, the foot on the line through the apex, which stands on the OTHER
 nappe where the foot is behind.
+
+## Read 2026-12-26 (nothing run)
+
+Of the edges that reach check 4 on a cone without limb 2 at the face's
+locus: `certify.rs`'s edge certificate reads a spline carrier through
+`analytic_chart_bound` (`Limb2Locus::Face`) against the surface its
+description names as an analytic chart image (`ImageBound::analytic`) and,
+for an `OnPair`, against both operands. So a cone that the description names
+has the reading in front of it. A `Sampled` description gives none
+(`ImageBound::analytic` answers `None`), and a direct call of
+`certify_projected` has none. Whether a row is ever certified on a cone
+face that its edge's description does not name was not traced.
+
+In the code, the change is local to the cone arm of `Meters::over_at`,
+which is handed `f`, `ρ` and one axial floor. The exact distance needs a
+bound on the foot `ρ sin α + σz cos α` too, and a floor of it comes from
+the same `span.rho_lo` and `axial_floor(span.z, locus)` that
+`net_incidence_past` already passes.

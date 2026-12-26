@@ -2214,6 +2214,86 @@ macro_rules! strut_seg {
     };
 }
 
+impl RoleSeg {
+    /// **Whether this segment says which PIECE a name is**: a part of the
+    /// same thing that the segments before it name, of its kind and in its
+    /// role (`names/README.md`, N1). A name pattern may leave it out
+    /// ([`NamePat`](super::NamePat)'s `path`).
+    ///
+    /// - A joint, a strut's end and a turn are where a part ends, and no
+    ///   part. `names::words`' `cuts` asks the wider question, whether a
+    ///   segment is *said* of the whole before it, and so takes them in.
+    /// - Every wall and strut of a path sweep says its [`RoleSeg::Leg`], so
+    ///   there is no whole beside it, and a pattern that leaves the leg out
+    ///   finds none of them rather than some.
+    /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
+    ///   whole one
+    ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    ///
+    /// Exhaustive, so that a new variant answers here.
+    pub(crate) fn is_piece(&self) -> bool {
+        match self {
+            Self::SubArc(_) | Self::Between(..) => true,
+            Self::OutputBody
+            | Self::Cap(..)
+            | Self::Lateral(..)
+            | Self::RimEdge(..)
+            | Self::LateralEdge(..)
+            | Self::CapVertex(..)
+            | Self::LoftWall(..)
+            | Self::LoftSeam(..)
+            | Self::LoftSectionEdge(..)
+            | Self::LoftSectionVertex(..)
+            | Self::SubArcJoint(..)
+            | Self::AtStrut(..)
+            | Self::AtFacing(..)
+            | Self::Turn(..)
+            | Self::Leg(..)
+            | Self::LegJoint(..)
+            | Self::Band(..)
+            | Self::BandRim(..)
+            | Self::Meridian(..)
+            | Self::MeridianVertex(..)
+            | Self::RevolveCap(..)
+            | Self::Pole(..)
+            | Self::AxisEdge(..)
+            | Self::From { .. }
+            | Self::Seam { .. }
+            | Self::Crossing { .. }
+            | Self::EdgeCrossing(..)
+            | Self::Merged(..)
+            | Self::Fragment(..)
+            | Self::SplitBody
+            | Self::SectionFace
+            | Self::SectionEdge { .. }
+            | Self::SplitFragment { .. }
+            | Self::CrossingVertex { .. }
+            | Self::OnToolVertex { .. }
+            | Self::BlendFace(..)
+            | Self::CornerFace(..)
+            | Self::TrimEdge { .. }
+            | Self::FootVertex { .. }
+            | Self::EndArc { .. }
+            | Self::Mitre { .. }
+            | Self::TurnFoot { .. }
+            | Self::BandFace(..)
+            | Self::BandTrim { .. }
+            | Self::BandFoot(..)
+            | Self::BandCross { .. }
+            | Self::BandCut(..)
+            | Self::BandSection { .. }
+            | Self::BandSlit { .. }
+            | Self::Inner(..)
+            | Self::Rim(..)
+            | Self::HoleRim { .. }
+            | Self::Member { .. }
+            | Self::HostFoot { .. }
+            | Self::ConventionalVertex(..)
+            | Self::Copy(..) => false,
+        }
+    }
+}
+
 pub(crate) use inert_seg;
 pub(crate) use locator_seg;
 pub(crate) use name_free_seg;

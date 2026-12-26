@@ -58,3 +58,18 @@ are admitted by exact row and label in
 ## Note (2026-10-26, easy-fixes lane)
 
 `Boolean/Join/Section` and `Split/Join/Section` are fixed at their source and left `FILED_NO_RECOURSE`. Their rendered source, `geom_brep::SectionError::WrongLane`, now ends in `ssi.rs`'s `WRONG_LANE_RECOURSE` (`germtail/section-wrong-lane-ends-in-a-tag`). That leaves 22 of the 24.
+
+## Read 2026-12-26 (nothing run)
+
+`FILED_NO_RECOURSE` (`crates/editor-core/tests/refusal_concision_chains.rs`)
+now names 16 rows under this file, not 22, from 11 source arms:
+
+- the join's five, each listed for `Boolean` and `Split`: `Corrupt`,
+  `CutInvariant`, `SectionInvariant`, `SectionLoopMixed`,
+  `UnpairedLooseEnds`;
+- the split's `Reduce` six: `ConsecutiveOnSectors`, `StaleVertex`,
+  `LoneVertex`, `NoCarrierAtVertex`, `UnrecordedSide`, `UncoveredFace`.
+
+`SectionInvariant` still writes "curved-section invariant at face ..: {what}"
+with no ending (`chord_join.rs`). A neighbour in `splitting/mod.rs`,
+`LineageRow`, already ends in `geom_core::KERNEL_DEFECT_ENDING`.

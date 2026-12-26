@@ -106,8 +106,14 @@ A pose is a point and a direction. The entry takes them in two steps:
 **A leg either takes its departure from the tip, or its own data fix
 it.**
 
-- **Bearing-taking**: `line(len)`, and `arc_to` with `Sweep`, `ArcLen`
-  or `End`. They need a `Directed` tip.
+- **Bearing-taking**: `line(len)`, `line_to` a written `x` or `y`, and
+  `arc_to` with `Sweep`, `ArcLen` or `End`. They need a `Directed` tip.
+  - `line_to(AtX(x))` and `line_to(AtY(y))` run to where the bearing
+    meets the coordinate. The end keeps the coordinate as it was
+    written, so the next leg leaves from that number. One that the
+    bearing meets behind the tip, or outside the session box, or not at
+    all, is refused `CoordinateUnreached`, and one that the tip stands on
+    `CoordinateAtDeparture`.
 - **Self-aiming**: `line_to(q)`, `arc_onto`, `ellipse_to`, and `arc_to`
   with `Bulge`, `Via` or `Center`. From a Point they bind the outgoing bearing. From a
   `Directed` tip the departure they derive is checked against it:
@@ -449,7 +455,7 @@ which every authoring scalar can.
 | `start(p)` | → plain point |
 | `.angle(θ)`, `.toward(dx, dy)` | Point → Directed |
 | `.tangent()`, `.cusp()`, `.turn(δ)` | leg end → Directed |
-| `line(len)` | Directed → leg end |
+| `line(len)`, `line_to(AtX(x))`, `line_to(AtY(y))` | Directed → leg end |
 | `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, r, to)` | as `from` says → leg end |

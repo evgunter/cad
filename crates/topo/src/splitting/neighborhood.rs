@@ -126,7 +126,7 @@ pub(super) fn split_star<T: Decide>(
         };
         return Err(SplitReduceError::CurvedBooleanUnsupported { face: s.face, kind });
     }
-    crate::star::place(&mut [&mut star], Around::plane(normal), band);
+    crate::star::place(&mut [(body, &mut star)], Around::plane(normal), band);
     star.refine(&[Datum::Plane(normal)], band)
         .map_err(refused)?;
     Ok(star)

@@ -617,7 +617,7 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
 ) -> Result<Vec<BoolSector<T>>, BooleanError> {
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
-    crate::star::place(&mut [&mut star], pierced.clone(), band);
+    crate::star::place(&mut [(body, &mut star)], pierced.clone(), band);
     star.refine(datums, band).map_err(refused)?;
     Ok(BoolSector::of_star(&star, body, operand, partners, band))
 }
@@ -681,7 +681,9 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
             let mut walked: Vec<_> = point.into_iter().map(|key| (key, walk(key))).collect();
             let mut read: Vec<_> = walked
                 .iter_mut()
-                .filter_map(|w| w.1.as_mut().ok())
+                .filter_map(|((operand, _), star)| {
+                    Some((bodies[operand.index()].0, star.as_mut().ok()?))
+                })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
             stars.extend(walked);
@@ -6709,6 +6711,7 @@ mod tests {
                 BoundSupport::Bisector {
                     arm,
                     bend: None,
+                    run: None,
                     reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
                         arm,
                     )),
@@ -6775,6 +6778,7 @@ mod tests {
                 geom_core::test_support::fixture_lever(1.0),
             )),
             bend: Some(n.vec() * (section + rel)),
+            run: None,
         };
         assert_eq!(
             datum_code(d, bisector(-s), face, b).unwrap(),

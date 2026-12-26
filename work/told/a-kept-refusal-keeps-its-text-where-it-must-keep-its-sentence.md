@@ -48,3 +48,10 @@ Found by the notation unit's measure-first survey
 ## Re-banded P1 to P2 (2026-11-22)
 
 Ev, in chat: work that is only about how a number or a refusal is formatted, with no further design ramification and little risk of compounding when built on, is skipped or P2 once the P0s are done. What entrenches here (the told type, the notation plumbing, what a typed number means) is built or in review; what is left on this row is coverage of that pattern, crate by crate.
+
+## Read 2026-12-26 (nothing run)
+
+- **Already moved to a `Sentence`:** `DriveRefusal::WitnessDoesNotBuild::cause` (`drive.rs`) is a `crate::Sentence`, and `viewer::nodes::RowStatus::Failed` holds `failure: Box<Failure>` in place of `message: String`.
+- **Still a `String`:** `ProgramRefusal::Geometry` and `Order` (`rendered`, `program.rs`), and `tools::PanelRefusal::why`, filled by `why.to_string()`.
+- `ProgramRefusal`'s writer reads its text, not only prints it: it tests `rendered.starts_with("step {step}'s ")` to avoid naming the step twice. A kept sentence has no text until it is told, so that test has to run on the told text or become a typed fact.
+- `frame.rs` and `session::refuse` were not read.

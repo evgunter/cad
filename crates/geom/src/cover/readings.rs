@@ -430,6 +430,25 @@ impl<T: SpanLocate> Curve3<T> {
     }
 }
 
+impl<T: SpanLocate> Curve3<T> {
+    /// **A spline's own nets over `window`, from its low end to its high
+    /// one**, over the pieces [`Self::cover_over`] reads: each a control net
+    /// whose first and last points are the piece's ends and whose hull holds
+    /// it. A reader of the curve at one of its ends, which the hull of them
+    /// all holds, finds the net that leaves that end first or last.
+    ///
+    /// `None` for a carrier that is no spline, and where a piece has no net.
+    pub fn spline_nets(&self, window: ParamWindow<T>) -> Option<Vec<Vec<Point3<T>>>> {
+        match self {
+            Curve3::Nurbs(spline) => nets_over(spline, window),
+            Curve3::Periodic(p) => nets_over(&p.clamped_view((window.lo, window.hi)).ok()?, window),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
+            }
+        }
+    }
+}
+
 /// **A spline's pieces over `window`, hulled**: what
 /// [`Curve3::cover_over`] meets a spline's whole net with. The window
 /// is cut in [`SPLINE_PIECES`], each piece's nets over it: a refusal
@@ -445,7 +464,21 @@ fn spline_pieces<T: SpanLocate>(
     window: ParamWindow<T>,
     entity: Entity,
 ) -> Covered<T> {
-    let non_finite = || Uncovered::new(entity, Unknown::NonFinite);
+    nets_over(spline, window)
+        .and_then(|nets| {
+            nets.into_iter()
+                .map(Cover::net)
+                .reduce(|a, b| Some(a?.hull(b?)))
+                .flatten()
+        })
+        .ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
+}
+
+/// The nets [`spline_pieces`] hulls, in the window's order.
+fn nets_over<T: SpanLocate>(
+    spline: &crate::NurbsCurve3<T>,
+    window: ParamWindow<T>,
+) -> Option<Vec<Vec<Point3<T>>>> {
     let ends = window.lo.point_value().zip(window.hi.point_value());
     let end = |k: u32| {
         let (lo, hi) = ends?;
@@ -461,17 +494,10 @@ fn spline_pieces<T: SpanLocate>(
             }
         })
     };
-    (0..SPLINE_PIECES)
+    let pieces = (0..SPLINE_PIECES)
         .map(|k| piece_nets(spline, (end(k)?, end(k + 1)?)))
-        .collect::<Option<Vec<_>>>()
-        .and_then(|nets| {
-            nets.into_iter()
-                .flatten()
-                .map(Cover::net)
-                .reduce(|a, b| Some(a?.hull(b?)))
-                .flatten()
-        })
-        .ok_or_else(non_finite)
+        .collect::<Option<Vec<_>>>()?;
+    Some(pieces.into_iter().flatten().collect())
 }
 
 /// **A spline's pieces over the window between `a` and `b`** (either

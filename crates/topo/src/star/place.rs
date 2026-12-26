@@ -117,7 +117,7 @@ impl Beside {
     }
 }
 
-/// **The corners of `stars`, the solids' at one point, divided clear of
+/// **The corners of `stars`, each of its body and at one point, divided clear of
 /// what they are read against**: `around`, and all the stars' edges and
 /// faces. Which dividers are in doubt is read first, over every star and
 /// against every other divider too ([`Around::doubts`]). Their corners, and
@@ -127,17 +127,23 @@ impl Beside {
 /// clear of, or in a corner too short to be cut clear. A star is placed as
 /// the walk left it, before it is refined: a datum's cut is a direction of
 /// the datum's, and is not to be moved.
-pub(crate) fn place<T: Decide>(stars: &mut [&mut super::Star<T>], around: Around, band: Band) {
-    let around = stars.iter().fold(around, |around, star| around.with(star));
-    let doubted: Vec<Vec<usize>> = stars.iter().map(|s| s.doubted(&around, band)).collect();
+pub(crate) fn place<T: Decide>(
+    stars: &mut [(&crate::body::Body<T>, &mut super::Star<T>)],
+    around: Around,
+    band: Band,
+) {
+    let around = (stars.iter()).fold(around, |around, (_, star)| around.with(star));
+    let doubted: Vec<Vec<usize>> = (stars.iter())
+        .map(|(_, star)| star.doubted(&around, band))
+        .collect();
     let planes: Vec<Beside> = (stars.iter().zip(&doubted))
-        .flat_map(|(star, doubted)| doubted.iter().filter_map(|&k| plane(&star.sectors[k])))
+        .flat_map(|((_, star), doubted)| doubted.iter().filter_map(|&k| plane(&star.sectors[k])))
         .collect();
     let again: Vec<Vec<usize>> = (stars.iter().zip(&doubted))
-        .map(|(star, doubted)| star.cut_again(doubted, &planes, band))
+        .map(|((_, star), doubted)| star.cut_again(doubted, &planes, band))
         .collect();
-    for (star, again) in stars.iter_mut().zip(&again) {
-        star.recut(&around, again, band);
+    for ((body, star), again) in stars.iter_mut().zip(&again) {
+        star.recut(body, &around, again, band);
     }
 }
 
