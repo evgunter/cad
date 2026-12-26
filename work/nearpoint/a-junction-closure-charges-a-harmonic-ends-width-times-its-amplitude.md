@@ -48,7 +48,7 @@ even though its points agree: the gap's lower bound is at rounding.
   and both parts' volumes hold the closed form to `1e-14` or better. The
   table is now `BUILT_AT_THE_FINE_BAND`, and the row checks those
   volumes (GREEN, lane A, from
-  `work/tesslie/main-red-two-section-end-poses-close-their-junction-at-1e-12-since-10032.md`).
+  `work/tesslane/main-red-two-section-end-poses-close-their-junction-at-1e-12-since-10032.md`).
   Like PR 8835, this is a fix of the trig's width, not of this class.
 - `crates/sweep/tests/split_seam_vanishing_tilt.rs`, the `ψ = 1e-3`
   poses (`A ≈ 1000`), refuse at the at-rest gate with
