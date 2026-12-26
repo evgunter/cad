@@ -13,7 +13,7 @@
 use core::f64::consts::TAU;
 
 use geom_core::{Arc2, Decide, Interval, Point2, Real, Tol, Vec2};
-use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
+use profile::{Profile, ProfileLoop, Segment, SketchPlane};
 
 /// A loop of an arc of radius `r` about the origin, swept counterclockwise
 /// through `sweep` to the angle 0.7, a leg back over it and a closing line.
