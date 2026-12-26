@@ -61,9 +61,10 @@
 //!   none but along several that cover it (a flush rim the output stage
 //!   joined) is named for that set ([`Flush`], [`group_member_edges`])
 //!   — which member was operand A is fold history;
-//! - a vertex is named for the member vertex it sits at, `Merged` of
-//!   the several where more than one member has a vertex there
-//!   ([`Flush::member_vertices`]), each copy of a member corner the
+//! - a vertex is named for the member vertex at its point, `Merged` of
+//!   the several where more than one member has a vertex there, and at a
+//!   member's own pinch, where it has two, for the one that the fold's
+//!   name descends from ([`Flush::member_vertices`]), each copy of a member corner the
 //!   finished body holds as several a `Fragment(Borders)` of it
 //!   ([`name_corner_copies`]), or for the lines through it — the
 //!   member edge it lies on (or the set of those flush on one line) and
