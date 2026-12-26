@@ -2741,11 +2741,10 @@ fn section_pin_refusal<T: Decide>(
         };
         return match vertex
             .and_then(off)
-            .and_then(|d| decide(ChordJoinRead::VertexOnSection, Margin::of(d), band).err())
-            .map(geom_core::Escalation::erased)
+            .map_or(Ok(()), |d| on_the_section(face, d, band))
         {
-            Some(diag) if diag.in_band() => JoinError::Escalated { face, diag },
-            _ => refusal.into(),
+            Ok(()) => refusal.into(),
+            Err(input) => input,
         };
     };
     let tiny = T::from_f64(f64::MIN_POSITIVE);
@@ -2827,6 +2826,18 @@ fn section_pin_refusal<T: Decide>(
     }
 }
 
+/// Whether a vertex `off` the curve that `face` and its partner meet in is
+/// decided, on it or off it: undecided, the vertex is the input's.
+fn on_the_section<T: Decide>(face: FaceKey, off: T, band: Band) -> Result<(), JoinError> {
+    decide(ChordJoinRead::VertexOnSection, Margin::of(off), band).map_err(|diag| {
+        JoinError::Escalated {
+            face,
+            diag: diag.erased(),
+        }
+    })?;
+    Ok(())
+}
+
 /// **How far `p` stands from the curve that two surfaces meet in**, in
 /// metres: from the line their tangent planes at `p`'s feet meet in, which
 /// the curve leaves by the surfaces' bend over that distance squared, over
@@ -2846,7 +2857,8 @@ fn off_the_section<T: Decide + crate::props::AtRestPolicy>(
         };
         let foot = T::nurbs_lane()?.surface_foot(chart, p, band).ok()?;
         let foot = foot.iterate();
-        let n = s.normal(T::from_f64(foot.u), T::from_f64(foot.v));
+        let jet = chart.ders_at(foot.u, foot.v);
+        let n = jet.du.cross(jet.dv).normalize();
         Some(((p - foot.foot).dot(n), n))
     };
     let ((d, n), (e, m)) = (off(&pair[0])?, off(&pair[1])?);
