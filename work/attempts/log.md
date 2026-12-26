@@ -772,3 +772,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The box half of PR 11053's panic: nothing certifies wrongly.** Of 500 boxes at the rod's own loop 106 answer, 32 past a kept reference, and every one leaves a foot reading of the pair walk's open. So such a rod certifies over no box, and that is what holds the reader up: P2, `a-rod-crossed-by-a-pin-certifies-over-no-box-for-the-pair-walks-foot-readings`. Neither PR 11234 nor PR 10980 takes those readings off.
 - PR 10991 is frozen at 5bbd295756 and with its second reviewer since 04:31Z, for M1's change alone. PR 11268's fix pass is written and being checked.
+
+2026-12-26, 04:51Z
+
+- **PR 11050's last review: approve with fixes**, 1 MAJOR, new with the fix pass. Its cut at a crease's knot lets a leg settle with its corner unread, 2 to 8 zeros off the other edge, where main refuses. No definite meeting is lost in 54,000 readings, and no closed box holds a refusing member. The cure is asked for where a pair crossed a crease alone; the reviewer reruns its draws on it, then the merge.
