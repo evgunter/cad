@@ -139,6 +139,18 @@ fn dual(tol: Tol) {
     }
 }
 
+/// The ball whose parallel is the loft's foot rim, circles of two and four
+/// arcs, 1 to 1.2: the union, medians of three.
+fn ball(tol: Tol) {
+    for arcs in [2usize, 4] { for dz in [-0.75f64, -0.018, 0.1] {
+        let a = loft(&circles(&[1.0, 1.2], arcs), 1, tol).unwrap().body;
+        let b = finished("ball", sweep::test_support::ball_poled_z(1f64.hypot(dz), geom_core::Vec3::new(0.0, 0.0, dz), tol), tol);
+        let mut say = String::new();
+        let t: Vec<f64> = (0..3).map(|_| { let t = Instant::now(); say = match topo::union(&a, &b, tol) { Ok(r) => format!("builds f {}", r.body().unwrap().body.faces().count()), Err(e) => format!("ERR {:.90}", format!("{e:?}")) }; t.elapsed().as_secs_f64() * 1e3 }).collect();
+        println!("BALLCOST arcs {arcs} centre {dz}: {:.0} ms {say}", med(t));
+    } }
+}
+
 /// Two round lofts stacked on one rim, each circle drawn as `arcs` arcs from
 /// the angle `start`, no motion.
 fn stacked(tol: Tol) {
@@ -166,6 +178,7 @@ fn main() {
     let tol = Tol::witness();
     match a[0].as_str() {
         "cost" => cost(a.get(1).map_or("", |s| s.as_str()), tol),
+        "ball" => ball(tol),
         "stacked" => stacked(tol),
         "ulp" => ulp(tol),
         _ => dual(tol),
