@@ -1148,7 +1148,7 @@ fn a_tube_answers_its_radius_and_a_section_point_its_place() {
         "off both walls"
     );
 
-    let found = |x: f64| geom_brep::section_point_near(p(x, 0.0, 0.49), 0.01, &wide, &thin);
+    let found = |x: f64| geom_brep::section_point_within(p(x, 0.0, 0.49), 0.01, &wide, &thin);
     assert!(found(near) && found(near + 1e-3) && found(-near));
     assert!(!found(near + 0.02) && !found(0.0));
     let at_it = p(near, 0.0, 0.49);
@@ -1156,6 +1156,6 @@ fn a_tube_answers_its_radius_and_a_section_point_its_place() {
     assert!(
         reaches
             .iter()
-            .all(|&r| !geom_brep::section_point_near(at_it, r, &wide, &thin))
+            .all(|&r| !geom_brep::section_point_within(at_it, r, &wide, &thin))
     );
 }

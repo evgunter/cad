@@ -2823,7 +2823,7 @@ pub fn analytic_tube_radius<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ///
 /// `false` proves nothing: no solution there, or none isolated.
 // bounds: edge-lane — M7-8, limb 3's own box reader and its bound
-pub fn section_point_near<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+pub fn section_point_within<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     p: Point3<T>,
     reach: f64,
     s1: &Surface<T>,

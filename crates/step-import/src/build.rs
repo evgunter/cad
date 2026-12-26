@@ -1632,7 +1632,7 @@ struct OwnPiece {
 ///   from end to end.
 /// - **The same piece as `built`**: the same proof of `built`, whose tube
 ///   holds one arc too, and a point of the section proved in both tubes
-///   ([`geom_brep::section_point_near`]), about the printed middle. The two
+///   ([`geom_brep::section_point_within`]), about the printed middle. The two
 ///   arcs are the piece through it.
 ///
 /// That the built trim runs beside the whole of the printed one, and not
@@ -1669,7 +1669,7 @@ fn own_piece(
     // about it stays in both tubes.
     let shared = beside.min(-geom_core::interval::add_up(-round_built, off));
     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
-    if !(off <= beside && geom_brep::section_point_near(middle, shared, sa, sb)) {
+    if !(off <= beside && geom_brep::section_point_within(middle, shared, sa, sb)) {
         return None;
     }
     let zero = max_bound(off, file.band().zero());
