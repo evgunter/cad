@@ -368,6 +368,14 @@ pub enum SsiError {
         /// The verdict on `sin θ · arm`, with the margin it classified.
         verdict: Refused,
     },
+    /// The width the crossing angle is measured across, decided to have no
+    /// length at a state the trace reads ([`CertCheck::TransversalityArm`]),
+    /// as [`crate::CertifyError::ArmCollapsed`] is at an edge's sample. One
+    /// in the band escalates ([`TraceDecision::TransversalityArm`]).
+    ArmCollapsed {
+        /// The verdict on the width.
+        verdict: crate::recourse::Refused,
+    },
     /// An analytic pair is tangent somewhere to tolerance, decided by
     /// the pair's pose before any rung runs (C5's within-pair degeneracy
     /// rule; [`TangentPair`] names each pair's decisions): the C7 regime,
@@ -962,6 +970,13 @@ impl core::fmt::Display for SsiError {
                  does not pass",
                 pair.surfaces(),
                 verdict.margin()
+            ),
+            Self::ArmCollapsed { verdict } => write!(
+                f,
+                "ssi: the crossing is {} {} (margin {} m)",
+                verdict.worded("not shown", "not"),
+                crate::DIHEDRAL_ARM_CLAUSE,
+                verdict.margin().readable()
             ),
             Self::CoincidentTori => write!(
                 f,
@@ -1692,6 +1707,7 @@ impl SsiError {
             Self::TransversalityBand { verdict, .. } => {
                 CertCheck::Transversality.end(verdict.arm())
             }
+            Self::ArmCollapsed { verdict } => CertCheck::TransversalityArm.end(verdict.arm()),
             Self::PairTangent { pair, verdict } => End::Sized(*pair.sized(), verdict.arm()),
             Self::CoincidentTori => End::Sized(TORI_COINCIDENT, RefusedArm::SignCertain(None)),
             Self::DegenerateCone { .. } => End::Sized(CONE_APERTURE, RefusedArm::SignCertain(None)),
@@ -3133,8 +3149,7 @@ impl TraceDecision {
     fn question(self) -> &'static str {
         match self {
             Self::TransversalityArm => {
-                "the crossing angle's lever arm (the surfaces' curvature radius, or the feature \
-                 extent) is a positive length"
+                concat!("the crossing lies ", crate::dihedral_arm_clause!())
             }
             Self::Transversality => {
                 "the surfaces cross at a clear angle at the state the trace reads"
@@ -5490,6 +5505,11 @@ mod ending_tests {
             band: band(),
         });
         assert_eq!(
+            SsiError::ArmCollapsed { verdict: zero }.ending(Reading::Build),
+            escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
+            "the arm's decided verdict and its escalation end as one"
+        );
+        assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
             "Recourse: move the geometry so that edge's faces clearly run farther and none curves \
              tightly there, or, if this width or the gap its faces open is intended, \
@@ -6161,6 +6181,7 @@ mod ending_tests {
             SsiError::WallImage(_) => 53,
             SsiError::HermiteCandidate { .. } => 54,
             SsiError::SectionSpent(_) => 55,
+            SsiError::ArmCollapsed { .. } => 56,
         }
     }
 
@@ -6220,6 +6241,7 @@ mod ending_tests {
                     verdict: zero,
                 },
             ),
+            ("collapsed arm", SsiError::ArmCollapsed { verdict: zero }),
             ("coincident tori", SsiError::CoincidentTori),
             (
                 "cone",

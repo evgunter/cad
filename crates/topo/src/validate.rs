@@ -17457,16 +17457,14 @@ mod tests {
     /// here door by door: certify's undecided and definite whys at rest
     /// and its definite `Display`, check 4's undecided lead and definite
     /// finding, the boolean seam's subject, and the merge door's
-    /// kept-boundary arm. A definite arm names no tolerance before its
+    /// kept-boundary arm, and the SSI march's question and its verdict. A
+    /// definite arm names no tolerance before its
     /// recourse: the exact zero no tolerance decides reads it too.
     /// Certify's [`CertCheck`] word is a noun naming the width, not the
     /// question, so it is held to that noun. The pin reads rendered text,
     /// so a door that re-spells the clause identically rather than
     /// composing the const passes it; that copy goes unseen until the
-    /// clause changes. The SSI march's question is
-    /// worded apart, held below until
-    /// `work/ssi/ssi-march-reports-a-collapsed-arm-as-too-close-to-call.md`
-    /// lands it.
+    /// clause changes. The SSI march asks it of the crossing it traces.
     #[test]
     fn the_dihedral_arm_is_told_in_one_shape() {
         use geom_brep::DIHEDRAL_ARM_CLAUSE as SHAPE;
@@ -17519,11 +17517,23 @@ mod tests {
                 "merge, kept boundary",
                 merge.render(geom_brep::recourse::Reading::Build),
             ),
+            (
+                "march, undecided",
+                geom_brep::SsiError::Escalated {
+                    decision: geom_brep::TraceDecision::TransversalityArm,
+                    cause: in_band,
+                }
+                .to_string(),
+            ),
+            (
+                "march, definite",
+                geom_brep::SsiError::ArmCollapsed { verdict: zero }.to_string(),
+            ),
         ];
         for (door, text) in &tellings {
             assert!(text.contains(SHAPE), "{door}: {text}");
         }
-        for (door, text) in [&tellings[1], &tellings[2], &tellings[4]] {
+        for (door, text) in [&tellings[1], &tellings[2], &tellings[4], &tellings[8]] {
             let lead = text.split("Recourse:").next().unwrap();
             assert!(!lead.contains("tolerance"), "{door}: {text}");
         }
@@ -17541,16 +17551,6 @@ mod tests {
             CertCheck::TransversalityArm.to_string(),
             "the width the faces' angle is measured across",
             "certify's word is a noun for the width"
-        );
-        let ssi = geom_brep::SsiError::Escalated {
-            decision: geom_brep::TraceDecision::TransversalityArm,
-            cause: in_band,
-        }
-        .to_string();
-        assert!(
-            !ssi.contains(SHAPE),
-            "the SSI march now tells the arm in the shape: move it into the rendered list \
-             above and close the ssimarch row's question half: {ssi}"
         );
     }
 

@@ -396,6 +396,7 @@ fn a_near_tangent_pair_refuses_at_the_seed() {
         matches!(
             e,
             SsiError::TransversalityBand { .. }
+                | SsiError::ArmCollapsed { .. }
                 | SsiError::Escalated {
                     decision: geom_brep::TraceDecision::Transversality
                         | geom_brep::TraceDecision::TransversalityArm,
@@ -505,6 +506,7 @@ fn two_fits_sharing_a_smooth_seam_refuse_at_the_seed() {
         matches!(
             e,
             SsiError::TransversalityBand { .. }
+                | SsiError::ArmCollapsed { .. }
                 | SsiError::Escalated {
                     decision: geom_brep::TraceDecision::Transversality
                         | geom_brep::TraceDecision::TransversalityArm,

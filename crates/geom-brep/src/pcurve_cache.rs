@@ -6050,6 +6050,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
         | E::TransversalityBand { .. }
+        | E::ArmCollapsed { .. }
         | E::PairTangent { .. }
         | E::CoincidentTori
         | E::OperandNotFinite { .. }
