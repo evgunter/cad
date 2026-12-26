@@ -632,23 +632,31 @@ impl Enclosure<'_> {
     /// wall it winds not at all: it closes inside the wall's rectangle,
     /// which is simply connected.
     ///
+    /// The cells are the piece's parts as well: limb 3 proves the widest
+    /// tube it can, which round a slim partner is half the partner's own
+    /// radius wide, and a window's hull there reaches an axis that its cells
+    /// pass on one side.
+    ///
     /// # Errors
     ///
     /// [`CarryRefusal::Winds`].
     fn winding(&self, b: &SsiBranch, windows: &[Vec<Box3>]) -> Result<Winding, CarryError> {
-        let pieces: Vec<winds::Piece> = windows
+        let padded = |cells: &Vec<Box3>| cells.iter().map(|c| c.pad(self.hull_sup)).collect();
+        let (pieces, parts): (Vec<winds::Piece>, Vec<Vec<Box3>>) = windows
             .iter()
+            .map(padded)
             .zip(&self.spans)
-            .filter_map(|(cells, &span)| {
-                let hull = cells.iter().copied().reduce(Box3::hull)?;
-                Some((hull.pad(self.hull_sup), None, span))
+            .filter_map(|(parts, &span): (Vec<Box3>, _)| {
+                let hull = parts.iter().copied().reduce(Box3::hull)?;
+                Some(((hull, None, span), parts))
             })
-            .collect();
+            .unzip();
         winds::winding(
             self.reader.partner.surface,
             b.carrier(),
             b.params(),
             &pieces,
+            &parts,
         )
         .map_err(|why| CarryError::Refused(CarryRefusal::Winds(why)))
     }

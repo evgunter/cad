@@ -263,19 +263,22 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     let [component] = carried.components() else {
         return Ok(None);
     };
-    let Some(net) = component
-        .carrier()
-        .whole_net()
-        .map(geom::NurbsCurve3::control)
-    else {
+    let Some(net) = component.carrier().whole_net() else {
         return Ok(None);
     };
-    if component.runs.is_empty() || net.is_empty() || !component.closed() {
+    if component.runs.is_empty() || net.control().is_empty() || !component.closed() {
         return Ok(None);
     }
-    let toward = net
-        .iter()
-        .fold(geom_core::Vec3::zero(), |acc, &q| acc + (q - center));
+    // The loop's mean from the centre, `∫ (C − c) dt`, up to the degree
+    // plus one: a control point's share is its basis function's integral,
+    // the width of the function's support, so knots that crowd where the
+    // loop bends do not pull the direction there.
+    let (knots, order) = (net.knot_values().values(), net.knot_values().degree() + 1);
+    let supports = knots.iter().zip(knots.iter().skip(order));
+    let toward = (net.control().iter().zip(supports))
+        .fold(geom_core::Vec3::zero(), |acc, (&q, (&from, &to))| {
+            acc + (q - center) * (to - from)
+        });
     Ok(Some(SphereCutIn {
         operand,
         face,

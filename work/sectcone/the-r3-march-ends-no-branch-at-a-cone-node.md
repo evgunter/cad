@@ -58,8 +58,8 @@ the cube refuses, naming the node (`SsiError::SeedInNode`), where it
 used to be skipped and the count's component left without its branch,
 and `march_seeds` reads a seed in a found branch's node cube as no seed
 of that branch, so it is marched to that refusal. `finish_r3` grades
-the carrier into the cube (`ends::node_grades`, reaching
-`NODE_CUBE_GRADE_SHARE` of the certificate's cube) and climbs as the
+the carrier into the cube (`ends::node_grades`, reaching the last
+sample settled there) and climbs as the
 chart lane's `ends::Ends::finish` does, a level finer while the tube
 refuses (`grades_on_r3`: `ends::grades_on`, or a probe whose every
 rung's enclosure was refused), up to `ends::NODE_GRADE_LEVELS`, past

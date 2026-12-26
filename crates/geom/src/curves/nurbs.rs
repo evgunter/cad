@@ -3263,7 +3263,7 @@ mod tests {
                 Point3::new(2.0 * c, s, 0.0)
             });
             let knots = (0..8).map(f64::from).collect();
-            let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+            let lap = crate::PeriodicNurbs3::new(3, knots, around.collect(), 8.0).unwrap();
             let clamped = swaying();
             let spans = clamped.nonempty_spans().count() as u64;
             [

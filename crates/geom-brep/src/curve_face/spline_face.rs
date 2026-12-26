@@ -364,7 +364,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                     boxes: Box::new(NurbsBoxes::new(s)),
                 });
             }
-            // A periodic cubic's span is read on its clamped view, a
+            // A periodic spline's span is read on its clamped view, a
             // spline with a sheet; the loop itself has none.
             Curve3::Spiric { .. } | Curve3::Periodic(_) => return None,
         };

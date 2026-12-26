@@ -970,7 +970,7 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
 
 /// **A ball across a cylinder's wall meshes.** The first pose of
 /// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
-/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// fitted loop, a periodic spline, on a cylinder face and a sphere face
 /// that store its edges' `Pcurve::Projected` images (the union's one-band
 /// ball face holds it as a ring). The sphere face is the chart lane's
 /// sphere row's, and the chord pass sizes the section edge from its

@@ -1,70 +1,129 @@
-//! **Refinement by certification** (C3): a fitted carrier gets the
-//! samples its certificate asks for.
+//! **Refinement by certification** (C3): a fitted carrier is halved where
+//! its certificate asks.
 //!
-//! The march spaces its samples by the curvature against ε, a design
-//! target and not a bound (`SSI_STEP_DEVIATION`), and on a straight
-//! stretch can place fewer than the cubic fit needs; those it is given
-//! by the same halving, before any certificate ([`fit_minimum`]).
-//! Where limbs 1 and 2 refuse the
-//! fitted carrier, the certificate names the spans it refused
-//! ([`Located`]); the gaps between samples those spans meet are halved,
-//! with one gap on each side of them, and the carrier is refitted and
-//! certified again. A new sample is the gap's midpoint settled onto the
-//! locus, kept only inside the domain, so it is a candidate like any
-//! marched state, and the certificate decides it. So what limb 2 may spend
+//! The carrier stands on the spans its measured miss of the branch's
+//! samples asks for ([`super::fit`]), a design target and not a bound.
+//! Where limbs 1 and 2 refuse it, the certificate names the spans it
+//! refused ([`Located`]); the carrier's spans those meet are halved, and
+//! the carrier is refitted and certified again. So what limb 2 may spend
 //! before it refuses ([`super::certify::SSI_HULL_WORK`]) is part of the
 //! construction: a limb given more could certify an earlier fit.
 //!
-//! The neighbours are halved with the refused gap because the
-//! interpolating cubic's value over a gap moves with the samples beside
-//! it: halving the refused gap alone leaves an abrupt change of spacing
-//! next to it, where the refusal then moves, one gap a round.
+//! **A refused span needs evidence to be halved on.** Between two samples
+//! the branch is only as good as the march's step, which is spaced by the
+//! curvature against ε (`SSI_STEP_DEVIATION`) and can miss by far. So a
+//! refused span with fewer than [`SPAN_GAPS`] gaps between samples has
+//! those gaps halved with it. A new sample is the gap's midpoint settled
+//! onto the locus, kept only inside the domain, so it is a candidate like
+//! any marched state, and the certificate decides it. On a straight
+//! stretch a march can place fewer than the [`FEWEST_SAMPLES`] a fit is
+//! measured on; those it is given by the same halving, before any
+//! certificate ([`fit_minimum`]).
 //!
 //! A midpoint that does not settle is read by the march's transversality
 //! decision at the gap's chord midpoint ([`halve`]): in the band, or
 //! undecided, the surfaces are near tangent there, and that is the
 //! refusal; clear of it, the gap is one refinement cannot halve.
 //!
+//! **Limb 3 is answered on the samples the branch has.** Its tube is laid
+//! over the carrier's spans, and a box over a long one can hold too much
+//! of the branch to be decided ([`undecided_tube`]). It reads the chain as
+//! one claim and names no span, so every span that holds two gaps is
+//! halved, and no sample is added: a carrier as dense as the march is the
+//! finest it is asked of. Where no span holds two, or the surfaces are
+//! decided tangent, limb 3's own refusal stands.
+//!
+//! **So is a reader past the certificate.** What a branch is read in (its
+//! boxes, its pad) is as wide as its spans are long, so a carrier the
+//! limbs certify can be refused where shorter spans would be read: a
+//! loop's turns, two arcs apart, a node's ray. A refusal of that kind is
+//! answered as limb 3's is, with no sample added: the branches it is of are
+//! asked again with every span that holds two gaps halved ([`refine_finer`]),
+//! and it stands where none does. What each branch was fitted to is kept with
+//! it for that ([`Finer`]). An accounting is not such a reader. The cells it
+//! spends are those no tube's box holds, a box is a span's hull with the
+//! tube's pad about it, and a shorter span's hull holds less: it asks for a
+//! wider tube where one may be proved (`ssi::accounted_r3`), and else its
+//! refusal stands.
+//!
 //! The rule is fixed (D9), and it stops on its own terms, which the
-//! refusal then names ([`RefineStop`]): where no selected gap can be
-//! halved, half of each falling in the band (`MarchRead::RefineHalving`), its
-//! midpoint not settling, or settling outside the domain, and where the
-//! next round
-//! would give the branch more steps than its budget
-//! ([`super::SSI_MAX_STEPS`], the march's own). The band stop is the
-//! termination: a gap is halved only while half of it clears the band,
-//! so a branch of length `L` holds at most about `2L` over the band's
-//! escalate bound in samples. That bound is formal, so the step budget
-//! is the resource wall. Every round that does not stop adds a sample,
-//! so refinement takes at most `budget − n₀ + 2` rounds from `n₀`
-//! marched samples, and at most half that where every selected
-//! midpoint settles on a branch of two gaps or more, since a refused
-//! gap is then halved with at least one neighbour.
+//! refusal then names ([`RefineStop`]): where every refused span is short
+//! of samples and no gap of theirs can be halved, half of each falling in
+//! the band (`MarchRead::RefineHalving`), its midpoint not settling, or
+//! settling outside the domain, and where the next round would give the
+//! branch more steps than its budget ([`super::SSI_MAX_STEPS`], the
+//! march's own). The band stop is the termination: a gap is halved only
+//! while half of it clears the band, so a branch of length `L` holds at
+//! most about `2L` over the band's escalate bound in samples, and a span
+//! is halved without a new sample only while it holds [`SPAN_GAPS`] gaps.
+//! That bound is formal, so the step budget is the resource wall. Every
+//! round that does not stop adds a sample or halves a span that holds
+//! enough of them, so refinement takes at most about twice the budget in
+//! rounds.
 //!
 //! The refusal carries the earlier rounds' refused limbs and margins
 //! ([`RefusedRound`]) beside its own, so a margin that stays flat while
-//! the samples double shows as the stall it is. What refinement routes
+//! the carrier's spans double shows as the stall it is. What refinement routes
 //! on is not that report but the refused residual each limb leaves it
 //! ([`RefusedResidual`]): whether it stopped falling over the last two
 //! rounds ([`stopped_falling`]) asks limb 3, and names the wall the step
 //! budget met ([`ResidualTrend`]). Each round's time is
-//! linear in the samples, and only the wall bounds the rounds
+//! linear in the samples and the spans, and only the wall bounds the rounds
 //! (`work/ssiarith/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
 
 use crate::ssi::march::MarchRead;
-use geom::NurbsCurve3;
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, MarginDiag, Point3};
 
 use super::certify::{Limbs, Located, RefusedSpan, SsiLimb};
 use super::march::{
-    MarchContext, Settle, TransversalityData, Unsettled, decide_transversality, newton_refine,
-    within,
+    BranchEnd, MarchContext, Settle, TransversalityData, Unsettled, decide_transversality,
+    newton_refine, within,
 };
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
-use super::{BranchBound, SSI_FIT_DEGREE, SsiError};
+use super::{BranchBound, Fitted, SsiError, fit};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
+
+/// The fewest samples a branch's fit is measured on ([`fit_minimum`]).
+// work-bound: unspendable — a floor every branch is brought up to, and no loop's end
+pub(crate) const FEWEST_SAMPLES: usize = 4;
+
+/// The gaps between samples a refused span is halved on without new ones
+/// (D9; module docs): each half then still has two.
+// work-bound: unspendable — no loop: says which spans take new samples
+const SPAN_GAPS: usize = 4;
+
+/// **What a certified carrier was fitted to, for a reader past the
+/// certificate to ask it on shorter spans**: the branch's states and the
+/// carrier's breaks with every span that holds two gaps between samples
+/// halved. There is none where no span does: the carrier then stands on
+/// the branch's samples, as fine as refinement makes one, and a refusal of
+/// it stands (module docs).
+#[derive(Clone, Debug)]
+pub(crate) struct Finer {
+    /// The states, end to end.
+    states: Vec<f64>,
+    breaks: Vec<f64>,
+}
+
+/// A followed branch, as refinement takes it.
+pub(crate) struct Marched<const N: usize> {
+    /// Its states, in order; a closed branch's last is its first again.
+    pub(crate) states: Vec<[f64; N]>,
+    /// How it ends.
+    pub(crate) end: BranchEnd,
+}
+
+/// A round's carrier, as its certificate takes it.
+pub(crate) struct Candidate<'a, const N: usize> {
+    /// The branch's states.
+    pub(crate) states: &'a [[f64; N]],
+    /// The states' points.
+    pub(crate) points: &'a [Point3<f64>],
+    /// The carrier fitted to them.
+    pub(crate) fitted: &'a Fitted,
+}
 
 /// Where refinement stopped short of a certificate
 /// ([`SsiError::RefinementExhausted`]).
@@ -107,11 +166,14 @@ pub enum ResidualTrend {
 
 /// One refinement round's refusal, as the certificate reported it. The
 /// certificate stops at the first limb that refuses, so a round names
-/// that limb alone, and a later round can name another.
+/// that limb alone, and a later round can name another. A round limb 3
+/// refused is not recorded: it leaves no residual to follow.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RefusedRound {
-    /// The samples the refused carrier was fitted through.
+    /// The samples of the branch the refused carrier was fitted to.
     pub samples: usize,
+    /// The spans the refused carrier stood on.
+    pub spans: usize,
     /// The limb that refused.
     pub limb: SsiLimb,
     /// What it read.
@@ -166,40 +228,115 @@ pub(crate) fn stopped_falling(
     }
 }
 
-/// Fit and certify `states`, refining them where the certificate
-/// refuses (module docs) until it certifies.
+/// Fit and certify the branch `marched`, refining it where the
+/// certificate refuses (module docs) until it certifies.
 ///
 /// # Errors
 ///
 /// [`fit_minimum`]'s refusals, the sized one bounded by `bounded_by`;
 /// `SsiError::PolylineNotOneArc` where a refined midpoint shows its
 /// gap does not hold one arc; a refusal the certificate does not locate
-/// (limb 3, a foot point, a limb whose margin is no number, the fit), as
-/// it is; and a located one that refinement cannot answer as
-/// [`SsiError::RefinementExhausted`], naming where it stopped, on how
-/// many samples, and every round's refusal.
+/// (limb 3 where no span is left to halve, a foot point, a limb whose
+/// margin is no number, the fit), as it is; and a located one that
+/// refinement cannot answer as [`SsiError::RefinementExhausted`], naming
+/// where it stopped, on how many samples, and every round's refusal.
 pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
     sys: &S,
-    states: Vec<[f64; N]>,
+    marched: Marched<N>,
     ctx: &MarchContext<N>,
     band: Band,
-    mut certify: impl FnMut(&[[f64; N]], Limbs) -> Result<C, Located>,
-) -> Result<C, SsiError>
+    certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
+) -> Result<(C, Option<Finer>), SsiError>
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
-    let mut states = fit_minimum(sys, states, ctx, band)?;
+    let Marched { states, end } = marched;
+    let states = fit_minimum(sys, states, ctx, band)?;
+    refine_from(
+        sys,
+        (Marched { states, end }, fit::first_breaks(end)),
+        ctx,
+        band,
+        certify,
+    )
+}
+
+/// **A certified carrier on shorter spans**: the branch `finer` was kept
+/// of, which ends as `end`, fitted on its halved breaks and certified as
+/// [`refine_by_certificate`] certifies one.
+///
+/// # Errors
+///
+/// As [`refine_by_certificate`], but for its minimum.
+pub(crate) fn refine_finer<const M: usize, const N: usize, S, C>(
+    sys: &S,
+    (finer, end): (&Finer, BranchEnd),
+    ctx: &MarchContext<N>,
+    band: Band,
+    certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
+) -> Result<(C, Option<Finer>), SsiError>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let (states, _) = finer.states.as_chunks::<N>();
+    let marched = Marched {
+        states: states.to_vec(),
+        end,
+    };
+    refine_from(sys, (marched, finer.breaks.clone()), ctx, band, certify)
+}
+
+/// [`refine_by_certificate`] from the breaks given.
+fn refine_from<const M: usize, const N: usize, S, C>(
+    sys: &S,
+    (marched, mut breaks): (Marched<N>, Vec<f64>),
+    ctx: &MarchContext<N>,
+    band: Band,
+    mut certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
+) -> Result<(C, Option<Finer>), SsiError>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let Marched { mut states, end } = marched;
     let mut earlier: Vec<RefusedRound> = Vec::new();
     let mut before: Option<RefusedResidual> = None;
     let mut tube_asked = false;
     loop {
-        let (error, at) = match certify(&states, Limbs::All) {
-            Ok(certified) => return Ok(certified),
+        let followed = fit::Followed::of(sys, &states, end)?;
+        // question-mark: not-a-search — a spline that does not form on these breaks forms on no
+        //   finer ones.
+        let (fitted, placed) = followed.place(breaks, band.zero())?;
+        let points = followed.points();
+        let mut certify = |limbs| {
+            let candidate = Candidate {
+                states: &states,
+                points: &points,
+                fitted: &fitted,
+            };
+            certify(candidate, limbs)
+        };
+        let (error, at) = match certify(Limbs::All) {
+            Ok(certified) => {
+                let finer = halved_on_samples(&followed, &placed).map(|breaks| Finer {
+                    states: states.as_flattened().to_vec(),
+                    breaks,
+                });
+                return Ok((certified, finer));
+            }
             Err(Located {
                 error,
                 at: Some(at),
             }) => (error, at),
-            Err(Located { error, at: None }) => return Err(error),
+            Err(Located { error, at: None }) => {
+                match halved_on_samples(&followed, &placed).filter(|_| undecided_tube(&error)) {
+                    Some(halved) => {
+                        breaks = halved;
+                        before = None;
+                        continue;
+                    }
+                    None => return Err(error),
+                }
+            }
         };
         let stalled = stopped_falling(before, Some(at.refusal.residual));
         // A refused residual that stopped falling may be a carrier across
@@ -214,28 +351,38 @@ where
             if let Err(Located {
                 error: tube,
                 at: located,
-            }) = certify(&states, Limbs::Tube)
+            }) = certify(Limbs::Tube)
             {
                 if at.refusal.rectangle {
                     return Err(error);
                 }
                 if located.is_none() {
-                    return Err(tube);
+                    match halved_on_samples(&followed, &placed).filter(|_| undecided_tube(&tube)) {
+                        // Asked again once the residual stalls on the
+                        // finer carrier.
+                        Some(halved) => {
+                            tube_asked = false;
+                            breaks = halved;
+                            before = None;
+                            continue;
+                        }
+                        None => return Err(tube),
+                    }
                 }
             }
         }
-        // The fit just read these same points, so this does not refuse.
         // question-mark: not-a-search — each round's read is the next one's premise.
-        let Some(halved) = halve_spans(sys, &states, &at.spans, ctx, band)? else {
-            return Err(error);
-        };
-        let Halved {
-            finer,
-            in_band,
-            unsettled,
-            off_domain,
-        } = halved;
-        let stop = if finer.len() == states.len() {
+        let round = halve_spans(sys, (&states, &followed), &placed, &at.spans, (ctx, band))?;
+        let (
+            Halved {
+                finer,
+                in_band,
+                unsettled,
+                off_domain,
+            },
+            halved,
+        ) = round;
+        let stop = if finer.len() == states.len() && halved.len() == placed.len() {
             Some(RefineStop::NothingToHalve {
                 in_band,
                 unsettled,
@@ -257,23 +404,50 @@ where
             return Err(SsiError::RefinementExhausted {
                 stop,
                 samples: states.len(),
+                spans: placed.len() - 1,
                 refusal: Box::new(error),
                 earlier,
             });
         }
         earlier.push(RefusedRound {
             samples: states.len(),
+            spans: placed.len() - 1,
             limb: at.refusal.limb,
             margin: at.refusal.round(),
         });
         before = Some(at.refusal.residual);
         states = finer;
+        breaks = halved;
     }
 }
 
-/// `states` with the gaps `spans` meet halved, one gap on each side of
-/// them with them (module docs), and what each selected gap's midpoint
-/// did.
+/// Whether `error` is limb 3's refusal of a tube it did not decide, which
+/// one laid over shorter spans may: a clearance in the band or straddling
+/// it, a chain not proved one arc, or one that measured nothing. A tube
+/// whose crossing is decided zero is the surfaces' own
+/// ([`SsiError::TubeStraddles`]).
+fn undecided_tube(error: &SsiError) -> bool {
+    matches!(
+        error,
+        SsiError::CertificateEscalated {
+            limb: SsiLimb::Tube,
+            ..
+        } | SsiError::TubeNotOneArc { .. }
+            | SsiError::TubeProbeSilent { .. }
+    )
+}
+
+/// `breaks` with every span that holds two gaps or more between samples
+/// halved, `None` where none does.
+fn halved_on_samples(followed: &fit::Followed, breaks: &[f64]) -> Option<Vec<f64>> {
+    let finer = followed.halved(breaks, |i| {
+        followed.gaps(breaks[i], breaks[i + 1]).len() >= 2
+    });
+    (finer.len() > breaks.len()).then_some(finer)
+}
+
+/// A branch's samples after a round ([`halve_spans`]), and what
+/// each selected gap's midpoint did.
 struct Halved<const N: usize> {
     finer: Vec<[f64; N]>,
     in_band: usize,
@@ -281,9 +455,11 @@ struct Halved<const N: usize> {
     off_domain: usize,
 }
 
-/// **The gaps between `states` that `spans` meet, halved** ([`Halved`]),
-/// the spans read on the chord parameters a fit of `states` takes.
-/// `None` where those parameters refuse.
+/// **The spans between `breaks` that `refused` meets, halved**,
+/// and with them the gaps between samples of a span that holds fewer than
+/// [`SPAN_GAPS`]. Such a span is halved only where one of its gaps was: a
+/// span no new sample stands in would be fitted to what refused it. A
+/// refusal at one parameter meets the spans it stands on the end of.
 ///
 /// # Errors
 ///
@@ -291,32 +467,46 @@ struct Halved<const N: usize> {
 /// not settle and the surfaces are near tangent there.
 fn halve_spans<const M: usize, const N: usize, S>(
     sys: &S,
-    states: &[[f64; N]],
-    spans: &[RefusedSpan],
-    ctx: &MarchContext<N>,
-    band: Band,
-) -> Result<Option<Halved<N>>, SsiError>
+    (states, followed): (&[[f64; N]], &fit::Followed),
+    breaks: &[f64],
+    refused: &[RefusedSpan],
+    (ctx, band): (&MarchContext<N>, Band),
+) -> Result<(Halved<N>, Vec<f64>), SsiError>
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
-    let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-    let Ok(params) = NurbsCurve3::<f64>::chord_parameters(&points) else {
-        return Ok(None);
+    let meets = |lo: f64, hi: f64| {
+        refused
+            .iter()
+            .any(|r| (r.lo < hi && lo < r.hi) || (r.lo == r.hi && lo <= r.lo && r.lo <= hi))
     };
-    let hit: Vec<bool> = params
+    // Each refused span's gaps, where it is short of them.
+    let short: Vec<Option<core::ops::Range<usize>>> = breaks
         .windows(2)
-        .map(|t| spans.iter().any(|r| r.lo <= t[1] && r.hi >= t[0]))
+        .map(|span| {
+            meets(span[0], span[1]).then(|| {
+                let gaps = followed.gaps(span[0], span[1]);
+                if gaps.len() < SPAN_GAPS { gaps } else { 0..0 }
+            })
+        })
         .collect();
+    let mut wanted = vec![false; states.len()];
+    for gap in short.iter().flatten().cloned().flatten() {
+        wanted[gap] = true;
+    }
     let (mut in_band, mut unsettled, mut off_domain) = (0usize, 0usize, 0usize);
+    let mut settled = vec![false; states.len()];
     let mut finer = Vec::with_capacity(2 * states.len());
     for (i, pair) in states.windows(2).enumerate() {
         finer.push(pair[0]);
-        let selected = hit[i] || (i > 0 && hit[i - 1]) || hit.get(i + 1).copied().unwrap_or(false);
-        if !selected {
+        if !wanted[i] {
             continue;
         }
         match halve(sys, &pair[0], &pair[1], ctx, band) {
-            Halving::Settled(mid) => finer.push(mid),
+            Halving::Settled(mid) => {
+                settled[i] = true;
+                finer.push(mid);
+            }
             Halving::InBand(_) => in_band += 1,
             Halving::Unsettled(_) => unsettled += 1,
             Halving::OffDomain => off_domain += 1,
@@ -324,17 +514,23 @@ where
         }
     }
     finer.extend(states.last().copied());
-    Ok(Some(Halved {
+    let breaks = followed.halved(breaks, |i| {
+        short[i]
+            .clone()
+            .is_some_and(|gaps| gaps.is_empty() || settled[gaps].contains(&true))
+    });
+    let round = Halved {
         finer,
         in_band,
         unsettled,
         off_domain,
-    }))
+    };
+    Ok((round, breaks))
 }
 
-/// **The fit's minimum** (C3): `states` given the cubic's
-/// `SSI_FIT_DEGREE + 1` samples where it has fewer. Each round halves the
-/// longest gap whose midpoint settles ([`halve`]), so a polyline reaches
+/// **The fit's minimum** (C3): `states` given [`FEWEST_SAMPLES`]
+/// samples where it has fewer. Each round halves the
+/// longest gap whose midpoint settles ([`halve`]), so a branch reaches
 /// the minimum exactly.
 ///
 /// # Errors
@@ -359,7 +555,7 @@ where
 {
     let chord =
         |states: &[[f64; N]], i: usize| (sys.point(&states[i + 1]) - sys.point(&states[i])).norm();
-    'round: while states.len() < SSI_FIT_DEGREE + 1 {
+    'round: while states.len() < FEWEST_SAMPLES {
         let mut gaps: Vec<usize> = (0..states.len().saturating_sub(1)).collect();
         gaps.sort_by(|&i, &j| {
             chord(&states, j)
@@ -424,6 +620,7 @@ where
                     off_domain,
                 },
                 samples: states.len(),
+                spans: 0,
                 refusal: Box::new(SsiError::TraceUnresolved {
                     samples: states.len(),
                     step: gaps.first().map_or(0.0, |&i| chord(&states, i)),
@@ -518,11 +715,13 @@ mod tests {
     use geom_core::{Band, MarginDiag};
 
     use super::{
-        BranchBound, Limbs, Located, RefineStop, RefusedResidual, RefusedRound, ResidualTrend,
-        RoundMargin, SsiError, SsiLimb, refine_by_certificate, stopped_falling,
+        BranchBound, BranchEnd, Candidate, Limbs, Located, Marched, RefineStop, RefusedResidual,
+        RefusedRound, ResidualTrend, RoundMargin, SsiError, SsiLimb, refine_by_certificate,
+        refine_finer, stopped_falling,
     };
+    use crate::recourse::{Classified, Refused};
     use crate::ssi::SSI_MAX_STEPS;
-    use crate::ssi::certify::{LimbRefusal, RefusedSpan, Spans};
+    use crate::ssi::certify::{LimbRefusal, OneArcRefusal, RefusedSpan, Spans};
     use crate::ssi::march::MarchContext;
     use crate::ssi::march::tests::{FixedSpeedR3, unit_ctx};
     use crate::ssi::march::{NormalPair, TransversalityData};
@@ -562,32 +761,66 @@ mod tests {
         }
     }
 
+    /// The `x` coordinates of the ends of a candidate's spans, on the `x`
+    /// axis from −0.8 to 0.8.
+    fn ends(candidate: &Candidate<'_, 3>) -> Vec<f64> {
+        candidate
+            .fitted
+            .net
+            .knot_values()
+            .breakpoints()
+            .map(|t| 1.6 * t - 0.8)
+            .collect()
+    }
+
     /// A certificate stand-in over the `x` axis from −0.8 to 0.8: it
-    /// refuses `[lo, hi]` in `x` while any gap meeting it is longer than
-    /// `longest`, reading the longest such gap, and otherwise passes the
-    /// states through.
+    /// refuses `[lo, hi]` in `x` while any span meeting it is longer than
+    /// `longest`, reading the longest such span, and otherwise passes the
+    /// spans' ends and the samples through.
     fn refusing(
         lo: f64,
         hi: f64,
         longest: f64,
-    ) -> impl FnMut(&[[f64; 3]]) -> Result<Vec<[f64; 3]>, Located> {
-        move |states| {
-            let widest = states
+    ) -> impl FnMut(&Candidate<'_, 3>) -> Result<(Vec<f64>, Vec<f64>), Located> {
+        move |candidate| {
+            let ends = ends(candidate);
+            let widest = ends
                 .windows(2)
-                .filter(|g| g[1][0] >= lo && g[0][0] <= hi)
-                .map(|g| g[1][0] - g[0][0])
+                .filter(|g| g[1] >= lo && g[0] <= hi)
+                .map(|g| g[1] - g[0])
                 .fold(0.0, f64::max);
             if widest > longest {
                 Err(refusal(lo, hi, widest))
             } else {
-                Ok(states.to_vec())
+                Ok((ends, xs(candidate.states)))
             }
         }
     }
 
+    /// An open branch through `states`, fitted as the kernel fits one that
+    /// is not cut, whose end spans are as long as any other.
+    fn marched(states: Vec<[f64; 3]>) -> Marched<3> {
+        let bottom = crate::ssi::ChartSide {
+            fixed: crate::ssi::ChartAxis::V,
+            end: crate::ssi::ChartEnd::Low,
+        };
+        let rim = |t| crate::ssi::BoundaryPoint {
+            chart: crate::ssi::BoundaryChart::First,
+            side: bottom,
+            t,
+        };
+        Marched {
+            states,
+            end: BranchEnd::Rim {
+                from: rim(0.0),
+                to: rim(1.0),
+            },
+        }
+    }
+
     /// Five states 0.4 apart along the `x` axis.
-    fn axis_states() -> Vec<[f64; 3]> {
-        [-0.8, -0.4, 0.0, 0.4, 0.8].map(|x| [x, 0.0, 0.0]).to_vec()
+    fn axis_states() -> Marched<3> {
+        marched([-0.8, -0.4, 0.0, 0.4, 0.8].map(|x| [x, 0.0, 0.0]).to_vec())
     }
 
     /// The unit context with the kernel's step budget.
@@ -598,36 +831,125 @@ mod tests {
         }
     }
 
-    /// **Refinement halves the gaps the certificate refused and their
-    /// neighbours, and no others.** The stand-in refuses `|x| ≤ 0.05`
-    /// until the gaps meeting it are at most 0.1 long. The first round
-    /// halves the two gaps about 0 and their neighbours, the outer gaps;
-    /// the second halves the two gaps about 0 again and their neighbours
-    /// out to ±0.4, so the outer gaps, never refused, are halved once.
+    /// **Refinement halves the spans the certificate refused, and no
+    /// others**, and gives a span its gaps' midpoints where it is short of
+    /// samples. The stand-in refuses `|x| ≤ 0.05` until the spans meeting
+    /// it are at most 0.1 long. The straight line is one span over four
+    /// gaps, halved as it is; each half then holds two gaps, so from there
+    /// on the two spans about 0 are halved with their gaps, and the spans
+    /// they leave behind keep theirs.
     #[test]
-    fn refinement_halves_the_refused_gaps_and_their_neighbours() {
+    fn refinement_halves_the_refused_spans_alone() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let sys = FixedSpeedR3::at_speed(1.0);
         let ctx = kernel_ctx(band);
-        let mut rounds = 0;
-        let mut certify = refusing(-0.05, 0.05, 0.1);
-        let out = refine_by_certificate(&sys, axis_states(), &ctx, band, |s, limbs| {
-            if limbs == Limbs::Tube {
-                return Ok(s.to_vec());
-            }
-            rounds += 1;
-            certify(s)
-        })
-        .unwrap();
+        let mut seen = Vec::new();
+        let mut certify = refusing(-0.05, 0.05, 0.1 + 1e-12);
+        let ((ends, samples), _) =
+            refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| {
+                if limbs == Limbs::Tube {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                seen.push((ends(&c).len() - 1, c.states.len()));
+                certify(&c)
+            })
+            .unwrap();
+        let close = |got: &[f64], want: &[f64]| {
+            got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-12)
+        };
+        let want = [-0.8, -0.4, -0.2, -0.1, 0.0, 0.1, 0.2, 0.4, 0.8];
+        assert!(close(&ends, &want), "the refused spans alone: {ends:?}");
         let want = [
-            -0.8, -0.6, -0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8,
+            -0.8, -0.6, -0.4, -0.3, -0.2, -0.15, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4,
+            0.6, 0.8,
         ];
-        let got = xs(&out);
+        assert!(close(&samples, &want), "their gaps' midpoints: {samples:?}");
+        assert_eq!(seen, [(1, 5), (2, 5), (4, 9), (6, 13), (8, 17)]);
+    }
+
+    /// **An undecided tube halves every span that holds two gaps, on the
+    /// samples there are**: a straight line of five samples starts on one
+    /// span, and a limb 3 that asks for spans of at most 0.4 gets them with
+    /// no sample added. One that nothing answers is asked down to a span a
+    /// gap, and its refusal is then returned as it is. One whose crossing
+    /// is decided zero is returned at once.
+    #[test]
+    fn an_undecided_tube_halves_the_spans_on_their_samples() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        let ctx = kernel_ctx(band);
+        let run = |longest: f64, tube: fn() -> SsiError| {
+            let mut seen = Vec::new();
+            let got = refine_by_certificate(&sys, axis_states(), &ctx, band, |c, _| {
+                let ends = ends(&c);
+                seen.push((ends.len() - 1, c.states.len()));
+                let widest = ends.windows(2).map(|g| g[1] - g[0]).fold(0.0, f64::max);
+                if widest > longest {
+                    Err(Located::from(tube()))
+                } else {
+                    Ok(())
+                }
+            });
+            (got, seen)
+        };
+        let undecided = || SsiError::TubeNotOneArc {
+            rungs: 1,
+            cause: OneArcRefusal::Unlinked,
+        };
+        let (got, seen) = run(0.4 + 1e-12, undecided);
+        assert!(got.is_ok(), "{got:?}");
+        assert_eq!(seen, [(1, 5), (2, 5), (4, 5)]);
+        let (got, seen) = run(0.0, undecided);
         assert!(
-            got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-12),
-            "the refused gaps and their neighbours: {got:?}"
+            matches!(got, Err(SsiError::TubeNotOneArc { .. })),
+            "{got:?}"
         );
-        assert_eq!(rounds, 3, "two refusals and the pass");
+        assert_eq!(seen, [(1, 5), (2, 5), (4, 5)]);
+        let decided = || SsiError::TubeStraddles {
+            verdict: Refused::Zero(Classified {
+                margin: MarginDiag::value(0.0),
+                band: Band::new(1.0e-9, 1.0e-8).unwrap(),
+            }),
+            boxes: 1,
+            stop: None,
+        };
+        let (got, seen) = run(0.0, decided);
+        assert!(
+            matches!(got, Err(SsiError::TubeStraddles { .. })),
+            "{got:?}"
+        );
+        assert_eq!(seen, [(1, 5)]);
+    }
+
+    /// **A carrier that certified is asked finer until its samples are
+    /// spent** ([`refine_finer`]): five samples on one span, every fit
+    /// certified, give two spans when asked again and four after that, no
+    /// sample added, and then nothing finer to ask, with each finer carrier
+    /// through the same states.
+    ///
+    /// Red against: the carrier's breaks kept unhalved, a halving offered
+    /// where every span holds one gap, and the states kept of another
+    /// round.
+    #[test]
+    fn a_certified_carrier_is_asked_finer_until_its_samples_are_spent() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        let ctx = kernel_ctx(band);
+        let states = |c: &Candidate<'_, 3>| -> Vec<f64> { c.states.iter().map(|s| s[0]).collect() };
+        let take = |c: Candidate<'_, 3>, _| Ok((ends(&c).len() - 1, states(&c)));
+        let marched = axis_states();
+        let end = marched.end;
+        let ((spans, first), mut finer) =
+            refine_by_certificate(&sys, marched, &ctx, band, take).unwrap();
+        let mut seen = vec![spans];
+        while let Some(kept) = finer {
+            let ((spans, through), next) =
+                refine_finer(&sys, (&kept, end), &ctx, band, take).unwrap();
+            assert_eq!(through, first, "the branch's own samples");
+            seen.push(spans);
+            finer = next;
+        }
+        assert_eq!((first.len(), seen), (5, vec![1, 2, 4]));
     }
 
     /// **Refinement stops at the band, carrying every round's refusal**:
@@ -643,20 +965,20 @@ mod tests {
         let mut finest = f64::INFINITY;
         let mut seen = Vec::new();
         let mut certify = refusing(0.0, 0.0, 0.0);
-        let r = refine_by_certificate(&sys, axis_states(), &ctx, band, |s, limbs| {
+        let r = refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| {
             if limbs == Limbs::Tube {
-                return Ok(s.to_vec());
+                return Ok((Vec::new(), Vec::new()));
             }
-            for g in s.windows(2) {
+            for g in c.states.windows(2) {
                 finest = finest.min(g[1][0] - g[0][0]);
             }
-            let verdict = certify(s);
+            let verdict = certify(&c);
             if let Err(Located {
                 error: SsiError::CertificateLimb { margin, .. },
                 ..
             }) = &verdict
             {
-                seen.push((s.len(), *margin));
+                seen.push((c.states.len(), ends(&c).len() - 1, *margin));
             }
             verdict
         });
@@ -670,6 +992,7 @@ mod tests {
                     },
                 refusal,
                 samples,
+                spans,
                 earlier,
             }) => {
                 assert!(
@@ -691,22 +1014,20 @@ mod tests {
                     seen.len(),
                     "a round per refused carrier, the last as the refusal"
                 );
-                for (round, (n, margin)) in earlier.iter().zip(&seen) {
+                for (round, (n, spans, margin)) in earlier.iter().zip(&seen) {
                     assert_eq!(
                         *round,
                         RefusedRound {
                             samples: *n,
+                            spans: *spans,
                             limb: SsiLimb::HullSupChart,
                             margin: RoundMargin::Over(*margin),
                         },
                         "each round as it was refused"
                     );
                 }
-                assert_eq!(
-                    samples,
-                    seen.last().unwrap().0,
-                    "the last carrier's samples"
-                );
+                let (n, on, _) = seen.last().unwrap();
+                assert_eq!((samples, spans), (*n, *on), "the last carrier's");
             }
             other => panic!("expected refinement exhausted at the band, got {other:?}"),
         }
@@ -719,9 +1040,9 @@ mod tests {
     /// **A floor refinement cannot pass meets the step budget, typed,
     /// with the floor in its history.** The stand-in refuses the whole
     /// branch at a margin that does not move, as an enclosure's floor
-    /// would, so every round doubles the samples; the round that would
-    /// overrun the context's 64 steps is not taken, and every round reads
-    /// the same margin.
+    /// would, so every round doubles the spans, and the samples from the round
+    /// a half is short of them; the round that would overrun the context's 64
+    /// steps is not taken, and every round reads the same margin.
     #[test]
     fn a_flat_margin_stops_at_the_step_budget_with_its_history() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -743,7 +1064,9 @@ mod tests {
                 assert_eq!(trend, ResidualTrend::Stalled, "the flat residual stalled");
                 assert_eq!(samples, 65, "the doubling the wall stopped: 128 steps next");
                 let counts: Vec<usize> = earlier.iter().map(|r| r.samples).collect();
-                assert_eq!(counts, [5, 9, 17, 33], "the samples doubled each round");
+                assert_eq!(counts, [5, 5, 9, 17, 33], "the samples doubled each round");
+                let spans: Vec<usize> = earlier.iter().map(|r| r.spans).collect();
+                assert_eq!(spans, [1, 2, 4, 8, 16], "and the spans");
                 assert!(
                     earlier
                         .iter()
@@ -756,7 +1079,7 @@ mod tests {
     }
 
     /// **A residual still falling meets the step budget as the branch's
-    /// size.** The stand-in's bound halves as the samples double, so no
+    /// size.** The stand-in's bound halves as the spans double, so no
     /// two rounds show it stalled: limb 3 is never asked, and the wall's
     /// trend is `Falling`.
     #[test]
@@ -765,10 +1088,10 @@ mod tests {
         let sys = FixedSpeedR3::at_speed(1.0);
         let ctx = unit_ctx(band);
         #[allow(clippy::cast_precision_loss)]
-        let r: Result<(), _> =
-            refine_by_certificate(&sys, axis_states(), &ctx, band, |s, limbs| match limbs {
+        let r: Result<((), _), _> =
+            refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| match limbs {
                 Limbs::Tube => panic!("limb 3 asked of a residual still falling"),
-                Limbs::All => Err(refusal(-0.8, 0.8, 1.0e-6 / s.len() as f64)),
+                Limbs::All => Err(refusal(-0.8, 0.8, 1.0e-6 / ends(&c).len() as f64)),
             });
         match r {
             Err(SsiError::RefinementExhausted {
@@ -812,27 +1135,27 @@ mod tests {
         }
     }
 
-    /// **A refusal that creeps one gap a round is bounded.** The
-    /// stand-in refuses only the leftmost gap longer than 1e-3, so the
-    /// branch would certify on 1601 samples, more than the context's 64
-    /// steps: refusal by refusal, the leftmost coarse gap moves right. A
-    /// refused gap is halved with at least one neighbour, so a round adds
-    /// at least two samples and the rounds are at most `(64 − 4)/2 + 1`;
-    /// the refusal names the step budget.
+    /// **A refusal that creeps one span a round is bounded.** The
+    /// stand-in refuses only the leftmost span longer than 1e-3, so the
+    /// branch would certify on 1600 spans, over more samples than the
+    /// context's 64 steps: refusal by refusal, the leftmost coarse span
+    /// moves right. A round halves a span that holds four gaps or adds a
+    /// sample, so the rounds are at most twice the budget; the refusal
+    /// names the step budget.
     #[test]
-    fn a_creeping_refusal_is_bounded_by_the_neighbours_it_halves() {
+    fn a_creeping_refusal_is_bounded_by_the_budget() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let sys = FixedSpeedR3::at_speed(1.0);
         let ctx = unit_ctx(band);
         let tau = 1.0e-3;
         let mut calls = 0usize;
-        let r = refine_by_certificate(&sys, axis_states(), &ctx, band, |s: &[[f64; 3]], limbs| {
+        let r = refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| {
             if limbs == Limbs::Tube {
                 return Ok(());
             }
             calls += 1;
-            match s.windows(2).find(|g| g[1][0] - g[0][0] > tau) {
-                Some(g) => Err(refusal(g[0][0] + 1e-12, g[1][0] - 1e-12, g[1][0] - g[0][0])),
+            match ends(&c).windows(2).find(|g| g[1] - g[0] > tau) {
+                Some(g) => Err(refusal(g[0] + 1e-12, g[1] - 1e-12, g[1] - g[0])),
                 None => Ok(()),
             }
         });
@@ -845,8 +1168,7 @@ mod tests {
             other => panic!("expected refinement exhausted at the step budget, got {other:?}"),
         };
         assert_eq!(rounds, calls, "a round per refused carrier");
-        let bound = (ctx.max_steps - 4) / 2 + 1;
-        assert!(calls <= bound, "{calls} rounds, bound {bound}");
+        assert!(calls <= 2 * ctx.max_steps, "{calls} rounds");
     }
 
     /// The parabola `y = 4x²`: a gap across its vertex from `x = −½` to
@@ -932,7 +1254,7 @@ mod tests {
         }
     }
 
-    /// **The fit's minimum halves the longest gap to the cubic's four
+    /// **The fit's minimum halves the longest gap to its four
     /// samples, keeping a midpoint wherever it settles.** On the
     /// hairpin, two states 0.2 apart across the vertex take four samples,
     /// each settled onto the locus; two states 1 apart across it keep
@@ -950,7 +1272,7 @@ mod tests {
         for xs in [[-0.1, 0.1], [-0.5, 0.5]] {
             let four = fit_minimum(&sys, on_hairpin(&xs), &ctx, band)
                 .unwrap_or_else(|e| panic!("{xs:?}: {e}"));
-            assert_eq!(four.len(), 4, "{xs:?}: the cubic's four: {four:?}");
+            assert_eq!(four.len(), 4, "{xs:?}: the fit's four: {four:?}");
             assert!(
                 four.iter()
                     .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.meters()),
@@ -1007,11 +1329,11 @@ mod tests {
             other => panic!("across the hole: expected nothing to halve, got {other:?}"),
         }
         let states: Vec<[f64; 3]> = [-0.8, -0.4, 0.4, 0.8].map(|x| [x, 0.0, 0.0]).to_vec();
-        let r = refine_by_certificate(&sys, states, &ctx, band, |s: &[[f64; 3]], limbs| {
+        let r = refine_by_certificate(&sys, marched(states), &ctx, band, |c, limbs| {
             if limbs == Limbs::Tube {
                 return Ok(());
             }
-            match s.windows(2).find(|g| g[0][0] < 0.0 && g[1][0] > 0.0) {
+            match c.states.windows(2).find(|g| g[0][0] < 0.0 && g[1][0] > 0.0) {
                 Some(g) => Err::<(), _>(refusal(g[0][0] + 1e-12, g[1][0] - 1e-12, 1.0)),
                 None => Ok(()),
             }
@@ -1050,7 +1372,7 @@ mod tests {
             [0.1, 0.1, 0.0],
             [0.2, 0.1, 0.0],
         ];
-        let r = refine_by_certificate(&sys, states, &ctx, band, |_: &[[f64; 3]], _| {
+        let r = refine_by_certificate(&sys, marched(states), &ctx, band, |_, _| {
             Err::<(), _>(refusal(-1.0, 1.0, 1.0))
         });
         assert!(

@@ -4114,7 +4114,7 @@ mod tests {
             .iter()
             .map(|a| Point3::new(radius * a.cos(), radius * a.sin(), 0.0))
             .collect();
-        let hoop = geom::PeriodicNurbs3::new(angles, control, tau).unwrap();
+        let hoop = geom::PeriodicNurbs3::new(3, angles, control, tau).unwrap();
         let floor = plane(Vec3::unit_z());
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         for (what, turn, spline, start) in [

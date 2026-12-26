@@ -23,7 +23,7 @@
 //!   carrier. The unit-coordinate angle alone is not a foot: its point
 //!   lies up to `(1 + a/b)·d` from a point `d` off the ellipse. Over the
 //!   whole carrier, a clamped spline's foot is held to its domain, and a
-//!   periodic cubic's is free to leave its turn, since the loop runs on.
+//!   periodic spline's is free to leave its turn, since the loop runs on.
 //!
 //! Over an interval, a line's and a circle's foot is the whole carrier's
 //! nearest point, which the interval's own reading of its ends places
@@ -1148,7 +1148,7 @@ impl<T: Decide> Curve3<T> {
     /// settled from `near` clamped into the interval, the search held to
     /// it. The foot is no farther from `q` than the interval's own ends:
     /// an end nearer than the settled foot is settled from in turn.
-    /// A periodic cubic's ([`Curve3::Periodic`]) is held to the interval
+    /// A periodic spline's ([`Curve3::Periodic`]) is held to the interval
     /// like any other spline's
     /// (`rows::a_periodic_cubics_foot_over_a_span_is_held_to_it`); its
     /// whole-carrier foot ([`Self::foot`]) is free, held to nothing, since
@@ -1166,7 +1166,7 @@ impl<T: Decide> Curve3<T> {
 
     /// [`Self::foot`] and [`Self::foot_within`]'s one search, `hold` the
     /// interval the foot is held to, `None` for the whole carrier: a
-    /// clamped spline's whole carrier is its domain, and a periodic cubic's
+    /// clamped spline's whole carrier is its domain, and a periodic spline's
     /// runs on past its turn, held to nothing. A nearest kind's foot is
     /// held to nothing either: clamped, a circle's would name an end where
     /// a box of the point's angle lies astride the arc's gap, which only

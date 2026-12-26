@@ -2028,10 +2028,21 @@ struct Cover<T: Real> {
     stop: Option<CoverStop>,
 }
 
+/// How long a link of the narrow rung's first cover may be, against the
+/// longest side of the box about the whole carrier
+/// ([`CoverBase::shortened`]).
+const NARROW_LINK: f64 = 1.0 / 200.0;
+
+/// The most parts one link is cut into for that: more than a link as long
+/// as the carrier's box needs, one longer staying whole.
+// work-bound: construction — the link stands on fewer parts than its length asks
+const NARROW_PARTS: u32 = 256;
+
 /// **Limb 3's cover of a carrier** (C2): one box per span of its
-/// [`refined_net`], from the span's control hull (containment by the
-/// convex-hull property, positive weights making the rational basis a
-/// partition of unity), and at a rung, the parts those spans are halved
+/// [`refined_net`], the hull of the span's own Bézier points (containment
+/// by the convex-hull property, positive weights making the rational basis
+/// a partition of unity; the net's window over the span would hold the
+/// spans beside it too), and at a rung, the parts those spans are halved
 /// into ([`Self::at`]). The carrier is read and never changed: a part is
 /// a piece of the same curve over half the span.
 struct CoverBase<'a, T: CertifiedBounds> {
@@ -2105,10 +2116,59 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
                     .and_then(|window| window.restrict(ends).ok())
                     .unwrap_or_default()
             });
+            let rows = SpanRows { span, rows };
+            // The span's own piece: the window's hull takes in the control
+            // points of the spans beside it, a quintic's two on each side.
+            let raw = rows.part(span).unwrap_or(raw);
             out.links.push(out.link(raw, span, out.spans.len()));
-            out.spans.push(SpanRows { span, rows });
+            out.spans.push(rows);
         }
         out
+    }
+
+    /// **The first cover with each link cut into as many equal parts as
+    /// bring it within [`NARROW_LINK`] of the carrier**, each in the hull
+    /// of its own piece of the span, less a node end's, which is its cube's:
+    /// what the narrow rung is read over, since the pad read off that rung
+    /// is as wide as its boxes are long, however long the spans the carrier
+    /// is stored on. A link whose parts
+    /// do not read stays whole.
+    fn shortened(mut self, nodes: CubeHalves) -> Self {
+        let whole = self.links.iter().map(|l| l.raw).reduce(Box3::hull);
+        let longest = NARROW_LINK * whole.map_or(f64::NAN, Box3::width);
+        let last = self.links.len().saturating_sub(1);
+        self.links = (self.links.iter().enumerate())
+            .flat_map(|(i, link)| {
+                let cube = (i == 0 && nodes[0].is_some()) || (i == last && nodes[1].is_some());
+                let width = link.raw.width();
+                // A NaN width or share reads no part.
+                let parts = (1..=NARROW_PARTS)
+                    .find(|n| width <= longest * f64::from(*n))
+                    .filter(|_| !cube);
+                parts
+                    .and_then(|n| self.parts(link, n))
+                    .unwrap_or_else(|| vec![*link])
+            })
+            .collect();
+        self
+    }
+
+    /// `link` cut into `n` parts of equal span, `None` where two cuts are
+    /// one parameter or a part's hull is refused.
+    fn parts(&self, link: &Link<T>, n: u32) -> Option<Vec<Link<T>>> {
+        let (lo, hi) = link.span;
+        let rows = self.spans.get(link.base)?;
+        let at = |k: u32| match k {
+            0 => lo,
+            k if k == n => hi,
+            k => lo + (hi - lo) * (f64::from(k) / f64::from(n)),
+        };
+        (0..n)
+            .map(|k| {
+                let span = (at(k), at(k + 1));
+                (span.0 < span.1).then(|| Some(self.link(rows.part(span)?, span, link.base)))?
+            })
+            .collect()
     }
 
     /// The link of `raw` over `span`. Its axis is the carrier's own
@@ -2922,8 +2982,52 @@ struct SpanHull {
 /// first, `None` at an end that is not a node ([`SsiTube::Chart`]).
 pub(crate) type NodeHalves = [Option<(f64, f64)>; 2];
 
-/// Each nonempty span of the pcurve ([`SpanHull`]). `None` when any
-/// span's hull is refused ([`chart_tube`], [`span_windows`]).
+/// **A pcurve's homogeneous channels**, which a part of a span is
+/// restricted from ([`Self::part`]): `w·u`, `w·v` and the weights `w`.
+struct ChartRows {
+    channels: [Vec<Interval>; 2],
+    weights: Vec<Interval>,
+}
+
+impl ChartRows {
+    fn of<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Self {
+        let weights: Vec<Interval> = pcurve
+            .weights()
+            .iter()
+            .map(|&w| Interval::from_certified(w))
+            .collect();
+        let coords = pcurve.certified_coords();
+        let channels = [0, 1].map(|k: usize| {
+            (coords[k].iter().zip(&weights))
+                .map(|(&c, &w)| c * w)
+                .collect()
+        });
+        Self { channels, weights }
+    }
+
+    /// The control hull of the pcurve over `[a, b]` in its span `index`: its
+    /// Bézier points there. `None` where a row does not read.
+    fn part(&self, kv: &KnotVector, index: usize, (a, b): (f64, f64)) -> Option<UvRect> {
+        let row = |channel: &[Interval]| {
+            kv.with_coeffs(channel)?
+                .span(index)?
+                .restrict((Interval::from_certified(a), Interval::from_certified(b)))
+                .ok()
+        };
+        let w = row(&self.weights)?;
+        let hull = |channel: &[Interval]| least_and_greatest(&dehomogenize(&row(channel)?, &w)?);
+        Some(UvRect {
+            u: hull(&self.channels[0])?,
+            v: hull(&self.channels[1])?,
+        })
+    }
+}
+
+/// Each nonempty span of the pcurve ([`SpanHull`]), in the hull of its own
+/// Bézier points: the hull of its window's control points takes in the spans
+/// beside it, a quintic's two on each side, and a span whose points do not
+/// read has that one. `None` when any span's hull is refused ([`chart_tube`],
+/// [`span_windows`]).
 fn span_hulls<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
 ) -> Option<(&KnotVector, Vec<SpanHull>)> {
@@ -2933,6 +3037,7 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
     // knots are both the pcurve's, so the count is `NurbsCurve2::new`'s
     // fact and the refusal arm is unreachable by construction.
     let (cu, cv) = kv.with_coeffs(&coords[0]).zip(kv.with_coeffs(&coords[1]))?;
+    let rows = ChartRows::of(pcurve);
     let mut out = Vec::new();
     for index in kv.first_span()..=kv.last_span() {
         // Emptiness check and window construction are one step; both
@@ -2944,7 +3049,7 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
         let (u, v) = (hu.ends()?.pair(), hv.ends()?.pair());
         let (a, b) = (kv.knots()[index], kv.knots()[index + 1]);
         out.push(SpanHull {
-            hull: UvRect { u, v },
+            hull: rows.part(kv, index, (a, b)).unwrap_or(UvRect { u, v }),
             mid: geom::mid_param(a, b),
             ends: (a, b),
         });
@@ -2978,32 +3083,12 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
     }
     let index = (kv.first_span()..=kv.last_span())
         .find(|&i| kv.knots()[i] <= lo && hi <= kv.knots()[i + 1])?;
-    let coords = pcurve.certified_coords();
-    let weights: Vec<Interval> = pcurve
-        .weights()
-        .iter()
-        .map(|&w| Interval::from_certified(w))
-        .collect();
-    let part = |(a, b): (f64, f64)| -> Option<SpanHull> {
-        let row = |channel: &[Interval]| {
-            kv.with_coeffs(channel)?
-                .span(index)?
-                .restrict((Interval::from_certified(a), Interval::from_certified(b)))
-                .ok()
-        };
-        let w = row(&weights)?;
-        let hull = |channel: &[Interval]| -> Option<(f64, f64)> {
-            let homogeneous: Vec<Interval> =
-                channel.iter().zip(&weights).map(|(&c, &w)| c * w).collect();
-            least_and_greatest(&dehomogenize(&row(&homogeneous)?, &w)?)
-        };
+    let rows = ChartRows::of(pcurve);
+    let part = |ends: (f64, f64)| -> Option<SpanHull> {
         Some(SpanHull {
-            hull: UvRect {
-                u: hull(&coords[0])?,
-                v: hull(&coords[1])?,
-            },
-            mid: geom::mid_param(a, b),
-            ends: (a, b),
+            hull: rows.part(kv, index, ends)?,
+            mid: geom::mid_param(ends.0, ends.1),
+            ends,
         })
     };
     let (low, high) = (part((lo, mid))?, part((mid, hi))?);
@@ -3305,7 +3390,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
 }
 
 /// The most boxes a two-chart tube's chain has: consecutive span windows
-/// are hulled in runs of equal length to stay within it. A structure
+/// are hulled in runs to stay within it ([`pair_tube_chain`]). A structure
 /// choice (C6's `f64` lane): the one-arc proof walks every box's eight
 /// faces, so its cost grows with the count, and a box over several
 /// spans proves the same theorem over a wider region.
@@ -3317,6 +3402,13 @@ pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 /// spans hulled in runs so the chain has at most [`PAIR_TUBE_BOXES`],
 /// with the parameter midpoint of each run. Limb 3 proves over exactly
 /// these and the section's accounting banks exactly these.
+///
+/// The runs are of equal length along the curve, each chart coordinate
+/// measured against the windows' whole extent in it, and not of equal
+/// count: spans stand close where the fit asks for them, so runs of a
+/// count are long where it does not, and a loop's box over a long run
+/// bends too far to be a graph but in a narrow tube. Against its own
+/// extents a thin loop is a round one, and each run a sixteenth of it.
 ///
 /// `None` when either pcurve has no windows or the two disagree on their
 /// spans: both are fitted on the carrier's own parameter, so their spans
@@ -3330,26 +3422,65 @@ pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
     if wa.len() != wb.len() || wa.is_empty() || wa.iter().zip(&wb).any(|(a, b)| a.ends != b.ends) {
         return None;
     }
-    let run = wa.len().div_ceil(PAIR_TUBE_BOXES);
-    Some(
-        wa.chunks(run)
-            .zip(wb.chunks(run))
-            .map(|(ca, cb)| {
-                let side = |w: &[ChartWindow]| {
-                    w.iter()
-                        .map(|w| w.rect)
-                        .reduce(UvRect::join)
-                        .unwrap_or(UvRect {
-                            u: (f64::NAN, f64::NAN),
-                            v: (f64::NAN, f64::NAN),
-                        })
-                };
-                let (ra, rb) = (side(ca), side(cb));
-                let mid = geom::mid_param(ca[0].ends.0, ca[ca.len() - 1].ends.1);
-                (super::four::Box4([ra.u, ra.v, rb.u, rb.v]), mid)
+    let spans: Vec<(super::four::Box4, (f64, f64))> = wa
+        .iter()
+        .zip(&wb)
+        .map(|(a, b)| {
+            let sides = [a.rect.u, a.rect.v, b.rect.u, b.rect.v];
+            (super::four::Box4(sides), a.ends)
+        })
+        .collect();
+    let run_of = runs_of_a_length(&spans);
+    let mut chain: Vec<(super::four::Box4, (f64, f64))> = Vec::new();
+    for (i, &(b, ends)) in spans.iter().enumerate() {
+        match chain.last_mut() {
+            Some((held, (_, end))) if i > 0 && run_of[i] == run_of[i - 1] => {
+                for (h, s) in held.0.iter_mut().zip(b.0) {
+                    *h = (h.0.min(s.0), h.1.max(s.1));
+                }
+                *end = ends.1;
+            }
+            _ => chain.push((b, ends)),
+        }
+    }
+    let boxed = |(b, (t0, t1))| (b, geom::mid_param(t0, t1));
+    Some(chain.into_iter().map(boxed).collect())
+}
+
+/// Each of `spans`' run, by its index along the curve, no more than
+/// [`PAIR_TUBE_BOXES`] of them ([`pair_tube_chain`]): a run of its own
+/// where there are no more spans than that.
+fn runs_of_a_length(spans: &[(super::four::Box4, (f64, f64))]) -> Vec<usize> {
+    if spans.len() <= PAIR_TUBE_BOXES {
+        return (0..spans.len()).collect();
+    }
+    let extent: [f64; 4] = core::array::from_fn(|c| {
+        let ends = spans.iter().map(|(b, _)| b.0[c]);
+        let (lo, hi) = ends.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+            (lo.min(a), hi.max(b))
+        });
+        hi - lo
+    });
+    // How far along the curve each window's middle stands.
+    let mut along = vec![0.0f64];
+    for w in spans.windows(2) {
+        let step: f64 = (0..4)
+            .map(|c| {
+                let mid = |(b, _): &(super::four::Box4, _)| 0.5 * (b.0[c].0 + b.0[c].1);
+                (mid(&w[1]) - mid(&w[0])).abs() / extent[c]
             })
-            .collect(),
-    )
+            .filter(|d| d.is_finite())
+            .sum();
+        along.push(along[along.len() - 1] + step);
+    }
+    let whole = along[along.len() - 1];
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let run = |s: &f64| ((s / whole * PAIR_TUBE_BOXES as f64) as usize).min(PAIR_TUBE_BOXES - 1);
+    along.iter().map(run).collect()
 }
 
 /// The two-chart tube's pads, each chart's `(u, v)` in its own units.
@@ -3636,7 +3767,11 @@ pub(crate) fn noded_chain(
     pair: (&Surface<f64>, &Surface<f64>),
     (radius, nodes): (f64, CubeHalves),
 ) -> Vec<ChainBox<f64>> {
-    let cover = CoverBase::of(carrier).at(pair, radius, nodes);
+    chain_of(CoverBase::of(carrier).at(pair, radius, nodes))
+}
+
+/// A cover's chain: each box as it was proved, its axis and its span.
+fn chain_of(cover: Cover<f64>) -> Vec<ChainBox<f64>> {
     cover
         .links
         .into_iter()
@@ -3660,13 +3795,27 @@ pub(crate) fn counted_chain(
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
+/// [`counted_chain`] for a certificate's narrow rung, whose first cover is
+/// the shortened one ([`narrow_rung`]).
+pub(crate) fn counted_narrow(
+    carrier: &NurbsCurve3<f64>,
+    pair: (&Surface<f64>, &Surface<f64>),
+    narrow: NarrowRung,
+    nodes: CubeHalves,
+) -> Option<Vec<ChainBox<f64>>> {
+    let base = CoverBase::of(carrier).shortened(nodes);
+    let chain = chain_of(base.at(pair, narrow.rung, nodes));
+    (u32::try_from(chain.len()) == Ok(narrow.boxes)).then_some(chain)
+}
+
 /// **The narrow rung of a search's branch, asked by its carry** (C2):
 /// the narrowest rung of the ladder below the tube's whose own cover of
 /// `carrier` is a graph and proved one arc, over the same slab, between
 /// the same ends and at the same ε as the tube was
 /// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
 /// which is the answer where no narrower rung proves, and `nodes` its
-/// node cubes, which every rung's chain ends at.
+/// node cubes, which every rung's chain ends at. Its first cover is the
+/// tube's with the links shortened ([`CoverBase::shortened`]).
 pub(crate) fn narrow_rung(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
@@ -3679,7 +3828,7 @@ pub(crate) fn narrow_rung(
         let p = carrier.eval(t);
         Box3::between(p, p)
     });
-    let base = CoverBase::of(carrier);
+    let base = CoverBase::of(carrier).shortened(nodes);
     narrowest_proving((extent, band), tube, |radius| {
         probe_tube_analytic(
             &base,
@@ -3688,6 +3837,60 @@ pub(crate) fn narrow_rung(
             (Some(slab), ends, band.zero()),
         )
     })
+}
+
+/// The halvings [`wider_chain`] takes of the radii between a tube's rung
+/// and the one above it: a tube within a hundredth of the rung of the
+/// widest there is, where the radii that prove are the ones below some
+/// radius. A branch whose tube no halving widens is accounted over the
+/// certificate's.
+// work-bound: construction — the certificate's own tube stands where no wider one proves
+const WIDER_HALVINGS: u32 = 7;
+
+/// **A wider tube than the certificate's**, for the accounting that spent
+/// its cells over that one ([`super::accounted_r3`]). The ladder's rungs
+/// halve ([`tube_ladder`]), so the widest tube a branch has may be near
+/// twice the one it took, and the cells the accounting reads are most of
+/// them just outside the tube, more of them the narrower it is. The radii
+/// between are halved ([`WIDER_HALVINGS`]), and this is the chain at the
+/// widest read whose cover is a graph and proved one arc, over the slab,
+/// between the ends and at the ε the tube was: the section in it is the
+/// carrier's arc, as in the tube, so a cell inside one of its boxes is
+/// accounted for. `None` where none read proves.
+pub(crate) fn wider_chain(
+    carrier: &NurbsCurve3<f64>,
+    (s1, s2): (&Surface<f64>, &Surface<f64>),
+    (slab, band): (Box3, Band),
+    (radius, nodes): (f64, CubeHalves),
+) -> Option<Vec<Box3>> {
+    let (t0, t1) = carrier.domain();
+    let ends = [t0, t1].map(|t| {
+        let p = carrier.eval(t);
+        Box3::between(p, p)
+    });
+    let base = CoverBase::of(carrier);
+    let cubes = nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node));
+    let wide = widest_between(radius, |mid| {
+        let at = (mid, cubes);
+        probe_tube_analytic(&base, (s1, s2), at, (Some(slab), ends, band.zero()))
+            .is_some_and(|rung| rung.proved())
+    });
+    (wide > radius).then(|| base.at((s1, s2), wide, nodes).padded)
+}
+
+/// The widest radius read that `proves`, of those between `radius`, which
+/// does, and twice it ([`WIDER_HALVINGS`]).
+fn widest_between(radius: f64, proves: impl Fn(f64) -> bool) -> f64 {
+    let (mut held, mut refused) = (radius, 2.0 * radius);
+    for _ in 0..WIDER_HALVINGS {
+        let mid = 0.5 * (held + refused);
+        if proves(mid) {
+            held = mid;
+        } else {
+            refused = mid;
+        }
+    }
+    held
 }
 
 /// Why limb 3 did not prove a tube's chain one arc, read at the
@@ -3763,13 +3966,11 @@ pub enum OneArcRefusal {
     /// whose crossing stands off the cone within the band's escalation; no
     /// section row does. A section the count lists as noded at the apex has its
     /// partner's tangent plane cutting the cone in two rulings, where the
-    /// claim holds on a narrow enough cube, and the carrier's grading into
-    /// the cube leaves the end link a share of the widest
-    /// (`NODE_CUBE_GRADE_SHARE`); in the poses read, a partner whose claim
-    /// needs a cube narrower than that, near the critical tilt, holds a
-    /// count's witness inside the widest cube first, which the march
-    /// refuses
-    /// (`SsiError::SeedInNode`) before any tube is read
+    /// claim holds on a narrow enough cube, and the carrier is graded to
+    /// well inside the widest (`Fitted::graded`); in the poses read, a partner
+    /// whose claim needs a cube narrower than that, near the critical tilt,
+    /// holds a count's witness inside the widest cube first, which the march
+    /// refuses (`SsiError::SeedInNode`) before any tube is read
     /// (`a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node`).
     NodeUnclaimed {
         /// Which end of the chain: `0` its start, `1` its end.
@@ -4575,7 +4776,7 @@ pub(crate) struct Located {
     pub(crate) error: SsiError,
     /// Where it lies and what its limb read, for a refusal of limb 1 or
     /// 2 on a margin that is a number; `None` for every other refusal,
-    /// which no density of samples answers.
+    /// which names no part of the carrier.
     pub(crate) at: Option<Box<Spans>>,
 }
 
@@ -4598,8 +4799,9 @@ impl From<SsiError> for Located {
 }
 
 /// [`certify_branch`] at `f64`, locating a limb-1 or limb-2 refusal on
-/// the carrier. A limb-3 refusal is not located: no density of samples
-/// answers it.
+/// the carrier. A limb-3 refusal is not located: it reads the tube as one
+/// claim, and refinement answers it on the whole carrier
+/// ([`super::refine`]).
 ///
 /// # Errors
 ///
@@ -5496,6 +5698,73 @@ mod tests {
         /// ([`super::chart_ladder`]).
         pub(super) static LADDER_FALLBACKS: core::cell::Cell<usize> =
             const { core::cell::Cell::new(0) };
+    }
+
+    /// **An accounting's tube is one that proved, within a hundredth of the
+    /// widest that does** ([`super::widest_between`]): 1.7 rungs where every
+    /// radius to 1.7 proves, and the rung itself where nothing wider does.
+    ///
+    /// Red against a radius returned that did not prove, and against the
+    /// search ending three halvings sooner.
+    #[test]
+    fn an_accountings_tube_is_the_widest_that_proved() {
+        let got = super::widest_between(0.25, |r| r <= 0.425);
+        assert!((0.4225..=0.425).contains(&got), "{got}");
+        assert_eq!(
+            super::widest_between(0.25, |_| false).to_bits(),
+            0.25f64.to_bits()
+        );
+    }
+
+    /// **A two-chart chain's runs are of a length, whatever the spans are**
+    /// ([`super::runs_of_a_length`]): round a thin loop, 128 spans on its
+    /// first sixteenth and 64 on the rest, no run spans a third of the
+    /// loop's extent in either direction of either chart, and the runs are
+    /// the chain's sixteen or fewer, in order.
+    ///
+    /// Red against runs of a count, twelve spans each: one is a sixth of the
+    /// loop long, half its extent. Red against the coordinates measured in
+    /// their own units: the loop is a hundredth as high as it is long, and
+    /// the run round each tip then holds the whole height.
+    #[test]
+    fn a_two_chart_chains_runs_are_of_a_length() {
+        let turn = core::f64::consts::TAU;
+        let at: Vec<f64> = (0..=128)
+            .map(|i| f64::from(i) / 128.0 / 16.0)
+            .chain((1..=64).map(|i| 1.0 / 16.0 + f64::from(i) / 64.0 * 15.0 / 16.0))
+            .collect();
+        let spans: Vec<_> = at
+            .windows(2)
+            .map(|w| {
+                let side = |f: &dyn Fn(f64) -> f64| {
+                    let (a, b) = (f(w[0] * turn), f(w[1] * turn));
+                    (a.min(b), a.max(b))
+                };
+                let (u, v) = (side(&f64::cos), side(&|t| 0.01 * t.sin()));
+                (crate::ssi::four::Box4([u, v, v, u]), (w[0], w[1]))
+            })
+            .collect();
+        let runs = super::runs_of_a_length(&spans);
+        assert!(runs.windows(2).all(|r| r[0] <= r[1]), "in order: {runs:?}");
+        assert!(runs[runs.len() - 1] < super::PAIR_TUBE_BOXES, "{runs:?}");
+        for run in 0..super::PAIR_TUBE_BOXES {
+            for (c, whole) in [2.0, 0.02, 0.02, 2.0].into_iter().enumerate() {
+                let held = || {
+                    (0..spans.len())
+                        .filter(|&i| runs[i] == run)
+                        .map(|i| spans[i].0.0[c])
+                };
+                let (lo, hi) = held()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+                        (lo.min(a), hi.max(b))
+                    });
+                assert!(
+                    hi - lo <= whole / 3.0,
+                    "run {run} holds {} of {whole}",
+                    hi - lo
+                );
+            }
+        }
     }
 
     /// A synthetic limb-2 hull over `[0, 1]` with its `cuts` added, every
@@ -6701,17 +6970,138 @@ mod tests {
         assert!(net[0].iter().all(|x| x.is_certified()));
     }
 
+    /// **A link's box is its own span's, and not its neighbours'.** A
+    /// quarter of the unit circle on eight even quintic spans, cut to the
+    /// certificate's grid: a box reaches past the arc its link holds by its
+    /// polygon's sag alone. Red against the hull of the window's six control
+    /// points, two of which stand a span away on either side: it is over twice
+    /// as long.
+    #[test]
+    fn a_link_is_as_long_as_its_own_span() {
+        let curve = quarter_circle();
+        let cover = super::CoverBase::of(&curve);
+        assert!(cover.links.len() >= 8, "{}", cover.links.len());
+        for link in &cover.links {
+            let arc = (link.span.1 - link.span.0) * core::f64::consts::FRAC_PI_2;
+            let width = link.raw.width();
+            assert!(width < 1.1 * arc, "{:?}: {width} on {arc}", link.span);
+        }
+    }
+
+    /// **A chart window's span is hulled in its own points too**: the
+    /// quarter circle as a pcurve, a rational one beside it. Each hull holds
+    /// its span's arc and is no wider than a tenth past it. Red against the
+    /// hull of the span's window of control points.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_pcurve_spans_hull_is_as_long_as_its_own_span() {
+        use geom::NurbsCurve2;
+        let of = quarter_circle();
+        let flat: Vec<_> = (of.control().iter())
+            .map(|p| geom_core::Point2::new(p.x, p.y))
+            .collect();
+        let uneven: Vec<f64> = (0..flat.len()).map(|i| [1.0, 1.1, 0.9][i % 3]).collect();
+        for weights in [vec![1.0; flat.len()], uneven] {
+            let pcurve = NurbsCurve2::new(of.knot_values().clone(), flat.clone(), weights).unwrap();
+            let (_, hulls) = super::span_hulls(&pcurve).unwrap();
+            assert_eq!(hulls.len(), 8);
+            for span in &hulls {
+                let (a, b) = span.ends;
+                let arc: Vec<_> = (0..=32)
+                    .map(|k| pcurve.eval(a + (b - a) * f64::from(k) / 32.0))
+                    .collect();
+                for (what, held, at) in [
+                    (
+                        "u",
+                        span.hull.u,
+                        arc.iter().map(|p| p.x).collect::<Vec<_>>(),
+                    ),
+                    ("v", span.hull.v, arc.iter().map(|p| p.y).collect()),
+                ] {
+                    let lo = at.iter().copied().fold(f64::INFINITY, f64::min);
+                    let hi = at.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                    assert!(
+                        held.0 <= lo + 1e-15 && hi <= held.1 + 1e-15,
+                        "{:?} {what}: {held:?} holds {lo}..{hi}",
+                        span.ends
+                    );
+                    // A flat stretch's hull is its sag's, a hundredth.
+                    assert!(
+                        held.1 - held.0 <= 1.1 * (hi - lo) + 0.01,
+                        "{:?} {what}: {held:?} over {lo}..{hi}",
+                        span.ends
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The narrow rung's links are short however long the spans are**,
+    /// each a part of its own span, the parts end to end; and a node end's
+    /// link is its cube's, so it stays whole. On [`quarter_circle`], whose
+    /// box is a metre across and whose spans are a fifth of that. Red where
+    /// the links are not cut, and where a node's is.
+    #[test]
+    fn the_narrow_rungs_links_are_short_and_a_nodes_stays_whole() {
+        let curve = quarter_circle();
+        let spans: Vec<(f64, f64)> = (super::CoverBase::of(&curve).links.iter())
+            .map(|l| l.span)
+            .collect();
+        let short = |nodes| super::CoverBase::of(&curve).shortened(nodes).links;
+        for (nodes, whole) in [([None, None], 0), ([Some(0.1), None], 1)] {
+            let links = short(nodes);
+            assert_eq!(
+                links[0].span == spans[0],
+                whole == 1,
+                "the first link's span: {:?}",
+                links[0].span
+            );
+            assert!(links.windows(2).all(|w| w[0].span.1 == w[1].span.0));
+            for link in &links[whole..] {
+                // Even parts of a span are not quite as long as each other.
+                let width = link.raw.width();
+                assert!(width < 1.1 * super::NARROW_LINK, "{:?}: {width}", link.span);
+            }
+        }
+        let links = short([None, Some(0.1)]);
+        assert_eq!(links.last().map(|l| l.span), spans.last().copied());
+    }
+
+    /// A quarter of the unit circle on eight even quintic spans.
+    #[allow(clippy::unwrap_used)]
+    fn quarter_circle() -> geom::NurbsCurve3<f64> {
+        use geom::NurbsCurve3;
+        use geom_core::spline::KnotVector;
+
+        let ends = |t: f64| core::iter::repeat_n(t, 5);
+        let knots: Vec<f64> = ends(0.0)
+            .chain((0..=8).map(|i| f64::from(i) / 8.0))
+            .chain(ends(1.0))
+            .collect();
+        let sites = crate::carrier_image::greville(&knots, 5);
+        let points: Vec<_> = (sites.iter())
+            .map(|t| {
+                let (s, c) = libm::sincos(t * core::f64::consts::FRAC_PI_2);
+                geom_core::Point3::new(c, s, 0.0)
+            })
+            .collect();
+        let kv = KnotVector::clamped(knots, 5).unwrap();
+        let on = geom::Collocation::on(&sites, kv).unwrap();
+        NurbsCurve3::<f64>::interpolate_on(&points, &on).unwrap()
+    }
+
     /// **The tube's box chain encloses the described carrier, at `f64`
     /// and at `Interval`.** The rational cubic of
     /// `refined_net_encloses_the_exact_refined_net`: each box of
-    /// [`super::CoverBase::of`] contains the exact refined control points of
-    /// its span (Boehm's insertion in exact rationals), so by the convex
-    /// hull property it contains the carrier's own arc over the span.
+    /// [`super::CoverBase::of`] contains the exact Bézier points of its span
+    /// (Boehm's insertion in exact rationals, every knot to full
+    /// multiplicity), so by the convex hull property it contains the
+    /// carrier's own arc over the span.
     /// A chain read off the `f64` insertion plan (`refine_knots`) misses
     /// some extremal point by its rounding.
     #[test]
     #[allow(clippy::unwrap_used)]
-    fn the_box_chain_encloses_the_exact_refined_net_at_every_scalar() {
+    fn the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
@@ -6746,7 +7136,13 @@ mod tests {
                 [x, y, z, w]
             })
             .collect();
-        let breaks = super::cert_grid(&kv);
+        // Each of the grid's knots three times, and the carrier's own twice more.
+        let mut breaks: Vec<f64> = super::cert_grid(&kv)
+            .iter()
+            .flat_map(|&t| [t; 3])
+            .chain([0.3, 0.3, 0.7, 0.7])
+            .collect();
+        breaks.sort_by(f64::total_cmp);
         let (exact, fine) = refine_u(&exact, (ctl.len(), 1), (&knots, 3), &breaks);
         let spans: Vec<usize> = (3..fine.len() - 4)
             .filter(|&i| fine[i] < fine[i + 1])
@@ -9012,7 +9408,10 @@ mod tests {
             let mut rounds = 0;
             let got = crate::ssi::refine::refine_by_certificate(
                 &FixedSpeedR3::at_speed(1.0),
-                states,
+                crate::ssi::refine::Marched {
+                    states,
+                    end: crate::ssi::BranchEnd::Cut,
+                },
                 &ctx,
                 band,
                 |_, limbs| {

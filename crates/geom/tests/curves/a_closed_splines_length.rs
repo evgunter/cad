@@ -41,7 +41,7 @@ fn loop_() -> PeriodicNurbs3<f64> {
             )
         })
         .collect();
-    PeriodicNurbs3::new(knots, control, period).unwrap()
+    PeriodicNurbs3::new(3, knots, control, period).unwrap()
 }
 
 /// The length of `n` chords along the stretch: below its length, and at
@@ -168,7 +168,7 @@ fn square(knots: Vec<f64>, period: f64) -> PeriodicNurbs3<f64> {
     let control = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)]
         .map(|(x, y)| Point3::new(x, y, 0.0))
         .to_vec();
-    PeriodicNurbs3::new(knots, control, period).unwrap()
+    PeriodicNurbs3::new(3, knots, control, period).unwrap()
 }
 
 /// **What the base opening leaves between two turns is charged.** On a

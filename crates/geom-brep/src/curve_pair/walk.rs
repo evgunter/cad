@@ -10,7 +10,7 @@
 //! the conics'. No piece about the run clears, so the bisection would spend
 //! its budget; what is left of the spans beside it is walked. Spans with no
 //! parameters in common are walked whole. Copies of one curve on two nets
-//! (reversed, or with a knot inserted), two copies of one periodic cubic, a
+//! (reversed, or with a knot inserted), two copies of one periodic spline, a
 //! closed spline read from two starts, and a closed spline with no ends
 //! against a span of it with ends are not read so, and spend it.
 //!

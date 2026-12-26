@@ -443,7 +443,7 @@ impl<'a> Writer<'a> {
                 payload.control(),
                 payload.weights(),
             )?,
-            // An edge on a periodic cubic is written as its clamped view
+            // An edge on a periodic spline is written as its clamped view
             // over the edge's span (`EdgeCurve::carrier`), the arm
             // above; the loop itself is no edge's reading.
             Curve3::Periodic(_) => {

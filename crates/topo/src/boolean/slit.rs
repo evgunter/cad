@@ -4550,7 +4550,7 @@ mod unread_piece {
 
 /// **A marched edge reads off a surface only where it crosses it**: a
 /// plane tilted against the ring torus `(2, 0.5)` cuts two loops round the
-/// tube, each marched to a periodic cubic. Half of one, on its clamped
+/// tube, each marched to a periodic spline. Half of one, on its clamped
 /// view, is crossed at isolated points by the cylinder of radius 2 about
 /// the torus's axis, so the composite door reads it off that surface;
 /// against its own torus it lies within the band along every piece, so
@@ -4581,7 +4581,7 @@ mod marched_rider {
             .carry(Some(geom_brep::SsiLane::marched()), band)
             .unwrap();
         let geom::Curve3::Periodic(loop_) = &**carried.components()[0].carrier() else {
-            panic!("a marched loop is a periodic cubic");
+            panic!("a marched loop is a periodic spline");
         };
         let (a, b) = loop_.base_span();
         let span = (a, a + 0.5 * (b - a));

@@ -299,52 +299,55 @@ pub fn judged_at_resolution(
     )
 }
 
-/// **A row's measured regression guard at the run's ε**: the half-width
-/// `guards` keys at the run's ε row ([`test_utils::eps_row`]), `(row,
-/// width)`. An empty table is a pose the row measured no guard for, and
-/// reads `None`. A guard claims sharpness, not soundness: it is a multiple
-/// of what the row measured there, where a ceiling ([`Budget`]) is what
-/// the measurement's resolution admits.
+/// **The widest half-width that tells `want` from every volume in
+/// `wrong`**, those a misbuilt body would have: half the gap to the
+/// nearest, so an enclosure within it that holds `want` holds none of
+/// them.
 ///
 /// # Panics
 ///
-/// Where the table holds guards and none at the run's row: a guard that is
-/// silently absent guards nothing, so the row is measured there first.
-pub fn guard_at(tol: Tol, guards: &[(&str, f64)]) -> Option<f64> {
-    let row = test_utils::eps_row(tol.eps());
-    let held = guards.iter().find(|&&(at, _)| at == row);
+/// Where `wrong` is empty or holds `want` itself: nothing is told apart.
+pub fn telling_apart(want: f64, wrong: &[f64]) -> f64 {
+    let gap = wrong
+        .iter()
+        .map(|w| (w - want).abs())
+        .fold(f64::INFINITY, f64::min);
     assert!(
-        held.is_some() || guards.is_empty(),
-        "no guard is measured at the ε row {row}: {guards:?}"
+        gap.is_finite() && gap > 0.0,
+        "a wrong volume apart from {want}: {wrong:?}"
     );
-    held.map(|&(_, width)| width)
+    0.5 * gap
+}
+
+/// **The volumes a body one part of its pair off would have**: `want` with
+/// each of `parts` once more or once less. A Boolean that sides a face
+/// wrongly keeps, drops or doubles one of `A ∩ B`, `A ∖ B` and `B ∖ A`.
+pub fn a_part_off(want: f64, parts: [f64; 3]) -> Vec<f64> {
+    parts.iter().flat_map(|p| [want - p, want + p]).collect()
 }
 
 /// **One run of a body whose spline-chorded walls the rotational lane
-/// measures**, judged at the pinned resolution's ceiling over `area`
-/// ([`judged_at_resolution`]) and held to `guards`' half-width at the
-/// run's ε ([`guard_at`]): `None` where it is `SOUND` within its guard,
-/// its line otherwise, with ` guard=` appended where the guard alone is
-/// what it fails. Such a body's pad is mostly the lane's honesty pads,
-/// each chord's distance from its pcurve image carried into the flux
-/// (`geom_brep::props::quad::rotational`'s module docs): they shrink
-/// with ε and not with the resolution, which the model offers no finer
-/// than ε, so no fixed budget holds them at every ε. A run that stops
-/// short of the resolution is not `SOUND`.
-pub fn off_at_resolution(
+/// measures**: `None` where it is `SOUND` at the pinned resolution's
+/// ceiling over `area` ([`judged_at_resolution`]) and its half-width tells
+/// `want` from every volume in `wrong` ([`telling_apart`]), its line
+/// otherwise. A run that stops short of the resolution is not `SOUND`.
+///
+/// The half-width itself is no row's subject here. The volume reader
+/// refines until the resolution is met and then stops, so how far below
+/// the resolution it lands turns on how finely the walls' edges are
+/// stored.
+pub fn off_from_wrong(
     r: Result<BooleanResult<f64>, BooleanError>,
     want: f64,
     tol: Tol,
     area: f64,
-    guards: &[(&str, f64)],
+    wrong: &[f64],
 ) -> Option<String> {
     let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
-    let guard = guard_at(tol, guards);
-    match (j.verdict, guard) {
-        (Verdict::Sound, Some(g)) if j.pad.is_some_and(|pad| pad > g) => {
-            Some(format!("{} guard={g:.1e}", j.line))
-        }
-        (Verdict::Sound, _) => None,
+    let widest = telling_apart(want, wrong);
+    match j.verdict {
+        Verdict::Sound if j.pad.is_some_and(|pad| pad < widest) => None,
+        Verdict::Sound => Some(format!("{} tells apart at {widest:.1e}", j.line)),
         _ => Some(j.line),
     }
 }
@@ -433,26 +436,37 @@ pub fn finest_pad(tol: Tol, area: f64) -> f64 {
     VOLUME_PAD_BUDGET.max(tol.eps() * area / 2.0)
 }
 
-/// **`body` measured at the resolution `budget`'s claim needs**: the
-/// pinned resolution, and where a fixed ceiling is narrower than what it
+/// **`body` measured at the resolution a half-width of `ceiling` needs**:
+/// the pinned resolution, and where `ceiling` is narrower than what it
 /// met (a resolution is read over the whole surface, so its half-width is
 /// at most `len·A/2`, [`resolution_pad`]), again at the length that holds
 /// the half-width to that ceiling over the body's area, never finer than
 /// ε. A row's claim is the question its measurement asks.
+pub fn measured_within(
+    body: &topo::AtRestBody<f64>,
+    tol: Tol,
+    ceiling: f64,
+) -> Result<topo::MassMeasurement<f64>, topo::MassPropsError> {
+    let pinned = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))?;
+    if pinned.stop != topo::Stop::Met || pinned.enclosure.volume_pad <= ceiling {
+        return Ok(pinned);
+    }
+    let len = (2.0 * ceiling / pinned.enclosure.surface_area).max(tol.eps());
+    topo::mass_properties(body, tol, topo::test_support::resolution(len))
+}
+
+/// **`body` measured at the resolution `budget`'s claim needs**: a fixed
+/// ceiling's ([`measured_within`]), or the pinned one.
 fn claimed(
     body: &topo::AtRestBody<f64>,
     tol: Tol,
     budget: Budget,
 ) -> Result<topo::MassMeasurement<f64>, topo::MassPropsError> {
-    let pinned = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))?;
     match budget {
-        Budget::Fixed(ceiling)
-            if pinned.stop == topo::Stop::Met && pinned.enclosure.volume_pad > ceiling =>
-        {
-            let len = (2.0 * ceiling / pinned.enclosure.surface_area).max(tol.eps());
-            topo::mass_properties(body, tol, topo::test_support::resolution(len))
+        Budget::Fixed(ceiling) => measured_within(body, tol, ceiling),
+        Budget::Resolution { .. } => {
+            topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         }
-        _ => Ok(pinned),
     }
 }
 

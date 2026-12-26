@@ -489,7 +489,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
                 }
             }
             // A net maps by its control points, weights and knots verbatim,
-            // as a periodic cubic's cyclic net does.
+            // as a periodic spline's cyclic net does.
             Curve3::Nurbs(ref n) => {
                 Curve3::Nurbs(Arc::new(n.map_points(|p| map.transform_point(p))))
             }

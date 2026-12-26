@@ -9430,7 +9430,7 @@ pub(crate) fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
 /// Check 1's crease findings on one edge carrier, named for `edge`:
 /// [`ValidationError::CreasedCurve`] per crease of a `Nurbs` carrier.
 /// No other kind holds a crease: the analytic kinds are smooth, and a
-/// periodic cubic's knots ascend strictly.
+/// periodic spline's knots ascend strictly.
 pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
     edge: EdgeKey,
     carrier: &geom::Curve3<T>,

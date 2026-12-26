@@ -2778,7 +2778,7 @@ struct EndsOrder {
 /// **A carrier's exact structural signature**: variant tag and field
 /// bits. Two carriers are the same
 /// value exactly where their signatures are equal (the ledger's
-/// `CarrierBuilt` test). A periodic cubic is its own variant read through
+/// `CarrierBuilt` test). A periodic spline is its own variant read through
 /// its debug form, which prints every datum round-trip exact; no import
 /// path prints one.
 fn carrier_sig(carrier: &Curve3<f64>) -> Vec<u64> {

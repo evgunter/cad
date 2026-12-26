@@ -246,8 +246,7 @@ use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom_core::spline::{Derived, TensorCoeffs};
 
 /// The fitted surface's degree in both directions. A CONSTANT (D9:
-/// structure, never data-dependent tuning). Bicubic is the kernel's
-/// fitting degree everywhere else (`SSI_FIT_DEGREE`), and it is the
+/// structure, never data-dependent tuning). Bicubic is the
 /// lowest degree that reproduces an offset's curvature variation
 /// without the fit's own wiggle dominating the residual.
 // work-bound: unspendable — no loop: a degree

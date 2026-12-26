@@ -83,8 +83,7 @@ cached for it. There are three rungs:
   hyperbola, and each is stored as a rational quadratic arc.
 - **A fitted curve is as small as its certificate allows.** Its spans
   come from the curve's shape and ε, and never from the steps of the
-  search that found it. *Not yet*
-  ([row](../../work/sect/a-fitted-section-holds-a-span-for-every-step-of-its-march.md)).
+  search that found it.
 - **There are no polylines.** Lines, circles and ellipses become NURBS
   only for export or meshing.
 
@@ -262,10 +261,16 @@ accounting of the whole domain shows that none was missed.
   second holds where the walls run on smoothly into one another
   (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
   names the side.
-- **More samples go only where the certificate asked for them.** When
-  limb 1 or 2 refuses, it names the spans it refused, and those are
+- **More spans go only where the fit or the certificate asked for
+  them.** The fitted curve holds none of the march's samples, and a span
+  of it that misses them is halved. When limb 1 or 2 refuses, it names
+  the spans it refused, and those are halved, with new samples where a
+  span has too few. Limb 3 reads its tube as one claim and names no
+  span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
-  with what each round refused.
+  with what each round of limbs 1 and 2 refused. The boxes that a branch
+  is read in are as wide as its spans are long, so a later reader that
+  refuses for their width has the branch halved in the same way.
 - **Finding every branch is part of the operation**, which returns all
   of them or refuses. Where the pose gives the number of components, the
   march has to match them one to one. Otherwise the whole domain is

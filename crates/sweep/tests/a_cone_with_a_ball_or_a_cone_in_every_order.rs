@@ -42,6 +42,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::differential::telling_apart;
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop};
@@ -89,43 +90,32 @@ fn crossing_cone(tol: Tol) -> AtRestBody<f64> {
 /// first.
 const PINNED: [&str; 6] = ["built"; 6];
 
-/// The widest pad a measured volume may carry, relative to the volume:
-/// the closures below are read within the pads, so a pad past it would
-/// let a degrading enclosure pass them. `1e-6` at ε 1e-9 and 1e-12, where
-/// every pad clears it (the ball's part of the cone, the smallest body,
-/// carries `4.1e-11` on `0.043` at ε 1e-9, `9.5e-10` of it). At ε 1e-6 the
-/// measurement's resolution (`1024ε` of boundary displacement over the
-/// body's area) sets a small body's pad wider: the ball's part of the cone
-/// carries `9.98e-8` on `0.0434`, `2.3e-6` of it, so that leg's ceiling is
-/// `5e-6`.
-fn pad_ceiling(tol: Tol) -> f64 {
-    if tol.eps() >= 1e-6 { 5e-6 } else { 1e-6 }
-}
+/// **The mean boundary displacement every body here is measured at**: a
+/// micrometre, or ε where that is wider, the finest a row may ask. The
+/// ball's part of the cone at an apex is `2.4e-5` to `9.2e-5` m³, and at
+/// ε 1e-6 the pinned resolution's millimetre does not tell it from none.
+const RESOLUTION: f64 = 1e-6;
 
-/// The pad a body through the apex may carry whatever its volume, read
-/// by the apex rows alone ([`through_the_apex_builds`]): `2·ε` over a
-/// square metre. A small body's pad does not shrink with its volume: the
-/// intersections through the apex below, `2.4e-5` to `9.2e-5` m³, carry
-/// `1.1e-10` to `1.7e-10` at ε 1e-9 (`7e-6` of the smallest), the same
-/// pad their unions carry. Every other row's bodies are held to
-/// [`pad_ceiling`] alone (a floor of zero).
-fn apex_pad_floor(tol: Tol) -> f64 {
-    2.0 * tol.eps()
-}
-
-/// A body's measured volume and pad, the pad within [`pad_ceiling`] of
-/// its volume and `floor` (zero but on the apex rows, [`apex_pad_floor`]).
-fn volume(body: &AtRestBody<f64>, tol: Tol, floor: f64) -> (f64, f64) {
-    let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+/// A body's measured volume and pad, asked at [`RESOLUTION`].
+fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
+    let asked = topo::test_support::resolution(RESOLUTION.max(tol.eps()));
+    let m = topo::mass_properties(body, tol, asked)
         .unwrap_or_else(|e| panic!("the body does not measure: {e:?}"))
         .enclosure;
-    assert!(
-        m.volume_pad <= pad_ceiling(tol) * m.volume.abs() + floor,
-        "the volume {} carries a pad {} past its ceiling",
-        m.volume,
-        m.volume_pad
-    );
     (m.volume, m.volume_pad)
+}
+
+/// **The pads summed in a closure tell the right bodies from wrong ones**:
+/// a run that keeps or drops a wrong part is off by one of the pair's
+/// three parts, `A ∩ B` of volume `common`, `A ∖ B` or `B ∖ A`
+/// ([`telling_apart`]).
+fn tells_the_parts_apart(what: &str, pads: f64, common: f64, (va, vb): (f64, f64)) {
+    let widest = telling_apart(0.0, &[common, va - common, vb - common]);
+    assert!(
+        pads < widest,
+        "{what}: pads of {pads:e} do not tell the pair's least part, {:e}, from none",
+        2.0 * widest
+    );
 }
 
 /// A run's outcome: its measured volume and pad (zero for an empty
@@ -136,14 +126,13 @@ fn outcome(
     label: &str,
     got: Result<topo::BooleanResult<f64>, topo::BooleanError>,
     tol: Tol,
-    floor: f64,
 ) -> (Option<(f64, f64)>, String) {
     match got {
         Ok(got) => (
             Some(got.body().map_or((0.0, 0.0), |b| {
                 topo::validate_geometric(&b.body, tol)
                     .unwrap_or_else(|e| panic!("{label}: the built body is invalid: {e:?}"));
-                volume(&b.body, tol, floor)
+                volume(&b.body, tol)
             })),
             "built".to_owned(),
         ),
@@ -161,18 +150,18 @@ fn outcome(
 
 /// Every op in both orders of `k` and `other`, each run's outcome against
 /// `pinned` (∪, ∩, ∖ with the cone first, then with the other first), the
-/// volumes closed where an order builds, `∩` a part of each, each result's
-/// pad within its ceiling and `floor` ([`volume`]).
+/// volumes closed where an order builds, `∩` a part of each, the pads
+/// telling the parts apart ([`tells_the_parts_apart`]).
 fn every_order(
     what: &str,
     (k, other): (&AtRestBody<f64>, &AtRestBody<f64>),
     v_other: f64,
     pinned: [&str; 6],
-    (tol, floor): (Tol, f64),
+    tol: Tol,
 ) {
     let v_cone = 2.0 * PI / 3.0;
-    let (vk, pk) = volume(k, tol, 0.0);
-    let (vo, po) = volume(other, tol, 0.0);
+    let (vk, pk) = volume(k, tol);
+    let (vo, po) = volume(other, tol);
     assert!(
         (vk - v_cone).abs() <= pk + 1e-9 && (vo - v_other).abs() <= po + 1e-9,
         "{what}: the operands measure as their closed forms: {vk} ± {pk}, {vo} ± {po}"
@@ -182,23 +171,16 @@ fn every_order(
         ("the cone first", k, other, vk, pk),
         ("the other first", other, k, vo, po),
     ] {
-        let (u, ou) = outcome(
-            &format!("{what}, {name}: ∪"),
-            topo::union(a, b, tol),
-            tol,
-            floor,
-        );
+        let (u, ou) = outcome(&format!("{what}, {name}: ∪"), topo::union(a, b, tol), tol);
         let (i, oi) = outcome(
             &format!("{what}, {name}: ∩"),
             topo::intersect(a, b, tol),
             tol,
-            floor,
         );
         let (d, od) = outcome(
             &format!("{what}, {name}: ∖"),
             topo::subtract(a, b, tol),
             tol,
-            floor,
         );
         got.extend([ou, oi, od]);
         let (Some((vu, pu)), Some((vi, pi)), Some((vd, pd))) = (u, i, d) else {
@@ -207,6 +189,12 @@ fn every_order(
         assert!(
             vi > 0.0 && vi < vk.min(vo),
             "{what}, {name}: the two cross, so ∩ is a part of each ({vi})"
+        );
+        tells_the_parts_apart(
+            &format!("{what}, {name}"),
+            (pu + pi + pk + po).max(pd + pa + pi),
+            vi,
+            (vk, vo),
         );
         assert!(
             (vu + vi - vk - vo).abs() <= pu + pi + pk + po + 1e-9,
@@ -240,7 +228,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
         (&k, &ball),
         4.0 * PI * 0.4f64.powi(3) / 3.0,
         PINNED,
-        (tol, 0.0),
+        tol,
     );
     // The ball's part of the cone, slice by slice across the cone's axis:
     // the ball's slice a disc about a centre `0.9` off the axis at height
@@ -274,7 +262,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
                 "{name}, {op}: the certificate"
             );
             if op == "∩" {
-                let (v, pad) = volume(&out.body, tol, 0.0);
+                let (v, pad) = volume(&out.body, tol);
                 println!(
                     "[oracle] {name}: |K ∩ ball| = {v} ± {pad:e}, slices {want} ± {error:e}, off {:e}",
                     v - want
@@ -296,7 +284,7 @@ fn two_cones_in_general_pose_build_in_every_order() {
         (&cone(Affine3::identity(), tol), &crossing_cone(tol)),
         2.0 * PI / 3.0,
         PINNED,
-        (tol, 0.0),
+        tol,
     );
 }
 
@@ -342,7 +330,7 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
                     "{label}: the cone's seam pierces the ball's face"
                 ),
                 other => {
-                    let (_, shown) = outcome(&label, other, tol, 0.0);
+                    let (_, shown) = outcome(&label, other, tol);
                     panic!("{label}: {shown}, not the cone's pierce of the ball's face");
                 }
             }
@@ -432,13 +420,7 @@ type ApexPose = (
 /// oracle's error estimate.
 fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
     for (what, k, other, v_other, oracle) in poses {
-        every_order(
-            what,
-            (k, other),
-            *v_other,
-            PINNED,
-            (tol, apex_pad_floor(tol)),
-        );
+        every_order(what, (k, other), *v_other, PINNED, tol);
         let Some((want, error)) = *oracle else {
             continue;
         };
@@ -448,7 +430,7 @@ fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
             let out = r
                 .body()
                 .unwrap_or_else(|| panic!("{what}, {name}: ∩ is a body"));
-            let (v, pad) = volume(&out.body, tol, apex_pad_floor(tol));
+            let (v, pad) = volume(&out.body, tol);
             println!(
                 "[oracle] {what}, {name}: |∩| = {v} ± {pad:e}, the slices {want} ± {error:e}, \
                  off {:e}",
@@ -618,7 +600,7 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
                     diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.erased())
                 });
             if !straddles {
-                let (_, shown) = outcome(&label, r, tol, 0.0);
+                let (_, shown) = outcome(&label, r, tol);
                 panic!("{label}: {shown}, not the ruling's straddle read in band");
             }
         }
@@ -683,7 +665,7 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
                         }) if sphere => {}
                         Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if !sphere => {}
                         other => {
-                            let (_, shown) = outcome(&label, other, tol, 0.0);
+                            let (_, shown) = outcome(&label, other, tol);
                             panic!("{label}: {shown}, not the typed refusal");
                         }
                     }

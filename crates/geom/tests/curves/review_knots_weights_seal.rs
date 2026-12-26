@@ -174,7 +174,7 @@ fn the_plane_periodic_surface_and_approximated_walks_read_each_held_number() {
         Point3::new(-1.25, 0.0, 0.75),
         Point3::new(0.0, -2.0, 1.0),
     ];
-    let periodic = PeriodicNurbs3::new(knots, control, 1.0).unwrap();
+    let periodic = PeriodicNurbs3::new(3, knots, control, 1.0).unwrap();
     let count = numbers(&periodic).len();
     assert!(
         count > 4 + 12 + 1,

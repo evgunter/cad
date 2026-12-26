@@ -471,7 +471,7 @@ fn carrier_count(
         // rational-walled body's seam edges read back rational,
         // so this gate is what makes the face bound reachable).
         Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
-        // An edge on a periodic cubic is read on its clamped view
+        // An edge on a periodic spline is read on its clamped view
         // over the edge's span (`EdgeCurve::carrier`), the arm
         // above; the loop itself is no edge's reading.
         Curve3::Periodic(_) => {

@@ -46,7 +46,7 @@ every scalar. `refined_net_encloses_the_exact_refined_net` pins the
 net against Boehm's insertion in exact rationals.
 
 What this row added is the seam itself:
-`the_box_chain_encloses_the_exact_refined_net_at_every_scalar`
+`the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar`
 (`ssi/certify.rs`) checks every box of `box_chain`, at `f64` and at
 `Interval`, against the exact refined control points of its span. A
 chain read off the `f64` insertion plan misses five of them by its

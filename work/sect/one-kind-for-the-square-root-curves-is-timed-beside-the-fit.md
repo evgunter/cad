@@ -2,11 +2,10 @@
 id: one-kind-for-the-square-root-curves-is-timed-beside-the-fit
 kind: issue
 title: One kind for every section that is one square root over an angle is built as a probe and timed beside the compact fit
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: H
-blocked_on: [a-fitted-section-holds-a-span-for-every-step-of-its-march]
 ---
 
 

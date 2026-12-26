@@ -325,6 +325,7 @@ fn periodic(centre: f64) -> Curve3<f64> {
         Point3::new(centre + 2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).cos())
     });
     let loop_ = crate::PeriodicNurbs3::new(
+        3,
         (0..n).map(f64::from).collect(),
         points.collect(),
         f64::from(n),

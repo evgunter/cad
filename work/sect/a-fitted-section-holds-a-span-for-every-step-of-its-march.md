@@ -2,11 +2,13 @@
 id: a-fitted-section-holds-a-span-for-every-step-of-its-march
 kind: issue
 title: A fitted section curve holds a span for every step of the march that found it, about twenty times what its certificate needs
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
 branch: sect/fitted-spans
+closed: 2026-12-25
+pr: 11224
 ---
 
 
@@ -71,7 +73,8 @@ code to build on.
   points far apart are too rough for a quintic.
 - **No certificate changes, and none is weakened.** They judge whatever
   curve arrives. A pose that certifies today and refuses after is a
-  regression, and so is one whose answer gets looser.
+  regression. So is one whose stop is no longer `Met`, or that a caller can
+  no longer refine as far, or only at more work than main.
 
 Open, for the lane to measure: the degree (5 looks right, and 7 was no
 faster), how far inside ε to aim, and whether an edge that a file stated or
