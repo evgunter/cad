@@ -810,11 +810,11 @@ impl ThinGraze {
 /// At 30 ε deep the row states what each operation answers at each ε
 /// ([`ThinGraze`]). At 1e-6 all build. The lens is asked there at ε, the
 /// finest width there is, and the budget runs out short of it
-/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
 /// and no evidence for the lens's volume. At 1e-9 the union and the
 /// difference build, and the lens, of 8e-16 m³, is too thin for the finish to
-/// decide its volume's sign. At the least ε, 30 ε is under the crossing
+/// decide its volume's sign (the same row). At the least ε, 30 ε is under the crossing
 /// search's own floor, and each refuses at the rod's seam crossing the wall.
 #[test]
 fn a_rod_grazing_the_bulge_builds() {
