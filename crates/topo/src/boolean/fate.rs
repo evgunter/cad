@@ -3084,7 +3084,7 @@ mod corner_bounds_rows {
 /// its edges along `+x` and `+y`, one leaving the vertex and one
 /// arriving. A straight cut leaving along either edge ties with it, both
 /// bending by zero, and its secant, pointed into the face, lies in the
-/// face's corner: `place` refuses rather than read that secant, at the
+/// face's corner: `Found::corner` refuses rather than read that secant, at the
 /// bound the face's edge leaves by and at the one it arrives by. The
 /// same cut bending into the face places in the corner.
 #[cfg(test)]
@@ -3093,7 +3093,7 @@ mod tie_rows {
     use geom_brep::LeverBounds;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Aim, CutError, Limit, Place, place};
+    use super::{Aim, CutError, Limit, Place, places};
     use crate::boolean::Operand;
     use crate::lineage::{FaceDivisions, LineageRows};
 
@@ -3129,14 +3129,14 @@ mod tie_rows {
             ));
             let tangent = Aim::aim_fixture(dir, reach, Some(bend));
             let secant = Aim::aim_fixture(diagonal, reach, None);
-            place(
-                (&body, Operand::A),
-                (&[corner], &[]),
-                top,
-                &divisions,
-                [tangent, secant],
-                band,
-            )
+            let read = |d, secant| {
+                let of = (&body, Operand::A);
+                places(of, &[corner], top, &divisions, (d, secant), band)
+            };
+            match read(tangent, false)? {
+                Some(found) => found.corner(|| read(secant, true)),
+                None => Ok(None),
+            }
         };
         let straight = Vec3::new(0.0, 0.0, 0.0);
         for (dir, into) in [
