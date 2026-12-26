@@ -334,13 +334,12 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
         Tol::witness(),
     );
     let (sections, _) = crate::boolean::glue::section_door(
-        &y,
-        &other,
+        &crate::face_boxes::Indexed::fresh(&y, band()),
+        &crate::face_boxes::Indexed::fresh(&other, band()),
         &crate::boolean::Glue::none(),
         <f64 as crate::props::AtRestPolicy>::ssi_lane(),
         band(),
-    )
-    .unwrap();
+    );
     let declared = crate::boolean::GluedPairs {
         sections,
         ..Default::default()

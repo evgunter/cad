@@ -6,10 +6,10 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use crate::blocks::{failure, run};
-use crate::fixture::{self, desc, insert, len, plane_on, table};
+use crate::fixture::{self, against, band, desc, insert, len, len2, plane_on, scl, table};
 use editor_core::{
-    AuthoredNode, Bodies, BodyRead, Formula, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    Sense,
+    AuthoredNode, Bodies, BodyRead, Formula, Frame, LoopProgram, Node, Operand, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, Sense,
 };
 use geom_core::Tol;
 
@@ -102,7 +102,12 @@ fn senses(pose: Pose, lean: f64) -> Vec<Vec<Sense>> {
         "{pose:?}: {:?}",
         failure(&ev, out)
     );
-    let mut senses: Vec<Vec<Sense>> = table(&ev, out)
+    crossing_senses(&ev, out)
+}
+
+/// The senses at each vertex of `out` named by a crossing, sorted.
+fn crossing_senses(ev: &editor_core::Evaluation<f64>, out: RecipeNodeId) -> Vec<Vec<Sense>> {
+    let mut senses: Vec<Vec<Sense>> = table(ev, out)
         .iter()
         .filter_map(|(name, _)| match name.path.as_slice() {
             [RoleSeg::EdgeCrossing(run)] => Some(run.iter().map(|l| l.sense.clone()).collect()),
@@ -191,6 +196,141 @@ fn a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one() {
             );
             assert_eq!(senses(pose, lean * zero), flush, "{pose:?}, {lean} ε");
         }
+    }
+}
+
+/// A half-round bar's outline, `(x, y, bulge)`, its flat on `y = 0`, whole or
+/// with its far end cut square.
+const HALF_ROUND: &[(f64, f64, f64)] = &[(0.4972, 0.0, 1.0), (-0.1778, 0.0, 0.0)];
+const ENDED: &[(f64, f64, f64)] = &[(-0.15, 0.0, 0.0), (0.5, 0.0, 0.6), (-0.15, 0.3, 0.0)];
+
+fn extruded(
+    doc: ProfileDoc,
+    outline: &[(f64, f64, f64)],
+    height: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let at = |k: usize| len2([outline[k].0, outline[k].1]);
+    let last = outline.len() - 1;
+    let sides = outline.iter().enumerate().map(|(k, &(.., bulge))| {
+        let target = if k == last {
+            ProgramTarget::Start
+        } else {
+            ProgramTarget::Point(at(k + 1))
+        };
+        if bulge == 0.0 {
+            ProgramStep::LineTo(target)
+        } else {
+            let b = scl(bulge);
+            ProgramStep::ArcTo(ProgramArcData::Bulge { target, b })
+        }
+    });
+    let chain = core::iter::once(ProgramStep::At(at(0))).chain(sides);
+    let profile = ProfileProgram {
+        loops: vec![LoopProgram::Chain(chain.collect())],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (doc, profile) = insert(doc, Node::Profile(profile));
+    let side = Node::Extrude {
+        profile: profile.into(),
+        distance: len(height),
+        slide: editor_core::straight(),
+    };
+    insert(doc, side)
+}
+
+/// The senses where a long edge, `turns` its bearing, its tilt and its
+/// prism's spin about it, crosses the seam of two bars end to end, the upper
+/// leaning by `lean` about the axis at `about`. The bars are taken whole, the
+/// upper first, or, `split`, by the side of a plane across them that keeps
+/// both.
+fn over_two_bars(
+    outline: &[(f64, f64, f64)],
+    (about, lean): (f64, f64),
+    turns: [f64; 3],
+    split: bool,
+    verb: Verb,
+) -> Vec<Vec<Sense>> {
+    let turned = |axis, by, to| Frame::rotate_then_translate(axis, by, to, band()).unwrap();
+    let doc = ProfileDoc::empty_derived("crossing-sense-bars", Tol::witness());
+    let (doc, lower) = extruded(doc, outline, 0.5);
+    let read = fixture::body_read(&doc, lower.into());
+    let (doc, lower) = insert(doc, fixture::stood(BodyRead::plain(read)));
+    let (doc, upper) = extruded(doc, outline, 0.5);
+    let axis = [about.cos(), about.sin(), 0.0];
+    let (doc, upper) = against(doc, lower, upper, &turned(axis, lean, [0.0, 0.0, 0.5]));
+    let bars = Node::Assemble {
+        members: Bodies::spelled(vec![upper.into(), lower.into()]),
+    };
+    let (doc, bars) = insert(doc, bars);
+    let (doc, bars) = if split {
+        let tool = plane_on(&doc, bars, [-0.1, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let target = bars.into();
+        let (doc, node) = insert(doc, Node::Split { target, tool });
+        let kept = Operand::Output { node, port: 0 };
+        (doc, BodyRead::plain(kept))
+    } else {
+        (doc, bars.into())
+    };
+    let tool = [(-LONG, 0.0, 0.0), (LONG, 0.0, 0.0), (0.0, LONG, 0.0)];
+    let (doc, tool) = extruded(doc, &tool, 20.0);
+    let [bearing, tilt, spin] = turns;
+    let about = [
+        ([1.0, 0.0, 0.0], spin),
+        ([0.0, 1.0, 0.0], -tilt),
+        ([0.0, 0.0, 1.0], bearing),
+    ];
+    let columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|column| {
+        about.iter().fold(column, |v, &(axis, by)| {
+            let turn = turned(axis, by, [0.0; 3]).columns;
+            [0, 1, 2].map(|i| (0..3).map(|k| turn[k][i] * v[k]).sum())
+        })
+    });
+    let translation = [0.0, 0.0, 0.5];
+    let at = Frame {
+        columns,
+        translation,
+    };
+    let (doc, tool) = against(doc, lower, tool, &at);
+    let (doc, out) = insert(doc, verb.of(bars, tool.into()));
+    let ev = run(&doc);
+    let failed = failure(&ev, out);
+    assert!(failed.is_none(), "{verb:?}, split {split}: {failed:?}");
+    crossing_senses(&ev, out)
+}
+
+/// **A long edge over the seam of two round bars end to end is named as over
+/// flush ones**, joined to the two whole and cut from a split half of them. A
+/// cut or a meet of the whole assembly takes each bar by itself, so the two
+/// meet in no one reading there. Red where the bars' rim, which runs round to
+/// either side of the crossing, leaves their flats' run unknown: the edge's
+/// sense is then `Inside`.
+#[test]
+fn a_long_edge_over_two_round_bars_end_to_end_is_named_as_over_flush_ones() {
+    let lean = 0.3 * Tol::witness().eps() / 0.6;
+    for (outline, about, turns, split, verb) in [
+        (
+            HALF_ROUND,
+            3.716467,
+            [4.450677, -0.027625, 0.678],
+            false,
+            Verb::Union,
+        ),
+        (
+            ENDED,
+            3.468669,
+            [6.009541, 0.287378, 2.180352],
+            true,
+            Verb::Subtract,
+        ),
+    ] {
+        let flush = over_two_bars(outline, (about, 0.0), turns, split, verb);
+        assert!(
+            flush.iter().any(|run| run.len() > 1),
+            "the seam is crossed: {flush:?}"
+        );
+        let leant = over_two_bars(outline, (about, lean), turns, split, verb);
+        assert_eq!(leant, flush, "{verb:?}, split {split}");
     }
 }
 

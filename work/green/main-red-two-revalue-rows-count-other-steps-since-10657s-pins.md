@@ -84,3 +84,11 @@ bisected. The pins of both rows that were taken in PR 11024 are from a branch
 and not from any main in the table. Not run at main's tip, nor at another ε.
 
 ATTEMPTS has the note on its log. It re-pins them on main's tip, at the three ε.
+
+**Claimed by ATTEMPTS, 2026-12-25**: PR 10503's lane takes the pins again at
+main's tip, at the three ε, and settles what becomes of the row whose document
+no longer parts.
+
+2026-12-25 (LATHE): the counts moved again after 63afd60f145. At c1fc8c4d34, 5d48996db2 and b0cdf9520a alike: `boss_union` apart [6014, 3888, 4827, 0], `plate_param` apart [3898, 7098, 2174, 2116]. So the move is between 63afd60f145 and c1fc8c4d34, not bisected. `cut_cylinder` there reads F54 `opaque: 72` where 308 is pinned, beside the 8 unread that this row has.
+
+2026-12-25 (SCALAR): the counts moved again between b0cdf9520a and 40be0580752: `boss_union` apart [6014, 3888, 4935, 0], `plate_param` apart [3898, 7098, 2278, 2226]. The first two of each stand; the steps before and past the parting moved. Not bisected; PRs 11127 and 11126 are both between the two, so the move may be SCALAR's. At 40be0580752 nothing is laundered, drifted or escalated. Pins are best taken at a tip that has both.

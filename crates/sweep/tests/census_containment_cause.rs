@@ -76,8 +76,8 @@ fn census_findings(body: &Body<f64>) -> Vec<ValidationError> {
 }
 
 /// INVARIANT: a lens cap is read as a region. Its two arcs are walked
-/// on their own circles, so the box's bottom vertices — in the cap's
-/// plane and inside its outline — are decided inside the cap, and the
+/// on their own circles, so a point of the box's foot — in the cap's
+/// plane and inside its outline — is decided inside the cap, and the
 /// census reports the contact rather than refusing the question.
 #[test]
 fn the_lens_cap_is_read_as_a_region() {
@@ -98,20 +98,20 @@ fn the_lens_cap_is_read_as_a_region() {
         refused.is_empty(),
         "the cap's loop is walked on its carriers; nothing is refused: {refused:?}"
     );
-    let inside = findings
+    let rests = findings
         .iter()
         .filter(|e| {
             matches!(
                 e,
                 ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::VertexOnFace { .. },
+                    contact: topo::CensusContact::ConformalPatch { .. },
                     ..
                 }
             )
         })
         .count();
     assert_eq!(
-        inside, 4,
-        "each of the box's four bottom vertices lies inside the cap: {findings:?}"
+        rests, 1,
+        "the box's foot rests on the cap, one contact: {findings:?}"
     );
 }

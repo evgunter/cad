@@ -14,52 +14,57 @@ Left by `a-long-edge-over-a-tied-seam-is-named-by-a-wedge-that-no-solid-holds`
 ## What is left
 
 `star::run::face_run` says how far a face runs along a corner's divider. It
-gives `None` for:
+gives `None`, at one value as over a box, for:
 
-- a spiric edge (an askew cut through a torus) that leaves the vertex itself,
-  and a spline that leaves it with a first piece bent back over the ray;
+- a spiric edge (an askew cut through a torus) that leaves the vertex itself;
+- a spline or a spiric that is still astride the ray at the vertex once its
+  window is halved twelve times: one that is tangent to the ray there, or that
+  comes within a four thousandth of its length of the vertex;
 - on a curved face, a circle or an ellipse that leaves the vertex and comes back
   to the ray, seen square to the tangent plane: the face is seen folded there;
-- an edge with no cover, null scaffolding among them;
-- an edge whose meeting is not placed ahead of the vertex, over a box.
+- a curved face whose ray meets no edge, as one straight round a whole cylinder;
+- an edge with no cover, null scaffolding among them.
+
+Over a box alone, also for an edge whose meeting is not placed ahead of the
+vertex, and for a spline whose window is no two points, which is not halved.
 
 One known run is enough, since the least of the two sheets' is taken. Where
 neither is known, `link::Cone::end_on_sheets` reads the side at the probe's
 distance, as `main` did. A tie can then be read as a wedge of material, and an
 edge's class, and with it a persistent name, can be wrong.
 
-## What was tried (2026-12-25, ε 1e-9)
+## What was tried (2026-12-26, ε 1e-9)
 
-Two solids leaning into or off each other by under ε as far as they run, met,
-cut and united with a tool 30 long over their shared vertex, against the same
-over flush solids. Each count is of pairs whose classes differ, of those where
-both build. In most poses a wrong class turns up under one of the two leans
-alone.
+`crates/sweep/tests/long_edges_drawn_over_two_tied_solids.rs`, by `DRAWS=60`: two
+solids that touch, one leaning into or off the other by 0.3 to 0.9 ε as far
+as they run, cut, united and met with a prism whose edge runs 30 either way
+through the touch, in either order, each classed against the same over flush
+solids. Seed 1, 60 tools a pose; the lofts on `main` and two of the loft poses
+with the cure took 16.
 
-| Pose | On `main` | With the cure |
-|---|---|---|
-| two stacked blocks, a convex corner | 98 of 562 | 0 |
-| the same, a reflex corner, four shapes | 37 of 682 | 0 |
-| two planar walls side by side | 26 of 104 | 0 |
-| the same with a hole drilled through both, or one | 64 of 256 | 0 |
-| a wall on a cylinder against a planar one, against such a one, in its socket | 88 of 352 | 0 |
-| the same two with their tops cut askew, at the ellipse and below it | 305 of 1,388 | 0 |
-| a cone's wall in its socket, against its tangent plane, and stacked on another | 253 of 2,320 | 0 |
-| a rod cut askew, at a point of the ellipse | 12 of 48 | 0 |
-| two lofts on a flat side, at its spline edge, and on a side that is a spline surface | 55 of 228 | 0 |
-| two slits' tips foot to foot | 42 of 472 | 0 |
-| a slit's tip over a block's corner | 0 of 684 | 0 |
-| two discs, and two stadiums, stacked, at a point of the rim | 0 of 228 | 0 |
+| Pose | On `main` | With the cure | Refuse where flush builds, `main` / cure |
+|---|---|---|---|
+| blocks end to end: at a corner, a side, a reflex corner | 43 of 400 | 0 of 473 | 135 / 62 |
+| walls side by side: planar, drilled | 153 of 426 | 0 of 426 | 50 / 50 |
+| a cylinder's wall on a plane, on another, in its socket | 81 of 376 | 0 of 376 | 70 / 70 |
+| the same with their tops cut askew | 133 of 375 | 0 of 375 | 116 / 116 |
+| a cone's wall in its socket and on its tangent plane, along it and at its ends | 148 of 499 | 0 of 499 | 173 / 173 |
+| round bars end to end: half round, a shaft with a flat, half elliptic, a spline barrel | 168 of 725 | 0 of 805 | 146 / 66 |
+| discs and stadiums end to end, at the rim | 53 of 209 | 0 of 251 | 91 / 49 |
+| a rod cut askew, at the ellipse | 26 of 246 | 0 of 392 | 204 / 58 |
+| lofts at a spline edge and on a spline wall | 5 of 35 | 0 of 116 | 0 / 0 |
+| slits' tips, foot to foot and over a corner | 29 of 385 | 0 of 385 | 141 / 141 |
 
-Reflex corners, drilled and curved walls, the ellipse, the splines and the slits
-were wrong with some earlier version of the cure, which did not yet read that
-boundary. So the list above is what to suspect, though no wrong class is known
-at any of it.
+Each count is of pairs whose classes differ, of those where both build.
 
-**What the drive could not reach.** With a slit's tip over a face that has no
-vertex there, every pair refuses over flush solids too (`VertexReadTwice`). Of
-the rest, 99 pairs in 100 refuse at a rod's ellipse, 85 at a spline and 78 at a
-cone's wall, as many as on `main`.
+Reflex corners, drilled and curved walls, the ellipse, the splines, the slits and
+the round bars were each wrong with some earlier version of the cure, which did
+not yet read that boundary. So the list above is what to suspect, though no wrong
+class is known at any of it.
+
+**What the draw says little about**: at a spline, seven pairs in eight refuse over
+flush solids too, so few are compared. A slit's tip over a face with no vertex
+there refuses always (`VertexReadTwice`).
 
 ## Done when
 

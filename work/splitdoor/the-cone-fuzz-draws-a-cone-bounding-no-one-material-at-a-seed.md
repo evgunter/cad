@@ -155,3 +155,7 @@ The fuzz is now `crates/topo/src/boolean/cone_fuzz.rs`. PR 9326 made `one_materi
 diff in `topo` is two rows of other files): `CAD_FUZZ_SEED=0x995fc7e10dc6fc5b
 CAD_FUZZ_EFFORT=1` in a run at the default ε, `ε 1e-6, cone 35`, split and
 conic: "the drawn cone bounds no one material (a fixture defect)".
+
+**Another** (2026-12-26, a local run on `attempts/a-tie-is-read-at-the-corners-reach` with
+`main` of that day): `CAD_FUZZ_SEED=0xa2c924e99d2c9026 CAD_FUZZ_EFFORT=1`, `ε 1e-9,
+cone 0`, split and conic, the same message. Not replayed on main.

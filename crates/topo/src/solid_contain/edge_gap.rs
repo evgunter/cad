@@ -88,11 +88,6 @@ impl Reach {
     /// on the near end, met on the far one
     /// ([`geom_core::k_stats::decide_past_between`]), one decision under the
     /// edge's row.
-    ///
-    /// The census reads the same enclosure by `census::enclosure_reading`,
-    /// which asks another question: an upper bound in the band's gap is
-    /// undecided there, since it asks whether two edges are at most ε apart,
-    /// and met here.
     pub(super) fn of_line<N: geom_core::decision::Names, T: Decide>(
         [near, far]: [T; 2],
         rows: RayRows<N>,
