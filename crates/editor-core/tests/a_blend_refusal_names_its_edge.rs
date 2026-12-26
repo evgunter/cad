@@ -45,7 +45,7 @@ fn mint(doc: &ProfileDoc, node: AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
 /// `R_big − R_small = 1`, so no fillet ball wider than that exists there.
 fn cusp_lune() -> LoopProgram<editor_core::Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)]),
         ProgramStep::Angle(ang(-std::f64::consts::FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(std::f64::consts::FRAC_PI_2)),

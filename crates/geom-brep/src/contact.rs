@@ -1842,7 +1842,7 @@ fn unread_throughout<T: Decide>(
         (!decided).then_some(touches)
     };
     let straddles = |cause: &Indeterminate| {
-        cause.predicate == Some(ContactRead::Touch.erased())
+        cause.predicate == ContactRead::Touch.erased()
             && cause.margin.kind() == geom_core::MarginKind::Enclosure
             && !geom_core::ladder::in_band(cause)
     };
@@ -2639,7 +2639,7 @@ fn homogeneous_net<T: Real>(curve: &geom::NurbsCurve3<T>) -> Vec<[T; 4]> {
     curve
         .control()
         .iter()
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(q, &w)| [q.x * w, q.y * w, q.z * w, w])
         .collect()
 }
@@ -3066,7 +3066,7 @@ impl<T: Decide> Posed<T> {
     /// index), along `u`.
     fn row(&self, j: usize) -> Vec<[T; 4]> {
         let (nu, nv) = self.chart.control_counts();
-        let (control, weights) = (self.chart.control(), self.chart.weights());
+        let (control, weights) = (self.chart.control(), self.chart.held_weights());
         (0..nu)
             .map(|i| {
                 let (p, w) = (control[i * nv + j], weights[i * nv + j]);
@@ -3081,7 +3081,12 @@ impl<T: Decide> Posed<T> {
         geom::NurbsCurve3::new(
             self.chart.knot_values_u().clone(),
             self.chart.control().iter().step_by(nv).copied().collect(),
-            self.chart.weights().iter().step_by(nv).copied().collect(),
+            self.chart
+                .held_weights()
+                .iter()
+                .step_by(nv)
+                .copied()
+                .collect(),
         )
         .ok()
     }
@@ -4857,11 +4862,7 @@ mod tests {
                 let Err(cause) = got else {
                     panic!("{odd}: {got:?}")
                 };
-                assert_eq!(
-                    cause.predicate,
-                    Some(ContactRead::RowOrder.erased()),
-                    "{odd}"
-                );
+                assert_eq!(cause.predicate, ContactRead::RowOrder.erased(), "{odd}");
                 assert!(log.verdicts.is_empty(), "{odd}: {log:?}");
             }
         }
@@ -5090,11 +5091,7 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(
-                cause.predicate,
-                Some(ContactRead::Crossing.erased()),
-                "{at}"
-            );
+            assert_eq!(cause.predicate, ContactRead::Crossing.erased(), "{at}");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
@@ -5256,7 +5253,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| r.erased()),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
@@ -5670,7 +5667,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+            assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -7523,7 +7520,7 @@ mod tests {
                 let got = match read {
                     Regular::Decided => Some(true),
                     Regular::Undecided(cause) => {
-                        assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+                        assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
                         cause.margin.rejected_sign().map(|_| false)
                     }
                     Regular::ByConstruction => unreachable!("it was asked"),
@@ -7641,7 +7638,7 @@ mod tests {
             let curve = geom::NurbsCurve3::new(
                 wall.knot_values_u().clone(),
                 wall.control().iter().step_by(2).copied().collect(),
-                wall.weights().iter().step_by(2).copied().collect(),
+                wall.held_weights().iter().step_by(2).copied().collect(),
             );
             let span = (c(way * self.ends.0), c(way * self.ends.1));
             (Curve3::Nurbs(std::sync::Arc::new(curve.unwrap())), span)
@@ -8009,7 +8006,7 @@ mod tests {
         let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
         let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
         assert!(
-            matches!(&got, Err(cause) if cause.predicate == Some(ContactRead::RowOrder.erased())),
+            matches!(&got, Err(cause) if cause.predicate == ContactRead::RowOrder.erased()),
             "{got:?}"
         );
     }

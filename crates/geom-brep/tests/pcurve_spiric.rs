@@ -786,7 +786,7 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
         got.as_ref().err().and_then(geom_brep::IncidenceRead::of),
         Some(geom_brep::IncidenceRead::Undecided(
             geom_core::Indeterminate {
-                predicate: Some(read),
+                predicate: read,
                 ..
             }
         )) if read == geom_brep::ChartIncidence::Torus.erased())

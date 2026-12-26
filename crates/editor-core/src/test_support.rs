@@ -84,7 +84,7 @@ pub fn straight_path(metres: f64) -> crate::AuthoredNode {
     Node::Path(ProfileProgram {
         loops: vec![
             LoopProgram::Chain(vec![
-                crate::ProgramStep::At(len2([0.0, 0.0])),
+                crate::ProgramStep::Start(len2([0.0, 0.0])),
                 crate::ProgramStep::Angle(ang(0.0)),
                 crate::ProgramStep::Line(len(metres)),
             ])

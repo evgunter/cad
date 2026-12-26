@@ -204,6 +204,14 @@ pub fn uniform_curvature_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
     Lever::curvature_radius(uniform_radius(s))
 }
 
+/// **The arm of the sphere that a spheroid is a stretch of**, of its
+/// equatorial radius: what a reading taken on that sphere levers at. It is
+/// no arm of the spheroid, whose curvature is not uniform
+/// ([`uniform_curvature_arm`] has none for it).
+pub(crate) fn stretched_sphere_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    Lever::curvature_radius(radii.equatorial_radius())
+}
+
 /// **The radius [`uniform_curvature_arm`] levers at, as a length.**
 #[must_use]
 fn uniform_radius<T: Real>(s: &Surface<T>) -> T {

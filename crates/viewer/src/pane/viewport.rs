@@ -6020,7 +6020,7 @@ mod tests {
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, Target};
         let steps = vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 2.5 },
             Step::Toward { dx: 0.0, dy: 1.0 },
@@ -6088,7 +6088,7 @@ mod tests {
         let y = 2.0_f64 - 1e-4;
         let cx = -(4.0 - y * y).sqrt();
         let steps = vec![
-            Step::At(Point2::new(cx - 50.0 * Tol::witness().eps(), y)),
+            Step::Start(Point2::new(cx - 50.0 * Tol::witness().eps(), y)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::FilletArc {
                 radius: 0.05,
@@ -6334,12 +6334,12 @@ mod tests {
     fn the_cross_sits_on_the_step_that_refused() {
         use crate::test_support::{self, ill_typed};
         let mut cases = test_support::tangent_closes();
-        let angle_first = test_support::geometry_refused_closes()
+        let headed = test_support::geometry_refused_closes()
             .into_iter()
             .map(|fixture| fixture.steps)
-            .find(|steps| !matches!(steps[0], pncad::profile::Step::At(_)))
-            .expect("an entry that opens with a direction");
-        cases.push((angle_first, [0.0, 0.0]));
+            .find(|steps| matches!(steps[1], pncad::profile::Step::Angle(_)))
+            .expect("a chain with a heading before its first leg");
+        cases.push((headed, [0.0, 0.0]));
         let fused = test_support::fused_entry_then(test_support::line_to(0.01, 0.003));
         cases.push((fused, [0.01, 0.003]));
         for (mut steps, tip) in cases {
@@ -6454,7 +6454,7 @@ mod tests {
 
         let fused = |state| sketch::fresh_step_at(Verb::ArcFilletArc, state);
         let (preview, committed, drawn) = frame_with(vec![
-            Step::At(Point2::origin()),
+            Step::Start(Point2::origin()),
             fused(Some(TipState::PlainPoint)),
         ]);
         let refusal = preview

@@ -74,7 +74,7 @@ fn rest_two_peg_reaches_downstream_of_classification() {
     assert!(
         !log.escalations
             .iter()
-            .any(|e| e.source.predicate == Some(geom_brep::CarrierEqRead::CylReach.erased())),
+            .any(|e| e.source.predicate == geom_brep::CarrierEqRead::CylReach.erased()),
         "no glued wall pair's reach escalates: {:?}",
         log.escalations
     );

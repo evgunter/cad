@@ -48,7 +48,7 @@ pub fn document() -> CorpusDoc {
     let sphere = revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([0.0, -SPHERE_R])),
+            ProgramStep::Start(len2([0.0, -SPHERE_R])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(0.0, SPHERE_R),
                 b: scl(1.0),
@@ -59,7 +59,7 @@ pub fn document() -> CorpusDoc {
     let cone = revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([0.0, APEX])),
+            ProgramStep::Start(len2([0.0, APEX])),
             ProgramStep::LineTo(to(RIM.0, RIM.1)),
             ProgramStep::LineTo(to(0.0, RIM.1)),
             ProgramStep::LineTo(ProgramTarget::Start),

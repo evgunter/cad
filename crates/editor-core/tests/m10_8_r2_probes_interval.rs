@@ -127,7 +127,7 @@ fn pad_built(
     };
     let pad_loop = LoopProgram::Chain(
         [
-            vec![ProgramStep::At([len(-HALF_W), len(0.0)])],
+            vec![ProgramStep::Start([len(-HALF_W), len(0.0)])],
             first_leg,
             vec![
                 ProgramStep::Tangent,

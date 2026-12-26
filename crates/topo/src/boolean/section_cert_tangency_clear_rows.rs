@@ -221,7 +221,7 @@ fn a_tangency_the_region_is_clear_of_reads_apart() {
         matches!(
             geom_brep::pair_section(f, g, Some(region), Some(geom_brep::SsiLane::marched()), band()),
             Err(geom_brep::SectionError::Escalated(diag))
-                if diag.predicate == Some(ruling_tangency)
+                if diag.predicate == ruling_tangency
         )
     };
     let mut skipped = Vec::new();

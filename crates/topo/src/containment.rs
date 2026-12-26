@@ -3294,7 +3294,7 @@ mod tests {
         else {
             panic!("{label}: expected a straddle, got {got:?}");
         };
-        assert_eq!(diag.predicate, Some(row), "{label}");
+        assert_eq!(diag.predicate, row, "{label}");
         let geom_core::ErrorTextReading::Enclosure { lo, hi } =
             diag.margin.diagnostic_f64_for_error_text()
         else {
@@ -3318,7 +3318,7 @@ mod tests {
         assert_eq!(
             recorded.escalations.last().map(|e| e.source),
             Some(Indeterminate {
-                predicate: Some(on_frame),
+                predicate: on_frame,
                 ..diag
             }),
             "{label}: on the frame"

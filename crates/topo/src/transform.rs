@@ -505,6 +505,13 @@ pub fn surface_at<T: Real>(
     map_surface(&Isometry::Proper(*motion), s)
 }
 
+/// **One curve carrier read at a rigid motion**: `motion ∘ c`, as
+/// [`surface_at`] reads a surface. The image keeps `c`'s parameter, so a
+/// span on `c` is the same span on the image.
+pub fn carrier_at<T: Real>(motion: &RigidMotion<T>, c: &Curve3<T>) -> Curve3<T> {
+    map_curve(&Isometry::Proper(*motion), c)
+}
+
 /// The chart image `image` on `surface` of `body` under a map of `hand`:
 /// itself under a proper map, whose mapped surface carries the whole map,
 /// and reflected with its chart under an improper one. An image with no

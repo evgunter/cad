@@ -530,6 +530,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             .map(|(&id, _)| id)
             .collect();
         faces.sort_unstable();
+        let body = &common::at_rest(body);
         let (kernel_faces, _) = common::walk_order(body);
         let void_faces: Vec<topo::FaceKey> = body
             .solids()
@@ -806,7 +807,7 @@ fn emitted_conic_carriers_equal_the_kernel_carriers_bitwise() {
         curves.sort_unstable();
         // First-encounter order along the writer's walk, not arena
         // order (`common::walk_order`).
-        let (_, kernel_edges) = common::walk_order(&body);
+        let (_, kernel_edges) = common::walk_order(&common::at_rest(&body));
         assert_eq!(curves.len(), kernel_edges.len(), "{name}: one per edge");
 
         let mut saw_ellipse = false;
@@ -1067,7 +1068,7 @@ fn hollow_ring_exports_its_cavity_as_a_void() {
 /// instead of by accident.
 #[test]
 fn walk_order_diverges_from_arena_order_on_boolean_results() {
-    let boolean = common::boss_union();
+    let boolean = common::at_rest(&common::boss_union());
     let (walk, _) = common::walk_order(&boolean);
     let arena: Vec<_> = boolean.faces().map(|(k, _)| k).collect();
     assert_eq!(walk.len(), arena.len(), "same faces, different order");
@@ -1083,7 +1084,7 @@ fn walk_order_diverges_from_arena_order_on_boolean_results() {
     assert_eq!(a, b);
 
     // And the agreement half — why the trap is easy to miss.
-    let swept = common::washer();
+    let swept = common::at_rest(&common::washer());
     let (walk, _) = common::walk_order(&swept);
     let arena: Vec<_> = swept.faces().map(|(k, _)| k).collect();
     assert_eq!(

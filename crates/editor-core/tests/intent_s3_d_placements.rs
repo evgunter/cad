@@ -1135,7 +1135,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
         &before,
         p,
         slot,
-        SlotValue::Read(spun(ang(core::f64::consts::TAU / 6.0))),
+        SlotValue::from(spun(ang(core::f64::consts::TAU / 6.0))),
     );
     cases.push(("a pose definition's spin", before, after, p));
 
