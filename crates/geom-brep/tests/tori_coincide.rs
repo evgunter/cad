@@ -111,6 +111,7 @@ fn the_pose_reads_two_tori_one_where_the_decision_does() {
                 geom_core::Decided {
                     sign: geom_core::Sign::Positive,
                     margin: geom_core::MarginDiag::value(TorusDisplacement::of(ring, apart).upper),
+                    predicate: geom_core::test_support::StandIn::Reading.erased()
                 },
                 "apart keeps the bound's reading, past the band with its datum"
             );

@@ -1231,6 +1231,7 @@ mod tests {
                 geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: MarginDiag::value(5e-10),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
             )
@@ -1351,6 +1352,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
         };
         for (what, march) in [

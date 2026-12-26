@@ -3415,6 +3415,7 @@ mod tests {
             verdict: super::Classified {
                 margin: MarginDiag::value(0.0),
                 band: geom_core::Band::enclosure_sign(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         assert_eq!(

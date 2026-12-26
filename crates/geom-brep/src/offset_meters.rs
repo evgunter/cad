@@ -1699,6 +1699,7 @@ mod tests {
         Refused::Zero(Classified {
             margin: MarginDiag::value(margin),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         })
     }
 

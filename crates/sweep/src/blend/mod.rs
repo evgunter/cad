@@ -4366,6 +4366,7 @@ mod recourse_tests {
             let decided = geom_core::Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(m),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             };
             BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
                 vertex: VertexKey::default(),

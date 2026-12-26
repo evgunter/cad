@@ -492,7 +492,9 @@ pub fn classify_dihedral_reported<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), WedgeEscalation> {
-    read_dihedral(s1, s2, p, reach, band).map_err(Into::into)
+    read_dihedral(s1, s2, p, reach, band)
+        .map(|(dihedral, decided)| (dihedral, decided.margin))
+        .map_err(Into::into)
 }
 
 /// The first-order reading at `p` as its token, with the wedge

@@ -5655,7 +5655,13 @@ mod tests {
             Ok(()) => None,
             Err(other) => panic!("not the tube's refusal: {other}"),
         };
-        let zero = |margin| Some(Refused::Zero(Classified { margin, band }));
+        let zero = |margin| {
+            Some(Refused::Zero(Classified {
+                margin,
+                band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+            }))
+        };
         let clear = |lo, hi| Clearance::Clear(Interval::from_bounds(lo, hi));
         let sliver = Clearance::Straddles(Interval::from_bounds(-1e-10, 2.5e-10));
         for (clearance, arm, levered) in [

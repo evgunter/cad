@@ -5028,6 +5028,7 @@ pub(in crate::boolean) mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(zero_margin),
                         band: b,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 },
                 Some(zero_margin),
@@ -5075,6 +5076,7 @@ pub(in crate::boolean) mod tests {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(zero_margin),
                 band: b,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             Refused::Negative {
                 margin: MarginDiag::value(-1e-3),

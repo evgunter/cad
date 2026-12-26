@@ -883,6 +883,7 @@ mod tests {
             Ok(CarrierVerdict::Apart(Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(1.0),
+                predicate: geom_core::test_support::StandIn::Reading.erased()
             })),
             "the tilt parts them"
         );
@@ -892,6 +893,7 @@ mod tests {
             Ok(CarrierVerdict::Apart(Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(4.0),
+                predicate: geom_core::test_support::StandIn::Reading.erased()
             })),
             "the offset parts them"
         );
