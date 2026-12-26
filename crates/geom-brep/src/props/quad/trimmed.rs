@@ -8505,7 +8505,8 @@ mod tests {
             }
             total
         };
-        let arcs: [(&str, usize, Vec<(f64, f64)>); 4] = [
+        type Arc = (&'static str, usize, Vec<(f64, f64)>);
+        let arcs: [Arc; 4] = [
             (
                 "turns back",
                 3,

@@ -1569,7 +1569,7 @@ fn listed_once(
         unread
             .into_iter()
             .map(|(region, carrier)| SectionComponent {
-                shape: open(contact_reach(&region)),
+                shape: open(contact_reach(region)),
                 winds: [false, false],
                 witness: None,
                 pad: 0.0,
