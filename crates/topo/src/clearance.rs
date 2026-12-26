@@ -2566,9 +2566,7 @@ pub enum CellFloor {
 /// so does the parameter-box driver that hands the engine its leaves,
 /// so the two cannot drift apart on what a sliver is.
 pub fn sliver(source: &geom_core::Indeterminate) -> Option<geom_core::Predicate> {
-    source
-        .terminal_sliver
-        .then(|| source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
+    source.terminal_sliver.then_some(source.predicate)
 }
 
 /// The counting receipt of one clearance query.
@@ -3420,7 +3418,7 @@ impl Sweep {
                     // distance topology fixed at 0.
                     let sliver = |r: &Reading| match r {
                         Reading::Undecided(source) => Some(EngineRefusal::Sliver {
-                            predicate: source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+                            predicate: source.predicate,
                             a: x.face,
                             b: y.face,
                             near: None,
@@ -14283,7 +14281,7 @@ mod support_rows {
         let middle = core::f64::consts::FRAC_1_SQRT_2;
         let walked = net.fixture_at(|x: Interval| if x.lo() == middle { trv(middle) } else { x });
         assert!(
-            walked.weights().iter().any(|w| !w.is_certified()),
+            walked.held_weights().iter().any(|w| !w.is_certified()),
             "the middle weights do not certify"
         );
         let walked = Surface::Nurbs(Arc::new(walked));
