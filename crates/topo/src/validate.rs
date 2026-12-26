@@ -17390,6 +17390,7 @@ mod tests {
                     finding: crate::pcurves::PcurveMintError::Escalated {
                         half_edge: crate::entity::HalfEdgeKey::default(),
                         cause: in_band,
+                        asks: crate::UndecidedPcurve::Gap,
                     },
                 },
                 "the boundary is undecided. There is no way through yet".to_owned(),
@@ -17400,6 +17401,7 @@ mod tests {
                     finding: crate::pcurves::PcurveMintError::Escalated {
                         half_edge: crate::entity::HalfEdgeKey::default(),
                         cause: diag(MarginDiag::INVALID),
+                        asks: crate::UndecidedPcurve::Gap,
                     },
                 },
                 format!(
