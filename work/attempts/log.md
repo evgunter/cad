@@ -750,3 +750,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11234, the one-sided door, reviewed a second time: approve with fixes**, 1 MAJOR, 3 MINOR. The first review's three MAJORs are cured. The new one is a row: its draw was cut for time until it could no longer see the fault it names. Every trimmed draw is replanted at the final head; the orchestrator reads the delta and merges.
 - **`curved_edges::passes`' walk arm certifies leaves wrongly, on main too** (90 of 300 boxes beside a short straight spline 10.2 to 10.95 ε off). PR 11018 is its cure, and runs the reviewer's draw.
 - **PR 11018 takes in PR 11280 before its second full review.** Of 600,000 rays aimed at 15 bodies, 25,327 go from a refusal to the right side, none to a wrong one, and 32 from the right side to a refusal, each 1.5 to 5.5 ε from a corner, where the ratified text has a ray read nothing: ruled right.
+
+2026-12-26, 03:04Z
+
+- **PR 11309 is merged** (f712fcddd85): the tour's cut plate finds its holes' walls. Red by the impeller's known digest alone.
+- **PR 11310, a wall that may come back, is not mergeable as it is**, 2 MAJOR, both on main too. A box from zero to the gap of the band is called harmless where a zero lets the search go on, and one such box certifies beside members that refuse; and an undecided run is dropped where another run of the same face answers. Better than main, and mended before it lands, with `k_stats::Wanting` in place of its own bookkeeping.
+- **The halved crease span** (`carrier-walk-record`): its cure left a box's record apart from its member's, which the driver refuses as parted without a split. One verdict for each span, before its PR opens.
