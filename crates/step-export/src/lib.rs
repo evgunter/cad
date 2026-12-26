@@ -54,9 +54,9 @@
 //! approximation, which is the carrier story truck-stepio could not
 //! serve. The exception is `Curve3::Spiric`: a bicircular quartic of
 //! genus 1 has no rational parameterization, so AP214 has no entity
-//! for it at all, and the writer emits an APPROXIMATING cubic whose
+//! for it at all, and the writer emits an APPROXIMATING spline whose
 //! bound the header's `FILE_DESCRIPTION` states (the row below, and
-//! `writer.rs`'s `spiric_spline`). Read "exact" in the tables as the
+//! [`spiric_export_spline`]). Read "exact" in the tables as the
 //! rule, and that one row as the declared exception:
 //!
 //! | kernel `Surface` | AP214 entity | exact? |
@@ -74,7 +74,7 @@
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
 //! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
-//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
+//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only quintic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a quintic through the carrier's own `v` samples, certified within a quarter of the file's uncertainty, and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!
 //! "Identity" is meant literally: each kernel frame `(origin, axis,
@@ -227,14 +227,13 @@ use geom_core::Tol;
 use topo::{AtRestBody, EdgeKey, FaceKey, LoopKey};
 
 mod real;
+mod spiric;
 mod writer;
 
 pub use real::fmt_real;
-// The spiric lane's export-only fit, as a door rather than a private
-// method: the certificate the file states rests on this spline's
-// agreement with the carrier at its own nodes, and a premise no row
-// can reach is a premise nothing measures.
-pub use writer::spiric_export_spline;
+// Public so that a test can hold the spline against the carrier itself:
+// the document alone does not show how far apart they are.
+pub use spiric::spiric_export_spline;
 
 /// Typed export failure (closed enum, D4 ¶3). Every variant names the
 /// offending entity or value — the writer never silently degrades

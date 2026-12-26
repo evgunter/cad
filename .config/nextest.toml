@@ -4662,6 +4662,13 @@ failure-output = "immediate-final"
 #    0.26 s  geom-brep::all analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net
 #    0.25 s  geom-brep::all an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it
 #    0.32 s  geom curves::periodic_nurbs::tests::a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit
+# The spiric's STEP spline against its certified bound, each fit at up to
+# 1024 intervals, and the bodies that write one (this box, opt 1, alone):
+#    4.6  s  step-export spiric::tests::the_bound_holds_the_sampled_distance
+#    0.44 s  step-export spiric::tests::the_search_stops_at_the_node_cap
+#    1.9  s  step-import::all spiric_roundtrip::a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume
+#    6.6  s  sweep::all spiric_rim::a_filleted_plate_cut_beside_its_corner_exports
+#    0.40 s  sweep::all spiric_rim::the_spiric_body_exports_one_spline_per_rim_with_its_bound_stated
 # Its turned twin (11.9 s alone on a box where the two above take 21.4 s and 9.8 s):
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
 # A pin on a ring's axis, assembled, under a union with a block that turns:
@@ -5733,6 +5740,9 @@ not (
   (binary_id(topo::all) & (test(=boxed_revolved_bodies_read_what_their_members_read::containment_about_a_boxed_rim_answers_as_its_members_do) | test(=boxed_revolved_bodies_read_what_their_members_read::aims_about_a_boxed_frustum_and_sphere_cap_read_no_wrong_side) | test(=boxed_revolved_bodies_read_what_their_members_read::aims_beside_a_boxed_seams_vertices_read_no_wrong_side))) |
   (binary_id(sweep::all) & test(=a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk::a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk)) |
   (binary_id(sweep::all) & test(=snowman::a_pole_to_pole_cut_of_a_ball_wedge_builds)) |
+  (binary_id(step-export) & (test(=spiric::tests::the_bound_holds_the_sampled_distance) | test(=spiric::tests::the_search_stops_at_the_node_cap))) |
+  (binary_id(step-import::all) & test(=spiric_roundtrip::a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume)) |
+  (binary_id(sweep::all) & (test(=spiric_rim::a_filleted_plate_cut_beside_its_corner_exports) | test(=spiric_rim::the_spiric_body_exports_one_spline_per_rim_with_its_bound_stated))) |
   (binary_id(sweep::all) & test(=split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly)) |
   (binary_id(step-import::all) & test(=an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column)) |
   (binary_id(step-import::all) & test(=a_rim_on_uneven_weights_that_dips_is_never_sound::a_rim_below_its_corner_is_refused_with_what_the_census_asks_for)) |
