@@ -94,18 +94,40 @@ pub fn past_the_box_as<N: geom_core::decision::Names, T: Decide>(
     reach: T,
     band: Band,
 ) -> Option<MarginDiag> {
+    match reach_against(name, reach, band) {
+        Against::Past(margin) => Some(margin),
+        Against::Within | Against::InBand | Against::Unshown(_) => None,
+    }
+}
+
+/// **Whether `reach` is decided within the box, or on its edge**: the
+/// decision of [`past_the_box_as`], `false` where it is left undecided,
+/// for a caller that has another reading of the region to fall back on.
+pub fn within_the_box_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    reach: T,
+    band: Band,
+) -> bool {
+    matches!(reach_against(name, reach, band), Against::Within)
+}
+
+/// `name`'s decision on the box's extent less `reach`'s value.
+fn reach_against<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    reach: T,
+    band: Band,
+) -> Against {
     let reach = reach.without_tangent();
     let margin = Margin::of(Lever::<T::Value>::session_box().length() - reach);
-    match against(name, margin, band) {
-        Against::Past(margin) => Some(margin),
-        Against::Within | Against::Unshown(_) => None,
-    }
+    against(name, margin, band)
 }
 
 /// **How a reach stands against a bound**, from the bound less the reach.
 enum Against {
-    /// Within it, or within the band of it.
+    /// Decided within it, or on it.
     Within,
+    /// Undecided, and within the band of it.
+    InBand,
     /// Definitely past it, by this margin (negative).
     Past(MarginDiag),
     /// Not shown on either side: an enclosure across the band's edge, or
@@ -131,7 +153,7 @@ fn against<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
         Err(undecided) => {
             let undecided = N::erase(undecided);
             if geom_core::ladder::in_band(&undecided) {
-                Against::Within
+                Against::InBand
             } else {
                 Against::Unshown(undecided.margin)
             }
@@ -259,7 +281,7 @@ pub fn stored_past_reach<T: Decide>(
             // margin is a function of the extent and re-values with it.
             let margin = Margin::of(width.at::<T::Value>() - reach.without_tangent());
             match against(SessionBoxRead::StoredReach, margin, band) {
-                Against::Within => None,
+                Against::Within | Against::InBand => None,
                 Against::Past(margin) | Against::Unshown(margin) => Some(past(what, margin)),
             }
         })

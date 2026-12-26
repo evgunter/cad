@@ -421,6 +421,7 @@ use crate::body::{Body, Walk};
 use crate::chart_region::{ChartRegionError, SeamChannel};
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
+use crate::face_boxes::Subject;
 use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
@@ -7997,7 +7998,7 @@ pub fn validate_geometric_certificate<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    validate_composed(body, None, tol).map(|(certificate, _, handed)| {
+    validate_composed(body.into(), tol).map(|(certificate, _, handed)| {
         handed.left_to_the_gate();
         certificate
     })
@@ -8012,8 +8013,7 @@ pub fn validate_geometric_certificate<
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
-    body: &'b Body<T>,
-    boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
+    subject: Subject<'b, T>,
     tol: Tol,
 ) -> Result<Composed<'b, T>, Vec<ValidationError>> {
     // This pair is the composition that
@@ -8030,8 +8030,9 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
     // and reported first, as the structural doors' one pass reports it
     // (`cleave_mint_doors::split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64`
     // pins both: check 7's verdict, then check 11's).
-    let mut entered = crate::props::EnteredFaces::none(body);
-    match structural_via(body, tol, PlusVCheck::Next(&mut entered)) {
+    let boxes = subject.finishing();
+    let mut entered = crate::props::EnteredFaces::none(subject.body());
+    match structural_via(subject, tol, PlusVCheck::Next(&mut entered)) {
         Ok((_, facts, handed)) => {
             validate_geometric_certified(&entered, boxes, tol).map(|kept| (kept, facts, handed))
         }
@@ -8044,6 +8045,70 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
         }
         Err(errors) => Err(errors),
     }
+}
+
+/// **What a check found and what it took** ([`tier_3_both_ways`]).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Logged {
+    /// Its findings, as text.
+    pub found: Result<(), String>,
+    /// What it left on the log.
+    pub log: geom_core::k_stats::Recorded,
+    /// The faces' covers it read, apart from those a finish's boxes are
+    /// made of.
+    pub covers: usize,
+}
+
+/// `ask` of `body` twice, each in a check scope: of the body alone, and with
+/// the boxes that a finish makes of it, in that order.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    body: &Body<T>,
+    ask: impl Fn(Subject<'_, T>) -> Result<(), Vec<ValidationError>>,
+) -> [Logged; 2] {
+    let finishing = crate::face_boxes::Finishing::of(body);
+    [body.into(), (&finishing).into()].map(|subject| {
+        let scope = geom_core::k_stats::Bracket::open();
+        let check = || geom_core::k_stats::checking(|| ask(subject));
+        // cover-reader: namesake — counts the covers `ask` reads, for a pin
+        let (covers, found) = crate::cover::face_covers_during(check);
+        Logged {
+            found: found.map_err(|e| format!("{e:?}")),
+            log: scope.finish(),
+            covers,
+        }
+    })
+}
+
+/// [`both_ways`] of check 12 ([`mergeable_at_rest_errors`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    body: &Body<T>,
+    band: Band,
+    tol: Tol,
+) -> [Logged; 2] {
+    both_ways(body, |subject| {
+        let found = mergeable_at_rest_errors(subject, band, tol);
+        if found.is_empty() { Ok(()) } else { Err(found) }
+    })
+}
+
+/// [`both_ways`] of all that [`validate_geometric`] decides.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn tier_3_both_ways<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> [Logged; 2] {
+    both_ways(body, |subject| {
+        validate_composed(subject, tol).map(|(_, _, handed)| handed.left_to_the_gate())
+    })
 }
 
 /// [`validate_composed`]'s clean verdict: check 7's certificate, and the
@@ -8081,7 +8146,7 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, PlusVCheck::NotMade).map(|(_, facts, handed)| {
+    structural_via(body.into(), tol, PlusVCheck::NotMade).map(|(_, facts, handed)| {
         handed.left_to_the_gate();
         crate::Geometric::new(body, std::sync::Arc::new(facts))
     })
@@ -8237,7 +8302,7 @@ macro_rules! construction_facts {
             let mut facts = crate::Tier3Facts::default();
             let mut handed = crate::rest_facts::Coincidences::default();
             let (errors, _) = tier3_local_checks_marked(
-                $body,
+                $body.into(),
                 &mut slotmap::SecondaryMap::new(),
                 &mut facts,
                 &mut handed,
@@ -8391,7 +8456,7 @@ pub fn validate_geometric_certificate_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, PlusVCheck::Through(None)).map(|(certificate, _, handed)| {
+    structural_via(body.into(), tol, PlusVCheck::Through(None)).map(|(certificate, _, handed)| {
         handed.left_to_the_gate();
         certificate_of_a_clean_verdict(certificate)
     })
@@ -8418,19 +8483,20 @@ type Structural<'b, T> = (
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
-    body: &'b Body<T>,
+    subject: Subject<'b, T>,
     tol: Tol,
     plus_v: PlusVCheck<'_, 'b, T>,
 ) -> Result<Structural<'b, T>, Vec<ValidationError>> {
+    let body = subject.body();
     // Coarse gate: structural tiers first, verbatim.
     validate_closed(body)?;
     let band = Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
-    crate::session_box::in_session_box(body, band)?;
+    crate::session_box::in_session_box(subject, band)?;
     let mut marks = slotmap::SecondaryMap::new();
     let mut facts = crate::Tier3Facts::default();
     let mut handed = crate::rest_facts::Coincidences::default();
     let (errors, certificate) = tier3_local_checks_marked(
-        body,
+        subject,
         &mut marks,
         &mut facts,
         &mut handed,
@@ -8919,7 +8985,7 @@ pub(crate) fn tier3_local_checks<
     let mut marks = slotmap::SecondaryMap::new();
     let mut handed = crate::rest_facts::Coincidences::default();
     let read = tier3_local_checks_marked(
-        body,
+        body.into(),
         &mut marks,
         &mut crate::Tier3Facts::default(),
         &mut handed,
@@ -9274,7 +9340,7 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
     // doors).
     let mut handed = crate::rest_facts::Coincidences::default();
     let (errors, _) = tier3_local_checks_marked(
-        body,
+        body.into(),
         &mut marks,
         &mut crate::Tier3Facts::default(),
         &mut handed,
@@ -9659,7 +9725,7 @@ pub(crate) fn tier3_local_checks_marked<
     'b,
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
-    body: &'b Body<T>,
+    subject: Subject<'b, T>,
     marks: &mut slotmap::SecondaryMap<EdgeKey, ContactMark>,
     facts: &mut crate::Tier3Facts<T>,
     handed: &mut crate::rest_facts::Coincidences,
@@ -9670,6 +9736,7 @@ pub(crate) fn tier3_local_checks_marked<
     Vec<ValidationError>,
     Option<crate::props::SignCertificate<'b, T>>,
 ) {
+    let body = subject.body();
     let band = match Band::linear(tol) {
         Ok(band) => band,
         Err(error) => return (vec![ValidationError::Band { error }], None),
@@ -11000,7 +11067,7 @@ pub(crate) fn tier3_local_checks_marked<
     // cannot disagree on which pair is one face. A refused reading
     // refuses too.
     // ------------------------------------------------------------------
-    errors.extend(mergeable_at_rest_errors(body, band, tol));
+    errors.extend(mergeable_at_rest_errors(subject, band, tol));
 
     (errors, certificate)
 }
@@ -11015,8 +11082,8 @@ const MERGE_LEVER: &str = "move one face onto its neighbour's surface or clearly
 /// for every pair the merge glues, and a
 /// [`ValidationError::MergeUndecidedAtRest`] for every one it cannot
 /// read, in edge-arena order ([`crate::merge_faces::unmerged_pairs`]).
-pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
+pub(crate) fn mergeable_at_rest_errors<'b, T: crate::props::AtRestPolicy>(
+    body: impl Into<Subject<'b, T>>,
     band: Band,
     tol: Tol,
 ) -> Vec<ValidationError> {
@@ -14082,9 +14149,9 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     bar: Bar,
     kept: crate::finish::KeptTier3<T>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
-    /// Its face boxes, made where its finish sizes check 7's rays or once
-    /// a search has asked
-    /// ([`crate::face_boxes::HeldBoxes`]).
+    /// Its face boxes ([`crate::face_boxes::HeldBoxes`]): those its finish
+    /// asked its session box of, and where it was not finished here (moved,
+    /// or carried from its arrivals), those the first search to ask made.
     boxes: crate::face_boxes::HeldBoxes<T>,
 }
 
@@ -14108,12 +14175,12 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
-        let boxes = crate::face_boxes::HeldBoxes::default();
-        let finishing = crate::face_boxes::Finishing::into_held(&boxes);
+        let finishing = crate::face_boxes::Finishing::of(&body);
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
-            validate_composed(&body, Some(&finishing), tol)
+            validate_composed((&finishing).into(), tol)
                 .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
+        let boxes = finishing.into_boxes();
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
         // citation, and the bar says so. Each meeting tier 3 handed on is
@@ -14295,17 +14362,19 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
         let (arrivals, parts, kept) = arrivals.into_parts();
-        let boxes = crate::face_boxes::HeldBoxes::default();
-        let kept = match kept {
-            Some(kept) => crate::finish::KeptTier3 {
-                sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
-                ..kept
-            },
+        let (kept, boxes) = match kept {
+            Some(kept) => {
+                let kept = crate::finish::KeptTier3 {
+                    sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
+                    ..kept
+                };
+                (kept, crate::face_boxes::HeldBoxes::default())
+            }
             None => {
                 crate::finish::count_finish();
-                let finishing = crate::face_boxes::Finishing::into_held(&boxes);
+                let finishing = crate::face_boxes::Finishing::of(&body);
                 let (sign, facts, handed) = geom_core::k_stats::checking(|| {
-                    validate_composed(&body, Some(&finishing), tol).map(
+                    validate_composed((&finishing).into(), tol).map(
                         |(certificate, facts, handed)| (certificate.into_parts(), facts, handed),
                     )
                 })?;
@@ -14320,7 +14389,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 // meetings, and a disjoint graft makes no new one inside a
                 // face or at a vertex.
                 handed.left_to_the_gate();
-                crate::finish::KeptTier3::new(sign, facts)
+                let kept = crate::finish::KeptTier3::new(sign, facts);
+                (kept, finishing.into_boxes())
             }
         };
         let region = CertifiedLanes::<T>::held().region;
@@ -23830,7 +23900,7 @@ mod offset_fit_door_rows {
         let tol = Tol::witness();
         let mut marks = slotmap::SecondaryMap::new();
         let (errors, _) = tier3_local_checks_marked(
-            &body,
+            (&body).into(),
             &mut marks,
             &mut crate::Tier3Facts::default(),
             &mut crate::rest_facts::Coincidences::default(),

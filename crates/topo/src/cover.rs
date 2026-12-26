@@ -350,11 +350,11 @@ pub(crate) fn hull_of_covers<T: Real>(
     })
 }
 
-/// [`hull_of_covers`]' extent, read off covers held: `None` where one is a
-/// refusal, and for no cover. A hull's extent is its parts' hull, to the
+/// [`hull_of_covers`]' extent, of the covers' own extents: `None` where a face
+/// has no cover, and for no face. A hull's extent is its parts' hull, to the
 /// bit ([`Extent`]).
-pub(crate) fn hull_extent<T: Real>(covers: &[FaceCovered<T>]) -> Option<Extent<T>> {
-    let mut extents = covers.iter().map(|c| c.as_ref().ok().map(Cover::extent));
+pub(crate) fn hull_extent<T: Real>(extents: &[Option<Extent<T>>]) -> Option<Extent<T>> {
+    let mut extents = extents.iter().copied();
     let first = extents.next()??;
     extents.try_fold(first, |hull, own| Some(hull.hull(own?)))
 }
@@ -424,8 +424,9 @@ std::thread_local! {
 
 /// How many face covers `work` read on this thread, apart from a body's
 /// boxes' ([`off_the_cover_count`]), which are read once a body
-/// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`) and in a test
-/// build derived again at each read, and its value.
+/// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`), and from the
+/// check of a held value, which a release build does not make; and its
+/// value.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
     let before = READ.get();
@@ -579,7 +580,9 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
     #[cfg(any(test, feature = "test-support"))]
-    READ.with(|read| read.set(read.get() + 1));
+    if !geom_core::k_stats::held_check::running() {
+        READ.with(|read| read.set(read.get() + 1));
+    }
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
         return Err(FaceUncovered::pending());

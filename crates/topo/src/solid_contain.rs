@@ -2177,6 +2177,10 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
     /// every selected face as any do, its cover off the boxes the finish
     /// makes.
     pub(crate) fn finishing(self, boxes: &'b crate::face_boxes::Finishing<'b, T>) -> Self {
+        debug_assert!(
+            core::ptr::eq(boxes.body(), self.body),
+            "a selection's finish is not its body's"
+        );
         Self {
             boxes: SelectionBoxes::Finishing(boxes),
             ..self
@@ -2408,7 +2412,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
                 })
             }
             SelectionBoxes::Finishing(finishing) => {
-                let boxes = finishing.boxes(sel.body, self.band);
+                let boxes = finishing.boxes(self.band);
                 // `selection_ball`'s covers, read once with the finish's boxes.
                 ball_over(sel.faces(), q, |face| {
                     let cover = boxes.of_face(face).0.as_ref().map_err(Clone::clone)?;

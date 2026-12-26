@@ -7,8 +7,12 @@
 //! the session box scaled by the run's rounding reach over its diagonal
 //! ([`faces_past_reach`]; "Stored lengths").
 //!
-//! The region is read two ways, by the one fold [`reach_of`] over the
-//! body's vertices, edges and faces as they stand:
+//! **A finish asks the covers that it makes for its body's boxes first**
+//! ([`within_its_boxes`]; [`crate::face_boxes::Finishing`]), and where they
+//! show the body in the box, nothing more is read of the region. Where they
+//! do not, and at every other door, the region is read two ways, by the one
+//! fold [`reach_of`] over the body's vertices, edges and faces as they
+//! stand:
 //!
 //! - **From outside, by its cover**: each face's region bounded by its
 //!   carrier and its boundary alone (`cover::face_cover_unproven`, which
@@ -37,9 +41,12 @@
 //! their checks: each refusal is reported alone, a face with no cover
 //! with the cover's own refusal.
 //!
-//! **What is decided before the box admits.** Stage 1 decides nothing
-//! but its own margin. Stage 3 admits nothing: it chooses which refusal.
-//! Stage 2 admits on each face's own cover and support, whose proven
+//! **What is decided before the box admits.** Stage 1, the carriers and
+//! boundaries, decides nothing but its own margin. Stage 3, the points on
+//! the body, admits nothing: it chooses which refusal. Stage 2 admits on
+//! each face's own cover and support, and a finish on the covers alone,
+//! which is stage 2's reading before any support narrows a wall: so it
+//! admits no body that stage 2 refuses. A cover's proven
 //! constraints rest on band decisions taken on the face's own data:
 //! lengths read as their own margins (a vertex's distance from a cone's
 //! apex, a corner's station along a cone's axis, a torus's radii), the
@@ -66,6 +73,7 @@ use slotmap::SecondaryMap;
 use crate::body::Body;
 use crate::cover::EdgeUncovered;
 use crate::entity::{EdgeKey, FaceKey};
+use crate::face_boxes::Subject;
 use crate::validate::ValidationError;
 
 /// **One axis of the world**, as a face of the session box is named.
@@ -490,7 +498,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         };
         let moved = surface_of(stored)?;
         let surface = moved.as_ref().unwrap_or(stored);
-        // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every finish, move and placement: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
+        // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every move and placement and at every finish that its covers do not admit: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
         Ok(crate::cover::face_cover_unproven(
             surface,
             // cover-reader: examines — whether a face has an outline, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
@@ -566,7 +574,8 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
 }
 
 /// **`geom_brep::SessionBoxRead::Reach`**: whether `body` lies in the session box
-/// ([`reach_of`] unmoved, then [`past_its_carriers`]), and then whether
+/// (a finish's covers, [`within_its_boxes`]; else [`reach_of`] unmoved, then
+/// [`past_its_carriers`]), and then whether
 /// its faces' and edges' carriers' stored extents are past the scaled box
 /// ([`faces_past_reach`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
@@ -581,13 +590,17 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
 /// for a body in the box, [`ValidationError::PastRoundingReach`] naming
 /// each face, or edge of a face, whose carrier's stored extent is past
 /// the scaled box.
-pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+pub(crate) fn in_session_box<'b, T: geom_brep::ScalarLanes>(
+    body: impl Into<Subject<'b, T>>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
-    let reads = unmoved_reads(body, edge_cover_where);
-    if !within(&reads.cover, band) {
-        past_its_carriers(body, reads.points, band)?;
+    let subject = body.into();
+    let body = subject.body();
+    if !within_its_boxes(subject, band) {
+        let reads = unmoved_reads(body, edge_cover_where);
+        if !within(&reads.cover, band) {
+            past_its_carriers(body, reads.points, band)?;
+        }
     }
     let past = faces_past_reach(
         body,
@@ -597,6 +610,22 @@ pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     )
     .unwrap_or_else(|never| match never {});
     if past.is_empty() { Ok(()) } else { Err(past) }
+}
+
+/// **Whether the covers a finish makes show its body in the box**: every
+/// vertex, and the world box of every face's own cover. It is what
+/// [`past_its_carriers`] reads before any face's support narrows a wall,
+/// decided at once over the six, so it admits no body that one refuses.
+/// `false` says nothing of the body: no finish holds it, a face has no
+/// cover, or the bound is not finite, reaches past the box, or is not
+/// decided against it.
+fn within_its_boxes<T: geom_brep::ScalarLanes>(subject: Subject<'_, T>, band: Band) -> bool {
+    let Some(world) = subject.finishing().and_then(|made| made.world(band)) else {
+        return false;
+    };
+    let reach = points_only(subject.body(), |p| p).max(geom::cover::box_reach(world));
+    let within = geom_brep::session_box::within_the_box_as;
+    reach.is_bounded() && within(geom_brep::SessionBoxRead::Reach, reach, band)
 }
 
 /// **`geom_brep::SessionBoxRead::Reach` of `body` where it stands under `motion`**:
@@ -1368,7 +1397,7 @@ mod tests {
 
     /// **A face with no cover refuses at the gate, alone, every such face
     /// named, each in words true of it**, before any of tier 3's checks
-    /// runs, at tier 3 and at tier 3′. One body per cause that reaches
+    /// runs, at tier 3, at tier 3′ and at a finish's tier 3. One body per cause that reaches
     /// the gate:
     ///
     /// - a cube whose six faces are still pending: six findings, each
@@ -1493,6 +1522,10 @@ mod tests {
                 ),
             ] {
                 let errors = errors.expect_err(what);
+                // A finish makes its boxes first, and refuses in these words.
+                let ways = crate::validate::tier_3_both_ways(body, tol);
+                let said = Err(format!("{errors:?}"));
+                assert!(ways.iter().all(|way| way.found == said), "{what}: {ways:?}");
                 assert!(
                     errors.len() == faces
                         && errors
