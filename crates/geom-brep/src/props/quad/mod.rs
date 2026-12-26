@@ -81,7 +81,7 @@ mod series;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;
-pub use area_blocks::FaceArea;
+pub use area_blocks::{EndsMove, FaceArea};
 
 pub use super::trig::trig_at_limit;
 pub use cover::trim_in_cover;

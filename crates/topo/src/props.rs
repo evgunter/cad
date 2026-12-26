@@ -926,11 +926,12 @@ fn across(read: Interval) -> f64 {
 /// `None` where they meet it ([`whole_width_len`]).
 ///
 /// The length is the flux's width over three times the least area, so either
-/// can keep it unmet. Where it would be unmet at the greatest area too, the
-/// flux has to narrow whatever the area is, and it alone is refined. Else
-/// they are weighed by what each takes off the length: a unit of flux width
-/// its own share, and a unit of area width what lifting the least area does,
-/// half of it in the mean, since the width comes off either end. Where no
+/// can keep it unmet, and of the area only the least end. Where it would be
+/// unmet at the area that the faces' own middles make ([`FaceRun::may_rise`])
+/// the flux has to narrow whatever is done to the area, and it alone is
+/// refined. Else they are weighed by what each takes off the length: a unit of
+/// flux width its own share, and a unit that the least area rises by, what that
+/// does. The greatest end is worth nothing to it. Where no
 /// area is shown positive no width of flux meets it, and the area is all it
 /// waits on. A flux or an area with no bound yet is weighed against nothing:
 /// the length has none either until every one of them is read to a bound.
@@ -939,7 +940,9 @@ fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Wa
     if !(across(flux).is_finite() && across(area).is_finite()) {
         return Some(Waits {
             flux: 1.0,
-            area: 1.0,
+            least: 1.0,
+            most: 1.0,
+            flux_first: false,
             of: None,
         });
     }
@@ -949,24 +952,25 @@ fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Wa
     if meets(area) {
         return None;
     }
-    // from_f64: concrete — an f64 bound, as its point
-    let most = Interval::from_f64(certified_hi(area));
-    if !meets(most) {
-        return Some(Waits::FLUX);
-    }
     let least = certified_lo(area);
-    Some(if least > 0.0 {
-        Waits {
-            flux: 1.0,
-            area: across(flux) / (2.0 * least),
-            of: None,
-        }
-    } else {
-        Waits {
+    if least <= 0.0 {
+        return Some(Waits {
             flux: 0.0,
-            area: 1.0,
+            least: 1.0,
+            most: 0.0,
+            flux_first: false,
             of: None,
-        }
+        });
+    }
+    let rises = runs.iter().map(FaceRun::may_rise).sum::<f64>();
+    // from_f64: concrete — a guess at the area, as its point
+    let guess = Interval::from_f64((least + rises).min(certified_hi(area)));
+    Some(Waits {
+        flux: 1.0,
+        least: across(flux) / least,
+        most: 0.0,
+        flux_first: !meets(guess),
+        of: None,
     })
 }
 
@@ -1010,7 +1014,9 @@ fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
                 return if narrows {
                     Ask::Refine(vec![Waits {
                         flux: 0.0,
-                        area: 1.0,
+                        least: 1.0,
+                        most: 1.0,
+                        flux_first: false,
                         of: Some(run.face),
                     }])
                 } else {
@@ -1286,27 +1292,23 @@ impl ClaimRound {
         }
     }
 
-    /// **What the claim waits on**: the round is to settle it, or, once it is
-    /// known `undetermined`, to tell what it would hold at. Where the round
-    /// would not at the least area it holds, the flux has to narrow whatever
-    /// the area is, and it alone is refined. Else each is worth what it adds
-    /// to the enclosure the claim is read on: a third of the flux's width,
-    /// and ε times the area's.
+    /// **What the claim waits on.** What it is read on is a sum: the volume's
+    /// own width and ε times the area's, at both of its ends (the greatest
+    /// settles it, and the least shows that nothing will). So each is worth what
+    /// it adds to that sum: a third of the flux's width, and ε times the area's.
+    /// Once it is known `undetermined`, the number that a refusal tells is as
+    /// wide as the same sum, whichever part makes it so.
+    ///
+    /// While it is to be settled the flux comes first where the claim would be
+    /// open at the least area too: then no area settles it.
     fn waits(&self, claim: Claim<Interval>, undetermined: bool, eps: f64) -> Waits {
-        let least = self.at_least_area(claim);
-        let enough = if undetermined {
-            least.tells()
-        } else {
-            matches!(least.step, settle::Step::Settled(_))
-        };
-        if enough {
-            Waits {
-                flux: 1.0 / 3.0,
-                area: eps,
-                of: None,
-            }
-        } else {
-            Waits::FLUX
+        let settles = matches!(self.at_least_area(claim).step, settle::Step::Settled(_));
+        Waits {
+            flux: 1.0 / 3.0,
+            least: eps,
+            most: eps,
+            flux_first: !undetermined && !settles,
+            of: None,
         }
     }
 }
@@ -1604,14 +1606,21 @@ pub(crate) enum Ask<V> {
 }
 
 /// **What a question's answer still waits on**: what a unit of width taken
-/// off the flux is worth to it, and one taken off the area, in one measure.
-/// The walk refines what is worth the most for its work, whichever it is
+/// off the flux is worth to it, and what either end of the area moving by one
+/// is, in one measure. The ends are apart because an answer may wait on one
+/// alone: a resolution is metered at the least area. The walk refines what is worth the most for its work, whichever it is
 /// ([`widest_first`]), so no question pays for a narrower area than its
 /// answer needs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Waits {
     flux: f64,
-    area: f64,
+    /// The area's lower end, by what it rises.
+    least: f64,
+    /// Its upper end, by what it comes down.
+    most: f64,
+    /// The flux has to narrow whatever is done to the area: the area is
+    /// refined only where no flux is left that can be.
+    flux_first: bool,
     /// The one face it waits on, where that is one.
     of: Option<FaceKey>,
 }
@@ -1620,15 +1629,26 @@ impl Waits {
     /// Decided: nothing.
     pub(crate) const NOTHING: Self = Self {
         flux: 0.0,
-        area: 0.0,
+        least: 0.0,
+        most: 0.0,
+        flux_first: false,
         of: None,
     };
     /// The flux alone, as a volume's sign does.
     pub(crate) const FLUX: Self = Self {
         flux: 1.0,
-        area: 0.0,
+        least: 0.0,
+        most: 0.0,
+        flux_first: false,
         of: None,
     };
+
+    /// What moving an area's ends is worth. An end that waits on nothing is
+    /// worth nothing however far it moves.
+    fn of_area(self, moves: geom_brep::props::quad::EndsMove) -> f64 {
+        let worth = |weight: f64, by: f64| if weight > 0.0 { weight * by } else { 0.0 };
+        worth(self.least, moves.least) + worth(self.most, moves.most)
+    }
 }
 
 /// **How a set walk ended** ([`walk_set`]).
@@ -1932,6 +1952,18 @@ impl Unit {
 /// beside a resolution over them all, and a question that weighs an area
 /// another did not ([`Waits`]).
 fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Vec<Unit>, usize) {
+    if waits.flux_first {
+        let flux = Waits {
+            flux_first: false,
+            least: 0.0,
+            most: 0.0,
+            ..waits
+        };
+        let (units, slack) = widest_first(runs, spend, flux);
+        if !units.is_empty() {
+            return (units, slack);
+        }
+    }
     let mut open: Vec<Unit> = runs
         .iter()
         .enumerate()
@@ -6732,22 +6764,26 @@ impl<T: Real> FaceRun<T> {
                 // the area alone, the flux at its floor.
                 // What the round takes off a reading with no bound has none
                 // either, however its terms were summed.
-                let worth = |weight: f64, removes: f64, read: Interval| {
-                    if weight == 0.0 {
-                        0.0
-                    } else if !across(read).is_finite() {
+                let removes = |removes: f64, read: Interval| {
+                    if !across(read).is_finite() {
                         f64::INFINITY
                     } else if geom_brep::props::quad::at_floor(removes, across(read)) {
                         0.0
                     } else {
-                        weight * removes
+                        removes
                     }
                 };
                 let (of_flux, of_area) = match self.contribution.enclosure() {
                     Some((flux, area)) => (
-                        worth(waits.flux, work.removable, flux),
+                        if waits.flux > 0.0 {
+                            waits.flux * removes(work.removable, flux)
+                        } else {
+                            0.0
+                        },
                         if held.is_none() {
-                            worth(waits.area, work.area_removable, area)
+                            // Such a round does not say which end it moves.
+                            let width = removes(work.area_removable, area);
+                            waits.of_area(geom_brep::props::quad::EndsMove::shared(width, 0.5))
                         } else {
                             0.0
                         },
@@ -6769,12 +6805,20 @@ impl<T: Real> FaceRun<T> {
             }
             FaceState::Closed | FaceState::Area(_) => {}
         }
-        if waits.area > 0.0 {
-            for (block, removes, cost) in self.area().into_iter().flat_map(FaceArea::open) {
-                open(Part::Block(block), 0, waits.area * removes, cost);
-            }
+        for (block, moves, cost) in self.area().into_iter().flat_map(FaceArea::open) {
+            open(Part::Block(block), 0, waits.of_area(moves), cost);
         }
         units
+    }
+
+    /// How far this face's least area may rise yet, about
+    /// ([`FaceArea::may_rise`]); of an area read with the flux, half its width.
+    fn may_rise(&self) -> f64 {
+        match (self.area(), self.contribution.enclosure()) {
+            (Some(area), _) => area.may_rise(),
+            (None, Some((_, area))) => 0.5 * across(area),
+            (None, None) => 0.0,
+        }
     }
 
     /// The refusal a later round of this face met, where one stopped it.

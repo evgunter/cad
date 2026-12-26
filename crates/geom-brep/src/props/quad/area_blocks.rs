@@ -524,6 +524,9 @@ struct Block {
     /// The parts of `area`'s width that the cells' `u` extent, their `v`
     /// extent and the polygon's pieces make.
     by: [f64; 3],
+    /// How much of `area`'s width stands over the area its cells' middles
+    /// make, as a share ([`share_above`]).
+    above: f64,
     /// The pieces an image that its polygon was read at.
     pieces: usize,
     /// The work of reading it.
@@ -583,6 +586,39 @@ pub struct FaceArea {
     rest: f64,
     moved: bool,
     spent: usize,
+}
+
+/// **How far a step moves each end of an area's enclosure**, about: an
+/// answer may wait on one end alone (a resolution is metered at the least
+/// area), and a step that moves the other buys it nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EndsMove {
+    /// How far the least area rises.
+    pub least: f64,
+    /// How far the greatest comes down.
+    pub most: f64,
+}
+
+impl EndsMove {
+    /// A width of `width` taken off, `above` of it off the greatest end.
+    #[must_use]
+    pub fn shared(width: f64, above: f64) -> Self {
+        if !width.is_finite() {
+            return Self {
+                least: width,
+                most: width,
+            };
+        }
+        let most = above * width;
+        Self {
+            least: width - most,
+            most,
+        }
+    }
+
+    fn width(self) -> f64 {
+        self.least + self.most
+    }
 }
 
 /// Where a [`FaceArea`] is read from.
@@ -650,6 +686,7 @@ impl AreaSource<'_> {
                     grid: (nu, nv),
                     area: Interval::zero(),
                     by: [0.0; 3],
+                    above: 0.5,
                     pieces: self.pieces,
                     work: 0,
                 })
@@ -827,10 +864,12 @@ impl AreaSource<'_> {
                 };
                 *spent = spent.saturating_add(bounds_read);
                 let off = part.as_ref().map(RegionPart::off);
+                let middles = sum.middles;
                 let (area, by) = sum.read(off, bounds);
                 out.push(Block {
                     area,
                     by,
+                    above: share_above(area, middles),
                     work,
                     ..block
                 });
@@ -847,6 +886,9 @@ struct Sum {
     /// Each cell's own enclosure of the face's area in it.
     cells: Option<Interval>,
     by_cells: [f64; 3],
+    /// The area as the cells' middles make it: a guess at where in the
+    /// enclosure the area is, that ranks work and bounds nothing.
+    middles: f64,
     /// The density's integral over the polygon, by the times it winds.
     wound: Option<Interval>,
     by_wound: [f64; 2],
@@ -934,6 +976,12 @@ impl Sum {
             }
         };
         let (width, share, by_lune) = by;
+        self.middles += mid(g)
+            * match covered {
+                Covered::None => 0.0,
+                Covered::Whole { .. } => mid(whole),
+                Covered::Part { area, .. } => mid(area),
+            };
         self.cells = Some(self.cells.map_or(part, |sum| sum + part));
         self.by_cells[0] += width * share;
         self.by_cells[1] += width * (1.0 - share);
@@ -971,6 +1019,20 @@ impl Sum {
     }
 }
 
+/// **The share of `area`'s width that stands over `guess`**, in `[0, 1]`: what
+/// a finer read takes off the top of it, if the guess is right, and the rest off
+/// the bottom. Where a density is steep over a cell its lower bound stops at the
+/// block's least value and its upper one stands far over the middle's, so nearly
+/// all of the width is over it. One half where there is nothing to go by.
+fn share_above(area: Interval, guess: f64) -> f64 {
+    let above = (certified_hi(area) - guess) / area.width();
+    if above.is_finite() {
+        above.clamp(0.0, 1.0)
+    } else {
+        0.5
+    }
+}
+
 /// `[lo, hi]`'s ends and the points that cut it into `pieces` equal parts.
 fn cuts(lo: f64, hi: f64, pieces: usize) -> Vec<f64> {
     let mut cuts = vec![lo];
@@ -994,11 +1056,22 @@ impl FaceArea {
         )
     }
 
-    /// **Every block a finer read narrows**: its index, the width that the
-    /// block's next step takes off the area, about, and its work.
-    pub fn open(&self) -> impl Iterator<Item = (usize, f64, usize)> + '_ {
-        (self.blocks.iter().enumerate())
-            .filter_map(|(k, block)| block.finer().map(|step| (k, step.gain, step.work)))
+    /// **Every block a finer read narrows**: its index, how far the block's
+    /// next step moves either end of the area, about, and its work.
+    pub fn open(&self) -> impl Iterator<Item = (usize, EndsMove, usize)> + '_ {
+        (self.blocks.iter().enumerate()).filter_map(|(k, block)| {
+            let step = block.finer()?;
+            Some((k, EndsMove::shared(step.gain, block.above), step.work))
+        })
+    }
+
+    /// How far finer reads may lift the least area, about: a guess that ranks
+    /// work, and no bound.
+    #[must_use]
+    pub fn may_rise(&self) -> f64 {
+        (self.blocks.iter())
+            .map(|block| block.area.width() * (1.0 - block.above))
+            .sum()
     }
 
     /// The work of the reading that made this one.
@@ -1033,7 +1106,7 @@ impl FaceArea {
     /// takes them within `left` ([`super::run::batch_end`]).
     pub(super) fn batch(&self, left: usize) -> Vec<usize> {
         let mut open: Vec<(f64, usize, usize)> = (self.open())
-            .map(|(k, gain, work)| (super::run::yield_rank(gain, work), work, k))
+            .map(|(k, moves, work)| (super::run::yield_rank(moves.width(), work), work, k))
             .collect();
         open.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.2.cmp(&b.2)));
         let ranked: Vec<(f64, usize)> = open.iter().map(|&(y, work, _)| (y, work)).collect();
