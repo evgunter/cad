@@ -18,34 +18,34 @@ use topo::{
     draft_faces,
 };
 
-fn tol() -> Tol {
+pub(super) fn tol() -> Tol {
     Tol::witness()
 }
 
 /// The scalars the acceptance rows run at.
-trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
+pub(super) trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
 impl Lane for f64 {}
 impl Lane for Interval {}
 
-type Done<T> = <T as topo::AtRestPolicy>::Finished;
+pub(super) type Done<T> = <T as topo::AtRestPolicy>::Finished;
 
-const DEG: f64 = core::f64::consts::PI / 180.0;
+pub(super) const DEG: f64 = core::f64::consts::PI / 180.0;
 /// The acceptance row's angle.
-const TWO: f64 = 2.0 * DEG;
+pub(super) const TWO: f64 = 2.0 * DEG;
 
 /// A closed loop of straight sides.
-fn ring<T: Lane>(pts: &[(f64, f64)]) -> profile::ProfileLoop<T> {
+pub(super) fn ring<T: Lane>(pts: &[(f64, f64)]) -> profile::ProfileLoop<T> {
     let verts: Vec<(Point2<T>, T)> = corners(pts);
     profile::test_support::bulge_loop(verts)
 }
 
 /// The rectangle `[x0, x1] × [y0, y1]`, counterclockwise.
-fn rect(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
+pub(super) fn rect(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
     [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
 }
 
 /// The loops extruded over `z`, the first the outline.
-fn slab<T: Lane>(loops: &[&[(f64, f64)]], z: (f64, f64)) -> Body<T> {
+pub(super) fn slab<T: Lane>(loops: &[&[(f64, f64)]], z: (f64, f64)) -> Body<T> {
     extruded(
         sketch_at(T::from_f64(z.0)),
         loops.iter().map(|l| ring(l)).collect(),
@@ -55,7 +55,7 @@ fn slab<T: Lane>(loops: &[&[(f64, f64)]], z: (f64, f64)) -> Body<T> {
 }
 
 /// `base` less `tool`.
-fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
+pub(super) fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
     let (base, tool) = (
         finished("the cut's base", base, tol()),
         finished("the cut's tool", tool, tol()),
@@ -65,12 +65,12 @@ fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
     cut.clone()
 }
 
-fn at_rest<T: Lane>(body: Body<T>) -> Done<T> {
+pub(super) fn at_rest<T: Lane>(body: Body<T>) -> Done<T> {
     finished("the operand", body, tol())
 }
 
 /// `[0,4] × [0,3] × [0,2]`.
-fn block<T: Lane>() -> Body<T> {
+pub(super) fn block<T: Lane>() -> Body<T> {
     slab(&[&rect((0.0, 4.0), (0.0, 3.0))], (0.0, 2.0))
 }
 
@@ -80,17 +80,17 @@ fn pocketed<T: Lane>() -> Body<T> {
     less(block(), slab(&[&rect((1.0, 3.0), (1.0, 2.0))], (0.5, 3.0)))
 }
 
-fn mid<T: Lane>(x: T) -> f64 {
+pub(super) fn mid<T: Lane>(x: T) -> f64 {
     0.5 * (x.lo() + x.hi())
 }
 
-fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
+pub(super) fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
     topo::face_normal::face_plane(body, face)
         .map(|p| [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)])
 }
 
 /// The plane faces whose outward normal is more than 60° from `z`.
-fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
+pub(super) fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
     body.faces()
         .map(|(f, _)| f)
         .filter(|&f| normal_of(body, f).is_some_and(|n| n[2].abs() < 0.5))
@@ -98,7 +98,7 @@ fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
 }
 
 /// The one plane face with outward normal `n` through `at`.
-fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> FaceKey {
+pub(super) fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> FaceKey {
     let mut found = body.faces().map(|(f, _)| f).filter(|&f| {
         topo::face_normal::face_plane(body, f).is_some_and(|p| {
             let m = [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)];
@@ -113,7 +113,7 @@ fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> FaceKey {
 }
 
 /// Pulled along `+z`, from the level plane at `z0`, by `angle`.
-fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
+pub(super) fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
     Draft {
         pull: UnitVec3::exact_z(),
         neutral: NeutralPlane {
@@ -127,7 +127,7 @@ fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
 /// The body's volume holds `want`, to the rounding the fixture's own
 /// dimensions carry.
 #[track_caller]
-fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
@@ -142,7 +142,7 @@ fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
 }
 
 /// The keys of a body's faces, edges and vertices.
-fn keys<T: Real>(body: &Body<T>) -> (Vec<FaceKey>, Vec<EdgeKey>, Vec<topo::VertexKey>) {
+pub(super) fn keys<T: Real>(body: &Body<T>) -> (Vec<FaceKey>, Vec<EdgeKey>, Vec<topo::VertexKey>) {
     (
         body.faces().map(|(k, _)| k).collect(),
         body.edges().map(|(k, _)| k).collect(),
@@ -158,7 +158,7 @@ fn frustum(a: f64, b: f64, p: f64, from: f64, to: f64) -> f64 {
 }
 
 /// The drafted block's volume, all four walls, neutral at `z0`.
-fn block_volume(z0: f64, angle: f64) -> f64 {
+pub(super) fn block_volume(z0: f64, angle: f64) -> f64 {
     frustum(4.0, 3.0, -2.0 * angle.tan(), -z0, 2.0 - z0)
 }
 
@@ -591,7 +591,7 @@ fn a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind() {
     let beside = topo::edge_faces(&plain, edge)[0];
     assert!(matches!(
         draft_faces(&rounded, &[beside], from_level(0.0, TWO), tol()),
-        Err(DraftError::NeighbourNotPlanar { wall, kind: geom::SurfaceKind::Cylinder, .. })
+        Err(DraftError::NeighbourTangent { wall, kind: geom::SurfaceKind::Cylinder, .. })
             if wall == beside
     ));
 }

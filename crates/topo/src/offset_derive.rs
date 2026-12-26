@@ -225,7 +225,7 @@ impl SectionVerdict {
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
-                "the moved surfaces meet in {}, an arc this offset cannot yet carry",
+                "the moved surfaces meet in {}, an arc that no move of a face carries yet",
                 conic.named()
             ),
         }

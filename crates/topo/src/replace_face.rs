@@ -1859,9 +1859,9 @@ fn homothety<T: Real>(
 
 /// One boundary edge's whole re-derivation, decided before anything is
 /// written.
-struct EdgePlan<T: Real> {
-    edge: EdgeKey,
-    spec: EdgeCurveSpec<T>,
+pub(crate) struct EdgePlan<T: Real> {
+    pub(crate) edge: EdgeKey,
+    pub(crate) spec: EdgeCurveSpec<T>,
     start: VertexKey,
     end: VertexKey,
     /// Where a transport put the edge's two ends; `None` for a derived
@@ -1877,7 +1877,7 @@ struct EdgePlan<T: Real> {
     /// A section refused: raised once the corners are solved, which name
     /// a move that runs past an edge's end more precisely than the
     /// section that then has no branch.
-    refused: Option<ReplaceFaceError<T>>,
+    pub(crate) refused: Option<ReplaceFaceError<T>>,
     /// The `(plane, cone)` a derived line was served off as a line pair
     /// through the apex: read again over the edge's own span once its
     /// ends are ([`pair_over_its_span`]).
@@ -2131,7 +2131,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
         })
         .collect();
     // The doors' gates, which this hook does not run: a moved chart's
-    // slot is found by its `old_key` ([`moved_of`]), so two moves on one
+    // slot is found by its `old_key` ([`chart_slots`]), so two moves on one
     // key would leave the second unread. The public doors refuse them
     // as `TogetherFaceRepeated` (one face named twice) or
     // `SharedSurfaceKey` (two faces of one surface split across moves).
@@ -2406,17 +2406,8 @@ fn wall_charts<'s, T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
-/// The moved chart wearing `key`, if one does.
-fn moved_of<'c, 'a, T: Real>(
-    charts: &'c [MovedChart<'a, T>],
-    key: SurfaceKey,
-) -> Option<&'c MovedChart<'a, T>> {
-    charts.iter().find(|c| c.old_key == key)
-}
-
 /// Each moved chart's slot among the operation's charts, by the key it
-/// wears — [`moved_of`] and the slot lookup as one index, built once
-/// per call. The first chart on a key keeps it, as `find` would; the
+/// wears, built once per call. The first chart on a key keeps it, as `find` would; the
 /// doors refuse two moves on one key before this is built.
 type ChartSlots = BTreeMap<SurfaceKey, usize>;
 
@@ -2642,11 +2633,29 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     }
 
     // ---- Decide: where each moved corner lands, and the agreement. ----
+    let mut keys: Vec<VertexKey> = Vec::new();
+    for plan in &plans {
+        for v in [plan.start, plan.end] {
+            if !keys.contains(&v) {
+                keys.push(v);
+            }
+        }
+    }
+    let moving: Vec<MovedSurface<'_, T>> = charts
+        .iter()
+        .map(|c| MovedSurface {
+            key: c.old_key,
+            to: c.new_surface(),
+            by: c.d,
+            offset_from: Some(&c.old_surface),
+        })
+        .collect();
     let corners = solve_corners(
         body,
         &plans,
         &boundary,
-        &charts,
+        keys,
+        &moving,
         band,
         tol,
         T::section_lane(),
@@ -2757,49 +2766,8 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         .chain(anchored.iter().map(|(e, _, _)| *e))
         .collect();
     move_points_then_rechart(&mut work, &vertex_groups, recharts, &specs, tol)?;
-    // A row is stated over its edge's interval, which ends at the
-    // edge's vertices, so the move stales every row of an edge that
-    // ends at a moved vertex. They go before the re-anchors' site mints
-    // could keep them, for the finish to complete. That includes a
-    // fitted row on a neighbour that keeps its chart: its image ends on
-    // the chart point of the vertex where it was stated, so once that
-    // vertex is displaced past the band it is stale. A vertex in `moved`
-    // that lands within the band of where it was keeps a current row
-    // that this drop loses
-    // (`work/shell/replace-faces-offset-drops-rows-at-a-vertex-the-move-leaves-in-place`).
-    let staled: Vec<_> = work
-        .half_edges
-        .values()
-        .filter(|h| moved.contains_key(&h.start))
-        .flat_map(|h| {
-            let edge = proven(&work.edges, h.edge, EntityId::Edge);
-            [edge.he_plus, edge.he_minus]
-        })
-        .collect();
-    work.drop_rows(staled);
-    for (edge, spec, unwound) in anchored {
-        work.set_edge_curve(edge, spec, tol)
-            .map_err(|error| match (error, unwound) {
-                // The edge was forward before the re-anchor and its
-                // carrier has no turn to choose, so a span that is not
-                // forward is the move's length.
-                (
-                    EulerOpError::DescriptionUncertified {
-                        error:
-                            geom_brep::CertifyError::IntervalNotForward { .. }
-                            | geom_brep::CertifyError::StatedInterval {
-                                refused: geom_brep::StatedSpan::Forward(_),
-                            },
-                        ..
-                    },
-                    Some(offset),
-                ) => ReplaceFaceError::ReanchorCollapse { edge, offset },
-                (error, _) => ReplaceFaceError::Op {
-                    edge: Some(edge),
-                    error: error.from_driver(),
-                },
-            })?;
-    }
+    drop_rows_at(&mut work, |v| moved.contains_key(&v));
+    reanchor(&mut work, anchored, tol)?;
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     moved_edges_apart(&staged, &written, band)?;
@@ -3042,7 +3010,10 @@ fn cone_v_range<T: Decide>(
 /// at the door, and the walk from it reads links, so a miss panics
 /// naming the record ([`crate::live::FaceView::half_edges`]).
 #[track_caller]
-fn group_boundary<T: geom_core::Decide>(body: &Body<T>, group: &[FaceKey]) -> Vec<EdgeKey> {
+pub(crate) fn group_boundary<T: geom_core::Decide>(
+    body: &Body<T>,
+    group: &[FaceKey],
+) -> Vec<EdgeKey> {
     let mut out: Vec<EdgeKey> = Vec::new();
     for &face in group {
         for he in body.proven_face(face).half_edges() {
@@ -4050,7 +4021,7 @@ fn arm_serves<T: Decide>(
 /// under-determined the old edge, as the must-carry rule reads the
 /// section ([`crate::offset_restate::re_ask_on_pair`]).
 /// Its ends are its corners', read once those are solved.
-fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
+pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
@@ -4375,6 +4346,62 @@ pub(crate) fn move_points_then_rechart<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// **The rows a move of vertices stales**, dropped: every row of an edge
+/// that ends at a vertex `moved` names. A row is stated over its edge's
+/// interval, which ends at the edge's vertices. They go before the
+/// re-anchors' site mints ([`reanchor`]) could keep them, for the finish
+/// to complete. That includes a fitted row on a neighbour that keeps its
+/// chart: its image ends on the chart point of the vertex where it was
+/// stated, so once that vertex is displaced past the band it is stale. A
+/// vertex that lands within the band of where it was keeps a current row
+/// that this drop loses
+/// (`work/shell/replace-faces-offset-drops-rows-at-a-vertex-the-move-leaves-in-place`).
+pub(crate) fn drop_rows_at<T: Decide>(work: &mut Body<T>, moved: impl Fn(VertexKey) -> bool) {
+    let staled: Vec<_> = work
+        .half_edges
+        .values()
+        .filter(|h| moved(h.start))
+        .flat_map(|h| {
+            let edge = proven(&work.edges, h.edge, EntityId::Edge);
+            [edge.he_plus, edge.he_minus]
+        })
+        .collect();
+    work.drop_rows(staled);
+}
+
+/// **The re-anchored edges written** ([`plan_reanchors`]), once their
+/// ends have moved.
+pub(crate) fn reanchor<T: Decide + crate::props::AtRestPolicy>(
+    work: &mut Body<T>,
+    anchored: Vec<Reanchored<T>>,
+    tol: Tol,
+) -> Result<(), ReplaceFaceError<T>> {
+    for (edge, spec, unwound) in anchored {
+        work.set_edge_curve(edge, spec, tol)
+            .map_err(|error| match (error, unwound) {
+                // The edge was forward before the re-anchor and its
+                // carrier has no turn to choose, so a span that is not
+                // forward is the move's length.
+                (
+                    EulerOpError::DescriptionUncertified {
+                        error:
+                            geom_brep::CertifyError::IntervalNotForward { .. }
+                            | geom_brep::CertifyError::StatedInterval {
+                                refused: geom_brep::StatedSpan::Forward(_),
+                            },
+                        ..
+                    },
+                    Some(offset),
+                ) => ReplaceFaceError::ReanchorCollapse { edge, offset },
+                (error, _) => ReplaceFaceError::Op {
+                    edge: Some(edge),
+                    error: error.from_driver(),
+                },
+            })?;
+    }
+    Ok(())
+}
+
 /// `vertices` grouped by the point each sits on, groups in order of
 /// first appearance and each group in `vertices`' order (D9): the
 /// copies of one vertex that an op moves together. A group may span
@@ -4470,7 +4497,7 @@ pub(crate) fn remap_description<T: Real>(
 /// One re-anchored edge: its key, its new spec, and, where its carrier
 /// is unwound ([`plan_reanchors`]), the distance its corner's chart
 /// moved by.
-type Reanchored<T> = (EdgeKey, EdgeCurveSpec<T>, Option<T>);
+pub(crate) type Reanchored<T> = (EdgeKey, EdgeCurveSpec<T>, Option<T>);
 
 /// The edges that end at a moved vertex without lying on the replaced
 /// face's boundary: their carriers are unchanged (the surfaces that
@@ -4486,7 +4513,7 @@ type Reanchored<T> = (EdgeKey, EdgeCurveSpec<T>, Option<T>);
 /// Each spec carries that distance where its carrier is unwound (a line
 /// or a spline, with no turn to choose), the carriers whose non-forward
 /// span the attach door is read as that collapse.
-fn plan_reanchors<T: geom_brep::ScalarLanes>(
+pub(crate) fn plan_reanchors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     boundary: &[EdgeKey],
     corners: &Corners<T>,
@@ -4793,12 +4820,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
 /// The moved corners: each group of vertex copies on one point, and
 /// where it lands; and the parameters the roots that placed them read
 /// on the untouched edges they were sought along.
-struct Corners<T: Real> {
-    groups: Vec<(Vec<VertexKey>, Point3<T>)>,
+pub(crate) struct Corners<T: Real> {
+    pub(crate) groups: Vec<(Vec<VertexKey>, Point3<T>)>,
     /// Beside each group, the distance the first chart moving it moved
     /// by: what a move through an edge there is refused with where no
     /// root along the edge names its own (`solved`).
-    offsets: Vec<T>,
+    pub(crate) offsets: Vec<T>,
     /// `(edge, is_start, t, d)`: the corner at that end of an untouched
     /// edge is its carrier at `t`, rooted on a surface moved by `d`.
     solved: Vec<(EdgeKey, bool, T, T)>,
@@ -4807,9 +4834,27 @@ struct Corners<T: Real> {
 }
 
 impl<T: Real> Corners<T> {
+    /// No corner.
+    pub(crate) fn none() -> Self {
+        Self {
+            groups: Vec::new(),
+            offsets: Vec::new(),
+            solved: Vec::new(),
+            rooted: Vec::new(),
+        }
+    }
+
+    /// These corners and `more`.
+    pub(crate) fn and(&mut self, more: Self) {
+        self.groups.extend(more.groups);
+        self.offsets.extend(more.offsets);
+        self.solved.extend(more.solved);
+        self.rooted.extend(more.rooted);
+    }
+
     /// Where each moved vertex lands, by key: the first group naming
     /// it decides, as a `find` over [`Corners::groups`] would.
-    fn moved_points(&self) -> BTreeMap<VertexKey, Point3<T>> {
+    pub(crate) fn moved_points(&self) -> BTreeMap<VertexKey, Point3<T>> {
         let mut moved = BTreeMap::new();
         for (group, point) in &self.groups {
             for &v in group {
@@ -4818,6 +4863,20 @@ impl<T: Real> Corners<T> {
         }
         moved
     }
+}
+
+/// **A surface that moves, as the corner solve reads it**: what it wore
+/// and what it moves onto, whatever moves it.
+pub(crate) struct MovedSurface<'s, T: Real> {
+    /// The key its faces wear before the move.
+    pub(crate) key: SurfaceKey,
+    /// Where it moves to.
+    pub(crate) to: &'s Surface<T>,
+    /// How far it moves: what a move through a whole edge is refused with.
+    pub(crate) by: T,
+    /// The surface it is offset from, by [`Self::by`]; `None` for one that
+    /// turns, which no surface beside it holds.
+    pub(crate) offset_from: Option<&'s Surface<T>>,
 }
 
 /// Where a carrier an edge meets a moved corner on came from.
@@ -5194,9 +5253,11 @@ fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
     }
 }
 
-/// **Where each moved corner lands** (module docs).
+/// **Where each moved corner of `keys` lands** (module docs). `plans`
+/// holds a plan of every edge there with a moved side, and `boundary`
+/// names those edges.
 ///
-/// A corner where ONE chart moves, and every held surface around which
+/// A corner where ONE chart is offset, and every held surface around which
 /// holds that move (`offset_derive::holds_the_move`), is where the
 /// transports put it. Any other corner is solved: along each edge
 /// meeting it, the root of each surface there the edge does not lie
@@ -5218,41 +5279,30 @@ fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
 /// Where no surface gives a root along any edge, the corner is where its
 /// edges cross each other ([`edge_crossings`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn solve_corners<T: geom_brep::ScalarLanes>(
+pub(crate) fn solve_corners<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
     boundary: &[EdgeKey],
-    charts: &[MovedChart<'_, T>],
+    keys: Vec<VertexKey>,
+    charts: &[MovedSurface<'_, T>],
     band: Band,
     tol: Tol,
     section_lane: Option<impl crate::SectionLaneOf<T>>,
 ) -> Result<Corners<T>, ReplaceFaceError<T>> {
     use crate::offset_derive::CornerVerdict;
     let esc = |source| ReplaceFaceError::Escalated { source };
-    let is_moved = |key: SurfaceKey| moved_of(charts, key).is_some();
+    let moved_of = |key: SurfaceKey| charts.iter().find(|c| c.key == key);
+    let is_moved = |key: SurfaceKey| moved_of(key).is_some();
     let surface_of = |key: SurfaceKey| -> &Surface<T> {
-        match moved_of(charts, key) {
-            Some(chart) => chart.new_surface(),
+        match moved_of(key) {
+            Some(chart) => chart.to,
             None => body.get_surface(key).unwrap_or_else(|miss| {
                 unreachable!("{key:?} is a face's described surface, read off a live face: {miss}")
             }),
         }
     };
     let mut holds: Vec<(SurfaceKey, SurfaceKey, Option<MarginDiag>)> = Vec::new();
-    let mut corners = Corners {
-        groups: Vec::new(),
-        offsets: Vec::new(),
-        solved: Vec::new(),
-        rooted: Vec::new(),
-    };
-    let mut keys: Vec<VertexKey> = Vec::new();
-    for plan in plans {
-        for v in [plan.start, plan.end] {
-            if !keys.contains(&v) {
-                keys.push(v);
-            }
-        }
-    }
+    let mut corners = Corners::none();
     // One corner's solve, its rows pushed to `corners` only once it holds.
     let solve = |group: Vec<VertexKey>,
                  corners: &mut Corners<T>,
@@ -5266,21 +5316,21 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
         // A refused section is no incident edge, and its moved side still
         // meets the corner.
         let sides: Vec<SurfaceKey> = incident.iter().flat_map(|i| i.sides).collect();
-        let movers: Vec<&MovedChart<'_, T>> = charts
+        let movers: Vec<&MovedSurface<'_, T>> = charts
             .iter()
             .filter(|c| {
                 plans
                     .iter()
                     .filter(|p| group.contains(&p.start) || group.contains(&p.end))
-                    .any(|p| p.sides.contains(&c.old_key))
+                    .any(|p| p.sides.contains(&c.key))
             })
             .collect();
-        let Some(d) = movers.first().map(|c| c.d) else {
+        let Some(d) = movers.first().map(|c| c.by) else {
             unreachable!(
                 "{vertex:?} ends a planned edge, and every planned edge bounds a moved chart"
             )
         };
-        let mut around: Vec<SurfaceKey> = movers.iter().map(|c| c.old_key).collect();
+        let mut around: Vec<SurfaceKey> = movers.iter().map(|c| c.key).collect();
         for k in sides {
             if !around.contains(&k) {
                 around.push(k);
@@ -5289,23 +5339,27 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
         // The Zeros the held surfaces hold on, where they all do.
         let mut hold = None;
         let all_hold = match movers.as_slice() {
-            [mover] => {
+            &[
+                &MovedSurface {
+                    key,
+                    by,
+                    offset_from: Some(old_surface),
+                    ..
+                },
+            ] => {
                 let mut all_hold = true;
-                for &k in around.iter().filter(|k| **k != mover.old_key) {
-                    let held = match holds
-                        .iter()
-                        .find(|(m, h, _)| *m == mover.old_key && *h == k)
-                    {
+                for &k in around.iter().filter(|k| **k != key) {
+                    let held = match holds.iter().find(|(m, h, _)| *m == key && *h == k) {
                         Some((.., held)) => *held,
                         None => {
                             let held = crate::offset_derive::holds_the_move(
-                                &mover.old_surface,
+                                old_surface,
                                 surface_of(k),
                                 None,
-                                mover.d,
+                                by,
                                 band,
                             );
-                            holds.push((mover.old_key, k, held));
+                            holds.push((key, k, held));
                             held
                         }
                     };
@@ -5384,9 +5438,9 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                     // The move a collapse along this edge is: the rooted
                     // surface's own where it moves, else the edge's moved
                     // side's.
-                    let Some(d) = moved_of(charts, k)
-                        .or_else(|| inc.sides.iter().find_map(|&s| moved_of(charts, s)))
-                        .map(|c| c.d)
+                    let Some(d) = moved_of(k)
+                        .or_else(|| inc.sides.iter().find_map(|&s| moved_of(s)))
+                        .map(|c| c.by)
                     else {
                         unreachable!("a root is sought only where a surface or the edge moves")
                     };
@@ -5479,7 +5533,7 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                     verdict,
                 }));
             }
-            let bare = movers.iter().find(|c| !covered.contains(&c.old_key));
+            let bare = movers.iter().find(|c| !covered.contains(&c.key));
             if points.is_empty() || bare.is_some() {
                 // A corner with no root to stand on, or a moved surface no
                 // candidate lies on, beside a section that refused, is that
@@ -5503,7 +5557,7 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                 let edge = if points.is_empty() {
                     incident.first()
                 } else {
-                    incident.iter().find(|i| i.sides.contains(&bare.old_key))
+                    incident.iter().find(|i| i.sides.contains(&bare.key))
                 }
                 .map_or(plans[0].edge, |i| i.edge);
                 return Err(ReplaceFaceError::CornerSection {
@@ -6069,7 +6123,7 @@ fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, Replac
 /// edge's own span, a line pair through a cone's apex is read again
 /// ([`pair_over_its_span`]) and the edge is held inside the ball its
 /// section was read across ([`inside_its_reading`]).
-fn end_derived<T: Decide>(
+pub(crate) fn end_derived<T: Decide>(
     plan: &mut EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
