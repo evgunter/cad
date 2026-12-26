@@ -212,7 +212,7 @@ listed above was re-worded in this row's PR to follow that reading.
     not happen.
 
   This is pose-dependent. With both rims' vertices on the kiss line
-  (`a_nested_aligned_touch_answers_every_op`'s fat `(0, 0) r 2` and thin
+  (`a_nested_aligned_touch_answers_every_op_but_its_crescent`'s fat `(0, 0) r 2` and thin
   `(1, 0) r 1`) every op builds. That vertex-free pierce refusal is
   `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`
   (TANG, which already holds BAND's external-pair evidence). This

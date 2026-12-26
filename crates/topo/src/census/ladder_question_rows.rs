@@ -279,7 +279,17 @@ fn two_boundaries_that_share_a_run_record_what_every_member_records() {
 fn two_edges_wedges_record_what_every_member_records() {
     /// Where a wedge starts and ends about the edge, in quarter turns.
     type Turns = [(f64, Off); 2];
-    fn wedge_of<T: Decide>(p: T, turns: &Turns, length: geom_brep::EdgeReach<T>) -> Wedge<T> {
+    fn wedge_of<T: Decide>(
+        p: T,
+        turns: &Turns,
+        (length, [f_plus, f_minus]): (geom_brep::EdgeReach<T>, [FaceKey; 2]),
+    ) -> Wedge<T> {
+        let sheet = |dir, face, outward_ccw| Sheet {
+            dir,
+            face,
+            outward_ccw,
+            reach: length,
+        };
         let ray = |(at, aside): (f64, Off)| {
             let (sin, cos) = (at * core::f64::consts::FRAC_PI_2).sin_cos();
             let (sin, cos, aside) = (T::from_f64(sin), T::from_f64(cos), off(p, aside));
@@ -289,9 +299,11 @@ fn two_edges_wedges_record_what_every_member_records() {
         let middle = 0.5 * (turns[0].0 + turns[1].0);
         Wedge {
             axis: Vec3::unit_z(),
-            own,
-            next,
+            at: Point3::origin(),
+            own: sheet(own, f_plus, true),
+            next: sheet(next, f_minus, false),
             inside: ray((middle, (0.0, 0.0, 0.0))),
+            tied: None,
             length,
             arm: T::one(),
         }
@@ -302,11 +314,13 @@ fn two_edges_wedges_record_what_every_member_records() {
         let length =
             crate::cover::departure_reach(&body, body.edge(edge).unwrap(), Point3::origin())
                 .unwrap();
+        let record = body.edge(edge).unwrap().record();
+        let walls = [record.he_plus, record.he_minus].map(|he| body.face_of_half_edge(he).unwrap());
         wedges_overlap(
             pairs,
-            |pair, side| Ok(wedge_of(p, &pair[side], length)),
-            |w| [w.own, w.next, w.inside],
-            |w, v| strictly_inside(w, v, band()),
+            |pair, side| Ok(wedge_of(p, &pair[side], (length, walls))),
+            Wedge::probes,
+            |w, v| strictly_inside(&body, w, v, band()),
         )
         .ok()
         .map(|which| which.is_some())

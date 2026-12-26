@@ -1,15 +1,12 @@
-//! **Two wedge ends on one line refuse at tier 3′, named.** A cusp
-//! edge's two sheets meet at a zero angle and a knife slit's at a full
-//! turn, so the first-order reading of two coincident edges' wedges
-//! (`topo`'s census, through `line_wedges`) has no interior direction
-//! for either, and refuses the pair
-//! `CoincidentWedgesOverlapUndecided { why: Degenerate }` naming the
-//! edge it could not read. The body here is the failed re-pairing that
-//! reading guards against, as the void door builds it: two lune
-//! cavities inserted one after the other, whose cusps kiss on one line.
-//! Each cavity is reverted alone and keeps its own cusp edge, now a
-//! full-turn slit, so the two slits' material overlaps where D1 pairs
-//! each sheet of one with a sheet of the other (TOPO's
+//! **Two knife slits on one line overlap at tier 3′.** A knife slit's
+//! two sheets meet at a full turn, and which side of each other they
+//! bend to says what its material is: all but the horn between them
+//! (`topo`'s census, through `line_wedges`). The body here is the failed
+//! re-pairing that reading guards against, as the void door builds it:
+//! two lune cavities inserted one after the other, whose cusps kiss on
+//! one line. Each cavity is reverted alone and keeps its own cusp edge,
+//! now a full-turn slit, so the two slits' material overlaps where D1
+//! pairs each sheet of one with a sheet of the other (TOPO's
 //! `revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,8 +14,8 @@ use geom_core::{Point2, Tol};
 use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{
-    Body, Cell, CensusContact, ContactRecords, SolidContainment, TouchUnread, ValidationError,
-    VoidContainment, VoidEvidence, insert_void, validate_geometric, validate_pseudomanifold,
+    Body, Cell, CensusContact, ContactRecords, SolidContainment, ValidationError, VoidContainment,
+    VoidEvidence, insert_void, validate_geometric, validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -103,11 +100,11 @@ fn insert_lune(body: &mut Body<f64>, solid: topo::SolidKey, s: f64) {
 
 /// A brick holding both lunes as cavities, through the void door one
 /// at a time: tiers 3 and 3′ pass one cavity alone (its slit is one
-/// edge on its line), and with both the line's reading refuses the pair
-/// `Degenerate`, naming one of its two slit edges, and nothing else
-/// refuses once the kiss is recorded.
+/// edge on its line), and with both the line's reading finds the pair's
+/// material overlapping, and nothing else refuses once the kiss is
+/// recorded.
 #[test]
-fn two_lune_cavities_kissing_at_their_cusps_refuse_their_wedge_ends() {
+fn two_lune_cavities_kissing_at_their_cusps_overlap_on_their_line() {
     let mut both = sweep::test_support::brick((-4.0, 4.0), (-6.0, 6.0), (-1.0, 2.0), tol());
     let (solid, _) = both.solids().next().unwrap();
     for s in [1.0, -1.0] {
@@ -128,31 +125,20 @@ fn two_lune_cavities_kissing_at_their_cusps_refuse_their_wedge_ends() {
     assert_eq!(validate_geometric(&both, tol()), Ok(()), "both: tier 3");
     let errors = validate_pseudomanifold(&both, &recorded(&both), tol())
         .expect_err("the two slits on one line refuse");
-    let [
-        ValidationError::CoincidentWedgesOverlapUndecided {
-            edges,
-            unread: Some(unread),
-            why: TouchUnread::Degenerate,
-            ..
-        },
-    ] = &errors[..]
-    else {
-        panic!("only the line's wedge ends refuse: {errors:?}");
+    let [ValidationError::CoincidentWedgesOverlap { edges, .. }] = &errors[..] else {
+        panic!("only the line's two slits refuse: {errors:?}");
     };
-    assert!(
-        edges[0] != edges[1] && edges.contains(unread),
-        "the unread edge is one of the pair: {errors:?}"
-    );
+    assert!(edges[0] != edges[1], "two edges: {errors:?}");
 }
 
-/// **A second solid near a body whose own wedges went unread is not
-/// cleared past them.** The two lune cavities above, with a small brick
-/// floating inside the first as a second solid. The host's own line
-/// refuses unread, so arm 2 cannot tell whether the host's boundary
-/// crosses itself there and refuses the pair as unexamined, beside the
-/// host's own finding.
+/// **A second solid near a body whose own wedges overlap is not cleared
+/// past them.** The two lune cavities above, with a small brick floating
+/// inside the first as a second solid. The host's own line refuses, so
+/// arm 2 cannot tell which side the brick is on of a boundary that
+/// crosses itself, and refuses the pair as undecided until that is
+/// fixed, beside the host's own finding.
 #[test]
-fn a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined() {
+fn a_brick_floating_in_a_lune_beside_overlapping_slits_is_not_decided() {
     let mut body = sweep::test_support::brick((-4.0, 4.0), (-6.0, 6.0), (-1.0, 2.0), tol());
     let (solid, _) = body.solids().next().unwrap();
     for s in [1.0, -1.0] {
@@ -164,14 +150,14 @@ fn a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined() {
     let errors = validate_pseudomanifold(&body, &recorded(&body), tol())
         .expect_err("the host's line refuses");
     let [
-        ValidationError::CoincidentWedgesOverlapUndecided { .. },
+        ValidationError::CoincidentWedgesOverlap { .. },
         ValidationError::CensusUndecidable { what, .. },
     ] = &errors[..]
     else {
         panic!("the host's line, then arm 2 on the pair: {errors:?}");
     };
     assert!(
-        what.starts_with("another finding left their boundaries unchecked"),
-        "arm 2 refuses the pair as unexamined: {what}"
+        what.starts_with("another finding reports one part's boundary crossing itself"),
+        "arm 2 names the crossing: {what}"
     );
 }

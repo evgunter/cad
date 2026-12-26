@@ -1142,7 +1142,8 @@ escalates. A yes or no would lose the difference.
 **Who reads sides at a touch:**
 
 - **Along a line**, one reading of the two wedges, for two edges at one
-  place or an edge in a face. A cylinder or cone face beside its own
+  place or an edge in a face. Two edges' sheets that leave the line along
+  one ray are ordered by how they bend off it. A cylinder or cone face beside its own
   ruling is read as its chord, no farther out than its verdict allows,
   because at the edge's length the arc may have bent back.
 - **At a point between two solids**, the touch analysis (`rest::judge`).
@@ -1265,5 +1266,6 @@ comes from structure is one record already.
 ## Open
 
 - A tangent line whose thin wedges are material, inside one result,
-  should be two knife edges. No operation builds them
+  should be two knife edges. Tier 3′ reads them, and no operation builds
+  them
   (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
