@@ -100,9 +100,11 @@
 //! each other and nothing further, so the draft asks the rest. Four
 //! readings together answer:
 //!
-//! 1. **each changed face's boundary is simple**, and its loops stand
-//!    apart: no loop meets itself away from the vertices its edges share,
-//!    and no two loops meet;
+//! 1. **no two edges of a changed face meet** away from the vertices they
+//!    share, in one loop or in two. An edge that crosses itself, as a
+//!    spline can, is not read
+//!    (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`),
+//!    and what 2 to 4 say rests on there being none;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
 //!    of its plane, and the parity by which a line cuts it is right. How
@@ -1573,40 +1575,12 @@ impl<T: Real> Plan<T> {
 }
 
 impl<T: Decide> Plan<T> {
-    /// **The refusal of two edges or vertices of `face`'s boundary that
-    /// meet.** The faces that meet there are the ones across them from
+    /// **The refusal of two edges of `face`'s boundary that meet.** The faces that meet there are the ones across them from
     /// `face`, or `face` and the one across where that is one and the same.
     /// Where a cell is a seam of `face`, or between two faces on its
     /// surface, nothing is across it: the wall's edge runs over the seam.
-    fn contact(
-        &self,
-        staged: &Body<T>,
-        face: FaceKey,
-        contact: crate::validate::RingContact,
-    ) -> DraftError<T> {
-        use crate::validate::RingContact as C;
-        let (a, b) = match contact {
-            C::Vertex {
-                ring_vertex,
-                outer_vertex,
-            } => (Cell::Vertex(ring_vertex), Cell::Vertex(outer_vertex)),
-            C::VertexOnEdge {
-                ring_vertex,
-                outer_edge,
-            } => (Cell::Vertex(ring_vertex), Cell::Edge(outer_edge)),
-            C::OuterVertexOnEdge {
-                outer_vertex,
-                ring_edge,
-            } => (Cell::Edge(ring_edge), Cell::Vertex(outer_vertex)),
-            C::Edge {
-                ring_edge,
-                outer_edge,
-            }
-            | C::EdgesMeet {
-                ring_edge,
-                outer_edge,
-            } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
-        };
+    fn contact(&self, staged: &Body<T>, face: FaceKey, [a, b]: [EdgeKey; 2]) -> DraftError<T> {
+        let (a, b) = (Cell::Edge(a), Cell::Edge(b));
         let seam = |cell: Cell| matches!(cell, Cell::Edge(edge) if is_seam(staged, edge));
         if seam(a) || seam(b) {
             let running = if seam(a) { b } else { a };
@@ -2379,12 +2353,12 @@ fn untouched_records<T: Real>(
 /// together as two walls of one may.
 ///
 /// Two planar faces are read by the shell's own reading
-/// ([`crate::shell::walls_cross`]), which is right for faces whose
-/// boundaries are simple ([`loops_stand_apart`]). A planar face and a
-/// curved one, or two curved ones, are clear where their loci are proved
-/// apart ([`crate::census::faces_apart`]), or where the walls moved nothing
-/// near what the two have in common ([`stood_apart`]), and are otherwise
-/// asked of the clearance engine.
+/// ([`crate::shell::walls_cross`]), which is right for faces whose edges
+/// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar
+/// face and a curved one, or two curved ones, are clear where their loci are
+/// proved apart ([`crate::census::faces_apart`]), or where the walls moved
+/// nothing near what the two have in common ([`stood_apart`]), and are
+/// otherwise asked of the clearance engine.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket
 fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2568,92 +2542,29 @@ fn clear_of_the_turn<T: Decide>(
     (within(was) && within(now)) || (within(-was) && within(-now))
 }
 
-/// **The boundary of every changed face is simple, and its loops stand
-/// apart**: read edge against edge, within a loop
-/// ([`crate::validate::loop_own_contact`]) and between two
-/// ([`crate::validate::ring_outer_contact`]), as the at-rest gate reads a
-/// hole against its outer loop.
+/// **No two edges of a changed face meet away from a corner they share**:
+/// each edge that moved read against every other edge of the face,
+/// of its own loop or another ([`crate::edges_apart`]).
 fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::validate::{RingOuterVerdict, loop_own_contact, ring_outer_contact};
-    let moved = |edge: EdgeKey| plan.specs.iter().any(|&(e, _)| e == edge);
-    for face in plan.changed_walls_first() {
-        if !is_flat(staged, face) {
-            continue;
-        }
-        let loops: Vec<LoopKey> = staged
-            .proven_face(face)
-            .loops()
-            .map(|(lp, ..)| lp)
-            .collect();
-        for (i, &lp) in loops.iter().enumerate() {
-            let own = core::iter::once_with(|| loop_own_contact(staged, lp, &moved, band));
-            let with_rest = loops[i + 1..]
-                .iter()
-                .map(|&ring| ring_outer_contact(staged, lp, ring, band));
-            for read in own.chain(with_rest) {
-                match read {
-                    RingOuterVerdict::Disjoint => {}
-                    RingOuterVerdict::Contact(contact) => {
-                        return Err(plan.contact(staged, face, contact));
-                    }
-                    RingOuterVerdict::Escalated(source) => {
-                        return Err(DraftError::Undecided {
-                            wall: wall_moving(staged, &plan.walls, Cell::Face(face)),
-                            question: DraftQuestion::Interference,
-                            source,
-                        });
-                    }
-                    RingOuterVerdict::Unread(why) => {
-                        return Err(DraftError::BoundaryUnread { face, why });
-                    }
-                }
-            }
-        }
-    }
-    curved_edges_stand_apart(staged, plan, band)
-}
-
-/// [`loops_stand_apart`] for the pairs its readings are silent on, those
-/// with an edge that is no line or on a curved face: each edge the draft
-/// changed against every other of the faces it is on, away from the
-/// vertices the two share, by the reading an offset asks of its own
-/// ([`crate::replace_face::edges_apart`]).
-fn curved_edges_stand_apart<T: geom_brep::ScalarLanes>(
-    staged: &Body<T>,
-    plan: &Plan<T>,
-    band: Band,
-) -> Result<(), DraftError<T>> {
-    use crate::replace_face::EdgesMeeting as M;
-    let is_line = |edge: EdgeKey| {
-        let carrier = curve_of(staged.proven_edge(edge)).carrier();
-        carrier.kind() == geom::CurveKind::Line
-    };
-    let written: Vec<EdgeKey> = (plan.specs.iter().map(|&(e, _)| e))
+    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    let moved = (plan.specs.iter().map(|&(e, _)| e))
         .chain(plan.held.iter().map(|&(e, ..)| e))
         .collect();
-    let read_already = |face, edge, other| is_flat(staged, face) && is_line(edge) && is_line(other);
-    let met = crate::replace_face::edges_apart(staged, &written, read_already, band);
-    met.map_err(|met| match met.how {
-        M::Meet => {
-            let contact = crate::validate::RingContact::EdgesMeet {
-                ring_edge: met.edge,
-                outer_edge: met.other,
-            };
-            plan.contact(staged, met.face, contact)
+    edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
+        let face = found.face;
+        match found.how {
+            HowEdgesMeet::Meet => plan.contact(staged, face, found.edges),
+            HowEdgesMeet::Undecided(source) => DraftError::Undecided {
+                wall: wall_moving(staged, &plan.walls, Cell::Edge(found.edges[0])),
+                question: DraftQuestion::Interference,
+                source,
+            },
+            HowEdgesMeet::Unread(why) => DraftError::BoundaryUnread { face, why },
         }
-        M::Undecided(source) => DraftError::Undecided {
-            wall: wall_moving(staged, &plan.walls, Cell::Edge(met.edge)),
-            question: DraftQuestion::Interference,
-            source,
-        },
-        M::Unread(why) => DraftError::BoundaryUnread {
-            face: met.face,
-            why,
-        },
     })
 }
 

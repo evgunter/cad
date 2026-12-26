@@ -367,6 +367,33 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
+        id: "a leg that starts near the coordinate it runs to",
+        gate: Gate::PathCoordinateGap,
+        lever: "write another coordinate, or the leg's end as a point",
+        offers: true,
+        run: |e| {
+            path(
+                Open.at(Point2::new(0.0, 0.0))
+                    .toward(1.0, 1.0, tol())
+                    .and_then(|p| p.line_to(profile::AtX(3.0 * e), tol())),
+            )
+        },
+    },
+    Driven {
+        id: "a leg whose heading meets its coordinate near the box's reach",
+        gate: Gate::PathCoordinatePastTheBox,
+        lever: "turn the heading toward the coordinate",
+        offers: true,
+        run: |e| {
+            let rate = (0.01 - 3.0 * e) / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+            path(
+                Open.at(Point2::new(0.0, 0.0))
+                    .toward(1.0, rate, tol())
+                    .and_then(|p| p.line_to(profile::AtY(0.01), tol())),
+            )
+        },
+    },
+    Driven {
         id: "an authored leg's extent",
         gate: Gate::PathLegLength,
         lever: "author a longer leg",
@@ -500,19 +527,6 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
-        id: "a stretch near a circle",
-        gate: Gate::PathStretchRound,
-        lever: "write an arc (`arc_to`) for a circular one",
-        offers: true,
-        run: |e| {
-            stretched_arc(
-                Vec2::new(1.0, 0.0),
-                (1.0 + 3.0 * e, 1.0),
-                Point2::new(0.0, 1.0),
-            )
-        },
-    },
-    Driven {
         id: "a stretch that leaves an ellipse thin",
         gate: Gate::PathStretchSemiAxis,
         lever: "give a factor nearer 1",
@@ -579,7 +593,10 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::ContactAtSharedVertex, NO_FIXTURE),
     (Gate::EllipseCarrierResolution, NO_FIXTURE),
     (Gate::EllipseLanding, NO_FIXTURE),
-    (Gate::EllipseSemiAxesApart, NO_FIXTURE),
+    (Gate::EllipseRound, NO_FIXTURE),
+    (Gate::EllipseRoundCorner, NO_FIXTURE),
+    (Gate::EllipseRoundEnds, NO_FIXTURE),
+    (Gate::EllipseRoundPath, NO_FIXTURE),
     (Gate::EllipseSemiAxis, NO_FIXTURE),
     (Gate::EllipseEndsOnCarrier, NO_FIXTURE),
     (Gate::EllipseSweepLength, NO_FIXTURE),
@@ -608,6 +625,12 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathCarrierMeet, NO_FIXTURE),
     (Gate::PathCircleRadius, NO_FIXTURE),
     (Gate::PathCollinearTarget, NO_FIXTURE),
+    (
+        Gate::PathCoordinateAhead,
+        "shadowed by magnitude: a leg is no shorter than its departure's gap from the \
+         coordinate, which `Gate::PathCoordinateGap` reads first, so an f64 margin past that \
+         gate lies outside this one's band",
+    ),
     (Gate::PathCornerAdvance, NO_FIXTURE),
     (Gate::PathCornerAdvanceArc, NO_FIXTURE),
     (Gate::PathCornerReachArc, NO_FIXTURE),
