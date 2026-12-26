@@ -140,15 +140,7 @@ fn whole(
     p: Point3<f64>,
     h: &[Hold],
 ) -> Result<Vec<FaceSector<f64>>, TouchUnread> {
-    FaceSector::of_face_as(Faces::Sectors, f, p, h, band())
-}
-
-fn reached(
-    f: &Planar<'_, f64>,
-    p: Point3<f64>,
-    h: &[Hold],
-) -> Result<Vec<FaceSector<f64>>, TouchUnread> {
-    FaceSector::of_face_as(Faces::Reached, f, p, h, band())
+    FaceSector::of_whole_sectors(f, p, h, band())
 }
 
 fn piece(
@@ -218,11 +210,6 @@ fn a_whole_sector_and_a_piece_never_say_opposite_things() {
                 "sectors",
                 link(&a.0, a.1, same, whole),
                 link(&b.0, b.1, place, whole),
-            ),
-            (
-                "sectors no farther than they reach",
-                link(&a.0, a.1, same, reached),
-                link(&b.0, b.1, place, reached),
             ),
             (
                 "one of each",

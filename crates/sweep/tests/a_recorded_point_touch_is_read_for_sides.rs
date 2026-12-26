@@ -433,24 +433,6 @@ fn a_pyramid_on_its_tip_near_the_centre_of_a_face_unites_clean() {
     }
 }
 
-/// **Two bricks edge to edge rest, the second's underside a hair off level.**
-/// The faces beside the edge stand over nothing of each other. One brick's
-/// are far longer than the other's, and read out there against the leaning
-/// one they come to the band; read as far as each face runs, they do not.
-#[test]
-fn bricks_edge_to_edge_rest_under_a_lean_of_half_the_tolerance() {
-    let lower = block((-2.0, 2.0), (-1.0, 0.0), (-2.0, 2.0));
-    for lean in [-0.5, 0.0, 0.5] {
-        let under = lean * tol().eps();
-        let upper = prism(
-            &[(2.0, 0.0), (3.0, under), (3.0, 1.0), (2.0, 1.0)],
-            (-1.0, 1.0),
-        );
-        let found = assembled(&lower, &upper);
-        assert!(found.is_empty(), "a lean of {lean} eps: {found:?}");
-    }
-}
-
 /// **Two voids that touch at a point are called no crossing for what their
 /// faces' planes do farther out.** A tetrahedron stands on its tip on a
 /// block's sloping top, a few ε in from the top's edge, and one of its lower

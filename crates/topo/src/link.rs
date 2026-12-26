@@ -1668,41 +1668,38 @@ pub(crate) enum Faces {
     /// the way out.
     Pieces,
     /// The whole sector at `p` ([`cleared_fan`]), which places nothing but
-    /// the edges that hold `p`, read no farther than those edges run.
-    Reached,
-    /// The whole sector at `p`, an edge that holds `p` inside it read both
-    /// ways for its whole length.
+    /// the edges that hold `p`.
     Sectors,
 }
 
 impl Faces {
     /// **What `read` says of a touch**: over the faces' pieces, and where
-    /// that is left in band, over their sectors as far as they reach, and
-    /// then farther. The one ladder of the three, for a touch of one solid
-    /// and of two; where none decides, the pieces' cause stands.
+    /// that is left in band, over their sectors. The one ladder of the two,
+    /// for a touch of one solid and of two.
     ///
-    /// Any rung's decided verdict stands, each for its own reason.
+    /// Either rung's decided verdict stands, each for its own reason, and
+    /// where neither decides, the pieces' cause does.
     ///
     /// - *A crossing* is read again on the faces themselves, inside the ball
     ///   they fill ([`Link::ball`]), and is one only where it is decided
     ///   there. Read only farther out it is in band: the faces may have
     ///   stopped, and the overlap they do have be within the band.
-    /// - *A rest* needs no second reading. Every reading is of planes and rays
-    ///   through `p`, so it scales: a sign decided far out is the sign near by,
-    ///   and a zero there a zero, and what the cone of the sectors keeps
-    ///   apart the faces keep apart in the ball, where they are those sectors.
-    ///   What they do beyond it is another site's.
+    /// - *A rest* needs no second reading, because the sectors' rays run past
+    ///   that ball and never short of it. Every reading is of planes and rays
+    ///   through `p`, so a sign decided far out is the sign near by, and
+    ///   what reads as zero far out is nearer to zero near by. The converse
+    ///   does not hold: a rest read on rays drawn in would take planes that
+    ///   part past the band farther along the faces for one plane.
     pub(crate) fn in_turn(read: impl Fn(Self) -> TouchVerdict) -> TouchVerdict {
-        let in_band = |why| matches!(why, TouchUnread::InBand | TouchUnread::PieceInBand);
-        let why = match read(Self::Pieces) {
-            TouchVerdict::Unread(why) if in_band(why) => why,
-            verdict => return verdict,
-        };
-        [Self::Reached, Self::Sectors]
-            .into_iter()
-            .map(read)
-            .find(|verdict| !matches!(verdict, TouchVerdict::Unread(_)))
-            .unwrap_or(why.into())
+        match read(Self::Pieces) {
+            TouchVerdict::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                match read(Self::Sectors) {
+                    TouchVerdict::Unread(_) => why.into(),
+                    decided => decided,
+                }
+            }
+            verdict => verdict,
+        }
     }
 }
 
@@ -2034,31 +2031,22 @@ fn sector_end<T: Decide>(
 /// Inside that radius the face's boundary is the edges the passes hold
 /// alone, so the sector from the pass's outgoing ray to the first incoming
 /// one ([`sector_end`]) is the face's there: the argument of
-/// [`FaceSector::cleared`]. A corner's two bounds run to their edges' other
-/// ends. How far the rest run is `faces`':
-///
-/// - [`Faces::Reached`]: an edge that holds `p` inside it runs each way to its
-///   own end, and the rays between two bounds as far as the nearer; inside the
-///   face, to the radius. An edge says where it lies against another face only
-///   as far as it goes, and a ray fixed by one a few ε long is known no farther.
-/// - [`Faces::Sectors`]: such an edge runs both ways for its whole length,
-///   however near one of its ends `p` is, and the rays between two bounds as
-///   far as the longer; inside the face, past its farthest vertex. A ray
-///   shorter than the band reads nothing, and the edge's line says more.
-///
-/// So a ray can run on past the radius, where the face may have stopped:
-/// what is read there of the cone is a rest of the faces, and no crossing of
-/// them ([`Faces::in_turn`]). A coincidence read on the fan holds at least as
-/// far out as the radius, or the edge that fixes it. A face bends nowhere, so
-/// where two planes that read as one there part past the band further out,
-/// they do so at a vertex of one or where two edges cross, a site of its own.
+/// [`FaceSector::cleared`]. Each ray runs as far as what fixes it: a
+/// corner's two bounds to their edges' other ends, and those of an edge that
+/// holds `p` inside it, however near one of its ends, along it for its whole
+/// length; the rays between them as far as the longer; and inside the face,
+/// past its farthest vertex. So a coincidence read on the fan holds at least
+/// as far out as the radius, and a crossing read on it may lie past the face
+/// ([`Faces::in_turn`] says what each is worth). A face bends nowhere, so where two planes that
+/// read as one there part past the band further out, they do so at a vertex
+/// of one or where two edges cross, a site of its own.
 ///
 /// [`TouchUnread::PieceInBand`] where one of those edges does not read past
 /// the band from `p`: the sector is then the face's nowhere that a reading
 /// reaches.
 fn cleared_fan<T: Decide>(
-    faces: Faces,
-    (p, m): (Point3<T>, Vec3<T>),
+    p: Point3<T>,
+    m: Vec3<T>,
     rings: &[Vec<Point3<T>>],
     at: PieceAt,
     also: &[PieceAt],
@@ -2080,7 +2068,6 @@ fn cleared_fan<T: Decide>(
         .iter()
         .map(|&edge| to_segment(p, edge))
         .fold(near, T::min);
-    let reached = faces == Faces::Reached;
     // The two rays of a pass, out along the loop and back.
     let rays = |pass: PieceAt| match pass {
         PieceAt::Corner(r, k) => {
@@ -2088,31 +2075,19 @@ fn cleared_fan<T: Decide>(
             Some((rings[r][(k + 1) % n], rings[r][(k + n - 1) % n]))
         }
         PieceAt::Edge(r, k) => {
-            let (from, to) = (rings[r][k], rings[r][(k + 1) % rings[r].len()]);
-            let flat = |v: Vec3<T>| v - m * m.dot(v);
-            Some(if reached {
-                (p + flat(to - p), p + flat(from - p))
-            } else {
-                (p + flat(to - from), p - flat(to - from))
-            })
+            let run = rings[r][(k + 1) % rings[r].len()] - rings[r][k];
+            let run = run - m * m.dot(run);
+            Some((p + run, p - run))
         }
         PieceAt::Inside => None,
     };
     let Some((start, _)) = rays(at) else {
-        let rim = if reached { clear } else { far };
-        return Ok((fan(p, m, in_the_plane(points[0] - p, m), rim, false), clear));
+        return Ok((fan(p, m, in_the_plane(points[0] - p, m), far, false), clear));
     };
     let into = core::iter::once(at).chain(also.iter().copied());
     let end = sector_end((p, m), start, into.filter_map(|q| Some(rays(q)?.1)), rd)?;
     let long = (start - p).norm();
-    let long = end.map_or(long, |(_, end)| {
-        let back = (end - p).norm();
-        if reached {
-            long.min(back)
-        } else {
-            long.max(back)
-        }
-    });
+    let long = end.map_or(long, |(_, end)| long.max((end - p).norm()));
     let along = in_the_plane(start - p, m);
     let fan = |half| octagon(m, along, half, |t| p + t * long);
     let mut wedges = match end {
@@ -2455,7 +2430,7 @@ impl<T: Decide> FaceSector<T> {
     ) -> Result<Vec<Self>, TouchUnread> {
         match faces {
             Faces::Pieces => Self::of_face(face, p, holds, band),
-            Faces::Reached | Faces::Sectors => Self::of_whole_sectors(faces, face, p, holds, band),
+            Faces::Sectors => Self::of_whole_sectors(face, p, holds, band),
         }
     }
 
@@ -2475,14 +2450,13 @@ impl<T: Decide> FaceSector<T> {
 
     /// [`Self::of_face`]'s passes, each as its whole sector ([`cleared_fan`]).
     fn of_whole_sectors(
-        faces: Faces,
         face: &Planar<'_, T>,
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
     ) -> Result<Vec<Self>, TouchUnread> {
         Self::of_passes(face, p, holds, |at, place, also| {
-            cleared_fan(faces, (at, face.outward), &face.rings, place, also, band)
+            cleared_fan(at, face.outward, &face.rings, place, also, band)
                 .map(|(wedges, clear)| (wedges, Some(clear)))
         })
     }

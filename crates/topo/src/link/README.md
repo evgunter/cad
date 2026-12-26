@@ -28,34 +28,29 @@ for one solid and for two. Within the distance to its nearest other edge the
 sector is the face itself. That distance is its *radius*, and the least of
 the link's radii is its ball.
 
-The sector is read twice, since how far its rays run decides what reads:
-
-- **as far as the face's own edges reach** (`Faces::Reached`). An edge says
-  where it lies against another face no farther than it goes, so an edge
-  that holds `p` near one of its ends runs only that far that way;
-- **an edge's whole length both ways** (`Faces::Sectors`), since a ray of a
-  few ε reads nothing, and the edge's line says more.
-
-Either way some rays run past the radius, where the face may have stopped.
-So the two verdicts stand on different grounds:
+An edge that holds `p` is read both ways for its whole length, however near
+one of its ends `p` is, since a ray of a few ε reads nothing. So a sector's
+rays run past the radius, where the face may have stopped, and its two
+verdicts stand on different grounds:
 
 - **A crossing is one only inside the ball**, where it is read again with
-  every point drawn in, past the band. Two planes through `p` cross at every
-  distance if they do at one. But past the ball the faces may have ended, so
-  the only overlap sure to be there is the one inside it, and that can be
-  within the band. For
-  two sheets that run on across one ray, that ray lies on both planes at any
-  distance, so what is read in the ball is that one sheet passes from one
-  side of the other's plane to the other (`rest::passes_in_ball`).
-- **A rest needs no such reading.** Everything read is a plane or a ray
-  through `p`, so a sign read far out is the sign near by, and a zero there is
-  a zero here. What the sectors keep apart, the faces keep apart in the ball.
+  every point drawn in, past the band. Past the ball the faces may have
+  ended, so the only overlap sure to be there is the one inside it, and that
+  can be within the band. Where two sheets run on across one ray, that ray
+  lies on both planes at any distance, so what is read in the ball is that
+  one sheet passes from one side of the other's plane to the other
+  (`rest::passes_in_ball`).
+- **A rest needs no such reading, because the rays never stop short of the
+  ball.** Everything read is a plane or a ray through `p`, so a sign read far
+  out is the sign near by, and what reads as zero far out is nearer to zero
+  near by. It does not go the other way: rays drawn in to a face's own ends
+  would call a wall that leans into another by a few ε at its far corner a
+  rest (`a_wall_rest_off_by_a_band_width_never_rests`).
 
-A coincidence read on the rays holds at least as far out as the ball, or as
-the edge that fixes it. What the faces do beyond is no part of this touch: it
-is another touch, or a pierce, with its own site. An edge that does not hold
-`p` and is not clear of it by more than the band leaves the face no such
-radius, and the touch keeps the cause that the pieces gave.
+What the faces do beyond the ball is no part of this touch: it is another
+touch, or a pierce, with its own site. An edge that does not hold `p` and is
+not clear of it by more than the band leaves the face no such radius, and the
+touch keeps the cause that the pieces gave.
 
 *Not yet*: a ray fixed by an edge some tens of ε long is read against a face a
 metre out, where its direction is known to no better than the band. So a
