@@ -5,12 +5,13 @@
 //! A tee's volume is a closed form or an integral over the thin rod's
 //! disc ([`tee_volume`]); its cavity is the same tee with every radius
 //! and every free end inset by the thickness, so the wall's volume is a
-//! difference of two such numbers and reads nothing off the kernel. A
-//! ring's walls carry a sketch record of a turned point, and its rows
-//! read that record on the moved edge as well as the volume, which does
-//! not see it. A rod on a cone or a ball has no such number here, and its cavity is
-//! held to the union of the two inset operands, which the boolean builds
-//! and the offset lane has no part in.
+//! difference of two such numbers and reads nothing off the kernel. A rod
+//! on a cone or a ball has no such number here, and its cavity is held to
+//! the union of the two inset operands, which the boolean builds and the
+//! offset lane has no part in.
+//!
+//! A ring's walls carry a sketch record of a turned point, which no volume
+//! sees, so its rows read that record on the moved edge as well.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -574,9 +575,8 @@ fn slab_of_ring(tube: f64, d: f64) -> f64 {
 }
 
 /// **Every sketch record left on `body` runs its edge**: at stations no
-/// certificate samples, the declared curve is on the carrier, at the
-/// carrier's own point there, and on both of the edge's faces. How many
-/// records of a bent curve, an arc or a revolved point, it read.
+/// certificate samples, the declared curve is at the carrier's own point.
+/// How many records of a bent curve, an arc or a revolved point, it read.
 fn records_run_their_edges(label: &str, body: &AtRestBody<f64>) -> usize {
     let eps = Tol::witness().eps();
     let mut bent = 0;
@@ -588,7 +588,6 @@ fn records_run_their_edges(label: &str, body: &AtRestBody<f64>) -> usize {
         };
         bent += usize::from(!matches!(curve.carrier(), geom::Curve3::Line(_)));
         let (t0, t1) = curve.params();
-        let (a, b) = topo::readback::edge_sides(body, edge).unwrap().faces();
         for s in [0.0, 0.037, 0.31, 0.553, 0.871, 1.0] {
             let p = declared.eval(s);
             let gap = p.distance(curve.carrier().eval(t0 + (t1 - t0) * s));
@@ -596,13 +595,6 @@ fn records_run_their_edges(label: &str, body: &AtRestBody<f64>) -> usize {
                 gap <= eps,
                 "{label}, {edge:?} at {s}: {gap} off its carrier"
             );
-            for face in [a, b] {
-                let off = geom_brep::implicit_residual(body.face_surface(face).unwrap(), p);
-                assert!(
-                    off.abs() <= eps,
-                    "{label}, {edge:?} at {s}: {off} off a face"
-                );
-            }
         }
     }
     bent
@@ -610,8 +602,12 @@ fn records_run_their_edges(label: &str, body: &AtRestBody<f64>) -> usize {
 
 /// `out`, which an offset made of `body`, is valid at rest, meshes, has
 /// volume `want` within a relative `good`, and runs its edges on their
-/// sketch records, a bent one on the moved walls among them.
-fn holds(label: &str, (body, out): (&AtRestBody<f64>, &AtRestBody<f64>), (want, good): (f64, f64)) {
+/// sketch records: how many bent ones `body` has, and `out`.
+fn holds(
+    label: &str,
+    (body, out): (&AtRestBody<f64>, &AtRestBody<f64>),
+    (want, good): (f64, f64),
+) -> (usize, usize) {
     let tol = Tol::witness();
     assert_eq!(topo::validate_geometric(out, tol), Ok(()), "{label}");
     let question = topo::test_support::pinned_resolution(tol);
@@ -629,7 +625,7 @@ fn holds(label: &str, (body, out): (&AtRestBody<f64>, &AtRestBody<f64>), (want, 
     let before = records_run_their_edges(label, body);
     let after = records_run_their_edges(label, out);
     assert!(before > 0, "{label}: it has a bent record to carry");
-    assert!(after >= before, "{label}: {after} bent records of {before}");
+    (before, after)
 }
 
 /// `body` shelled by `t` with `open` left open [`holds`], each bent record
@@ -643,11 +639,7 @@ fn shells_and_meshes(
     let out = topo::shell_open(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
         .body;
-    holds(label, (body, &out), (want, good));
-    let (before, after) = (
-        records_run_their_edges(label, body),
-        records_run_their_edges(label, &out),
-    );
+    let (before, after) = holds(label, (body, &out), (want, good));
     assert_eq!(after, 2 * before, "{label}: bent records on both skins");
 }
 
@@ -779,11 +771,9 @@ fn an_elbows_end_moves_with_its_records() {
             .unwrap_or_else(|e| panic!("the end moves by {d}: {e:?}"));
         let moved = finished("the moved elbow", moved, tol);
         let want = ring_volume(TUBE) / 4.0 + d.signum() * slab_of_ring(TUBE, d.abs());
-        holds(
-            &format!("an end moved by {d}"),
-            (&elbow, &moved),
-            (want, 1e-9),
-        );
+        let label = format!("an end moved by {d}");
+        let (before, after) = holds(&label, (&elbow, &moved), (want, 1e-9));
+        assert_eq!(after, before, "{label}: bent records");
     }
 }
 

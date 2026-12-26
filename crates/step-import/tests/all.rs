@@ -109,6 +109,8 @@ mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
+#[path = "an_offset_carries_an_imported_record.rs"]
+mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
 #[path = "cert1_r1_import_probes.rs"]

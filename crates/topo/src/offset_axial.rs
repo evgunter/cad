@@ -334,7 +334,7 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
-use crate::offset_restate::{chart_moves, reauthor};
+use crate::offset_restate::{chart_moves, keep_turn, reauthor};
 use crate::offset_together::{ChartMove, unmoved_in_scope, unplaced_in_scope};
 use crate::replace_face::{ReplaceFaceError, Unmoved};
 use slotmap::SecondaryMap;
@@ -434,8 +434,6 @@ geom_core::decisions! {
         EdgeTurn,
         /// An edge's window runs forward.
         EdgeWindow,
-        /// An edge keeps the turn it had.
-        KeepTurn,
         /// Which side of the axis a point is on.
         Side,
     }
@@ -3847,112 +3845,6 @@ fn param_speeds<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(InfSpeed<T>, SupS
         }
         Curve3::Line(_) | Curve3::Ellipse(..) | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
     }
-}
-
-/// **The turn-keeping rule**: a re-read sweep `read` of a periodic
-/// carrier, taken the whole number of turns from it that lands nearest
-/// the `old` sweep it replaces — the moved edge keeps the old one's
-/// side of every cut. Shared by [`forward_window`] and an arc's
-/// re-authored sweep in [`arc_about`].
-///
-/// The number of turns is decided as structure
-/// ([`geom_brep::Period::decide`]): sign decisions at the half-turn
-/// marks of `read − old`, metered at `rate` ([`Margin::metered`]), so
-/// it is a literal at every scalar, and [`forward_window`]'s
-/// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is. A mark decided either way admits
-/// a turn, so the rate is the carrier's speed FLOOR ([`param_speeds`]'
-/// rule for a decision whose sign admits); an arc's re-authored sweep
-/// meters at its circle's radius.
-///
-/// **Why a miss refuses rather than reading both branches** (as
-/// `chart_region`'s fold and `solid_contain`'s torus walk do): the two
-/// branches astride a mark keep two forward spans a whole turn apart,
-/// two different moved edges, so no answer is shared to keep.
-///
-/// # Errors
-///
-/// - [`ReplaceFaceError::Escalated`] where a mark is in band.
-/// - [`ReplaceFaceError::TogetherAxialEdge`] where a mark decides Zero.
-///   A mark decides Zero where
-///   `read` sits half a turn from `old`, and everywhere on a carrier
-///   whose slowest speed is under the band per half turn: there no turn
-///   is told from the next.
-fn keep_turn<T: Decide>(
-    old: T,
-    read: T,
-    rate: InfSpeed<T>,
-    edge: EdgeKey,
-    band: Band,
-) -> Result<T, ReplaceFaceError<T>> {
-    let (gap, period) = (read - old, geom_brep::Period::angle());
-    match period
-        .decide(
-            OffsetAxialRead::KeepTurn,
-            gap,
-            |g| Margin::metered(g, rate),
-            band,
-        )
-        .map_err(|stop| stop.miss)
-    {
-        Ok(k) => Ok(old + (gap - period.times(k))),
-        Err(geom_brep::BranchMiss::Undecided(source)) => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
-        Err(geom_brep::BranchMiss::OnMark(_)) => Err(ReplaceFaceError::TogetherAxialEdge {
-            edge,
-            what: "a moved edge's re-read sweep cannot be told a turn of its carrier from the \
-                       old one: it sits half a turn out, or the carrier is too slow for half a \
-                       turn to clear the band",
-        }),
-    }
-}
-
-/// The sketch arc from `a` to `b` about `carrier`'s centre, which `flat`
-/// draws in its sketch: the moved arc of a meridian, on the turn nearest
-/// the `covered` one of the edge it replaces.
-///
-/// # Errors
-///
-/// [`ReplaceFaceError::CarrierLaneUnsupported`] where `carrier` is no
-/// circle; and as [`keep_turn`].
-pub(crate) fn arc_about<T: Decide>(
-    carrier: &Curve3<T>,
-    flat: impl Fn(Point3<T>) -> geom_core::Point2<T>,
-    (a, b): (geom_core::Point2<T>, geom_core::Point2<T>),
-    covered: T,
-    edge: EdgeKey,
-    band: Band,
-) -> Result<geom_brep::SketchSegment<T>, ReplaceFaceError<T>> {
-    let Curve3::Circle(circle) = carrier else {
-        return Err(ReplaceFaceError::CarrierLaneUnsupported {
-            edge,
-            what: "a sketch arc with no moved circle to be redrawn about",
-        });
-    };
-    let radius = circle.radius();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
-    )]
-    let centre = flat(circle.centre().coordinates());
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-    )]
-    let about = flat(circle.frame().origin());
-    let (u, v) = (a - about, b - about);
-    // atan2: turn — the angle between two directions, atan2(cross, dot)
-    let read = u.perp_dot(v).atan2(u.dot(v));
-    let sweep = keep_turn(covered, read, InfSpeed::new(radius), edge, band)?;
-    Ok(geom_brep::SketchSegment::Arc {
-        a,
-        b,
-        arc: geom_core::Arc2 {
-            centre,
-            radius,
-            sweep,
-        },
-    })
 }
 
 /// A point's signed distance to a moved surface, in meters — the

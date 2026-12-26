@@ -7,18 +7,16 @@
 //! A door here moves some charts and holds others; each side of an
 //! edge is the key it wears and whether its chart moves
 //! ([`chart_moves`]). A declaration is 3-space sketch data and travels
-//! with the edge: [`carried_record`] where the door transports the
-//! edge, [`record_between`] where the per-chart door moves an edge's ends
-//! along its carrier, and [`reauthor`], which both draw with, where the
-//! axial door reads the edge between solved corners.
+//! with the edge: [`carried_record`] says which record follows which
+//! move, and [`reauthor`] draws one again between an edge's moved ends.
 
-// census-origin: crates/topo/src/offset_axial.rs (the record drawn again
-// between moved ends, which the per-chart door shares)
+// census-origin: crates/topo/src/offset_axial.rs (a record drawn again
+// between moved ends, and the turn it keeps)
 
 use geom::Curve3;
 use geom_brep::{EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, MappedCurve};
 use geom_core::k_stats::decide;
-use geom_core::{Affine3, Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Affine3, Band, Decide, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::entity::EdgeKey;
 use crate::geometry::SurfaceKey;
@@ -33,18 +31,34 @@ geom_core::decisions! {
         ReauthorSegmentStart,
         /// A segment's end is on its sketch plane.
         ReauthorSegmentEnd,
-        /// A recorded extrusion has a rise.
-        ReauthorRise,
+        /// An arc's start is on the moved circle about its centre.
+        ReauthorArcStart,
+        /// An arc's end is on the moved circle about its centre.
+        ReauthorArcEnd,
+        /// An edge keeps the turn it had.
+        KeepTurn,
+        /// A recorded extrusion has a length.
+        ReauthorTravel,
         /// An extrusion's start is where it was recorded.
         ReauthorExtrudeStart,
         /// An extrusion's end is where it was recorded.
         ReauthorExtrudeEnd,
-        /// An end's plane holds the axis.
-        ReauthorPlane,
-        /// A revolution's end is where it was recorded.
+        /// An extrusion's moved ends are on one line along its vector.
+        ReauthorExtrudeLine,
+        /// A revolved point is off its axis.
+        ReauthorRadius,
+        /// A revolution's start is in the half plane where it was recorded.
+        ReauthorStart,
+        /// A revolution's end is in the half plane where it was recorded.
         ReauthorEnd,
-        /// A revolution's end moved by some angle.
-        ReauthorAzimuth,
+        /// A moved end in that plane is on the recorded side of the axis.
+        ReauthorSide,
+        /// A revolution's moved ends are at one height.
+        ReauthorHeight,
+        /// A revolution's moved ends are at one distance from the axis.
+        ReauthorRing,
+        /// A moved sketch point is on the sketch plane.
+        ReauthorPlane,
     }
 }
 
@@ -246,15 +260,13 @@ pub(crate) fn beside_moving(
 }
 
 /// **The sketch record of an edge an offset transported onto `carrier`
-/// over `(t0, t1)`**: moved bodily under the rigid shift `delta`, and,
-/// where the transport is none, a revolved point's drawn again between the
-/// edge's ends: its circle stays about its own axis.
+/// over `(t0, t1)`**: under a rigid shift `delta` it is shifted whole, and
+/// under a transport that is none it is drawn again between the edge's
+/// ends.
 ///
 /// # Errors
 ///
-/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a revolved point under
-/// a shift, and for any other record under a transport that is none; and
-/// as [`reauthor`].
+/// As [`reauthor`], where there is no shift.
 pub(crate) fn carried_record<T: Decide>(
     mapped: MappedCurve<T>,
     delta: Option<Vec3<T>>,
@@ -262,202 +274,182 @@ pub(crate) fn carried_record<T: Decide>(
     edge: EdgeKey,
     band: Band,
 ) -> Result<MappedCurve<T>, ReplaceFaceError<T>> {
-    let refuse = |what| ReplaceFaceError::CarrierLaneUnsupported { edge, what };
-    match (delta, mapped.source) {
-        (Some(delta), _) => translate_mapped(mapped, delta).ok_or(refuse(
-            "it was swept by a rotation, and its sweep does not shift with the face",
-        )),
-        (None, geom_brep::MappedSource::RevolvedPoint { .. }) => {
+    match delta {
+        Some(delta) => Ok(shifted(mapped, delta)),
+        None => {
             let ends = (carrier.eval(t0), carrier.eval(t1));
             reauthor(mapped, carrier, ends, edge, band)
         }
-        (None, _) => Err(refuse(
-            "its declared sketch record cannot follow the face, whose offset is not a rigid shift",
-        )),
     }
 }
 
-/// **The sketch record of an edge whose carrier stayed and whose ends
-/// moved to `ends`**, drawn again between them.
+/// `mapped` under the translation `delta`: its placement, and the axis of
+/// a revolution, shifted by it.
+fn shifted<T: Real>(mapped: MappedCurve<T>, delta: Vec3<T>) -> MappedCurve<T> {
+    use geom_brep::MappedSource::{ExtrudedPoint, PlacedSegment, RevolvedPoint};
+    let source = match mapped.source {
+        PlacedSegment { segment, place } => PlacedSegment {
+            segment,
+            place: place_shifted(place, delta),
+        },
+        ExtrudedPoint { point, place, vec } => ExtrudedPoint {
+            point,
+            place: place_shifted(place, delta),
+            vec,
+        },
+        RevolvedPoint {
+            point,
+            place,
+            axis,
+            angle,
+        } => RevolvedPoint {
+            point,
+            place: place_shifted(place, delta),
+            axis: geom::Line {
+                origin: axis.origin + delta,
+                dir: axis.dir,
+            },
+            angle,
+        },
+    };
+    MappedCurve {
+        source,
+        range: mapped.range,
+    }
+}
+
+fn place_shifted<T: Real>(place: Affine3<T>, delta: Vec3<T>) -> Affine3<T> {
+    Affine3::from_parts(place.linear, place.translation + delta)
+}
+
+/// `margin` metres decided zero under `name`, an undecided one escalated.
+fn is_zero<T: Decide>(
+    name: OffsetRestateRead,
+    margin: T,
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
+    match decide(name, Margin::of(margin), band) {
+        Ok(sign) => Ok(sign == Sign::Zero),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
+    }
+}
+
+/// **A sketch record drawn again between the two points its moved edge
+/// runs between**, on `carrier`. What each kind takes from the old record
+/// is checked against the moved ends, and refuses where it does not hold:
+///
+/// - a **segment** keeps its sketch plane, which both ends must be on. A
+///   line is drawn whole between them. An arc is drawn whole about its own
+///   centre, since the offset of a meridian arc is concentric, and both
+///   ends must be on the moved carrier's circle about it. Its sweep is the
+///   angle they subtend there, on the turn nearest the one the edge covered
+///   ([`keep_turn`]);
+/// - an **extruded point** keeps its vector, which both ends must be on one
+///   line along. An end that travelled along the vector moves its end of
+///   the range, and a start that moved across it moves the point;
+/// - a **revolved point** keeps its axis, which both ends must be on one
+///   circle about. An end that turned about the axis moves its end of the
+///   range, and a start at another height or radius moves the point.
+///
+/// How a point's sketch plane lies to its vector or its axis is no part of
+/// either: a STEP import states every such record on a horizontal plane.
+/// A moved point is stated on the plane it had, or on that plane shifted
+/// along its normal where the point left it ([`point_on`]).
 ///
 /// # Errors
 ///
-/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a sketch arc and a
-/// sketch ellipse; and as [`reauthor`].
-pub(crate) fn record_between<T: Decide>(
+/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a record the moved ends
+/// do not fit, and for an ellipse arc, whose offset is no ellipse; as
+/// [`keep_turn`]; and [`ReplaceFaceError::Escalated`] in the band.
+pub(crate) fn reauthor<T: Decide>(
     mapped: MappedCurve<T>,
     carrier: &Curve3<T>,
-    ends: (Point3<T>, Point3<T>),
+    (p_start, p_end): (Point3<T>, Point3<T>),
     edge: EdgeKey,
     band: Band,
 ) -> Result<MappedCurve<T>, ReplaceFaceError<T>> {
-    match mapped.source {
-        geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Arc { .. } | geom_brep::SketchSegment::Ellipse { .. },
-            ..
-        } => Err(ReplaceFaceError::CarrierLaneUnsupported {
-            edge,
-            what: "it is drawn from a sketch arc, which the offset cannot redraw between its \
-                   moved ends",
-        }),
-        _ => reauthor(mapped, carrier, ends, edge, band),
-    }
-}
-
-/// `mapped` under the translation `delta` — the placement's own
-/// translation absorbs it. `None` on the rotation family, whose
-/// trajectory is not a rigid function of the placement's translation.
-fn translate_mapped<T: Real>(
-    mapped: geom_brep::MappedCurve<T>,
-    delta: Vec3<T>,
-) -> Option<geom_brep::MappedCurve<T>> {
-    let shifted = |place: Affine3<T>| Affine3::from_parts(place.linear, place.translation + delta);
-    let source = match mapped.source {
-        geom_brep::MappedSource::PlacedSegment { segment, place } => {
-            geom_brep::MappedSource::PlacedSegment {
-                segment,
-                place: shifted(place),
-            }
-        }
-        geom_brep::MappedSource::ExtrudedPoint { point, place, vec } => {
-            geom_brep::MappedSource::ExtrudedPoint {
-                point,
-                place: shifted(place),
-                vec,
-            }
-        }
-        geom_brep::MappedSource::RevolvedPoint { .. } => return None,
-    };
-    Some(geom_brep::MappedCurve {
-        source,
-        range: mapped.range,
-    })
-}
-
-/// A mapped description re-authored in its own sketch plane from the
-/// two points the moved edge runs between.
-///
-/// A SEGMENT is written afresh, whole, between the two points, each
-/// decided on its sketch plane: a LINE takes them, and an ARC takes them, the moved carrier itself (its
-/// centre and radius), and the included angle the points subtend at
-/// that centre — the offset of a meridian arc is concentric, so the
-/// centre is the datum that does not move and the sweep is what the
-/// endpoints say it is, on the turn of the edge it replaces: the
-/// subtended angle is read nearest the turn that edge covers (the
-/// segment's sweep times its range's span), so a half turn (a
-/// pole-to-pole meridian) keeps its side of the atan2 cut. A POINT's
-/// trajectory — extruded along a vector, or revolved about an axis —
-/// is the same trajectory of the moved point: the vector and the axis
-/// are the operand's own conventional data and are carried. A revolved
-/// point's edge stays a circle about that axis, so the rotation of the
-/// moved corner IS the moved latitude circle; what an offset can move is
-/// where on that circle each end stands. A moved meridian cap stops
-/// containing the axis and turns the corner on it out of its old
-/// sketch plane, so each end's out-of-plane coordinate — a length — is
-/// decided: an end still in its plane keeps its azimuth, and an end
-/// turned out of it moves its end of the sweep range by the turn over
-/// the angle, the placement staying as built. A start turned onto its
-/// own azimuth and still out of the plane — a sketch plane that does
-/// not contain the axis — refuses typed. Refuses also an arc
-/// whose moved carrier is no circle to subtend at, and an ellipse arc,
-/// whose offset is no ellipse.
-pub(crate) fn reauthor<T: Decide>(
-    mapped: geom_brep::MappedCurve<T>,
-    carrier: &Curve3<T>,
-    ends: (Point3<T>, Point3<T>),
-    edge: EdgeKey,
-    band: Band,
-) -> Result<geom_brep::MappedCurve<T>, ReplaceFaceError<T>> {
     let refuse = |what: &'static str| ReplaceFaceError::CarrierLaneUnsupported { edge, what };
-    let (p_start, p_end) = ends;
+    let zero = |name, margin| is_zero(name, margin, band);
     let range = mapped.range;
+    let placed = |place: Affine3<T>, p: geom_core::Point2<T>| {
+        place.transform_point(Point3::new(p.x, p.y, T::zero()))
+    };
     Ok(match mapped.source {
         geom_brep::MappedSource::PlacedSegment { segment, place } => {
             let inv = place.inverse();
-            for (name, p, what) in [
-                (
-                    OffsetRestateRead::ReauthorSegmentStart,
-                    p_start,
+            let (start, end) = (inv.transform_point(p_start), inv.transform_point(p_end));
+            if !zero(OffsetRestateRead::ReauthorSegmentStart, start.z)? {
+                return Err(refuse(
                     "its moved start stands off the plane its sketch record is drawn in",
-                ),
-                (
-                    OffsetRestateRead::ReauthorSegmentEnd,
-                    p_end,
+                ));
+            }
+            if !zero(OffsetRestateRead::ReauthorSegmentEnd, end.z)? {
+                return Err(refuse(
                     "its moved end stands off the plane its sketch record is drawn in",
+                ));
+            }
+            let flat = |q: Point3<T>| geom_core::Point2::new(q.x, q.y);
+            let (a, b) = (flat(start), flat(end));
+            let segment = match segment {
+                geom_brep::SketchSegment::Line(_) => geom_brep::SketchSegment::Line(
+                    geom_brep::SketchLine::through(a, b)
+                        .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                 ),
-            ] {
-                match decide(name, Margin::of(inv.transform_point(p).z), band) {
-                    Ok(Sign::Zero) => {}
-                    Ok(_) => return Err(refuse(what)),
-                    Err(source) => {
-                        return Err(ReplaceFaceError::Escalated {
-                            source: source.erased(),
-                        });
+                // The curve a fixed distance from an ellipse is no
+                // ellipse, so no moved carrier can be one.
+                geom_brep::SketchSegment::Ellipse { .. } => {
+                    return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
+                }
+                geom_brep::SketchSegment::Arc { arc: was, .. } => {
+                    let Curve3::Circle(circle) = carrier else {
+                        return Err(refuse(
+                            "a sketch arc with no moved circle to be redrawn about",
+                        ));
+                    };
+                    let (centre, radius) = (was.centre, circle.radius());
+                    let (u, v) = (a - centre, b - centre);
+                    if !(zero(OffsetRestateRead::ReauthorArcStart, u.norm() - radius)?
+                        && zero(OffsetRestateRead::ReauthorArcEnd, v.norm() - radius)?)
+                    {
+                        return Err(refuse(
+                            "a sketch arc whose moved circle is not about the arc's own centre",
+                        ));
+                    }
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
+                    let read = u.perp_dot(v).atan2(u.dot(v));
+                    let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
+                    let sweep = keep_turn(covered, read, InfSpeed::new(radius), edge, band)?;
+                    geom_brep::SketchSegment::Arc {
+                        a,
+                        b,
+                        arc: geom_core::Arc2 {
+                            centre,
+                            radius,
+                            sweep,
+                        },
                     }
                 }
-            }
-            let flat = |p: Point3<T>| {
-                let q = inv.transform_point(p);
-                geom_core::Point2::new(q.x, q.y)
             };
-            let (a, b) = (flat(p_start), flat(p_end));
-            geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
-                segment: match segment {
-                    geom_brep::SketchSegment::Line(_) => geom_brep::SketchSegment::Line(
-                        geom_brep::SketchLine::through(a, b)
-                            .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
-                    ),
-                    // The curve a fixed distance from an ellipse is no
-                    // ellipse, so no moved carrier can be one.
-                    geom_brep::SketchSegment::Ellipse { .. } => {
-                        return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
-                    }
-                    geom_brep::SketchSegment::Arc { arc: was, .. } => {
-                        let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
-                        crate::offset_axial::arc_about(carrier, flat, (a, b), covered, edge, band)?
-                    }
-                },
-                place,
-            })
+            MappedCurve::whole(geom_brep::MappedSource::PlacedSegment { segment, place })
         }
-        geom_brep::MappedSource::ExtrudedPoint { place, vec, .. } => {
-            // Each moved end's station `u` along the whole strut, `p =
-            // place(point) + vec·u`: its height off the sketch plane
-            // over the vector's own. An end still at its station keeps
-            // it, decided on the height it would be off by — a length;
-            // a moved one shifts its end of the range by that height
-            // over the rise.
-            let inv = place.inverse();
-            let rise = inv.transform_vec(vec).z;
-            match decide(OffsetRestateRead::ReauthorRise, Margin::of(rise), band) {
-                Ok(Sign::Positive | Sign::Negative) => {}
-                Ok(Sign::Zero) => {
-                    return Err(refuse(
-                        "an extruded point whose extrusion vector lies in its own sketch \
-                         plane, so no station along it is read",
-                    ));
-                }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
+        geom_brep::MappedSource::ExtrudedPoint { point, place, vec } => {
+            // Each end's station `u` along the whole strut, `p =
+            // place(point) + vec·u`, moves by the end's travel along the
+            // vector, a length, over the vector's own.
+            let length = vec.norm();
+            if zero(OffsetRestateRead::ReauthorTravel, length)? {
+                return Err(refuse("an extruded point whose extrusion has no length"));
             }
-            let shift_as = |name: OffsetRestateRead, p: Point3<T>, station: Option<T>| {
-                let height = inv.transform_point(p).z;
-                let off = match station {
-                    None => height,
-                    Some(u) => height - rise * u,
-                };
-                match decide(name, Margin::of(off), band) {
-                    Ok(Sign::Zero) => Ok(None),
-                    Ok(_) => Ok(Some(off / rise)),
-                    Err(source) => Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    }),
-                }
+            let along = vec / length;
+            let from = placed(place, point);
+            let shift_as = |name, p: Point3<T>, station: Option<T>| {
+                let reached = (p - from).dot(along);
+                let off = station.map_or(reached, |u| reached - length * u);
+                Ok((!zero(name, off)?).then(|| off / length))
             };
-            let range = range.moved(
+            let moved = range.moved(
                 shift_as(
                     OffsetRestateRead::ReauthorExtrudeStart,
                     p_start,
@@ -469,123 +461,174 @@ pub(crate) fn reauthor<T: Decide>(
                     Some(range.at(T::one())),
                 )?,
             );
-            let q = inv.transform_point(match range.start() {
-                None => p_start,
-                Some(u) => p_start - vec * u,
-            });
-            geom_brep::MappedCurve {
-                source: geom_brep::MappedSource::ExtrudedPoint {
-                    point: geom_core::Point2::new(q.x, q.y),
-                    place,
-                    vec,
-                },
-                range,
+            let apart = (p_end - p_start).cross(along).norm();
+            if !zero(OffsetRestateRead::ReauthorExtrudeLine, apart)? {
+                return Err(refuse(
+                    "an extruded point whose moved ends are on no one line along its extrusion",
+                ));
+            }
+            let at = moved.start().map_or(p_start, |u| p_start - vec * u);
+            let (point, place) = point_on(place, at, band)?;
+            MappedCurve {
+                source: geom_brep::MappedSource::ExtrudedPoint { point, place, vec },
+                range: moved,
             }
         }
         geom_brep::MappedSource::RevolvedPoint {
-            place, axis, angle, ..
+            point,
+            place,
+            axis,
+            angle,
         } => {
-            // A corner read on the sketch plane turned `theta` about
-            // the axis: turned back on its offset from the axis, then
-            // through `place⁻¹` — `place` itself at a whole sweep's
-            // exact start. A moved start is read on its own plane
-            // turned by the measured turn, and its range moves by that
-            // turn over the angle.
-            let inv = place.inverse();
-            let read = |theta: Option<T>, p: Point3<T>| {
-                inv.transform_point(match theta {
-                    None => p,
-                    Some(theta) => geom_core::Affine3::rotate_point_about_axis(
-                        axis.origin,
-                        axis.dir.get(),
-                        -theta,
-                        p,
-                    ),
+            // Each moved end is turned back about the axis by the sweep it
+            // was recorded at, and read against the placed point: across
+            // its half plane, a length that is zero where the end did not
+            // turn, and along it.
+            let a = UnitVec3::squared(axis.dir.get());
+            let axis_line = geom::Line {
+                origin: axis.origin,
+                dir: a,
+            };
+            let back = |theta: Option<T>, p: Point3<T>| {
+                theta.map_or(p, |theta| {
+                    Affine3::rotate_point_about_axis(axis.origin, axis.dir.get(), -theta, p)
                 })
             };
-            let turn_as = |name, theta: Option<T>, s: T, moved: Point3<T>| {
-                azimuth_turn_as(
-                    name,
-                    read(theta, moved).z,
-                    axis,
-                    mapped.eval(s),
-                    moved,
+            let was = axis_line.offset(placed(place, point));
+            let radius = was.norm();
+            if zero(OffsetRestateRead::ReauthorRadius, radius)? {
+                return Err(refuse("a revolved point that is on its own axis"));
+            }
+            let turn_as = |name, theta: Option<T>, p: Point3<T>| {
+                let to = axis_line.offset(back(theta, p));
+                let (across, along) = (a.get().dot(was.cross(to)), was.dot(to));
+                if !zero(name, across / radius)? {
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
+                    return Ok(Some(across.atan2(along)));
+                }
+                match decide(
+                    OffsetRestateRead::ReauthorSide,
+                    Margin::of(along / radius),
                     band,
-                )
+                ) {
+                    Ok(Sign::Positive) => Ok(None),
+                    Ok(Sign::Zero | Sign::Negative) => Err(refuse(
+                        "a revolved point whose moved end reached or crossed its axis",
+                    )),
+                    Err(source) => Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    }),
+                }
             };
             let start = range.start().map(|u| u * angle);
-            let start_turn = turn_as(OffsetRestateRead::ReauthorPlane, start, T::zero(), p_start)?;
+            let start_turn = turn_as(OffsetRestateRead::ReauthorStart, start, p_start)?;
             let end_turn = turn_as(
                 OffsetRestateRead::ReauthorEnd,
                 Some(range.at(T::one()) * angle),
-                T::one(),
                 p_end,
             )?;
+            let ring = |p| axis_line.offset(p).norm();
+            if !(zero(
+                OffsetRestateRead::ReauthorHeight,
+                (p_end - p_start).dot(a.get()),
+            )? && zero(OffsetRestateRead::ReauthorRing, ring(p_end) - ring(p_start))?)
+            {
+                return Err(refuse(
+                    "a revolved point whose moved ends are on no one circle about its axis",
+                ));
+            }
             let read_at = match (start, start_turn) {
                 (start, None) => start,
                 (None, Some(phi)) => Some(phi),
                 (Some(start), Some(phi)) => Some(start + phi),
             };
-            let range = range.moved(
-                start_turn.map(|phi| phi / angle),
-                end_turn.map(|phi| phi / angle),
-            );
-            let q = read(read_at, p_start);
-            if start_turn.is_some() {
-                match decide(OffsetRestateRead::ReauthorAzimuth, Margin::of(q.z), band) {
-                    Ok(Sign::Zero) => {}
-                    Ok(_) => {
-                        return Err(refuse(
-                            "a revolved point's moved corner stands out of its family's sketch \
-                             plane even turned to its own azimuth, so no rotation of the sketch \
-                             point passes through it",
-                        ));
-                    }
-                    Err(source) => {
-                        return Err(ReplaceFaceError::Escalated {
-                            source: source.erased(),
-                        });
-                    }
-                }
-            }
-            geom_brep::MappedCurve {
+            let (point, place) = point_on(place, back(read_at, p_start), band)?;
+            MappedCurve {
                 source: geom_brep::MappedSource::RevolvedPoint {
-                    point: geom_core::Point2::new(q.x, q.y),
+                    point,
                     place,
                     axis,
                     angle,
                 },
-                range,
+                range: range.moved(
+                    start_turn.map(|phi| phi / angle),
+                    end_turn.map(|phi| phi / angle),
+                ),
             }
         }
     })
 }
 
-/// How far about the axis a revolved point's end moved: `None` when the
-/// moved corner still stands in that end's own sketch plane (`off`, its
-/// out-of-plane coordinate there, a length, decided under `name`), and
-/// otherwise the signed turn about `axis` from the old corner's
-/// azimuth to the moved one's.
-fn azimuth_turn_as<N: geom_core::decision::Names, T: Decide>(
-    name: N,
-    off: T,
-    geom::Line { origin, dir }: geom::Line<T>,
-    old: Point3<T>,
-    moved: Point3<T>,
+/// **The sketch point that `place` puts at `at`**, and the placement it is
+/// stated on: `place`, or `place` shifted along its normal onto `at` where
+/// `at` is off its plane.
+fn point_on<T: Decide>(
+    place: Affine3<T>,
+    at: Point3<T>,
     band: Band,
-) -> Result<Option<T>, ReplaceFaceError<T>> {
-    match decide(name, Margin::of(off), band) {
-        Ok(Sign::Zero) => Ok(None),
-        Ok(_) => {
-            let a = UnitVec3::squared(dir.get());
-            let axis_line = geom::Line { origin, dir: a };
-            let radial = |p: Point3<T>| axis_line.offset(p);
-            let (from, to) = (radial(old), radial(moved));
-            // atan2: turn — the angle between two directions, atan2(cross, dot)
-            Ok(Some(a.get().dot(from.cross(to)).atan2(from.dot(to))))
+) -> Result<(geom_core::Point2<T>, Affine3<T>), ReplaceFaceError<T>> {
+    let q = place.inverse().transform_point(at);
+    let place = if is_zero(OffsetRestateRead::ReauthorPlane, q.z, band)? {
+        place
+    } else {
+        place_shifted(place, place.linear.c2 * q.z)
+    };
+    Ok((geom_core::Point2::new(q.x, q.y), place))
+}
+
+/// **The turn-keeping rule**: a re-read sweep `read` of a periodic
+/// carrier, taken the whole number of turns from it that lands nearest
+/// the `old` sweep it replaces — the moved edge keeps the old one's
+/// side of every cut. Shared by the axial door's `forward_window` and an
+/// arc's sweep in [`reauthor`].
+///
+/// The number of turns is decided as structure
+/// ([`geom_brep::Period::decide`]): sign decisions at the half-turn
+/// marks of `read − old`, metered at `rate` ([`Margin::metered`]), so
+/// it is a literal at every scalar, and
+/// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is. A mark decided either way admits
+/// a turn, so the rate is the carrier's speed FLOOR; an arc's re-authored sweep
+/// meters at its circle's radius.
+///
+/// **Why a miss refuses rather than reading both branches** (as
+/// `chart_region`'s fold and `solid_contain`'s torus walk do): the two
+/// branches astride a mark keep two forward spans a whole turn apart,
+/// two different moved edges, so no answer is shared to keep.
+///
+/// # Errors
+///
+/// - [`ReplaceFaceError::Escalated`] where a mark is in band.
+/// - [`ReplaceFaceError::TogetherAxialEdge`] where a mark decides Zero.
+///   A mark decides Zero where
+///   `read` sits half a turn from `old`, and everywhere on a carrier
+///   whose slowest speed is under the band per half turn: there no turn
+///   is told from the next.
+pub(crate) fn keep_turn<T: Decide>(
+    old: T,
+    read: T,
+    rate: InfSpeed<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Result<T, ReplaceFaceError<T>> {
+    let (gap, period) = (read - old, geom_brep::Period::angle());
+    match period
+        .decide(
+            OffsetRestateRead::KeepTurn,
+            gap,
+            |g| Margin::metered(g, rate),
+            band,
+        )
+        .map_err(|stop| stop.miss)
+    {
+        Ok(k) => Ok(old + (gap - period.times(k))),
+        Err(geom_brep::BranchMiss::Undecided(source)) => {
+            Err(ReplaceFaceError::Escalated { source })
         }
-        Err(source) => Err(ReplaceFaceError::Escalated {
-            source: N::erase(source),
+        Err(geom_brep::BranchMiss::OnMark(_)) => Err(ReplaceFaceError::TogetherAxialEdge {
+            edge,
+            what: "a moved edge's re-read sweep cannot be told a turn of its carrier from the \
+                       old one: it sits half a turn out, or the carrier is too slow for half a \
+                       turn to clear the band",
         }),
     }
 }
@@ -1118,6 +1161,156 @@ mod reauthor_rows {
                     assert!(got.distance(want) < 1e-15, "{got:?}, want {want:?}");
                 }
             }
+        }
+    }
+
+    /// The largest distance between `record` and `want` over the edge.
+    fn off(record: &MappedCurve<f64>, want: impl Fn(f64) -> Point3<f64>) -> f64 {
+        (0..=8)
+            .map(|k| f64::from(k) / 8.0)
+            .map(|s| record.eval(s).distance(want(s)))
+            .fold(0.0, f64::max)
+    }
+
+    /// The records a STEP import states, each on a horizontal plane at the
+    /// seam's start: a straight seam from `p` along `vec`, which lies in
+    /// that plane or askew to it, and a turned one about the axis through
+    /// the origin along `dir`, which the plane does not hold.
+    fn imported_strut(p: Point3<f64>, vec: Vec3<f64>) -> MappedCurve<f64> {
+        MappedCurve::whole(geom_brep::MappedSource::ExtrudedPoint {
+            point: geom_core::Point2::new(0.0, 0.0),
+            place: Affine3::translation(p - Point3::origin()),
+            vec,
+        })
+    }
+    fn imported_turn(
+        p: Point3<f64>,
+        dir: geom_core::UnitVec3<f64>,
+        angle: f64,
+    ) -> MappedCurve<f64> {
+        MappedCurve::whole(geom_brep::MappedSource::RevolvedPoint {
+            point: geom_core::Point2::new(0.0, 0.0),
+            place: Affine3::translation(p - Point3::origin()),
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir,
+            },
+            angle,
+        })
+    }
+
+    /// **A strut follows its line whatever plane its point is stated on**:
+    /// its ends along its vector, and the whole of it across. Two ends on
+    /// no one line along the vector refuse, and a vector of no length.
+    #[test]
+    fn a_strut_moves_along_and_across_its_vector_on_any_plane() {
+        let p = Point3::new(1.0, 2.0, 3.0);
+        let carrier = Curve3::line(p, geom_core::UnitVec3::exact_x());
+        for vec in [Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 2.0)] {
+            let strut = imported_strut(p, vec);
+            let at = |ends| reauthor(strut, &carrier, ends, EdgeKey::default(), band());
+            let aside = Vec3::new(0.0, 1.0, -1.0);
+            for (u0, u1, across) in [(-0.5, 1.0, 0.0), (0.0, 1.25, 0.0), (0.25, 0.75, 0.5)] {
+                let on = |s: f64| p + aside * across + vec * (u0 + (u1 - u0) * s);
+                let moved = at((on(0.0), on(1.0))).expect("it follows its line");
+                assert!(off(&moved, on) < 1e-14, "{vec:?}, {u0} to {u1}");
+            }
+            let bent = at((p, p + vec + aside));
+            assert!(
+                matches!(bent, Err(ReplaceFaceError::CarrierLaneUnsupported { .. })),
+                "{bent:?}"
+            );
+        }
+        let none = imported_strut(p, Vec3::new(0.0, 0.0, 0.0));
+        let got = reauthor(none, &carrier, (p, p), EdgeKey::default(), band());
+        assert!(
+            matches!(got, Err(ReplaceFaceError::CarrierLaneUnsupported { .. })),
+            "{got:?}"
+        );
+    }
+
+    /// **A turned point follows its circle whatever plane it is stated
+    /// on**: each end turned about the axis, and the circle at another
+    /// radius and height. Ends on two circles refuse, and one across the
+    /// axis.
+    #[test]
+    fn a_turned_point_moves_about_its_axis_on_any_plane() {
+        let askew = geom_core::UnitVec3::checked(Vec3::new(2.0, -1.0, 2.0) / 3.0)
+            .fixture_at(geom_core::lift::Embed);
+        for dir in [geom_core::UnitVec3::exact_z(), askew] {
+            let a: Vec3<f64> = dir.get();
+            let out = a.cross(Vec3::new(1.0, 1.0, 0.0)).normalize();
+            let on = |r: f64, h: f64, turn: f64| {
+                Affine3::rotate_point_about_axis(
+                    Point3::origin(),
+                    a,
+                    turn,
+                    Point3::origin() + a * h + out * r,
+                )
+            };
+            let (sweep, start) = (1.5, on(2.0, 0.5, 0.0));
+            let record = imported_turn(start, dir, sweep);
+            let carrier = Curve3::circle(
+                Point3::origin() + a * 0.5,
+                a,
+                geom_core::Size::fixture(2.0),
+                out,
+            );
+            let at = |ends| reauthor(record, &carrier, ends, EdgeKey::default(), band());
+            for (r, h, t0, t1) in [
+                (2.0, 0.5, 0.0, 1.75),
+                (2.0, 0.5, -0.25, 1.5),
+                (1.5, 0.5, 0.0, 1.5),
+                (1.75, 0.875, 0.125, 1.25),
+            ] {
+                let want = |s: f64| on(r, h, t0 + (t1 - t0) * s);
+                let moved = at((want(0.0), want(1.0))).expect("it follows its circle");
+                assert!(off(&moved, want) < 1e-14, "{a:?}: {r}, {h}, {t0} to {t1}");
+            }
+            for (label, end) in [
+                ("another radius", on(1.5, 0.5, sweep)),
+                ("another height", on(2.0, 0.75, sweep)),
+                ("across the axis", on(-2.0, 0.5, sweep)),
+            ] {
+                let got = at((start, end));
+                assert!(
+                    matches!(got, Err(ReplaceFaceError::CarrierLaneUnsupported { .. })),
+                    "{label}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A record under a rigid shift is the same record, shifted**, a
+    /// turned point's axis with it. Under a transport that is no shift it
+    /// ends where the moved carrier does.
+    #[test]
+    fn a_carried_record_shifts_whole_or_is_drawn_between_the_carriers_ends() {
+        let p = Point3::new(2.0, 0.0, 0.5);
+        let turn = imported_turn(p, geom_core::UnitVec3::exact_z(), 1.5);
+        let strut = imported_strut(p, Vec3::new(0.0, 0.0, 1.0));
+        let circle = |r| {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.5),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
+        let line = |x| Curve3::line(Point3::new(x, 0.0, 0.5), geom_core::UnitVec3::exact_z());
+        let by = Vec3::new(0.5, -1.0, 0.25);
+        for (record, was, moved, end) in [
+            (turn, circle(2.0), circle(1.25), 1.5),
+            (strut, line(2.0), line(1.25), 1.0),
+        ] {
+            let carried = |delta, onto: &Curve3<f64>| {
+                carried_record(record, delta, (onto, 0.0, end), EdgeKey::default(), band())
+                    .expect("the record follows")
+            };
+            let shifted = carried(Some(by), &was);
+            assert!(off(&shifted, |s| was.eval(end * s) + by) < 1e-15, "shifted");
+            let drawn = carried(None, &moved);
+            assert!(off(&drawn, |s| moved.eval(end * s)) < 1e-15, "drawn again");
         }
     }
 

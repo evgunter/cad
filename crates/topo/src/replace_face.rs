@@ -1357,7 +1357,7 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::CarrierLaneUnsupported { what, .. } => write!(
                 f,
-                "an edge beside the face cannot follow the offset: {what}. {NOT_YET_ENDING}"
+                "an edge of the body cannot follow the offset: {what}. {NOT_YET_ENDING}"
             ),
             Self::VertexBeyondRange { .. } => f.write_str(
                 "a corner of the face moves past what a coordinate can hold: its solved points \
@@ -4602,7 +4602,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             moved.unwrap_or_else(|| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)))
         };
         let ends = (corner(start, new_start), corner(end, new_end));
-        let restated = |m| crate::offset_restate::record_between(m, &carrier, ends, edge, band);
+        let restated = |m| crate::offset_restate::reauthor(m, &carrier, ends, edge, band);
         match &mut description {
             EdgeDescriptionSpec::Scaffold(m)
             | EdgeDescriptionSpec::Chart {
@@ -5820,9 +5820,8 @@ fn read_ends<T: Decide>(
     plan.spec.param_start = t0;
     plan.spec.param_end = t1;
     // A sketch record beside the edge ends where the edge now does.
-    let restated = |m| {
-        crate::offset_restate::record_between(m, &plan.spec.carrier, (p_start, p_end), edge, band)
-    };
+    let restated =
+        |m| crate::offset_restate::reauthor(m, &plan.spec.carrier, (p_start, p_end), edge, band);
     match &mut plan.spec.description {
         spec @ (EdgeDescriptionSpec::Intersection { .. }
         | EdgeDescriptionSpec::TangentIntersection { .. }) => {
