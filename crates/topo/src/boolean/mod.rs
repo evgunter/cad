@@ -2500,7 +2500,7 @@ pub(crate) enum Verdicts {
 
 /// **What a fold step is given** ([`nary`]), in its operand keys.
 #[derive(Clone, Debug)]
-pub(crate) struct Given<T: geom_brep::ScalarLanes> {
+pub(in crate::boolean) struct Given<T: geom_brep::ScalarLanes> {
     /// The coincidences the judgements decided: the step's only ones.
     pub(in crate::boolean) glued: Vec<GluedPair<T>>,
     /// The pairs that a judgement decided on one carrier and found meeting
@@ -3959,7 +3959,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     pub(crate) coincident: Vec<SettledPair>,
     /// The pairs of [`Self::coincident`] whose faces meet nowhere, so that
     /// no row of [`Self::coincidences`] holds them ([`BooleanBody::unmet`]).
-    pub(crate) unmet: Vec<(FaceKey, FaceKey)>,
+    pub(in crate::boolean) unmet: Vec<(FaceKey, FaceKey)>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(crate) mints: Mints,
