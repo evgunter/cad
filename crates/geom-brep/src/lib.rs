@@ -159,6 +159,7 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub mod section_circle;
+pub mod section_domain;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -342,8 +343,8 @@ pub use pair_section::{
     TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
     TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind,
     ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds,
-    line_tilt, pair_section, plane_torus_closed_form, spline_pair_section, square_part,
-    tori_coincide,
+    line_tilt, pair_section, pair_section_over, plane_torus_closed_form, spline_pair_section,
+    square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -403,6 +404,7 @@ pub use section_circle::{
     CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,
     shared_section_circle,
 };
+pub use section_domain::SectionDomain;
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_ruling::{SharedRulingRead, TouchingRuling, may_cross_on_a_ruling, shared_ruling};

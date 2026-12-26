@@ -1534,7 +1534,10 @@ impl<T: Decide> PairPose<T> {
     /// neither is ever the ball: two cylinders, and a plane and a
     /// cylinder, are read over the region
     /// ([`CylinderCylinderPose::region`], [`PlaneCylinderPose::region`]),
-    /// which holds every section point the operation can use.
+    /// which holds every section point the operation can use. Their
+    /// section may be listed over a wider ball
+    /// ([`CylinderCylinderPose::domain`]); this one is what a direction's
+    /// angle to it is levered at.
     pub fn ball(&self) -> ExtentBall<T> {
         match self {
             Self::CylinderSphere(p) => p.ball(),
@@ -1676,6 +1679,9 @@ pub enum SectionRead<T: Real> {
 /// plane and a cylinder) is read over it; a pair with a sphere or a
 /// torus side is read over that side's own ball and does not read it.
 ///
+/// The section is listed over the region too; [`pair_section_over`] lists
+/// it over another ball.
+///
 /// `lane` is the march door: a spline wall (an approximating surface read
 /// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
 /// torus) are classified through it ([`spline_implicit`]), and two spline
@@ -1687,9 +1693,37 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+    dispatched(a, b, region.map(|r| (r, r.into())), lane, band)
+}
+
+/// [`pair_section`], its pose levered across `region` and the section of a
+/// ruled pair (two cylinders, a cone and a cylinder, two cones) listed over
+/// `domain`: swept, cut and marched there ([`crate::section_domain`]). No
+/// other pair reads `domain`.
+///
+/// # Errors
+///
+/// As [`pair_section`].
+pub fn pair_section_over<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    (region, domain): (ExtentBall<T>, crate::SectionDomain<T>),
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
+    dispatched(a, b, Some((region, domain)), lane, band)
+}
+
+fn dispatched<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    over: Option<(ExtentBall<T>, crate::SectionDomain<T>)>,
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
-    let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
+    let region_of = |pair| over.ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, band).map(SectionRead::Built),
@@ -1722,15 +1756,16 @@ pub fn pair_section<T: Decide>(
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
-            let region = region_of("cylinder×cylinder")?;
-            match CylinderCylinderPose::decide(a, b, &crate::Reach::Ball(region), band) {
+            let (region, domain) = region_of("cylinder×cylinder")?;
+            match CylinderCylinderPose::decide_over(a, b, &crate::Reach::Ball(region), domain, band)
+            {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
         }
         Arm::ConeRuled => {
-            let region = region_of("a cone against a cylinder or a cone")?;
-            match ConeRuledPose::decide(a, b, region, band) {
+            let (region, domain) = region_of("a cone against a cylinder or a cone")?;
+            match ConeRuledPose::decide_over(a, b, region, domain, band) {
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
                 }
@@ -1755,7 +1790,7 @@ pub fn pair_section<T: Decide>(
             None => wrong("two spheres"),
         },
         Arm::PlaneCylinder => {
-            let region = region_of("plane×cylinder")?;
+            let (region, _) = region_of("plane×cylinder")?;
             match PlaneCylinderPose::decide(a, b, region, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_cylinder(pose?, band))),
                 None => wrong("a plane and a cylinder"),
@@ -1770,7 +1805,7 @@ pub fn pair_section<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone => {
-            let region = region_of("plane×cone")?;
+            let (region, _) = region_of("plane×cone")?;
             match PlaneConePose::decide(a, b, region, band) {
                 Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
                 None => wrong("a plane and a cone"),

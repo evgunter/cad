@@ -28,15 +28,29 @@ fn turned(polygon: &[(f64, f64)]) -> AtRestBody<f64> {
     at_rest(&ts::revolved_about_y(corners, Revolution::Full, tol()))
 }
 
-/// A rod of radius `r` and half length 1.5 about the y axis, turned a
-/// quarter about `about` and moved by `by`.
+/// [`rod`], turned a quarter about `about` and moved by `by`.
 fn laid_rod(r: f64, about: Vec3<f64>, by: Vec3<f64>) -> AtRestBody<f64> {
-    let rod = turned(&[(0.0, -1.5), (r, -1.5), (r, 1.5), (0.0, 1.5)]);
+    laid(rod(r), about, by)
+}
+
+/// A rod of radius `r` and half length 1.5 about the y axis.
+fn rod(r: f64) -> AtRestBody<f64> {
+    turned(&[(0.0, -1.5), (r, -1.5), (r, 1.5), (0.0, 1.5)])
+}
+
+/// A taper about the y axis, of half length `half`, from radius `from` to
+/// `to`.
+fn taper((from, to): (f64, f64), half: f64) -> AtRestBody<f64> {
+    turned(&[(0.0, -half), (from, -half), (to, half), (0.0, half)])
+}
+
+/// `body` turned a quarter about `about` and moved by `by`.
+fn laid(body: AtRestBody<f64>, about: Vec3<f64>, by: Vec3<f64>) -> AtRestBody<f64> {
     let quarter =
         Affine3::rotation_about_axis(Point3::origin(), about, core::f64::consts::FRAC_PI_2);
     [quarter, Affine3::translation(by)]
         .iter()
-        .fold(rod, |body, step| {
+        .fold(body, |body, step| {
             let step = geom_core::test_support::rigid(step, tol());
             at_rest(&topo::transform_rigid(&body, &step).unwrap())
         })
@@ -121,4 +135,67 @@ fn a_cross_hole_through_a_chamfer_reads_back() {
         "the bored chamfer",
         topo::subtract(&shaft, &hole, tol()).unwrap(),
     );
+}
+
+/// The tolerances the row below runs at: the widest is a few millionths of
+/// the bodies' size, where a cell of the sweep lies in the band along the
+/// sphere of an edge's own ball, and the finest one where none does.
+const BANDS: [f64; 4] = [3e-6, 1e-6, 1e-7, 1e-9];
+
+/// **An edge whose section runs along the sphere of the edge's own ball
+/// reads back at any tolerance**: a whole loop of the section, which touches
+/// the sphere at its farthest points, and an arc whose loop runs close to it
+/// past the arc's ends. The section is read over a wider ball there
+/// (`geom_brep::section_domain`), the pose still levered at the edge's own.
+/// Red, at one tolerance or another, for every body, if it is read over the
+/// edge's ball alone. A process has one tolerance, so each is a child's.
+#[test]
+fn a_loop_along_its_own_ball_reads_back_at_every_band() {
+    for eps in BANDS {
+        let row = "a_marched_edge_reads_back::loops_along_their_own_balls";
+        assert_eq!(
+            test_utils::offer::run(row, eps),
+            test_utils::offer::Outcome::Pass,
+            "at {eps:e}"
+        );
+    }
+}
+
+/// The child row of [`a_loop_along_its_own_ball_reads_back_at_every_band`],
+/// at its process's own tolerance.
+#[test]
+#[ignore = "a child row, run at the tolerance its host names"]
+fn loops_along_their_own_balls() {
+    let across = Vec3::new(0.0, 0.0, -1.0);
+    let by = |x, y, z| Vec3::new(x, y, z);
+    let taper_and_rod = (
+        taper((0.6, 0.4), 1.0),
+        laid_rod(0.2, across, by(0.0, 0.0, 0.15)),
+    );
+    let tapers = (
+        taper((0.6, 0.4), 1.0),
+        laid(taper((0.3, 0.1), 1.5), across, by(0.0, 0.0, 0.0)),
+    );
+    reads_back(
+        "a taper bored across, off its axis",
+        topo::subtract(&taper_and_rod.0, &taper_and_rod.1, tol()).unwrap(),
+    );
+    reads_back(
+        "the common part of two tapers",
+        topo::intersect(&tapers.0, &tapers.1, tol()).unwrap(),
+    );
+    reads_back(
+        "a rod bored by another that all but leaves it",
+        topo::subtract(&rod(0.5), &laid_rod(0.3, across, by(0.0, 0.0, 0.19)), tol()).unwrap(),
+    );
+    let crossed = topo::union(&rod(0.5), &laid_rod(0.3, across, by(0.0, 0.0, 0.0)), tol());
+    let BooleanResult::Body(crossed) = crossed.unwrap() else {
+        panic!("two crossing rods unite in a body")
+    };
+    let slot = at_rest(&ts::brick((-0.1, 0.1), (0.2, 2.0), (-2.0, 2.0), tol()));
+    reads_back(
+        "two crossing rods and a slot that parts their loops",
+        topo::subtract(&at_rest(&crossed.body), &slot, tol()).unwrap(),
+    );
+    test_utils::offer::report("loops", &test_utils::offer::Outcome::Pass);
 }

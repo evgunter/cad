@@ -4089,7 +4089,7 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         )?;
         Ok((read_over, section))
     };
-    let widths = region_widths();
+    let widths = geom_brep::section_domain::section_widths();
     let ruled = |k| matches!(k, SurfaceKind::Cylinder | SurfaceKind::Cone);
     let cut = marches.general.is_some() && ruled(kind) && ruled(other_kind);
     let (read_over, section) = read_across(if cut { &widths } else { &widths[..1] }, read)?;
@@ -5838,15 +5838,6 @@ fn read_ends<T: Decide>(
 /// are read over, and a cut can land in the band wherever the ball's edge
 /// happens to fall; the ball is this door's choice, so a wider one is read
 /// then.
-fn region_widths<T: Real>() -> [T; 4] {
-    [
-        T::one(),
-        T::from_f64(1.25),
-        T::from_f64(1.75),
-        T::from_f64(3.0),
-    ]
-}
-
 /// A section read over one ball: the ball, and what was read over it.
 type OverBall<T> = (
     Option<geom_brep::ExtentBall<T>>,
@@ -5854,28 +5845,18 @@ type OverBall<T> = (
 );
 
 /// **The first of `widths` whose reading is not in the band**, or the first
-/// in-band one's where every one is ([`region_widths`]).
+/// in-band one's where every one is
+/// ([`geom_brep::section_domain::read_widening`]).
 fn read_across<T: Real>(
     widths: &[T],
     read: impl Fn(T) -> Result<OverBall<T>, ReplaceFaceError<T>>,
 ) -> Result<OverBall<T>, ReplaceFaceError<T>> {
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
     let in_band = |got: &Result<OverBall<T>, ReplaceFaceError<T>>| match got {
         Err(ReplaceFaceError::Escalated { source }) => !source.margin.is_invalid(),
         Ok((_, Err(verdict))) => verdict.march_in_band(),
         _ => false,
     };
-    match climb(Answering::First, widths.iter().copied(), |wide| {
-        let got = read(wide);
-        if in_band(&got) {
-            Rung::InBand(got)
-        } else {
-            Rung::Answers(got)
-        }
-    }) {
-        Climb::Answered { answer: got, .. } | Climb::Undecided(got) => got,
-        Climb::Passed => unreachable!("a region's reading answers or is kept"),
-    }
+    geom_brep::section_domain::read_widening(widths, read, |_, got| in_band(got))
 }
 
 /// **The ball a moved edge's section is read across**, for a pair whose
@@ -5886,7 +5867,7 @@ fn read_across<T: Real>(
 /// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
 /// edge's middle and `θ` the angle between their normals there; the whole
-/// `wide` times over ([`region_widths`]).
+/// `wide` times over ([`geom_brep::section_domain::section_widths`]).
 ///
 /// **The radius is a hit-rate heuristic, not a bound.** It is read at
 /// one point and to first order: the slide is larger where `sin θ` dips
@@ -6763,7 +6744,7 @@ mod pose_reach_rows {
             );
             Ok((ball, section.expect("and it is no escalation")))
         };
-        super::read_across(&super::region_widths(), read)
+        super::read_across(&geom_brep::section_domain::section_widths(), read)
             .expect("a region's reading is decided")
             .1
     }

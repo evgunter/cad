@@ -1,0 +1,300 @@
+//! **Where a pair's section is searched** ([`SectionDomain`]), apart from
+//! the region its pose is levered at.
+//!
+//! A ruled pair's section (two cylinders, a cone and a cylinder, two
+//! cones) is counted by the ruling sweep and marched inside one ball. The
+//! ball a caller asks for its section over is its operation's region, and
+//! the pose's angles are levered there. A caller that asks for the section
+//! near one edge has that edge's own ball, whose sphere the edge touches:
+//! where the edge is a whole loop of the section, or an arc whose loop runs
+//! close to the sphere past the arc's ends, a cell of the sweep can lie in
+//! the band along the sphere whatever its width, and the sweep cannot say
+//! which side of it the section is.
+//!
+//! The sphere is not geometry, so that reading says nothing about the
+//! section. The section is then asked for over a wider ball
+//! ([`read_widening`]), and the pose's levers stay the edge's. **That is no
+//! retry**: each ball is another question, whose answer is proved whole on
+//! its own, and a reading that a ball does decide is never asked again.
+//! `geom-brep`'s "nothing is retried" is about the locus certificate, which
+//! halves its spans until one rule stops it.
+//!
+//! **A curve read over a wider ball is the one a narrower ball holds.** The
+//! two surfaces alone fix the section, and a ball only says which of it is
+//! listed; the march certifies each component within the band of both
+//! surfaces over its whole length, whichever ball it was found in. Two
+//! marches of one curve differ, then, as two fits of it at the band do. A
+//! wider ball can list more components, and so what the caller asks of the
+//! list is still read on the edge: import takes the one component that the
+//! edge's printed middle lies on, and refuses where two are in contention.
+//! It then holds the printed edge to the carrier at the file's band over
+//! the edge's own span, and certifies the built edge on both surfaces at
+//! the run's band, as it does for a carrier from the edge's own ball.
+//!
+//! How far past the edge the ball must reach is not a width of the band.
+//! Beside a branch point of the sweep a cell's meetings are enclosed only
+//! to about the root of the band times the loop's size, some hundreds of
+//! bands. The widest of [`section_widths`] leaves an edge two of its own
+//! ball's radii inside, which no cell of it can span.
+
+use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::{Indeterminate, Point3, Real};
+
+use crate::ExtentBall;
+use crate::pair_section::RulingRead;
+
+/// **The ball a pair's section is swept and marched in** (module docs):
+/// what the section is listed over and cut by. It gives no lever, so no
+/// pose reading can take its size: [`crate::ExtentBall`] is the type that
+/// does, and the region a pose is decided over stays one.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct SectionDomain<T: Real> {
+    center: Point3<T>,
+    radius: T,
+}
+
+impl<T: Real> SectionDomain<T> {
+    /// The region itself, which every caller but one that widens reads
+    /// its section over.
+    #[must_use]
+    pub fn own(region: ExtentBall<T>) -> Self {
+        Self {
+            center: region.center(),
+            radius: region.radius(),
+        }
+    }
+
+    /// The ball about `region`'s centre `wide` times its radius.
+    #[must_use]
+    pub fn wider(region: ExtentBall<T>, wide: T) -> Self {
+        Self {
+            center: region.center(),
+            radius: region.radius() * wide,
+        }
+    }
+
+    /// The ball's centre.
+    #[must_use]
+    pub fn center(self) -> Point3<T> {
+        self.center
+    }
+
+    /// The ball's radius.
+    #[must_use]
+    pub fn radius(self) -> T {
+        self.radius
+    }
+}
+
+impl<T: Real> From<ExtentBall<T>> for SectionDomain<T> {
+    fn from(region: ExtentBall<T>) -> Self {
+        Self::own(region)
+    }
+}
+
+/// **The widths a section is read over, in turn** ([`read_widening`]): the
+/// ball asked for, then wider ones.
+#[must_use]
+pub fn section_widths<T: Real>() -> [T; 4] {
+    [
+        T::one(),
+        T::from_f64(1.25),
+        T::from_f64(1.75),
+        T::from_f64(3.0),
+    ]
+}
+
+/// Whether `source` is the ruling sweep's reading of a cell against the
+/// sphere of its [`SectionDomain`], which another domain may decide. Every
+/// other reading is of the two surfaces, and stands on any domain.
+#[must_use]
+pub fn reads_the_domain(source: &Indeterminate) -> bool {
+    [
+        RulingRead::Cut,
+        RulingRead::CutStraddle,
+        RulingRead::Monotone,
+        RulingRead::MonotoneStraddle,
+        RulingRead::Branch,
+        RulingRead::BranchStraddle,
+    ]
+    .iter()
+    .any(|read| source.predicate == Some(read.erased()))
+}
+
+/// Which of a ladder's balls a reading is of ([`read_widening`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Width {
+    /// The one asked for.
+    Own,
+    /// A wider one, read because no narrower one answered.
+    Wider,
+}
+
+/// **The first of `widths` whose reading answers**, or the first reading
+/// where none does (module docs). `unanswered` says whether a reading is
+/// passed over for a wider ball's. What a wider ball may be believed on is
+/// the caller's: where the first ball holds what is asked for, a wider one's
+/// refusal can be of something past it, and is no answer; where the first is
+/// a guess, it may be one.
+pub fn read_widening<T: Real, R>(
+    widths: &[T],
+    mut read: impl FnMut(T) -> R,
+    unanswered: impl Fn(Width, &R) -> bool,
+) -> R {
+    let mut width = Width::Own;
+    match climb(Answering::First, widths.iter().copied(), |wide| {
+        let got = read(wide);
+        let at = core::mem::replace(&mut width, Width::Wider);
+        if unanswered(at, &got) {
+            Rung::InBand(got)
+        } else {
+            Rung::Answers(got)
+        }
+    }) {
+        Climb::Answered { answer: got, .. } | Climb::Undecided(got) => got,
+        Climb::Passed => unreachable!("a reading answers or is kept, and there is a width"),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{PairSection, Reach, SectionError, SectionRead, SsiLane};
+    use geom::{Curve3, Surface};
+    use geom_core::{Band, Tol, Vec3};
+
+    /// Two tapered or straight walls across each other, and a loop of their
+    /// section: a cylinder of radius 0.3 through one of 0.5 about `y`, and
+    /// through a cone about `y`.
+    fn walls() -> [(&'static str, Surface<f64>, Surface<f64>); 2] {
+        let wall = |frame, r: f64| Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let up = |at: Point3<f64>| geom::Frame::new(at, Vec3::unit_y(), Vec3::unit_x());
+        let across =
+            |z: f64| geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_x(), Vec3::unit_y());
+        let cone = Surface::Cone {
+            frame: up(Point3::new(0.0, -5.0, 0.0)),
+            slope: geom::ConeSlope::fixture_half_angle(0.1),
+        };
+        [
+            (
+                "rods",
+                wall(up(Point3::origin()), 0.5),
+                wall(across(0.1), 0.3),
+            ),
+            ("a cone and a rod", cone, wall(across(0.15), 0.2)),
+        ]
+    }
+
+    /// The section's marched carriers over `domain`.
+    fn carriers(
+        (a, b): (&Surface<f64>, &Surface<f64>),
+        (region, domain): (ExtentBall<f64>, SectionDomain<f64>),
+        band: Band,
+    ) -> Result<Vec<Curve3<f64>>, SectionError> {
+        let march = Some(SsiLane::marched());
+        match crate::pair_section_over(a, b, (region, domain), march, band)? {
+            SectionRead::Built(section) => Ok(PairSection::carry(section, march, band)
+                .expect("the section is carried")
+                .components()
+                .iter()
+                .map(|c| c.carrier().curve().clone())
+                .collect()),
+            SectionRead::Elsewhere(door) => panic!("no closed form: {door:?}"),
+        }
+    }
+
+    /// How far the loop `a` stands from the loop `b`, at 16 of its points:
+    /// each point's nearest on `b`, of 256 and then by halving.
+    fn loop_gap(a: &Curve3<f64>, b: &Curve3<f64>) -> f64 {
+        let turn = |c: &Curve3<f64>| c.period().expect("a loop").length();
+        let step = turn(b) / 256.0;
+        let nearest = |p: Point3<f64>| {
+            let off = |t: f64| (b.eval(t) - p).norm();
+            let mut at = (0..256)
+                .map(|j| f64::from(j) * step)
+                .min_by(|s, t| off(*s).total_cmp(&off(*t)))
+                .expect("256 points");
+            let mut by = step;
+            for _ in 0..40 {
+                by *= 0.6;
+                for t in [at - by, at + by] {
+                    if off(t) < off(at) {
+                        at = t;
+                    }
+                }
+            }
+            off(at)
+        };
+        (0..16)
+            .map(|k| nearest(a.eval(turn(a) * f64::from(k) / 16.0)))
+            .fold(0.0, f64::max)
+    }
+
+    /// **A loop read over its own ball and over a wider one is one loop**,
+    /// to the band. Over its own ball it may be undecided, and then for the
+    /// ball's sphere alone; over every wider one it is read, and it is the
+    /// loop read over the widest.
+    #[test]
+    fn a_loop_is_the_same_over_its_own_ball_and_a_wider_one() {
+        let mut undecided = 0;
+        for eps in [1e-7, 1e-6, 3e-6] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for (what, a, b) in &walls() {
+                let whole = Reach::Ball(ExtentBall::fixture(Point3::origin(), 2.0)).ball();
+                for edge in carriers((a, b), (whole, whole.into()), band).unwrap() {
+                    let turn = edge.period().expect("a loop").length();
+                    let region = Reach::of_span(&edge, (0.0, turn)).unwrap().ball();
+                    for wide in section_widths() {
+                        let domain = SectionDomain::wider(region, wide);
+                        match carriers((a, b), (region, domain), band) {
+                            Ok(found) => {
+                                let gap = found.iter().map(|c| loop_gap(&edge, c));
+                                let gap = gap.fold(f64::INFINITY, f64::min);
+                                assert!(gap <= eps, "{what} at {eps:e} over {wide}: {gap:e} apart");
+                            }
+                            Err(SectionError::Escalated(margin)) if wide == 1.0 => {
+                                assert!(
+                                    reads_the_domain(&margin.reading()),
+                                    "{what} at {eps:e}: {margin:?}"
+                                );
+                                undecided += 1;
+                            }
+                            Err(e) => panic!("{what} at {eps:e} over {wide}: {e:?}"),
+                        }
+                    }
+                }
+            }
+        }
+        assert!(undecided > 0, "no loop here touches its ball in the band");
+    }
+
+    /// A ladder's reading here: which width was read, and whether it answers.
+    fn climbed(answers: impl Fn(f64) -> bool) -> (f64, Vec<f64>) {
+        let mut asked = Vec::new();
+        let got = read_widening(
+            &section_widths(),
+            |wide: f64| {
+                asked.push(wide);
+                wide
+            },
+            |width, wide| {
+                assert_eq!(width == Width::Own, *wide == 1.0);
+                !answers(*wide)
+            },
+        );
+        (got, asked)
+    }
+
+    /// **A reading that answers is not asked again, and where none answers
+    /// the first is what is reported.**
+    #[test]
+    fn the_first_ball_that_answers_is_the_last_one_asked() {
+        assert_eq!(climbed(|_| true), (1.0, vec![1.0]));
+        assert_eq!(climbed(|wide| wide > 1.5), (1.75, vec![1.0, 1.25, 1.75]));
+        assert_eq!(climbed(|_| false), (1.0, section_widths().to_vec()));
+    }
+}

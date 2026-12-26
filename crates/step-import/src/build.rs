@@ -45,7 +45,8 @@
 use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
-use geom_brep::{ChartLine, Pcurve};
+use geom_brep::section_domain::{Width, read_widening, reads_the_domain, section_widths};
+use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
 use geom_core::work::RanOut;
@@ -943,14 +944,18 @@ fn read_section(
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    let section = topo::section_near(
-        Some(topo::SectionLane::f64()),
-        (sa, sb),
-        seed,
-        region,
-        extent,
-        band,
-    )?;
+    let widths = section_widths();
+    let near = |wide| {
+        let domain = SectionDomain::wider(region.ball(), wide);
+        let over = topo::SectionOver { region, domain };
+        let lane = Some(topo::SectionLane::f64());
+        topo::section_near(lane, (sa, sb), seed, over, extent, band)
+    };
+    // A verdict answers: it is the section's own, and `served_pair` reads it.
+    let section = read_widening(&widths, near, |width, got| match got {
+        Ok(_) => false,
+        Err(source) => width == Width::Wider || reads_the_domain(source),
+    })?;
     Ok(section.map(|carrier| match carrier {
         Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
         carrier => carrier,
@@ -1433,10 +1438,25 @@ fn served_pair(
     (file, eps_band): (FileBand, geom_core::Band),
     elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
-    let ball = Some(region.ball());
+    let widths = section_widths();
+    let section = |band| {
+        let over = |wide| {
+            let ball = region.ball();
+            let domain = SectionDomain::wider(ball, wide);
+            let lane = Some(geom_brep::SsiLane::marched());
+            geom_brep::pair_section_over(sa, sb, (ball, domain), lane, band)
+        };
+        read_widening(&widths, over, |width, got| match got {
+            Ok(_) => false,
+            Err(geom_brep::SectionError::Escalated(margin)) => {
+                width == Width::Wider || reads_the_domain(&margin.reading())
+            }
+            Err(_) => width == Width::Wider,
+        })
+    };
     let classified =
         |band, at_file: bool| -> Result<geom_brep::SectionRead<f64>, StepImportError> {
-            match geom_brep::pair_section(sa, sb, ball, Some(geom_brep::SsiLane::marched()), band) {
+            match section(band) {
                 Ok(read) => Ok(read),
                 Err(geom_brep::SectionError::Escalated(source)) if at_file => {
                     Err(ambiguous(id, &source, file))
