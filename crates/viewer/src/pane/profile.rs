@@ -2947,7 +2947,8 @@ mod tests {
                 Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("finite"),
+            .expect("finite")
+            .into(),
         ];
         let node = Node::Profile(ProfileProgram {
             loops,
@@ -3755,7 +3756,8 @@ mod tests {
                 Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("the square lowers"),
+            .expect("the square lowers")
+            .into(),
         ];
         let (doc, profile) = inserted(
             &doc,
@@ -3920,7 +3922,7 @@ mod tests {
         let (doc, profile) = inserted(
             &Doc::empty_derived("held-step", tol),
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -4076,7 +4078,7 @@ mod tests {
         )
         .expect("finite");
         let out = session.perform(SessionOp::AddProfile {
-            loops: vec![rectangle],
+            loops: vec![rectangle.into()],
         });
         let profile = out.made.expect("a profile");
         let mut drafts = Drafts::default();
@@ -4112,7 +4114,8 @@ mod tests {
         let Some(SessionOp::EditSteps { loops, .. }) = formed else {
             panic!("the circle inside the rectangle lands: {formed:?}")
         };
-        let LoopProgram::Circle { centre, radius } = &loops[1] else {
+        let pncad::document::LoopEntry::Drawn(LoopProgram::Circle { centre, radius }) = &loops[1]
+        else {
             panic!("a circle: {:?}", loops[1])
         };
         let near = |formula: &pncad::document::Formula, want: f64| {
@@ -4136,7 +4139,7 @@ mod tests {
     /// while the height and centre keep theirs.
     #[test]
     fn a_rectangle_loop_reopens_as_its_centre_width_and_height() {
-        use pncad::document::{DocEdit, LoopProgram, SlotId, StepArg};
+        use pncad::document::{DocEdit, LoopEntry, LoopProgram, SlotId, StepArg};
 
         let tol = Tol::witness();
         let mut session =
@@ -4152,7 +4155,7 @@ mod tests {
         )
         .expect("the template lowers");
         let out = session.perform(crate::session::SessionOp::AddProfile {
-            loops: vec![rectangle],
+            loops: vec![rectangle.into()],
         });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let profile = out.made.expect("the insert made a profile");
@@ -4160,7 +4163,10 @@ mod tests {
             panic!("a profile")
         };
         assert!(
-            matches!(program.loops[..], [LoopProgram::Rectangle { .. }]),
+            matches!(
+                program.loops[..],
+                [LoopEntry::Drawn(LoopProgram::Rectangle { .. })]
+            ),
             "the insert stores the rectangle as written: {:?}",
             program.loops
         );
@@ -4271,7 +4277,7 @@ mod tests {
     /// one `SetProgram` that keeps the loop a chain.
     #[test]
     fn an_old_corner_polygon_edits_as_a_path() {
-        use pncad::document::{DocEdit, LoopProgram};
+        use pncad::document::{DocEdit, LoopEntry, LoopProgram};
         let tol = Tol::witness();
         let doc = Doc::empty_derived("old-rectangle", tol);
         let (doc, profile) = inserted(
@@ -4332,7 +4338,7 @@ mod tests {
             panic!("a profile")
         };
         assert!(
-            matches!(&program.loops[..], [LoopProgram::Chain(steps)] if steps.len() == 5),
+            matches!(&program.loops[..], [LoopEntry::Drawn(LoopProgram::Chain(steps))] if steps.len() == 5),
             "still a five-step chain: {:?}",
             program.loops
         );
@@ -4472,6 +4478,7 @@ mod tests {
                     .map(|steps| {
                         sketch::path_program(steps, Notation::DEFAULT, &|_, _| None)
                             .expect("lowers")
+                            .into()
                     })
                     .collect(),
             };
@@ -4538,7 +4545,9 @@ mod tests {
             hole(0.002),
         ]
         .map(|steps| {
-            sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("a chain lowers")
+            sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None)
+                .expect("a chain lowers")
+                .into()
         })
         .to_vec();
         let doc = Doc::empty_derived("three-loops", tol);
@@ -4979,7 +4988,8 @@ mod tests {
                 Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("the square lowers"),
+            .expect("the square lowers")
+            .into(),
         ];
         let (doc, profile) = inserted(
             &doc,
