@@ -731,6 +731,7 @@ pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool 
         geom::Surface::Plane { .. }
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
+            | geom::Surface::Spheroid { .. }
             | geom::Surface::Torus { .. }
             | geom::Surface::Cone { .. }
             | geom::Surface::Nurbs(_)

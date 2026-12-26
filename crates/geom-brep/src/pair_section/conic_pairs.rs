@@ -326,11 +326,9 @@ pub(super) fn plane_sphere<T: Decide>(pose: PlaneSpherePose<T>) -> PairSection<T
 /// The plane × spheroid arm over its decided pose.
 pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSection<T> {
     let (components, decided) = match &pose.section {
-        PlaneSpheroidSection::Parallel(c) => {
-            let turns = ordered(pose.plane_first, [false, true]);
-            (vec![ring(c.clone(), turns, true)], None)
+        PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => {
+            (vec![ring(c.clone(), [false, false], true)], None)
         }
-        PlaneSpheroidSection::Aslant(c) => (vec![ring(c.clone(), [false, false], true)], None),
         &PlaneSpheroidSection::TangentPoint(at) => (
             vec![touch(at)],
             Some(tangency(pose.row.0, pose.row.1.margin)),

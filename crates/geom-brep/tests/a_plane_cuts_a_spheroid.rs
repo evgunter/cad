@@ -298,8 +298,7 @@ fn a_cuts_tangent_is_its_difference_quotient() {
 }
 
 /// **The section value lists the cut as the door reads it**, in either
-/// order: one closed loop, winding about the spheroid's axis where it is a
-/// parallel; a touch with its row; or nothing.
+/// order: one closed loop, a touch with its row, or nothing.
 #[test]
 fn the_section_value_lists_a_cut_a_touch_or_nothing() {
     for radii in RADII {
@@ -329,10 +328,7 @@ fn the_section_value_lists_a_cut_a_touch_or_nothing() {
                         ([one], 0.5) => {
                             assert_eq!(one.shape, ComponentShape::Loop, "{at}");
                             assert!(matches!(one.carrier, ClassCarrier::Closed(_)), "{at}");
-                            let round = |s: &Surface<f64>| {
-                                tilt == 0.0 && matches!(s, Surface::Spheroid { .. })
-                            };
-                            assert_eq!(one.winds, [round(a), round(b)], "{at}");
+                            assert_eq!(one.winds, [false, false], "{at}: it winds about neither");
                             assert_eq!(touch, None, "{at}");
                         }
                         other => panic!("{at}: {other:?}"),

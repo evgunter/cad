@@ -121,6 +121,7 @@ pub(super) fn split_star<T: Decide>(
             | SectorCarrier::Cone
             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,
+            SectorCarrier::Spheroid => geom::SurfaceKind::Spheroid,
             SectorCarrier::Torus => geom::SurfaceKind::Torus,
             SectorCarrier::Spline(kind) => kind,
         };

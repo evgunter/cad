@@ -70,6 +70,8 @@ pub(crate) enum SectorCarrier {
     Cylinder,
     /// A sphere: the normal is the radial from the centre.
     Sphere,
+    /// A spheroid: the normal is the outward gradient at the vertex.
+    Spheroid,
     /// A ring torus: the normal is the point minus its foot on the
     /// core circle.
     Torus,
@@ -422,6 +424,12 @@ pub(crate) fn resolve<T: Decide>(
             let center = frame.origin();
             charted((point() - center).normalize(), SectorCarrier::Sphere)
         }
+        // `(ρ/a², z/c²)` in the meridian's plane, never zero on the
+        // surface.
+        s @ geom::Surface::Spheroid { .. } => charted(
+            geom_brep::implicit_gradient(s, point()).normalize(),
+            SectorCarrier::Spheroid,
+        ),
         // The chart normal of a ring torus at `p` is `p` minus its foot
         // on the core circle, over `r` — the implicit gradient, read from
         // its one home rather than re-derived here. It is `0/0` only on
