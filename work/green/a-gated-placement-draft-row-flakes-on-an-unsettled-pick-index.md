@@ -29,6 +29,7 @@ answered, 278 of 2235 runs with 16 at once. That PR's commit f686608659 makes
 the helper wait, for every row that uses it.
 
 **2026-12-26, from DOCTAIL (`doctail/slot-role`).** A fourth row with the
-same panic: `plane_marks::a_re_pick_of_a_draft_draws_its_pull`. Once in a
-27-row filtered run, then 2 of 30 runs alone while a compile was going, then 0
-of 25 for it and for the nine other rows of `plane_marks`.
+same panic: `plane_marks::a_re_pick_of_a_draft_draws_its_pull`. It failed in
+two of three suite runs. With 12 of it running at once it failed 65 of 200
+runs on main at 9268d56f647, and 55 of 200 on that branch. Run alone on a quiet
+machine, it passed 25 of 25.
