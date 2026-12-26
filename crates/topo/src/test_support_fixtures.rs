@@ -500,30 +500,6 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     )
 }
 
-/// **A level plane under `face`**, the gap that the split's gate reads
-/// between the two, less its pad, standing at `gap`; and the gap as read.
-///
-/// # Panics
-///
-/// Where the face has no reach.
-#[cfg(test)]
-pub(crate) fn plane_under(
-    body: &Body<f64>,
-    face: FaceKey,
-    gap: f64,
-    tol: Tol,
-) -> (crate::SplitPlane<f64>, f64) {
-    let band = Band::linear(tol).unwrap();
-    let at = |z: f64| {
-        let plane = split_plane(Point3::new(0.0, 0.0, z), Vec3::unit_z(), tol);
-        let reach =
-            crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band).unwrap();
-        (plane, reach.0 - crate::boxes::sweep_pad(band))
-    };
-    let (_, from) = at(-2.0);
-    at(-2.0 + from - gap)
-}
-
 /// **A sphere cap on a sphere charted by `frame`** (about the origin):
 /// [`sphere_cap`]'s body, the cap below the rim at height `z`, its
 /// sphere's longitude and latitude read in `frame`. With `frame`'s
