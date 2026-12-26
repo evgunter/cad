@@ -4253,7 +4253,7 @@ impl OpenSign {
     /// can rise on a smaller box.
     pub(crate) fn of_a_short_floor(floor: MarginDiag, held: bool, band: Band) -> Option<Self> {
         let (lo, hi) = floor.ends()?;
-        (band.zero < lo && hi < band.escalate).then(|| Self {
+        (band.zero < lo && hi < band.escalate).then_some(Self {
             margin: floor,
             terminal_sliver: held,
             band,
