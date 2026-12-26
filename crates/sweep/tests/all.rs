@@ -69,6 +69,8 @@ mod a_ball_cut_from_a_cone_beside_its_apex;
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
+#[path = "a_barrel_standing_on_a_slanted_plane.rs"]
+mod a_barrel_standing_on_a_slanted_plane;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_names_a_line_contact_as_its_site.rs"]
@@ -345,6 +347,8 @@ mod a_rod_crossing_a_cones_side_at_a_tangency;
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
+#[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
+mod a_round_ellipse_sweeps_as_a_circle;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
 mod a_ruled_edge_in_another_solids_face;
 #[path = "a_ruling_lying_on_a_wall.rs"]
@@ -798,6 +802,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_divider_stands_clear_of_its_partner.rs"]
+mod a_divider_stands_clear_of_its_partner;
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
 #[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
@@ -1945,6 +1951,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "sections_swept_along_a_screw.rs"]
+mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
 #[path = "shell_drafted_cup.rs"]
@@ -1964,5 +1972,8 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+
+#[path = "bodies_flush_at_the_size_of_the_box.rs"]
+mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
