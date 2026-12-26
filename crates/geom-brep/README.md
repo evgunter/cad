@@ -639,8 +639,12 @@ The fourth has one question and one answer, for every reader:
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
 - a span on the surface from end to end whose certificate does not finish,
-  near the least ε: it still comes back as a crossing or a refusal
+  near the least ε, or at any ε against a torus in the last 3% of the
+  band: it still comes back as a crossing or a refusal
   (`work/splice/a-span-on-the-surface-near-the-least-eps-is-certified-by-one-reading-and-not-the-other.md`);
+- a boundary that is not read past the root on an end's stretch: the end
+  keeps its meeting, and the reading does not refuse
+  (`work/splice/a-boundary-not-read-past-a-joined-root-leaves-the-end-its-meeting.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
