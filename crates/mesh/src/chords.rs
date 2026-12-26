@@ -726,9 +726,7 @@ impl Side<'_> {
             (Steps::Uniform(_), Some(image)) => {
                 self.steps.displacement(image.eval(a), image.eval(b))
             }
-            (Steps::Rows { image, .. }, _) => {
-                self.steps.displacement(image.eval(a), image.eval(b))
-            }
+            (Steps::Rows { image, .. }, _) => self.steps.displacement(image.eval(a), image.eval(b)),
         };
         Ok((ask, floor))
     }

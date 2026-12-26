@@ -38,9 +38,16 @@ fn leaf() -> AtRestBody<f64> {
         .collect();
     let path = NurbsCurve3::interpolate(&points, 3).unwrap();
     let place = start(&path, Vec3::new(0.0, 0.0, 1.0));
-    sweep_body::<f64>(&lens(0.170, 0.015, 0.007), place, &path, 9, 3, Tol::witness())
-        .expect("the leaf sweeps")
-        .body
+    sweep_body::<f64>(
+        &lens(0.170, 0.015, 0.007),
+        place,
+        &path,
+        9,
+        3,
+        Tol::witness(),
+    )
+    .expect("the leaf sweeps")
+    .body
 }
 
 /// A tapered blade: a sheath curled tightly, then a long gentle blade.
@@ -64,7 +71,10 @@ fn long_leaf() -> AtRestBody<f64> {
         for k in 0..n {
             let (dl, da) = (len / f64::from(n), curl / f64::from(n));
             let chord = dl * (0.5 * da).sin() / (0.5 * da);
-            p = (p.0 + chord * (a + 0.5 * da).cos(), p.1 + chord * (a + 0.5 * da).sin());
+            p = (
+                p.0 + chord * (a + 0.5 * da).cos(),
+                p.1 + chord * (a + 0.5 * da).sin(),
+            );
             a += da;
             put(p, a, if n == 8 { 0.0 } else { f64::from(k + 1) / 16.0 });
         }
@@ -99,7 +109,7 @@ fn lofted_arc(top: f64) -> AtRestBody<f64> {
 }
 
 /// A square wire swept `turns` turns along the projectbox's coil.
-fn spring(turns: u32) -> AtRestBody<f64> {
+pub fn spring(turns: u32) -> AtRestBody<f64> {
     let n = turns * 32;
     let points: Vec<_> = (0..=n)
         .map(|k| {
@@ -147,7 +157,9 @@ pub fn spline_wall_table() {
         }
         let body = body();
         for delta in [1e-1, 1e-2, 1e-3] {
-            budget::arm(Mode::Deviation { samples_per_edge: 6 });
+            budget::arm(Mode::Deviation {
+                samples_per_edge: 6,
+            });
             let t = std::time::Instant::now();
             let out = mesh::tessellate(&body, delta, Tol::witness());
             let ms = t.elapsed().as_millis();
@@ -155,7 +167,14 @@ pub fn spline_wall_table() {
             match out {
                 Ok(mesh) => {
                     mesh::validate::check_mesh(&mesh).unwrap();
-                    let n = |f| mesh.patches.iter().find(|p| p.face == f).unwrap().triangles.len();
+                    let n = |f| {
+                        mesh.patches
+                            .iter()
+                            .find(|p| p.face == f)
+                            .unwrap()
+                            .triangles
+                            .len()
+                    };
                     let total: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
                     println!("{name} d={delta:e}: total {total} ({ms} ms)");
                     for m in measures {
