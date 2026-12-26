@@ -37,3 +37,14 @@ The reading moved out of `splitting::rules::apply_rule_a`: it is `splitting::par
 ## Merged from `split-sector-coplanar-tilt-beside-side-reads` (2026-12-24, tracker clean-up)
 
 The same margin is decided beside the vertex's height, which an earlier side row read on its own. Trace whether the two, each just inside the band, reach a served split verdict; if so, decide their sum. The face's support, measured from the plane and not from the vertex, is that sum in one reading.
+
+## Read 2026-12-26 (nothing run)
+
+`splitting::parallel_face::face_alignment` now decides the sine twice:
+"parallel" must read zero at `FaceReach::above`, "oblique" must read past
+the band at `FaceReach::below`, and anything between escalates, the two
+readings' disagreement as `SplitFaceRead::CoplanarStraddle`. Both levers
+are still a reach from the vertex, so the looseness this row reports
+stands. The doc on `FaceAlignment::Oblique` states it: a face long along
+the turn's axis reads oblique with every point within the band of the
+plane. So a support lever has to replace both bounds, not one.
