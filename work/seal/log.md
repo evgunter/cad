@@ -242,3 +242,4 @@
 - 2026-12-25 — **From BYPIECE**: `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands` moved to `work/bypiece/`, whose lane on the kernel Boolean of overlapping solids covers it. (BYPIECE orchestrator)
 - 2026-12-25 — **From SCALAR**: `a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record` moved to `work/scalar/`, as a P0. It is live with no hand-made record: a pin of its bore's own radius, joined to its block by a clamp round the outside. (SCALAR orchestrator)
 - 2026-12-26 — **Held for one short batch of easy rows** (EMBEDSMOOTH orchestrator, at Ev's word in chat): `the-torus-floor-row-and-across-have-no-reader`. Each lane is on a branch `embedsmooth/quick-*`, and the program goes back to `ready` when they have landed.
+- 2026-12-26 — **Handed back** (EMBEDSMOOTH orchestrator): the short batch has landed, and the program is `ready` again. Still open, each with what the lane found written in it: `the-torus-floor-row-and-across-have-no-reader`.
