@@ -15,17 +15,23 @@ through every vertex of the face and out to its boundary (`face_piece`).
 Its points are the face's own, so a crossing read at them is confirmed
 where the faces are.
 
-Building it places every other edge of the face about `p`, which can fall
-in the band although the touch is clear: `p` a band or two off the centre
-of a square sees two opposite corners along one line, as nearly as it can
-tell. The face is then read by its *whole sector* (`cleared_fan`): all of
-it about `p`, or what lies between the edges that hold `p`. Within the
-distance to its nearest other edge that is the face itself, so its cone
-rests or crosses as the face does there, and a crossing is confirmed no
-farther out. Its rays run at least that far, so a coincidence read on them
-holds over the whole of that disc. A nearest edge that is not clear of `p` by more
-than the band leaves the piece's refusal standing. What the faces do beyond it is
-no part of this touch: it is another touch, or a pierce, with its own site.
+A piece says more than a touch needs, and can leave a clear touch in band.
+Building it places every other edge of the face about `p`: a point a band
+or two off the centre of a square sees two opposite corners along one line,
+as nearly as it can tell. And its rays run no farther than a corner near
+`p`, over which little reads clear.
+
+Where the pieces leave a touch in band, it is read again with every planar
+face as its *whole sector* (`cleared_fan`): all of the face about `p`, or
+what lies between the edges that hold `p`. `Faces::in_turn` is that order,
+for one solid and for two. Within the distance to its nearest other edge the
+sector is the face itself, so its cone rests or crosses as the face does
+there, and a crossing is confirmed no farther out. Its rays run at least
+that far, so a coincidence read on them holds over the whole of that disc.
+What the faces do beyond it is no part of this touch: it is another touch,
+or a pierce, with its own site. An edge that does not hold `p` and is not
+clear of it by more than the band leaves the face no such disc, and the
+touch keeps the cause that the pieces gave.
 
 ## First order: the tangent cone (`rest::first_order`)
 

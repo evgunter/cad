@@ -40,10 +40,11 @@ verdict, so weigh it before building.
 
 ## 2026-12-25: built (CENSUSREAD, `censusread/record-sides`)
 
-`census::self_link_verdict` reads the link by its sectors where a piece is
-in band, and keeps the piece's cause where they do not decide either. A flat
-face's sector is the face itself about the point, taken from the corner's
-own two edges, so what it reads there is no weaker than the piece's reading.
+A touch that the faces' pieces leave in band is read again with each planar
+face as its whole sector (`link::Faces::in_turn`), and keeps the pieces'
+cause where the sectors do not decide either. The one ladder serves a touch
+of one solid and of two. The argument is in `crates/topo/src/link/README.md`,
+"A planar face at the point".
 
 It was needed at the gate, which now reads a solid's recorded points: at the
 least ε two valid builds had refused `PieceInBand` and build again
