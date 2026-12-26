@@ -1095,8 +1095,7 @@ struct OverANotch {
 /// - `one half`: both rays lie in one half of the top's corner. Red where
 ///   their order is read by their directions alone.
 /// - `on the bisector`: both lie on the corner's bisector. Red where one of
-///   the two crossings is taken for the bisector's only one. At `ε = 1e-6` the
-///   ridge's far end reads in the gap of the plate, and it refuses so.
+///   the two crossings is taken for the bisector's only one.
 #[test]
 fn a_ridge_rising_off_a_face_beside_a_notchs_corner_builds() {
     let (tol, zero) = (Tol::witness(), band().zero());
@@ -1118,15 +1117,15 @@ fn a_ridge_rising_off_a_face_beside_a_notchs_corner_builds() {
         (
             "on the bisector",
             OverANotch {
-                heading: -1.571_615_65,
-                corner: 29.413_4,
-                root: 112.865,
-                under: 0.203_907,
-                section: (-1.064_913_3, 0.571_028_4),
-                opening: 84.166_9,
-                width: 146.976,
+                heading: 1.565_075_29,
+                corner: 274.328,
+                root: 374.679,
+                under: 0.415_242,
+                section: (-1.110_961_2, 0.517_687),
+                opening: 122.357,
+                width: 155.957,
             },
-            [0.003_351_085, 0.0],
+            [0.003_068_204, 0.003_067_985],
         ),
     ] {
         let (x, y) = at(pose.heading, 1.0);
@@ -1175,11 +1174,8 @@ fn a_ridge_rising_off_a_face_beside_a_notchs_corner_builds() {
             ("intersect", crate::intersect(&bar, &plate, tol), common),
         ] {
             let got = held(got);
-            let in_band = what == "on the bisector"
-                && zero > 1e-7
-                && matches!(got, Err(crate::BooleanError::Escalated { .. }));
             assert!(
-                in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+                got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
                 "{what}, {op}: {got:?}, not {owed}"
             );
         }

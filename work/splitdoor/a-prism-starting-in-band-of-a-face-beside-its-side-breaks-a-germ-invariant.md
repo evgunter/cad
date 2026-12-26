@@ -2,8 +2,9 @@
 id: a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant
 kind: issue
 title: A prism whose edge starts in band of a brick's face, beside the brick's side, refuses every operation as ClassificationInvariant
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: splitdoor/germ-in-band
@@ -29,3 +30,11 @@ It is not `a-held-germ-can-land-on-a-record-the-lump-cancelled`: requiring `r.in
 ## What would close it
 
 The sector read as lying in the face (the lump's ground), or a typed refusal where an arm is too short to part it, instead of a fault.
+
+## Closed (2026-12-26)
+
+All four operations build, at the volumes that clipping gives (`topo`'s `planar_lane_rows::a_prism_starting_in_band_beside_a_side_builds`, at the three ε).
+
+The trace: the brick's upright edge lies in the prism's long face, and the vertex reading parts that face's corner at its bisector, which runs along the edge. The pair search records no pair for the brick's face, since the two planes are parallel to the tolerance at the corner's shorter edge, 25 ε long. So the event along the edge makes the crossing's record itself (`recl::resolve_edge_sector`), and it took the half that starts at the bisector, whichever half that was. Here that is the half back to the prism's corner, which lies in the brick's face. The crossing now goes on a half that the face parts.
+
+**A different cause from the ridge row's**, `a-ridge-in-band-over-a-notchs-corner-refuses-as-a-kernel-fault`: either mend alone leaves the other row's poses at fault.

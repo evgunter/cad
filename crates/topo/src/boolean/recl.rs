@@ -668,7 +668,9 @@ fn mark_germ(rec: &mut PairRecord) -> Result<(), BooleanError> {
 ///   by its bisector — exactly the twin's shared bound), a flanker on
 ///   the reference lumped (`resolve_edge_sector`).
 /// - bisector-only ⇒ a **subdivision artifact graze**: the wide sector
-///   is genuinely crossed iff its two halves' outer keys transition.
+///   is genuinely crossed iff its two halves' outer keys transition, by
+///   each of the other solid's faces that the bisector lies on
+///   ([`resolve_bisector_grazes`]).
 /// - several mentions of one solid ⇒ a **contact line** that solid
 ///   holds: each solid's material about the line is wedges, each of one
 ///   solid's against each of the other's by the edge-edge rule
@@ -700,7 +702,8 @@ fn mark_germ(rec: &mut PairRecord) -> Result<(), BooleanError> {
 /// more must read so pairwise too, or the event refuses.
 ///
 /// Each germ of the event is marked on ONE deterministic record (a
-/// slit's line holds one per crossing wedge pair); every other
+/// slit's line holds one per crossing wedge pair, a graze one per face it
+/// is crossed by); every other
 /// surviving record carrying an On in the event is cancelled (unless it
 /// was itself germ-marked by an earlier event).
 ///
@@ -2167,7 +2170,14 @@ fn edge_sector_crossing(
 /// glued tangency's curving). A crossing is exactly one flanker inside:
 /// TOG's Table II, its `Rule` cells Table III's lump. `other_holder` is
 /// the other solid's start-holder twin when the ray also grazes its
-/// bisector.
+/// bisector: either half then holds the germ, and it goes on one whose own
+/// bounds the flanker's face parts.
+///
+/// # Errors
+///
+/// The reads'; and the sectors' coincidence ([`super::sectors::lies_in`])
+/// where the reference lies in the flanker's face at every bound it could
+/// hold the germ by.
 #[allow(clippy::too_many_arguments)]
 fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     records: &[PairRecord],

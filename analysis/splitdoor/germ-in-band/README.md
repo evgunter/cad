@@ -1,0 +1,40 @@
+# Germs in band beside a short edge: the batteries
+
+The register for the counts of the unit `splitdoor/germ-in-band`. Not built
+by the workspace. Put `prisms.rs` and `bars.rs` in
+`crates/topo/src/boolean/`, as `#[cfg(test)]` modules at the end of
+`reduce.rs` there, build `cargo test -p topo --lib`, and run the binary from
+`crates/topo` with `prisms --nocapture` or `bars --nocapture`.
+`CAD_TOLERANCE_EPS` is the ε. `compare.py <before> <after>` counts what
+moved between two logs.
+
+- **`prisms.rs`** (1,440 operations): a triangular prism whose edge starts a
+  quarter, a half or 0.9 of a zero band off a brick's face, at sines of 1e-1
+  to 1e-3, with the brick's side at 0.3 to 1.5 of the way back from the
+  crossing; up or down, the prism's body on either side of the edge, the
+  brick on either side of its side. The first review's family of PR 10816,
+  whose own file was not kept, is rebuilt from its row's words: the half-band
+  poses with the prism's body above the edge are 240 operations, and 20 of
+  them refuse as that row says.
+- **`bars.rs`**: the second review's families, from branch
+  `splice/review2-10816-confirm-rows` (`rv3_bars.rs` there). `RV_FAM` 1 to 5,
+  `RV_SEED`, `RV_N` poses, and `RV_ONLY` a list of poses. A pose whose bodies
+  cannot be built prints `PANIC` for all four operations.
+
+A result is `right` within 1e-5 m³ of the volume that clipping by half-planes
+or half-spaces gives.
+
+Against main `2c82a2e543b`:
+
+| battery | ε | operations | fault before | fault now | refused before in other words, right now | right before, refused now |
+|---|---|---|---|---|---|---|
+| prisms | 1e-6, 1e-9, 1.37e-12, each | 1,440 | 64 | 0 | 0 | 0 |
+| a wedge's corner, seed 5 | 1e-9 | 4,000 | 5 | 0 | 16 | 0 |
+| a thin wall, seed 5 | 1e-9 | 3,932 | 0 | 0 | 0 | 0 |
+| a notch, seed 5 | 1e-9 | 3,904 | 20 | 0 | 4 | 0 |
+| a slot, seed 5 | 1e-9 | 3,928 | 0 | 0 | 0 | 0 |
+| two notches, seed 5 | 1e-9 | 3,776 | 4 | 0 | 12 | 0 |
+| a notch, seeds 1 to 3, 1,500 poses each | 1e-6 | 17,548 | 4 | 0 | 28 | 0 |
+
+Every operation that refused as a fault builds right. No volume is wrong on
+either side.
