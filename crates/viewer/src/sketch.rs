@@ -7236,7 +7236,7 @@ mod tests {
             (TipState::RadiusArrival, radius.clone(), either),
             (
                 TipState::RadiusArrivalAt,
-                after(&radius, &[Step::Start(Point2::new(0.05, 0.03))]),
+                after(&radius, &[Step::At(Point2::new(0.05, 0.03))]),
                 either,
             ),
             (
