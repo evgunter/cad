@@ -1243,7 +1243,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Revolve 000000000005 cannot turn about its line",
-                "not in the coordinates of the profile being turned",
+                "which is drawn in other coordinates",
             ],
         ),
         (
@@ -2695,9 +2695,9 @@ fn naming_error_display_names_its_content_not_its_struct() {
         (
             NamingError::UnsupportedJoin {
                 edge,
-                shape: editor_core::JoinShape::ChordWithPiece,
+                shape: editor_core::JoinShape::Outright,
             },
-            vec!["joined edge", "a piece of an operand edge"],
+            vec!["joined edge", "minted outright"],
         ),
         (
             NamingError::UnsupportedUnionName {
