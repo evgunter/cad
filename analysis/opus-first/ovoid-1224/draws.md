@@ -123,3 +123,5 @@ PR 10651: s9 (R2) reported 09:20Z, 041bd385a3, NOT-MERGEABLE-AS-IS 1/5/9 (dispat
 PR 10651: blind coding done (A 15 findings, 9 bilateral; B 13, 8 bilateral). M1 bilateral at MAJOR. Tally 1, from B (R1): the reader in space changed (B-M2), DEMONSTRATED, class code: answers of a production reader move, some from sound to refused. The fix pass has a row with B's printed inputs, which also settles the contradiction with A's claim 9.
 
 PR 11524 (the spheroid's tessellation): single, FULL, M; reviewer q2 from 2026-12-26 11:05Z, frozen head 6b663ccc29. No draw, no row.
+
+PR 11541 (the revolve mints a spheroid): letter H, tier **dual**, as its row says since before it was built; logged 2026-12-26 11:28Z, before any draw.
