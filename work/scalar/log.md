@@ -4408,3 +4408,32 @@ more was wrong about sound bodies four times (PRs 11092, 11129, 11204, 11219):
 each time the count by a generator of poses came after the merge, or never.
 Take it before. A door that reads a mean (area over length) is no reading of a
 distance.
+
+### 2026-12-26 07:50Z: the last reports, which correct the entry above (SCALAR orchestrator)
+
+Every lane of the handover has reported, is pushed and is archived; none of
+SCALAR's lanes or check-ins runs. The numbers are the handover's.
+
+- **2, the drilled ball**: PR 11362 is at `e5496689414`, its row closed on the
+  branch. Clippy of `topo` and `sweep`, the gates and the doc gate are green
+  there. Not run: the rest of `topo` and `sweep`, the interval lane, other ε,
+  the workspace's clippy. In 560 random scenes no side is refused and nothing
+  that built is lost. The shape that still refuses is one that a user can reach (a
+  hole on the seam, a notch at one pole, a wedge united at that pole).
+- **5, a face read from every cell**: PR 11369, draft, head `be4f065672f`.
+  **Nothing in it is known to be red, and the 12 wrong volumes of seed 3 are the
+  battery's own error** (it samples `x` to 3.5 and a ramp reaches 3.6), so
+  they are no P0. Not run on this head: clippy, the gates, the doc gate, the
+  fast and slow sets, two ε, the parity rows; main is to be merged in first.
+  All that PR 11305 owed on the merged main has run, with GREEN's one known red at 1e-6.
+- **To trace and file, from the same lane**: on main, the union of two
+  full-circle discs that touch, then a plate, returns a body that
+  `validate_pseudomanifold` refuses with two
+  `BoundaryCrossesItselfUndecided { why: Curved(Unreadable) }` and that
+  `topo::finish` passes. It may be of the family of HELDRECORDS' rows on
+  tier 3′. The scene is in PR 11369's body.
+- **`topo`'s slow set** was stopped at 751 of 897 rows, with ten reds. The
+  tenth, `partners_along_the_face_build_sound_against_the_germ`, is GREEN's open P0
+  `main-red-partners-along-the-face-reads-an-edge-out-where-its-germ-is-on`,
+  not bisected: whether a PR of SCALAR's did it is not known. The 146 rows left and
+  `viewer`'s tests were not run.
