@@ -6,3 +6,7 @@
 - **Order after the count**: `sweep`'s and `topo`'s slow rows that reach a pcurve's gap on the head itself, then `r9.sh`'s list, then `tools/k-lint`. The PR merges on the count, those slow rows and the reviewer's word; the rest may run on main.
 - Rows done on the head or beside it are in the PR's body, "Verification".
 - Older, still open: PR 10933's crossed cylinders and square bore through a drive, and `geom-core --features probe`.
+
+## A torn wall finishes (P0)
+
+`torn_wall.rs`: copy to `crates/topo/examples/`, then `cargo run -p topo --features test-support --example torn_wall`. The barrel wall with one weight of its last column changed: its two seam rows agree in control points and part between the rims. One wall face, its seam one edge used twice. At weight 3 the rows part 7.5e-2 m, `validate_geometric` is `Ok`, the body finishes and its volume is given. Built and run at `82437cb1326`.
