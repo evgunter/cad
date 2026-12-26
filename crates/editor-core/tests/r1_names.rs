@@ -11,7 +11,7 @@ use geom_core::Tol;
 fn document(t: f64, seam: f64, spin: f64, off: f64, hole: bool, n: usize) -> (ProfileDoc, RecipeNodeId) {
     let mut r = corpus::Recorder::new();
     let long = 0.060;
-    let circle = |c: [f64; 2], radius: f64, n, phase: f64| LoopProgram::CircleSplit { centre: len2(c), radius: len(radius), n, phase: ang(phase) };
+    let circle = |c: [f64; 2], radius: f64, n: usize, phase: f64| LoopProgram::CircleSplit { centre: len2(c), radius: len(radius), n: n as u32, phase: ang(phase) };
     let extruded = |r: &mut corpus::Recorder, outline, on, d| {
         let profile = r.insert(Node::Profile(ProfileProgram { loops: vec![outline], ids: Vec::new(), on }));
         r.insert(Node::Extrude { profile: profile.into(), distance: len(d), slide: editor_core::straight() })
@@ -20,7 +20,7 @@ fn document(t: f64, seam: f64, spin: f64, off: f64, hole: bool, n: usize) -> (Pr
     let from = if hole { -long / 2.0 } else { 0.0 };
     let across = axes_at([from, 0.0, long / 2.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let frame = frame_on(&r.doc, &Operand::output(rod, 0), &across, Tol::witness());
-    let bit = extruded(&mut r, circle([off, 0.0], 0.006, 2, spin), Some(DrawnOn { frame, faces: Vec::new() }), if hole { long } else { long / 2.0 });
+    let bit = extruded(&mut r, circle([off, 0.0], if n == 3 { 0.0045 } else { 0.006 }, 2, spin), Some(DrawnOn { frame, faces: Vec::new() }), if hole { long } else { long / 2.0 });
     let made = if hole { r.insert(Node::Subtract { from: rod.into(), tool: bit.into() }) } else { r.insert(Node::Union { members: editor_core::Bodies::spelled(vec![rod.into(), bit.into()]) }) };
     let shell = r.insert(Node::shell(Operand::output(made, 0), len(t), Vec::new()));
     (r.doc, shell)
@@ -55,5 +55,16 @@ fn r1_names_over_thickness() {
                 println!("@@{label}|{t}|{kind}|{name:?}|{p}");
             }
         }
+    }
+}
+
+#[test]
+fn r1_document_of_a_three_arc_rod() {
+    for at in [-50.0_f64, -40.0, -35.0, -30.0, -25.0, -20.0, 0.0, 30.0] {
+        let got = std::panic::catch_unwind(|| {
+            let (doc, _) = document(0.001, at.to_radians(), 0.2, 0.0, true, 3);
+            failures(&eval::<f64>(&doc)).join(" ").chars().take(260).collect::<String>()
+        });
+        println!("##{at}: {}", got.map_or_else(|_| "PANIC".into(), |b| if b.is_empty() { "ok".into() } else { b }));
     }
 }
