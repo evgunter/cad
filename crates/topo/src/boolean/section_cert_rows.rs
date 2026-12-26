@@ -3708,3 +3708,69 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
         );
     }
 }
+
+/// **A pair that the certificate refuses rests on the separating test in front
+/// of it, which stands first** (`ops::walk_pairs`): a unit wall, and a brick
+/// beside it whose near side is in the band's gap off the wall's nearest
+/// ruling, its underside `v` past the pads above the wall's top. Over a box
+/// where `v` turns sign the walk leaves the test's own reading open ahead of the
+/// certificate's: the members above the wall are clear by it, and a smaller box
+/// says which they are. Red where a refusal counts as the pair's answer, and
+/// where the test is left behind it.
+#[test]
+fn a_refused_certificate_leaves_the_test_open_ahead_of_it() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
+    fn left<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(v: T) -> Vec<String> {
+        let tol = Tol::witness();
+        let near = 1.0 + 0.5 * (band().zero() + band().escalate());
+        let mut wall = Body::<T>::new();
+        cyl_wall_sheet(
+            &mut wall,
+            CylFrame::canonical(1.0),
+            (-1.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        );
+        let brick = brick::<T>((near, near + 1.0), (-2.0, 2.0), (1.0, 2.0), tol);
+        let up = v + T::from_f64(2.0 * crate::boxes::sweep_pad(band()));
+        let up = RigidMotion::translation(Vec3::new(T::zero(), T::zero(), up)).unwrap();
+        let brick = crate::transform::transform_rigid(&brick, &up).unwrap();
+        let ball = geom_brep::ExtentBall::fixture(Point3::origin(), T::from_f64(LEVER));
+        let table = crate::boolean::section_table::SectionTable::reader(None, Some(ball), band());
+        let bracket = Bracket::open();
+        let _ = ops::section_pairs(
+            &wall,
+            &brick,
+            &table.finish(),
+            &[],
+            band(),
+            ops::SectionPath::Crossings,
+            ops::Exempt::Nothing,
+            |_, _| false,
+            false,
+        );
+        let left = bracket.finish().escalations;
+        left.iter().map(|e| e.predicate().to_string()).collect()
+    }
+    let apart = "topo::SeparatingRead::Apart";
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let (lo, hi) = (-1e-3, 1e-3);
+    let over = || {
+        let v = ParamSymbol::new(test_utils::symbol_id("up"));
+        left(Sym::param_over(v, Interval::from_bounds(lo, hi), lo, hi))
+    };
+    let (open, _) = with_session(budget, over);
+    assert_eq!(open.first().map(String::as_str), Some(apart), "{open:?}");
+    assert!(
+        open.iter().any(|name| name != apart),
+        "the certificate refuses: {open:?}"
+    );
+    assert_eq!(left(hi), Vec::<String>::new(), "a member above the wall");
+    let beside = left(lo);
+    assert!(!beside.is_empty(), "a member beside it is refused");
+    assert!(!beside.iter().any(|name| name == apart), "{beside:?}");
+}
