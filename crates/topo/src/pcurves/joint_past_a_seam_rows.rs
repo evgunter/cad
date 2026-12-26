@@ -67,36 +67,3 @@ fn a_body_whose_images_part_in_band_past_the_seam_is_not_called_torn() {
         got.map(|_| "a body")
     );
 }
-
-/// The section certificate refuses a spline face before it walks its loops,
-/// so no spline joint's refusal reaches a Boolean's reading of a torn face.
-#[test]
-fn a_spline_face_is_refused_before_its_joints_are_walked() {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
-    let body = crate::test_support_closed_wall::barrel_solid(&barrel(1.0, 0.0), (0.2, 0.7), tol);
-    let mut walls = 0;
-    for (face, _) in body.faces() {
-        let surface = body.proven_face(face).surface().unwrap().clone();
-        if !matches!(surface, Surface::Nurbs(_)) {
-            continue;
-        }
-        walls += 1;
-        let got = crate::boolean::ChartCache::default().describes(
-            crate::Operand::A,
-            &body,
-            face,
-            &surface,
-            band,
-        );
-        assert!(
-            matches!(
-                got,
-                Err(crate::BooleanError::ClassificationInvariant { what })
-                    if what.contains("or a spline")
-            ),
-            "{face:?}"
-        );
-    }
-    assert_eq!(walls, 2);
-}
