@@ -679,12 +679,12 @@ fn an_operation_put_in_after_a_placed_part_renames_nothing() {
     }
 }
 
-/// **The last operation on a placed part, taken out, hands its reader the
-/// part's own names**: read at the operation, and at a copy of its body.
-/// Red where a selection keeps a mark that the body it now reads has none
-/// of.
+/// **The last operation on a placed part, taken out, renames nothing that
+/// its reader selected**: read at the operation, and at a copy of its body.
+/// Red where the operation spells the part's names otherwise than the
+/// instance does.
 #[test]
-fn a_placed_parts_names_come_back_bare() {
+fn an_operation_taken_out_after_a_placed_part_renames_nothing() {
     for through_a_copy in [false, true] {
         let (mut run, _, opts, _) = placed();
         let tool = run.tool(3.0, 2.0, 0.2);
@@ -696,14 +696,177 @@ fn a_placed_parts_names_come_back_bare() {
         let edge = one_on(&ev, run.end, EntityKind::Edge, TOP_FRONT);
         assert_eq!(edge.node, run.plate, "the premise: it is marked");
         let fillet = run.fillet(&edge);
+        let held = |doc: &ProfileDoc| {
+            let Some(Node::Fillet { selection, .. }) = doc.node(fillet) else {
+                panic!("the fillet")
+            };
+            doc.selection(*selection).unwrap().names.clone()
+        };
         let plan = editor_core::continuation::splice(&run.doc, tool)
             .unwrap()
             .unwrap();
         let mut done = editor_core::Recording::start(&run.doc, Tol::witness());
         plan.apply(&mut done).unwrap();
         let doc = done.finish().unwrap().doc;
+        assert_eq!(held(&doc), [edge]);
         let ev = fixture::run(&doc, &opts);
         assert!(ev.stand(fillet).is_ok(), "{:?}", ev.node_error(fillet));
+    }
+}
+
+/// **A selection made at a placed part itself outlives an operation put in
+/// between**: the fillet reads the instance, and is then handed a cut of it.
+/// Every name of the copy denotes the same in the cut, but where the cut
+/// divides what it names. Red where the instance spells the part's names
+/// otherwise than what continues it does.
+#[test]
+fn a_selection_at_a_placed_part_outlives_an_operation_put_in() {
+    let (mut run, _, opts, _) = placed();
+    let copy = run.plate;
+    let before = fixture::run(&run.doc, &opts);
+    let edge = one_on(&before, copy, EntityKind::Edge, TOP_FRONT);
+    let fillet = run.fillet(&edge);
+    let hole = run.tool(3.0, 2.0, 0.2);
+    let cut = run.cut_of(copy, &[hole]);
+    let read = run.doc.output(cut, 0).unwrap();
+    run.apply(&DocEdit::SetParam {
+        node: fillet,
+        slot: SlotId::Operand(OperandSlot::Selection),
+        value: SlotValue::Read(Operand::select(Operand::Var(read), vec![edge])),
+        fresh: Vec::new(),
+    });
+    let after = fixture::run(&run.doc, &opts);
+    assert!(
+        after.stand(fillet).is_ok(),
+        "{:?}",
+        after.node_error(fillet)
+    );
+    for name in names_at(&before, copy) {
+        if name.kind == EntityKind::Edge || name.kind == EntityKind::Vertex {
+            let was = denotes(&run, &before, copy, &name).map(|p| sorted(&p));
+            let now = denotes(&run, &after, cut, &name).map(|p| sorted(&p));
+            assert_eq!(was, now, "{name}");
+        }
+    }
+}
+
+/// The names that `split`'s two halves hold.
+fn names_of_halves(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    split: RecipeNodeId,
+) -> [BTreeSet<StableName>; 2] {
+    [editor_core::SplitHalf::Below, editor_core::SplitHalf::Above].map(|half| {
+        let read = doc.output(split, half.port()).unwrap();
+        let table = ev
+            .table(read)
+            .unwrap_or_else(|| panic!("{:?}", ev.node_error(split)));
+        for (name, entry) in table.iter() {
+            assert!(matches!(entry, Entry::Unique(_)), "{name} is tied");
+        }
+        table.iter().map(|(name, _)| name.clone()).collect()
+    })
+}
+
+/// **An operation put in between a placed part and a split of it renames no
+/// piece of the split's.** Red where the split names what it divides over
+/// another spelling than its reader sees.
+#[test]
+fn an_operation_put_in_before_a_split_of_a_placed_part_renames_no_piece() {
+    let (mut run, _, opts, _) = placed();
+    let copy = run.plate;
+    let tool = fixture::plane_on(&run.doc, run.space, [6.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let split = run.insert(Node::Split {
+        target: Operand::Node(copy).into(),
+        tool,
+    });
+    let before = fixture::run(&run.doc, &opts);
+    let hole = run.tool(3.0, 2.0, 0.2);
+    let cut = run.cut_of(copy, &[hole]);
+    run.apply(&DocEdit::SetParam {
+        node: split,
+        slot: SlotId::Operand(OperandSlot::Target),
+        value: SlotValue::Read(Operand::Node(cut)),
+        fresh: Vec::new(),
+    });
+    let after = fixture::run(&run.doc, &opts);
+    let halves = names_of_halves(&run.doc, &before, split)
+        .into_iter()
+        .zip(names_of_halves(&run.doc, &after, split));
+    for (was, now) in halves {
+        let renamed: Vec<_> = was.difference(&now).collect();
+        assert!(renamed.is_empty(), "{renamed:?}");
+        let is_piece = |n: &&StableName| matches!(n.path[0], RoleSeg::SplitFragment { .. });
+        assert!(was.iter().filter(is_piece).count() >= 4, "the premise");
+    }
+}
+
+/// **A split that both documents made names its section apart from the
+/// part's.** The part is one half of the plate split at `x = 6`, the host's
+/// first edits are the part's own, and its split, which has the part's
+/// split's id, is re-pointed to the placed part: the upper half turned
+/// about, so that its section stands at `x = 7`, and the lower half moved on
+/// by 3, whose section stands at `x = 9`. Red where the two sections have
+/// one name (`Duplicate`), or where a part whose product is a lower half
+/// comes in without its names (`Unnamed`).
+#[test]
+fn a_split_of_a_placed_half_that_both_documents_made_names_both_sections() {
+    let halved = |id: &str| {
+        let (doc, _, stood) = stood_plate(id);
+        let tool = fixture::plane_on(&doc, stood, [6.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let target = Operand::Node(stood).into();
+        let (doc, split) = fixture::insert(doc, Node::Split { target, tool });
+        (doc, split)
+    };
+    let turned = editor_core::Frame::rotate_then_translate(
+        [0.0, 0.0, 1.0],
+        std::f64::consts::PI,
+        [13.0, W, 0.0],
+        fixture::band(),
+    )
+    .unwrap();
+    for (half, at) in [
+        (editor_core::SplitHalf::Above, turned),
+        (
+            editor_core::SplitHalf::Below,
+            editor_core::Frame::translation([3.0, 0.0, 0.0]),
+        ),
+    ] {
+        let mut store = PartStore::new();
+        let (part, made) = halved("halved-part");
+        let product = Some(Operand::Var(part.output(made, half.port()).unwrap()));
+        let set = DocEdit::SetProduct { product };
+        let part = part.apply(&set, Tol::witness()).expect("applies").doc;
+        let part = store.insert(part, Tol::witness());
+        let (doc, split) = halved("halved-host");
+        assert_eq!(split, made, "the premise: one id in both");
+        let (doc, copy) = fixture::insert(doc, fixture::mated_instance(part));
+        let (doc, posed) = editor_core::test_support::in_world(doc, copy, &at, Tol::witness());
+        let again = DocEdit::SetParam {
+            node: split,
+            slot: SlotId::Operand(OperandSlot::Target),
+            value: SlotValue::Read(Operand::Node(posed)),
+            fresh: Vec::new(),
+        };
+        let doc = doc.apply(&again, Tol::witness()).expect("applies").doc;
+        let ev = fixture::run(&doc, &with_resolver(store));
+        let sections: Vec<BTreeSet<_>> = names_of_halves(&doc, &ev, split)
+            .into_iter()
+            .map(|names| {
+                (names.into_iter().filter(|n| n.kind == EntityKind::Face))
+                    .filter(|n| {
+                        let own = in_the_part(copy, n).unwrap_or_else(|| n.clone());
+                        matches!(own.path.as_slice(), [RoleSeg::SectionFace { .. }])
+                    })
+                    .map(|n| n.node)
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            sections,
+            [BTreeSet::from([split]), BTreeSet::from([split, copy])],
+            "{half:?}"
+        );
     }
 }
 
@@ -831,9 +994,9 @@ fn mismarked(
     }
 }
 
-/// **A name of a placed part has the instance's mark once**, from the first
-/// operation that continues the copy on: with nothing between the instance
-/// and that operation, or a placement, a mirror, a draft or a split. No
+/// **A name of a placed part has the instance's mark once**, from the
+/// instance on: at the instance, at a placement, a mirror or a draft of it,
+/// and past the operations that continue those or a split of it. No
 /// name of the part is left bare, and none is marked by what came between
 /// or marked again by the next cut. Red where the mark is left off, put on
 /// twice, or names another node.
@@ -878,7 +1041,11 @@ fn a_name_of_a_placed_part_has_one_mark() {
                 Operand::Var(run.doc.output(made, port).unwrap())
             }
         };
-        let mut at = Vec::new();
+        // The instance's own table, and that of what comes between.
+        let mut at = vec![copy];
+        if let Operand::Node(node) = from {
+            at.push(node);
+        }
         // First a cut by one tool, or first one by a list; then another.
         for firsts in [&[3.0][..], &[3.0, 4.0]] {
             let mut body = from.clone();
@@ -1898,6 +2065,265 @@ fn a_picked_piece_says_which_copy_it_is_of() {
     let edge = one_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
     assert!(doc.node(edge.node).is_some(), "{edge}");
     assert!(![a, own].contains(&edge.node), "{edge}");
+}
+
+/// **A piece has one name for each of its entities, however it is read**: a
+/// `⊔` holds, keyed by the piece, each name that the piece has read alone.
+/// In the part, whose piece is an instance's copy, and in a copy of the part,
+/// out of which the piece is picked. Red where a pick has the marks of the
+/// instances inside and the `⊔`'s names have not.
+#[test]
+fn a_pick_and_the_assembly_spell_a_piece_alike() {
+    let mut store = PartStore::new();
+    let (inner, _, stood) = stood_plate("alike-inner");
+    let inner = store.insert(producing(inner, stood), Tol::witness());
+    let doc = ProfileDoc::empty_derived("alike-part", Tol::witness());
+    let (doc, one) = fixture::insert(doc, fixture::mated_instance(inner));
+    let (doc, far) = block(doc, (30.0, 31.0), (0.0, 1.0), 1.0);
+    let (doc, far) = fixture::insert(doc, fixture::stood(far));
+    let members = Bodies::spelled(vec![read(one), read(far)]);
+    let (part, both) = fixture::insert(doc, Node::Assemble { members });
+    let piece = part.output(one, 0).unwrap();
+    let kept = store.insert(producing(part.clone(), both), Tol::witness());
+    let host = ProfileDoc::empty_derived("alike-host", Tol::witness());
+    let (host, copy) = fixture::insert(host, fixture::mated_instance(kept));
+    let opts = with_resolver(store);
+    for (doc, at, instance) in [(part, both, None), (host, copy, Some(copy))] {
+        let alone = match instance {
+            None => Operand::Node(one),
+            Some(_) => Operand::pick(Operand::Node(at), vec![piece]),
+        };
+        let (doc, alone) = fixture::insert(doc, fixture::stood(BodyRead::plain(alone)));
+        let ev = fixture::run(&doc, &opts);
+        let of_the_piece = |name: &StableName| {
+            let (own, mark): (StableName, _) = match instance {
+                None => (name.clone(), None),
+                Some(at) => (in_the_part(at, name)?, Some(at)),
+            };
+            let [RoleSeg::From { read, of }] = own.path.as_slice() else {
+                return None;
+            };
+            let of = of.name().clone();
+            (*read == piece).then(|| match mark {
+                Some(at) => fixture::marked(at, of),
+                None => of,
+            })
+        };
+        let whole: BTreeSet<_> = (names_at(&ev, at).iter())
+            .filter_map(of_the_piece)
+            .collect();
+        let read_alone: BTreeSet<_> = (names_at(&ev, alone).into_iter())
+            .filter(|n| n.kind != EntityKind::Body)
+            .collect();
+        assert!(whole.len() >= 26, "{whole:?}");
+        assert_eq!(
+            read_alone.symmetric_difference(&whole).collect::<Vec<_>>(),
+            Vec::<&StableName>::new()
+        );
+    }
+}
+
+/// **A selection past a family says which copy of the part the family was
+/// of.** Two copies of one part, a family of two over the first, assembled
+/// and cut, and a fillet on an edge past the cut. The family's source is
+/// then the other copy, whose names the part spells alike. Over the copies
+/// themselves, and over a piece picked out of each. Red where the fillet
+/// carries over to the other copy.
+#[test]
+fn a_selection_past_a_family_refuses_when_its_source_is_another_copy() {
+    let mut store = PartStore::new();
+    let (plain, _, stood) = stood_plate("family-part");
+    let plain = store.insert(producing(plain, stood), Tol::witness());
+    let (doc, _, near) = stood_plate("family-assembly");
+    let (doc, far) = block(doc, (30.0, 31.0), (0.0, 1.0), 1.0);
+    let (doc, far) = fixture::insert(doc, fixture::stood(far));
+    let members = Bodies::spelled(vec![read(near), read(far)]);
+    let (doc, both) = fixture::insert(doc, Node::Assemble { members });
+    let near = doc.output(near, 0).unwrap();
+    let pieces = store.insert(producing(doc, both), Tol::witness());
+    let opts = with_resolver(store);
+    for (part, picked) in [(plain, false), (pieces, true)] {
+        let (host, _, space) = stood_plate("family-host");
+        let (doc, a) = fixture::insert(host, fixture::mated_instance(part));
+        let (doc, b) = fixture::insert(doc, fixture::mated_instance(part));
+        let source = |of: RecipeNodeId| match picked {
+            false => Operand::Node(of),
+            true => Operand::pick(Operand::Node(of), vec![near]),
+        };
+        let source = |of| Operand::source(BodyRead::plain(source(of)));
+        let from = |doc: &ProfileDoc, family, of| {
+            let re_point = DocEdit::SetParam {
+                node: family,
+                slot: SlotId::Operand(OperandSlot::Source),
+                value: SlotValue::Read(source(of)),
+                fresh: Vec::new(),
+            };
+            doc.apply(&re_point, Tol::witness()).expect("applies").doc
+        };
+        let (doc, _, family) = fixture::linear(doc, a, [0.0, 1.0, 0.0], 20.0, 2);
+        let doc = from(&doc, family, a);
+        let members = Bodies::Spelled(vec![editor_core::Spell::all(read(family))]);
+        let (doc, all) = fixture::insert(doc, Node::Assemble { members });
+        let mut run = Run {
+            doc,
+            plate: a,
+            space,
+            end: all,
+        };
+        let hole = run.tool(3.0, 2.0, 0.2);
+        let cut = run.cut(&[hole]);
+        let edge = one_on(
+            &fixture::run(&run.doc, &opts),
+            cut,
+            EntityKind::Edge,
+            TOP_FRONT,
+        );
+        let fillet = run.fillet(&edge);
+        let ev = fixture::run(&run.doc, &opts);
+        assert!(ev.stand(fillet).is_ok(), "{:?}", ev.node_error(fillet));
+        run.doc = from(&run.doc, family, b);
+        let ev = fixture::run(&run.doc, &opts);
+        one_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
+        assert_eq!(denotes(&run, &ev, cut, &edge), None, "picked: {picked}");
+        assert!(ev.stand(fillet).is_err(), "picked: {picked}");
+        run.doc = from(&run.doc, family, a);
+        let ev = fixture::run(&run.doc, &opts);
+        assert!(ev.stand(fillet).is_ok(), "{:?}", ev.node_error(fillet));
+    }
+}
+
+/// **A part taken out below a family, and put back**, keeps the selection
+/// of an edge past a cut of the family, and of one stretch of an edge that
+/// the cut divided. Red where the split or the inline respells what a family
+/// holds otherwise than it spells the copy's own names.
+#[test]
+fn a_split_and_an_inline_below_a_family_keep_the_selections_above_it() {
+    let (doc, plate, stood) = stood_plate("family-from-under");
+    let (doc, _, family) = fixture::linear(doc, stood, [0.0, 1.0, 0.0], 20.0, 2);
+    let members = Bodies::Spelled(vec![editor_core::Spell::all(read(family))]);
+    let (doc, all) = fixture::insert(doc, Node::Assemble { members });
+    let (doc, other) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, space) = fixture::insert(doc, fixture::stood(other));
+    let mut run = Run {
+        doc,
+        plate: stood,
+        space,
+        end: all,
+    };
+    let slot = run.bar((5.0, 6.0), (-1.0, 1.0));
+    let cut = run.cut(&[slot]);
+    let ev = eval(&run.doc);
+    let pieces = named_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
+    assert_eq!(pieces.len(), 2, "the premise: {pieces:?}");
+    let back = one_on(&ev, cut, EntityKind::Edge, TOP_BACK);
+    let fillets = [&pieces[0], &back].map(|edge| {
+        run.end = cut;
+        run.fillet(edge)
+    });
+    let stand = |what: &str, doc: &ProfileDoc, opts: &EvalOptions| {
+        let ev = fixture::run(doc, opts);
+        for fillet in fillets {
+            let error = ev.node_error(fillet);
+            assert!(ev.stand(fillet).is_ok(), "{what}: {error:?}");
+        }
+    };
+    stand("the premise", &run.doc, &EvalOptions::default());
+    let mut went = BTreeSet::from([stood, plate]);
+    let mut above = run.doc.upstream(plate);
+    while let Some(id) = above.pop() {
+        if went.insert(id) {
+            above.extend(run.doc.upstream(id));
+        }
+    }
+    let out = editor_core::split(
+        &run.doc,
+        &went,
+        editor_core::DocumentId::derive("family-from-under-part"),
+        Tol::witness(),
+        None,
+        &editor_core::Stop::default(),
+    )
+    .unwrap_or_else(|refused| panic!("{refused}"));
+    let mut store = PartStore::new();
+    store.insert(out.part.clone(), Tol::witness());
+    let opts = with_resolver(store.clone());
+    stand("split", &out.remainder, &opts);
+    let resolver = std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>;
+    let back = editor_core::inline(&out.remainder, out.instance, &resolver, Tol::witness())
+        .unwrap()
+        .doc;
+    stand("inlined", &back, &opts);
+}
+
+/// **A document saved before an instance marked its copy's names opens, and
+/// refuses by name what it holds**: the fillet's edge is spelled as the part
+/// spells it, whether this document minted that id or not. A repair at the
+/// copy finds it. Red where the file does not open, where the fillet reads
+/// this document's own plate, or where the repair is refused.
+#[test]
+fn a_document_saved_before_the_mark_opens_and_refuses_by_name() {
+    for alike in [true, false] {
+        let mut store = PartStore::new();
+        let (part, _, theirs) = stood_plate("before-part");
+        let part = store.insert(producing(part, theirs), Tol::witness());
+        let opts = with_resolver(store);
+        let host = match alike {
+            true => stood_plate("before-host").0,
+            false => ProfileDoc::empty_derived("before-host", Tol::witness()),
+        };
+        let (doc, copy) = fixture::insert(host, fixture::mated_instance(part));
+        let mut run = Run {
+            doc,
+            plate: copy,
+            space: copy,
+            end: copy,
+        };
+        let ev = fixture::run(&run.doc, &opts);
+        let edge = one_on(&ev, copy, EntityKind::Edge, TOP_FRONT);
+        let bare = in_the_part(copy, &edge).expect("marked");
+        assert_eq!(run.doc.node(bare.node).is_some(), alike, "the premise");
+        let fillet = run.fillet(&edge);
+
+        let text = editor_core::persist::save(&run.doc, Tol::witness()).expect("saves");
+        let (header, body) = text.split_once('\n').expect("a header line");
+        let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
+        let [new, old] = [&edge, &bare].map(|n| serde_json::to_value(n).unwrap());
+        assert_eq!(replaced(&mut body, &new, &old), 1, "the one selection");
+        let text = format!(
+            "{header}\n{}\n",
+            serde_json::to_string_pretty(&body).unwrap()
+        );
+        run.doc = editor_core::persist::load(&text, Tol::witness()).expect("opens");
+
+        let ev = fixture::run(&run.doc, &opts);
+        assert!(ev.stand(copy).is_ok(), "{:?}", ev.node_error(copy));
+        let refused = ev.node_error(fillet).expect("the old spelling refuses");
+        assert!(
+            matches!(refused.kind, NodeErrorKind::SelectResolve { .. }),
+            "{refused:?}"
+        );
+        run.apply(&DocEdit::Rebind {
+            body: run.doc.output(copy, 0),
+            from: bare,
+            to: edge,
+        });
+        let ev = fixture::run(&run.doc, &opts);
+        assert!(ev.stand(fillet).is_ok(), "{:?}", ev.node_error(fillet));
+    }
+}
+
+/// `was` put as `now` wherever `v` holds it, and how often.
+fn replaced(v: &mut serde_json::Value, was: &serde_json::Value, now: &serde_json::Value) -> usize {
+    use serde_json::Value;
+    if v == was {
+        *v = now.clone();
+        return 1;
+    }
+    match v {
+        Value::Object(fields) => fields.values_mut().map(|v| replaced(v, was, now)).sum(),
+        Value::Array(all) => all.iter_mut().map(|v| replaced(v, was, now)).sum(),
+        _ => 0,
+    }
 }
 
 /// **A piece picked two parts deep** has the mark of every instance on the

@@ -294,31 +294,23 @@ neither*: a part's own nodes, which are worked out inside the part's build
 
 ## Whose a name is
 
-An instance's copy carries its part's names as the part spells them, in
-the part's ids, and an operation over the copy carries them inside its
-own. Every document's mint chain starts empty, so a part and a host whose
-first edits are equal mint equal ids, and a spelling alone does not say
-whose it is. **Every door that reads a name's node, read or step as the
-document's own first asks whose the name is where it is read**, and asks
-it again of each name inside that one (`ReadIn::whose` in `src/doc.rs`):
+A name's ids are this document's, down to an instance's mark
+(`RoleSeg::Copy`), and the part's under it
+(`src/names/README.md`, N1). Every document's mint chain starts empty, so
+a part and a host whose first edits are equal mint equal ids, and only the
+mark tells the two apart. **Every door that reads a name's node, read or
+step as the document's own stops at a mark** (`Doc::spells` in
+`src/doc.rs`), and never asks where the name is read.
 
-- What is read there says, where it reaches either the node or an
-  instance (`Doc::spelled_at`).
-- Where that does not say, an id that the document minted is its own, live
-  or deleted, and any other is a part's.
+Deleting a copy strands its names, since the mark is the copy's own id:
+what reads one refuses and says so, and the document still saves.
 
-So a part's name stays a part's once its copy is deleted, or once the read
-has moved off it: it is stranded, what reads it refuses and says so, and
-the document still saves. The price is at the load door. A file whose name
-holds an id that nothing minted is loaded as one whose part is gone, and
-the name is stranded in the same way. A door that writes a name is
-stricter, and takes a part's only where an instance's copy brings it in
-(`ReadIn::brings_in`).
-
-A read re-pointed from the host's body to a copy leaves one thing open:
-whether the part has something by the same name. No document says that of
-another, so the edit's notice says it depends on the part
-(`Took::IntoPart`).
+A document saved before an instance marked its copy's names can hold a
+part's name bare. No migration respells it. It loads, and what reads the
+name refuses by name where it is evaluated, though this document minted the
+same id for something else, until a `Rebind` at the copy puts the marked name
+in its place. So the load door lets through a name whose node nothing
+minted, which a door that writes a name refuses.
 
 ## The profile-parameter lift (PP1–PP6)
 

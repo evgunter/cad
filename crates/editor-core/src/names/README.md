@@ -124,7 +124,12 @@ tells apart only what that variable holds.
   itself, not the first operation that reads it.
   - A placement, a mirror and an instance mark every name of the copy with
     the id of their own node. So the mark holds when the source is
-    re-pointed. Within an instance's mark the ids are the part's.
+    re-pointed. The current means is one segment, `Copy(of)`
+    (`names::PlacedPart`), which the instance writes on each name of its
+    part's product as it comes in, a piece's of an assembled product too.
+    Within an instance's mark the ids are the part's, and nothing reads them
+    as this document's: a part and its host can mint one id. A part that
+    holds a part has the inner mark under the outer one.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
@@ -154,19 +159,9 @@ tells apart only what that variable holds.
     A cut of a `⊔` keys what it mints by the piece's read, since one wall of
     one tool can stand on several pieces. The work is
     `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
-  - An instance's own table holds its part's names bare, and a placement
-    and a mirror mark nothing. The first cut, blend or shell of an
-    instance's copy writes the instance's mark, `Copy(of)`
-    (`names::PlacedPart`), so an operation put in after the part renames
-    nothing above that one. A selection read at the instance itself breaks,
-    and an edit that moves a selection between the two spellings respells it.
-    A piece picked out of a copy holds the mark of every instance between
-    that copy and the piece, so a name past it says which piece of which copy.
-    A family of either holds the part's names in `Member` without the copy's
-    mark, so a family re-pointed to another copy of the part carries a
-    selection over in silence.
-    A split of the copy names what it divides by the part's bare name
-    (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  - A placement and a mirror mark nothing: their copies hold the source's
+    names as it spells them
+    (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
   - A member read alone answers without `Member`, so an operation put
     between it and its reader renames what the reader selected
     (`work/refs/a-selection-on-a-member-read-alone-breaks-when-a-cut-goes-in-before-its-reader.md`).

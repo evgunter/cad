@@ -125,30 +125,15 @@ fn sweep_every_cut((doc, o): &(ProfileDoc, EvalOptions), label: &str) -> Sweep {
                 let Some((on, to)) = c.mate().and_then(|m| rested_names(doc, m)) else {
                     continue;
                 };
-                // A name an instance's copy carries is spelled in its
-                // part's ids, which no cut of this document holds: it
-                // is inside where the node it is read at is.
-                let foreign = |(_, n): &(RecipeNodeId, StableName)| {
-                    derivation_nodes(n).iter().any(|&id| doc.node(id).is_none())
-                };
-                let inside = |side: &(RecipeNodeId, StableName)| {
-                    if foreign(side) {
-                        cut.contains(&side.0)
-                    } else {
-                        derivation_nodes(&side.1).is_subset(&cut)
-                    }
-                };
-                let outer = match (inside(&on), inside(&to)) {
-                    (false, true) => &on,
-                    (true, false) => &to,
-                    _ => continue,
-                };
+                // The nodes this document spells in a name: what stands
+                // under an instance's mark is its part's.
+                let inside =
+                    |(_, name): &(RecipeNodeId, StableName)| derivation_nodes(name).is_subset(&cut);
+                if inside(&on) == inside(&to) {
+                    continue;
+                }
                 seen.straddling_mates += 1;
-                // A crossing whose outer side is a part's name, read in a
-                // kept instance's copy, has no spelling a record can hold
-                // (issue `a-part-name-in-the-host-is-spelled-in-the-parts-ids`):
-                // it welds two members and goes unrecorded.
-                if edge_count(MateRef::new(placement, c.id)) == 2 && !foreign(outer) {
+                if edge_count(MateRef::new(placement, c.id)) == 2 {
                     welding += 1;
                 }
             }
@@ -207,13 +192,10 @@ fn three_shapes() -> (ProfileDoc, EvalOptions) {
 }
 
 /// The adversary the four-cut sample cannot reach: a family head whose
-/// MASTER was read in a FOREIGN instance. An instance's copy carries
-/// its part's names verbatim (D′3), and `c` is an instance of the same
-/// block part as `a`, so the master is spelled in that part's ids, as
-/// `a`'s is: the head resolves to the family's member and welds it to
-/// `d`. Its outer side, `d`'s face, is a part's
-/// name read in a kept instance's copy, which no crossing can record
-/// yet, so nothing crosses.
+/// MASTER was read in a FOREIGN instance. `c` is an instance of the same
+/// block part as `a`, and its mark on the name says that it is `c`'s, so
+/// the head names nothing in the family over `a`: it resolves to no
+/// member, and no cut leaves it straddling.
 fn foreign_master() -> (ProfileDoc, EvalOptions) {
     let o = blocks_reach(&["rev-xs-f-a", "rev-xs-f-c", "rev-xs-f-d"]);
     let doc = ProfileDoc::empty(DocumentId::derive("rev-xs-foreign"), Tol::witness());
@@ -222,8 +204,8 @@ fn foreign_master() -> (ProfileDoc, EvalOptions) {
     let (doc, c, c_body) = pinned_block(doc, "rev-xs-f-c");
     let (d_ref, d_body) = block_ref("rev-xs-f-d");
     let (doc, d) = insert(doc, fixture::mated_instance(d_ref));
-    // The master is read in `c`, and spelled in the block part's ids;
-    // the door is structural, so it is admitted as written.
+    // The master is read in `c`, whose mark it holds; the door is
+    // structural, so it is admitted as written.
     let (doc, _) = seat(
         doc,
         d,
@@ -255,6 +237,7 @@ fn every_cut_mints_exactly_its_straddling_member_edges() {
         seen.straddling_mates, seen.crossings,
         "an accepted cut left a straddling constraint that is no member edge"
     );
+    assert!(seen.crossings > 0, "no member edge crossed a cut: vacuous");
     eprintln!(
         "shapes: {} accepted, {} refused, {} straddling remainder constraints, {} crossings",
         seen.accepted, seen.refused, seen.straddling_mates, seen.crossings
@@ -271,7 +254,7 @@ fn a_family_head_whose_master_names_a_foreign_instance_still_cannot_cross() {
     assert!(seen.accepted > 0, "the sweep accepted nothing: vacuous");
     assert_eq!(
         seen.crossings, 0,
-        "the outer side is a part's name in a kept instance's copy, so nothing crosses"
+        "the family over `a` has no member that is `c`'s, so nothing crosses"
     );
     eprintln!(
         "foreign: {} accepted, {} refused, {} straddling remainder constraints, {} crossings",

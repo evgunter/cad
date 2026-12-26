@@ -855,8 +855,8 @@ pub struct GatheredCopy<T: Decide + topo::AtRestPolicy> {
     /// read, spelled in the part's document, and `node` the door that
     /// censused it here.
     pub through: Option<RecipeNodeId>,
-    /// The output-body index within the piece's value, which is
-    /// also its name rows' index.
+    /// Which of `var`'s bodies it is: the index that its name rows hold.
+    /// A split's half is its read's one body, and so at 0.
     pub output: u32,
     /// The copy where it stands in its space: its source's body and the
     /// frame it is placed in. A reader that takes it in the product's
@@ -872,7 +872,8 @@ pub struct GatheredCopy<T: Decide + topo::AtRestPolicy> {
 pub struct SolidOrigin {
     /// The product piece the solid came from.
     pub node: RecipeNodeId,
-    /// The output-body index within that piece's value.
+    /// Which of the bodies of the read it was taken through it is
+    /// ([`GatheredCopy::output`]).
     pub output: u32,
     /// The solid's key in the gathered aggregate.
     pub solid: topo::SolidKey,
@@ -1601,7 +1602,8 @@ fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
                         var,
                         cited: cited(doc, node, var),
                         through: None,
-                        ix,
+                        // A half is its read's one body.
+                        ix: if half.is_some() { 0 } else { ix },
                         body,
                         table: Arc::clone(&table),
                         censused: member.censused,
@@ -2201,6 +2203,7 @@ struct Source<T: topo::AtRestPolicy + Decide> {
     /// The instance a part's piece entered through
     /// ([`crate::eval::Piece::through`]).
     through: Option<RecipeNodeId>,
+    /// Which of the bodies of `var` it is, as `table` numbers them.
     ix: u32,
     body: crate::eval::Framed<T>,
     table: Arc<NameTable>,
