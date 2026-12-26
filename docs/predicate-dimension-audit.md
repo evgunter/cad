@@ -1654,7 +1654,8 @@ Flagged, NOT fixed here (dispositions):
   - `geom_core::Period::near` (`period_near_mark`): the half-period
     marks about a reference that pick which copy `t + k·P` of a value
     lies within half a period of it. A tie, a mark decided zero or
-    undecided, takes the upper copy.
+    undecided, takes the upper copy, so the marks are asked for no proof
+    (`k_stats::side_of_a_pick`).
   - `geom_core::Period::above` and `Period::at_or_above`
     (`period_window_end`, a `k_stats::respell` under this row): the side of `a` on which `near`'s copy about
     `a` lies, which decides whether it is lifted a period into
