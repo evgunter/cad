@@ -213,7 +213,13 @@ fn a_shell_that_slides_one_seam_past_another_refuses() {
         panic!("a face of it refuses: {got:?}")
     };
     assert!(
-        matches!(*error, topo::ReplaceFaceError::MovedCornersPass { .. }),
+        matches!(
+            *error,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::Seam,
+                ..
+            }
+        ),
         "{error:?}"
     );
 }

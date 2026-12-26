@@ -1898,7 +1898,7 @@ impl ValidatedProfile<f64> {
         self,
         plane: crate::SketchPlane<U>,
     ) -> Result<ValidatedProfile<U>, ProfileError> {
-        if !plane_is_finite(&plane) {
+        if !plane.is_finite() {
             return Err(ProfileError::PlaneNotFinite);
         }
         Ok(ValidatedProfile {
@@ -2095,17 +2095,6 @@ fn recording_loops<T: StoresFoot, L: LoopInput<T>>(
     Ok((vp, CanonicalStructure { loops }))
 }
 
-/// Whether every component of `plane`'s placement is finite for every
-/// value it stands for ([`Real::is_bounded`]): validation is 2-D and
-/// decides nothing on the plane, but a validated profile carries it.
-fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
-    plane
-        .placement()
-        .components()
-        .iter()
-        .all(|c| c.is_bounded())
-}
-
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
 /// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
@@ -2118,7 +2107,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
 ) -> Result<ValidatedProfile<T>, ProfileError> {
     {
         let band = Band::linear(tol).map_err(ProfileError::Band)?;
-        if !plane_is_finite(&plane) {
+        if !plane.is_finite() {
             return Err(ProfileError::PlaneNotFinite);
         }
 

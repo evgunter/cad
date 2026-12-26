@@ -271,8 +271,8 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 
 ### LOFTMATCH — `crates/sweep/src/loft.rs` (row `cap-plane-refusals-end-as-typed-kernel-defects`)
 
-- `LoftError` `Display`, `SeamStructure` (~295) — the loft verbs — **2**, likely: a wall that validated re-wraps.
-- `LoftError` `Display`, `SectionStructure` (~300) — the loft verbs — **2**, likely: `validate_loft` refuses counts first and the loft's match refuses sections it does not join (`SkinError::Match`), and a loopless section never leaves profile validation (`stacking_fold`'s doc).
+- `LoftError` `Display`, `SeamStructure` (~295) — the loft verbs — **2**, likely: a wall that validated re-wraps. **Gone with PR 11335**: an `unreachable!`.
+- `LoftError` `Display`, `SectionStructure` (~300) — the loft verbs — **2**, likely: `validate_loft` refuses counts first and the loft's match refuses sections it does not join (`SkinError::Match`), and a loopless section never leaves profile validation (`stacking_fold`'s doc). **Gone with PR 11335**: an `unreachable!`.
 
 ### BAND — `crates/sweep/src/blend/mod.rs` (row `blend-surgery-invariant-ends-in-a-tag`)
 

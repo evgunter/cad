@@ -2,8 +2,9 @@
 id: a-tool-of-two-wedges-through-a-holes-side-panics-where-a-null-edge-is-walked
 kind: issue
 title: A ball with a hole flush with a wedge's side panics against a tool of two wedges: site_walks meets a null edge
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -36,12 +37,29 @@ branch `doors/lists-keep-their-entries-review` (`gen7.py 80 6`):
   poles.
 - Ball and tool both mirrored.
 
-With the first wedge alone, unmirrored, all six ops build. So it takes the
-second wedge or the mirror, which was not taken apart.
+With the first wedge alone, unmirrored, all six ops build. It is the second
+wedge that brings the panic: the review of PR 11306 found all 34 of its panicking
+scenes to have two wedges, and 17 of them neither mirrored nor moved.
 
 16 results of the 80 scenes of that set panic so, on four holed balls or more,
 and one more of the 120 of `gen5.py any 120 2` (`any11_balld_140_move@-140`).
 
+## The cause
+
+The least scene is a ball, one hole flush with a side of a wedge over both
+poles, and a second wedge in the same tool. The mirror is not needed, and one
+wedge alone never panics. The hole's chord is minted while the second wedge's
+section is still open, held by a null edge on another loop of the face. The walk
+leaves that loop out. The reach that a turn at a pole is levered at
+(`edge_reach`) read every loop of the face, and asked the null edge for its
+curve.
+
 ## Done when
 
 The scenes build, or refuse typed.
+
+## Done
+
+A null edge adds no arc to the reach, and an open loop's vertices are not read
+for its bound from below (`site_rows`). Row: `sweep`'s
+`a_hole_flush_with_one_of_two_wedges_is_cut`.

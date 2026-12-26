@@ -139,7 +139,7 @@ pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Poin
 ///
 /// # Errors
 ///
-/// The plane reading's; [`BooleanError::coincidence`] on an escalation.
+/// The plane reading's; [`BooleanError::Escalated`] on an escalation.
 pub(super) fn face_side_code<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
@@ -173,7 +173,7 @@ pub(super) fn face_side_code<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation.
+/// [`BooleanError::Escalated`] on an escalation.
 pub(super) fn fan_within_signs<T: Decide>(
     s: &BoolSector<T>,
     apex: &ConeApex<T>,
@@ -295,7 +295,7 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation; the section table's
+/// [`BooleanError::Escalated`] on an escalation; the section table's
 /// refusals; [`BooleanError::CurvedBooleanUnsupported`] on a tangency.
 pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
@@ -447,7 +447,7 @@ pub(super) enum Coaxial<T: geom_core::Real> {
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation.
+/// [`BooleanError::Escalated`] on an escalation.
 pub(super) fn one_cone<T: Decide>(
     (pa, a): (&ConeApex<T>, Vec3<T>),
     (pb, b): (&ConeApex<T>, Vec3<T>),
@@ -513,14 +513,12 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
             | geom_brep::PlaneConeSection::TiltedEllipse(_)
             | geom_brep::PlaneConeSection::OpenConic(_),
         ) => return Ok(Meeting::Rays(Vec::new())),
-        Err(crate::chord_join::JoinError::Escalated { diag, .. }) => {
-            return Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
-                diag,
-            ));
+        Err(section) => {
+            return Err(
+                super::refusal_routes::AskedReading::of_apex_section(&section)
+                    .map_or_else(|| BooleanError::from(section), |asked| asked.raise()),
+            );
         }
-        Err(section) => return Err(BooleanError::from(section)),
     };
     let mut rays = Vec::with_capacity(2);
     for line in lines {
@@ -541,7 +539,7 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation.
+/// [`BooleanError::Escalated`] on an escalation.
 pub(super) fn fans_overlap<T: Decide>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
@@ -600,7 +598,7 @@ pub(super) fn fans_overlap<T: Decide>(
 /// partner holds more than that one face at the apex (a wedge's apex,
 /// fans beside planes), more than one partner reads it, or a face is
 /// touched as well: the gathered cone that reads such a link holds no
-/// fan sector; [`BooleanError::coincidence`] on an escalation.
+/// fan sector; [`BooleanError::Escalated`] on an escalation.
 pub(super) fn nappe_classes<T: Decide>(
     bounds: &[(crate::entity::HalfEdgeKey, Point3<T>)],
     (operand, partners): (Operand, &[super::vtxfac::Partner<T>]),
@@ -802,14 +800,17 @@ mod rows {
             )
         };
         let crossing = |got: &Result<Meeting<f64>, BooleanError>| match got {
-            Err(BooleanError::Escalated {
-                decision:
+            Err(BooleanError::Escalated(diag))
+                if matches!(
+                    diag.decision(),
                     super::super::BooleanDecision::Coincidence(
                         Coincide::CornerCrossing,
                         DeclarationRead::Moot,
-                    ),
-                diag,
-            }) if diag.predicate == Some(FanRead::Parallel.erased()) => *diag,
+                    )
+                ) && diag.predicate == Some(FanRead::Parallel.erased()) =>
+            {
+                *diag
+            }
             other => panic!("unglued planes refuse on the tilt: {other:?}"),
         };
         let zero = 0.1 * b.zero();
@@ -965,7 +966,7 @@ mod rows {
                         Ok(Meeting::Rays(rays)) => {
                             assert!(rays.is_empty(), "apertures apart, {what}")
                         }
-                        Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
+                        Err(BooleanError::Escalated(..)) if !apart && !coaxial => {}
                         other => panic!("apertures apart, {what}: {other:?}"),
                     }
                     // Apertures half the tilt apart: they still cross, and
@@ -981,7 +982,7 @@ mod rows {
                             );
                         }
                         Ok(Meeting::Coincident(_)) => assert!(!apart, "shared, {what}: {got:?}"),
-                        Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
+                        Err(BooleanError::Escalated(..)) if !apart && !coaxial => {}
                         other => panic!("shared, {what}: {other:?}"),
                     }
                     if apart {

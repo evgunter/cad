@@ -179,7 +179,7 @@ fn review_r1_a_seam_touch_is_not_the_users_lever() {
         tol,
     );
     assert!(
-        !matches!(seamed, Err(BooleanError::Escalated { .. })),
+        !matches!(seamed, Err(BooleanError::Escalated(..))),
         "the seam's touch offers the user a lever: {}",
         kind(&seamed)
     );
@@ -199,8 +199,7 @@ pub(crate) fn review3_locate(
         operand,
         face,
         edge,
-        decision,
-        diag,
+        asked,
     } = err
     else {
         println!("{label}: not located: {err:?}");
@@ -215,8 +214,9 @@ pub(crate) fn review3_locate(
     let s = y.face_surface(*face).expect("its surface");
     let short = |s: String| s.chars().take(90).collect::<String>();
     println!(
-        "{label}: {operand:?} {decision:?} {:?}\n  edge {edge:?}: {}\n  face {face:?}: {}",
-        diag.predicate,
+        "{label}: {operand:?} {:?} {:?}\n  edge {edge:?}: {}\n  face {face:?}: {}",
+        asked.decision(),
+        asked.predicate,
         short(format!("{c:?}")),
         short(format!("{s:?}"))
     );

@@ -38,3 +38,24 @@ generic values) grows the same structural record.
 
 **Done when** the bound reads no single evaluation of the profile, and
 a coincidence on a profile family's wall is found in every member.
+
+
+## Read 2026-12-26 (nothing run)
+
+Part of the finding has moved. `lies_on`'s `bounds` closure
+(`crates/editor-core/src/coincide.rs`) now asks
+`ProfileProgram::pieces_listed(doc.nominal_env(), tol, doc)`, not
+`pieces(&doc.var_env::<f64>(), tol)`, and `pieces_listed` hands the
+document in as `BlockMembers`, so a program holding a block lists its
+members.
+
+What stands: it is still one evaluation at the nominal values.
+`pieces_listed` (`program.rs`) calls `resolve_with(env, None, members)` and
+`validate_resolved`, and answers `None` where either refuses; `bounds` then
+answers `false`. The `None` names no family member, so a step reading a
+family index outside a block likely still refuses there (that refusal was
+not traced).
+
+The structural side has a candidate now: `ProfileProgram::partition` is
+"the partition this program's structure draws at generic values", beside
+`structure`. Whether it answers which vertex ends which run was not read.
