@@ -103,11 +103,11 @@ pub use predicate::{
     KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE,
     KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
     MarginTerms, MissReading, MissSource, MissTerms, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
-    OpenSign, RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign,
-    SizedPass, SizedWords, StoredCulprit, Story, SupSpeed, SupSpeedEnds, TwoEnds, UNNAMED_DECISION,
-    UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE,
-    UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound, ZeroAsRead, floor_note,
-    lever_recourse, noted,
+    OpenSign, RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE,
+    SettledSign, Sign, SizedPass, SizedWords, StoredCulprit, Story, SupSpeed, SupSpeedEnds,
+    TwoEnds, UNNAMED_DECISION, UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE,
+    UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound,
+    ZeroAsRead, floor_note, lever_recourse, noted,
 };
 pub use quantity::{self, Notation};
 pub use readable::Readable;

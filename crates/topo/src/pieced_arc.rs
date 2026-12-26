@@ -153,6 +153,7 @@ pub(crate) trait PiecedArc<T: Decide> {
                 Ok(geom_core::Decided {
                     sign: Sign::Zero,
                     margin,
+                    ..
                 }) => return Step::Stop(margin),
                 Ok(_) => {}
                 Err(diag) => read = Some(diag),

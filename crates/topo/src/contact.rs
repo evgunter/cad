@@ -744,7 +744,9 @@ mod tests {
             margin: geom_core::MarginDiag::value(3e-6),
         };
         let (pos, neg) = (by(geom_core::Sign::Positive), by(geom_core::Sign::Negative));
-        let row = |row, by| ContactVerdict::Tangent(TangentRuling::Row { row, by });
+        let row = |row, by: geom_core::Decided| {
+            ContactVerdict::Tangent(TangentRuling::Row { row, by: by.into() })
+        };
         let line = "along their tangent line";
         let cases = [
             (

@@ -2275,7 +2275,7 @@ pub(crate) fn read_sign<U: Decide>(
         }
     };
     match decided {
-        Ok(Decided { sign, margin }) => match sign {
+        Ok(Decided { sign, margin, .. }) => match sign {
             Sign::Positive => RoleRead::Decided(ShellRole::Outer),
             Sign::Negative => RoleRead::Decided(ShellRole::Void),
             Sign::Zero => RoleRead::Unread(RoleUnread(Ok(Classified { margin, band }))),

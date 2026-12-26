@@ -545,6 +545,7 @@ fn the_doors_share_one_verdict_stream_in_decision_order() {
         Ok(Decided {
             sign: Sign::Zero,
             margin: MarginDiag::value(half),
+            predicate: Asked::DoorR.erased(),
         })
     );
     // One indeterminate per door: escalated outcomes are not verdicts,

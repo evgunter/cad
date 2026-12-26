@@ -156,6 +156,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => margin,
         Ok(
             norm @ Decided {
@@ -206,6 +207,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(CarrierVerdict::One {
             relation,
             margin: margin.jointly(parallel),

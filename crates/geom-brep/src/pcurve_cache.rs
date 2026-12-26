@@ -14398,6 +14398,7 @@ fn derive_class_zero<T: Decide>(
                                     Decided {
                                         sign: Sign::Zero,
                                         margin,
+                                        ..
                                     } => {
                                         return Err(Underived::Refused(
                                             OffChart(
@@ -14542,6 +14543,7 @@ fn derive_class_zero<T: Decide>(
                         Decided {
                             sign: Sign::Zero,
                             margin,
+                            ..
                         } => {
                             return Err(Underived::Refused(
                                 OffChart(
@@ -16170,6 +16172,7 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
         Decided {
             sign: Sign::Positive,
             margin,
+            ..
         } => Ok(Err(margin)),
         decided => Ok(Ok((charged, decided))),
     }
@@ -17104,6 +17107,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Negative,
             margin,
+            ..
         } => {
             return Err(OffChart(
                 "the conic reaches past the apex's height, and the apex plane meets the cone \
@@ -17114,6 +17118,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => {
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }

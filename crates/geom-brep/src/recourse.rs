@@ -561,6 +561,8 @@ pub struct Classified {
     pub margin: MarginDiag,
     /// The band that classified it.
     pub band: Band,
+    /// The decision it was classified under.
+    pub predicate: geom_core::Predicate,
 }
 
 /// A decision's decided refusal, carrying the reporting margin it
@@ -582,10 +584,18 @@ impl Refused {
     /// sign that passes.
     #[must_use]
     pub fn of(decided: Decided, band: Band) -> Option<Self> {
-        let Decided { sign, margin } = decided;
+        let Decided {
+            sign,
+            margin,
+            predicate,
+        } = decided;
         match sign {
             Sign::Positive => None,
-            Sign::Zero => Some(Self::Zero(Classified { margin, band })),
+            Sign::Zero => Some(Self::Zero(Classified {
+                margin,
+                band,
+                predicate,
+            })),
             Sign::Negative => Some(Self::Negative { margin }),
         }
     }
@@ -601,6 +611,7 @@ impl Refused {
             Decided {
                 sign,
                 margin: cause.margin,
+                predicate: cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
             },
             cause.band,
         )
@@ -894,14 +905,18 @@ impl SizedDecision {
     /// from the run's; their class does not.
     pub fn standing(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> Standing {
         let at = at.into();
-        let (margin, band) = match arm {
+        let (margin, band, predicate) = match arm {
             RefusedArm::Zero(_) if self.passes.passes_zero() => return Ok(Refusal::InBand),
-            RefusedArm::Zero(Classified { margin, band }) => (margin, band),
-            RefusedArm::Undecided(cause) => (cause.margin, cause.band),
+            RefusedArm::Zero(Classified {
+                margin,
+                band,
+                predicate,
+            }) => (margin, band, Some(predicate)),
+            RefusedArm::Undecided(cause) => (cause.margin, cause.band, cause.predicate),
             RefusedArm::Straddle => return Ok(Refusal::InBand),
             RefusedArm::SignCertain(_) => return self.words(at).sign_certain_standing(),
         };
-        margin.sized_standing(band, self.words(at))
+        margin.sized_standing(band, predicate, self.words(at))
     }
 
     /// **Whether a refusal on `arm` is certainly on this decision's

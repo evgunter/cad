@@ -161,6 +161,7 @@ fn decided(sign: Sign) -> geom_core::Decided {
     geom_core::Decided {
         sign,
         margin: MarginDiag::value(3e-6),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     }
 }
 

@@ -1358,6 +1358,7 @@ fn pair_both<T: Decide>(
     let Ok(geom_core::Decided {
         sign: geom_core::Sign::Zero,
         margin,
+        ..
     }) = gap
     else {
         geom_core::k_stats::splice_superseded(on_a.record);
@@ -2142,7 +2143,7 @@ fn stretches<T: geom::StoresFoot>(
         let q = a.carrier().eval(ta);
         let on = match b.contact(q, tb, band) {
             Ok(None) => continue,
-            Ok(Some(Hit::On { margin, .. })) => geom_core::Decided {
+            Ok(Some(Hit::On { margin, .. })) => geom_core::SettledSign {
                 sign: geom_core::Sign::Zero,
                 margin,
             },
@@ -2160,7 +2161,7 @@ fn stretches<T: geom::StoresFoot>(
                     geom_core::Margin::norm3(q - end),
                     band,
                 ) {
-                    Ok(chord) => chord,
+                    Ok(chord) => chord.into(),
                     Err(diag) => return Err(MeetFault::Escalated(diag.erased())),
                 }
             }

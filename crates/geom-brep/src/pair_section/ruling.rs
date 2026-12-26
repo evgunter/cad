@@ -2501,6 +2501,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => {
                 let phi = geom::mid_param(a, b);
                 Ok(Some(Touch {

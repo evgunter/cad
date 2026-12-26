@@ -4451,6 +4451,7 @@ fn past_the_gap(
             verdict: Refused::Zero(crate::recourse::Classified {
                 margin: zero.margin,
                 band,
+                predicate: zero.decision.name(),
             }),
         });
     }

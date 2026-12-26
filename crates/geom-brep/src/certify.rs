@@ -1040,6 +1040,7 @@ fn row_crossing_verdict<T: Decide>(
                 verdict: Refused::Zero(crate::recourse::Classified {
                     margin: decided.margin,
                     band,
+                    predicate: decided.predicate,
                 }),
             });
         }
@@ -5906,6 +5907,7 @@ fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<Ma
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
                 margin,
+                ..
             }) => Some(margin),
             Ok(_) | Err(_) => None,
         }
@@ -6156,8 +6158,12 @@ fn decide_turn<T: Decide>(
     };
     let not_forward = |refused: NotForward<Escalation<IntervalSpan>>| match refused {
         NotForward::Undecided(cause) => span_escalated(cause.erased()),
-        NotForward::Zero(margin) => CertifyError::IntervalNotForward {
-            verdict: Refused::Zero(Classified { margin, band }),
+        NotForward::Zero(zero) => CertifyError::IntervalNotForward {
+            verdict: Refused::Zero(Classified {
+                margin: zero.margin,
+                band,
+                predicate: zero.predicate,
+            }),
         },
         NotForward::Reversed(margin) => CertifyError::IntervalNotForward {
             verdict: Refused::Negative { margin },
@@ -7013,8 +7019,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 if i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
-                        Ok((DihedralClass::Smooth, margin)) => {
-                            let verdict = Refused::Zero(Classified { margin, band });
+                        Ok((DihedralClass::Smooth, zero)) => {
+                            let verdict = Refused::Zero(Classified {
+                                margin: zero.margin,
+                                band,
+                                predicate: zero.predicate,
+                            });
                             return Err(CertifyError::NotTransverse {
                                 sample: i,
                                 lever: None,

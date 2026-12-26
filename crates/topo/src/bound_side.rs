@@ -1146,6 +1146,7 @@ impl<T: Decide> Tie<T> {
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
+                        predicate: geom_brep::EntersRead::EntersArm.erased(),
                     },
                 })
             }

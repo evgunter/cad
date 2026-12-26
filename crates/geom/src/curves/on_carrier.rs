@@ -600,6 +600,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => Ok(Answered::with(
                 At::On { restarted: false },
                 (self.t, margin, FootReach(self.reach())),
@@ -688,6 +689,7 @@ impl Unread {
             Self::Reading(Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             })) => nearest()
                 .map(|t| Answered::with(At::On { restarted: false }, (t, margin, FootReach(None))))
                 .ok_or(self),

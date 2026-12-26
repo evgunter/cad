@@ -2932,15 +2932,15 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn a_straddle_through_the_rim_cover_ends_in_the_lever_alone() {
         use crate::contact::GlueClass;
-        use geom_core::{Decided, Sign};
+        use geom_core::{SettledSign, Sign};
         let band = band();
         let straddle = geom_core::k_stats::straddle(
             ContainRead::ArcStraddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5 * band.zero()),
             },
-            Decided {
+            SettledSign {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3.0 * band.escalate()),
             },

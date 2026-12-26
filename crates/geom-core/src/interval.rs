@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Against, Decide, Decided, MarginDiag, OpenSign, Sign};
+use crate::predicate::{Against, Decide, MarginDiag, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -1346,7 +1346,7 @@ impl Real for Interval {
 
     /// The decision door over enclosures ([`Real::select_le_zero`]).
     ///
-    /// **Decided** when the comparison holds at every point of the
+    /// **SettledSign** when the comparison holds at every point of the
     /// enclosure: `hi ≤ 0` selects `when_le`, `lo > 0` selects
     /// `when_gt`, each with its decoration capped by the DECIDING
     /// enclosure's — the choice is only as trustworthy as the enclosure
@@ -1791,7 +1791,7 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let band = against.band();
         if !self.is_certified() {
@@ -1821,7 +1821,7 @@ impl Decide for Interval {
                 terminal_sliver,
             });
         };
-        Ok(Decided { sign, margin })
+        Ok(SettledSign { sign, margin })
     }
 }
 

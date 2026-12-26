@@ -216,6 +216,7 @@ pub(crate) fn classified<T: Bounds>(
     let decided = geom_core::Decided {
         sign,
         margin: measured(margin),
+        predicate: decision.predicate(),
     };
     ClassifiedMargin::of(decision.predicate(), decided, band)
 }
@@ -392,6 +393,7 @@ impl<T: Bounds> NotRegulated<T> {
                         let decided = geom_core::Decided {
                             sign,
                             margin: measured(margin),
+                            predicate: geom::RingConvention::Ring.erased(),
                         };
                         irregular(
                             ClassifiedMargin::of(
@@ -1251,6 +1253,7 @@ pub(super) fn decided_as(
         geom_core::Decided {
             sign,
             margin: reading,
+            predicate,
         },
         band,
     )
@@ -1333,6 +1336,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                 let decided = geom_core::Decided {
                     sign: Sign::Zero,
                     margin: reading,
+                    predicate: geom_brep::WedgeRead::Wedge.erased(),
                 };
                 ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.erased(), decided, band)
             });

@@ -72,7 +72,7 @@ use crate::k_stats::{
     decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
     splice_superseded, unshown_in,
 };
-use crate::predicate::{Decided, Indeterminate};
+use crate::predicate::{Decided, Indeterminate, SettledSign};
 use crate::{Band, Decide, Margin, MarginDiag, MarginKind, Sign};
 
 /// What one rung of a ladder read ([`climb`]).
@@ -1338,7 +1338,7 @@ pub fn data_beneath_sum<N: Names>(
     match upper {
         Ok(upper) => N::erase(crate::k_stats::straddle(
             straddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: data,
             },

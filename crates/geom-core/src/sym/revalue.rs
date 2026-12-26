@@ -30,7 +30,7 @@ use std::cell::RefCell;
 
 use super::{Asks, ParamSymbol, SESSION, Sym, SymId};
 use crate::Real;
-use crate::predicate::{Decided, OpenSign, Sign};
+use crate::predicate::{OpenSign, SettledSign, Sign};
 
 /// One decision a `Sym` lane took, in the order it took it (D9).
 #[derive(Clone, Debug)]
@@ -157,7 +157,7 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
 
 /// The hook `Sym`'s decisions call with what they decided: the sign of
 /// the decision [`note`] numbered.
-pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, OpenSign>) {
+pub(super) fn settle(noted: Option<usize>, decided: &Result<SettledSign, OpenSign>) {
     let (Some(i), Ok(d)) = (noted, decided) else {
         return;
     };

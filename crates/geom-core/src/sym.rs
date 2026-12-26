@@ -975,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Against, Decide, Decided, OpenSign, Sign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -6162,7 +6162,7 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, OpenSign> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<SettledSign, OpenSign> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -6197,7 +6197,7 @@ impl<T: Decide> Sym<T> {
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
-                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => Decided {
+                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => SettledSign {
                     margin: d.margin.as_unasked(),
                     ..d
                 },
@@ -6229,9 +6229,9 @@ impl<T: Decide> Sym<T> {
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
-                Ok(Decided { margin, .. }) | Err(OpenSign { margin, .. }) => margin,
+                Ok(SettledSign { margin, .. }) | Err(OpenSign { margin, .. }) => margin,
             };
-            return Ok(Decided {
+            return Ok(SettledSign {
                 sign: Sign::Zero,
                 margin: margin.as_proven(),
             });
