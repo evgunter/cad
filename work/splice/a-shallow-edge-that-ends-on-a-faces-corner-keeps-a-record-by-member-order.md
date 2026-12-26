@@ -2,8 +2,9 @@
 id: a-shallow-edge-that-ends-on-a-faces-corner-keeps-a-record-by-member-order
 kind: issue
 title: A shallow edge that only ends on a face's corner is recorded as lying in the face, in some member orders
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 branch: splice/a-carried-record-reads-again
@@ -33,3 +34,11 @@ and can be asked before any length is.
 **It does harm**: the next operation with a plain block on such a result
 is refused (`CarryRefused`, `Stale` or `Unread`), 48 of 224 that main
 built before PR 10816. So it is mended in PR 11174.
+
+## Closed by PR 11174 (2026-12-26)
+
+An edge rests in a planar face only from cut to cut (the face's boundary, or the
+edge's end), on the plane at both. One that only ends on the face is on the plane
+at one cut, so its record is stale in every order of the members. The rows are
+`an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there` and,
+in the slow set, `an_edge_that_ends_on_a_ramps_corner_leaves_the_next_operation_whole`.

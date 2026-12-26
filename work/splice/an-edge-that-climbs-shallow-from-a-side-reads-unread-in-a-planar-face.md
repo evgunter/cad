@@ -17,18 +17,18 @@ be:** no chain of the review lost one, some 7,100 operations with posts 2 to
 12ε beside a side among them.
 
 Pairs that go unread where main before PR 10816 (`e3f2b080819`) says stale, of
-12,000 poses at each ε, with the answer for a stretch of no length in place:
+12,000 poses at each ε, at the head that landed (`c373198da5c`):
 
 | slope of the edge | 1e-9 | 1e-6 | 1.37e-12 |
 |---|---|---|---|
 | 0.2 and steeper | 0 | 0 | 0 |
-| 0.1 to 0.2 | 30 | 31 | 30 |
-| 0.01 to 0.1 | 318 | 332 | 325 |
-| under 0.01 | 349 | 692 | 344 |
+| 0.1 to 0.2 | 92 | 93 | 92 |
+| 0.01 to 0.1 | 344 | 358 | 352 |
+| under 0.01 | 374 | 742 | 370 |
 
 25 poses of them have the foot on a SPLINE side, with the edge along the side or
 within 3 degrees of it. Probe: `rv11_far.rs` on the branch
-`splice/review2-11174-extra-record-row` (`ecda3c492`), its README beside it.
+`splice/review2-11174-extra-record-row` (`289e00827`), its README beside it.
 
 **Tried, and worse:** looking for the cuts only where the edge is near the
 plane. 294 unread of 5,429 at 1e-9, against 69: that part of the edge runs
