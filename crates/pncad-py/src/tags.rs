@@ -1797,6 +1797,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::EdgeUndescribed => "edge_undescribed",
         BooleanErrorKind::MixedSeam => "mixed_seam",
         BooleanErrorKind::SeamUnspanned => "seam_unspanned",
+        BooleanErrorKind::SeamKindUnbuilt => "seam_kind_unbuilt",
         BooleanErrorKind::TornComponent => "torn_component",
         BooleanErrorKind::ShellWitnessExhausted => "shell_witness_exhausted",
         BooleanErrorKind::CoincidentShell => "coincident_shell",
@@ -2943,6 +2944,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
+        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
         TessellateError::DomainUnread { .. } => "domain_unread",
         TessellateError::MissingEntity { .. } => "missing_entity",
@@ -3630,6 +3632,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",
+        ValidationError::FaceRegionUnbuilt { .. } => "face_region_unbuilt",
         ValidationError::RingWoundWithFace { .. } => "ring_wound_with_face",
         ValidationError::LoopsNotShownApart { .. } => "loops_not_shown_apart",
         ValidationError::LoopPlaceUnread { .. } => "loop_place_unread",
