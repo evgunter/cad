@@ -300,8 +300,8 @@ const BAND: &str = "Escalated";
 /// An edge that runs along the wall's rim, which no reader takes yet.
 const ALONG: &str = "CurvedBooleanUnsupported";
 
-/// Where the union in either order is not `want`, a body being `shape`,
-/// added to `wrong`, so a row goes through all its poses before it fails.
+/// Where the union in either order is not `want`, a body being `shape`, or
+/// is refused as a kernel fault, added to `wrong`, so a row goes through all its poses before it fails.
 fn holds(
     wrong: &mut Vec<String>,
     name: &str,
@@ -314,7 +314,12 @@ fn holds(
     for (i, united) in orders(a, &brick, tol).into_iter().enumerate() {
         let got = match right(name, united, shape, tol) {
             Ok(()) => None,
-            Err(e) => Some(format!("{e:?}")),
+            Err(e) => {
+                if e.refusal().is_err() {
+                    wrong.push(format!("{name}, order {i}: a kernel fault: {e:?}"));
+                }
+                Some(format!("{e:?}"))
+            }
         };
         // The refusal's name, up to its first field.
         let short = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
@@ -548,7 +553,8 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
 /// than the band, and the wall's joint there is closed by the chart's stretch
 /// where the step lies (`topo`'s `decision::JointStep`): at the whole net's,
 /// a sixth more, it is open from 0.85 zeros. At 0.99 the pose refuses before
-/// any joint is read
+/// any joint is read, by how far the rim's vertex stands off the curve that
+/// the brick's face cuts in the wall
 /// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
 #[test]
 fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
