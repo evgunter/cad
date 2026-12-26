@@ -733,9 +733,11 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 }
 
 /// The sketch centre a partial revolve reports for its outer section
-/// ([`super::revolved_caps`]): a one-segment circle's own centre, else
+/// ([`super::revolved_caps`]): a one-segment circle's or ellipse's own
+/// centre, else
 /// the **unweighted mean of the collapsed runs' start vertices and arc
-/// apexes**, the value the cap's fitted origin used to read.
+/// apexes** (an ellipse arc's its point at half its sweep), the value the
+/// cap's fitted origin used to read.
 ///
 /// That mean is not intrinsic to the section: it depends on where the
 /// loop is cut. A circle authored as two unequal arcs reports the mean
@@ -744,16 +746,22 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 /// read for what it is
 /// (`work/lathe/a-partial-revolves-joint-centre-is-contingent-on-the-loops-cuts.md`).
 pub(super) fn section_centre<T: Real>(segs: &[SweptSeg<T>]) -> Point2<T> {
-    if let [seg] = segs
-        && let SweptKind::Arc { arc, .. } = seg.kind.get()
-    {
-        return arc.centre;
+    if let [seg] = segs {
+        match seg.kind.get() {
+            SweptKind::Arc { arc, .. } => return arc.centre,
+            SweptKind::Ellipse(arc) => return arc.ellipse.centre,
+            SweptKind::Line { .. } => {}
+        }
     }
     let mut points = Vec::with_capacity(segs.len() * 2);
     for s in segs {
         points.push(s.a);
-        if let SweptKind::Arc { arc, .. } = s.kind.get() {
-            points.push(arc.apex(s.a, s.b));
+        match s.kind.get() {
+            SweptKind::Line { .. } => {}
+            SweptKind::Arc { arc, .. } => points.push(arc.apex(s.a, s.b)),
+            SweptKind::Ellipse(arc) => {
+                points.push(arc.ellipse.point_from(s.a, T::from_f64(0.5)));
+            }
         }
     }
     // The count is summed in `T` beside the coordinates, one per point,

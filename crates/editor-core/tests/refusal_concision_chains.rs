@@ -2343,6 +2343,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::EllipseUnbuilt {
                 loop_index: 0,
                 segment_index: 3,
+                off: sweep::EllipseOffAxis::Principal,
             },
         ),
         ("NonFiniteAxis", E::NonFiniteAxis),

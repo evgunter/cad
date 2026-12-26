@@ -42,6 +42,10 @@ pub(super) fn wall_surface<T: Decide>(
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
             radius,
         },
+        WallKind::Spheroid { center_sk, radii } => Surface::Spheroid {
+            frame: frame.chart().with_origin(frame.foot3(center_sk)),
+            radii,
+        },
         WallKind::Torus { center_sk, ring } => Surface::Torus {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
             ring,

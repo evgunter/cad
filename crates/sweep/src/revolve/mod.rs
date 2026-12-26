@@ -590,19 +590,19 @@ pub enum RevolveError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
-    /// A segment is an ellipse arc, whose wall is not built yet: a
-    /// spheroid where the arc's centre and a principal direction are on
-    /// the axis
-    /// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
-    /// and a NURBS wall otherwise
+    /// An ellipse arc sweeps no spheroid, since its centre is off the axis
+    /// or neither principal direction lies along it, and the NURBS wall it
+    /// sweeps instead is not built yet
     /// (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
-    /// The profile may be valid. Which of the two it is is not decided,
-    /// since both refuse.
+    /// The profile may be valid, and whether the arc's interior crosses
+    /// the axis is not asked.
     EllipseUnbuilt {
         /// Canonical index of the loop.
         loop_index: usize,
         /// Canonical index of the segment.
         segment_index: usize,
+        /// What puts it off the axis.
+        off: EllipseOffAxis,
     },
     /// The axis direction's length is **not a finite number**: its
     /// components overflow the norm (past ~1e154), or one of them is
@@ -909,11 +909,17 @@ geom_core::decisions! {
         LineRadial,
         /// A line's axial run: zero makes its wall a plane annulus.
         LineAxial,
-        /// An arc centre's distance from the axis: zero makes a sphere.
+        /// An arc centre's distance from the axis: zero makes a sphere, or
+        /// an ellipse arc's spheroid.
         ArcCenter,
+        /// A principal direction of an ellipse arc centred on the axis
+        /// against it: the sine between them at the greater semi-axis, zero
+        /// for the direction that makes the arc's wall a spheroid.
+        EllipsePrincipal,
         /// Whether an arc whose circle reaches the axis stops short of the
         /// circle's point of least radius: the turn from its start to that
-        /// point less its span, at its radius.
+        /// point less its span, at its radius. An ellipse arc's turn is
+        /// its eccentric anomaly's, at the lesser semi-axis.
         ArcInterior,
         /// An off-axis arc's circle's reach of the axis: its centre's
         /// distance less its radius, positive a ring torus and otherwise a
@@ -926,9 +932,20 @@ geom_core::decisions! {
     }
 }
 
+/// **What keeps an ellipse arc's wall from being a spheroid**
+/// ([`RevolveError::EllipseUnbuilt`]), decided past the band.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EllipseOffAxis {
+    /// The centre is off the axis ([`ClearanceDecision::ArcCenter`]).
+    Centre,
+    /// The centre is on it, and neither principal direction lies along it
+    /// ([`ClearanceDecision::EllipsePrincipal`]).
+    Principal,
+}
+
 impl ClearanceDecision {
-    /// Whether the margin is a size the user chose. The interior's is
-    /// a turn. The line runs select the wall's form (zero a cylinder or
+    /// Whether the margin is a size the user chose. The interior's and
+    /// the principal direction's are turns. The line runs select the wall's form (zero a cylinder or
     /// a plane annulus, either sign a cone), and the centre's distance
     /// selects a sphere (zero) or not, each passing on any definite
     /// sign. The reach is the distance the circle keeps from the axis,
@@ -945,6 +962,7 @@ impl ClearanceDecision {
             Self::LineRadial => ("the line", "runs parallel to the revolve axis"),
             Self::LineAxial => ("the line", "runs square to the revolve axis"),
             Self::ArcCenter => ("the centre of the arc", "lies on the revolve axis"),
+            Self::EllipsePrincipal => ("an axis of the ellipse arc", "lies along the revolve axis"),
             Self::ArcInterior => ("the arc", "keeps its interior off the revolve axis"),
             Self::ArcReach => ("the circle of the arc", "stays clear of the revolve axis"),
             Self::ApexEnd => (
@@ -986,10 +1004,17 @@ impl RevolveError {
             Self::EllipseUnbuilt {
                 loop_index,
                 segment_index,
+                off,
             } => write!(
                 f,
-                "profile loop {loop_index} segment {segment_index} {}",
-                crate::swept::ELLIPSE_UNBUILT
+                "profile loop {loop_index} segment {segment_index} is an ellipse arc {}, whose \
+                 wall the kernel does not build yet. Recourse: centre the ellipse on the revolve \
+                 axis with one of its axes along it, or draw the segment with lines and circular \
+                 arcs",
+                match off {
+                    EllipseOffAxis::Centre => "centred off the revolve axis",
+                    EllipseOffAxis::Principal => "with neither of its axes along the revolve axis",
+                }
             ),
             Self::NonFiniteAxis => write!(
                 f,
@@ -1220,19 +1245,6 @@ impl RevolveError {
 
 geom_brep::ended_by_write!(RevolveError);
 
-impl RevolveError {
-    /// The refusal of an ellipse arc of loop `loop_index`.
-    pub(crate) fn ellipse_unbuilt(
-        loop_index: usize,
-        crate::swept::EllipseUnbuilt { segment_index }: crate::swept::EllipseUnbuilt,
-    ) -> Self {
-        Self::EllipseUnbuilt {
-            loop_index,
-            segment_index,
-        }
-    }
-}
-
 impl std::error::Error for RevolveError {}
 
 impl From<EulerOpError> for RevolveError {
@@ -1250,7 +1262,19 @@ impl From<EulerOpError> for RevolveError {
 /// decided per wall class (`axis::WallKind`, `axis::classify_segment`)
 /// and not per segment, so this verb needs nothing beyond the shared
 /// record — unlike `extrude`, which wraps it to add an orientation bit.
-pub(super) use crate::swept::{SweptSeg, swept_segments};
+///
+/// An ellipse arc is one of its kinds: whether the revolve builds its wall
+/// is the axis's to say ([`axis::classify_segment`]).
+pub(super) type SweptSeg<T> = crate::swept::SweptSeg<T, crate::swept::SweptEllipse<T>>;
+
+/// [`crate::swept::swept_segments`], every kind taken.
+pub(super) fn swept_segments<T: Real>(
+    lp: &profile::ValidatedLoop<T>,
+    reverse: bool,
+) -> Vec<SweptSeg<T>> {
+    let Ok(segs) = crate::swept::swept_segments(lp, reverse);
+    segs
+}
 
 /// **A partial revolve's angle `t`, classified** (module docs) at the
 /// profile's widest radius `r_max`: definitely nonzero
@@ -1422,7 +1446,7 @@ impl<T: Decide> Classified<T> {
         let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
         // ---- The side (module docs: axis): a profile to the axis's left
         // builds as the same turn about the reversed axis. ----
-        let reach = axis::RadialReach::of(profile, &authored)?;
+        let reach = axis::RadialReach::of(profile, &authored);
         let (frame, revolution) = if reach.lies_left(band) {
             let revolution = match revolution {
                 Revolution::Full => Revolution::Full,
@@ -1456,11 +1480,8 @@ impl<T: Decide> Classified<T> {
             .loops()
             .iter()
             .enumerate()
-            .map(|(li, lp)| {
-                swept_segments(lp, if full && li > 0 { false } else { reverse })
-                    .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))
-            })
-            .collect::<Result<_, _>>()?;
+            .map(|(li, lp)| swept_segments(lp, if full && li > 0 { false } else { reverse }))
+            .collect();
         let mut classes = Vec::with_capacity(loops.len());
         for (li, segs) in loops.iter().enumerate() {
             classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
@@ -1508,6 +1529,11 @@ mod tests {
             (
                 ClearanceDecision::ArcCenter,
                 "whether the centre of the arc at loop 0 segment 2 lies on the revolve axis",
+                LEVER,
+            ),
+            (
+                ClearanceDecision::EllipsePrincipal,
+                "whether an axis of the ellipse arc at loop 0 segment 2 lies along the revolve axis",
                 LEVER,
             ),
             (
