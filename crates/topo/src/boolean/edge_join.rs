@@ -4766,6 +4766,99 @@ mod pair_carrier {
         );
     }
 
+    /// **A run of joins taken outward by turns leaves no vertex it took off
+    /// the edge that is left.** The top's chord as a bow whose vertices are
+    /// joined from the middle out, one end and then the other, each a further
+    /// half of the run away and `0.15` zeros off the line of the edge as it
+    /// stands. Each reading alone is Zero. Red where every join reads the two
+    /// edges as the last join left them, and nothing reads the vertices that
+    /// earlier joins took: they are left several zeros off.
+    #[test]
+    fn a_run_joined_outward_by_turns_keeps_every_vertex_it_took_on_its_edge() {
+        let (tol, zero) = (tol(), band().zero());
+        let mut reach = vec![0.0_f64, 40.0 * zero];
+        while reach[reach.len() - 1] * 1.5 < 0.45 {
+            reach.push(reach[reach.len() - 1] * 1.5);
+        }
+        let line_at =
+            |[(ax, ay), (bx, by)]: [(f64, f64); 2], x: f64| ay + (by - ay) * (x - ax) / (bx - ax);
+        // The bow, along the chord and off it, and the vertices to join.
+        let mut bow = vec![(0.0, 0.0), (reach[1], 0.0)];
+        let mut order = Vec::new();
+        let turns = (2..reach.len()).flat_map(|i| [reach[i], -reach[i - 1]]);
+        for x in turns {
+            let run = [bow[0], bow[bow.len() - 1]];
+            let next = (x, line_at(run, x) + 0.15 * zero);
+            if x > 0.0 {
+                order.push(run[1]);
+                bow.push(next);
+            } else {
+                order.push(run[0]);
+                bow.insert(0, next);
+            }
+        }
+        let ends = [bow[0], bow[bow.len() - 1]];
+        let place = |(x, y): (f64, f64)| {
+            let off = (y - line_at(ends, x)) / core::f64::consts::SQRT_2;
+            Point3::new(0.5 + x + off, 0.5 + x - off, 1.0)
+        };
+        let mut path = vec![Point3::new(0.0, 0.0, 1.0)];
+        path.extend(bow.iter().map(|&p| place(p)));
+        path.push(Point3::new(1.0, 1.0, 1.0));
+
+        let (mut body, top) = cube_top::<f64>();
+        let mut he = leaving(&body, top, [0.0, 0.0, 1.0]);
+        let mut chords = Vec::new();
+        let (last, inner) = path.split_last().unwrap();
+        for pair in inner.windows(2) {
+            let site = MevSite::Fan { he1: he, he2: he };
+            let line = crate::test_support::line(pair[0], pair[1]);
+            let made = body.mev(site, pair[1], line, tol).unwrap();
+            chords.push(made.edge);
+            he = made.he_minus;
+        }
+        let site = MefSite::Chords {
+            he1: he,
+            he2: leaving(&body, top, [1.0, 1.0, 1.0]),
+        };
+        let line = crate::test_support::line(inner[inner.len() - 1], *last);
+        let made = body.mef(site, line, FaceSurface::Inherit, tol).unwrap();
+        chords.push(made.edge);
+        plane_and_describe(&mut body, &chords);
+
+        let mut taken = Vec::new();
+        for at in order.into_iter().map(place) {
+            let w = body
+                .vertices()
+                .map(|(v, _)| v)
+                .find(|&v| point(&body, v).distance(at) < 1e-13)
+                .unwrap();
+            // A run that refuses, or that leaves a vertex, stops.
+            match join_all(&mut body, band(), tol, &|v| v == w, &BTreeSet::new()) {
+                Ok((joins, ..)) if joins.len() == 1 => taken.push(at),
+                _ => break,
+            }
+        }
+        assert!(taken.len() > 1, "the run begins");
+        let off = |p: Point3<f64>| {
+            body.edges()
+                .map(|(e, _)| {
+                    let (s, t) = body.edge_vertices(e).unwrap();
+                    let (s, t) = (point(&body, s), point(&body, t));
+                    let run = t - s;
+                    let along = ((p - s).dot(run) / run.dot(run)).clamp(0.0, 1.0);
+                    p.distance(s + run * along)
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let worst = taken.iter().map(|&p| off(p)).fold(0.0, f64::max) / zero;
+        assert!(
+            worst < 2.0,
+            "of {} vertices taken, one stands {worst} zeros off the edges left",
+            taken.len()
+        );
+    }
+
     #[test]
     fn a_bent_chord_reads_alike_whichever_piece_the_arena_lists_first() {
         let read = |from_far: bool| {
