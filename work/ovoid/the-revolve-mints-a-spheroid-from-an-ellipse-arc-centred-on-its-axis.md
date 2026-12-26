@@ -2,7 +2,7 @@
 id: the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis
 kind: unit
 title: The revolve mints a Spheroid wall from an ellipse arc centred on its axis with a principal direction along it, full and partial, and the body is at rest
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: H
