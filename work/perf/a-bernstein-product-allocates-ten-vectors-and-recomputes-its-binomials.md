@@ -68,4 +68,30 @@ before and after:
 | union (two bricks) | 27,675,400 | 24,456,637 | -11.6% |
 | revolve (washer) | 25,722,404 | 18,320,599 | -28.8% |
 
-What is left of the rise is the reader reading, not allocating.
+What was left of the rise was taken for the reader reading. It was not:
+see below.
+
+## The heap again, 2026-12-26
+
+One more hole in a plate of 99 still spent 39% of its instructions in the
+contact reader (`geom_brep::contact`), and a third of that was the heap and
+the grids' general fold on rows of a few coefficients. Two changes take it
+out: a form of degree seven or less is held in place
+(`contact/coefficients.rs`), and `row_product` states its own fold, a
+coefficient at a time (`row_product_terms`), so a product fills the row its
+caller holds. No bit moves. Instructions in millions, one thread, release,
+on main `0f02009a3cc` and with the change:
+
+| operation | before | after | change |
+|---|---|---|---|
+| one more hole, 24 | 363.6 | 313.9 | -13.7% |
+| one more hole, 99 | 1,386.7 | 1,196.8 | -13.7% |
+| one more hole, 199 | 2,783.8 | 2,417.1 | -13.2% |
+| one more dimple, 24 | 564.4 | 537.1 | -4.8% |
+| the finish of an extrusion, 99 holes | 869.7 | 749.1 | -13.9% |
+| one more hole, 9, at `Interval` | 1,208.5 | 1,195.9 | -1.0% |
+| the finish, 9 holes, at `Interval` | 494.9 | 488.8 | -1.2% |
+
+The reader is 358 million of the 1,197 that are left at 99 holes, and most of
+it is arithmetic. That an edge's contact is read more than once for each cut
+is `an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer`.
