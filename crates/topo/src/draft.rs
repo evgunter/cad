@@ -2001,29 +2001,35 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         moved: &[(VertexKey, Point3<T>)],
     ) -> Result<Vec<(EdgeKey, Redescription<T>)>, DraftError<T>> {
         let points = moved.iter().copied().collect();
-        let mut out = Vec::new();
-        for mut plan in core::mem::take(&mut self.plans) {
-            let edge = plan.edge;
-            let sides = crate::edge_faces(self.body, edge);
-            // One between two planes placed its corners, and is their chord.
-            if sides.iter().all(|&f| is_flat(self.body, f)) {
-                continue;
-            }
+        let mut plans = core::mem::take(&mut self.plans);
+        // One between two planes placed its corners, and is their chord.
+        plans.retain(|plan| {
+            let sides = crate::edge_faces(self.body, plan.edge);
+            !sides.iter().all(|&f| is_flat(self.body, f))
+        });
+        let loops: Vec<_> = plans
+            .iter()
+            .map(|plan| crate::replace_face::on_loop(self.body, plan, &plans, &points))
+            .collect();
+        for (plan, on_loop) in plans.iter_mut().zip(&loops) {
             let ended = match plan.refused.take() {
                 Some(refused) => Err(refused),
                 None => crate::replace_face::end_derived(
-                    &mut plan,
+                    plan,
+                    on_loop.as_ref(),
                     &points,
-                    self.band,
-                    self.tol,
+                    (self.band, self.tol),
                     T::spline_foot(),
                 ),
             };
-            ended.map_err(|error| self.refusal(Cell::Edge(edge), error))?;
-            self.keeps_forward(edge, &plan.spec, moved)?;
-            crate::replace_face::held_to_its_reading(&mut plan, self.band)
-                .map_err(|error| self.refusal(Cell::Edge(edge), error))?;
-            out.push((edge, Redescription::TakesCurve(plan.spec)));
+            ended.map_err(|error| self.refusal(Cell::Edge(plan.edge), error))?;
+            self.keeps_forward(plan.edge, &plan.spec, moved)?;
+        }
+        let mut out = Vec::with_capacity(plans.len());
+        for mut plan in plans {
+            crate::replace_face::read_over_its_span(&mut plan, self.band)
+                .map_err(|error| self.refusal(Cell::Edge(plan.edge), error))?;
+            out.push((plan.edge, Redescription::TakesCurve(plan.spec)));
         }
         Ok(out)
     }
