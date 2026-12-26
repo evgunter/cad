@@ -1,0 +1,21 @@
+(ONEROUND orchestrator) You reviewed the unit on corner readings (the embedding certificate's walk at a corner) at its first frozen head. Now read its FIX PASS. The other reviewer gets this same text. Review the FROZEN head `83a679031ff85b7a8bc84d786e6a84a0a963b4ff` (on `oneround/corner-readings-main`) and nothing later. Main is merged into it, at `8199263fc2`: `git diff 8199263fc2 83a679031f` is the whole unit against main, and `343b269163` is the fix pass before that merge and before its last changes. The body is `analysis/oneround/corner-readings/BODY.md` on the head.
+
+THE CURE. Both first reviews came to one thing: a reader concluded something from "the cell lies inside this enclosure" and did not ask how wide the enclosure is. The fix makes that question one type, `JointEnd`, whose constructor alone measures the enclosure in metres and gives a value only where it lies in a ball of 2ε. A reader that concedes anything has to take one.
+
+WHAT TO DO.
+
+1. **Your own findings first.** For each finding of your first report: cured, cured in part, argued down, or not addressed, and how you know. For each MAJOR run the case that showed it, on this head. A cure that is a second copy of the check, or that moves the defect to a neighbour, is not one.
+2. **The type.** Is there any reader left that concedes, names, covers, drops or empties something on an enclosure and takes no `JointEnd`? Look at every reader that the README's "What an enclosure lets a reader claim" governs, and not at the named ones only. Can a `JointEnd` be had without the measure, or be used for another end than the one that it measured? Is the measure in metres where a chart's coordinate is an angle, on a large radius and on a tiny one?
+3. **What is new since your report**, since nobody but the lane has read it:
+   - the sixth reader: an edge's cover counts an end to its far bound only for a `JointEnd`;
+   - `clearance::turn_start`: where the window of EVERY clearance question starts, in the gap that a face leaves round the turn, at 1/√2 of it. Can a face, a seam or a hole lie where the window's start is now? A face that spans the turn, two faces with different gaps, a gap an ulp wide, a gap at the seam itself, an enclosure whose ends cross the turn. This one can certify a body wrongly if it is wrong, so give it your best attack;
+   - a line in a turned chart read by the stored line's rule; `copies_near`; the cut count in place of a depth, and main's budget rows under it.
+4. **Wrong certificates.** Try again to make a body certify that crosses itself near a corner, at 1e-9, 1e-6 and 1.37e-12, at `f64` and at `Interval`, with the shapes that worked for you before and with ones that aim at item 3. One is a MAJOR.
+5. **Lost bodies.** Any solid that main certifies at `8199263fc2` and this head refuses, beyond what the README lists as *Not yet*.
+6. **The rows.** Do the planted changes named in the body's table red what it says, on THIS head? The lane ran them before the merge and not after. Take the five that you trust least.
+
+WHAT THE LANE RAN, so that you need not repeat it: fast sets of geom-core, topo, sweep and editor-core at the default ε, 15,821 of 15,821; the unit's rows at the three ε; 245 slow rows at the default ε; at the least ε 12 of them fail, and the same 12 fail on main. **One row has no answer**: `a_rod_turned_in_the_tangent_plane_…` at the least ε, stopped after an hour.
+
+METHOD, as in your first brief: your own worktree and target directory; a `Compiling <crate>` line before you trust a run; nothing with `--all-features` that runs slowly; no branch under `analysis/opus-first/` or any other branch of `analysis/`; no push to the unit's branch; no model named; no Co-Authored-By trailer.
+
+THE REPORT. Add `review/corner-readings/fix-pass.md` to your own review branch, and push it once, when it is final. A VERDICT on the same ladder; your first findings with what became of each; new findings as MAJOR / MINOR / NOTE with a confidence, and each MAJOR marked DEMONSTRATED or BY-INSPECTION; a `## Style` section for what is new; what you executed, with counts, and what you only read. Then send me the branch, the sha, the verdict, each MAJOR in one line and the counts, in at most 50 lines. Then stop.
