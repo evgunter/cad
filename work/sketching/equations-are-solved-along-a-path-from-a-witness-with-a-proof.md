@@ -2,10 +2,11 @@
 id: equations-are-solved-along-a-path-from-a-witness-with-a-proof
 kind: unit
 title: A system of equations is solved along a straight path from a witness, with a proof that the solution is unique all the way
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H
+branch: sketching/solve-from-a-witness
 ---
 
 DESIGN `[sketches.drawing]` and `[sketches.solve]`; W2, W3, W6 and W7 in
