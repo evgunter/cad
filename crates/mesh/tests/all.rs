@@ -60,6 +60,8 @@ mod a_certified_mesh_is_within_delta_far_from_the_origin;
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_face_across_its_walls_seam_meshes.rs"]
 mod a_face_across_its_walls_seam_meshes;
+#[path = "a_filleted_rods_cap_meshes.rs"]
+mod a_filleted_rods_cap_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
 mod a_fraction_of_a_turn_counts_alike;
 #[path = "a_remnant_keeps_its_seam.rs"]

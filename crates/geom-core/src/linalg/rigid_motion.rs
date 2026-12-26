@@ -139,8 +139,8 @@
 //!   `w`'s, the reference yields to it.
 //! - [`RigidMotion::from_stated_directions`] — the same two directions
 //!   as a file or a saved document states them, at `f64`: kept as stated
-//!   where nothing brings them nearer square, so a frame written and read
-//!   back is the frame it was.
+//!   where nothing brings them nearer square, so a frame once read is
+//!   written and read again bit for bit.
 //! - [`RigidMotion::least_turn`] — the least turn carrying one
 //!   direction witness onto another, with no normalized axis and no
 //!   angle (the quaternion matrix near the pole, the Rodrigues form away

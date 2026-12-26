@@ -288,8 +288,8 @@ pub enum PoseRefusal {
     InBand {
         /// The rung.
         rung: PoseRung,
-        /// Its diagnostics.
-        diag: Indeterminate,
+        /// Its reading.
+        diag: PoseMargin,
     },
     /// A meter the rung reads refused: the reading's own error is not
     /// definitely inside the band. No margin says how far it was.
@@ -312,10 +312,18 @@ pub enum PoseRefusal {
     Fault(&'static str),
 }
 
+crate::door_margin::door_margin! {
+    /// **The reading a pose rung left in band** ([`PoseRefusal::InBand`]).
+    PoseMargin
+}
+
 impl PoseRefusal {
     /// A rung's escalation.
     pub(super) const fn in_band(rung: PoseRung) -> impl Fn(Indeterminate) -> Self {
-        move |diag| Self::InBand { rung, diag }
+        move |diag| Self::InBand {
+            rung,
+            diag: PoseMargin::of(diag),
+        }
     }
 
     /// Whether a rung read in its zero band where the class needs it
@@ -351,12 +359,12 @@ fn zero_band<N: geom_core::decision::Names>(
 ) -> PoseRefusal {
     PoseRefusal::InBand {
         rung,
-        diag: N::erase(geom_core::k_stats::gate_rejection(
+        diag: PoseMargin::of(N::erase(geom_core::k_stats::gate_rejection(
             name,
             decided,
             band,
             geom_core::SizedPass::NonZero,
-        )),
+        ))),
     }
 }
 
@@ -640,7 +648,7 @@ impl Constant {
         match self {
             Self::Apart => Ok(Pose::Apart),
             Self::Lies(_) => on_surface(span, surface, band),
-            Self::Straddle(diag) => Err(PoseRefusal::InBand { rung, diag }),
+            Self::Straddle(diag) => Err(PoseRefusal::in_band(rung)(diag)),
         }
     }
 }
@@ -669,10 +677,7 @@ pub(super) fn within<T: ScalarLanes>(
     ) {
         Ok(BandReading::Within { margin }) => Ok(Some(margin)),
         Ok(BandReading::Off { .. }) => Ok(None),
-        Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::InBand {
-            rung: PoseRung::WithinBand,
-            diag,
-        }),
+        Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::in_band(PoseRung::WithinBand)(diag)),
         Err(BandRefusal::Limit(limit)) => Err(PoseRefusal::KernelLimit(limit)),
     }
 }
@@ -1075,9 +1080,8 @@ fn lies_in_plane<T: Decide>(
         .carrier()
         .cover_over(geom::cover::ParamWindow::new(t0, t1))
         .ok()?;
-    let (least, most) = cover.range_along(n);
-    let at = (origin - Point3::origin()).dot(n);
-    let farthest = (least - at).abs().max((most - at).abs());
+    let (least, most) = cover.range_along(origin, n);
+    let farthest = least.abs().max(most.abs());
     k_stats::ask(
         SplinePlaneRead::InPlane,
         || {
@@ -1370,7 +1374,7 @@ fn spiric_plane<T: ScalarLanes>(
         geom::SpiricReader::CurveFace.sites(),
         band,
     )
-    .map_err(PoseRefusal::in_band(PoseRung::SpiricRegime))?
+    .map_err(|why| PoseRefusal::in_band(PoseRung::SpiricRegime)(why.erased()))?
     {
         geom::SpiricRegime::TwoOvals => {}
         regime @ (geom::SpiricRegime::ThroughAxis | geom::SpiricRegime::PastInnerEquator) => {
@@ -1390,13 +1394,15 @@ fn spiric_plane<T: ScalarLanes>(
                 .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
-                diag: geom_core::k_stats::gate_rejection(
-                    name,
-                    read,
-                    band,
-                    geom_core::SizedPass::Positive,
-                )
-                .erased(),
+                diag: PoseMargin::of(
+                    geom_core::k_stats::gate_rejection(
+                        name,
+                        read,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )
+                    .erased(),
+                ),
             });
         }
     }
@@ -2041,7 +2047,7 @@ pub(super) fn line_cone_read<T: Decide>(
                 )),
                 Err(diag) => Err(PoseRefusal::InBand {
                     rung: PoseRung::Discriminant,
-                    diag: diag.erased(),
+                    diag: PoseMargin::of(diag.erased()),
                 }),
             };
             Ok(ConeRead::Graze {
@@ -2167,7 +2173,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|res|/|F|`.
+    /// its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2292,7 +2298,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
 /// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|res|/|F|` where `F` is a cone's form.
+/// `|F|/|res|` where `F` is a cone's form.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -2531,7 +2537,7 @@ fn first_harmonic<T: ScalarLanes>(
                 )),
                 Err(diag) => Err(PoseRefusal::InBand {
                     rung: PoseRung::Extreme,
-                    diag: diag.erased(),
+                    diag: PoseMargin::of(diag.erased()),
                 }),
             }
         });
@@ -2604,7 +2610,7 @@ fn conic_apex<T: Decide>(
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
             rung: PoseRung::ApexSpread,
-            diag: diag.erased(),
+            diag: PoseMargin::of(diag.erased()),
         }),
         Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
             rung: PoseRung::ApexSpread,

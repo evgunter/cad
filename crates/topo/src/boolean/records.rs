@@ -87,6 +87,18 @@ pub enum CarryRefusal {
         /// The pair of images.
         cells: [Cell; 2],
     },
+    /// What the op made of `cell`, a face input record `record` names,
+    /// could not be read: whether a cut runs inside the face or along its
+    /// boundary turns on whether the cut's edge and another edge between
+    /// the same two points run one path, and the census's reading of that
+    /// pair escalated or did not settle. The boolean raises it, whose cuts
+    /// mint such edges.
+    DivisionUnread {
+        /// The record's index in the input's list.
+        record: u32,
+        /// The face, in the keys of the record's own body.
+        cell: Cell,
+    },
     /// Input record `record`'s two cells do not meet where the op put
     /// them, nor on a cell the op removed, and the op moved neither
     /// whole: a touch the op's lineage says is still there, and the
@@ -122,6 +134,7 @@ impl CarryRefusal {
             Self::Pair { .. } => "lands only on cells that are one or adjacent",
             Self::Parted { .. } => "lands on two bodies, parted off the cut: a lineage defect",
             Self::Unread { .. } => "could not be read where it divided the touch",
+            Self::DivisionUnread { .. } => "lies on a face it cut, along a line it could not read",
             Self::Stale { .. } => "no longer touches where it put the touch",
             Self::MintedMeeting { .. } => "meets where it minted cells it cannot back",
         }
@@ -152,6 +165,7 @@ impl CarryRefusal {
             | Self::Pair { record, .. }
             | Self::Parted { record }
             | Self::Unread { record, .. }
+            | Self::DivisionUnread { record, .. }
             | Self::Stale { record }
             | Self::MintedMeeting { record, .. } => record,
         }
@@ -166,7 +180,7 @@ impl CarryRefusal {
             }
         };
         match &mut self {
-            Self::Unmapped { cell, .. } => name(cell),
+            Self::Unmapped { cell, .. } | Self::DivisionUnread { cell, .. } => name(cell),
             Self::Unread { cells, .. } | Self::MintedMeeting { cells, .. } => {
                 cells.iter_mut().for_each(name);
             }
@@ -182,6 +196,7 @@ impl CarryRefusal {
             | Self::Pair { record, .. }
             | Self::Parted { record }
             | Self::Unread { record, .. }
+            | Self::DivisionUnread { record, .. }
             | Self::Stale { record }
             | Self::MintedMeeting { record, .. } => *record = index,
         }
@@ -220,6 +235,11 @@ impl core::fmt::Display for CarryRefusal {
                 f,
                 "whether record {record}'s touch is on {cells} could not be read",
                 cells = geom_core::prose::List(cells)
+            ),
+            Self::DivisionUnread { record, cell } => write!(
+                f,
+                "whether the cut through record {record}'s cell {cell} runs inside it or \
+                 along its boundary could not be read"
             ),
             Self::Stale { record } => write!(
                 f,
@@ -918,6 +938,28 @@ pub(in crate::boolean) fn minted_read(
         .collect()
 }
 
+/// **The face pairs of a body that `rows`' face–face rows name**, `cells`
+/// giving the body's cells of a record cell: what each edge–face row is
+/// confirmed beside ([`crate::census::RecordConfirm::meets`]), since a rim
+/// that ends a tangent line's touch is read off the line its wall and the
+/// face touch along.
+fn faces_beside(
+    rows: &[[Cell; 2]],
+    cells: impl Fn(Cell) -> Vec<Cell>,
+) -> crate::census::TouchingFaces {
+    let faces = |c: Cell| {
+        cells(c).into_iter().filter_map(|c| match c {
+            Cell::Face(f) => Some(f),
+            Cell::Vertex(_) | Cell::Edge(_) => None,
+        })
+    };
+    rows.iter()
+        .filter(|row| matches!(row, [Cell::Face(_), Cell::Face(_)]))
+        .flat_map(|&[a, b]| faces(a).flat_map(move |a| faces(b).map(move |b| (a, b))))
+        .flat_map(|(a, b)| [(a, b), (b, a)])
+        .collect()
+}
+
 /// **The one carry's placement** (D1): each of `rows`, a record's two
 /// input cells, put on the pairs drawn from its cells' images under
 /// `lineage` that a side holds. Where the lineage held both cells
@@ -933,6 +975,10 @@ pub(in crate::boolean) fn minted_read(
 /// meeting ([`Landing::minted`]); every other pair by its confirm of a
 /// record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
+///
+/// Each pair is read beside the face pairs that `rows` name in the same
+/// body ([`faces_beside`]), since an edge that ends a line touch is read
+/// off the line its own face and the other touch along.
 ///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
@@ -982,6 +1028,21 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     region: Option<T::RegionLane>,
 ) -> Result<Vec<Landing<T>>, CarryRefusal> {
     let mut out = Vec::new();
+    // The face pairs the rows name in each side, and in the body the
+    // removed members are read in.
+    let beside: Vec<_> = sides
+        .iter()
+        .map(|body| {
+            faces_beside(rows, |c| {
+                let mut held = lineage.images(c);
+                held.retain(|c| c.held_by(body));
+                held
+            })
+        })
+        .collect();
+    let beside_removed = removed.map_or_else(crate::census::TouchingFaces::new, |r| {
+        faces_beside(rows, |c| r.of(c))
+    });
     for (k, &cells) in rows.iter().enumerate() {
         let record = super::reduce::index(k);
         let fates = cells.map(|c| lineage.fate(c));
@@ -1109,7 +1170,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                 }
                             }
                             _ => {
-                                if !confirm.meets(pair).map_err(|_| unread_pair())? {
+                                if !confirm.meets(pair, &beside[s]).map_err(|_| unread_pair())? {
                                     continue;
                                 }
                             }
@@ -1169,7 +1230,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     // touch is read for its presence alone.
                     let touch = match pair.cells() {
                         [Cell::Face(a), Cell::Face(b)] => confirm.faces_touch(a, b),
-                        _ => confirm.meets(pair),
+                        _ => confirm.meets(pair, &beside_removed),
                     };
                     if touch.map_err(|_| CarryRefusal::Unread {
                         record,

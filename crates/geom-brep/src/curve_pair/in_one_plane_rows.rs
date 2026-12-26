@@ -1,0 +1,1185 @@
+//! **Two spans in one plane, through both doors** ([`InOnePlane`]): each
+//! pair in a sketch plane, on a plane record at the origin, and on one off
+//! it and tilted; at `f64` and at `Interval`; in both orders. An ellipse has
+//! no sketch segment, so its pairs are read on the two records.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair.rs",
+    "crates/geom-brep/src/curve_pair/",
+    "crates/geom/src/curves/conic.rs",
+    "crates/geom/src/cover.rs",
+];
+
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use geom::{CarrierRead, Curve3, Frame, NurbsCurve3, Radius, StoresFoot, Surface};
+use geom_core::k_stats;
+use geom_core::lift::Stated;
+use geom_core::spline::KnotVector;
+use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, Vec3};
+
+use super::on_surface::Charted;
+use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
+use super::{
+    Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
+    PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
+};
+use crate::SketchLine;
+use crate::keys::SurfaceKey;
+use crate::roots::Unsettled;
+
+/// The band's zero, at which the coordinates of [`Place::Tilted`] round at
+/// about a tenth of it.
+const Z: f64 = 1e-12;
+
+/// A carrier clearance in the band's gap.
+const IN_GAP: f64 = 5.5 * Z;
+
+fn band() -> Band {
+    Band::new(Z, 10.0 * Z).unwrap()
+}
+
+/// A span drawn in the plane.
+#[derive(Clone, Copy, Debug)]
+enum Flat {
+    Line([f64; 2], [f64; 2]),
+    /// [`Self::Line`] on a carrier whose origin stands this far behind its
+    /// start, so its parameters start there. A sketch's line cannot.
+    Late([f64; 2], [f64; 2], f64),
+    /// Centre, radius, start angle, sweep.
+    Arc([f64; 2], f64, f64, f64),
+    /// [`Self::Arc`] a whole turn, with no ends.
+    Turn([f64; 2], f64),
+    /// Centre, radius, the seam's angle, and the parameters, run clockwise
+    /// from the seam: a circle whose axis is against the plane's normal.
+    /// An edge can start off its carrier's seam, and a sketch's arc cannot.
+    Back([f64; 2], f64, f64, (f64, f64)),
+    /// Centre, semi-axes, the first one's angle, and the parameters.
+    Ellipse([f64; 2], (f64, f64), f64, (f64, f64)),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Place {
+    Sketch,
+    Flat,
+    Tilted,
+}
+
+impl Place {
+    /// The record's frame.
+    fn frame(self) -> Frame<f64> {
+        match self {
+            Self::Sketch | Self::Flat => Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            Self::Tilted => Frame::new(
+                Point3::new(1e3, 700.0, -300.0),
+                Vec3::new(1.0, 2.0, 3.0),
+                Vec3::new(3.0, 0.0, -1.0),
+            ),
+        }
+    }
+}
+
+impl Flat {
+    fn on_circle([x, y]: [f64; 2], r: f64, t: f64) -> [f64; 2] {
+        [x + r * t.cos(), y + r * t.sin()]
+    }
+
+    /// The span's two ends.
+    fn ends(self) -> [[f64; 2]; 2] {
+        match self {
+            Self::Line(a, b) | Self::Late(a, b, _) => [a, b],
+            Self::Arc(c, r, from, sweep) => [from, from + sweep].map(|t| Self::on_circle(c, r, t)),
+            Self::Turn(c, r) => [Self::on_circle(c, r, 0.0); 2],
+            Self::Back(c, r, seam, (t0, t1)) => [t0, t1].map(|t| Self::on_circle(c, r, seam - t)),
+            Self::Ellipse([x, y], (p, q), tilt, (t0, t1)) => [t0, t1].map(|t: f64| {
+                let (u, v) = (p * t.cos(), q * t.sin());
+                let (sin, cos) = tilt.sin_cos();
+                [x + u * cos - v * sin, y + u * sin + v * cos]
+            }),
+        }
+    }
+
+    /// The span as a sketch holds it, where one can.
+    fn sketched<T: StoresFoot>(self) -> Option<SketchSpan<T>> {
+        let f = T::from_f64;
+        let [a, b] = self.ends().map(|[x, y]| Point2::new(f(x), f(y)));
+        let arc = |[x, y]: [f64; 2], r, sweep| {
+            let arc = Arc2 {
+                centre: Point2::new(f(x), f(y)),
+                radius: f(r),
+                sweep: f(sweep),
+            };
+            SketchSpan::arc(a, b, arc).unwrap()
+        };
+        Some(match self {
+            Self::Line(..) => SketchSpan::line(&SketchLine::through(a, b).unwrap(), b),
+            Self::Arc(c, r, _, sweep) => arc(c, r, sweep),
+            Self::Turn(c, r) => arc(c, r, TAU).endless(),
+            Self::Ellipse(..) | Self::Back(..) | Self::Late(..) => return None,
+        })
+    }
+
+    /// The span as an edge on `frame`'s plane: its carrier and parameters.
+    fn placed(self, frame: &Frame<f64>) -> (Curve3<f64>, (f64, f64)) {
+        let at = |[x, y]: [f64; 2]| frame.at_local((x, y, 0.0));
+        let toward = |t: f64| frame.u_ref() * t.cos() + frame.v_ref() * t.sin();
+        let circle = |c, r, from: f64, sweep: f64| {
+            let axis = frame.axis() * sweep.signum();
+            let on = Frame::new(at(c), axis, toward(from));
+            Curve3::Circle(geom::Circle::new(on, Size::fixture(r)))
+        };
+        match self {
+            Self::Line(a, b) => {
+                let (line, length) = geom::Line::chord(at(a), at(b));
+                (Curve3::Line(line), (0.0, length))
+            }
+            Self::Late(a, b, t0) => {
+                let (line, length) = geom::Line::chord(at(a), at(b));
+                let origin = line.origin - line.dir.get() * t0;
+                let line = geom::Line { origin, ..line };
+                (Curve3::Line(line), (t0, t0 + length))
+            }
+            Self::Arc(c, r, from, sweep) => (circle(c, r, from, sweep), (0.0, sweep.abs())),
+            Self::Turn(c, r) => (circle(c, r, 0.0, 1.0), (0.0, TAU)),
+            Self::Back(c, r, seam, span) => (circle(c, r, seam, -1.0), span),
+            Self::Ellipse(c, (p, q), tilt, span) => {
+                let on = Frame::new(at(c), frame.axis(), toward(tilt));
+                let ellipse = geom::Ellipse::new(on, Size::fixture(p), Size::fixture(q));
+                (Curve3::Ellipse(ellipse), span)
+            }
+        }
+    }
+}
+
+/// A pair as edges of one plane record, at `T`.
+struct Edges<T: Real> {
+    record: Charted<T>,
+    spans: [(Curve3<T>, (T, T)); 2],
+    vertices: [[Point3<T>; 2]; 2],
+    whole: [bool; 2],
+}
+
+impl<T: StoresFoot> Edges<T> {
+    fn span(&self, k: usize) -> Span<'_, T> {
+        let (carrier, params) = &self.spans[k];
+        let span = Span::new(carrier, *params);
+        if self.whole[k] {
+            return span.endless();
+        }
+        let [p, q] = self.vertices[k];
+        span.joined(SpanEnd::Start, p, band())
+            .joined(SpanEnd::Stop, q, band())
+    }
+
+    fn in_one_plane(&self) -> InOnePlane<'_, T> {
+        let key = self.record.key();
+        let edges = [0, 1].map(|k| (key, self.span(k)));
+        InOnePlane::on_record(&self.record, edges).unwrap()
+    }
+}
+
+fn edges(place: Place, pair: [Flat; 2]) -> Edges<f64> {
+    let frame = place.frame();
+    Edges {
+        record: Charted::record(SurfaceKey::default(), &Surface::Plane { frame }),
+        spans: pair.map(|s| s.placed(&frame)),
+        vertices: pair.map(|s| s.ends().map(|[x, y]| frame.at_local((x, y, 0.0)))),
+        whole: pair.map(|s| matches!(s, Flat::Turn(..))),
+    }
+}
+
+/// The same edges, enclosed.
+fn boxed(place: Place, pair: [Flat; 2]) -> Edges<Interval> {
+    let i = <Interval as Real>::from_f64;
+    let e = edges(place, pair);
+    let frame = place.frame().fixture_at(i);
+    Edges {
+        record: Charted::record(SurfaceKey::default(), &Surface::Plane { frame }),
+        spans: e
+            .spans
+            .map(|(c, (t0, t1))| (c.fixture_at(Stated(i)), (i(t0), i(t1)))),
+        vertices: e
+            .vertices
+            .map(|v| v.map(|q| Point3::new(i(q.x), i(q.y), i(q.z)))),
+        whole: e.whole,
+    }
+}
+
+/// What an answer says, its numbers aside: whether it is one curve, and
+/// each meeting's place on each span with its kind, sorted; or the row it
+/// refused on.
+type Said = Result<(bool, Vec<String>), &'static str>;
+
+/// A meeting's place on a span: a parameter, or an end.
+type At = Result<f64, SpanEnd>;
+
+/// An answer read: what it says, and each meeting's point and place on
+/// each span, `a`'s first.
+struct Read {
+    said: Said,
+    points: Vec<(Point3<f64>, [At; 2])>,
+}
+
+fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> Read {
+    let on = |hit: Hit<T>| match hit {
+        Hit::On { .. } => "on",
+        Hit::End(SpanEnd::Start) => "start",
+        Hit::End(SpanEnd::Stop) => "stop",
+    };
+    let m = match got {
+        Ok(m) => m,
+        Err(r) => {
+            let said = Err(match r.fault {
+                MeetFault::Escalated(i) | MeetFault::Touch(i) => {
+                    i.predicate.map_or("unnamed", |p| p.name())
+                }
+                MeetFault::Unsettled(_) => "unsettled",
+                other => panic!("{other:?}"),
+            });
+            let points = Vec::new();
+            return Read { said, points };
+        }
+    };
+    let mut points = Vec::new();
+    let mut names = Vec::new();
+    for p in &m.points {
+        let p = if swapped { p.swapped() } else { *p };
+        let kind = match p.kind {
+            MeetingKind::Crossing => "crossing",
+            MeetingKind::Touch { .. } => "touch",
+            MeetingKind::AtEnd => "end",
+            MeetingKind::Along => "along",
+            MeetingKind::Undecided => "undecided",
+        };
+        names.push(format!("{} {} {kind}", on(p.on_a), on(p.on_b)));
+        let [x, y, z] = [p.point.x, p.point.y, p.point.z].map(|x| x.middle().unwrap());
+        let place = |hit: Hit<T>| match hit {
+            Hit::On { t, .. } => Ok(t.middle().unwrap()),
+            Hit::End(which) => Err(which),
+        };
+        points.push((Point3::new(x, y, z), [place(p.on_a), place(p.on_b)]));
+    }
+    names.sort();
+    Read {
+        said: Ok((m.shared.is_some(), names)),
+        points,
+    }
+}
+
+/// The distance from `q` to `s`'s own point `at` its place, `s` drawn on
+/// `frame`'s plane; `None` where the parameter is off its span.
+fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: At) -> Option<f64> {
+    let (carrier, (t0, t1)) = s.placed(frame);
+    let t = at.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
+    // A seam's parameter rounds to either side of it.
+    let on = (t0 - Z..=t1 + Z).contains(&t);
+    on.then(|| (carrier.eval(t) - q).norm())
+}
+
+/// `pair` read by the instance every way there is.
+fn every_way(label: &str, pair: [Flat; 2]) -> Vec<(String, Place, Read)> {
+    let mut out = Vec::new();
+    for (order, swapped) in [("a, b", false), ("b, a", true)] {
+        let ordered = if swapped { [pair[1], pair[0]] } else { pair };
+        let mut push = |place: Place, at: &str, got| {
+            out.push((format!("{label}: {place:?}, {at}, {order}"), place, got));
+        };
+        if let [Some(a), Some(b)] = ordered.map(Flat::sketched::<f64>) {
+            let got = InOnePlane::in_sketch(a, b).meet(band());
+            push(Place::Sketch, "f64", read(got, swapped));
+        }
+        if let [Some(a), Some(b)] = ordered.map(Flat::sketched::<Interval>) {
+            let got = InOnePlane::in_sketch(a, b).meet(band());
+            push(Place::Sketch, "Interval", read(got, swapped));
+        }
+        for place in [Place::Flat, Place::Tilted] {
+            let got = edges(place, ordered).in_one_plane().meet(band());
+            push(place, "f64", read(got, swapped));
+            let got = boxed(place, ordered).in_one_plane().meet(band());
+            push(place, "Interval", read(got, swapped));
+        }
+    }
+    out
+}
+
+/// The instance reads `want` every way, each meeting's parameter on each
+/// span naming the meeting's point on that span as it is held.
+fn all_read(label: &str, pair: [Flat; 2], want: &Said) -> Vec<(String, Place, Read)> {
+    let reads = every_way(label, pair);
+    for (how, place, got) in &reads {
+        assert_eq!(&got.said, want, "{how}");
+        for &(q, hits) in &got.points {
+            for (s, hit) in pair.into_iter().zip(hits) {
+                let off = off(s, &place.frame(), q, hit);
+                let near = off.is_some_and(|off| off <= 2.0 * Z);
+                assert!(near, "{how}: a meeting {off:?} off {s:?} at {hit:?}");
+            }
+        }
+    }
+    reads
+}
+
+fn meets(shared: bool, points: &[&str]) -> Said {
+    Ok((shared, points.iter().map(|&p| p.to_owned()).collect()))
+}
+
+/// What the 3-D door says of the pair on the tilted record, at `f64` and
+/// at `Interval`.
+fn lifted(pair: [Flat; 2]) -> [Said; 2] {
+    let (e, i) = (edges(Place::Tilted, pair), boxed(Place::Tilted, pair));
+    [
+        read(meet(&e.span(0), &e.span(1), band()), false).said,
+        read(meet(&i.span(0), &i.span(1), band()), false).said,
+    ]
+}
+
+/// What the 3-D door says of two conics on the tilted record, one of them
+/// an ellipse: it reads their planes' tilt and height, whose rounding
+/// there is past the band's zero.
+fn tilt_unread() -> [Said; 2] {
+    [
+        Err(CarrierRead::Straddle.key()),
+        Err(CarrierRead::Gap.key()),
+    ]
+}
+
+/// **A crossing is a crossing, where the certified walk has it.** `lift` is
+/// what the 3-D door says of the tilted pair.
+fn crosses(label: &str, pair: [Flat; 2], want: &Said, lift: &[Said; 2]) {
+    let reads = all_read(label, pair, want);
+    for place in [Place::Flat, Place::Tilted] {
+        let e = edges(place, pair);
+        let walked = read(walk::meet(&e.span(0), &e.span(1), band()), false);
+        assert_eq!(&walked.said, want, "{label}: the walk, {place:?}");
+        for (how, _, got) in reads.iter().filter(|(_, at, _)| *at == place) {
+            for (q, _) in &walked.points {
+                let near = got.points.iter().map(|(p, _)| (*p - *q).norm());
+                let near = near.fold(f64::INFINITY, f64::min);
+                assert!(near <= 1e-11, "{how}: {near:e} from the walk's point");
+            }
+        }
+    }
+    assert_eq!(&lifted(pair), lift, "{label}: the 3-D door, tilted");
+}
+
+/// **A touch is one touch, at the point `at` it was drawn at.** The walk
+/// refuses a touch, so the drawing is the oracle.
+fn touches(label: &str, pair: [Flat; 2], at: [f64; 2], lift: &[Said; 2]) {
+    for (how, place, got) in all_read(label, pair, &meets(false, &["on on touch"])) {
+        let q = place.frame().at_local((at[0], at[1], 0.0));
+        let away = (got.points[0].0 - q).norm();
+        // A double root is placed to the square root of its rounding.
+        assert!(away <= 2.0 * Z.sqrt(), "{how}: {away:e} from the touch");
+    }
+    for place in [Place::Flat, Place::Tilted] {
+        let e = edges(place, pair);
+        let walked = read(walk::meet(&e.span(0), &e.span(1), band()), false);
+        assert!(walked.said.is_err(), "{label}: the walk decides {place:?}");
+    }
+    assert_eq!(&lifted(pair), lift, "{label}: the 3-D door, tilted");
+}
+
+const O: [f64; 2] = [0.0; 2];
+
+/// `x²/4 + y² = 1` over `(t0, t1)`.
+fn wide(t0: f64, t1: f64) -> Flat {
+    Flat::Ellipse(O, (2.0, 1.0), 0.0, (t0, t1))
+}
+
+/// **Two spans apart on carriers in the band's gap have no meeting**, as
+/// they have none at the 3-D door (`spans_apart_rows`).
+#[test]
+fn spans_apart_in_the_gap_have_no_meeting() {
+    let x_axis = Flat::Line([-1.0, 0.0], [1.0, 0.0]);
+    let over = |x, from, sweep| Flat::Arc([x, 1.0 + IN_GAP], 1.0, from, sweep);
+    let left = |c, r| Flat::Arc(c, r, FRAC_PI_2, PI);
+    let pairs = [
+        ("a line short of a graze", [x_axis, over(2.0, PI, PI)]),
+        ("the arc the far half", [x_axis, over(0.0, 0.25, PI - 0.5)]),
+        (
+            "an outer near touch",
+            [
+                left(O, 1.0),
+                Flat::Arc([2.0 + IN_GAP, 0.0], 1.0, -FRAC_PI_2, PI),
+            ],
+        ),
+        (
+            "an inner near touch",
+            [left(O, 1.0), left([0.5 + IN_GAP, 0.0], 0.5)],
+        ),
+        (
+            "nearly one circle, its centre moved",
+            [
+                Flat::Arc(O, 1.0, 0.0, 1.0),
+                Flat::Arc([IN_GAP, 0.0], 1.0, 3.0, 1.0),
+            ],
+        ),
+        (
+            "nearly one circle, its radius moved",
+            [
+                Flat::Arc(O, 1.0, 0.0, 0.5),
+                Flat::Arc(O, 1.0 + 3.0 * Z, PI, 0.5),
+            ],
+        ),
+        (
+            "a near touch off the arc",
+            [
+                Flat::Line([-0.5, 1.0 + 3.0 * Z], [0.5, 1.0 + 3.0 * Z]),
+                Flat::Arc(O, 1.0, PI, 0.5),
+            ],
+        ),
+        (
+            "two ellipses' far halves",
+            [
+                wide(FRAC_PI_2, 1.5 * PI),
+                Flat::Ellipse(
+                    [3.0 + IN_GAP, 0.0],
+                    (1.0, 0.5),
+                    0.0,
+                    (-FRAC_PI_2, FRAC_PI_2),
+                ),
+            ],
+        ),
+    ];
+    for (label, pair) in pairs {
+        all_read(label, pair, &meets(false, &[]));
+    }
+}
+
+/// **A carrier reading in the band's gap that the spans do not clear
+/// escalates on its own row.**
+#[test]
+fn spans_in_the_gap_escalate_on_the_carriers_row() {
+    let pairs = [
+        (
+            "a line over the top",
+            [
+                Flat::Line([-0.5, 1.0 + IN_GAP], [0.5, 1.0 + IN_GAP]),
+                Flat::Arc(O, 1.0, 1.0, 1.0),
+            ],
+            EdgePairPose::Extreme,
+        ),
+        (
+            "nearly one circle",
+            [
+                Flat::Arc(O, 1.0, 0.0, 1.0),
+                Flat::Arc([IN_GAP, 0.0], 1.0, 0.5, 1.0),
+            ],
+            EdgePairPose::OneCurve,
+        ),
+    ];
+    for (label, pair, row) in pairs {
+        all_read(label, pair, &Err(row.key()));
+    }
+}
+
+#[test]
+fn a_line_or_circle_crosses_where_the_walk_has_it() {
+    let once = meets(false, &["on on crossing"]);
+    let twice = meets(false, &["on on crossing"; 2]);
+    let pairs = [
+        (
+            "two lines",
+            [
+                Flat::Line([-1.0, -0.5], [1.0, 0.75]),
+                Flat::Line([0.0, 1.0], [0.25, -1.0]),
+            ],
+            &once,
+        ),
+        (
+            "a line and an arc",
+            [Flat::Line(O, [2.0, 0.5]), Flat::Arc(O, 1.0, -1.0, 2.0)],
+            &once,
+        ),
+        (
+            "two arcs, one run clockwise",
+            [
+                Flat::Arc(O, 1.0, 0.0, 2.0),
+                Flat::Arc([1.0, 0.0], 1.0, PI, -2.0),
+            ],
+            &once,
+        ),
+        (
+            "a line and an arc run back from off its seam",
+            [
+                Flat::Line(O, [2.0, 0.5]),
+                Flat::Back(O, 1.0, 2.0, (1.0, 2.5)),
+            ],
+            &once,
+        ),
+        (
+            "two arcs, one run back from off its seam",
+            [
+                Flat::Back(O, 1.0, 2.0, (0.25, 1.75)),
+                Flat::Arc([1.0, 0.0], 1.0, 1.5, 1.6),
+            ],
+            &once,
+        ),
+        (
+            "a full turn and a line",
+            [Flat::Turn(O, 1.0), Flat::Line([-2.0, 0.25], [2.0, 0.5])],
+            &twice,
+        ),
+    ];
+    for (label, pair, want) in pairs {
+        crosses(label, pair, want, &[want.clone(), want.clone()]);
+    }
+}
+
+#[test]
+fn an_ellipse_crosses_where_the_walk_has_it() {
+    let once = meets(false, &["on on crossing"]);
+    crosses(
+        "a line and an ellipse",
+        [
+            Flat::Line(O, [3.0, 1.0]),
+            Flat::Ellipse(O, (2.0, 1.0), 0.5, (-1.0, 1.0)),
+        ],
+        &once,
+        &[once.clone(), once.clone()],
+    );
+    crosses(
+        "a circle and an ellipse",
+        [Flat::Arc(O, 1.5, 0.0, 1.5), wide(0.0, 1.5)],
+        &once,
+        &tilt_unread(),
+    );
+    crosses(
+        "two ellipses",
+        [
+            wide(0.0, 1.5),
+            Flat::Ellipse(O, (2.0, 1.0), FRAC_PI_2, (-1.5, 0.0)),
+        ],
+        &once,
+        &tilt_unread(),
+    );
+}
+
+#[test]
+fn a_touch_is_one_touch() {
+    let touch = meets(false, &["on on touch"]);
+    let same = [touch.clone(), touch];
+    let top = Flat::Line([-1.0, 1.0], [1.0, 1.0]);
+    touches(
+        "a line and an arc",
+        [top, Flat::Arc(O, 1.0, 0.5, 2.0)],
+        [0.0, 1.0],
+        &same,
+    );
+    touches(
+        "two arcs",
+        [
+            Flat::Arc(O, 1.0, -1.0, 2.0),
+            Flat::Arc([1.75, 0.0], 0.75, PI - 1.0, 2.0),
+        ],
+        [1.0, 0.0],
+        &same,
+    );
+    touches(
+        "a line and an ellipse",
+        [top, wide(1.0, 2.0)],
+        [0.0, 1.0],
+        &same,
+    );
+    touches(
+        "a circle and an ellipse",
+        [Flat::Arc([3.0, 0.0], 1.0, 2.5, 1.5), wide(-0.5, 0.75)],
+        [2.0, 0.0],
+        &tilt_unread(),
+    );
+    touches(
+        "two ellipses",
+        [
+            wide(-0.5, 0.75),
+            Flat::Ellipse([3.5, 0.0], (1.5, 1.0), 0.0, (2.5, 3.75)),
+        ],
+        [2.0, 0.0],
+        &tilt_unread(),
+    );
+}
+
+/// **A joint is a meeting at its end**, a square one and a smooth one
+/// alike, and an end inside the other span is one too.
+#[test]
+fn a_joint_is_a_meeting_at_its_ends() {
+    let corner = meets(false, &["stop start end"]);
+    let up = Flat::Line([1.0, -1.0], [1.0, 0.0]);
+    let pairs = [
+        (
+            "two lines",
+            [
+                Flat::Line(O, [1.0, 0.5]),
+                Flat::Line([1.0, 0.5], [0.25, 2.0]),
+            ],
+        ),
+        (
+            "a line and an arc",
+            [
+                Flat::Line([0.25, 0.5], [1.0, 0.0]),
+                Flat::Arc(O, 1.0, 0.0, -1.0),
+            ],
+        ),
+        (
+            "a line smooth into an arc",
+            [up, Flat::Arc(O, 1.0, 0.0, 1.0)],
+        ),
+        (
+            "a line and an ellipse",
+            [Flat::Line([0.25, 0.5], [2.0, 0.0]), wide(0.0, 1.0)],
+        ),
+        (
+            "a line smooth into an ellipse",
+            [Flat::Line([2.0, -1.0], [2.0, 0.0]), wide(0.0, 1.0)],
+        ),
+        (
+            "an arc and an ellipse",
+            [
+                Flat::Arc([2.5, 0.0], 0.5, FRAC_PI_2, FRAC_PI_2),
+                wide(0.0, 1.0),
+            ],
+        ),
+    ];
+    for (label, pair) in pairs {
+        all_read(label, pair, &corner);
+    }
+    all_read(
+        "a line's end on a line",
+        [
+            Flat::Line([0.5, 1.0], [0.5, 0.25]),
+            Flat::Line(O, [1.0, 0.5]),
+        ],
+        &meets(false, &["stop on end"]),
+    );
+}
+
+/// **Two spans of one curve share a run**: two arcs meet at each end of it and
+/// along it, and two lines say it by one place on it.
+#[test]
+fn spans_of_one_curve_share_a_run() {
+    let run = meets(true, &["on on along", "on start end", "stop on end"]);
+    let pairs = [
+        (
+            "two arcs",
+            [Flat::Arc(O, 1.0, 0.0, 1.0), Flat::Arc(O, 1.0, 0.5, 1.0)],
+            &run,
+        ),
+        (
+            "two lines",
+            [
+                Flat::Line(O, [1.0, 0.5]),
+                Flat::Line([0.5, 0.25], [2.0, 1.0]),
+            ],
+            &meets(true, &["on on along"]),
+        ),
+        ("two ellipses", [wide(0.0, 1.0), wide(0.5, 1.5)], &run),
+        (
+            "two arcs run opposite ways",
+            [Flat::Arc(O, 1.0, 0.0, 1.0), Flat::Arc(O, 1.0, 1.5, -1.0)],
+            &meets(true, &["on on along", "on stop end", "stop on end"]),
+        ),
+        (
+            "two arcs, one run back from off its seam",
+            [
+                Flat::Arc(O, 1.0, 0.0, 1.0),
+                Flat::Back(O, 1.0, 2.0, (0.5, 1.5)),
+            ],
+            &meets(true, &["on on along", "on stop end", "stop on end"]),
+        ),
+    ];
+    for (label, pair, want) in pairs {
+        all_read(label, pair, want);
+    }
+}
+
+/// **A touch says how the two part, on the caller's own spans**: about the
+/// record's own normal, and on the flat record and the tilted one alike each
+/// curve is on the side of the other, and clear of it from the parameters,
+/// that `meet` gives on the flat one.
+#[test]
+fn a_touch_parts_on_the_edges_as_the_reader_in_space_has_it() {
+    let line = Flat::Line([-1.0, 1.0], [1.0, 1.0]);
+    let round = Flat::Arc(O, 1.0, 0.5, 2.0);
+    let (small, half) = ([0.0, 1.5], (FRAC_PI_2 - 1.0, FRAC_PI_2 + 1.0));
+    let touch = |label: &str, got: Meetings<f64>| {
+        let [m] = got.points[..] else {
+            panic!("{label}: {got:?}");
+        };
+        let MeetingKind::Touch { parting } = m.kind else {
+            panic!("{label}: {m:?}");
+        };
+        parting
+    };
+    for (label, pair) in [
+        ("a line and a circle", [line, round]),
+        (
+            "two circles",
+            [round, Flat::Arc(small, 0.5, -FRAC_PI_2 - 1.0, 2.0)],
+        ),
+        ("one run back", [round, Flat::Back(small, 0.5, 0.0, half)]),
+        ("a line and an ellipse", [line, wide(0.5, 2.5)]),
+        (
+            "a circle in an ellipse",
+            [Flat::Arc(O, 1.0, 0.5, 2.0), wide(0.5, 2.5)],
+        ),
+    ] {
+        for pair in [pair, [pair[1], pair[0]]] {
+            let flat = edges(Place::Flat, pair);
+            let lifted = meet(&flat.span(0), &flat.span(1), band());
+            let lifted = touch(label, lifted.unwrap());
+            for place in [Place::Flat, Place::Tilted] {
+                let held = edges(place, pair).in_one_plane().meet(band());
+                let held = touch(label, held.unwrap());
+                let what = format!("{label}, {place:?}: {held:?}, and {lifted:?} in space");
+                let side = held.normal.dot(place.frame().axis());
+                assert!((side.abs() - 1.0).abs() < 1e-12, "{what}");
+                let same = side * lifted.normal.z > 0.0;
+                let sided = |f: Flank| if same { f } else { f.other() };
+                assert_eq!(held.of_first, sided(lifted.of_first), "{what}");
+                assert_eq!(held.of_second, sided(lifted.of_second), "{what}");
+                for ((s, t), (s1, t1)) in held.ends.into_iter().zip(lifted.ends) {
+                    assert!((s - s1).abs().max((t - t1).abs()) < 1e-6, "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// **Only two edges of one plane record are held in one plane**: another
+/// record's edge, a record that is no plane, and a carrier the table has no
+/// in-plane arm for are each refused by name.
+#[test]
+fn a_pair_not_in_one_plane_is_refused() {
+    let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+    let (plane, other) = (keys.insert(()), keys.insert(()));
+    let frame = Place::Flat.frame();
+    let record = Charted::record(plane, &Surface::Plane { frame });
+    let (line, params) = Flat::Line(O, [1.0, 0.0]).placed(&frame);
+    let span = || Span::new(&line, params);
+    let refused = |pair| InOnePlane::on_record(&record, pair).err();
+    let off = Some(PlanePairRefusal::OffRecord { edge: other, plane });
+    assert_eq!(refused([(plane, span()), (other, span())]), off);
+    assert_eq!(refused([(other, span()), (plane, span())]), off);
+    assert_eq!(refused([(plane, span()), (plane, span())]), None);
+
+    let round = Surface::Cylinder {
+        frame,
+        radius: Radius::fixture(1.0, Tol::witness()),
+    };
+    assert_eq!(
+        InOnePlane::on_record(
+            &Charted::record(plane, &round),
+            [(plane, span()), (plane, span())]
+        )
+        .err(),
+        Some(PlanePairRefusal::NoPlane { record: plane })
+    );
+
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let ends = vec![Point3::origin(), Point3::new(1.0, 0.0, 0.0)];
+    let spline = Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(knots, ends, vec![1.0, 1.0]).unwrap(),
+    ));
+    assert_eq!(
+        refused([(plane, span()), (plane, Span::new(&spline, (0.0, 1.0)))]),
+        Some(PlanePairRefusal::NoArm {
+            kind: spline.kind()
+        })
+    );
+}
+
+/// **An arc that names no way round, or no circle, is no span.**
+#[test]
+fn an_arc_of_no_turn_or_no_radius_is_no_span() {
+    let at = |x, y| Point2::new(x, y);
+    let refused = |radius: f64, sweep| {
+        let arc = Arc2 {
+            centre: at(0.0, 0.0),
+            radius,
+            sweep,
+        };
+        SketchSpan::arc(at(1.0, 0.0), at(0.0, 1.0), arc).err()
+    };
+    assert_eq!(refused(1.0, 0.0), Some(SketchSpanRefusal::NoTurn));
+    assert_eq!(refused(1.0, f64::NAN), Some(SketchSpanRefusal::NoTurn));
+    assert!(matches!(
+        refused(-1.0, 1.0),
+        Some(SketchSpanRefusal::Radius(_))
+    ));
+    assert_eq!(refused(1.0, FRAC_PI_2), None);
+}
+
+/// **Coplanarity is never read**: no tilt of a line on a conic's plane,
+/// and no height of a conic over the other's, is decided. The 3-D door
+/// decides one of the two on each of these pairs.
+#[test]
+fn no_tilt_or_height_is_read() {
+    let line = Flat::Line(O, [3.0, 1.0]);
+    let round = Flat::Arc(O, 1.5, 0.0, 1.5);
+    let coplanarity = [
+        EdgePairPose::Tilt,
+        EdgePairPose::RunsLevel,
+        EdgePairPose::StandsOff,
+        EdgePairPose::PlaneApart,
+    ]
+    .map(EdgePairPose::erased);
+    let decided = |record: &k_stats::Detached| {
+        let record = record.recorded();
+        let verdicts = record.verdicts.iter().map(|v| v.predicate);
+        let escalations = record.escalations.iter().map(|e| e.predicate());
+        verdicts.chain(escalations).collect::<Vec<_>>()
+    };
+    let read = |rows: &[Predicate]| rows.iter().any(|p| coplanarity.contains(p));
+    for pair in [
+        [line, round],
+        [line, wide(0.0, 1.5)],
+        [round, Flat::Arc([1.0, 0.0], 1.0, 0.0, 2.0)],
+        [round, wide(0.0, 1.5)],
+        [
+            wide(0.0, 1.5),
+            Flat::Ellipse(O, (2.0, 1.0), 1.0, (-1.5, 0.0)),
+        ],
+    ] {
+        let e = edges(Place::Tilted, pair);
+        let held = e.in_one_plane();
+        let (got, record) = k_stats::detached(|| held.meet(band()));
+        let rows = decided(&record);
+        assert!(got.is_ok(), "{pair:?}: {got:?}");
+        assert!(!rows.is_empty() && !read(&rows), "{pair:?}: {rows:?}");
+        let (_, record) = k_stats::detached(|| meet(&e.span(0), &e.span(1), band()));
+        assert!(read(&decided(&record)), "{pair:?}: the 3-D door");
+    }
+}
+
+/// **A root off either span is no meeting**, whichever span comes first: the
+/// carriers cross at two places, and one of the two is off one span alone.
+#[test]
+fn a_root_off_one_span_is_no_meeting() {
+    let once = meets(false, &["on on crossing"]);
+    let out = Flat::Line(O, [2.0, 0.5]);
+    let pairs = [
+        ("a line out of a circle", [out, Flat::Turn(O, 1.0)]),
+        ("a line out of an ellipse", [out, wide(0.0, TAU)]),
+        (
+            "an arc through a circle",
+            [Flat::Arc([1.0, 0.0], 1.0, 1.0, 2.0), Flat::Turn(O, 1.0)],
+        ),
+        (
+            "an arc through an ellipse",
+            [Flat::Arc([2.0, 0.0], 1.0, 1.0, 2.0), wide(-2.0, 2.0)],
+        ),
+        (
+            "an ellipse's arc through an ellipse",
+            [
+                Flat::Ellipse([2.0, 0.0], (1.0, 1.5), 0.0, (1.0, 3.0)),
+                wide(-2.0, 2.0),
+            ],
+        ),
+    ];
+    for (label, pair) in pairs {
+        all_read(label, pair, &once);
+    }
+}
+
+/// **A parameter that does not start at zero is kept**: [`all_read`] holds
+/// each meeting's parameter to its own span.
+#[test]
+fn a_line_keeps_parameters_that_start_elsewhere() {
+    let late = |t0| Flat::Late(O, [2.0, 0.5], t0);
+    for t0 in [7.5, -3.0] {
+        let crossing = meets(false, &["on on crossing"]);
+        all_read(
+            "a circle",
+            [late(t0), Flat::Arc(O, 1.0, -1.0, 2.0)],
+            &crossing,
+        );
+        all_read("an ellipse", [late(t0), wide(-1.0, 1.0)], &crossing);
+        let other = Flat::Late([1.0, -1.0], [1.0, 1.0], 2.0 * t0);
+        all_read("a line", [late(t0), other], &crossing);
+    }
+}
+
+/// **A full turn has a seam and no end there**: a line across its circle at
+/// the seam crosses it.
+#[test]
+fn a_full_turn_is_crossed_at_its_seam() {
+    let across = Flat::Line([0.5, 0.0], [1.5, 0.0]);
+    all_read(
+        "at the seam",
+        [Flat::Turn(O, 1.0), across],
+        &meets(false, &["on on crossing"]),
+    );
+}
+
+/// **Two circles about one centre never meet**, by half their size or by
+/// a few bands; and radii that part in the band's gap escalate.
+#[test]
+fn two_circles_about_one_centre_are_read_by_their_radii() {
+    let within = |r| [Flat::Turn(O, 1.0), Flat::Turn(O, r)];
+    all_read("half as wide", within(0.5), &meets(false, &[]));
+    all_read(
+        "a few bands wider",
+        within(1.0 + 30.0 * Z),
+        &meets(false, &[]),
+    );
+    all_read(
+        "in the gap",
+        within(1.0 + IN_GAP),
+        &Err(EdgePairPose::OneCurve.key()),
+    );
+}
+
+/// **An end is the point its holder has.** Two edges stop 0.9 zeros short of
+/// their vertex, either side of it, so their own ends are 1.8 zeros apart.
+/// Named at the vertex they meet there and at no other point, and the
+/// carriers' ends alone do not decide it.
+#[test]
+fn an_end_is_the_point_its_holder_has() {
+    let frame = Place::Flat.frame();
+    let record = Charted::record(SurfaceKey::default(), &Surface::Plane { frame });
+    let key = record.key();
+    let at = |x, y| Point3::new(x, y, 0.0);
+    let vertex = at(1.0, 0.0);
+    let ends_at = |p: Point3<f64>, q| {
+        let (line, length) = geom::Line::chord(p, q);
+        (Curve3::Line(line), (0.0, length))
+    };
+    let (a, on_a) = ends_at(at(0.0, 0.0), at(1.0 - 0.9 * Z, 0.0));
+    let (b, on_b) = ends_at(at(1.0 + 0.9 * Z, 0.0), at(1.0 + 0.9 * Z, 1.0));
+    let bare = [Span::new(&a, on_a), Span::new(&b, on_b)];
+    let named = [
+        bare[0].joined(SpanEnd::Stop, vertex, band()),
+        bare[1].joined(SpanEnd::Start, vertex, band()),
+    ];
+    let met = |[p, q]: [Span<'_, f64>; 2]| {
+        InOnePlane::on_record(&record, [(key, p), (key, q)])
+            .unwrap()
+            .meet(band())
+    };
+    for swapped in [false, true] {
+        let ordered = |[p, q]: [_; 2]| if swapped { [q, p] } else { [p, q] };
+        assert!(met(ordered(bare)).is_err(), "swapped {swapped}: unnamed");
+        let got = met(ordered(named)).unwrap();
+        let [m] = got.points[..] else {
+            panic!("swapped {swapped}: {got:?}")
+        };
+        assert_eq!((m.point - vertex).norm(), 0.0, "swapped {swapped}: {m:?}");
+    }
+}
+
+/// **Two ends that meet at two vertices are given at the first edge's**: the
+/// vertices stand 0.9 zeros apart, and a caller who swaps the edges gets the
+/// other one.
+#[test]
+fn two_ends_that_meet_are_given_at_the_first_edges_vertex() {
+    let frame = Place::Flat.frame();
+    let record = Charted::record(SurfaceKey::default(), &Surface::Plane { frame });
+    let key = record.key();
+    let corners = [Point3::origin(), Point3::new(0.9 * Z, 0.0, 0.0)];
+    let along = [Point3::new(-1.0, 0.0, 0.0), Point3::new(0.9 * Z, 1.0, 0.0)];
+    let lines = [0, 1].map(|i| {
+        let (line, length) = geom::Line::chord(corners[i], along[i]);
+        (Curve3::Line(line), length)
+    });
+    let edge = |i: usize| (key, Span::new(&lines[i].0, (0.0, lines[i].1)));
+    for (first, second) in [(0, 1), (1, 0)] {
+        let pair = InOnePlane::on_record(&record, [edge(first), edge(second)]).unwrap();
+        let got = pair.meet(band()).unwrap();
+        assert_eq!(got.points.len(), 1, "{got:?}");
+        let m = &got.points[0];
+        assert!(matches!(
+            (m.on_a, m.on_b),
+            (Hit::End(SpanEnd::Start), Hit::End(SpanEnd::Start))
+        ));
+        assert_eq!((m.point - corners[first]).norm(), 0.0, "{m:?}");
+    }
+}
+
+/// **An end inside the other edge is given at the end's own vertex**,
+/// whichever edge it ends: the vertex stands 0.9 zeros off its carrier.
+#[test]
+fn an_end_inside_an_edge_is_given_at_its_own_vertex() {
+    let frame = Place::Flat.frame();
+    let record = Charted::record(SurfaceKey::default(), &Surface::Plane { frame });
+    let key = record.key();
+    let vertex = Point3::new(0.5, 0.9 * Z, 0.0);
+    let (through, _) = geom::Line::chord(Point3::origin(), Point3::new(1.0, 0.0, 0.0));
+    let (up, _) = geom::Line::chord(Point3::new(0.5, 0.0, 0.0), Point3::new(0.5, 1.0, 0.0));
+    let (through, up) = (Curve3::Line(through), Curve3::Line(up));
+    let long = Span::new(&through, (0.0, 1.0));
+    let short = Span::new(&up, (0.0, 1.0)).joined(SpanEnd::Start, vertex, band());
+    for pair in [[long, short], [short, long]] {
+        let edges = pair.map(|s| (key, s));
+        let got = InOnePlane::on_record(&record, edges).unwrap().meet(band());
+        let got = got.unwrap();
+        assert_eq!(got.points.len(), 1, "{got:?}");
+        assert_eq!((got.points[0].point - vertex).norm(), 0.0, "{got:?}");
+    }
+}
+
+/// **A sketch's end off its carrier is refused by name**, and never told as
+/// an answer or a panic: past the band's escalation it is no end of the
+/// segment, and up to it the holder's point stands. An arc and a line alike,
+/// in either order.
+#[test]
+fn a_sketchs_end_off_its_carrier_is_refused() {
+    let at = |x, y| Point2::new(x, y);
+    let unit = Arc2 {
+        centre: at(0.0, 0.0),
+        radius: 1.0,
+        sweep: FRAC_PI_2,
+    };
+    let off = |zeros: f64| {
+        let top = at(0.0, 1.0 + zeros * Z);
+        let line = SketchLine::through(at(0.0, 0.0), at(0.0, 1.0)).unwrap();
+        [
+            SketchSpan::arc(at(1.0, 0.0), top, unit).unwrap(),
+            SketchSpan::line(&line, top),
+        ]
+    };
+    let clear = SketchLine::through(at(-3.0, 5.0), at(-2.0, 5.0)).unwrap();
+    let clear = SketchSpan::line(&clear, at(-2.0, 5.0));
+    for (zeros, refused) in [(0.5, false), (9.0, false), (11.0, true), (1e9, true)] {
+        for segment in off(zeros) {
+            for (a, b) in [
+                (segment.clone(), clear.clone()),
+                (clear.clone(), segment.clone()),
+            ] {
+                let got = InOnePlane::in_sketch(a, b).meet(band());
+                let named = matches!(
+                    &got,
+                    Err(r) if matches!(r.fault, MeetFault::Unsettled(Unsettled::Meter { row })
+                        if row == MeetRead::EndOff.erased())
+                );
+                assert_eq!(named, refused, "{zeros} zeros off: {got:?}");
+                assert_eq!(got.is_err(), refused, "{zeros} zeros off: {got:?}");
+            }
+        }
+    }
+}
+
+/// A line and a unit circle's quarter, the one ending `up` over the other's
+/// top.
+fn stopping_over(up: f64) -> [Flat; 2] {
+    [
+        Flat::Line([0.0, 2.0], [0.0, 1.0 + up]),
+        Flat::Arc(O, 1.0, 1.0, 1.0),
+    ]
+}
+
+/// **A root whose place stands in the gap past a span's end escalates**: a
+/// line that stops in the gap over an arc is neither short of it nor on it.
+#[test]
+fn a_place_in_the_gap_is_undecided() {
+    for (up, met) in [(-2.0 * IN_GAP, true), (IN_GAP, false), (-IN_GAP, false)] {
+        for (how, _, got) in every_way("a line stopped over an arc", stopping_over(up)) {
+            assert_eq!(got.said.is_ok(), met, "{how}, {up:e}: {:?}", got.said);
+        }
+    }
+}
+
+/// **A root is read at both its places, in every arm and either order**: one
+/// parameter moved along its span, the other the arm's own. In the gap it
+/// escalates and past the band it refuses.
+#[test]
+fn a_root_one_of_whose_places_is_wrong_is_refused() {
+    let line = Flat::Line(O, [3.0, 1.0]);
+    let round = Flat::Arc(O, 1.5, 0.0, 1.5);
+    let oval = Flat::Ellipse(O, (2.0, 1.0), FRAC_PI_2, (-1.5, 0.0));
+    let pairs = [
+        [line, Flat::Line([1.0, -1.0], [1.0, 1.0])],
+        [line, round],
+        [round, line],
+        [line, wide(0.0, 1.5)],
+        [wide(0.0, 1.5), line],
+        [round, Flat::Arc([1.0, 0.0], 1.0, 0.0, 2.0)],
+        [round, wide(0.0, 1.5)],
+        [wide(0.0, 1.5), round],
+        [wide(0.0, 1.5), oval],
+    ];
+    for pair in pairs {
+        let e = edges(Place::Flat, pair);
+        let (a, b) = (e.span(0), e.span(1));
+        let Method::Closed(arm) = method(a.carrier().kind(), b.carrier().kind()) else {
+            panic!("{pair:?}: a closed form")
+        };
+        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, (&[], &[]), band());
+        let Ok(Pose::Generic(roots)) = posed else {
+            panic!("{pair:?}: {posed:?}")
+        };
+        let held = |c: Candidate<f64>| {
+            let mut found = Found::default();
+            found.read_placed(&a, &b, c, band());
+            let fault = found.held.first().map(|(_, f)| *f);
+            (found.points.len(), fault)
+        };
+        let met: Vec<_> = roots.iter().filter(|c| held(**c).0 == 1).collect();
+        assert_eq!(met.len(), 1, "{pair:?}: {roots:?}");
+        let root = *met[0];
+        let along = |s: &Span<'_, f64>, t: f64, by: f64| t + by / s.carrier().deriv(t).norm();
+        for by in [IN_GAP, 1e-3] {
+            let moved = [
+                Candidate {
+                    ta: along(&a, root.ta, by),
+                    ..root
+                },
+                Candidate {
+                    tb: along(&b, root.tb, by),
+                    ..root
+                },
+            ];
+            for c in moved {
+                let got = held(c);
+                let refused = match got.1 {
+                    Some(MeetFault::Escalated(_)) => by == IN_GAP,
+                    Some(MeetFault::Unsettled(_)) => by == 1e-3,
+                    _ => false,
+                };
+                assert!(got.0 == 0 && refused, "{pair:?} moved by {by:e}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A root is a meeting only where both places name one point**: the gap
+/// between them escalates in the band's gap and refuses past it, and is
+/// read as no meeting only where a place is off its span.
+#[test]
+fn a_root_whose_places_part_is_refused() {
+    let placed = |gap: f64, tb: f64| {
+        let line = |y: f64| {
+            let (line, _) = geom::Line::chord(Point3::new(0.0, y, 0.0), Point3::new(1.0, y, 0.0));
+            Curve3::Line(line)
+        };
+        let (a, b) = (line(0.0), line(gap));
+        let mut found = Found::default();
+        let root = Candidate {
+            point: Point3::new(0.5, 0.0, 0.0),
+            ta: 0.5,
+            tb,
+            bound: None,
+            root: Root::Crossing,
+        };
+        let spans = [&a, &b].map(|c| Span::new(c, (0.0, 1.0)));
+        found.read_placed(&spans[0], &spans[1], root, band());
+        (
+            found.points.len(),
+            found.held.into_iter().map(|(_, f)| f).next(),
+        )
+    };
+    assert!(matches!(placed(0.0, 0.5), (1, None)));
+    assert!(matches!(
+        placed(IN_GAP, 0.5),
+        (0, Some(MeetFault::Escalated(_)))
+    ));
+    assert!(matches!(
+        placed(0.1, 0.5),
+        (0, Some(MeetFault::Unsettled(_)))
+    ));
+    assert!(matches!(placed(0.1, 2.0), (0, None)));
+}

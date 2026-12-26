@@ -827,9 +827,11 @@ fn a_product_in_one_shared_frame_localizes_in_it_moving_no_copy() {
 /// finished in its own frame and placed in the product's frame, once
 /// (`checks::at_rest::Operands`), and each pair hands its two to the placed
 /// door (`topo::boolean_placed`), which moves each one not in that frame,
-/// carrying its verdict, and finishes nothing. The checks run 26 finishes
-/// and make 7 placements (`EvalCounters::rigid_maps`), measured. *Breaks
-/// if* a copy is taken per pair: 15 placements. That the move itself is
+/// carrying its verdict, and finishes nothing. The checks run 25 finishes
+/// and make 5 placements (`EvalCounters::rigid_maps`), measured. They read
+/// the product that the premise gathered, which its value keeps: gathering
+/// it again would be one finish and two placements more. *Breaks if* a
+/// copy is taken per pair: eight placements more. That the move itself is
 /// made per pair is
 /// `work/partframes/the-at-rest-localization-moves-each-copy-once-per-pair.md`.
 #[cfg(debug_assertions)]
@@ -876,7 +878,7 @@ fn localizing_takes_each_copy_once() {
     );
     assert_eq!(
         (finishes, placed),
-        (26, 7),
+        (25, 5),
         "the checks' finishes, and the copies placed in the product's frame"
     );
 }

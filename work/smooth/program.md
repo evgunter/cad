@@ -2,7 +2,7 @@
 id: smooth
 kind: program
 title: SMOOTH — carrying on from a leg end is written .tangent(): the End arc mode, the inherited direction, and tangent_arc_to and continue_to retired
-status: ready
+status: active
 opened: 2026-11-22
 group: kernel/sketch
 prefix: smooth/
@@ -13,17 +13,16 @@ keep_out: [opened 2026-11-22 by PROFILE's cut of Ev's PR 7251 ruling per work/RE
 
 **Carrying on smoothly from a leg end is always written `.tangent()`.**
 Ev ruled on PR 7251 (2026-11-21: "i think this is good. End as drafted
-is fine"). The ruled text is `docs/PATHS-DESIGN.md` as PR 7251 leaves
-it: §2's lattice (`Directed` in two flavours, authored and inherited),
-§2 Binders (`.tangent()`), §2 Legs (heading-taking and self-aiming
-legs; the `End{p}` arc mode), §2 Fillet (`arc_fillet(End { p }, r)`,
-`Radius` at every Directed tip), §2 Closure (the straight-run seam is
-`.tangent().line_to(Start)`), §3's table rows, and §4 items 1, 2 and 4.
+is fine"). The ruled text is `docs/PATHS-DESIGN.md` as PR 8631 leaves
+it, which builds on PR 7251's: §2 Directors, Legs and Closure, §3, and §4.
+PR 8631 dropped the authored-against-inherited split of `Directed`: a
+self-aiming leg is checked against any bound direction. Its one fillet verb
+and its five tip shapes are REPEAT's, which waits on this program.
 
 What the build does, in short:
 
-- `Directed` gains its two flavours by type, and `line_to` gains a
-  CHECKED row after an inherited direction (`continue_to`'s kernel).
+- `line_to` and `arc_to`'s self-aiming modes gain a CHECKED row from every
+  Directed tip (`continue_to`'s kernel, and `ellipse_to`'s check).
 - `arc_to` gains the `End{p}` mode, the arc to `p` leaving along the
   bound angle (`tangent_arc_to`'s kernel), and the fused verbs take
   `End` and `Radius` at every Directed tip.
@@ -38,14 +37,11 @@ story with its own order, so it is its own track rather than PROFILE's
 tail. The parent row and the fused-arc row it closes moved here by
 `git mv` with their ids kept.
 
-Nobody holds it. It opens `ready`: its first two units are dispatchable
-and independent.
-
 Slate and order: `work/smooth/plan.md`; narrative in `work/smooth/log.md`.
 
 ## Ratified ground (cited, not re-litigated)
 
-- `docs/PATHS-DESIGN.md` as PR 7251 leaves it, and everything PROFILE's
+- `docs/PATHS-DESIGN.md` as PR 8631 leaves it, and everything PROFILE's
   list cites (`work/profile/program.md`): the sixth-round ruling (every
   zero-turn joint is a declared tangent joint; carriers are never
   compared), §2c's directed point, the seam token's matrix (§6's

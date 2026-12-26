@@ -2024,9 +2024,7 @@ fn walks_after<T: Decide>(
             band,
         )?),
         // The star's one sine of two germs' order.
-        None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)
-            .map_err(super::sectors::order_fault)?
-        {
+        None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)? {
             crate::star::Turn::Off(sign) => Ok(sign.into()),
             crate::star::Turn::Along(_) => Ok(Sign::Zero),
         },
@@ -2697,7 +2695,7 @@ pub(super) fn strut_order<T: Decide>(
         germs,
         arm,
         tie,
-        super::sectors::order_fault,
+        BooleanError::from,
         band,
     )
 }
@@ -2774,12 +2772,8 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
             line: geom::Line { dir, .. },
             ..
         }) => dir.get().normalize(),
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(BooleanError::coincidence(
-                Coincide::TangentLocus,
-                read,
-                diag,
-            ));
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(BooleanError::of_margin(margin, read));
         }
         // Both remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not

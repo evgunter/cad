@@ -182,7 +182,7 @@ pub(crate) mod tests {
             }) => Meet::Miss,
             Ok(Crossings { meetings, .. }) => Meet::Roots(Ok(inside(meetings))),
             Err(refusal) => Meet::Roots(Err(match refusal.leading().why {
-                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => diag,
+                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => diag.reading(),
                 CrossWhy::Method { fault, .. } => match fault.kind() {
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => diag,
                     other => panic!("a plane window with no margin: {other:?}"),

@@ -282,16 +282,17 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
 /// tilt, so the region holds no component. The ruling sweep decides that
 /// (no ruling near the region meets the second wall within it), or, where
 /// the rulings' meetings, levered by `1/sin` of the tilt, straddle the
-/// region's sphere at every cell, escalates on `geom_brep::RulingRead::Cut` (R-tan). It
+/// region's sphere at every cell, runs out of its cells with some still wide
+/// enough to halve (R-spent, and no tangency). It
 /// never lists a component. Which one depends on the run's band, and is
 /// pinned where measured: at ε = 1e-6 every case decides empty, at 1e-9
-/// the `r = 100` cases escalate and `r = 1000` decides empty, at the
-/// least ε every case escalates.
+/// the `r = 100` cases run out and `r = 1000` decides empty, at the
+/// least ε every case runs out.
 /// (`sectarms/the-cylinder-pose-levers-a-tilt-from-the-axis-foot-of-the-region`).
 #[test]
 fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
     let z = zero();
-    // `Some(true)`: decided empty; `Some(false)`: escalated on the cut.
+    // `Some(true)`: decided empty; `Some(false)`: out of cells.
     let measured = |r: f64| match z {
         z if (z - 1e-6).abs() < 1e-9 => Some(true),
         z if (z - 1e-9).abs() < 1e-12 => Some(r > 500.0),
@@ -308,16 +309,11 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
             band(),
         );
         let empty = matches!(&s, Section::Components { parts, .. } if parts.is_empty());
-        let escalated = matches!(&s, Section::Tangent(name) if [
-            geom_brep::RulingRead::Cut,
-            geom_brep::RulingRead::CutStraddle,
-            geom_brep::RulingRead::Monotone,
-            geom_brep::RulingRead::MonotoneStraddle,
-        ].iter().any(|read| *name == read.erased()));
+        let spent = matches!(&s, Section::Spent(out) if out.cap().name() == "ruling_cells");
         let pinned = match measured(r) {
             Some(true) => empty,
-            Some(false) => escalated,
-            None => empty || escalated,
+            Some(false) => spent,
+            None => empty || spent,
         };
         assert!(pinned, "r = {r}, gap = {gap} at ε {z:e}: {s:?}");
     }

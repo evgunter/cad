@@ -164,7 +164,7 @@ impl From<ConeTorusRefusal> for SectionError {
                 pair: "cone×torus",
                 why: APEX_RULING,
             },
-            ConeTorusRefusal::Undecided { diag, .. } => Self::Escalated(diag),
+            ConeTorusRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
         }
     }
 }

@@ -2,11 +2,13 @@
 id: adding-a-body-to-the-product-widens-a-member-read-to-its-family
 kind: issue
 title: Adding or removing any body rewrites a product that lists some members of a pattern to list all of them
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P0
 branch: doors/lists-keep-their-entries
 cost: M
+closed: 2026-12-24
+pr: 10530
 ---
 
 
@@ -28,3 +30,11 @@ question ("which bodies does the product show") are
 `work/chrome/the-viewers-product-readers-know-only-a-direct-read-or-a-union.md`,
 which wants one home for the answer; take the two together if one home
 serves both.
+
+## Found by the unit
+
+- **The same loss had three more ways in**: `TakeFromProduct`, a group's last entry taken out, and `ProductIntoWorld`, which placed the whole family for a product that listed two of its members.
+- **A product that was one piece of a copy** could not take a second body: the piece's anonymous variable would have had two readers.
+- **One listed member clicked and taken out** took every listed member of its family. It takes that one now.
+
+The product's own `⊔` is rewritten in place, so its entries keep their variables. Left to itself: `the-product-door-and-pane-do-not-tell-a-familys-members-apart`.

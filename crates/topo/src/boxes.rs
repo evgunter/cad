@@ -3129,8 +3129,9 @@ pub(crate) mod tests {
 
     /// **An edge's cover holds its end vertices where they stand off its
     /// carrier.** A vertex sits on its edge's carrier only to the edge's
-    /// certification residual, so the edge's region is the carrier's
-    /// cover over its span hulled with its two ends ([`edge_cover_of`]).
+    /// certification residual, so a straight edge's region is the segment
+    /// between its two ends, and a curved one's its carrier's cover over its
+    /// span hulled with them ([`edge_cover_of`]).
     /// Here the ends of a unit segment and of a quarter circle stand
     /// `3e-11` off their carriers, across their plane: the box read off
     /// the edge's cover holds both, where the carrier's cover alone

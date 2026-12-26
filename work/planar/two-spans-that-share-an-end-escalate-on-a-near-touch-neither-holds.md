@@ -2,10 +2,9 @@
 id: two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds
 kind: issue
 title: Two spans that share an end still escalate on a near touch of their whole curves that neither span holds
-status: parked
+status: open
 opened: 2026-12-24
 priority: P2
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms]
 ---
 
 Found in the review of PR 10340 (`ovoid/spans-apart`), and refused before
@@ -41,8 +40,9 @@ The question is of the rest of each span: that past the found meeting,
 which its own window clears, the two stand apart. A cover of each span
 less that window can be asked the same way.
 
-It waits on `two-curves-in-one-plane-meet-by-the-in-plane-arms`, which
-settles in the same arms where each candidate lies on each span.
+The plane instance (`two-curves-in-one-plane-meet-by-the-in-plane-arms`)
+reads the same arms, and settles there where each candidate lies on each
+span.
 
 **P2 and not the P1 of a disclosed gap**: the refusal needs the two whole
 curves to stand within the band's gap of a touch, `z` to `10 z`, and no

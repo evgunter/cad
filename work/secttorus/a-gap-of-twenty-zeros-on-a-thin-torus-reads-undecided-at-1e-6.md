@@ -4,6 +4,8 @@ kind: issue
 title: A torus and a cylinder twenty ε apart read undecided at 1e-6 on one seed of the near-tangent fuzz
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 

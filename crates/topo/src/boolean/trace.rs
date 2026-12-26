@@ -165,7 +165,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     use geom_brep::curve_pair::MeetFault;
     let window = refusal.leading();
     match window.why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
             carrier: surface.kind(),
         },
@@ -763,10 +763,8 @@ pub fn plane_misses<T: Decide>(
                     what,
                 }
             })?;
-            let level = (point - Point3::origin()).dot(normal);
-            let (lo, hi) = cover.range_along(normal);
-            let (above, below) = (level - hi, lo - level);
-            beyond(above.max(below))
+            let (lo, hi) = cover.range_along(point, normal);
+            beyond((T::zero() - hi).max(lo))
         }
         // A tilted cylinder runs across the plane; one parallel to it
         // misses it beyond its radius.

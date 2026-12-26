@@ -1,6 +1,8 @@
 //! **Pass 5's edge pairs read a meeting as it is**: random segment
-//! pairs read by [`interiors_meet`] at `f64` and at [`Interval`], in
-//! both orders, at ε = 1e-6, 1e-9 and 1e-12 (K = 10), every reading
+//! pairs read by each of its two readers ([`lines_meeting`]), the chain
+//! ([`interiors_meet`]) and the curve-pair table
+//! ([`curved::segments_meeting`]), at `f64` and at [`Interval`], in both
+//! orders, at ε = 1e-6, 1e-9 and 1e-12 (K = 10), every reading
 //! asserted at both scalars.
 //!
 //! Three families, each over every angle from far inside the parallel
@@ -28,6 +30,10 @@
 // they decide with.
 test_utils::gated_to![
     "crates/topo/src/census.rs",
+    "crates/topo/src/census/curved.rs",
+    "crates/geom-brep/src/curve_pair.rs",
+    "crates/geom-brep/src/curve_pair/pose.rs",
+    "crates/geom-brep/src/curve_pair/span.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
     "crates/geom-core/src/interval.rs",
@@ -162,55 +168,80 @@ impl Exact {
     }
 }
 
-fn meets<T: Decide>((a0, a1): (V, V), (b0, b1): (V, V), band: Band) -> Option<bool> {
+/// Both of pass 5's readers.
+const BOTH: &[Reader] = &[Reader::Chain, Reader::Table];
+
+/// Pass 5's two readers.
+#[derive(Clone, Copy, Debug)]
+enum Reader {
+    Chain,
+    Table,
+}
+
+fn meets<T: geom::StoresFoot>(
+    reader: Reader,
+    (a0, a1): (V, V),
+    (b0, b1): (V, V),
+    band: Band,
+) -> Option<bool> {
     let p = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
+    let (a, b) = (segment((p(a0), p(a1))), segment((p(b0), p(b1))));
     let mut errors = Vec::new();
-    interiors_meet(
-        &segment((p(a0), p(a1))),
-        &segment((p(b0), p(b1))),
-        band,
-        &mut errors,
-    )
+    match reader {
+        Reader::Chain => interiors_meet(&a, &b, band, &mut errors),
+        Reader::Table => curved::segments_meeting(&Body::new(), &a, &b, band, &mut errors)
+            .map(|met| met.is_some()),
+    }
 }
 
 /// One built pair, or none.
 enum Built {
-    /// Two segments, and what built them.
-    Pair((V, V), (V, V), String),
+    /// Two segments, the readers whose answer the draw settles, and what
+    /// built them.
+    Pair((V, V), (V, V), &'static [Reader], String),
     /// The draw was empty, or its rounded ends missed their mark.
     Dropped,
 }
 
-/// Each pair built by `pair` at every ε, read in both orders at
-/// Interval and at `f64`: the readings that said `wrong`.
+/// Each pair built by `pair` at every ε, read by each reader in both
+/// orders at Interval and at `f64`: the readings that said `wrong`.
 fn falsify(label: &str, count: usize, wrong: bool, mut pair: impl FnMut(&mut Rng, f64) -> Built) {
     let mut r = test_utils::fuzz::start(label);
     let mut bad = Vec::new();
     for eps in EPS {
         let band = Band::new(eps, K * eps).unwrap();
-        let (mut read, mut dropped, mut f64_held, mut iv_held) = (0usize, 0usize, 0usize, 0usize);
+        let mut dropped = 0usize;
+        // Per reader: the readings, and those escalated at `f64` and at
+        // Interval.
+        let mut held = [[0usize; 3]; 2];
         for _ in 0..test_utils::fuzz::scaled(count) {
-            let Built::Pair(a, b, what) = pair(&mut r, eps) else {
+            let Built::Pair(a, b, readers, what) = pair(&mut r, eps) else {
                 dropped += 1;
                 continue;
             };
             for (p, q) in [(a, b), (b, a)] {
-                let iv = meets::<Interval>(p, q, band);
-                let f = meets::<f64>(p, q, band);
-                read += 1;
-                f64_held += usize::from(f.is_none());
-                iv_held += usize::from(iv.is_none());
-                if iv == Some(wrong) || f == Some(wrong) {
-                    bad.push(format!(
-                        "ε {eps:e} {what}: f64 {f:?}, Interval {iv:?}, a {p:?}, b {q:?}"
-                    ));
+                for &reader in readers {
+                    let iv = meets::<Interval>(reader, p, q, band);
+                    let f = meets::<f64>(reader, p, q, band);
+                    let held = &mut held[reader as usize];
+                    held[0] += 1;
+                    held[1] += usize::from(f.is_none());
+                    held[2] += usize::from(iv.is_none());
+                    if iv == Some(wrong) || f == Some(wrong) {
+                        bad.push(format!(
+                            "{reader:?} ε {eps:e} {what}: f64 {f:?}, Interval {iv:?}, \
+                             a {p:?}, b {q:?}"
+                        ));
+                    }
                 }
             }
         }
         println!(
-            "[fuzz] {label} at ε {eps:e}: {read} readings, {f64_held} escalated at f64, \
-             {iv_held} at Interval; {dropped} draws dropped"
+            "[fuzz] {label} at ε {eps:e}: [readings, escalated at f64, at Interval] by the \
+             chain and the table: {held:?}; {dropped} draws dropped"
         );
+        let settled = held.iter().all(|h| h[0] > 2 * h[1].max(h[2]));
+        assert!(settled, "{label} at ε {eps:e}: too few settled: {held:?}");
     }
     assert!(
         bad.is_empty(),
@@ -222,7 +253,9 @@ fn falsify(label: &str, count: usize, wrong: bool, mut pair: impl FnMut(&mut Rng
 }
 
 /// **Two segments crossing strictly inside both spans never read
-/// apart.**
+/// apart**, to the chain; to the table, where no end rests within the zero
+/// of the other line. An end that does takes the crossing with it: the two
+/// are one meeting, and it is the end's (C5).
 #[test]
 fn crossings_strictly_inside_both_spans_never_read_apart() {
     falsify("census_segment_crossings", 500, false, |r, eps| {
@@ -243,9 +276,20 @@ fn crossings_strictly_inside_both_spans_never_read_apart() {
         if !(inside(ta, la) && inside(tb, lb) && exact.gap() <= eps / 2.0) {
             return Built::Dropped;
         }
+        // How far the nearest end stands off the other line, at least.
+        let off = [(ta, la), (tb, lb)]
+            .map(|([from, to], len)| from.min(to) * len * phi.sin())
+            .into_iter()
+            .fold(f64::INFINITY, f64::min);
+        let readers = if off > 2.0 * eps {
+            BOTH
+        } else {
+            &[Reader::Chain]
+        };
         Built::Pair(
             ea,
             eb,
+            readers,
             format!("φ {phi:e} la {la:e} lb {lb:e} sa {sa:e} sb {sb:e}"),
         )
     });
@@ -274,6 +318,7 @@ fn overlaps_within_the_zero_never_read_apart() {
         Built::Pair(
             (x, add(x, a, la)),
             (b0, add(b0, b, lb)),
+            BOTH,
             format!("ψ {psi:e} la {la:e} lb {lb:e} s {s:e}"),
         )
     });
@@ -309,6 +354,7 @@ fn crossings_past_an_end_never_read_as_meeting() {
         Built::Pair(
             ea,
             eb,
+            BOTH,
             format!("φ {phi:e} o {o:e} la {la:e} lb {lb:e} sb {sb:e}"),
         )
     });
@@ -494,8 +540,8 @@ fn a_span_straddle_past_an_end_is_never_a_crossing() {
             "φ {phi:e}: the crossing is before a's start"
         );
         for (p, q) in [(ea, eb), (eb, ea)] {
-            let f = meets::<f64>(p, q, band);
-            let iv = meets::<Interval>(p, q, band);
+            let f = meets::<f64>(Reader::Chain, p, q, band);
+            let iv = meets::<Interval>(Reader::Chain, p, q, band);
             assert_ne!(
                 f,
                 Some(true),
@@ -542,7 +588,10 @@ fn a_crossing_beside_two_near_ends_is_decided_from_them() {
             "φ {phi:e}: the real segments cross inside both spans"
         );
         for (p, q) in [(ea, eb), (eb, ea)] {
-            let (f, iv) = (meets::<f64>(p, q, band), meets::<Interval>(p, q, band));
+            let (f, iv) = (
+                meets::<f64>(Reader::Chain, p, q, band),
+                meets::<Interval>(Reader::Chain, p, q, band),
+            );
             if (f, iv) != (Some(true), Some(true)) {
                 undecided.push(format!("φ {phi:e}: f64 {f:?}, Interval {iv:?}"));
             }
@@ -583,7 +632,10 @@ fn a_gap_straddle_on_lines_apart_escalates() {
             "φ {phi:e}: the real lines pass over Kε apart inside both spans"
         );
         for (p, q) in [(ea, eb), (eb, ea)] {
-            let (f, iv) = (meets::<f64>(p, q, band), meets::<Interval>(p, q, band));
+            let (f, iv) = (
+                meets::<f64>(Reader::Chain, p, q, band),
+                meets::<Interval>(Reader::Chain, p, q, band),
+            );
             assert_eq!(
                 (f, iv),
                 (None, None),

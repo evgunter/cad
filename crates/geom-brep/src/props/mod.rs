@@ -301,7 +301,7 @@ impl<T: Real> VertexPoints<T> {
     /// The same table with every point moved by `f`, at this scalar: a
     /// carry, not a crossing. It takes any map of a point to a point at
     /// the same scalar; its one caller moves the table by a translation
-    /// (`topo`'s quadrature lane, `moved_point`).
+    /// ([`LoopEdge::carried`]).
     #[must_use]
     pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
@@ -378,6 +378,40 @@ impl<T: Real> LoopEdge<T> {
         Self {
             lifted: Some(lifted),
             ..self
+        }
+    }
+}
+
+impl<T: Real> LoopEdge<T> {
+    /// **The edge carried by `−by`**, so a closed form read on it is read
+    /// about `by`: its carrier's centre or origin moved, a spline's
+    /// control net moved point for point (its net is stored Euclidean, so
+    /// a translation is the curve's image), and its loop's vertex points
+    /// with it.
+    #[must_use]
+    pub fn carried(&self, by: Point3<T>) -> Self {
+        let shift = |p: Point3<T>| Point3::origin() + (p - by);
+        let back = -(by - Point3::origin());
+        let carrier = match self.carrier.clone() {
+            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(shift(frame.origin())),
+                ring,
+                offset,
+            },
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
+        };
+        Self {
+            carrier,
+            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
+            ..self.clone()
         }
     }
 }

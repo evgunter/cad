@@ -14,11 +14,12 @@
 //! op's `lineage()` states its fates from them. A Boolean also records
 //! three lists of minted cells it reads back, checked the same way:
 //! each operand's null-edge copies (`NullEdgeCopies`) and edge splits
-//! (`EdgeDivisions`), and the zip's cone copies ([`ConeCopies`]); a
-//! split records its edge splits too ([`SplitEdgeDivisions`]), and the
-//! copies its cut makes of each vertex on its plane ([`VertexCopies`])
-//! and of each edge lying in it ([`EdgeCopies`]). All seven are one list
-//! of minted cells ([`Minted`]). Every list carries the
+//! ([`EdgeSplits`]), and the zip's cone copies ([`ConeCopies`]); a split
+//! records its edge splits too, and the copies its cut makes of each
+//! vertex on its plane ([`VertexCopies`]) and of each edge lying in it
+//! ([`EdgeCopies`]). All seven are one list of minted cells
+//! ([`Minted`]), an edge split's with the vertex beside. Every list
+//! carries the
 //! [`LineageRows`] arm that names it, given where it is made: that enum
 //! is the one roster of lists.
 //! [`Descent`] is the walk division and copy rows need: a cell and
@@ -28,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Cell;
 use crate::boolean::EdgeJoin;
-use crate::entity::FaceKey;
+use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
 /// **What an op made of one input cell.**
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -571,10 +572,9 @@ pub enum LineageRows {
     Substitutions,
     /// A face division list ([`FaceDivisions`]).
     FaceDivisions,
-    /// An edge division list: a split's ([`SplitEdgeDivisions`], no
-    /// operand), or one operand's in a Boolean (`EdgeDivisions`), the
-    /// operand naming whose clone the keys are keys of, since the two
-    /// clones' keys can be equal.
+    /// An edge split list ([`EdgeSplits`]): a split's (no operand), or one
+    /// operand's in a Boolean, the operand naming whose clone the keys are
+    /// keys of, since the two clones' keys can be equal.
     EdgeDivisions(Option<crate::boolean::Operand>),
     /// One operand's null-edge copy list in a Boolean (`NullEdgeCopies`),
     /// the operand naming the clone as above.
@@ -879,15 +879,35 @@ impl<'a, K: LineageKey> IntoIterator for &'a Substitutions<K> {
     }
 }
 
+/// **`edge`'s pieces after `splits`**, `(parent, vertex, child)` in the
+/// order made, in order along it, and every vertex a split minted on it.
+/// A split keeps the parent's leading span under the parent's key, so
+/// its child is the piece right after the parent. No reader relies on
+/// the order beyond an unsplit edge's one piece, so no test pins it.
+pub(crate) fn split_pieces(
+    edge: EdgeKey,
+    splits: impl IntoIterator<Item = (EdgeKey, VertexKey, EdgeKey)>,
+) -> (Vec<EdgeKey>, Vec<VertexKey>) {
+    let mut keys = vec![edge];
+    let mut minted = Vec::new();
+    for (parent, vertex, child) in splits {
+        if let Some(i) = keys.iter().position(|&k| k == parent) {
+            keys.insert(i + 1, child);
+            minted.push(vertex);
+        }
+    }
+    (keys, minted)
+}
+
 /// **A list of minted cells**: rows `(minted cell, cell it was minted
 /// from)` in the order they were minted. [`Self::push`] refuses a row
 /// whose two cells are one ([`RowDefect::SelfRow`]), or whose minted
 /// cell an earlier row names ([`RowDefect::NotFresh`]); the list is left
 /// as it was. A list carries the [`LineageRows`] a refusal names it by,
 /// given where it is made ([`Self::new`]); each instance is an alias
-/// naming what it records ([`FaceDivisions`], [`SplitEdgeDivisions`],
-/// [`ConeCopies`], and a Boolean's per-operand `EdgeDivisions` and
-/// `NullEdgeCopies`), with the arm of the same name.
+/// naming what it records ([`FaceDivisions`], [`ConeCopies`], and a
+/// Boolean's per-operand `NullEdgeCopies`), with the arm of the same
+/// name, or the checked half of an [`EdgeSplits`].
 ///
 /// **The invariant: a minted cell is new to the list.** A mint hands
 /// out a fresh key, and an arena never hands out a key it handed out
@@ -916,9 +936,73 @@ pub struct Minted<K> {
 /// `mfkrh`), so each row is `(new face, divided-from face)`.
 pub type FaceDivisions = Minted<FaceKey>;
 
-/// **A split's edge division list**: each piece a crossing split minted
-/// (`Body::split_edge`), `(new edge, divided-from edge)`.
-pub type SplitEdgeDivisions = Minted<crate::entity::EdgeKey>;
+/// **An edge split list**: rows `(split edge, vertex, new edge)` in the
+/// order made (`Body::split_edge`), a split's or one operand's in a
+/// Boolean. Its `(new edge, split edge)` pairs are a division list,
+/// checked as one ([`Minted`]). [`Self::push`] is the one writer of the
+/// pairs and the vertices, so no row is without its vertex.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EdgeSplits {
+    divisions: Minted<EdgeKey>,
+    /// The vertex of each row of `divisions`, in its order.
+    vertices: Vec<VertexKey>,
+}
+
+impl EdgeSplits {
+    /// An empty list that a refusal names `tag`.
+    pub(crate) fn new(tag: LineageRows) -> Self {
+        Self {
+            divisions: Minted::new(tag),
+            vertices: Vec::new(),
+        }
+    }
+
+    /// The list a refusal names this one as.
+    #[must_use]
+    pub fn tag(&self) -> LineageRows {
+        self.divisions.tag()
+    }
+
+    /// Appends `(split edge, vertex, new edge)`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Minted::push`], for `(new edge, split edge)`; the list is left
+    /// as it was.
+    pub(crate) fn push(
+        &mut self,
+        (parent, vertex, child): (EdgeKey, VertexKey, EdgeKey),
+    ) -> Result<(), RowRefusal> {
+        self.divisions.push((child, parent))?;
+        self.vertices.push(vertex);
+        Ok(())
+    }
+
+    /// Each piece a split minted, `(new edge, split edge)`, in the order
+    /// made.
+    #[must_use]
+    pub fn rows(&self) -> &[(EdgeKey, EdgeKey)] {
+        self.divisions.rows()
+    }
+
+    /// The splits, `(split edge, vertex, new edge)`, in the order made.
+    pub fn splits(&self) -> impl Iterator<Item = (EdgeKey, VertexKey, EdgeKey)> + '_ {
+        let rows = self.rows().iter().zip(&self.vertices);
+        rows.map(|(&(child, parent), &vertex)| (parent, vertex, child))
+    }
+
+    /// The edge `edge` was split from, where a split cut it off.
+    #[must_use]
+    pub fn from(&self, edge: EdgeKey) -> Option<EdgeKey> {
+        self.divisions.from(edge)
+    }
+
+    /// The edge `edge` descends from through every split ([`Minted::root`]).
+    #[must_use]
+    pub fn root(&self, edge: EdgeKey) -> EdgeKey {
+        self.divisions.root(edge)
+    }
+}
 
 /// **A cone copy list**: one row per split a Boolean's zip made of
 /// a pinch so each cone of the result's boundary there holds a vertex of
@@ -998,11 +1082,6 @@ impl SectionChords {
         Ok(())
     }
 }
-
-/// **One operand's edge division list in a Boolean**: one row per edge
-/// its reduction split (`Body::split_edge`), `(new edge, divided-from
-/// edge)`.
-pub(crate) type EdgeDivisions = Minted<crate::entity::EdgeKey>;
 
 /// **One operand's null-edge copy list in a Boolean**: one row per end
 /// of a null edge other than the vertex it was minted at. A null edge
@@ -1378,17 +1457,17 @@ mod tests {
     }
 
     /// **An edge division list refuses an edge it already names, where
-    /// the split is recorded**, so [`EdgeDivisions::root`] (the walk a
+    /// the split is recorded**, so [`EdgeSplits::root`] (the walk a
     /// reduction's piece takes back to its operand edge) is total. Red
     /// if the push takes a non-fresh or self row.
     #[test]
     fn an_edge_division_list_refuses_an_edge_it_already_names() {
-        use crate::entity::EdgeKey;
         let mut arena: SlotMap<EdgeKey, ()> = SlotMap::with_key();
         let e: Vec<EdgeKey> = (0..4).map(|_| arena.insert(())).collect();
         let mut list =
-            EdgeDivisions::new(LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)));
-        list.push((e[1], e[0])).unwrap();
+            EdgeSplits::new(LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)));
+        let v = VertexKey::default();
+        list.push((e[0], v, e[1])).unwrap();
         let refused = |key, defect| {
             Err(RowRefusal {
                 rows: LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)),
@@ -1396,21 +1475,35 @@ mod tests {
                 key: Cell::Edge(key),
             })
         };
-        assert_eq!(list.push((e[0], e[1])), refused(e[0], RowDefect::NotFresh));
-        assert_eq!(list.push((e[1], e[2])), refused(e[1], RowDefect::NotFresh));
-        assert_eq!(list.push((e[2], e[2])), refused(e[2], RowDefect::SelfRow));
+        assert_eq!(
+            list.push((e[1], v, e[0])),
+            refused(e[0], RowDefect::NotFresh)
+        );
+        assert_eq!(
+            list.push((e[2], v, e[1])),
+            refused(e[1], RowDefect::NotFresh)
+        );
+        assert_eq!(
+            list.push((e[2], v, e[2])),
+            refused(e[2], RowDefect::SelfRow)
+        );
         assert!(
-            list.push((e[0], e[1]))
+            list.push((e[1], v, e[0]))
                 .unwrap_err()
                 .to_string()
                 .starts_with("a second operand's edge division row"),
             "the refusal names whose clone the key is a key of"
         );
-        list.push((e[2], e[1])).unwrap();
-        list.push((e[3], e[0])).unwrap();
+        list.push((e[1], v, e[2])).unwrap();
+        list.push((e[0], v, e[3])).unwrap();
         assert_eq!(
             e.iter().map(|&k| list.root(k)).collect::<Vec<_>>(),
             [e[0]; 4]
+        );
+        assert_eq!(
+            list.splits().count(),
+            list.rows().len(),
+            "a refused split leaves no vertex behind"
         );
     }
 

@@ -114,8 +114,8 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
         let sb = b.proven_face(p.b_face).expect_described();
         let mut any = false;
         for (operand, face, x, y) in [
-            (Operand::A, p.a_face, sa, sb),
-            (Operand::B, p.b_face, sb, sa),
+            (Operand::A, p.a_face, sa, (p.b_face, sb)),
+            (Operand::B, p.b_face, sb, (p.a_face, sa)),
         ] {
             if !matches!(x, geom::Surface::Sphere { .. }) {
                 continue;
@@ -136,12 +136,12 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
 }
 
 /// The cut-in of `operand`'s `face` on the sphere `x` across its section
-/// with `y`; `None` for a plane the ball is not read crossing, or a loop
+/// with `y`, the partner's face and surface; `None` for a plane the ball is not read crossing, or a loop
 /// [`loop_cut_in`] does not read.
 fn cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     x: &geom::Surface<T>,
-    y: &geom::Surface<T>,
+    (y_face, y): (FaceKey, &geom::Surface<T>),
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
@@ -164,7 +164,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
             (operand, face),
             (center, radius.size()),
             x,
-            y,
+            (y_face, y),
             sections,
             band,
         )?,
@@ -182,19 +182,31 @@ fn cut_in<T: Decide + AtRestPolicy>(
 /// # Errors
 ///
 /// A reading of the section or its march in band escalates as the
-/// cut-in's own ([`SphereQuestion::CutIn`]); a section asked in the wrong
+/// cut-in's own ([`SphereQuestion::CutIn`]); a cap that ran out reading
+/// the section or marching it refuses as the pair's section
+/// ([`super::spent_section`]); a section asked in the wrong
 /// lane or with no region, and a march that desyncs, are kernel faults.
 fn loop_cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     (center, radius): (geom_core::Point3<T>, geom_core::Size<T>),
     x: &geom::Surface<T>,
-    y: &geom::Surface<T>,
+    (y_face, y): (FaceKey, &geom::Surface<T>),
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let esc = |diag| BooleanError::Escalated {
         decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
         diag,
+    };
+    // The certificate read the loop off a section of this pair, over its
+    // own region and in the operands' order, so a cap this read runs out
+    // of is not one the pair's refusal tells.
+    let spent = |cap| {
+        let (ours, theirs) = ((face, x.kind()), (y_face, y.kind()));
+        match operand {
+            Operand::A => super::spent_section(ours, theirs, cap),
+            Operand::B => super::spent_section(theirs, ours, cap),
+        }
     };
     let section = match geom_brep::pair_section(
         x,
@@ -204,7 +216,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         band,
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
-        Err(geom_brep::SectionError::Escalated(diag)) => return Err(esc(diag)),
+        Err(geom_brep::SectionError::Escalated(margin)) => return Err(esc(margin.reading())),
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
@@ -217,15 +229,32 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
                 what: "cut-in: the loop's section was asked with no region to read it over",
             });
         }
-        Ok(geom_brep::SectionRead::Elsewhere(_)) | Err(_) => return Ok(None),
+        Err(geom_brep::SectionError::Spent(cap)) => return Err(spent(cap)),
+        Ok(geom_brep::SectionRead::Elsewhere(_))
+        | Err(
+            geom_brep::SectionError::ApexStandOff(_)
+            | geom_brep::SectionError::DegenerateOperand { .. }
+            | geom_brep::SectionError::ConeAtTheBand { .. }
+            | geom_brep::SectionError::CoincidentSurfaces
+            | geom_brep::SectionError::RoutesToGeneralRung { .. }
+            | geom_brep::SectionError::Carrier(_)
+            | geom_brep::SectionError::Size { .. }
+            | geom_brep::SectionError::Spiric(_)
+            | geom_brep::SectionError::Pinched { .. }
+            | geom_brep::SectionError::Unordered { .. }
+            | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::Unaccounted { .. },
+        ) => return Ok(None),
     };
     let carried = match section.carry(T::ssi_lane(), band) {
         Ok(carried) => carried,
-        Err(geom_brep::CarryError::Escalated(diag)) => return Err(esc(diag)),
+        Err(geom_brep::CarryError::Escalated(margin)) => return Err(esc(margin.reading())),
         Err(geom_brep::CarryError::Desync(what)) => {
             return Err(BooleanError::ClassificationInvariant { what });
         }
-        Err(geom_brep::CarryError::Refused(_)) => return Ok(None),
+        Err(e @ geom_brep::CarryError::Refused(_)) => {
+            return e.ran_out().map_or(Ok(None), |cap| Err(spent(cap)));
+        }
     };
     let [component] = carried.components() else {
         return Ok(None);

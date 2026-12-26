@@ -16,9 +16,7 @@
 //!   drawn tangent joint as a `TangentIntersection`.
 //! - **A box with its four vertical edges filleted, read on its top**:
 //!   eight joints, each between a wall and a blend, whose contact edge
-//!   the blend stores as a `TangentIntersection`. Over a box of width
-//!   the fillet does not build, so that lane pins its refusal
-//!   (`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`).
+//!   the blend stores as a `TangentIntersection`.
 //! - **A lune drawn with a cusp**: the kiss stores a tangency where the
 //!   fold decides an end, which the read refuses as a cusp.
 
@@ -432,22 +430,13 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
     assert_eq!(in_the_replay(&f), filleted_top(), "the replay");
 }
 
-/// **Over a box of width the filleted box does not build**, so its top
-/// is never read there: the fillet refuses at its finish, the volume of
-/// a blend face whose chart junction escalates
-/// (`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`).
-/// The measured answer at this lane, not a goal: when that row closes,
-/// this row fails, and the lane reads [`filleted_top`].
 #[test]
-fn a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume() {
-    match over_the_box(&a_filleted_box()) {
-        Err(Refused::Node(said)) => assert!(
-            said.contains("VolumeUncomputable")
-                && said.contains(geom_brep::ChartLoopRead::JunctionClosed.key()),
-            "the fillet refuses at a blend face's chart junction: {said}"
-        ),
-        other => panic!("the filleted box over its box: {other:?}"),
-    }
+fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
+    assert_eq!(
+        over_the_box(&a_filleted_box()),
+        filleted_top(),
+        "Sym<Interval> over the box of its sides, height and radius"
+    );
 }
 
 /// **A drawn cusp is no tangent joint**: the lune's kiss stores a

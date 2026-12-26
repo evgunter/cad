@@ -266,8 +266,8 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
 
 /// Whether every nonzero input to [`Real::axis_foot`] or
 /// [`Real::tube_stand`] is within `2^±100` and finite: their exact
-/// expansions' products, of six inputs at most (the tube's of four), then
-/// neither overflow nor lose a residual below the normal range.
+/// expansions' products, of four inputs at most, then neither overflow
+/// nor lose a residual below the normal range.
 #[must_use]
 pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
@@ -999,9 +999,11 @@ pub trait Real:
     /// of itself, relative to itself and not to the datum's distance,
     /// where every nonzero input is within `2^±100`; outside that range,
     /// or where an expansion is not finite, the plain formulas
-    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
-    /// same expansions are enclosed and divided in interval arithmetic;
-    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// ([`plain_axis_foot`]). **At an enclosure** the same expansions are
+    /// enclosed at the inputs' middles and divided in interval
+    /// arithmetic, and each input's distance from its middle is added
+    /// through the foot's derivatives; the plain enclosure, which is
+    /// sound, where an input has no such middle. A scalar that
     /// carries `T`'s value channel computes it through `T`'s own. There
     /// is no default, as for [`Real::difference_dot`].
     #[must_use]
@@ -2695,8 +2697,10 @@ pub mod bounds_allowlist {
     //! holds the bracket read in private fields behind one constructor
     //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
     //! the compound matcher does not read. Each scalar's
-    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
-    //! the face measure's `Decide` chain as a value.
+    //! `topo::AtRestPolicy::anchor_place` supplies it. No production site
+    //! calls the slide since a cylinder's closed form reads its axis origin
+    //! as stored
+    //! (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
     //!
     //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
     //! an enclosure, anchoring at it whole widens the slid datum by that
@@ -3457,7 +3461,7 @@ impl Real for f64 {
         let big_k = big_k.estimate();
         let radial = radial.map(|e| e.estimate() / big_k);
         let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
-        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        let offset = stand.estimate() / (big_k * (rho + r));
         if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
             AxisFoot { radial, offset }
         } else {

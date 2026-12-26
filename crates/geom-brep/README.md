@@ -28,7 +28,7 @@ the header of the module that meets it.
 | C3 surface–surface intersection | `src/ssi.rs`, `src/ssi/` |
 | C4 pcurves | `src/pcurve_cache.rs`, `src/pcurve.rs`; stored, made and walked in `crates/topo/src/pcurves.rs` |
 | C5 surface pairs | `src/intersect.rs` (`route`), `src/pair_section.rs` |
-| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/` |
+| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/`; two spans in one plane, `src/curve_pair/plane.rs` (`InOnePlane`) |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
@@ -80,9 +80,10 @@ limbs.** An edge says which curve of the pair it is in one of two ways
 *Named by structure.* The curve is known in advance, such as the side of
 a swept wall. It was picked by construction, so nothing about finding it
 needs proof. What is certified is that it lies on each surface, by its
-image there, and that along its whole length the two walls either cross
-or touch. A row that does neither refuses, and so does one that reaches
-a cone's apex.
+image there. Whether the two walls cross or touch along it is no part of
+that (DESIGN `[edges]`). A row that reaches a cone's apex refuses. *Not
+yet*: a row whose walls are not decided to do one or the other refuses
+too (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -140,11 +141,16 @@ no tube is needed (`intersect::tube_bounds`).
   parameters it is *undecided*, and the caller divides the box (E6). For
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
-- **A line against a plane is asked at its two ends.** Its height over the
-  plane is affine, so no point between the ends stands further off than
-  the further end. Each end is read in certification arithmetic at every
-  scalar. An end that does not pass proves nothing yet, and goes on to the
-  reader's later stages.
+- **A line against a plane is asked at its two ends, and nowhere else.**
+  At each member its height over the plane is affine, so no point between
+  the ends stands further off than the further end. *Within*, *off* and
+  every refusal are read there, in certification arithmetic at every
+  scalar. An end past the band decides alone. Where the ends decide
+  nothing, the refusal is final, one that no smaller box cures, only where
+  neither end can be past the band on a smaller box. Over a box the further end may
+  change from member to member. So a line that is *off* only at a point
+  between its ends may be refused over the whole box, and be answered over
+  a part of it.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
@@ -479,7 +485,9 @@ there, and what it leaves is kept in the meeting's reach. A fixed table
 says which curve is met with which one's surface, and a pair with no
 such choice is fixed all the same and escalates in the band. In a plane
 surface no such plane exists, so its curves are met by formulas of the
-plane. So that a curve is really on its surface, a curve on a surface is
+plane (`curve_pair::InOnePlane`; *not yet* a spline or a spiric,
+`work/planar/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
+So that a curve is really on its surface, a curve on a surface is
 built from chart coordinates on a surface record, and a pair on two
 records refuses.
 
@@ -563,6 +571,9 @@ The fourth has one question and one answer, for every reader:
   face the reading refuses, and with the end on it the meeting is not
   seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+- a conic's or a spline's run on a cone, whose end is read by its chord
+  alone
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
@@ -680,8 +691,23 @@ reader.
   decision reads how long they stay within the band
   ([topology.census]), so a station there refutes nothing. Today's
   means: the lean is the dihedral's sine at its arm, and orders one and
-  two are read. A stretch within the band that lies between the ends is
-  refused as mixed.
+  two are read. A stretch within the band that lies between the ends
+  leaves the class undecided, which refuses the reader of the class and
+  not the body (DESIGN `[edges]`; *not yet*,
+  `work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+- **A crease changes sign at a vertex, and only where the faces lie
+  flat.** The sine of the dihedral is also zero where they fold back on
+  each other, and it changes sign without a tangency where one face has
+  no normal (a *pinch*). Past a fold the faces pass through each other,
+  and a pinch is where flat turns to fold, so both refuse. The three are
+  told apart before the edge is cut: each piece is by itself a crease
+  that closes toward its end, so no reading of a piece can tell them
+  apart afterwards. One operation cuts, for whichever door gives the edge
+  its description. It returns the pieces in order and the vertex between
+  them, which is what names them. A crease that goes flat and returns to
+  its own side has not changed, and has no vertex there. *Not yet:* it is
+  not built
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a
@@ -828,9 +854,11 @@ use it. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** The NURBS *is* the wall and
-  approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate. A wall that has a kind of its own is
+- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
+  *is* the wall and approximates nothing, so it owes no residual. Only what
+  is derived from it carries a certificate. A loft's wall whose exact form
+  the kernel cannot read is an `Approx` of the surface that its sections
+  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
@@ -950,9 +978,11 @@ span, and each vertex's one stored point.
 - **`[geom-brep.face-anchored.shape]` A face's flux is its position and
   its shape.** About a point `c` it is `(a − c)·A⃗ + S(a)`: `a` is the
   anchor, `A⃗` the vector area, and `S(a) = ∫ (x − a)·n dA`. The shape
-  `S` is again two terms. One is minus the anchor's offset from the
-  surface times the face's projected area. The other is for curvature:
-  zero for a plane, and of one sign over a face. Only the offset depends
+  `S` is three terms. One is minus the anchor's offset from the
+  surface times the face's projected area. One is for curvature:
+  zero for a plane, and of one sign over a face. The third is the
+  strip's flux about the anchor (`.strip`), zero where the boundary lies
+  on the surface. Only the offset depends
   on where the datum stands, so it is computed from the stored data
   without rounding there (`geom_core::exact`). Its rounding is therefore
   never irreducible. A kind that does not yet read it so is a defect
@@ -963,10 +993,37 @@ span, and each vertex's one stored point.
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto
-  another's plane, and the offset accounts for that. The interval lane
+  another's plane, and its offset and its strip (`.strip`) account for
+  that. The interval lane
   encloses the same flux about the same anchor. Check 7 decides on that
   enclosure at a scalar that rounds, and on its own sum at a scalar
   whose sums are already enclosures.
+- **`[geom-brep.face-anchored.strip]` A face is its surface out to the
+  feet of its boundary, and the strip that joins the two.** A stored
+  boundary, read as `.closed` reads it, may stand off the face's surface
+  by up to the band. Its *feet* are the surface's nearest points to it,
+  and its *strip* is the ruled surface of the segments from each foot to
+  its boundary point. A face's flux and vector area are those of the
+  surface inside the feet together with the strip; its area is the
+  surface's inside the feet alone. So a measure depends on the face's
+  records and on nothing else: not on the anchor, on where a vertex
+  stands along an edge, or on the form that reads it. Over a closed
+  shell the faces and their strips close, and the volume is what they
+  enclose, which is the solid the stored surfaces bound to the square of
+  the stand-off. Every form of every kind, at every scalar, reads this
+  one real, and an enclosure holds it, never a hull of two readings.
+  *Current means*: the strip's term is `∮ h·(x − a)·(n × dx)`, with `h`
+  the boundary's signed stand-off from the surface, exact for a plane,
+  and elsewhere with a remainder of the order of `h²` times the
+  boundary's length, which an enclosure bounds as a truncation and not
+  as a pad. A form may carry the boundary to the surface other than by
+  its feet if it reads the strip of its own carrying and that carrying
+  is never more oblique than 45° to the normal: the two then differ only
+  at second order. *Not yet* (the sphere's row joins when PR 10193 lands): the
+  plane (`work/nearpoint/a-planar-face-off-its-plane-reads-no-strip.md`),
+  the cylinder (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`),
+  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`)
+  and the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
@@ -1104,17 +1161,18 @@ smoothly, or at what angle:
 other operation that thickens faces calls the same one. The result is as
 closed as any body. What opens is the shape, and not the topology.
 
-*Not yet*: the square end. The cavity is made closed first, and the
-opened face's side of it is moved back out to that face, so every rim
-lies in the opened face, one that has no such rim refuses, and an opened
-face still needs an offset of its own. An opening of several faces that
+*Not yet*: the square end. The cavity is made closed first, and an opened
+face stays where it is in it. The moved walls run up to it, so every rim
+lies in the opened face, and one that the moved walls do not reach
+refuses. An opening of several faces that
 share an edge refuses too. A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
-inside out, two parallel planar walls closer than `2t`
+inside out, two parallel planar walls closer than `2t`, or a wall no
+further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`).
 
@@ -1190,6 +1248,20 @@ says, and it depends on whether the curve is known in advance.
 A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
+
+**Which way does a straight edge run?** From its first vertex to its
+second, so a reader takes the chord between them. Over a parameter box the
+chord's direction is as wide as the box over the edge's length, though every
+member's edge may run the same way, and two edges of one line that end at
+different vertices need not read as parallel. Where the edge is the crossing
+of two planes, their normals' cross product says which way it runs too, and
+it stands still where the planes do. So the chord's direction is read off both, and is as
+tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
+the planes' side). Neither is chosen over the other, no carrier is built from
+it, and at a point scalar the line is the chord alone.
+
+*Not yet*: some readers still draw the bare chord or read the stored carrier
+(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

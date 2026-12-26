@@ -962,11 +962,13 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
                 band,
             )
             .map_err(|e| match e {
-                SectionError::Escalated(source) => BlendError::Escalated {
+                SectionError::Escalated(margin) => BlendError::Escalated {
                     site: BlendSite::Joint { vertex },
                     decision: BlendDecision::MitreSection,
-                    source,
+                    source: margin.reading(),
                 },
+                // The bisector pose's closed form or its refusal: no cap
+                // is reached here.
                 _ => unbuilt(),
             })?;
             let EqualCylinderSection::TwoEllipses { e1, .. } = section else {

@@ -3539,17 +3539,59 @@ pub(crate) enum Lever {
 /// and the distance from it in metres ([`net_incidence`]'s list), at
 /// scalar `S`: the twin's own scalars, and on a cone the [`Locus`] read
 /// against.
+///
+/// `Sheet` is a spindle sheet's radius, `S` where a sheet may be held. At
+/// an uninhabited `Sheet` no sheet can be ([`WholeMeters`]), and a match on
+/// one has no arm for it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Meters<S> {
+pub(crate) enum Meters<S, Sheet = S> {
     Plane,
     Cylinder { radius: S },
     Sphere { radius: S },
     Cone { sin: S, cos: S, locus: Locus },
     Torus { major: S, minor: S },
-    Spindle { major: S, minor: S },
+    Spindle { major: Sheet, minor: Sheet },
+}
+
+/// [`Meters`] of a whole surface: a plane, cylinder, sphere, cone or
+/// torus, and never a spindle's sheet.
+pub(crate) type WholeMeters<S> = Meters<S, core::convert::Infallible>;
+
+impl<S, Sheet> Meters<S, Sheet> {
+    /// These with a sheet's radii read by `radius`: refused as `radius`
+    /// refuses, and every other kind as it is.
+    fn with_sheet<To, E>(
+        self,
+        radius: impl Fn(Sheet) -> Result<To, E>,
+    ) -> Result<Meters<S, To>, E> {
+        Ok(match self {
+            Self::Plane => Meters::Plane,
+            Self::Cylinder { radius } => Meters::Cylinder { radius },
+            Self::Sphere { radius } => Meters::Sphere { radius },
+            Self::Cone { sin, cos, locus } => Meters::Cone { sin, cos, locus },
+            Self::Torus { major, minor } => Meters::Torus { major, minor },
+            Self::Spindle { major, minor } => Meters::Spindle {
+                major: radius(major)?,
+                minor: radius(minor)?,
+            },
+        })
+    }
+}
+
+impl<S> WholeMeters<S> {
+    /// These, where a sheet's could be held too.
+    pub(crate) fn meters(self) -> Meters<S> {
+        let Ok::<_, core::convert::Infallible>(meters) = self.with_sheet(|never| match never {});
+        meters
+    }
 }
 
 impl<S: Real> Meters<S> {
+    /// These as a whole surface's; `None` for a sheet's.
+    pub(crate) fn whole(self) -> Option<WholeMeters<S>> {
+        self.with_sheet(|_| Err(())).ok()
+    }
+
     /// The conversion for `twin`, its scalars crossed into `S` by
     /// `cross`, on a cone against `locus`; `None` off an analytic chart. The cone's half-angle is crossed
     /// before its sine and cosine are taken, so at an enclosure `S` they
@@ -4258,7 +4300,7 @@ fn net_fidelity<T: Real>(net: &NurbsCurve3<T>, twin_net: &NurbsCurve3<T>) -> T {
 pub(crate) enum Offset {
     /// A certified upper bound on it over the edge's interval, and the
     /// stop that ended limb 2's rounds there.
-    Bound(f64, crate::HullStop),
+    Bound(f64, crate::BoundStop),
     /// A certified lower bound on it at a break of the composite inside
     /// the edge's interval, past the band's zero, and the upper bound
     /// over the interval read on the same parts.
@@ -4373,7 +4415,7 @@ pub(crate) fn offset_cleared<T: Decide>(
         return Ok(None);
     }
     Ok(Some(OffsetRead {
-        offset: Offset::Bound(round.sup, crate::HullStop::Cleared),
+        offset: Offset::Bound(round.sup, crate::BoundStop::Cleared),
         size,
         uncleared: Vec::new(),
     }))

@@ -5150,7 +5150,7 @@ mod tests {
         let space = Withdrawn {
             held: Held::Space(id),
             cause: AdmissionFault::NotASpace {
-                space: Box::new(doc.spoken_space(id)),
+                space: Box::new(crate::spaces::Stands::at(&doc, id)),
             },
         };
         let two = [gone_body(3), space];

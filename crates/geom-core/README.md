@@ -279,6 +279,11 @@ numbers with it (`Decide::resting_on`), only in a deferring session:
 - `sym::deferred::rests_or_why` discharges a value's marks, or names one
   that is no identity.
 
+A `Sym` carries a second mark, on which real its number is a reading of
+(`NumberOf`, `sym/scalar.rs`). A `Decide::free_identity` margin's number
+bounds another real than its node, and a value computed from one is read by
+its number alone.
+
 ## Choosing among spellings of one quantity (W1)
 
 **W1 — a spelling is chosen by what its width and its error scale
@@ -505,9 +510,9 @@ are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
 share it is held by their construction, or decided at the band. A frame
-read from two stated directions, as a file's or a saved layout's, is corrected only while that
-brings it nearer square, so what the kernel wrote reads back as it was
-stored.
+read from two stated directions, as a file's or a saved
+layout's, is corrected only while that brings it nearer square. So its first reading can move it by rounding, and
+written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be

@@ -17,7 +17,7 @@ use super::cells::{
 };
 use super::net::{
     Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, RVec3, clipped_spans, grid_slice,
-    grid_slice_at, newton_cotes_weights, range_spans, widen,
+    grid_slice_at, newton_cotes_weights, norm, range_spans, widen,
 };
 use super::run::{CellLane, CellRead, CellRounds, CellsRun, face_extent};
 use crate::props::PropsError;
@@ -67,32 +67,25 @@ impl Ladder {
 /// One ladder's three grids (`A`, `A_u`, `A_v`) collapsed in u at one
 /// column ([`PatchGrid::slice_u`] for why), `None` where the ladder has
 /// run out of degree.
-type LadderSlice = [GridSlice; 3];
+type LadderSlice<'g> = [Option<GridSlice<'g>>; 3];
 
 /// **One composite column**: the homogeneous ladder's slice and the
 /// weight ladder's, the one u collapse every cell of the column reads,
 /// flux and area alike.
-struct ColumnSlice {
-    a: LadderSlice,
-    w: LadderSlice,
+struct ColumnSlice<'g> {
+    a: LadderSlice<'g>,
+    w: LadderSlice<'g>,
 }
 
 impl Ladder {
     /// The three grids' slices at one u collapse.
-    fn slice(&self, u: Collapse<'_>) -> LadderSlice {
+    fn slice(&self, u: Collapse<'_>) -> LadderSlice<'_> {
         self.grids().map(|g| grid_slice(g, u))
     }
 
     /// The base grid's slice alone, its derivatives left unread.
-    fn slice_base(&self, u: Collapse<'_>) -> LadderSlice {
+    fn slice_base(&self, u: Collapse<'_>) -> LadderSlice<'_> {
         [grid_slice(Some(&self.a), u), None, None]
-    }
-
-    /// The three grids at one v collapse of `sl`, the identically-zero
-    /// derivative where the ladder has run out.
-    fn slice_at(&self, sl: &LadderSlice, v: Collapse<'_>) -> [RVec3; 3] {
-        let grids = self.grids();
-        core::array::from_fn(|k| grid_slice_at(grids[k], sl[k].as_ref(), v))
     }
 
     /// The ladder's three grids, `None` where its degree ran out.
@@ -100,17 +93,9 @@ impl Ladder {
         [Some(&self.a), self.au.as_ref(), self.av.as_ref()]
     }
 
-    /// The base grid alone at one v collapse of `sl`.
-    fn base_at(&self, sl: &LadderSlice, v: Collapse<'_>) -> RVec3 {
-        match sl[0].as_ref() {
-            Some(s) => self.a.at_v(s, v),
-            None => unreachable!("a ladder's base grid is always sliced"),
-        }
-    }
-
     /// This ladder's and the weight ladder's slices at one u collapse:
     /// the area column, which reads the weight's derivatives.
-    fn column(&self, w: &Self, u: Collapse<'_>) -> ColumnSlice {
+    fn column<'g>(&'g self, w: &'g Self, u: Collapse<'_>) -> ColumnSlice<'g> {
         ColumnSlice {
             a: self.slice(u),
             w: w.slice(u),
@@ -119,19 +104,32 @@ impl Ladder {
 
     /// The flux column: the weight ladder's base grid alone, the only
     /// one the flux reads.
-    fn flux_column(&self, w: &Self, u: Collapse<'_>) -> ColumnSlice {
+    fn flux_column<'g>(&'g self, w: &'g Self, u: Collapse<'_>) -> ColumnSlice<'g> {
         ColumnSlice {
             a: self.slice(u),
             w: w.slice_base(u),
         }
     }
+}
+
+impl ColumnSlice<'_> {
+    /// A ladder's three grids at one v collapse, the identically-zero
+    /// derivative where the ladder has run out.
+    fn at(ladder: &LadderSlice<'_>, v: Collapse<'_>) -> [RVec3; 3] {
+        ladder.each_ref().map(|sl| grid_slice_at(sl.as_ref(), v))
+    }
+
+    /// The weight at one v collapse.
+    fn weight(&self, v: Collapse<'_>) -> Interval {
+        grid_slice_at(self.w[0].as_ref(), v)[0]
+    }
 
     /// The numerator of `S_u×S_v`,
     /// `w·(A_u×A_v) − w_v·(A_u×A) − w_u·(A×A_v)`, which sits over `w³`
     /// ([`rational_patch`] docs), at one v collapse of a column.
-    fn cross_num_at(&self, w: &Self, sl: &ColumnSlice, v: Collapse<'_>) -> RVec3 {
-        let [a, au, av] = self.slice_at(&sl.a, v);
-        let [w0, wu, wv] = w.slice_at(&sl.w, v).map(|g| g[0]);
+    fn cross_num(&self, v: Collapse<'_>) -> RVec3 {
+        let [a, au, av] = Self::at(&self.a, v);
+        let [w0, wu, wv] = Self::at(&self.w, v).map(|g| g[0]);
         let base = cross(&au, &av);
         let ta = cross(&au, &a);
         let tb = cross(&a, &av);
@@ -144,15 +142,15 @@ impl Ladder {
 
     /// `N/w³` at one v collapse of a column — the composite rule's
     /// per-cell integrand.
-    fn integrand_at(&self, w: &Self, sl: &ColumnSlice, v: Collapse<'_>) -> Interval {
-        self.numerator_at(sl, v) / w.base_at(&sl.w, v)[0].powi(3)
+    fn integrand(&self, v: Collapse<'_>) -> Interval {
+        self.numerator(v) / self.weight(v).powi(3)
     }
 
     /// `A·(A_u×A_v)` at one v collapse of a column — the flux numerator
     /// alone, for the arm that divides by `w³` once per column instead
     /// of once per node.
-    fn numerator_at(&self, sl: &ColumnSlice, v: Collapse<'_>) -> Interval {
-        let [a, au, av] = self.slice_at(&sl.a, v);
+    fn numerator(&self, v: Collapse<'_>) -> Interval {
+        let [a, au, av] = Self::at(&self.a, v);
         dot(&a, &cross(&au, &av))
     }
 
@@ -175,14 +173,7 @@ impl Ladder {
     /// nearby, because the recurrence divides by knot differences.
     /// Integrating span by span never extrapolates: every node lies in
     /// the span it is read through.
-    fn num_v_exact(
-        &self,
-        sl: &ColumnSlice,
-        kv: &KnotVector,
-        vlo: f64,
-        vhi: f64,
-        nc: &[Interval],
-    ) -> Interval {
+    fn num_v_exact(&self, kv: &KnotVector, vlo: f64, vhi: f64, nc: &[Interval]) -> Interval {
         let m = nc.len() - 1;
         let mut total = Interval::zero();
         for (a, b, mid) in clipped_spans(kv, vlo, vhi) {
@@ -191,7 +182,7 @@ impl Ladder {
             for (j, wj) in nc.iter().enumerate() {
                 #[allow(clippy::cast_precision_loss)]
                 let t = pt(a) + scale * (pt(j as f64) / pt(m as f64));
-                acc = acc + *wj * self.numerator_at(sl, Collapse::AtSpan { mid, t: &t });
+                acc = acc + *wj * self.numerator(Collapse::AtSpan { mid, t: &t });
             }
             total = total + scale * acc;
         }
@@ -465,7 +456,7 @@ pub(super) fn rational_patch<T: Decide, R>(
         // One u collapse per area column: the pass walks `u` outermost,
         // and each column's cells `v` upward, so the blocks advance in
         // step.
-        let mut column: Option<(f64, ColumnSlice)> = None;
+        let mut column: Option<(f64, ColumnSlice<'_>)> = None;
         let (mut bu, mut bv) = (0usize, 0usize);
         area_midpoint_taylor(
             rect,
@@ -481,9 +472,9 @@ pub(super) fn rational_patch<T: Decide, R>(
                     unreachable!("the column was just sliced")
                 };
                 let vm = Collapse::At(b.vmid);
-                let cm = a.cross_num_at(&w, sl, vm);
-                let wm = w.base_at(&sl.w, vm)[0];
-                let g_mid = (cm[0].sqr() + cm[1].sqr() + cm[2].sqr()).sqrt() / wm.powi(3);
+                let cm = sl.cross_num(vm);
+                let wm = sl.weight(vm);
+                let g_mid = norm(cm) / wm.powi(3);
                 advance_block(&mut bu, b.u.start(), &edges_u);
                 advance_block(&mut bv, b.v.start(), &edges_v);
                 let (g_u, g_v, g_hull) = area_blocks[bu * nbv + bv];
@@ -609,9 +600,9 @@ pub(super) fn rational_patch<T: Decide, R>(
                     );
                     // `w` does not depend on v under the exact arm, so its
                     // cube is a per-COLUMN quantity there.
-                    let w3 = nc_v.as_ref().map(|_| {
-                        w.base_at(&slice.w, Collapse::At(geom::mid_param(v0, v1)))[0].powi(3)
-                    });
+                    let w3 = nc_v
+                        .as_ref()
+                        .map(|_| slice.weight(Collapse::At(geom::mid_param(v0, v1))).powi(3));
                     for (k, (_, cuts_v)) in cuts.iter().enumerate() {
                         let (flux, removable) = &mut sums[k];
                         let mut bv = 0usize;
@@ -629,20 +620,15 @@ pub(super) fn rational_patch<T: Decide, R>(
                                 (Some(nc), Some(cube), None) => {
                                     *removable += r_uu.width();
                                     *flux = *flux
-                                        + hu * (a.num_v_exact(&slice, r_v, c_vlo, c_vhi, nc)
-                                            / cube)
+                                        + hu * (slice.num_v_exact(r_v, c_vlo, c_vhi, nc) / cube)
                                         + r_uu;
                                 }
                                 (None, None, Some(b_vv)) => {
                                     let vm = cell_midpoint(c_vlo, c_vhi);
-                                    let fm = a.integrand_at(
-                                        &w,
-                                        &slice,
-                                        Collapse::AtSpan {
-                                            mid: vm.0,
-                                            t: &vm.1,
-                                        },
-                                    );
+                                    let fm = slice.integrand(Collapse::AtSpan {
+                                        mid: vm.0,
+                                        t: &vm.1,
+                                    });
                                     let r_vv = b_vv * remainder_cell_v(hu, hv);
                                     *removable += r_uu.width() + r_vv.width();
                                     *flux = *flux + hu * hv * fm + r_uu + r_vv;
@@ -1184,12 +1170,10 @@ mod tests {
             let (knots_u, knots_v) = (inner(&ku), inner(&kv));
             let a = Ladder::build(PatchGrid::base(&net.homogeneous()));
             let w = Ladder::build(PatchGrid::base(&net.weight_net()));
-            let f = |u: f64, v: f64| {
-                mid(a.integrand_at(&w, &a.column(&w, Collapse::At(u)), Collapse::At(v)))
-            };
+            let f = |u: f64, v: f64| mid(a.column(&w, Collapse::At(u)).integrand(Collapse::At(v)));
             let g = |u: f64, v: f64| {
                 let (cu, cv) = (Collapse::At(u), Collapse::At(v));
-                let c = a.cross_num_at(&w, &a.column(&w, cu), cv).map(mid);
+                let c = a.column(&w, cu).cross_num(cv).map(mid);
                 (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() / mid(w.chan(cu, cv)).powi(3)
             };
             let inside = |x: f64, hull: Interval, noise: f64| {

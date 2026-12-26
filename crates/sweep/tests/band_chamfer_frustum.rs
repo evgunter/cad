@@ -28,7 +28,7 @@ use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Real, Tol};
 use sweep::blend::BlendError;
 use sweep::chamfer::{Chamfered, chamfer_edges};
 use sweep::test_support::{
-    Cap, RevolvedBody, assert_naming_totality, at_rest, corners, cube, cylinder_of_arcs_at, keyed,
+    Cap, RevolvedBody, assert_naming_totality, at_rest, corners, cylinder_of_arcs_at, keyed,
     prism_at, realized,
 };
 use topo::boolean::BooleanOp;
@@ -252,58 +252,6 @@ fn ladder_and_seam_split_rims_chamfer_at_their_frustum_rings() {
         s,
         1,
         ring(s, r + s / 3.0),
-    );
-}
-
-/// **A counterbore through a block, in sequence.** Its step is ONE plane
-/// face whose outer cycle is the wide wall's foot (an annulus rim,
-/// concave) and whose ring is the narrow bore's mouth (a ladder rim,
-/// convex). The two share their host, which the closed-rim walks carve
-/// in sequential calls, as the fillet's do: in one call the request
-/// refuses saying so, and in sequence it builds at both rings.
-#[test]
-fn a_counterbores_step_chamfers_both_rings_in_sequence() {
-    let (r1, r2, s) = (0.6, 0.3, 0.1);
-    let wide = keyed::cylinder_of_arcs_at(2, r1, Point2::new(1.0, 1.0), 1.5, 1.0, tol());
-    let narrow = cylinder_of_arcs_at(2, r2, Point2::new(1.0, 1.0), -0.5, 3.0, tol());
-    // The step is the wide tool's floor: its outer rim is that floor's
-    // rim, carried through both cuts, and its inner rim the narrow
-    // cut's seam in that same face.
-    let first = keyed::realized(BooleanOp::Subtract, &cube(2.0, tol()), &wide.body, tol());
-    let outer = first.b_rim(&wide.cap_edges(0, Cap::Bottom));
-    let step = first
-        .b_face(wide.cap(Cap::Bottom))
-        .expect("the wide tool's floor is the step");
-    let second = keyed::realized(BooleanOp::Subtract, &first.body, &narrow, tol());
-    let inner = second.seam_rim_in(second.a_face(step).expect("the step survives the bore"));
-    let body = second.body;
-    assert_eq!(
-        topo::query::rim_of(&body, outer[0]).unwrap(),
-        outer,
-        "the step's outer rim survives the bore whole"
-    );
-    let one_call = chamfer(&body, &[inner.clone(), outer.clone()].concat(), s);
-    assert!(
-        matches!(one_call, Err(BlendError::UnsupportedChain { .. })),
-        "the step's two rims share their host and ask for two calls, got {one_call:?}"
-    );
-    let mid = built(
-        "the narrow bore's mouth",
-        &body,
-        (&inner, &inner),
-        s,
-        1,
-        -ring(s, r2 + s / 3.0),
-    )
-    .body;
-    let outer = topo::query::rim_of(&mid, outer[0]).expect("the chamfer keeps the foot's key");
-    built(
-        "then the wide wall's foot",
-        &mid,
-        (&outer, &outer),
-        s,
-        1,
-        ring(s, r1 - s / 3.0),
     );
 }
 

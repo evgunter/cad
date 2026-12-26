@@ -2,10 +2,12 @@
 id: two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator
 kind: issue
 title: An obtuse corner on a coordinate line is read as one run along the line, so a partner that runs straight on past the same vertex is parted by no separator
-status: review
+status: closed
 branch: embedgate/obtuse-corner-over-its-lines-axis
 opened: 2026-12-22
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
+closed: 2026-12-23
+pr: 10091
 ---
 
 ## Finding

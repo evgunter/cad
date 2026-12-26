@@ -44,3 +44,15 @@ pair's cell counts the vertex as out of reach.
 
 **No door asks it today**: a draft asks no two curved faces, and the shell does
 not ask at `f64`. A cut loft is an ordinary body, so the gate at rest will.
+
+## The ulp is not the cause (EMBED, 2026-12-24, on main `bece6ee156`)
+
+The same loft cut at half its height, where the vertex reads exactly
+`[0.5, 0.5]` and no side runs past the seam by an ulp, is refused too, across
+the same seam. What answers no is `Along::under_graph`, on a side that
+`present_line_corner` makes: it writes `on_edges: false` as a constant and
+presents the cell's whole span along the seam, past the seam's end. Forced to
+yes, all three poses are embedded, which is a trace and no sound reading.
+Computing `on_edges` there from the joint's enclosure does not clear it (1,862
+splits become 1,514, still refused). So the fix is in how far that side is
+presented. The probes are on `embed/joint-probes`.

@@ -56,7 +56,6 @@
 
 pub mod along;
 pub mod approx;
-pub mod boxes;
 pub mod half_angle;
 pub mod inversion;
 pub mod nurbs;

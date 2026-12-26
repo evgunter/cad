@@ -41,7 +41,7 @@ pub(super) fn past_the_band(
     let read = stretches(boxes, form, band).map_err(super::super::whole_reading_refused)?;
     read.into_iter()
         .find_map(|metres| in_band(metres, band))
-        .map_or(Ok(()), |why| Err(SectionError::Escalated(why)))
+        .map_or(Ok(()), |why| Err(SectionError::undecided_on(why)))
 }
 
 /// **What decides the sides**, each a floor in metres on the distance

@@ -2,7 +2,7 @@
 id: a-smooth-seam-between-spline-walls-has-no-second-order-reading
 kind: issue
 title: A seam between two spline walls that reads smooth refuses at the must-carry rule, whose second-order jet and arm read implicit forms
-status: open
+status: dispatched
 opened: 2026-10-27
 priority: P0
 cost: M
@@ -81,3 +81,5 @@ With the interior-loop guard that reads a side two spline walls share (PR
 10458), the difference and the intersection of the pair build at 1e-9; the
 union stops here all the same. On main those two refuse at that guard
 (`FallbackExtentUnsupported`).
+
+- 2026-12-24 — dispatched: SECTARMS gave it to a lane (its log, 17:43Z), stacked on PR 10458. (SPLICE orchestrator)

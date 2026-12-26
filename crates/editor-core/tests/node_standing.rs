@@ -474,12 +474,13 @@ fn run_status_round_trips_its_json_and_keeps_its_key_bytes() {
             node: RecipeNodeId::new(0, id),
             outcome,
             verdicts: Vec::new(),
+            named: Vec::new(),
         })
         .collect(),
     }
     .key();
     assert_eq!(
-        key.0, 178_193_576_661_365_722_920_786_752_962_532_883_911,
+        key.0, 1_427_309_612_951_207_874_737_979_910_412_153_159,
         "the four outcomes' key bytes"
     );
 }

@@ -11,6 +11,14 @@ blocked_on: [a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it, the-
 ---
 
 
+**Read against `docs/PATHS-DESIGN.md` as PR 8631 leaves it** (2026-12-09).
+Where this row cites PR 7251's section text and the page differs, the page
+wins. Two things below change with it: `line_to` is checked after ANY bound
+direction, so a point target after an authored director is legal; and the
+recourse sentence follows §4 item 1's *Zero* bullet and "What the remedies
+say". The four fillet verbs still exist when this unit lands: REPEAT folds
+them afterwards, over call sites that already write `.tangent()`.
+
 Ruled on PR 7251 (Ev, 2026-11-21):
 
 - `continue_to` is deleted in favour of `.tangent().line_to(p)`.

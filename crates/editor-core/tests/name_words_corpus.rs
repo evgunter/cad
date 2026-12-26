@@ -105,13 +105,12 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// **A digest of every word the corpus's names say** — each name a
 /// node holds, in full from the document, by tag, and within the
 /// evaluation, in the corpus's order: a wrong word of the same length
-/// moves it where [`NAME_WORDS`] cannot see. It moves with every node
-/// tag (a node's id, minted from its stored bytes), so a change to what
-/// a node stores, an id minted earlier, or a document the corpus gains
-/// re-pins it; the PR that moves it says which words moved, and that
-/// with each tag masked no other did where that is so.
+/// moves it where [`NAME_WORDS`] cannot see. A tag is read by when the
+/// corpus first says it ([`untagged`]), so a re-minted id moves nothing;
+/// a document the corpus gains does. The PR that moves it says which
+/// words moved.
 // Main's, unjudged, as [`NAME_WORDS`].
-const SAID_DIGEST: u64 = 0xe293_d043_f0cf_4bfd;
+const SAID_DIGEST: u64 = 0x2f67_f6ad_eb3e_9292;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
@@ -199,6 +198,31 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
     out
 }
 
+/// `said` with each tag ([`test_utils::refusal::tag`]'s twelve hex
+/// digits, an id's own) replaced by its place among the tags in the order
+/// they are first said.
+fn untagged(said: &[String]) -> Vec<String> {
+    let mut met: BTreeMap<String, usize> = BTreeMap::new();
+    let tag = |word: &str| {
+        word.len() == 12 && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    said.iter()
+        .map(|text| {
+            text.split_inclusive(|c: char| !c.is_ascii_alphanumeric())
+                .map(|piece| {
+                    let word = piece.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+                    if !tag(word) {
+                        return piece.to_owned();
+                    }
+                    let next = met.len();
+                    let place = *met.entry(word.to_owned()).or_insert(next);
+                    format!("@{place}{}", &piece[word.len()..])
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// FNV-1a over `said`, each string ended by a zero byte.
 fn digest<'a>(said: impl IntoIterator<Item = &'a String>) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -281,7 +305,7 @@ fn every_corpus_name_reads_apart_and_forwards_within_the_refusal_budget() {
         .cloned()
         .collect();
     let words = [("scoped faces", spread(&faces)), ("full", spread(&full))];
-    let hash = digest(&every);
+    let hash = digest(&untagged(&every));
     println!("the names' words, p50 p99 max total: {words:?}; digest {hash:#018x}");
     let mut moved = Vec::new();
     if words != NAME_WORDS {

@@ -237,6 +237,38 @@ fn a_split_across_the_seam_places_each_childs_row() {
     assert_eq!(validate_geometric(&body, tol()), Ok(()));
 }
 
+/// **A plane across a wall closed on itself refuses the split by name**,
+/// the seam on an edge or inside a face. The section is a loop about the
+/// wall, listed as one curve whose two ends meet at the seam, and an arc is
+/// paired inside one run of its parameter.
+///
+/// *Breaks if* a face's crossings are paired without asking that each arc
+/// that leaves one ends at the next.
+#[test]
+fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name() {
+    use topo::splitting::{SplitError, SplitReduceError, WallSectionFault};
+    let across = topo::test_support::split_plane(
+        geom_core::Point3::new(0.0, 0.0, 0.3),
+        geom_core::Vec3::unit_z(),
+        tol(),
+    );
+    for (a, b) in [(0.0, 0.5), (0.4, 0.95)] {
+        let body = topo::finish(topo::Built::of(tube(a, b)), tol()).unwrap();
+        let got = topo::split(&body, &across, tol());
+        assert!(
+            matches!(
+                got,
+                Err(SplitError::Reduce(SplitReduceError::WallSection {
+                    why: WallSectionFault::Unpaired,
+                    ..
+                }))
+            ),
+            "cut at {a} and {b}: {:?}",
+            got.err()
+        );
+    }
+}
+
 /// **A ring on a closed curved wall is read against its outline**: a window
 /// over the seam, inside the outline, leaves tier 3 nothing to say of the
 /// face's region, and one across the outline's generator past the seam is

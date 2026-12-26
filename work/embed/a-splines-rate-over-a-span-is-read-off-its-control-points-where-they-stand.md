@@ -36,11 +36,11 @@ run is generic in its scalar. Every shipped caller of `NearRun::of` reads
 at `Interval`.
 
 **What is left (2026-12-24, PR 10420).** A piece whose rate does not certify
-is held by its reach from its own two ends as well, so the low end no longer
-reads zero: the one-span and the five-span spline are parted ten thousand units
+is run on to its cover's range along the chord from its own start, so the low
+end no longer reads zero: the one-span and the five-span spline are parted ten thousand units
 out in 22 and 31 cuts, and splines of 60 and 400 spans a hundred units out in 16
 and 26. The loose rate is a cost alone now: such a piece's cover is walked
-three times more.
+once more.
 
 **Done when** `runs_along` certifies the rate of a spline's piece as long as
 half a knot spacing that runs one way, at any distance out.

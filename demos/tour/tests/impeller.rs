@@ -57,13 +57,13 @@ mod tests {
             )),
             "the ring reads back as a ring"
         );
-        // Pinned red at main's digest at the default ε while
+        // Pinned red at main's digest, the same at every ε row, while
         // `work/germ/the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02`
         // stays open: one of GERM's merges of 2026-12-02 (PRs 7818, 7999,
         // 8020, 8021, 8022) moved the volume one ulp and the points' digest.
         test_utils::pinned_red::row(
             tol.eps(),
-            &[1e-9],
+            &test_utils::pinned_red::every_row(),
             "the impeller's digest",
             &[
                 "the impeller's product moved",

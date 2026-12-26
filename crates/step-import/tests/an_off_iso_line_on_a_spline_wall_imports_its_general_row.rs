@@ -279,11 +279,14 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
 }
 
 /// One step of a body turned step by step, as a jog or an animation
-/// moves it: 7 degrees about `(1, 2, 3)`.
+/// moves it: 7 degrees about `(1, 1, 1)`. A stored rotation is a few
+/// units of roundoff off one, and how far is chance: on this one the
+/// diagonal's direction is squared at steps 22, 42 and 67, and on some
+/// others not three times in 600.
 fn jog() -> geom_core::RigidMotion<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("a band");
     let axis = geom_core::UnitVec3::new(
-        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::Vec3::new(1.0, 1.0, 1.0),
         geom_core::test_support::StandIn::Reading,
         band,
     )

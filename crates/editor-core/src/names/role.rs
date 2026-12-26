@@ -1838,6 +1838,19 @@ pub enum VerbatimEdge<'a> {
         /// The mirror plane.
         plane: &'a crate::pose::RoleRead<crate::VarId>,
     },
+    /// Every face, edge and vertex of the body drafted: a
+    /// [`Node::Draft`](crate::node::Node::Draft), which moves its walls
+    /// and the cells at them and makes none (`docs/DRAFT-DESIGN.md`,
+    /// DR5). A face it did not select holds its surface; every other
+    /// cell a walk reads is this node's own. The drafted body's own row
+    /// is minted at the draft.
+    Drafted {
+        /// The body drafted: what the walls are selected in, `None` where
+        /// the selection is no more.
+        body: Option<crate::VarId>,
+        /// The selection of the walls.
+        walls: crate::VarId,
+    },
     /// Every entity of the source, copied (D10 `[placement.placement]`):
     /// a [`Node::Place`](crate::node::Node::Place)'s copy of its
     /// `source`, or an instance's copy of its part's product, whose
@@ -1851,21 +1864,25 @@ pub enum VerbatimEdge<'a> {
 }
 
 impl VerbatimEdge<'_> {
-    /// **The read whose names the edge carries**: the split's target,
-    /// the mirror's body, the copy's source; `None` for an instance,
-    /// whose names are its part's and are read in no body here.
+    /// **The body read whose names the edge carries**: the split's
+    /// target, the mirror's body, the body a draft's walls are selected
+    /// in, the copy's source. `None` for an instance, whose names are its
+    /// part's and are read in no body here, and for a draft whose walls
+    /// are no selection the document holds.
     #[must_use]
     pub fn carried_read(&self) -> Option<crate::VarId> {
         match *self {
             Self::Intact { target } => Some(target),
             Self::Reflected { body, .. } => Some(body),
+            Self::Drafted { body, .. } => body,
             Self::Copied { source } => source,
         }
     }
 }
 
-/// **The name-carrying edge `node` is, if any**: a part's projection,
-/// a split's intact entities, a mirror's image (N1's pass-through ops). Every other node
+/// **The name-carrying edge `node` of `doc` is, if any**: a part's projection,
+/// a split's intact entities, a mirror's image, a drafted body's cells
+/// (N1's pass-through ops). Every other node
 /// is classified as re-minting what it carries.
 ///
 /// The walks that read the set here: the mate member walk
@@ -1884,12 +1901,15 @@ impl VerbatimEdge<'_> {
 /// with what the evaluator actually passes through (`eval::wire`'s
 /// `wire_split`) — is held at runtime by
 /// `tests/names_verbatim_edge_evaluator.rs`, per edge over an evaluated
-/// corpus: an `Intact` node publishes both kinds, and a `None` node
+/// corpus: an `Intact` or a `Drafted` node publishes both kinds, and a `None` node
 /// heads every row itself. Every node kind the corpus can evaluate is sampled
 /// with rows, except the kinds that publish none at all, which that
 /// suite names and holds at zero.
 #[must_use]
-pub fn verbatim_edge<P>(node: &crate::node::Node<P>) -> Option<VerbatimEdge<'_>> {
+pub fn verbatim_edge<'n, P>(
+    doc: &crate::doc::Doc<P>,
+    node: &'n crate::node::Node<P>,
+) -> Option<VerbatimEdge<'n>> {
     use crate::node::Node;
     match node {
         Node::Split { target, .. } => Some(VerbatimEdge::Intact {
@@ -1898,6 +1918,12 @@ pub fn verbatim_edge<P>(node: &crate::node::Node<P>) -> Option<VerbatimEdge<'_>>
         Node::Mirror { body, plane } => Some(VerbatimEdge::Reflected {
             body: body.read,
             plane,
+        }),
+        Node::Draft { walls, .. } => Some(VerbatimEdge::Drafted {
+            body: doc
+                .selection(*walls)
+                .map(|select| doc.selected_body(select).read),
+            walls: *walls,
         }),
         Node::Place { source, .. } => Some(VerbatimEdge::Copied {
             source: Some(source.read),

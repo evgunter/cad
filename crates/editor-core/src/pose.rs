@@ -23,13 +23,19 @@ use geom_core::{Decide, Real};
 use crate::mate::{PoseSymmetry, Subgroup};
 
 geom_core::decisions! {
-    /// **What a selector decides of a pose** (SELECT-DESIGN §1).
+    /// **What a selector decides** (SELECT-DESIGN §1).
     pub enum SelectionRead {
         /// Which side of the stated distance from the pose the point
         /// lies ([`pose_distance_sign`]). Its comparand is a genuine
         /// length (the distance minus the stated value), so it goes
         /// through the plain [`Margin::of`] door.
         PlaneDistance,
+        /// Whether a face leans one way against a pull direction: how
+        /// far it runs sideways leaning that way
+        /// ([`topo::query::face_lean`]), a length.
+        FaceLean,
+        /// The two bounds of [`Self::FaceLean`]'s length deciding apart.
+        FaceLeanStraddle,
     }
 }
 

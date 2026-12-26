@@ -23,8 +23,8 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::MeetRead;
 use crate::curve_pair::pose::EdgePairPose;
-use crate::curve_pair::walk::PairWalkRead;
 use geom::{Conic, Curve3, Ellipse, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
@@ -470,7 +470,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             0.0,
             "Interval",
-            PairWalkRead::PairGap.key(),
+            MeetRead::PairGap.key(),
         ),
         super::arc_held_rows::UNREAD,
     ),
@@ -484,7 +484,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             0.0,
             "Interval",
-            PairWalkRead::PairGap.key(),
+            MeetRead::PairGap.key(),
         ),
         super::arc_held_rows::UNREAD,
     ),
@@ -498,7 +498,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             0.0,
             "Interval",
-            PairWalkRead::PairGap.key(),
+            crate::MeetRead::PairGap.key(),
         ),
         super::arc_held_rows::UNREAD,
     ),
@@ -512,7 +512,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             0.0,
             "Interval",
-            PairWalkRead::PairGap.key(),
+            crate::MeetRead::PairGap.key(),
         ),
         super::arc_held_rows::UNREAD,
     ),
@@ -526,7 +526,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             0.0,
             "Interval",
-            PairWalkRead::PairGap.key(),
+            MeetRead::PairGap.key(),
         ),
         super::arc_held_rows::UNREAD,
     ),
@@ -540,7 +540,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             0.0,
             "Interval",
-            PairWalkRead::PairGap.key(),
+            MeetRead::PairGap.key(),
         ),
         super::arc_held_rows::UNREAD,
     ),

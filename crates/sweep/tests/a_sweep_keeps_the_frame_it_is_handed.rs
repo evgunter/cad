@@ -1213,6 +1213,12 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 /// gate (the uncancelled product in `v · v` is proved zero and spelled
 /// so), every wall's `u_ref` is exact, and every wall's normal and strut
 /// hold every member's within [`SLACK`] of the members' spread.
+///
+/// At ε 1e-6, and at no smaller ε that the suites run, it is also the
+/// guard on what a line's end against a plane is decided by
+/// (`geom_brep`'s `within_band`): a strut's height over its wall is proved
+/// zero, and its magnitude is not, so the box is refused where the
+/// magnitude is what is decided.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);
@@ -1731,11 +1737,7 @@ fn wide_box() -> f64 {
 /// ([`vertex_box`]) and what it does over a wide one ([`wide_box`]): a
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
-    (
-        "circle",
-        ["finished", ""],
-        ["finish", "LoopSelfMeetingUndecided"],
-    ),
+    ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
     ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (
@@ -1800,10 +1802,11 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// (PR 8960); it now decides there, and the slab finishes.
 ///
 /// Over a wide box the circle alone passes the door, and its finish
-/// stops at tier 3's reading of its wall's loop against itself, which
-/// the box leaves undecided (`topo`'s `loop_crossing`, PR 9830).
-/// Before that reading it stopped at the volume reading's rim premise
+/// stops at the volume reading's rim premise
 /// (`work/boxfinish/the-volume-readings-interval-re-derivation-re-asks-a-closed-forms-premises-on-the-value-channel.md`).
+/// Tier 3 reads its caps' loops against themselves before that (`topo`'s
+/// `loop_crossing`), and decides them: the two arcs of a cap's rim are
+/// one circle whatever its radius (`geom_brep`'s `pose::one_curve`).
 /// The split circle's door refuses (its recorded radials are rounded
 /// sines and cosines, a unit to rounding and not through the tier): at
 /// its mapped-source residual until PR 8960's lowest terms, and since

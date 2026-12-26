@@ -32,7 +32,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Revolution, revolve};
-use topo::construction::{Construct as _, FaceSurface, MevSite, Rechart};
+use topo::construction::{Construct as _, FaceSurface, MevSite, Rechart, Redescription};
 use topo::{Body, Built, EulerOpError};
 
 use crate::revolve_common::{axis_y, validated};
@@ -186,7 +186,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
             let carrier = arc(a, z, tol);
             Some((
                 key,
-                EdgeCurveSpec {
+                Redescription::TakesCurve(EdgeCurveSpec {
                     description: EdgeDescriptionSpec::Intersection {
                         pair: SurfacePair::new(cone, wall),
                         selector: CurveSelector::Witness(carrier.eval(0.5)),
@@ -194,7 +194,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
                     carrier: Curve3::Nurbs(Arc::new(carrier)),
                     param_start: 0.0,
                     param_end: 1.0,
-                },
+                }),
             ))
         })
         .collect();

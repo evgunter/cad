@@ -364,7 +364,8 @@ apart.
   moves when its expression contains a parameter whose bracket is wider
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
-  own interval with an enclosure of the expression. A zero found this
+  own interval with an enclosure of the expression. (The one exception is
+  the last item below.) A zero found this
   way is measured, not proven. An expression that contains a value found
   by iteration (below) gives no enclosure, so the value is read on its
   interval alone, and a read concludes only what that value's admission
@@ -378,6 +379,12 @@ apart.
   yet:* a certificate for such a quantity over a box
   (`work/tier/param-box-certification-of-implicit-quantities.md`). Until
   then its refusal is typed and priced.
+- **A margin whose number is a bound, and whose expression is another
+  real, is read on its number alone.** Past that, only a zero that the
+  identity test proves settles it: as an enclosure, the expression says
+  nothing of the number. A value computed from such a margin has its
+  number and no more, for the expression's zero is no zero of it. Today
+  that is the margin of `Decide::free_identity`.
 
 ### The identity test
 
@@ -395,7 +402,8 @@ the box excludes 0, the margin is no identity, and the test stops.
 
 **The two channels are checked where an answer is returned.** A symbolic
 zero is a theorem over the reals, so a debug build asserts that the
-certified enclosure contains 0. Whether the algebra would have claimed a
+certified enclosure contains 0. (Not of a margin whose number bounds
+another real than its expression, above.) Whether the algebra would have claimed a
 zero that the numbers decided against is a question about the kernel,
 and a test instrument asks it.
 

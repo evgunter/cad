@@ -182,8 +182,7 @@ fn r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call() {
 /// zone rims in one call: sphere-lo shares the sphere wall with
 /// sphere-hi and the bottom cap with bore-lo; sphere-hi shares the top
 /// cap with bore-hi; the two bore rims share the bore cylinder. Every
-/// later rim's refresh runs against a body carrying up to three earlier
-/// bands, on caps and walls both.
+/// later rim is carved on a body carrying up to three earlier bands, on caps and walls both.
 #[test]
 fn r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call() {
     let z = zone();

@@ -271,7 +271,11 @@ impl Say for SpokenSpace {
             return f.write_str("the world");
         }
         match (&self.name, &self.of) {
-            (Some(name), _) => write!(f, "`{name}`"),
+            (Some(name), _) => {
+                f.write_str("`")?;
+                f.var(by.var(&SpokenVar::new(self.id, Some(name.clone()))))?;
+                f.write_str("`")
+            }
             (None, Some((node, true))) => f.node(by.mention(node)),
             (None, Some((node, false))) => {
                 f.write_str("the space of ")?;
@@ -856,6 +860,12 @@ trait HoldsNodes {
     fn placed_body(&self, _id: RecipeNodeId) -> Option<crate::var::VarId> {
         None
     }
+    /// The space `id`, spoken: by its name alone where the document is
+    /// not at hand.
+    fn spoken_space(&self, id: crate::var::VarId) -> SpokenSpace {
+        let (name, of) = (self.speak_var(id), None);
+        SpokenSpace { id, name, of }
+    }
     /// The operation `id` is an output of, and its port's name, where
     /// the document holds it.
     fn output_port(&self, _id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {
@@ -955,6 +965,10 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
             Some(_) => Some(body),
             None => self.placed_body(node).or(Some(body)),
         }
+    }
+
+    fn spoken_space(&self, id: crate::var::VarId) -> SpokenSpace {
+        Self::spoken_space(self, id)
     }
 
     fn output_port(&self, id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {
@@ -1489,6 +1503,11 @@ impl<P: ProfilePayload> HoldsNodes for Recording<'_, P> {
             said.vars = said.vars.iter().cloned().chain([var.clone()]).collect();
         }
         var.name().cloned()
+    }
+
+    fn spoken_space(&self, id: crate::var::VarId) -> SpokenSpace {
+        let _ = (self.speak_var(id), self.output_port(id));
+        self.doc.spoken_space(id)
     }
 
     fn output_port(&self, id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {
@@ -2153,33 +2172,17 @@ impl<'a> Speaker<'a> {
         })
     }
 
-    /// **A space, said** (D10 `[placement.spaces]`): `the
-    /// world`, or as the output it is (`the space of Extrude e548`).
+    /// **A space, said** (D10 `[placement.spaces]`) as the speaker's
+    /// document says it ([`SpokenSpace`]).
     pub fn space(self, var: crate::var::VarId) -> Sentence {
-        Sentence::written(|out| {
-            if var == crate::var::VarId::WORLD {
-                return out.write_str("the world");
-            }
-            let Some(doc) = self.doc else {
+        match self.doc {
+            Some(doc) => Said(&doc.spoken_space(var), self).sentence(),
+            None if var == crate::var::VarId::WORLD => "the world".into(),
+            None => Sentence::written(|out| {
                 out.by_tag(ByTag::Space(var));
-                return Ok(());
-            };
-            if let Some(name) = doc.speak_var(var) {
-                out.write_str("`")?;
-                out.var(self.var(&SpokenVar::new(var, Some(name))))?;
-                return out.write_str("`");
-            }
-            match doc.output_port(var) {
-                Some((node, _)) => {
-                    out.write_str("the space of ")?;
-                    out.node(self.node(node))
-                }
-                None => {
-                    out.by_tag(ByTag::Space(var));
-                    Ok(())
-                }
-            }
-        })
+                Ok(())
+            }),
+        }
     }
 
     /// **A slot's variable, said as written**: what an anonymous one
@@ -2450,6 +2453,7 @@ pub fn node_kind_noun<P, S: crate::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Fillet { .. } => "Fillet",
         Node::Chamfer { .. } => "Chamfer",
         Node::Shell { .. } => "Shell",
+        Node::Draft { .. } => "Draft",
         Node::Tube { .. } => "Tube",
         Node::HollowTube { .. } => "Hollow tube",
         Node::Loft { .. } => "Loft",

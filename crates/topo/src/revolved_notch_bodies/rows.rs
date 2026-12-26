@@ -346,8 +346,9 @@ enum Reads {
     /// Two faces that share nothing, one of them the named face, refused
     /// by their bracket, its lower end in the band: at the band
     /// ([`EngineRefusal::BandGap`]), or undecided at the bracket's budget
-    /// ([`EngineRefusal::BracketBudget`]) where the flag is set.
-    InBand(&'static str, bool),
+    /// ([`EngineRefusal::BracketBudget`]). Which of the two turns on the
+    /// bracket's last digits, so either is read.
+    InBand(&'static str),
     /// A part of the first named face's boundary, an edge, found within
     /// the band of the second, by name (the asks beside what two faces
     /// share, `clearance::part_distance`).
@@ -363,22 +364,21 @@ impl Reads {
             (Self::Embedded, Embedding::Embedded) => true,
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
-                Self::InBand(f, false),
-                Embedding::Refused(EngineRefusal::BandGap {
-                    a,
-                    b,
-                    separation: (lo, _),
-                    ..
-                }),
-            )
-            | (
-                Self::InBand(f, true),
-                Embedding::Refused(EngineRefusal::BracketBudget {
-                    a,
-                    b,
-                    separation: (lo, _),
-                    ..
-                }),
+                Self::InBand(f),
+                Embedding::Refused(
+                    EngineRefusal::BandGap {
+                        a,
+                        b,
+                        separation: (lo, _),
+                        ..
+                    }
+                    | EngineRefusal::BracketBudget {
+                        a,
+                        b,
+                        separation: (lo, _),
+                        ..
+                    },
+                ),
             ) => {
                 [*a, *b].contains(&faces[f])
                     && Band::linear(tol())
@@ -445,13 +445,12 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
 /// `P` against `T` first. The 0.3 band's `P`, `T` and `P`, `stepR`, each
 /// two faces that share nothing, refuse by their bracket, whose lower end
-/// is in the band (`crate::clearance`'s `least_distance`): at the band,
-/// but `P`, `stepR`, whose bracket is undecided at its budget where
-/// measured so, its lower end in the band all the same (the row's
-/// `at_budget`). Its whole body is refused by name before
-/// any pair is walked: an edge of `S`'s boundary off the arc it shares
-/// with `P`, found within the band of `P`
-/// (`crate::clearance::part_distance`). The control is `Embedded`.
+/// is in the band (`crate::clearance`'s `least_distance`): at the band, or
+/// undecided at the bracket's budget, by its last digits
+/// (`work/embed/a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits.md`).
+/// Its whole body is refused by name before any pair is walked: an edge of
+/// `S`'s boundary off the arc it shares with `P`, found within the band of
+/// `P` (`crate::clearance::part_distance`). The control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -463,21 +462,8 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let tight = tol().eps() < 1e-10;
-    // Where the 0.3 band's `P`, `stepR` is still undecided at the
-    // bracket's budget rather than at the band, by pose (`POSES`' four,
-    // then the mirror), as measured at the ε the rows run at: at the
-    // least ε, as built and mirrored at both scalars; at the default, at
-    // `Interval`, mirrored and at non-dyadic coordinates; at `1e-6` none.
-    let eps = tol().eps();
-    let at_budget = |pose: usize| {
-        if eps == test_utils::least_eps() {
-            matches!(pose, 0 | 4)
-        } else {
-            SCALAR == "Interval" && eps == 1e-9 && matches!(pose, 3 | 4)
-        }
-    };
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        for (pose, (what, body, faces)) in every_pose(bands).into_iter().enumerate() {
+        for (what, body, faces) in every_pose(bands) {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
@@ -489,7 +475,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 ),
                 // The whole body: an edge of `S` within the band of `P` is
                 // found by name before any pair is walked.
-                1 => (Reads::InBand("P", false), Reads::PartInBand("S", "P")),
+                1 => (Reads::InBand("P"), Reads::PartInBand("S", "P")),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);
@@ -498,7 +484,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 "{what}, P against T: {verdict:?}, not {pair:?}"
             );
             if which == 1 {
-                let step = Reads::InBand("P", at_budget(pose));
+                let step = Reads::InBand("P");
                 let verdict = ask(&body, &faces, &["P", "stepR"]);
                 assert!(
                     step.holds(&verdict, &faces),
