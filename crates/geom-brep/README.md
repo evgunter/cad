@@ -248,7 +248,7 @@ accounting of the whole domain shows that none was missed.
   (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
   *Not yet*: the box a caller hands to the search in space
   can still cut a branch
-  (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+  (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
   (C5). Where a spline takes part, its boundary is solved first. Those
   crossings, and nodes, are the only ends that a branch can have.
@@ -483,7 +483,7 @@ a plane along a cone's side meets it in that line.
   torus against a cone, a cylinder, a sphere or a torus. *Not yet*: no
   section of a torus is marched to such a node, so one that crosses itself
   refuses at the pose
-  (`work/ssiedge/no-march-ends-at-a-toruss-crossing-tangency.md`).
+  (`work/ssi/no-march-ends-at-a-toruss-crossing-tangency.md`).
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
@@ -965,7 +965,7 @@ spline. It is built in arena order, with every tie broken and no hashing
 (`crates/bvh`). The boolean's edges against faces, the separation of
 placed parts, the census at rest, clearance, and picking in the viewport
 use it. *Not yet*: the intersection search (C3;
-`work/ssiarith/the-intersection-search-does-not-use-the-box-tree.md`).
+`work/ssi/the-intersection-search-does-not-use-the-box-tree.md`).
 
 ### NURBS scope
 

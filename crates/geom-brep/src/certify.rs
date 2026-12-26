@@ -3659,6 +3659,7 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         (T, T),
         &geom::NurbsSurface<T>,
         Band,
+        Option<crate::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Result<
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
@@ -3975,7 +3976,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     }
 
     /// The curve × face table's spline-face arm: the walk
-    /// ([`crate::curve_face::spline_face::isolate`]), in certification
+    /// ([`crate::curve_face::spline_face::isolate_on`]), in certification
     /// arithmetic on a NURBS carrier's ruled sheet
     /// ([`crate::curve_face::spline_face::SpanCarrier`]), then its meetings placed at `T`
     /// ([`crate::curve_face::spline_face::settle`]).
@@ -3984,12 +3985,13 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         params: (T, T),
         chart: &geom::NurbsSurface<T>,
         band: Band,
+        off: Option<crate::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Result<
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
     > {
-        use crate::curve_face::spline_face::{SpanCarrier, isolate, settle};
-        let isolated = isolate(&SpanCarrier::of(carrier), params, chart, band)?;
+        use crate::curve_face::spline_face::{SpanCarrier, isolate_on, settle};
+        let isolated = isolate_on(&SpanCarrier::of(carrier), params, chart, band, off)?;
         settle(carrier, chart, &isolated, band)
     }
 }
@@ -4252,7 +4254,28 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
     > {
-        (self.spline_face)(carrier, params, chart, band)
+        self.chart_meetings_on(carrier, params, chart, band, None)
+    }
+
+    /// [`Self::chart_meetings`] for one face on the chart, which `off`
+    /// reads: every meeting of the face, where one off it may be listed or
+    /// left out ([`crate::curve_face::spline_face::isolate_on`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::chart_meetings`].
+    pub fn chart_meetings_on(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        chart: &geom::NurbsSurface<T>,
+        band: Band,
+        off: Option<crate::curve_face::spline_face::OffTheFace<'_>>,
+    ) -> Result<
+        Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
+        crate::curve_face::spline_face::SplineFaceRefusal,
+    > {
+        (self.spline_face)(carrier, params, chart, band, off)
     }
 }
 
@@ -7856,7 +7879,7 @@ mod wiring_rows {
         }
         if !std::ptr::fn_addr_eq(
             lane.spline_face,
-            NurbsLane::<T>::spline_face_meetings as fn(_, _, _, _) -> _,
+            NurbsLane::<T>::spline_face_meetings as fn(_, _, _, _, _) -> _,
         ) {
             return Err("spline_face is not `NurbsLane::spline_face_meetings`");
         }
