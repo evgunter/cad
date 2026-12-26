@@ -2705,11 +2705,8 @@ pub enum Apart {
 /// reader whose question is whether the distance is within ε.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShortFloor {
-    predicate: Predicate,
-    margin: MarginDiag,
-    /// Whether a certifying scalar holds it, and not an `f64` bound.
-    held: bool,
-    band: Band,
+    /// Its escalation where it lies past ε, off the record.
+    past_zero: Option<Indeterminate>,
 }
 
 impl ShortFloor {
@@ -2723,8 +2720,7 @@ impl ShortFloor {
     /// its answer, and does not call this.
     #[must_use]
     pub fn escalate_past_zero(self) -> Option<Indeterminate> {
-        crate::predicate::OpenSign::of_a_short_floor(self.margin, self.held, self.band)
-            .map(|open| record_escalation(open.named(self.predicate)))
+        self.past_zero.map(record_escalation)
     }
 }
 
@@ -2741,8 +2737,8 @@ impl ShortFloor {
 /// **[`decide_past`] is another question.** A length within the band is
 /// decided to be there, and its reader may act on it: a ray within the band of
 /// an edge meets the edge. A lower bound within the band leaves the distance
-/// anything at all above it, so the types keep the two apart
-/// ([`DistanceFloor`](crate::DistanceFloor)).
+/// anything at all above it. A caller that holds one says so in its type,
+/// [`DistanceFloor`](crate::DistanceFloor), which that door does not take.
 ///
 /// **What it leaves** is one verdict or one escalation under `name`:
 /// [`Sign::Positive`] shown and [`Sign::Zero`] not. Its sample where nothing is
@@ -2770,12 +2766,12 @@ pub fn decide_apart<T: Decide, A: FloorTerms, N: Names>(
         .map_err(|e| name.escalation(e, Mint(())))?;
     Ok(match decided.sign {
         Sign::Positive => Apart::Shown(decided.margin),
-        Sign::Zero | Sign::Negative => Apart::NotShown(ShortFloor {
-            predicate: name.predicate(),
-            margin: decided.margin,
-            held: A::HELD && T::WITNESS == crate::Witness::Exact,
-            band,
-        }),
+        Sign::Zero | Sign::Negative => {
+            let open = OpenSign::of_a_short_floor(decided.margin, A::HELD, band, T::WITNESS);
+            Apart::NotShown(ShortFloor {
+                past_zero: open.map(|open| open.named(name.predicate())),
+            })
+        }
     })
 }
 

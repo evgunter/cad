@@ -4248,16 +4248,26 @@ impl OpenSign {
 
     /// **The sign of a floor short of `band`'s escalation**, open where the
     /// whole of `floor` lies past the band's zero, and `None` anywhere else.
-    /// Final as the classifier has it: where a certifying scalar holds the
-    /// floor itself (`held`), and never for one held as an `f64` bound, which
-    /// can rise on a smaller box.
-    pub(crate) fn of_a_short_floor(floor: MarginDiag, held: bool, band: Band) -> Option<Self> {
+    /// Final as the classifier has it: at a scalar that certifies, where it
+    /// holds the floor itself (`held`), and never for one held as an `f64`
+    /// bound, which can rise on a smaller box and is in the band all the same.
+    pub(crate) fn of_a_short_floor(
+        floor: MarginDiag,
+        held: bool,
+        band: Band,
+        witness: Witness,
+    ) -> Option<Self> {
         let (lo, hi) = floor.ends()?;
-        (band.zero < lo && hi < band.escalate).then_some(Self {
+        let open = (band.zero < lo && hi < band.escalate).then_some(Self {
             margin: floor,
-            terminal_sliver: held,
+            terminal_sliver: witness == Witness::Exact,
             band,
-        })
+        });
+        if held {
+            open
+        } else {
+            open.map(Self::a_split_may_decide)
+        }
     }
 
     /// **An open sign over the two `ends` of one bounded quantity**. A

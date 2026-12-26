@@ -598,7 +598,7 @@ enum Admissible {
     /// the outcomes that produce them: `NaN` is the poison
     /// `Decide for f64` reports as `invalid`, and ±∞ is documented
     /// there as maximally definite, so it can only accompany a definite
-    /// outcome. A pairing the recorder could not have written is drift,
+    /// outcome, or `-∞` a lower bound that shows nothing. A pairing the recorder could not have written is drift,
     /// and the one this rule exists for is `NaN` on an outcome whose
     /// every comparison it makes false.
     Margin,
@@ -618,6 +618,7 @@ impl Admissible {
                     outcome == "invalid"
                 } else if v.is_infinite() {
                     matches!(outcome, "positive" | "negative")
+                        || (v < 0.0 && outcome == "not_shown")
                 } else {
                     true
                 }
@@ -630,7 +631,8 @@ impl Admissible {
     fn expects(self) -> &'static str {
         match self {
             Self::Margin => {
-                "a margin: finite, or NaN on an `invalid` outcome, or ±inf on a definite one"
+                "a margin: finite, or NaN on an `invalid` outcome, or ±inf on a definite one, or \
+                 -inf on `not_shown`"
             }
             Self::BandThreshold => "a band threshold, finite and above zero",
         }
