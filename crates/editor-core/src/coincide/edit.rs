@@ -130,6 +130,8 @@ struct Side<'a> {
 /// ([`stated::Completed`]).
 struct Edited {
     doc: ProfileDoc,
+    /// The cut's parts, which no edit here changes.
+    parts: Option<Arc<dyn crate::part::PartResolver>>,
     stated: Stated,
     /// The nodes asked for, and the replay of what they read.
     replayed: Option<(BTreeSet<RecipeNodeId>, replay::Replay)>,
@@ -507,25 +509,24 @@ impl<'a> Edits<'a> {
             if carries_a_tolerance(doc, from) || whole.slot_reading(from).is_none() {
                 continue;
             }
-            let tol = self.tol;
-            let mut edited = self
-                .variables
-                .remove(&[from, to])
-                .unwrap_or_else(|| read_for(doc, from, to, tol).map(|doc| Edited::of(doc, tol)));
+            let (tol, parts) = (self.tol, &self.resolver);
+            let mut edited = self.variables.remove(&[from, to]).unwrap_or_else(|| {
+                read_for(doc, from, to, tol).map(|doc| Edited::of(doc, parts.clone(), tol))
+            });
             let (node, row, _) = at;
             let proven = match &mut edited {
                 Some(edited) => {
                     let cells = edited.cells(row, whole, tol);
-                    let (session, resolver) = (self.session, self.resolver.as_ref());
+                    let session = self.session;
                     if edited.first_rung(row, whole, tol) {
                         true
                     } else {
-                        edited.replay(session, cells, resolver)?;
+                        edited.replay(session, cells)?;
                         match edited.by_its_cells(session, at, whole, tol) {
                             Some(Ok(_)) => true,
                             Some(Err(left)) if row.site != topo::DecisionSite::CensusAtRest => {
                                 let deciding = replay::reads_of(&edited.doc, node, row);
-                                edited.replay(session, deciding.into_iter().collect(), resolver)?;
+                                edited.replay(session, deciding.into_iter().collect())?;
                                 edited.by_its_node(session, at, &left)?
                             }
                             Some(Err(_)) | None => false,
@@ -549,8 +550,13 @@ impl<'a> Edits<'a> {
 
 impl Edited {
     /// `doc`, not yet replayed.
-    fn of(doc: ProfileDoc, tol: geom_core::Tol) -> Self {
+    fn of(
+        doc: ProfileDoc,
+        parts: Option<Arc<dyn crate::part::PartResolver>>,
+        tol: geom_core::Tol,
+    ) -> Self {
         Self {
+            parts,
             stated: Stated::of(&doc, tol),
             doc,
             replayed: None,
@@ -569,14 +575,26 @@ impl Edited {
     /// Whether the door's first rung proves `row` here.
     fn first_rung(&self, row: &Decided, whole: &Asking<'_>, tol: geom_core::Tol) -> bool {
         let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
-        let traced = super::traced(&self.doc, &stated, row, &walked, tol);
+        let traced = super::traced(
+            (&self.doc, self.parts.as_deref()),
+            &stated,
+            row,
+            &walked,
+            tol,
+        );
         super::first_rung(&self.doc, &stated, row, &walked, traced, tol)
     }
 
     /// What the replay reads `row` by.
     fn read(&self, row: &Decided, whole: &Asking<'_>, tol: geom_core::Tol) -> Reading {
         let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
-        let traced = super::traced(&self.doc, &stated, row, &walked, tol);
+        let traced = super::traced(
+            (&self.doc, self.parts.as_deref()),
+            &stated,
+            row,
+            &walked,
+            tol,
+        );
         Reading::of(&self.doc, &stated, row, &walked, traced, tol)
     }
 
@@ -629,14 +647,13 @@ impl Edited {
         &mut self,
         session: &replay::Session<'_>,
         readers: BTreeSet<RecipeNodeId>,
-        resolver: Option<&Arc<dyn crate::part::PartResolver>>,
     ) -> Result<(), Canceled> {
         if matches!(&self.replayed, Some((held, _)) if *held == readers) {
             return Ok(());
         }
         let asked: Vec<RecipeNodeId> = readers.iter().copied().collect();
         let held = self.replayed.as_ref().map(|(_, held)| held);
-        let replay = session.edited(&self.doc, &asked, held, resolver.cloned())?;
+        let replay = session.edited(&self.doc, &asked, held, self.parts.clone())?;
         self.replayed = Some((readers, replay));
         Ok(())
     }
