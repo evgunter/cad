@@ -61,11 +61,8 @@ either's rim is on the rim.
 **Part 3** had the same cause. The dimple's edge had its ends read in band, was left to
 its crossing reading, and that refused `CurvedPierceUnsupported`.
 
-Every `win` and `dimple` pose that can be set up builds in all six operations with its
-closed form's volume. So did the four `drill` poses, with this change on main of
-2026-12-25 (9604c3f0a56). Since PR 11053 the rod's own drilling panics in builds with
-debug assertions, before it gets here
-(`work/attempts/a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading.md`).
+Every `win`, `drill` and `dimple` pose that can be set up builds in all six operations
+with its closed form's volume.
 
 What a cut this near still leaves open is another reader's
 (`work/boxfinish/a-short-edge-off-a-rim-has-its-side-read-at-its-far-vertex.md`).

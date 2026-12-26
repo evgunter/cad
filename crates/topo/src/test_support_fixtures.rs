@@ -516,8 +516,9 @@ pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
 ) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
+    let c = geom_core::test_support::fixture::<T>;
     let r = (1.0 - z.powi(2)).sqrt();
-    let at = |x: f64, y: f64, z: f64| Point3::new(x, y, z).map(T::from_f64);
+    let at = |x: f64, y: f64, z: f64| Point3::new(x, y, z).map(c);
     let on = |u: f64| at(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
@@ -544,11 +545,11 @@ pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
         carrier: geom_brep::StatedCurve::new(Curve3::circle(
             at(0.0, 0.0, z),
             Vec3::unit_z(),
-            geom_core::Size::fixture(T::from_f64(r)),
+            geom_core::Size::fixture(c(r)),
             Vec3::unit_x(),
         )),
-        param_start: T::from_f64(u0),
-        param_end: T::from_f64(u0 + PI),
+        param_start: c(u0),
+        param_end: c(u0 + PI),
     };
     let e = body
         .mev(
