@@ -2018,7 +2018,7 @@ mod tests {
     /// [`split_half_tan_near`] in the place of the choice of arms.
     #[test]
     fn a_split_over_its_held_length_is_read_as_well_as_the_split() {
-        use geom_core::Interval;
+        use geom_core::{Interval, test_support::RawEnds as _};
         for ratio in (0..=140).map(|k| 10f64.powf(-0.1 * f64::from(k))) {
             for (size, ahead) in [1e-3, 0.7, 1.0, 37.0, 1e3]
                 .into_iter()
