@@ -87,8 +87,9 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
             Ok(Some(Difference::StretchNamesWhatItTookIn)) => "a stretch that says so",
             Ok(Some(Difference::StretchAsAPoint)) => "a stretch as a point",
             Ok(Some(Difference::KindLeftOpen)) => "a kind left open",
+            Ok(Some(Difference::TouchLeftOpenPastTheReach)) => "a touch left open past the reach",
             Ok(Some(Difference::AnEndOwnsTheMeeting)) => "an end owns the meeting",
-            Ok(Some(Difference::SegCallsACrossingATouch)) => "seg calls a crossing a touch",
+            Ok(Some(Difference::SegReadsAnEndThere)) => "seg reads an end there",
             Ok(Some(Difference::SegLeavesAMeetingOut)) => "seg leaves a meeting out",
             Ok(Some(Difference::MeetsPastAFineBand)) => "a meeting past a fine band",
             Ok(Some(Difference::SegPlacesItOffTheSegments)) => "seg places it off the segments",
@@ -237,10 +238,10 @@ fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
 /// excuses a pair whose one meeting is at the vertex and took nothing in beside
 /// it (`Meetings::joined`).
 ///
-/// - **None that it excuses has a crossing but the vertex's own**: a crossing
-///   within the zero of the flatter leg's tangent there, or a lens within the
-///   rounding of the two carriers. [`passes_through`] judges, which is neither
-///   reader.
+/// - **None that it excuses has a crossing but the vertex's own.** Three are the
+///   vertex's: one whose middle is within the escalation of it; between two arcs, one within the zero of the flatter arc's tangent
+///   there, which is at most `√(2rε)` along and less than the zero deep; and one
+///   whose lens is within the rounding of the two carriers. [`passes_through`] judges, which is neither reader.
 /// - **It names more only where there is more**: where `seg` excuses the pair
 ///   and the instance names a place beside the vertex, the leg passes through its
 ///   neighbour or its far end lies on it.
@@ -292,11 +293,13 @@ fn a_joint_that_the_instance_excuses_has_no_crossing_but_its_own() {
             Shape::Line { .. } => f64::INFINITY,
             Shape::Arc { r, .. } => r,
         });
-        let flatter = sizes[0].max(sizes[1]);
+        // A line is its own tangent, and excuses nothing by it.
+        let flatter = Some(sizes[0].max(sizes[1])).filter(|r| r.is_finite());
         let round = sizes.iter().filter(|r| r.is_finite()).sum::<f64>().max(1.0);
         // The judge's own rounding is within the carriers'.
-        let crosses = deep > 2.0 * geom_core::rounding_charge(round)
-            && place.powi(2) > 2.0 * flatter * t.eps * 1.001
+        let crosses = place > 2.0 * t.k * t.eps * 1.001
+            && deep > 2.0 * geom_core::rounding_charge(round)
+            && place.powi(2) > 2.0 * flatter.unwrap_or(0.0) * t.eps * 1.001
             || deep > t.eps * 1.001;
         let pose = || {
             format!(

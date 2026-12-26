@@ -4,7 +4,7 @@ kind: issue
 title: A meeting does not say how far it runs where no end of either span is in its stretch
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P0
 cost: H
 ---
 
@@ -55,17 +55,37 @@ by neither (the leg's height over its neighbour at 4,000 places):
 | the two within ε for more than 1e-5 m from the joint | 20,087 | 2,200 |
 | for less | 16,429 | 1,089 |
 
-- So the instance is laxer than `seg` on 3,289. **None of them crosses but at the
-  joint itself**, nor does any other that the instance excuses. Before `joined`
-  some 3,100 did. `seg` reads 1,494 of them as a tangent contact beside the joint,
-  149 as not simple, and the rest in the band's gap.
+- So the instance is laxer than `seg` on 3,289. Of the 2,200 with a run, `seg` reads
+  1,483 as a tangent contact beside the joint, 59 as not simple, and escalates on 658.
+- **27 of all that are excused do cross beside the joint**: two arcs, up to 5.8e-5 m
+  from it, less than ε deep and within ε of the joint's tangent, which the band does
+  not tell from the joint. `seg` excuses 8 of those and refuses 19. Eight more are a
+  line and an arc of 200 m or more in radius, whose lens is within the rounding of
+  the radius. No other crosses by more than 1e-13 m. Before `joined` some 3,100
+  crossed further off than that tangent allows.
 - The other way, 20 that `seg` excuses, and that the instance did before `joined`,
   name more now: 19 legs that lie within ε of the neighbour's carrier all along,
   and one leg with a crossing 2e-6 m from the joint.
 
-Whether a sliver should pass is not this row's question: it passes today, at 20,087
-of these joints. `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
-(`crates/profile/src/plane_differential.rs`) holds that nothing excused crosses.
+One that `seg` refuses and the instance excuses, at ε 1e-9:
+
+```
+Arc centre (0, 0) radius 3.122893100992053 from -1 through 1
+Line (3.122893100992053, 0) to (3.1229136092147933, -0.7845986336727047)
+```
+
+The line goes back beside the arc, turned 2.6e-5 rad away from its tangent. The two
+are within ε for 3.2e-5 m and then part, with no crossing. `seg` escalates on
+`Gate::CarrierLineCircle`: it reads the whole line against the whole circle first, and
+the line cuts the circle 1.07e-9 m deep, just past ε, at a place that is on neither
+segment. So its refusal is of the carriers and not of the sliver.
+
+Nothing gets laxer while lines and circles are read by `seg`. It matters when they
+move onto the instance, so this blocks
+`profile-validation-reads-its-pairs-through-the-plane-instance`, which has to say
+whether a sliver passes. `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
+(`crates/profile/src/plane_differential.rs`) holds that nothing excused crosses but
+as above.
 
 ## Owed
 

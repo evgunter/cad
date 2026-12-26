@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
+blocked_on: [the-seg-differential-agrees-with-the-plane-instance, a-meeting-does-not-say-how-far-its-stretch-runs]
 ---
 
 
