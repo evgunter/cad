@@ -97,7 +97,8 @@ fn rich() -> Rich {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -270,7 +271,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::Read(Operand::Var(datum_frame)),
+            value: SlotValue::from(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     )
@@ -332,7 +333,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::Read(Operand::Var(datum_frame)),
+            value: SlotValue::from(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     );
@@ -381,7 +382,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
         &scene.doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(boss_steps())],
+                loops: vec![LoopProgram::Chain(boss_steps()).into()],
                 ids: Vec::new(),
                 on: None,
             })),

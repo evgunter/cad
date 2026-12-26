@@ -8,9 +8,9 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::{
     Ahead, ArcData, ArcSide, ArcSweep, Arriving, Bearing, Center, ClosedLoop, CornerReason,
-    CornerWindow, FilletFrom, FilletLeg, FilletTo, Line, Open, OverrunLegs, PathError,
-    PathErrorKind, PieceRole, Pose, Profile, ReplayErrorKind, Segment, SketchPlane, Start, Step,
-    Target, TargetKind, replay, replay_open_recording, replay_recording,
+    CornerWindow, FilletFrom, FilletLeg, FilletTo, Line, OverrunLegs, PathError, PathErrorKind,
+    PieceRole, Pose, Profile, ReplayErrorKind, Segment, SketchPlane, Start, Step, Target,
+    TargetKind, replay, replay_open_recording, replay_recording, start,
 };
 
 fn tol() -> Tol {
@@ -94,7 +94,7 @@ const ENTRY: (f64, f64) = (-5.0, 4.0);
 
 fn lead(west: bool) -> Vec<Step<f64>> {
     let mut steps = vec![
-        Step::At(p(ENTRY.0, ENTRY.1)),
+        Step::Start(p(ENTRY.0, ENTRY.1)),
         Step::LineTo(at(if west { p(-6.0, 4.0) } else { p(-6.0, 3.0) })),
         Step::LineTo(at(p(-6.0, -2.0))),
         Step::LineTo(at(p(0.0, -2.0))),
@@ -280,7 +280,7 @@ fn every_pair_of_sides_draws() {
 fn a_point_along_a_line_may_lie_anywhere_on_it() {
     let chain = |to| {
         [
-            Step::At(p(0.0, 0.0)),
+            Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
             Step::FilletOne {
                 from: FilletFrom::Ahead,
@@ -310,7 +310,7 @@ fn a_point_along_a_line_does_not_pick_between_two_corners() {
     // and the line x = 1 heading north: corners at (1, −√3) and (1, √3).
     let fitted = |to| {
         let steps = [
-            Step::At(p(0.0, -2.0)),
+            Step::Start(p(0.0, -2.0)),
             Step::FilletOne {
                 from: FilletFrom::Arc(ArcData::Bulge {
                     target: at(on_circle(p(0.0, 0.0), 2.0, -1.4)),
@@ -401,7 +401,7 @@ fn a_trim_past_a_through_point_refuses() {
     let corner = -FRAC_PI_6;
     let fitted = |past: f64, end: Arriving<f64>| {
         let steps = [
-            Step::At(p(5.0, -1.0)),
+            Step::Start(p(5.0, -1.0)),
             Step::Toward { dx: -1.0, dy: 0.0 },
             Step::FilletOne {
                 from: FilletFrom::Ahead,
@@ -457,7 +457,7 @@ fn a_shallow_corner_onto_a_line_reads_no_point_of_it() {
     // A line crossing the axis at x = 1 mm, at 1e-3 rad.
     let fitted = |turn: f64, back: f64, radius: f64| {
         let steps = [
-            Step::At(p(0.0, 0.0)),
+            Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
             Step::FilletOne {
                 from: FilletFrom::Ahead,
@@ -498,7 +498,7 @@ fn a_foot_far_along_a_line_is_no_overrun() {
     // The unit circle about the origin from (0, 1), counter-clockwise, onto
     // the line y = −0.9 heading west: the first corner is at x = −√0.19.
     let steps = [
-        Step::At(p(0.0, 1.0)),
+        Step::Start(p(0.0, 1.0)),
         Step::FilletOne {
             from: FilletFrom::Arc(ArcData::Center {
                 c: p(0.0, 0.0),
@@ -568,7 +568,7 @@ fn the_token_checks_a_centre_and_supplies_a_line() {
     );
     // From the right of the entry's diagonal, x − y = −9.
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::LineTo(at(p(-1.0, -1.0))),
         Step::LineTo(at(p(3.0, -1.0))),
         Step::LineTo(at(p(3.0, 2.0))),
@@ -650,7 +650,7 @@ fn an_exact_fit_draws_no_run() {
     };
     // Off the tip itself, to a side that ends at the tangent point.
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         fillet(ends_at(pose(1.0, 1.0, NORTH))),
     ];
@@ -659,7 +659,7 @@ fn an_exact_fit_draws_no_run() {
     assert!(path.end().distance(p(1.0, 1.0)) < 1e-12);
     // The seam fillet whose arc ends at the entry.
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Line(3.0),
         Step::LineTo(at(p(3.0, 3.0))),
@@ -678,8 +678,7 @@ fn an_exact_fit_draws_no_run() {
 /// arc**: its run out runs along the direction that arc left the entry.
 #[test]
 fn a_seam_fillet_closes_on_a_first_side_that_is_an_arc() {
-    let closed: ClosedLoop<f64> = Open
-        .at(p(0.0, 0.0))
+    let closed: ClosedLoop<f64> = start(p(0.0, 0.0))
         .toward(1.0, 0.0, tol())
         .unwrap()
         .arc_to(
@@ -712,7 +711,7 @@ fn a_seam_fillet_closes_on_a_first_side_that_is_an_arc() {
 fn a_leg_after_along_leaves_the_tangent_point() {
     let after = |rest: &[Step<f64>]| {
         let mut steps = vec![
-            Step::At(p(0.0, 0.0)),
+            Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
             Step::FilletOne {
                 from: FilletFrom::Ahead,
@@ -750,7 +749,7 @@ fn along_leaves_the_written_line_and_the_arcs_arm() {
         let theta = 0.5 + 0.07 * f64::from(k);
         let at_line = p(4.0 + 0.3 * theta.cos(), 0.3 * theta.sin());
         let lead = [
-            Step::At(p(0.0, 0.0)),
+            Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
             Step::FilletOne {
                 from: FilletFrom::Ahead,
@@ -815,7 +814,7 @@ fn an_incoming_arc_is_held_to_the_bearing_bound() {
             turn,
             at(on_circle(centre, 3.0, turn - FRAC_PI_2)),
         );
-        let leg = [Step::At(p(0.0, 0.0)), Step::Angle(bearing)];
+        let leg = [Step::Start(p(0.0, 0.0)), Step::Angle(bearing)];
         let line = FilletTo::Along(pose(0.0, 4.0, WEST));
         let fillet = Step::FilletOne {
             from: FilletFrom::Arc(center),
@@ -856,7 +855,7 @@ fn an_incoming_arc_is_held_to_the_bearing_bound() {
             to: FilletTo::Along(pose(-3e-3, -1.0, Bearing::Toward { dx: 0.0, dy: -1.0 })),
         };
         [Step::ArcTo(arc), fillet].map(|step| {
-            let steps = [Step::At(p(0.0, 0.0)), Step::Angle(tilt), step];
+            let steps = [Step::Start(p(0.0, 0.0)), Step::Angle(tilt), step];
             replay_open_recording(&steps, tol())
                 .err()
                 .map(|e| match e.kind {
@@ -880,7 +879,7 @@ fn an_incoming_arc_from_a_leg_end_is_read_as_a_joint() {
         (-2.0, PathErrorKind::JunctionTurnWithinTolerance),
         (2.0, PathErrorKind::JunctionCusp),
     ] {
-        let leg = [Step::At(p(from, 0.0)), Step::LineTo(at(p(0.0, 0.0)))];
+        let leg = [Step::Start(p(from, 0.0)), Step::LineTo(at(p(0.0, 0.0)))];
         let fillet = Step::FilletOne {
             from: FilletFrom::Arc(arc),
             radius: RADIUS,
@@ -906,7 +905,7 @@ fn an_arrival_that_reads_the_entry_needs_a_side_drawn() {
     let tip = p(0.0, -(0.75_f64.sqrt()));
     let close = |to| {
         let steps = [
-            Step::At(tip),
+            Step::Start(tip),
             Step::FilletOne {
                 from: FilletFrom::Arc(bulge),
                 radius: 0.25,
@@ -948,8 +947,7 @@ fn an_arrival_that_reads_the_entry_needs_a_side_drawn() {
 #[test]
 fn it_leaves_no_older_fillets_arrival() {
     let to = Line::along(pose(-4.0, 6.0, WEST));
-    let open = Open
-        .at(p(0.0, 0.0))
+    let open = start(p(0.0, 0.0))
         .toward(1.0, 0.0, tol())
         .unwrap()
         .fillet(0.5, tol())

@@ -21,14 +21,13 @@
 //!
 //! ```
 //! use geom_core::{Point2, Tol};
-//! use profile::{Ahead, Bearing, Line, Open, Pose, Start};
+//! use profile::{Ahead, Bearing, Line, Pose, Start, start};
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let tol = Tol::witness();
 //! let side = |x, y, dx, dy| {
 //!     Line::along(Pose { point: Point2::new(x, y), dir: Bearing::Toward { dx, dy } })
 //! };
-//! let square = Open
-//!     .at(Point2::new(0.0, -2.0))
+//! let square = start(Point2::new(0.0, -2.0))
 //!     .toward(1.0, 0.0, tol)?
 //!     .fillet_one(Ahead, 0.5, side(2.0, 0.0, 0.0, 1.0), tol)?
 //!     .tangent()
@@ -47,10 +46,10 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{Ahead, Bearing, Line, Open, Pose};
+//! use profile::{Ahead, Bearing, Line, Pose, start};
 //! let tol = Tol::witness();
 //! let to = Line::along(Pose { point: Point2::new(2.0, 1.0), dir: Bearing::Angle(1.5) });
-//! let _ = Open.at(Point2::new(0.0, 0.0)).fillet_one(Ahead, 0.5, to, tol);
+//! let _ = start(Point2::new(0.0, 0.0)).fillet_one(Ahead, 0.5, to, tol);
 //! ```
 
 use geom_core::{Decide, Point2, Real, Sign, Tol};
@@ -491,7 +490,8 @@ impl<T: ArcCarrierScalar> Corner<T> {
             )?,
         };
         let from = self.core.verts.len() - 1;
-        self.core.emit_fillet_in(&fitted, &side)?;
+        self.core
+            .emit_fillet_in(&fitted, &side, self.leaving.held_to.is_some())?;
         if let Some((bound, leaves)) = self.leaving.held_to {
             departure_check(bound, leaves, self.core.leaving_arm(from)?, tol)?;
         }
@@ -553,7 +553,7 @@ impl<T: ArcCarrierScalar> Corner<T> {
             site: "close before the entry direction is bound",
         })?;
         if fitted.fit_out == Sign::Positive {
-            core.emit_fillet_arc(&fitted, true, step)?;
+            core.emit_fillet_arc(&fitted, Some(side.carrier), step)?;
             let line = if fitted.on_its_rays {
                 LineFrom::Along(end.dir)
             } else {
@@ -594,7 +594,7 @@ impl<T: ArcCarrierScalar> FilletArrival<T> for Along<T> {
         corner.line(dp);
         let fitted = corner.round(ArrivalSide::Through(dp), tol)?;
         let arc = corner.core.verts.len() - 1;
-        corner.core.emit_fillet_arc(&fitted, false, corner.step)?;
+        corner.core.emit_fillet_arc(&fitted, None, corner.step)?;
         let tip = directed_tip(
             corner.core.head()?,
             Incoming::continuing(
@@ -617,7 +617,8 @@ impl<T: ArcCarrierScalar> FilletArrival<T> for EndsAt<Pose<T>> {
         let side = corner.line(dp);
         let fitted = corner.round(ArrivalSide::Ending(side), tol)?;
         let Corner { mut core, step, .. } = corner;
-        core.emit_fillet_arc(&fitted, fitted.fit_out == Sign::Positive, step)?;
+        let follows = fitted.fit_out == Sign::Positive;
+        core.emit_fillet_arc(&fitted, follows.then_some(side.carrier), step)?;
         let tip = core.straight_run_out(&fitted, (dp.at, dp.dir), PieceRole::RunOut)?;
         Ok(in_state(core, tip))
     }

@@ -58,7 +58,7 @@
 //! a downstream witness was weighed and declined as not worth its CI
 //! cost (`work/ciw/raw-door-compile-proof-needs-a-gate.md`, closed).
 //!
-//! Authoring goes through the lattice: [`Open`], [`Start`], the
+//! Authoring goes through the lattice: [`start`], [`Start`], the
 //! binders, [`circle`], [`circle_split`], [`ellipse`],
 //! [`rectangle`].
 
@@ -79,6 +79,7 @@ pub use ::profile::{
     ShapeFaultKind, SpecForms, Start, Step, StepForm, StraightTarget, Stretched, Sweep, Takes,
     Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
     chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle, replay,
+    start,
 };
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
@@ -99,7 +100,7 @@ pub use ::profile::path::{ArcOnto, ArcOntoStart};
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.
 pub use ::profile::{
-    Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_drawn_recording,
+    Course, Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_drawn_recording,
     replay_open_guided, replay_open_recording,
 };
 
