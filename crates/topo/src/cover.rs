@@ -821,6 +821,68 @@ fn crest_off_face<T: geom_brep::ScalarLanes>(
     .is_some()
 }
 
+/// **The crests of `face`'s carrier along `e`** ([`carrier_crests`]), each
+/// with its signed distance from a spindle sheet's axis, where it is on no
+/// sheet unless that is positive. `None` for a spline, or a face with no
+/// surface.
+pub(crate) fn crests_toward<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+) -> Option<Vec<(Point3<T>, Option<T>)>> {
+    let surface = body.proven_face(face).surface().ok()?;
+    let crests = carrier_crests(surface, &[e])?;
+    Some(crests.into_iter().map(|c| (c.point, c.off_axis)).collect())
+}
+
+/// **Where a certified edge's height along a direction can be least but at
+/// its ends**.
+pub(crate) enum Trough<'a, T: Real> {
+    /// Nowhere: the edge is straight.
+    Ends,
+    /// At the conic's own ([`conic_trough`]), on the edge or off it.
+    Conic(&'a dyn geom::Conic<T>),
+    /// Anywhere on this spline, between these parameters.
+    Spline(&'a geom::NurbsCurve3<T>, (T, T)),
+}
+
+/// The edge's [`Trough`]; `None` for an edge with no certified curve, or of a
+/// kind with no closed form.
+pub(crate) fn trough_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<Trough<'_, T>> {
+    let curve = body.edge(e)?.certified()?;
+    let carrier = curve.carrier();
+    match (carrier.conic(), carrier) {
+        (Some(conic), _) => Some(Trough::Conic(conic)),
+        (None, line) if line.as_line().is_some() => Some(Trough::Ends),
+        (None, geom::Curve3::Nurbs(spline)) => Some(Trough::Spline(spline, curve.params())),
+        _ => None,
+    }
+}
+
+/// **The point of a whole conic least along `up`**; where its height has no
+/// swing, any of its points. Its angle's choice of a name goes on the log
+/// ([`geom::ConicPoly::crest`]), so it is asked where the point is read.
+pub(crate) fn conic_trough<T: Decide>(conic: &dyn geom::Conic<T>, up: Vec3<T>) -> Point3<T> {
+    conic.point_at(conic.height_along(Point3::origin(), -up).crest())
+}
+
+/// **Where `x`, a point of the face's surface, lies in the face**; `None`
+/// where nothing decides it.
+pub(crate) fn placement_in_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> Option<crate::contain::FaceContainment> {
+    use crate::contain::CurvedPlacement;
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(at)), ..)) => Ok(at),
+            _ => Err(()),
+        },
+    )
+}
+
 /// **A crest's side of the face** ([`on_face`]), by
 /// [`crate::contain::curved_face_placement`]; for a spindle sheet's apex,
 /// which that door leaves unread off the face's boundary, by the walk of
