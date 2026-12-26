@@ -6,3 +6,4 @@
 
 - First review: dispatched 02:22Z on `0c62194c5c2`, brief in `brief.md`. The first dispatch message says not to read this folder's other files.
   - 02:23Z: the author's report was not final (rows and a doc owed). The reviewer is told to prepare, and to hold every finding for a new frozen head. The draw stands.
+- New frozen head `01cd27f895227d9d335602f1f3628a2f21282cf9` (main 21697ef9ad merged in), sent to the reviewer 02:46Z. The first review's clock: dispatched 02:22Z, preparing until now.
