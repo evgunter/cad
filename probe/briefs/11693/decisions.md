@@ -21,3 +21,10 @@ FILED, not cured here:
 ARGUED DOWN: Style 7 (the gate stays), Style 8 (two doors, one function fills both), Style 10 (the new rows stand where the drawn one does not reach).
 
 Then: main merged (`.config/nextest.toml` conflicts, keep both sides; main now holds PR 11685 in `boolean/mod.rs` and `reduce.rs`), tests of topo, sweep and editor-core compiled, each new row's time alone (0.25 s is the bar), fast sets of topo, sweep and editor-core hosted on that head, sha + body. No second review: I read the delta and merge.
+
+## Also asked before the review (19:19Z)
+
+- In this PR, the least row over a box that holds on this head alone (a leaf that splits, and is not refused whole), if one fits in the fast bar or the slow set. If none is found within about 20 minutes, say so in the report and leave it.
+- In the body, one sentence each: that no document is known in which the new reading stays open over a box, and that such a leaf would be split and not certified (by reading).
+- "The box row" of the groove goes to the ring stack's last PR and not here.
+- Hosted run 51989069405 has not started. Leave it out of the body, or say that it has not run.
