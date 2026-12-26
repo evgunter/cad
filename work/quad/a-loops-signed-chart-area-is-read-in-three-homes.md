@@ -53,3 +53,16 @@ One reader of a spline loop's chart side, certified, that both flux
 lanes take their orientation from, so the gate falsifies the sign the
 flux used, as the planar arm and the merge's role assigner share
 `loop_winding`.
+
+## What is left (2026-12-24)
+
+Two homes, both flux lanes': `geom_brep::props::quad::trimmed`'s `Winding`
+with `lune_area`, and `topo::props::quad_lane`'s `Turn`.
+`topo::spline_trim::chart_side` reads no area now: it is the sign of the
+loops' winding round a point clear of their edges (`topo::spline_trim::side`).
+`area_terms` is gone, and with it the pair that `topo` spelled twice.
+
+So the gate and the lanes still take the orientation by different
+arithmetic. `chart_side` reads a face with rings and one whose loops wind a
+closed channel, so it can now be the one reader that this row asks for; what
+is missing is that the lanes ask it.

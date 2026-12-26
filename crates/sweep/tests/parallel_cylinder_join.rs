@@ -247,10 +247,11 @@ fn the_walls_join_along_their_carried_rulings() {
         for (op, got, _) in pose.runs() {
             let what = format!("{} | {op}", pose.label);
             let out = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
-            let Some(body) = out.body() else {
-                continue;
-            };
-            let body = &body.body;
+            // Neither rod holds the other, so no op here is empty.
+            let body = &out
+                .body()
+                .unwrap_or_else(|| panic!("{what}: a body, not empty"))
+                .body;
             let mut rulings = 0;
             for (_, e) in body.edges() {
                 let Some(c) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
@@ -462,9 +463,9 @@ fn try_tipped(r: f64, c: f64, half: f64, theta: f64) -> Result<Pose, topo::NotFi
 /// the drum's seam: at `x = 0.5` its axis runs within the tip's drift of
 /// the drum's seam line, which is a reading of its own
 /// ([`a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band`]).
-/// Every rod finishes at every ε, the half-length 200 ones at 1e-12 since
-/// their walls' face anchor is read at a point
-/// ([`geom_brep::surface_anchored_at`]).
+/// Every rod finishes at every ε, the half-length 200 ones at 1e-12
+/// because their walls' rims are read against the axis origin as stored
+/// ([`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`]).
 fn tipped_poses() -> Vec<(f64, f64, Pose)> {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let mut poses = Vec::new();
@@ -512,11 +513,8 @@ fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
 ///   [`built_at_coarse`] admits, but for the larger tip over the
 ///   half-length 50, which escalates;
 /// - at `1e-12` every pose refuses at `CurvedPierceUnsupported`. The
-///   half-length 200 rod finishes there since its cylinder's face anchor
-///   is read at a point ([`geom_brep::surface_anchored_at`]); before, its
-///   rims' off-axis reading refused it in band, margin 1.307e-12, the
-///   frame cost PR 7131 carried
-///   (`work/onehome/pr-7131s-frame-cost-at-1e-12-is-larger-than-it-counted.md`).
+///   half-length 200 rod finishes there, its rims read against the axis
+///   origin as stored, 200 m off.
 ///
 /// At `1e-6` these tips refused every op until PR 7112, with
 /// `JoinDesync { "the march found one loop of the section twice" }`:
@@ -651,6 +649,23 @@ fn cut_and_tipped(
     far: f64,
     theta: f64,
 ) -> AtRestBody<f64> {
+    let m = Affine3::rotation_about_axis(
+        Point3::new(x, y, 0.5 * (z0 + z1)),
+        Vec3::new(1.0, 0.0, 0.0),
+        theta,
+    );
+    cut_and_moved(r, (x, y), (z0, z1), far, &[m])
+}
+
+/// [`cut_and_tipped`]'s rod under the rigid motions `by`, one after
+/// another, in place of its tip.
+fn cut_and_moved(
+    r: f64,
+    (x, y): (f64, f64),
+    (z0, z1): (f64, f64),
+    far: f64,
+    by: &[Affine3<f64>],
+) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let cutter = finished(
         "the cutter",
@@ -659,16 +674,10 @@ fn cut_and_tipped(
     );
     let cut = topo::intersect(&rod(r, (x, y), (-far, far)), &cutter, tol).expect("the cut rod");
     let cut = cut.body().expect("the cut is a body");
-    let m = Affine3::rotation_about_axis(
-        Point3::new(x, y, 0.5 * (z0 + z1)),
-        Vec3::new(1.0, 0.0, 0.0),
-        theta,
-    );
-    finished(
-        "the tipped rod",
-        topo::transform_rigid(&cut.body, &geom_core::test_support::rigid(&m, tol)).unwrap(),
-        tol,
-    )
+    let moved = by.iter().fold(topo::Body::clone(&cut.body), |body, m| {
+        topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol)).unwrap()
+    });
+    finished("the tipped rod", moved, tol)
 }
 
 /// **The rulings are read at the germ sites, wherever a wall's origin is
@@ -728,40 +737,49 @@ fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
 }
 
 /// **A rod tipped off the coordinate axes, its wall's origin stored
-/// 1 km off, measures**: [`cut_and_tipped`]'s rod turned 30°. Its rims'
-/// centres are read across the axis from the face-anchored origin,
-/// whose along-axis width a box keeps in every coordinate of an oblique
-/// axis, so the reading does not cancel it as it does for the near-axial
-/// tip of [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`].
+/// 1 km off, measures**: [`cut_and_tipped`]'s rod turned 30°, or laid
+/// along `(1, 2, 3)`, there and again turned 1.3 rad about `(1, 2, 3)`
+/// and moved 600 m. Its wall's rims are read against the stored origin,
+/// whose kilometre charges only the axis's direction; read against an
+/// origin slid to the face, whose width along the axis a box keeps in
+/// every coordinate of an oblique one, the wall read up to `2.2e-12`
+/// (turned 30°) and `3.8e-12` (along `(1, 2, 3)`) off it once turned and
+/// moved, so both rods refused in band at the least ε.
 #[test]
 fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
-    // Pinned red at ε = 1e-12, where the rod's volume escalated in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`);
-    // that ε is below the floor, and at the least ε the rod measures.
-    a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row();
-}
-
-/// The row [`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`]
-/// runs, under its pin.
-fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row() {
     let tol = Tol::witness();
-    let (r, span) = (0.2, (-0.5, 0.5));
-    let rod = cut_and_tipped(
-        r,
-        (0.5, 0.0),
-        span,
-        geom_core::tolerance::SESSION_BOX_EXTENT,
-        PI / 6.0,
-    );
+    let (r, (x, y), span) = (0.2, (0.5, 0.0), (-0.5, 0.5));
+    let centre = Point3::new(x, y, 0.0);
+    let about = |axis, angle| Affine3::rotation_about_axis(centre, axis, angle);
+    let along = Vec3::new(1.0, 2.0, 3.0);
+    let up = Vec3::new(0.0, 0.0, 1.0);
     let want = PI * r * r * (span.1 - span.0);
-    let m = topo::mass_properties(&rod, tol, topo::test_support::pinned_resolution(tol))
-        .unwrap_or_else(|e| panic!("the rod tipped 30° measures, got {e:?}"));
-    assert!(
-        (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-12,
-        "the rod tipped 30°: volume {} ± {} vs {want}",
-        m.enclosure.volume,
-        m.enclosure.volume_pad
-    );
+    for (name, tip) in [
+        ("tipped 30°", about(Vec3::new(1.0, 0.0, 0.0), PI / 6.0)),
+        (
+            "along (1, 2, 3)",
+            about(up.cross(along), (3.0 / along.norm()).acos()),
+        ),
+    ] {
+        let placed = [
+            tip,
+            about(along, 1.3),
+            Affine3::translation(Vec3::new(600.0, 0.0, 0.0)),
+        ];
+        for (place, by) in [("at home", &placed[..1]), ("turned and moved", &placed[..])] {
+            let far = geom_core::tolerance::SESSION_BOX_EXTENT;
+            let rod = cut_and_moved(r, (x, y), span, far, by);
+            let m = topo::mass_properties(&rod, tol, topo::test_support::pinned_resolution(tol))
+                .unwrap_or_else(|e| panic!("the rod {name}, {place}, measures, got {e:?}"));
+            assert!(
+                m.enclosure.volume_pad <= 1e-12
+                    && (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-12,
+                "the rod {name}, {place}: volume {} ± {} vs {want}",
+                m.enclosure.volume,
+                m.enclosure.volume_pad
+            );
+        }
+    }
 }
 
 /// **A long rod past the session box is refused by it**: the rod
@@ -785,10 +803,7 @@ fn a_long_rod_past_the_session_box_is_refused_by_it() {
         far,
         sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 2.0 * far,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(2.0 * far, sweep::ExtrudeSide::Along),
             tol,
         ),
     );
@@ -962,10 +977,7 @@ fn one_face_rod(c: (f64, f64), r: f64, az: f64, (z0, z1): (f64, f64)) -> AtRestB
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle])
         .validate(tol)
         .unwrap();
-    let depth = sweep::Extrusion::Distance {
-        depth: z1 - z0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = sweep::Extrusion::straight(z1 - z0, sweep::ExtrudeSide::Along);
     let body = sweep::extrude(&profile, depth, tol).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     finished(

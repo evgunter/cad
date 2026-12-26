@@ -137,7 +137,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Some(Err(Unsettled::AtApex))),
-        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
+        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag.reading(), rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
@@ -190,10 +190,10 @@ pub(super) fn line_method<T: Decide>(
     form: super::pose::Formed<T>,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    use super::cross::Walked;
+    use super::cross::{Walked, WindowOf};
     use super::pose::Formed;
     match (form, surface.clone()) {
-        (Formed::LineQuadratic { roots }, _) => Ok(Walked::found(roots.to_vec())),
+        (Formed::LineQuadratic { roots }, _) => Ok(Walked::closed(roots.to_vec())),
         (Formed::LineCone { parallel: true }, _) => Ok(Walked::whole(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
@@ -202,7 +202,7 @@ pub(super) fn line_method<T: Decide>(
             Formed::LineCone { parallel: false },
             geom::Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
                 ..
             },
         ) => {
@@ -211,18 +211,16 @@ pub(super) fn line_method<T: Decide>(
                 origin: apex,
                 dir: axis,
             };
-            let mut walked = Walked::found(Vec::new());
-            for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
-            {
+            let mut walked = Walked::closed(Vec::new());
+            for (t, slack, held) in cone_roots_read(line, (cone, slope), (t0, t1), band) {
                 if held {
                     walked.roots.push(t);
                 } else {
-                    walked.windows.push((
+                    walked.push_window((
                         (t - slack, t + slack),
-                        MeetFault::Unsettled(Unsettled::Meter {
+                        WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
-                        }),
-                        None,
+                        })),
                     ));
                 }
             }
@@ -263,17 +261,24 @@ pub(super) fn line_method<T: Decide>(
 /// posture.
 #[derive(Debug, Clone, Copy)]
 pub enum WallRoots<T> {
-    /// The line is parallel to the axis: its residual is constant, so
-    /// the quadratic degenerates and there is no root to report.
+    /// The line's drift off the axis over `span`, half of the window, is in the
+    /// zero band, and the window is not shown clear of the wall: the residual is
+    /// read as constant, so the quadratic degenerates and there is no root to
+    /// report. How far the wall is stays the reader's to ask: `topo`'s ray lane
+    /// passes the face only where the datum is more than `Kε` off it.
     AxisParallel,
     /// The discriminant is in the zero band — the line is TANGENT to
     /// the wall, and a tangency is not a crossing at any order this
     /// function can see.
     Tangent,
-    /// A definitely negative discriminant: no real root.
+    /// No point of the window is on the wall: it is read more than `Kε` off, by
+    /// the clearance or by a definitely negative discriminant. One reader needs
+    /// that much, and not only more than `ε`: `topo`'s
+    /// `solid_contain/curved_edges.rs` drops every edge of a missed face, and an
+    /// edge may stand `ε` off its carrier.
     Miss,
     /// Two definite roots of the carrier's own parameter, ascending
-    /// ([`Centred::roots`]).
+    /// ([`Centred::roots`]), in the window or past it.
     Two([T; 2]),
 }
 
@@ -288,7 +293,16 @@ pub enum WallRoots<T> {
 /// and folding them here would have made this the ray's function with
 /// a second caller rather than a shared primitive.
 ///
-/// **Both trileans are lengths.**
+/// **The window is `span` either side of the line's datum**, which is where a
+/// ray's caller reads its crossings: a ray's line is stated from the middle of
+/// what it is cast through, and starts before it.
+///
+/// **Asked first whether the window stands clear of the wall however the line
+/// drifts** (`EdgeFacePose::Clearance`, [`super::pose::off_the_wall`]): a line
+/// that does misses it, wherever past the window its roots may be, and the
+/// record says that alone.
+///
+/// **Both trileans behind it are lengths.**
 ///
 /// - **`EdgeFacePose::AxisParallel`**, the axis-parallel rung: `|d⊥|`,
 ///   the line's speed off the axis, levered by `span`, the run of the
@@ -315,11 +329,11 @@ pub fn line_wall_roots<T: Decide>(
     span: T,
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
-    use super::pose::LineQuadric;
-    // The roots are read over the run, the datum held either side of the
-    // start by as much.
-    let clamp = (T::zero() - span, span);
-    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), clamp, band) {
+    use super::pose::{Answers, LineQuadric};
+    // The window that the roots are read in, `span` either side of the datum.
+    let window = (T::zero() - span, span);
+    let wall = (wall, radius);
+    let read = || match super::pose::line_wall_read(line, wall, (T::zero(), span), window, band) {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
@@ -332,7 +346,18 @@ pub fn line_wall_roots<T: Decide>(
             rung: WallRung::AxisParallel,
             diag,
         }),
-    }
+    };
+    super::pose::past_a_clearance(
+        super::pose::off_the_wall(line, wall, window, band),
+        || Ok(WallRoots::Miss),
+        read,
+        // A root in the window refutes the clearance by its own bound, which is
+        // then decided not clear: at the root the window is on the wall.
+        |read| match *read {
+            Ok(WallRoots::Miss) => Answers::Nowhere,
+            _ => Answers::Unsaid,
+        },
+    )
 }
 
 /// **The line × wall quadratic** `|d⊥|²s² + 2(w⊥·d⊥)s + (|w⊥|² − r²)`,
@@ -612,7 +637,7 @@ pub struct WallRootFault {
 pub(super) fn line_cone_quadratic<T: Decide>(
     line: geom::Line<T>,
     cone: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     (lo, hi): (T, T),
 ) -> (Centred<T>, ConeCharge<T>) {
     let d = line.dir.get();
@@ -622,7 +647,7 @@ pub(super) fn line_cone_quadratic<T: Decide>(
     } = cone;
     let w0 = line.origin - apex;
     let moved = Moved::nearest(w0, d, Some((lo, hi)));
-    let cos2 = half_angle.cos().powi(2);
+    let (_, cos2) = slope.squares();
     let (da, wa) = (d.dot(axis.get()), moved.along(axis.get()));
     let coeffs = [
         da.powi(2) - d.norm_squared() * cos2,
@@ -899,10 +924,9 @@ pub fn line_torus_quartic<T: Decide>(
 pub(super) fn apex_root_spread<T: Decide>(
     e: geom_core::Vec3<T>,
     dir: geom_core::Vec3<T>,
-    (axis, half_angle): (geom_core::Vec3<T>, T),
+    (axis, slope): (geom_core::Vec3<T>, geom::ConeSlope<T>),
 ) -> T {
-    let (sin, cos) = half_angle.sin_cos();
-    let (cc, ss) = (cos.powi(2), sin.powi(2));
+    let (ss, cc) = slope.squares();
     let q = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| {
         let (xa, ya) = (x.dot(axis), y.dot(axis));
         cc * (x.dot(y) - xa * ya) - ss * xa * ya
@@ -992,7 +1016,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// A rung other than the spread in band, with its diagnostics.
 pub fn line_cone_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
-    (cone, half_angle): (geom::Line<T>, T),
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
@@ -1006,16 +1030,12 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
             cone.dir,
             cone.dir.get().orthonormal_basis().0,
         )),
-        // The caller's half-angle is a cone face's own witness read back
-        // (`HalfAngle::get`), so it mints again: no decision is taken.
-        half_angle: geom::HalfAngle::new(half_angle).unwrap_or_else(|refusal| {
-            unreachable!("a cone face's half-angle mints again: {refusal}")
-        }),
+        slope,
     };
     let carrier = geom::Curve3::Line(line);
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
-    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
+    match super::pose::line_cone_read(line, (cone, slope), (t0, t1), &lies, band) {
         // A ruling, or a line parallel to one: the quadratic degenerates.
         Ok(ConeRead::Lies(_) | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
@@ -1031,11 +1051,11 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Ok(ConeRead::ApexUndecided {
             why: PoseRefusal::InBand { diag, .. },
             ..
-        }) => Err(diag),
+        }) => Err(diag.reading()),
         Ok(ConeRead::ApexUndecided { .. }) => Ok(Err(Unsettled::AtApex)),
         Ok(ConeRead::Apart) => Ok(Ok(ConeRoots::Miss)),
         Ok(ConeRead::Graze { .. }) => Ok(Err(Unsettled::Tangency)),
-        Ok(ConeRead::Two) => Ok(match cone_roots(line, (cone, half_angle), (t0, t1), band) {
+        Ok(ConeRead::Two) => Ok(match cone_roots(line, (cone, slope), (t0, t1), band) {
             Ok(placed) => Ok(ConeRoots::Two(placed)),
             Err(why) => Err(why),
         }),
@@ -1052,7 +1072,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
             },
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(diag.reading()),
         // The reader's kernel limit: nothing decides whether the run lies
         // on the cone.
         Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
@@ -1075,7 +1095,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
 /// [`Unsettled::Meter`] for a slack not definitely inside the band.
 fn cone_roots<T: Decide>(
     line: geom::Line<T>,
-    cone: (geom::Line<T>, T),
+    cone: (geom::Line<T>, geom::ConeSlope<T>),
     run: (T, T),
     band: Band,
 ) -> Result<[(T, T); 2], Unsettled> {
@@ -1094,12 +1114,12 @@ fn cone_roots<T: Decide>(
 /// the run, reads definitely inside the band.
 fn cone_roots_read<T: Decide>(
     line: geom::Line<T>,
-    (cone, half_angle): (geom::Line<T>, T),
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
     band: Band,
 ) -> [(T, T, bool); 2] {
     let (lo, hi) = super::ascending((t0, t1));
-    let (centred, charge) = line_cone_quadratic(line, cone, half_angle, (lo, hi));
+    let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
     let disc = centred.disc();
     centred.roots(disc).map(|t| {
         let slack = charge.slack_at(centred.shift, t - centred.shift, disc);
@@ -1304,7 +1324,7 @@ mod wall_root_rows {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
             },
-            core::f64::consts::FRAC_PI_4,
+            geom::ConeSlope::fixture(1.0),
             (0.0, 2.0 * big),
         );
         let ts = cone.roots(cone.disc());
@@ -1440,15 +1460,15 @@ mod wall_root_rows {
     }
 
     /// **The axis-parallel rung reads the drift over the run.** A ray
-    /// from the axis of a unit wall, tilted off it so that over a unit
-    /// run it drifts `ε/4` from the axis, stays inside the band there and
-    /// is axis-parallel; tilted to drift `4Kε`, it is not, and has its
-    /// roots far beyond the run.
+    /// from a point of a unit wall, tilted outward so that over a unit run
+    /// it drifts `ε/4` from the axis, stays inside the band there and is
+    /// axis-parallel; tilted to drift `4Kε`, it is not, and has the root it
+    /// starts at.
     #[test]
     fn the_axis_parallel_rung_reads_the_drift_over_the_run() {
         let tol = Tol::witness();
         let ray = |drift: f64| Vec3::new(drift, 0.0, 1.0).normalize();
-        let q = Point3::new(0.0, 0.0, 0.0);
+        let q = Point3::new(1.0, 0.0, 0.0);
         let near = roots(q, ray(tol.eps() / 4.0), 1.0, 1.0);
         assert!(
             matches!(near, WallRoots::AxisParallel),
@@ -1459,8 +1479,8 @@ mod wall_root_rows {
             panic!("a drift of 4Kε over the run has roots: {clear:?}");
         };
         assert!(
-            t0 < -1.0 && t1 > 1.0,
-            "the roots lie beyond the unit run: {t0}, {t1}"
+            t0 < -1.0 && t1.abs() < 1e-6,
+            "one root is the ray's start and the other lies behind: {t0}, {t1}"
         );
     }
 }
@@ -1497,7 +1517,7 @@ mod line_cone_rows {
                     origin: tip,
                     dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 },
-                core::f64::consts::FRAC_PI_4,
+                geom::ConeSlope::fixture(1.0),
             ),
             span,
             band(),
@@ -1622,7 +1642,7 @@ mod line_cone_rows {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
             },
-            core::f64::consts::FRAC_PI_4,
+            geom::ConeSlope::fixture(1.0),
         );
         for (label, off, two) in [("outward", 1e-6, false), ("inward", -1e-6, true)] {
             let line = geom::Line {
@@ -1652,13 +1672,13 @@ mod line_cone_rows {
     }
 
     /// The cone about `+z` from the origin, half-angle `alpha`.
-    fn upright(alpha: f64) -> (geom::Line<f64>, f64) {
+    fn upright(alpha: f64) -> (geom::Line<f64>, geom::ConeSlope<f64>) {
         (
             geom::Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
             },
-            alpha,
+            geom::ConeSlope::fixture_half_angle(alpha),
         )
     }
 
@@ -1950,7 +1970,7 @@ mod line_cone_rows {
                                     origin: apex,
                                     dir: geom::stated_direction(axis),
                                 },
-                                alpha,
+                                geom::ConeSlope::fixture_half_angle(alpha),
                             ),
                             span,
                             band,
@@ -2441,7 +2461,11 @@ mod nearest_fuzz {
     //! counterexample search over boxed starts whose run holds the
     //! approach back over all, part or none of the box.
 
-    test_utils::gated_to!["crates/geom-brep/src/curve_face/line_quadric.rs"];
+    test_utils::gated_to![
+        "crates/geom-brep/src/curve_face/line_quadric.rs",
+        "crates/geom/src/surfaces/cone_slope.rs",
+        "crates/geom-core/src/exact.rs",
+    ];
 
     use super::*;
 
@@ -2616,7 +2640,7 @@ mod cone_charge_fuzz {
                 origin: apex,
                 dir: UnitVec3::exact_z(),
             };
-            let half = rng.range(0.05, 1.45);
+            let half = geom::ConeSlope::fixture_half_angle(rng.range(0.05, 1.45));
             let line = geom::Line {
                 origin: q,
                 dir: UnitVec3::squared(d),
@@ -2637,7 +2661,7 @@ mod cone_charge_fuzz {
             let dot = |x: &[Q; 3], y: &[Q; 3]| {
                 x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]))
             };
-            let cos2 = Q::of(half.cos().powi(2));
+            let cos2 = Q::of(half.squares().1);
             let exact_c = w[2].mul(&w[2]).sub(&dot(&w, &w).mul(&cos2));
             let exact_b = dq[2].mul(&w[2]).sub(&dot(&w, &dq).mul(&cos2));
             let charge_c = Q::of(geom_core::rounding_charge(charge.far * charge.near));

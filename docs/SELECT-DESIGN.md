@@ -21,16 +21,68 @@ from that and from the rule that a numeric decision has a margin.
 - **Decided**: an entity's signed distance from a plane, compared with a
   stated length. It is a `k_stats::decide` site like the kernel's own,
   named `sel_*`, in the K census (GS-Q1), and it reads within, above or
-  below: never a float equality.
+  below: never a float equality. So is which way a face leans against a
+  pull direction (below).
 
 **Position is measured from the body's own geometry (GS-Q6)**, a planar
 face of the body selected from, never from the world's axes. The rule
 then moves with the part, where "z ≈ 1" would not. The stated length is
 a formula (§5), so it can be written against a named variable.
 
+**A direction is read from the body too (GS-Q6).** A pull is the way one
+of the body's own planar faces faces, its outward normal, and never a
+world vector, so a rule about it turns with the part. The opposite pull
+is asked for as the opposite lean.
+
+**Which way a face leans** (`FaceLean`, DRAFT-DESIGN DR3) is read from
+the normal that points out of the material, against the pull:
+
+- **With** it where the two make less than a right angle: the cap that
+  the pull is named by, a boss's wall that narrows the boss toward the
+  pull, a pocket's wall that widens the pocket toward it, and the
+  pocket's floor. These come free as the part is pulled.
+- **Against** it where they make more: the cap at the other end, which
+  is no undercut, and a wall that is one: a boss's that widens toward
+  the pull, or a pocket's that narrows.
+- **Parallel**, a wall that runs along the pull. An undrafted wall is a
+  definite answer and never a refusal.
+- **Both**, a face that leans each way in different parts, as a rod lying
+  across the pull does. No face is left out of all four or in two.
+
+**The atom takes a set of these**, as the kind atoms take sets of kinds,
+since what a mould asks is seldom one of them: the walls still to draft
+are *parallel*, every face that leans back anywhere is *against* or
+*both* (the undercuts, and the cap at the other end), and all that a half
+releases is *with* or *parallel*.
+
+**It is decided on how far the face runs sideways while it leans that
+way**, since an angle matters only by what it moves (DESIGN
+`[tolerance.epsilon]`). The run is a length on the face: along one of
+its steepest lines against the pull, how far sideways the line moves
+while it leans that way, for the line of the face that moves farthest. On
+a plane that is the sine of the normal against the pull times the longest
+steepest line in the face. A face square to the pull has a sine of one and
+no line steeper than another, so it is read by how far any line goes
+across it. A face's width is otherwise no part of it, so a wide wall is
+not read as a tall one. Where a curved face's sine falls to zero
+along such a line, at a silhouette, a face that overruns the silhouette by
+a small angle runs back only by the square of it: a blend tangent to a
+wall leans the one way, though its rim is parallel to the pull.
+
+**The whole face answers, and only the face**: not the surface past its
+edges, and not a sample of it. The run each way is bounded from below and
+from above, two bounds of that one length, and is decided where they
+agree. Where they do not, or the run is in the band, that way is
+undecided, and the atom refuses (§2) only where it could change whether
+the face is in the set asked for. *Not yet:* two bounds near the run on
+every face
+(`work/newverbs/some-faces-leans-are-bounded-loosely-and-refuse.md`), so
+some of them refuse that lean one way beyond doubt.
+
 **Convexity is reserved, not built (GS-Q2).** An edge's wedge
-(`topo::edge_wedge`) is read at stations along it, and one that changes
-sign has no single class, so an atom owes a reading of the whole edge
+(`topo::edge_wedge`) is read at stations along it. A finished body has no
+edge that changes sign (DESIGN [topology.conventions]), so each has one
+class, and an atom owes a reading of the whole edge to say which
 (`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ## §2 — Geometry filters what structure selected
@@ -46,6 +98,13 @@ A decided atom may have no answer, and neither silence is honest, so
 
 - **A margin in the band refuses, naming the candidate.** Including it
   or dropping it would each be a guess.
+- **A face whose lean nothing bounds refuses, naming it**, where its lean
+  could change the answer: never for the set of all four or of none. The
+  atoms are asked in the order written and the first that fails settles a
+  candidate, so a surface kind put ahead of the lean leaves such faces out
+  of the answer, unread: they are the caller's to look at. *Not yet:* a
+  lean over a spline or a spindle face
+  (`work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
 - **A tied name is asked of every candidate (GS-Q4).** All match and the
   name is in, still tied; none match and it is out; a mixture refuses.
   Leaving tied names out altogether would shrink the result silently.

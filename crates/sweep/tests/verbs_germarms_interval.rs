@@ -41,16 +41,9 @@ fn pipe() -> AtRestBody<Interval> {
     let lp = profile::circle(p2(0.0, 0.0), iv(1.0), tol).unwrap();
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, -2.0));
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
-    let pipe = extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: iv(4.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let pipe = extrude(&vp, Extrusion::straight(iv(4.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the pipe", pipe, tol)
 }
 
@@ -81,7 +74,7 @@ fn the_ring_lane_builds_at_the_certified_scalar() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
     let strip = |y: f64| y * (1.0 - y * y).sqrt() + y.asin();
     let truth = PI * 4.0 + 2.25 * 0.5 * 0.5 - 0.5 * (strip(0.25) - strip(-0.25));
     assert!(
@@ -119,7 +112,7 @@ fn a_clear_bar_still_answers_and_the_enclosure_is_narrow() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
     let truth = PI * 4.0 + 1.0 * 0.5 * 0.5;
     assert!(
         v.lo() <= truth && truth <= v.hi(),

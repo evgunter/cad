@@ -6,23 +6,22 @@ use crate::body::Body;
 use crate::entity::SolidKey;
 use crate::validate::ValidationError;
 
-/// **The two solids a census finding is about**, smaller key first:
-/// the pair an interference verdict decided, the two entities an
-/// undecidable verdict names, the two cells of an unrecorded touch, the
-/// two edges of a coincident-wedges verdict, the edge and face of a
-/// face-through-wedge verdict, the one solid (twice) of a solid
-/// crossing itself, the two faces of a contradicted
-/// declaration or of a pair the census had no lane for.
+/// **The two solids a census finding is about**, smaller key first: the pair
+/// an interference verdict decided, the two entities an undecidable or an
+/// escalated verdict names, the two cells of an unrecorded touch, the two
+/// edges of a coincident-wedges verdict, the edge and face of a
+/// face-through-wedge verdict, the one solid (twice) of a solid crossing
+/// itself, the two faces of a contradicted declaration or of a pair the
+/// census had no lane for, and the pair a cell that did not read was read
+/// for.
 ///
-/// `None` for a finding that names no pair of solids: an escalation,
-/// which names no entity at all
-/// (`work/censusread/an-escalated-census-finding-names-no-pair.md`), a
-/// stale record, a lane subject that is one entity, a touch with a cell
-/// of an input or a tool, and every finding about one body's own
-/// topology. The match is exhaustive, so a reader that sorts findings
-/// by solid (the in-arrival discard, `editor_core`'s `finding_group`)
-/// never keeps one it could not place by accident: a finding added to
-/// [`ValidationError`] fails to compile here until it is placed.
+/// `None` for a finding that names no pair of solids: a stale record, a
+/// subject that is one entity alone, a touch with a cell of an input or a
+/// tool, and every finding about one body's own topology. The match is
+/// exhaustive, so a reader that sorts findings by solid (the in-arrival
+/// discard, `editor_core`'s `finding_group`) never keeps one it could not
+/// place by accident: a finding added to [`ValidationError`] fails to
+/// compile here until it is placed.
 pub fn census_finding_solids<T: Real>(
     body: &Body<T>,
     error: &ValidationError,
@@ -37,7 +36,7 @@ pub fn census_finding_solids<T: Real>(
             crate::census_cell_solid(body, *a)?,
             crate::census_cell_solid(body, *b)?,
         ),
-        E::CensusUndecidable { a, b, .. } => (
+        E::CensusUndecidable { a, b, .. } | E::CensusEscalated { a, b, .. } => (
             crate::census_entity_solid(body, *a)?,
             crate::census_entity_solid(body, *b)?,
         ),
@@ -79,19 +78,20 @@ pub fn census_finding_solids<T: Real>(
         E::CensusUnsupported { subject, .. } | E::CensusLaneUnsupported { subject } => {
             match subject {
                 crate::CensusSubject::FacePair(a, b) => (face(*a)?, face(*b)?),
+                // The pair, and never the cell alone: a part's own census
+                // reads its cell for no pair that crosses to another part,
+                // so a finding placed by the cell would be discarded unheard.
+                crate::CensusSubject::CellOfPair { a, b, .. } => (
+                    crate::census_entity_solid(body, *a)?,
+                    crate::census_entity_solid(body, *b)?,
+                ),
                 crate::CensusSubject::Entity(_) => return None,
             }
         }
         // Census findings that name no two solids: a stale record is
-        // about the record a door carried, not a meeting; an escalation
-        // names no entity at all
-        // (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
-        // an arc end off its corner names one face.
-        E::StaleContactDeclaration { .. }
-        | E::CensusEscalated { .. }
-        | E::ArcEndOffCorner { .. } => {
-            return None;
-        }
+        // about the record a door carried, not a meeting; an arc end off
+        // its corner names one face.
+        E::StaleContactDeclaration { .. } | E::ArcEndOffCorner { .. } => return None,
         // Every other finding is about one body's own topology or
         // geometry, never a pair of solids. Listed rather than a
         // wildcard, so a finding topo adds is placed here by hand.
@@ -129,9 +129,14 @@ pub fn census_finding_solids<T: Real>(
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }
         | E::LoopRoleInverted { .. }
+        | E::LoopTurnUndecided { .. }
+        | E::LoopTurnUncertified { .. }
+        | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
+        | E::CurvedSideUnread { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
+        | E::TorusFaceOutsideItsLoops { .. }
         | E::ChartSingularityNotAVertex { .. }
         | E::ChartSingularityUndecided { .. }
         | E::WrapTipOffChartSingularity { .. }

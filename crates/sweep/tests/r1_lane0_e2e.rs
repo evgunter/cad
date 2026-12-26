@@ -196,10 +196,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
         .expect("a square is a valid profile");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a square prism extrudes at Interval")
@@ -278,10 +275,7 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         .expect("a square is a valid profile");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a square prism extrudes at Interval")

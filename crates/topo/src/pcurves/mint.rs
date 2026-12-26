@@ -4,12 +4,12 @@
 
 use geom::Surface;
 use geom_brep::{
-    CertifyingDoor, ChartImage, FittedLaneOf, Pcurve, PcurveCache, PcurveCertifyError, Period,
-    probe_pick,
+    CertifyingDoor, ChartImage, FittedLaneOf, MeasuredLine, Pcurve, PcurveCache,
+    PcurveCertifyError, Period, probe_pick,
 };
 use geom_core::k_stats::decide;
 use geom_core::predicate::{Band, BandError};
-use geom_core::{Decide, Indeterminate, Margin, Point2, Real, Sign, SupSpeed};
+use geom_core::{Decide, Indeterminate, Margin, Real, Sign, SupSpeed};
 
 use super::{
     Certified, DerivedRow, SingularMiss, Walked, certify_walked, loop_rows, walk_loop, walk_runs,
@@ -184,6 +184,8 @@ pub enum PcurveMintError {
         half_edge: HalfEdgeKey,
         /// The classifier's diagnostic.
         cause: Indeterminate,
+        /// What the decision passes on, which its recourse follows.
+        asks: UndecidedPcurve,
     },
     /// The joint into a half-edge lies on a spline net closed in `v`
     /// whose whole `v` sweep moves a point neither definitely past the
@@ -220,7 +222,78 @@ pub enum PcurveMintError {
     },
 }
 
+/// **What an undecided reading of a pcurve asks**
+/// ([`PcurveMintError::Escalated`]): what the decision passes on, which is
+/// what its refusal can offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UndecidedPcurve {
+    /// Whether a spline joint's gap is zero. It passes on that alone, so a
+    /// smaller tolerance closes none.
+    Gap,
+    /// On which side of a mark, or whether on a singular point or a chart's
+    /// side, an image stands. It passes on either answer, so a tolerance
+    /// that tells the two apart decides it.
+    Side,
+    /// Whether the row's interval ends where its edge's vertices are. It
+    /// passes on a zero alone. Every writer of a row copies its edge's
+    /// interval or restricts it, so an end off its vertex is the edge's own.
+    /// A row stated by hand a hair off a sound edge's interval reads so too,
+    /// and no builder writes one.
+    Interval,
+}
+
+impl UndecidedPcurve {
+    fn write(
+        self,
+        f: &mut core::fmt::Formatter<'_>,
+        half_edge: HalfEdgeKey,
+        cause: &Indeterminate,
+    ) -> core::fmt::Result {
+        let (subject, ending) = match self {
+            Self::Gap => (
+                format!("whether the pcurve of half-edge {half_edge} meets the one before it"),
+                cause.lever_ending(geom_core::COINCIDENCE_RECOURSE),
+            ),
+            Self::Side => (
+                format!("how the pcurve of half-edge {half_edge} lies on its face's chart"),
+                cause.ending(geom_core::COINCIDENCE_RECOURSE),
+            ),
+            Self::Interval => (
+                format!(
+                    "whether the curve of half-edge {half_edge}'s edge ends at the edge's vertices"
+                ),
+                cause.lever_ending("move the edge's vertices onto the ends of its curve"),
+            ),
+        };
+        write!(f, "{}", cause.undecided(subject, ending))
+    }
+}
+
 impl PcurveMintError {
+    /// The face of `body` whose images this refuses; `None` where it names
+    /// no place on one, or a half-edge that does not resolve.
+    pub(crate) fn on_face<T: Real>(&self, body: &Body<T>) -> Option<FaceKey> {
+        match *self {
+            Self::NoCarrier { half_edge }
+            | Self::Certify { half_edge, .. }
+            | Self::LoopDiscontinuity { half_edge }
+            | Self::FitGap { half_edge }
+            | Self::MissingCache { half_edge }
+            | Self::RowInterval { half_edge }
+            | Self::Escalated { half_edge, .. }
+            | Self::NetStretchUndecided { half_edge, .. }
+            | Self::SingularTurn { half_edge, .. } => {
+                let on = body.get_half_edge(half_edge)?.parent_loop;
+                Some(body.get_loop(on)?.face)
+            }
+            Self::LoopNotClosed { face }
+            | Self::JointWithoutRoom { face, .. }
+            | Self::Unminted { face }
+            | Self::PendingChart { face } => Some(face),
+            Self::Stale { .. } | Self::Band(_) => None,
+        }
+    }
+
     /// **The ending this refusal gives at `at`**, for a door that reports
     /// it under its own sentence: a nested
     /// certification refusal's decision's ([`PcurveCertifyError::ending`]);
@@ -350,9 +423,11 @@ impl PcurveMintError {
                      body, and report the op that returned it"
                 )
             ),
-            Self::Escalated { half_edge, cause } => {
-                write!(f, "the pcurve at half-edge {half_edge} escalated: {cause}")
-            }
+            Self::Escalated {
+                half_edge,
+                cause,
+                asks,
+            } => asks.write(f, *half_edge, cause),
             Self::NetStretchUndecided { half_edge, cause } => write!(
                 f,
                 "the joint into half-edge {half_edge} lies on a spline net closed in v whose \
@@ -601,20 +676,27 @@ pub(crate) enum SeamUnread {
 pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     faces: [SeamSide<'_, T>; 2],
     witness: geom_core::Point3<T>,
+    tangent: Option<geom_core::Vec3<T>>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<geom_brep::DihedralClass, SeamUnread> {
-    geom_brep::classify_seam(faces.map(|f| f.0), witness, reach, T::nurbs_lane(), band).map_err(
-        |refusal| match refusal {
-            geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
-            geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
-            geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
-            geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
-                "a SeamSide reads every spline face at its chart: seam_face and \
-             SeamSide::analytic mint no other"
-            ),
-        },
+    geom_brep::classify_seam(
+        faces.map(|f| f.0),
+        witness,
+        tangent,
+        reach,
+        T::nurbs_lane(),
+        band,
     )
+    .map_err(|refusal| match refusal {
+        geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
+        geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
+        geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
+        geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
+            "a SeamSide reads every spline face at its chart: seam_face and \
+             SeamSide::analytic mint no other"
+        ),
+    })
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
@@ -629,13 +711,13 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
 ) -> Option<SeamSide<'s, T>> {
     let middle = curve.map(|curve| {
         let (t0, t1) = curve.params();
-        geom::mid_param(t0, t1)
+        (curve.carrier(), geom::mid_param(t0, t1))
     });
     seam_face_at(body, half_edge, surface, middle, band)
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
-/// own parameter `at` ([`SeamSide`]), the face `surface` bounded by
+/// own parameter `at` on its carrier ([`SeamSide`]), the face `surface` bounded by
 /// `half_edge`: an analytic face at the point; a spline face at the
 /// point's parameters on its own chart, read off an image of the edge in
 /// that chart ([`pcurve_of`]) at `at`.
@@ -656,13 +738,13 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
     surface: &'s Surface<T>,
-    at: Option<T>,
+    at: Option<(&geom::Curve3<T>, T)>,
     band: Band,
 ) -> Option<SeamSide<'s, T>> {
     let Some(chart) = surface.spline_chart() else {
         return Some(SeamSide(geom_brep::SeamFace::Analytic(surface)));
     };
-    let at = at?;
+    let (carrier, at) = at?;
     // A refusal here, a picked arc rim's certificate's among them, ends
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
@@ -676,6 +758,7 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
         chart,
         uv: (uv.x, uv.y),
         allowance,
+        row: geom_brep::EdgeOnRow::at(&image, carrier, at),
     }))
 }
 
@@ -786,6 +869,7 @@ pub(super) fn row_interval<T: Decide>(
         Some(Err(cause)) => Err(PcurveMintError::Escalated {
             half_edge: he,
             cause: cause.erased(),
+            asks: UndecidedPcurve::Interval,
         }),
     }
 }
@@ -1007,6 +1091,27 @@ impl RowSpace {
     }
 }
 
+/// The candidates a description states of an edge's image on this chart,
+/// ahead of the boundary-iso schedule: those held in `T`, then a stated
+/// column at each of the start's measured feet.
+///
+/// The feet are measured only where every candidate held is passed over: an
+/// inversion of the whole wall reads all of its cells.
+struct SeamColumns<'a, T: Real> {
+    held: Vec<Pcurve<T>>,
+    at_feet: Box<dyn FnOnce() -> Vec<MeasuredLine<T>> + 'a>,
+}
+
+impl<T: Real> SeamColumns<'_, T> {
+    /// A description that states none.
+    fn none() -> Self {
+        Self {
+            held: Vec::new(),
+            at_feet: Box::new(Vec::new),
+        }
+    }
+}
+
 /// Derives the **exact iso chart image** of `half_edge` on a described
 /// NURBS chart (M6-3; arc rims since M8-3) — the NURBS-chart
 /// counterpart of `geom_brep::chart_pcurve`, driven by the edge's
@@ -1167,158 +1272,178 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // The boundary-iso schedule (the arms' own note, below), named by
     // the probe's predicate label. `stated` leads its closed form: the
     // candidates a description itself states (the wall-seam arm's
-    // columns), judged by the same probe.
-    let iso_schedule =
-        |what: PcurveMintRead, stated: Stated<'_, T>| -> Result<ChartImage<T>, PcurveMintError> {
-            let Some(wall) = surface.spline_chart() else {
-                unreachable!(
-                    "nurbs_iso_derive: every caller routes only a chart with a spline payload \
-                 here"
-                )
-            };
-            let line = !carrier.is_curved();
-            // The iso candidates are offered to the carriers the iso
-            // class certifies: a spline and a line. A circle never reaches
-            // here (its arm is the arc rim's); an ellipse or a spiric has no
-            // exact class on a spline chart.
-            let iso = line || matches!(carrier, geom::Curve3::Nurbs(_));
-            let columns = [cu0, cu1]
-                .into_iter()
-                .filter(|_| iso)
-                .flat_map(|x| [(cv0, cv1), (cv1, cv0)].map(|v| Pcurve::iso_column(x, v, (t0, t1))));
-            // A cap–wall rim traverses a boundary ROW, `u` moving —
-            // offered to a spline only in a direction whose carrier is in
-            // the row's own spline space (`RowSpace`: the row class
-            // compares control nets over it), and to a line in both, whose
-            // class reads no net.
-            let row_space = match &carrier {
-                geom::Curve3::Nurbs(spline) => {
-                    RowSpace::of(spline.knots_f64_interim(), wall.knots_u_f64_interim())
-                }
-                geom::Curve3::Line(_) => RowSpace {
-                    forward: true,
-                    backward: true,
-                },
-                _ => RowSpace {
-                    forward: false,
-                    backward: false,
-                },
-            };
-            let directions: Vec<(T, T)> = [(true, (cu0, cu1)), (false, (cu1, cu0))]
-                .into_iter()
-                .filter_map(|(rising, ends)| row_space.admits(rising).then_some(ends))
-                .collect();
-            let rows = [cv0, cv1].into_iter().flat_map(|y| {
-                directions
-                    .iter()
-                    .map(move |&u| Pcurve::iso_row(y, u, (t0, t1)))
-            });
-            // Each pick is a lane choice (D3): a candidate the probe shows
-            // is taken, and one it does not, in band or decided off, passes
-            // to the next step and in the end to the general image.
-            if let Ok(Some(cand)) = probe_pick(
-                what,
-                &carrier,
-                (t0, span),
-                surface,
-                band,
-                stated.chain(columns).chain(rows),
-            ) {
-                return Ok(image(cand));
-            }
-            // ---- The fixed schedule found nothing: MEASURE the map. ----
-            // The candidates above assume the carrier traverses the chart's
-            // WHOLE domain along its moving axis, because that is what a
-            // natively built wall's seam or rim does. An edge that covers
-            // PART of a chart does not — a sub-edge a split left, a cap rim
-            // an offset moved into the chart's interior, a chart wider than
-            // the face it trims — so the carrier's two end feet measure the
-            // moving channel's map, and the fixed channel is a boundary
-            // where it is definitely one, else the value the start's foot
-            // measures. Offered to the same metre-valued probe, so no UV
-            // quantity reaches ε (D4 ¶1). A foot that will not converge
-            // measures nothing, as at the wall-seam arm: the step is
-            // skipped and the schedule goes on.
-            //
-            // A measured ROW is offered to every carrier the row space
-            // admits in its direction. A measured COLUMN only to a line
-            // (the `filter` below). A spline's column reaches the exact
-            // class only as a STATED candidate (the wall-seam arm's), whose
-            // interior or partial column the seam class certifies by de
-            // Boor collapse; an `Intersection` spline seam on an interior
-            // column takes `General` below (#498)
-            // (`work/pcert/a-spline-seam-on-an-interior-column-is-offered-no-measured-column.md`).
-            if (row_space.forward || row_space.backward)
-                && let (Some(feet0), Some(feet1)) = (
-                    derive_chart_foot(carrier.eval(t0), surface, band)
-                        .ok()
-                        .flatten(),
-                    derive_chart_foot(carrier.eval(t1), surface, band)
-                        .ok()
-                        .flatten(),
-                )
-            {
-                // Every chart point of each end is a candidate (a seam end
-                // has two): each pair of them measures a map, and the probe
-                // judges them all.
-                let mut measured = Vec::new();
-                for &f0 in &feet0 {
-                    for &f1 in &feet1 {
-                        let rising = f1.x > f0.x;
-                        let (f0, f1) = (computed_foot::<T>(f0), computed_foot::<T>(f1));
-                        let (su, sv) = ((f1.x - f0.x) / span, (f1.y - f0.y) / span);
-                        let rows = [cv0, cv1, f0.y]
-                            .into_iter()
-                            .filter(|_| row_space.admits(rising))
-                            .map(|y| Pcurve::IsoLine {
-                                line: geom_brep::ChartLine::row(y),
-                                at0: f0.x - su * t0,
-                                rate: su,
-                            });
-                        let columns = [cu0, cu1, f0.x].into_iter().filter(|_| line).map(|x| {
-                            Pcurve::IsoLine {
-                                line: geom_brep::ChartLine::column(x),
-                                at0: f0.y - sv * t0,
-                                rate: sv,
-                            }
-                        });
-                        measured.extend(rows.chain(columns));
-                    }
-                }
-                if let Ok(Some(cand)) =
-                    probe_pick(what, &carrier, (t0, span), surface, band, measured)
-                {
-                    return Ok(image(cand));
-                }
-            }
-            // ---- Nothing exact holds: the general image, admitted. ----
-            general()
+    // columns), then those at the start's measured feet, judged by the
+    // same probe.
+    let pick = |what: PcurveMintRead, candidates: Vec<Pcurve<T>>| {
+        probe_pick(what, &carrier, (t0, span), surface, band, candidates)
+            .ok()
+            .flatten()
+    };
+    // The same pick over lines that measured feet place: proposals, so
+    // what comes back is the first whose row's certificate admits it, with
+    // that certificate. An undecided certificate passes on as an undecided
+    // probe does (D3): the image the schedule ends at has a certificate of
+    // its own.
+    let measured_pick = |what: PcurveMintRead, candidates: Vec<MeasuredLine<T>>| {
+        if candidates.is_empty() {
+            return None;
+        }
+        let Some(lane) = T::fitted_lane() else {
+            unreachable!(
+                "a measured line at {}, whose feet only a lane measures",
+                T::NAME
+            )
         };
+        lane.admit_line(what, &carrier, (t0, t1), surface, band, candidates)
+            .ok()
+            .flatten()
+            .map(ChartImage::Certified)
+    };
+    let iso_schedule = |what: PcurveMintRead,
+                        stated: SeamColumns<'_, T>|
+     -> Result<ChartImage<T>, PcurveMintError> {
+        let Some(wall) = surface.spline_chart() else {
+            unreachable!(
+                "nurbs_iso_derive: every caller routes only a chart with a spline payload \
+                 here"
+            )
+        };
+        let line = !carrier.is_curved();
+        // The iso candidates are offered to the carriers the iso
+        // class certifies: a spline and a line. A circle never reaches
+        // here (its arm is the arc rim's); an ellipse or a spiric has no
+        // exact class on a spline chart.
+        let iso = line || matches!(carrier, geom::Curve3::Nurbs(_));
+        let columns = [cu0, cu1]
+            .into_iter()
+            .filter(|_| iso)
+            .flat_map(|x| [(cv0, cv1), (cv1, cv0)].map(|v| Pcurve::iso_column(x, v, (t0, t1))));
+        // A cap–wall rim traverses a boundary ROW, `u` moving —
+        // offered to a spline only in a direction whose carrier is in
+        // the row's own spline space (`RowSpace`: the row class
+        // compares control nets over it), and to a line in both, whose
+        // class reads no net.
+        let row_space = match &carrier {
+            geom::Curve3::Nurbs(spline) => {
+                RowSpace::of(spline.knots_f64_interim(), wall.knots_u_f64_interim())
+            }
+            geom::Curve3::Line(_) => RowSpace {
+                forward: true,
+                backward: true,
+            },
+            _ => RowSpace {
+                forward: false,
+                backward: false,
+            },
+        };
+        let directions: Vec<(T, T)> = [(true, (cu0, cu1)), (false, (cu1, cu0))]
+            .into_iter()
+            .filter_map(|(rising, ends)| row_space.admits(rising).then_some(ends))
+            .collect();
+        let rows = [cv0, cv1].into_iter().flat_map(|y| {
+            directions
+                .iter()
+                .map(move |&u| Pcurve::iso_row(y, u, (t0, t1)))
+        });
+        // Each pick is a lane choice (D3): a candidate the probe shows
+        // is taken, and one it does not, in band or decided off, passes
+        // to the next step and in the end to the general image.
+        if let Some(found) = pick(what, stated.held)
+            .map(image)
+            .or_else(|| measured_pick(what, (stated.at_feet)()))
+            .or_else(|| pick(what, columns.chain(rows).collect()).map(image))
+        {
+            return Ok(found);
+        }
+        // ---- The fixed schedule found nothing: MEASURE the map. ----
+        // The candidates above assume the carrier traverses the chart's
+        // WHOLE domain along its moving axis, because that is what a
+        // natively built wall's seam or rim does. An edge that covers
+        // PART of a chart does not — a sub-edge a split left, a cap rim
+        // an offset moved into the chart's interior, a chart wider than
+        // the face it trims — so the carrier's two end feet measure the
+        // moving channel's map, and the fixed channel is a boundary
+        // where it is definitely one, else the value the start's foot
+        // measures. Offered to the same metre-valued probe, so no UV
+        // quantity reaches ε (D4 ¶1). A foot that will not converge
+        // measures nothing, as at the wall-seam arm: the step is
+        // skipped and the schedule goes on.
+        //
+        // A measured ROW is offered to every carrier the row space
+        // admits in its direction. A measured COLUMN only to a line
+        // (the `filter` below). A spline's column reaches the exact
+        // class only as a STATED candidate (the wall-seam arm's), whose
+        // interior or partial column the seam class certifies by de
+        // Boor collapse; an `Intersection` spline seam on an interior
+        // column takes `General` below (#498)
+        // (`work/pcert/a-spline-seam-on-an-interior-column-is-offered-no-measured-column.md`).
+        if (row_space.forward || row_space.backward)
+            && let (Some(feet0), Some(feet1)) = (
+                derive_chart_foot(carrier.eval(t0), surface, band)
+                    .ok()
+                    .flatten(),
+                derive_chart_foot(carrier.eval(t1), surface, band)
+                    .ok()
+                    .flatten(),
+            )
+        {
+            // Every chart point of each end is a candidate (a seam end
+            // has two): each pair of them measures a map, and the probe
+            // judges them all.
+            let mut measured = Vec::new();
+            for &f0 in &feet0 {
+                for &f1 in &feet1 {
+                    let rising = f1.x > f0.x;
+                    let through = |axis, held| MeasuredLine::Through {
+                        feet: [f0, f1],
+                        axis,
+                        held,
+                    };
+                    let rows = [Some(cv0), Some(cv1), None]
+                        .into_iter()
+                        .filter(|_| row_space.admits(rising))
+                        .map(|y| through(geom_brep::ChartAxis::V, y));
+                    let columns = [Some(cu0), Some(cu1), None]
+                        .into_iter()
+                        .filter(|_| line)
+                        .map(|x| through(geom_brep::ChartAxis::U, x));
+                    measured.extend(rows.chain(columns));
+                }
+            }
+            if let Some(found) = measured_pick(what, measured) {
+                return Ok(found);
+            }
+        }
+        // ---- Nothing exact holds: the general image, admitted. ----
+        general()
+    };
     // A wall–wall seam's stated column, its `v` map verbatim, as a column
     // of this chart: at each chart boundary, then at each column the
     // start's measured feet name (a chart wider than the face it trims).
     // They lead the boundary-iso schedule, which judges every candidate at
     // the probe, so a stated map this chart does not share is passed over
     // rather than trusted. A foot that will not converge places no column:
-    // that candidate is dropped, and the schedule goes on. The feet are
-    // measured only where the probe passes over every column before them:
-    // an inversion of the whole wall reads all of its cells.
-    let seam_columns = |at0: T, rate: T| -> Stated<'_, T> {
-        let column = move |x: T| Pcurve::IsoLine {
+    // that candidate is dropped, and the schedule goes on.
+    let seam_columns = |at0: T, rate: T| -> SeamColumns<'_, T> {
+        let column = |x: T| Pcurve::IsoLine {
             line: geom_brep::ChartLine::column(x),
             at0,
             rate,
         };
         let carrier = &carrier;
-        let at_feet = core::iter::once(()).flat_map(move |()| {
+        let at_feet = Box::new(move || {
             derive_chart_foot(carrier.eval(t0), surface, band)
                 .ok()
                 .flatten()
                 .unwrap_or_default()
                 .into_iter()
-                .map(move |foot| column(computed_foot::<T>(foot).x))
+                .map(|foot| MeasuredLine::Column { foot, at0, rate })
+                .collect()
         });
-        Box::new([cu0, cu1].map(column).into_iter().chain(at_feet))
+        SeamColumns {
+            held: [cu0, cu1].map(column).to_vec(),
+            at_feet,
+        }
     };
     let own = half_edge_surface_key(body, half_edge);
     match half_edge_description(body, half_edge)? {
@@ -1374,7 +1499,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             let stated = if line.axis == geom_brep::ChartAxis::U {
                 seam_columns(at0, rate)
             } else {
-                Box::new(core::iter::empty())
+                SeamColumns::none()
             };
             iso_schedule(PcurveMintRead::WallSeam, stated)
         }
@@ -1395,10 +1520,12 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 }
                 _ => None,
             };
-            let stated: Stated<'_, T> = match row.image_on(pair, own) {
-                Some(image) => Box::new(
-                    core::iter::once(image.clone()).chain(column(image).into_iter().flatten()),
-                ),
+            let stated = match row.image_on(pair, own) {
+                Some(image) => {
+                    let mut stated = column(image).unwrap_or_else(SeamColumns::none);
+                    stated.held.insert(0, image.clone());
+                    stated
+                }
                 // A chart re-seated under the description is neither of
                 // the row's: a column's `v` map is offered as the
                 // wall-seam arm offers another chart's.
@@ -1406,7 +1533,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                     .images()
                     .iter()
                     .find_map(column)
-                    .unwrap_or_else(|| Box::new(core::iter::empty())),
+                    .unwrap_or_else(SeamColumns::none),
             };
             iso_schedule(PcurveMintRead::SharedRow, stated)
         }
@@ -1456,7 +1583,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
             if !carrier.is_curved() =>
         {
-            iso_schedule(PcurveMintRead::LineRim, Box::new(core::iter::empty()))
+            iso_schedule(PcurveMintRead::LineRim, SeamColumns::none())
         }
         // Every other curved carrier, an ellipse among them, is the same
         // question about the carrier in every form: an `OnPair` names the
@@ -1466,7 +1593,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
         | geom_brep::EdgeDescription::Scaffold(_) => {
-            iso_schedule(PcurveMintRead::SeamColumn, Box::new(core::iter::empty()))
+            iso_schedule(PcurveMintRead::SeamColumn, SeamColumns::none())
         }
         // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,
@@ -1516,10 +1643,13 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 3] = [
+    pub(super) const SITES: [&str; 6] = [
         "fit-walked-unadmitted",
         "fit-gap-as-defect",
         "every-fit-gap-is-fit-gap",
+        "joint-step-unmeasured",
+        "joint-exit-held",
+        "open-gap-skips-the-fits",
     ];
 
     fn on(site: &str) -> bool {
@@ -1533,23 +1663,41 @@ pub(super) mod mutants {
 
     /// A spline joint's gap at a fit, within the fits' allowance,
     /// reported as the body's defect (`PinMiss::Discontinuity`) rather than
-    /// the lane's frontier (`decision::fit_gap_within_allowance`; its row
+    /// the lane's frontier (`decision::spline_gap_closes`; its row
     /// is `fitted_arm_rows`' within-allowance row).
     pub(in crate::pcurves) fn fit_gap_as_defect() -> bool {
         on("fit-gap-as-defect")
     }
 
     /// Every definite spline joint gap at a fit read as the lane's
-    /// frontier, whatever its size (`decision::fit_gap_within_allowance`;
+    /// frontier, whatever its size (`decision::spline_gap_closes`;
     /// its row is `fitted_arm_rows`' far-gap row).
     pub(in crate::pcurves) fn every_fit_gap_is_fit_gap() -> bool {
         on("every-fit-gap-is-fit-gap")
     }
-}
 
-/// The images that an edge's description states of it in a chart, each
-/// made as the probe asks for it.
-type Stated<'a, T> = Box<dyn Iterator<Item = Pcurve<T>> + 'a>;
+    /// A spline joint's step measured nowhere, so no gap on a spline
+    /// chart is ever shown (`decision::JointStep::reach`; its rows are
+    /// `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn joint_step_unmeasured() -> bool {
+        on("joint-step-unmeasured")
+    }
+
+    /// A spline joint's exit held to the chart's domain on a channel the
+    /// net closes in too, so that one past a seam is measured from the seam
+    /// (`decision::JointStep::reach`; its rows are `slow_side_joint_rows`' and
+    /// `joint_past_a_seam_rows`').
+    pub(in crate::pcurves) fn joint_exit_held() -> bool {
+        on("joint-exit-held")
+    }
+
+    /// The fits' question asked of a definite gap alone, an open one
+    /// refusing before it (`decision::spline_gap_closes`; its row is
+    /// `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn open_gap_skips_the_fits() -> bool {
+        on("open-gap-skips-the-fits")
+    }
+}
 
 /// The **chart feet** of one model-space point on this face's own
 /// spline chart: every chart point of the wall within the band of it
@@ -1575,16 +1723,6 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
     lane.chart_foot(point, wall, band).map(Some)
 }
 
-/// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's
-/// `f64`, so each coordinate enters as a computed value.
-pub(super) fn computed_foot<T: Real>(foot: geom_core::Point2<f64>) -> Point2<T> {
-    // from_computed: owed(from-computed-claims-a-zero-tangent-at-a-dual) — computed_foot:
-    //   a measured chart foot a candidate iso line is built on, checked as the whole candidate at
-    //   the probe; the iso line is no fit, so the fit arm does not hold it, and at a dual the
-    //   foot enters with a zero tangent
-    foot.map(T::from_computed)
-}
-
 /// Is `half_edge` the `he_plus` of its edge (so the loop traverses it
 /// forward in the carrier parameter)?
 #[track_caller]
@@ -1604,15 +1742,17 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 ///
 /// # Direction of error: why the spline arm is the SUP bound
 ///
-/// Every spline-chart caller of this function divides a chart-space
+/// Every reader here of a net's sup stretch, through this function or by its
+/// ends over the box ([`geom_brep::chart_stretch_ends`]), holds a chart-space
 /// discrepancy against the linear band and asks whether the mapped
-/// points are within ε — an ESCAPE claim in both of its two uses, and
-/// the sup bound is the conservative side of each:
+/// points are within ε — an ESCAPE claim, and the sup bound is its
+/// conservative side. The two gates that show it:
 ///
 /// - `PcurveJointRead::Continuity` (`spline_gap_closes`) asks *"does this
 ///   joint gap keep the loop closed?"*. An OVER-stated arm over-states
-///   the metre gap, which can only turn a `Zero` (closed) into a
-///   definite discontinuity or an escalation. It refuses; it cannot
+///   the metre gap, which can only turn a `Zero` (closed) into an
+///   escalation, a definite gap being shown by the chart's own points. It
+///   refuses; it cannot
 ///   certify a loop closed across a gap the model can see. An
 ///   UNDER-stated arm does the reverse, and `1` on a chart whose
 ///   stretch is 100 m per chart unit under-states by exactly that
@@ -1777,7 +1917,7 @@ fn net_closes_as<T: Decide>(
 
 /// **The metres a whole sweep of a spline net's `channel` moves a point,
 /// at most**: the channel's knot domain length crossed by the net's sup
-/// stretch in it ([`chart_u_arm`] in `u`, [`v_meter`] in `v`). The
+/// stretch in it ([`geom_brep::chart_stretch_ends`]). The
 /// net-level gates ask whether this is under the band
 /// (`PcurveJointRead::PoleJoint` in [`singular_at`], `PcurveJointRead::VStretch`
 /// in [`decide_joint`]): where it is, no displacement in the channel
@@ -1786,25 +1926,28 @@ fn net_closes_as<T: Decide>(
 /// length, so it is never compared with the band: under ε on a knot
 /// domain 10¹⁰ long it still moves a point metres.
 ///
-/// The sup side ([`Margin::metered_sup`]) is the escape side here, as in
+/// The sup side ([`Margin::metered_sup_between`]) is the escape side here, as in
 /// `spline_gap_closes`: an over-stated reach can only keep a gate from
 /// reading the channel as collapsed.
 ///
 /// [`decide_joint`]: super::decide_joint
 /// [`singular_at`]: super::singular_at
-pub(super) fn net_reach<T: geom_core::SpanLocate>(
-    chart: DescribedChart<'_, T>,
+pub(super) fn net_reach<T: Decide>(
+    surface: &Surface<T>,
     payload: &geom::NurbsSurface<T>,
     channel: NetChannel,
-) -> Margin<T> {
+) -> Margin<T, geom_core::TwoEnds> {
+    let Some((sup_u, sup_v)) = geom_brep::chart_stretch_ends(surface) else {
+        unreachable!("a net is a spline surface's chart")
+    };
     match channel {
         NetChannel::U => {
             let (u0, u1) = payload.knot_values_u().domain();
-            Margin::metered_sup(u1 - u0, chart_u_arm(chart))
+            Margin::metered_sup_between(u1 - u0, sup_u)
         }
         NetChannel::V => {
             let (v0, v1) = payload.knot_values_v().domain();
-            Margin::metered_sup(v1 - v0, v_meter(chart))
+            Margin::metered_sup_between(v1 - v0, sup_v)
         }
     }
 }

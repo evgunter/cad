@@ -72,7 +72,7 @@ use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
 use topo::screw_turns::{Nearness, SectionsUnread, Stance};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey, SurfaceSlot};
 
-use crate::loft::{LoopSegment, one_row, state_junction, strut_row};
+use crate::loft::{LoopSegment, clear_across, state_junction, strut_row};
 use crate::revolve::axis::{AxisFrame, RadialReach};
 use crate::revolve::{RevolveAxis, RevolveError};
 use crate::swept::{
@@ -537,7 +537,7 @@ impl<T: Decide> Flat<T> {
                     },
                     part: 0,
                     corner: Some(j),
-                    curve: spec.carrier,
+                    curve: spec.carrier.curve().clone(),
                     span: (spec.param_start, spec.param_end),
                 }
             })
@@ -1179,13 +1179,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 geom_brep::boundary_iso_u(net, end)
                     .map_err(|source| ScrewSweepError::SeamStructure { source })
             };
-            let (own, ending) = (column(&wall.net, false)?, column(before, true)?);
-            let shared = one_row(
-                (&wall.net, &own),
-                (before, &ending),
-                geom_brep::ChartAxis::V,
-            )
-            .map(|()| {
+            let own = column(&wall.net, false)?;
+            let shared = clear_across([&wall.net, before], geom_brep::ChartAxis::V).map(|()| {
                 let kb = face_surface_key(&body, faces[l][prev]);
                 strut_row(key, (kb, before), top)
             });
@@ -1223,7 +1218,7 @@ fn along<T: Real>(
 ) -> EdgeCurveSpec<T> {
     EdgeCurveSpec {
         description,
-        carrier: Curve3::Nurbs(Arc::new(row)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(row))),
         param_start: T::zero(),
         param_end: end,
     }

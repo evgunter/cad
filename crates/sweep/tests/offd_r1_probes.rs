@@ -115,16 +115,13 @@ fn moved_cone(body: &Body<f64>, face: FaceKey) -> geom::Surface<f64> {
 /// `p` lies on the cone (`apex`, `axis`, `α`): its distance from the
 /// axis is its axial height from the apex times `tan α`.
 fn on_cone(cone: &geom::Surface<f64>, p: geom_core::Point3<f64>) -> bool {
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = *cone
-    else {
+    let geom::Surface::Cone { frame, slope, .. } = *cone else {
         panic!("the moved face is a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
     let w = p - apex;
     let h = w.dot(axis);
-    ((w - axis * h).norm() - h.abs() * half_angle.tan()).abs() < 1e-9
+    ((w - axis * h).norm() - h.abs() * slope.get()).abs() < 1e-9
 }
 
 /// The moved cone's rims: each circle of `face`'s boundary lies on the
@@ -272,16 +269,13 @@ fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = moved_cone(&body, face)
-    else {
+    let geom::Surface::Cone { frame, slope, .. } = moved_cone(&body, face) else {
         panic!("the moved face is a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
     // The meridian height at radius `r` on the moved cone (the revolve
     // axis is `+y`, through the origin).
-    let y_at = |r: f64| apex.y + axis.y.signum() * r / half_angle.tan();
+    let y_at = |r: f64| apex.y + axis.y.signum() * r / slope.get();
     let (y1, y2) = (y_at(0.4), y_at(0.8));
     // The moved meridian line stands `|d|` off the old one, through
     // `(0.4, 0)` and `(0.8, 0.3)`.
@@ -833,10 +827,7 @@ fn a_hex_prisms_side_moves_with_its_corners_on_its_oblique_neighbours() {
     .expect("the hexagon validates");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .expect("the hexagonal prism extrudes")

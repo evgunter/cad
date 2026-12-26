@@ -60,7 +60,7 @@
 //! - a pending surface slot has no geometry and stays pending;
 //! - approximating surfaces: the offset description's base net and the
 //!   fit net by the full affine map, `d` negated under a reflection,
-//!   the window kept (`map_approx`); its slot carries the certificate
+//!   the window kept (`map_approx_under`); its slot carries the certificate
 //!   with the support it was derived on ([`crate::SurfaceSlot::carried`]).
 
 use std::sync::Arc;
@@ -245,8 +245,8 @@ pub(crate) enum Hand {
 /// length the gate compares against ε.
 ///
 /// Each arm is exact apart from rounding at its door: a motion is
-/// minted by its own constructors, or admitted within rounding with its
-/// bits kept ([`RigidMotion::check_rigid`]); a reflection is decided at
+/// minted by its own constructors, or admitted within rounding as the
+/// nearest rotation ([`RigidMotion::check_rigid`]); a reflection is decided at
 /// [`crate::Reflection::across`].
 #[derive(Clone, Copy, Debug)]
 pub enum Isometry<T: Real> {
@@ -266,14 +266,6 @@ impl<T: Real> Isometry<T> {
         }
     }
 
-    /// The map as a rigid motion, where it is one.
-    fn motion(&self) -> Option<&RigidMotion<T>> {
-        match self {
-            Self::Proper(motion) => Some(motion),
-            Self::Improper(_) => None,
-        }
-    }
-
     /// Whether the map keeps orientation.
     fn hand(&self) -> Hand {
         match self {
@@ -283,8 +275,30 @@ impl<T: Real> Isometry<T> {
     }
 }
 
-/// Every datum of one surface under `map` at `hand` (module docs: what
-/// maps how).
+/// **A carrier's frame under the map**: under a proper motion the
+/// frame's own image ([`geom::Frame::moved`]); under a reflection its
+/// reflected image ([`geom::Frame::reflected`]), kept right-handed by
+/// reversing its `w` where `axial` (a plane's normal, a conic's axis, so
+/// the image keeps its side and its parameter) and its `v` elsewhere.
+fn map_frame<T: Real>(iso: &Isometry<T>, f: &geom::Frame<T>, axial: bool) -> geom::Frame<T> {
+    match iso {
+        Isometry::Proper(motion) => f.moved(motion),
+        // The axis is the axial image `−M·a` where `axial` (`(−M·a) × (M·u)
+        // = M·(a × u)` when `det M = −1`, so the turning is kept), so the
+        // frame's `w` is reversed; elsewhere the axis is `M·a` and the parameter
+        // keeps `M·u`, so `v` is.
+        Isometry::Improper(reflection) => f.reflected(
+            reflection,
+            if axial {
+                geom_core::Negated::W
+            } else {
+                geom_core::Negated::V
+            },
+        ),
+    }
+}
+
+/// Every datum of one surface under `iso` (module docs: what maps how).
 ///
 /// **Sense** (M5 S10 audit). Under [`Hand::Proper`] every face's `sense`
 /// is copied unchanged, and correctly so: a rigid motion carries the
@@ -300,55 +314,11 @@ impl<T: Real> Isometry<T> {
 /// [`crate::Body::revert`]'s map then reverses every loop's cycle and
 /// every outward side once ([`crate::mirror`]).
 ///
-/// `motion` is the map as the rigid motion it is, where it is one: an
-/// analytic frame is then that frame moved ([`geom::Frame::moved`]), a
-/// rigid image of a rigid frame, as [`map_carrier_stretched`] moves a conic's.
-/// Under a reflection, where `motion` is `None`, the frame's image is the
-/// reflected frame ([`geom::Frame::reflected`]), the plane's normal as the
-/// axial image.
-/// **A carrier's frame under the map**: under a proper motion the
-/// frame's own image ([`geom::Frame::moved`]); under a reflection its
-/// reflected image ([`geom::Frame::reflected`]), kept right-handed by
-/// reversing its `w` where `axial` (a plane's normal, a conic's axis, so
-/// the image keeps its side and its parameter) and its `v` elsewhere.
-fn map_frame<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
-    motion: Option<&RigidMotion<T>>,
-    f: &geom::Frame<T>,
-    axial: bool,
-) -> geom::Frame<T> {
-    match motion {
-        Some(motion) => f.moved(motion),
-        // The axis is the axial image `−M·a` where `axial` (`(−M·a) × (M·u)
-        // = M·(a × u)` when `det M = −1`, so the turning is kept), so the
-        // frame's `w` is reversed; elsewhere the axis is `M·a` and the parameter
-        // keeps `M·u`, so `v` is. Either is the frame `Frame::new` squared
-        // from those data, held as a rigid image rather than squared.
-        None => {
-            debug_assert!(
-                matches!(hand, Hand::Improper),
-                "a rigid map carries its motion"
-            );
-            f.reflected(
-                map,
-                if axial {
-                    geom_core::Negated::W
-                } else {
-                    geom_core::Negated::V
-                },
-            )
-        }
-    }
-}
-
-fn map_surface<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
-    motion: Option<&RigidMotion<T>>,
-    s: &Surface<T>,
-) -> Result<Surface<T>, TransformError> {
-    let mapped = |f: &geom::Frame<T>, axial: bool| map_frame(map, hand, motion, f, axial);
+/// An analytic frame's image is [`map_frame`]'s, a plane's normal the axial
+/// one.
+fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>, TransformError> {
+    let map = &iso.to_affine();
+    let mapped = |f: &geom::Frame<T>, axial: bool| map_frame(iso, f, axial);
     Ok(match *s {
         // The normal is the face's outward side, so the inside-out
         // image's is the axial one; the chart is then `M∘S` exactly.
@@ -366,10 +336,10 @@ fn map_surface<T: Real>(
         },
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => Surface::Cone {
             frame: mapped(&carrier_frame, false),
-            half_angle,
+            slope,
         },
         Surface::Sphere {
             frame: carrier_frame,
@@ -397,7 +367,7 @@ fn map_surface<T: Real>(
         // certificate to re-derive and no fit door to reach
         // (`NurbsSurface::map_points` states what the caller owes).
         Surface::Nurbs(ref n) => Surface::Nurbs(Arc::new(n.map_points(|p| map.transform_point(p)))),
-        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, motion, a))),
+        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx_under(iso, a))),
     })
 }
 
@@ -407,16 +377,7 @@ pub(crate) fn map_surface_under<T: Real>(
     iso: &Isometry<T>,
     s: &Surface<T>,
 ) -> Result<Surface<T>, TransformError> {
-    map_surface(&iso.to_affine(), iso.hand(), iso.motion(), s)
-}
-
-/// An approximating surface under `iso`: the slot's carrying door's
-/// map of the surface its certificate is about.
-pub(crate) fn map_approx_under<T: Real>(
-    iso: &Isometry<T>,
-    a: &geom::ApproxSurface<T>,
-) -> geom::ApproxSurface<T> {
-    map_approx(&iso.to_affine(), iso.hand(), iso.motion(), a)
+    map_surface(iso, s)
 }
 
 /// **The mapped approximating surface**: the offset description's base
@@ -433,14 +394,13 @@ pub(crate) fn map_approx_under<T: Real>(
 /// A screw's wall maps by its frame and its curve. A reflection keeps the
 /// axis and the heights along it and turns the other way about it, so the
 /// climb changes sign: the image is a screw of the other hand.
-fn map_approx<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
-    motion: Option<&RigidMotion<T>>,
+pub(crate) fn map_approx_under<T: Real>(
+    iso: &Isometry<T>,
     a: &geom::ApproxSurface<T>,
 ) -> geom::ApproxSurface<T> {
+    let map = &iso.to_affine();
     let old = a.spec();
-    let handed = |x: T| match hand {
+    let handed = |x: T| match iso.hand() {
         Hand::Proper => x,
         Hand::Improper => -x,
     };
@@ -450,10 +410,10 @@ fn map_approx<T: Real>(
             d: handed(*d),
         },
         geom::SurfaceDescription::Screw(swept) => {
-            let (curve, stretch) = map_curve(map, hand, motion, &swept.curve);
+            let (curve, stretch) = map_curve(iso, &swept.curve);
             geom::SurfaceDescription::Screw(geom::SweptByScrew {
                 screw: geom::Screw {
-                    frame: map_frame(map, hand, motion, &swept.screw.frame, false),
+                    frame: map_frame(iso, &swept.screw.frame, false),
                     climb: handed(swept.screw.climb),
                 },
                 curve,
@@ -492,19 +452,15 @@ pub(crate) fn map_carrier_stretched<T: Real>(
     iso: &Isometry<T>,
     c: &Curve3<T>,
 ) -> Result<(Curve3<T>, T), TransformError> {
-    Ok(map_curve(&iso.to_affine(), iso.hand(), iso.motion(), c))
+    Ok(map_curve(iso, c))
 }
 
 /// [`map_carrier_stretched`]'s map.
-fn map_curve<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
-    motion: Option<&RigidMotion<T>>,
-    c: &Curve3<T>,
-) -> (Curve3<T>, T) {
+fn map_curve<T: Real>(iso: &Isometry<T>, c: &Curve3<T>) -> (Curve3<T>, T) {
+    let map = &iso.to_affine();
     // A conic's frame: the frame's own image under a motion, and under a
     // reflection the axial axis, so the image keeps its parameter.
-    let frame = |f: &geom::Frame<T>| map_frame(map, hand, motion, f, true);
+    let frame = |f: &geom::Frame<T>| map_frame(iso, f, true);
     (
         match *c {
             Curve3::Line(geom::Line { origin, dir }) => {
@@ -533,11 +489,14 @@ fn map_curve<T: Real>(
                 // one oval; under a reflection the image keeps its `v` with
                 // `axis` mapped and the plane's side negated.
                 // Under a motion the frame is moved, as a conic's is.
-                let (frame, offset) = match motion {
-                    Some(motion) => (carrier_frame.moved(motion), offset),
+                let (frame, offset) = match iso {
+                    Isometry::Proper(motion) => (carrier_frame.moved(motion), offset),
                     // `(M·a, −M·u)`, its `v` then `M·v`: the frame
                     // with `u` reversed.
-                    None => (carrier_frame.reflected(map, geom_core::Negated::U), -offset),
+                    Isometry::Improper(reflection) => (
+                        carrier_frame.reflected(reflection, geom_core::Negated::U),
+                        -offset,
+                    ),
                 };
                 Curve3::Spiric {
                     frame,
@@ -593,7 +552,7 @@ pub fn surface_at<T: Real>(
     motion: &RigidMotion<T>,
     s: &Surface<T>,
 ) -> Result<Surface<T>, TransformError> {
-    map_surface(&motion.to_affine(), Hand::Proper, Some(motion), s)
+    map_surface(&Isometry::Proper(*motion), s)
 }
 
 /// **One curve carrier read at a rigid motion**: `motion ∘ c`, as
@@ -811,6 +770,9 @@ pub(crate) fn map_isometry<T: Decide>(
     // so an orphaned curve entry, which the walk would leave UNMAPPED,
     // is refused as corruption instead.
     let mut rewritten: SecondaryMap<CurveKey, ()> = SecondaryMap::new();
+    // One image for each curve stated, so the pieces of one stay pieces of
+    // one ([`geom_brep::StatedCurve`]).
+    let mut images = geom_brep::Restated::default();
     let edge_keys: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
     for ek in edge_keys {
         let edge = out.edges.get(ek).ok_or(TransformError::Corrupt {
@@ -832,7 +794,9 @@ pub(crate) fn map_isometry<T: Decide>(
             continue;
         }
         let (param_start, param_end) = old.params();
-        let (carrier, stretch) = map_carrier_stretched(iso, old.stored_carrier())?;
+        let (carrier, stretch) = images.image(old.stored_carrier(), |curve| {
+            map_carrier_stretched(iso, curve)
+        })?;
         let (param_start, param_end) = (param_start * stretch, param_end * stretch);
         // A squared line's parameter is stretched, so its chart images are
         // read on the new one: each stated image restated, each stored row
@@ -1050,7 +1014,6 @@ mod tests {
             crate::Reflection::across(Point3::new(0.2, -0.1, 0.3), Vec3::new(0.3, -0.5, 0.81), tol)
                 .unwrap();
         let iso = Isometry::Improper(reflection);
-        let map = iso.to_affine();
         let upright = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
         let axis = Vec3::new(0.48, 0.6, 0.64);
         let tilted = geom::Frame::new(
@@ -1083,7 +1046,7 @@ mod tests {
             ),
         ] {
             let image = chart_pcurve_over(&carrier, t0, t1, &wall, band).unwrap();
-            let wall = map_surface(&map, Hand::Improper, None, &wall).unwrap();
+            let wall = map_surface(&iso, &wall).unwrap();
             let carrier = map_carrier_stretched(&iso, &carrier).unwrap().0;
             let certify = |image| PcurveCache::certify(image, t0, t1, &carrier, &wall, band);
             let restated = reflected_image(&image, OrientationClass::Analytic).unwrap();
@@ -1149,7 +1112,8 @@ mod tests {
     fn a_described_surface_maps_by_its_control_points() {
         let map = aside();
         let before = described_surface();
-        let after = map_surface(&map, Hand::Proper, None, &before).expect("a described net maps");
+        let after =
+            map_surface(&Isometry::Proper(aside_motion()), &before).expect("a described net maps");
         let (Surface::Nurbs(b), Surface::Nurbs(a)) = (&before, &after) else {
             panic!("the variant changed under the map");
         };
@@ -1219,7 +1183,7 @@ mod tests {
             band,
         )
         .expect("a unit normal");
-        crate::mirror::Reflection::across_unit(Point3::new(0.3, -0.2, 0.1), n)
+        geom_core::Reflection::across_unit(Point3::new(0.3, -0.2, 0.1), n)
     }
 
     /// **A reflection keeps each carrier kind's parameter**: the image
@@ -1283,8 +1247,9 @@ mod tests {
         let frame = geom::Frame::new(o, a, u_ref);
         let mv = |v: Vec3<f64>| m.linear * v;
         let close = |x: Vec3<f64>, y: Vec3<f64>| (x - y).norm() < 1e-15;
-        let plane = map_frame(&m, Hand::Improper, None, &frame, true);
-        let chart = map_frame(&m, Hand::Improper, None, &frame, false);
+        let iso = Isometry::Improper(r);
+        let plane = map_frame(&iso, &frame, true);
+        let chart = map_frame(&iso, &frame, false);
         let spiric = match map_carrier(
             &Isometry::Improper(r),
             &Curve3::Spiric {
@@ -1343,7 +1308,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, a, u_ref),
-                    half_angle: geom::HalfAngle::fixture(0.4),
+                    slope: geom::ConeSlope::fixture_half_angle(0.4),
                 },
                 -1.0,
             ),
@@ -1365,8 +1330,7 @@ mod tests {
             ),
         ];
         for (kind, surface, azimuth) in kinds {
-            let image =
-                map_surface(&m, Hand::Improper, None, &surface).expect("an analytic surface");
+            let image = map_surface(&Isometry::Improper(r), &surface).expect("an analytic surface");
             for k in 0..9 {
                 let (s, t) = (f64::from(k) * 0.61 - 2.0, f64::from(k) * 0.17 - 0.6);
                 let want = m.transform_point(surface.eval(azimuth * s, t));
@@ -1534,23 +1498,29 @@ mod approx_rows {
 mod chain_rows {
     use geom_core::{Tol, Vec3};
 
-    /// **A brick moved forty times keeps its lines unit and on their
-    /// vertices** (`[topology.tiers]`): sixty poses, each a chain of forty
+    /// **A brick moved many times keeps its lines unit and on their
+    /// vertices** (`[topology.tiers]`): fifteen poses, each a chain of 160
     /// rigid motions about skew axes, each with a short translation,
     /// applied to a long brick about the origin in turn, so it stays in
-    /// the session box. After every chain each line carrier's direction
-    /// is unit to its rounding ([`UnitVec3::stated`]), each line edge's
-    /// ends lie on its vertices, and the body validates, structurally and
-    /// at tier 3, at the run's ε. Some chain carries a direction past its
-    /// rounding, so the door squares it and the edge's span is stretched.
-    /// Red under the door keeping every image's bits (the lines drift off
-    /// unit), and under a squared line keeping its span, which no chain
-    /// then stretches. The stretch itself is the span times a squaring's
-    /// `≤ 8ε`, the size of the points' own drift over the chain (both
-    /// read under `8e-13 m` here), so the ends' bound holds with it or
-    /// without; it is kept because it is the map's exact reading.
+    /// the session box. After 40 moves and after 160 each line carrier's
+    /// direction is unit to its rounding ([`UnitVec3::stated`]), each line
+    /// edge's ends lie on its vertices, and the body validates
+    /// structurally; after 40 it validates at tier 3 at the run's ε. Some
+    /// chain carries a direction past its rounding, so the door squares it
+    /// and the edge's span is stretched. Red under the door keeping every
+    /// image's bits (the lines drift off unit), and under a squared line
+    /// keeping its span, which no chain then stretches. The stretch itself
+    /// is the span times a squaring's `≤ 8ε`, the size of the points' own
+    /// drift over the chain, so the ends' bound holds with it or without;
+    /// it is kept because it is the map's exact reading.
+    ///
+    /// The drift is the points' and not the frames': each move rounds a
+    /// coordinate of up to `300 m` afresh, so it grows with the moves,
+    /// `1e-12 m` holding 40 of them and `2e-12 m` 160 (the worst there is
+    /// `1.07e-12 m`). Past the least ε it is over the band, so tier 3 is
+    /// asked at 40.
     #[test]
-    fn a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices() {
+    fn a_brick_moved_many_times_keeps_its_lines_unit_and_on_their_vertices() {
         use super::{Body, Curve3, CurveGeom, RigidMotion, transform_rigid};
         use geom_core::UnitVec3;
         let tol = Tol::witness();
@@ -1578,10 +1548,32 @@ mod chain_rows {
                 })
                 .collect()
         };
+        let holds = |body: &Body<f64>, reach: f64, what: &str| {
+            for (ek, edge) in body.edges() {
+                let Some(CurveGeom::Certified(c)) = body.curves.get(edge.curve) else {
+                    panic!("{what}: a certified edge");
+                };
+                let Curve3::Line(line) = c.carrier() else {
+                    continue;
+                };
+                assert!(
+                    UnitVec3::stated(line.dir.get()).is_some(),
+                    "{what}: {line:?} is unit to its rounding"
+                );
+                let (v0, v1) = body.edge_vertices(ek).expect("an edge has two ends");
+                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let (t0, t1) = c.params();
+                for (t, v) in [(t0, v0), (t1, v1)] {
+                    let off = (line.at(t) - at(v)).norm();
+                    assert!(off <= reach, "{what}: an end {off:e} m off its vertex");
+                }
+            }
+            crate::validate(body).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        };
         let mut stretched = 0;
-        for pose in 0..60 {
+        for pose in 0..15 {
             let mut body = start.clone();
-            for _ in 0..40 {
+            for moved in 1..=160 {
                 let axis = UnitVec3::squared(Vec3::new(next(), next(), next()));
                 let motion = RigidMotion::rotation_then_translation(
                     axis,
@@ -1590,28 +1582,14 @@ mod chain_rows {
                 )
                 .expect("a rotation about a unit axis");
                 body = transform_rigid(&body, &motion).expect("a brick moves");
-            }
-            for (ek, edge) in body.edges() {
-                let Some(CurveGeom::Certified(c)) = body.curves.get(edge.curve) else {
-                    panic!("pose {pose}: a certified edge");
-                };
-                let Curve3::Line(line) = c.carrier() else {
-                    continue;
-                };
-                assert!(
-                    UnitVec3::stated(line.dir.get()).is_some(),
-                    "pose {pose}: {line:?} is unit to its rounding"
-                );
-                let (v0, v1) = body.edge_vertices(ek).expect("an edge has two ends");
-                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-                let (t0, t1) = c.params();
-                for (t, v) in [(t0, v0), (t1, v1)] {
-                    let off = (line.at(t) - at(v)).norm();
-                    assert!(off <= 1e-12, "pose {pose}: an end {off:e} m off its vertex");
+                if moved == 40 {
+                    let what = format!("pose {pose} after 40");
+                    holds(&body, 1e-12, &what);
+                    crate::validate_geometric(&body, tol)
+                        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 }
             }
-            crate::validate(&body).unwrap_or_else(|e| panic!("pose {pose}: {e:?}"));
-            crate::validate_geometric(&body, tol).unwrap_or_else(|e| panic!("pose {pose}: {e:?}"));
+            holds(&body, 2e-12, &format!("pose {pose} after 160"));
             stretched += usize::from(spans(&body) != spans(&start));
         }
         assert!(
@@ -1620,20 +1598,17 @@ mod chain_rows {
         );
     }
 
-    /// **A brick moved a thousand times by a motion a little off rigid
+    /// **A brick moved a thousand times by a map stated a little off rigid
     /// keeps its frames and lines rigid and its ends on its vertices**:
-    /// the motion is a rotation whose columns are scaled by `1 + 4ε`,
-    /// which [`RigidMotion::check_rigid`] admits (each column `8ε` off
-    /// unit, within its `16ε`), applied a thousand times to a `2 m`
-    /// brick. Unmeasured, the frames' axes drift by about `8ε` a move
-    /// (`809ε` at a hundred) and fail the door; measured, each surface's
-    /// frame stays within the door's rounding, each line unit to its
-    /// rounding, each line edge's ends within `2e-13 m` of its vertices,
-    /// and the body valid at tier 3. Red under the frame door keeping
-    /// what it should square (the frames fail the door), under the line
-    /// door the same, and under a squared line keeping its span: a line
-    /// is squared every second move or so, and its ends then stand about
-    /// `2e-12 m` off their vertices.
+    /// the map is a rotation whose columns are scaled by `1 + 4ε`, which
+    /// [`RigidMotion::check_rigid`] admits as the rotation nearest it,
+    /// applied a thousand times to a `2 m` brick. Applied as given, it
+    /// would stretch the brick by about `4ε` a move. Each surface's frame
+    /// stays within the door's rounding, each line unit to its rounding,
+    /// each line edge's ends within `2e-13 m` of its vertices, and the
+    /// body valid at tier 3. Red with the frames' images stored as
+    /// computed (they drift until they fail the door), and under the line
+    /// door keeping every image.
     #[test]
     fn a_brick_moved_by_a_motion_off_rigid_keeps_its_frames_and_its_ends() {
         // Each move translates the brick; a small step keeps a thousand

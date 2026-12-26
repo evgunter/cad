@@ -17,10 +17,10 @@
 //!   the box scalar alone: the faces the rows went from are minted again
 //!   later, and the two records part.
 //!
-//! The blocks are off centre. Centred, the middles of their long edges
-//! meet at the nominal alone, and the union's record parts on whether they
-//! are one point
-//! (`work/boxfinish/a-centred-flush-unions-record-parts-on-whether-two-middles-are-one-point.md`).
+//! The blocks are held off centre and centred. Centred, the middles of their
+//! long edges are one point at the nominal alone: red if the edges' shared
+//! run is read at both middles and not by its length, since whether the two
+//! are one point is then asked, and is open over the box.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -102,11 +102,12 @@ fn certifies_over_its_slide(doc: &ProfileDoc, slide: &str, nodes: &[(RecipeNodeI
     }
 }
 
-#[test]
-fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() {
+/// The block `[0, 2]` long with a block over `inner` flush inside it, the
+/// second slid along the first by a variable: the union and the intersection.
+fn a_flush_block_slides(inner: (f64, f64)) {
     let doc = ProfileDoc::empty_derived("flush-pair-over-a-box", Tol::witness());
     let (doc, a) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
-    let (doc, b) = block_on(doc, a, (0.375, 1.5), (0.0, 1.0), 0.0, 1.0);
+    let (doc, b) = block_on(doc, a, inner, (0.0, 1.0), 0.0, 1.0);
     let name = || VarName::from_static("slide");
     let (doc, _) = step(
         doc,
@@ -142,6 +143,16 @@ fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() 
 }
 
 #[test]
+fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() {
+    a_flush_block_slides((0.375, 1.5));
+}
+
+#[test]
+fn a_block_flush_inside_another_and_centred_on_it_does_too() {
+    a_flush_block_slides((0.5, 1.5));
+}
+
+#[test]
 fn a_dies_pip_subtracts_over_a_box_on_its_slide() {
     let die = crate::corpus::die_pips::document_sliding_its_pip("slide");
     let pip = die.result.expect("the die's pip");
@@ -167,6 +178,7 @@ fn a_disc_standing_on_another_unions_over_a_box_on_its_turn() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };

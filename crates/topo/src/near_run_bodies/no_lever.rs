@@ -225,29 +225,32 @@ fn the_lid(phi: f64, pose: Pose) -> Built {
 }
 
 /// **A valid body that a length refuses, and its neighbour in the band
-/// that the asks refuse**: [`the_lid`], in every pose of [`poses`].
+/// that tier 3 refuses**: [`the_lid`], in every pose of [`poses`].
 /// - `phi` of five bands: the near corners clear `P` by 2.2 bands, so the
 ///   body is valid, and the pair `S`, `P` and the whole body are
 ///   `Embedded`. At either end of `P0`–`P1` the two faces part at a sine of
 ///   at most `sin 5°·phi`, which times the two that `S` reaches is 0.87 of
 ///   a band. With that product held past the band the walk halves the pair
 ///   at the ends until its budget is spent, 65,533 splits.
-/// - `phi` of two bands: the near corners stand 0.87 of a band off, and
-///   the pair is refused by that part, by name. Its walk is given a short
-///   budget: nothing it certifies lifts a held refusal.
+/// - `phi` of two bands: the near corners stand 0.87 of a band off the
+///   plate, over its two rims `L0`–`L1` and `R0`–`R1`. The outer walls
+///   `left` and `right` each hold such a corner and the rim under it in one
+///   loop, so tier 3 refuses each by its boundary's reading against itself,
+///   and the question is not asked. The asks' own refusal of a part this
+///   near is this module's other rows'.
 ///
 /// Red on the first where a length gates a cell's certificate, and on the
-/// second where the asks are not asked.
+/// second where tier 3 passes the lid.
 #[test]
 fn a_lid_shallow_at_both_ends_of_its_edge_is_embedded_and_in_the_band_is_refused_by_name() {
-    let ask = |bands: f64, pose: Pose, max_cell_pairs: usize| {
-        let built = the_lid(bands * band(), pose);
+    let ask = |pose: Pose| {
+        let built = the_lid(5.0 * band(), pose);
         let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the lid");
         let pair = ["S", "P"].map(|name| built.faces[name]).to_vec();
         let all = built.body.faces().map(|(k, _)| k).collect();
         [pair, all].map(|faces| {
             let budgets = Budgets {
-                max_cell_pairs,
+                max_cell_pairs: 4096,
                 ..budgets()
             };
             let band = Band::linear(tol()).unwrap();
@@ -255,17 +258,25 @@ fn a_lid_shallow_at_both_ends_of_its_edge_is_embedded_and_in_the_band_is_refused
         })
     };
     for pose in poses() {
-        let [pair, body] = ask(5.0, pose, 4096);
+        let [pair, body] = ask(pose);
         assert!(
             matches!((&pair, &body), (Embedding::Embedded, Embedding::Embedded)),
             "the lid five bands open, {}, at {SCALAR}: embedded: {pair:?}, {body:?}",
             pose.name
         );
-        let [pair, body] = ask(2.0, pose, 64);
+        let built = the_lid(2.0 * band(), pose);
+        let found = crate::geometric(&built.body, tol()).map(|_| ());
+        let refused = |wall: &str| {
+            found.as_ref().is_err_and(|errors| {
+                errors.iter().any(|e| {
+                    matches!(e, crate::ValidationError::LoopSelfMeetingUndecided { face, .. }
+                        if *face == built.faces[wall])
+                })
+            })
+        };
         assert!(
-            names_a_part(&pair) && !matches!(body, Embedding::Embedded),
-            "the lid two bands open, {}, at {SCALAR}: refused by its near corner: {pair:?}, \
-             {body:?}",
+            refused("left") && refused("right"),
+            "the lid two bands open, {}, at {SCALAR}: refused by its near corners: {found:?}",
             pose.name
         );
     }

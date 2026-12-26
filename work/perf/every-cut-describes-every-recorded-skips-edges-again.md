@@ -1,7 +1,7 @@
 ---
 id: every-cut-describes-every-recorded-skips-edges-again
 kind: issue
-title: every cut describes the edges of every curved run it leaves unmerged again, and reads the whole cap for each
+title: every cut describes the edges of every curved run it leaves unmerged again
 status: open
 opened: 2026-12-24
 priority: P1
@@ -25,14 +25,19 @@ every skipped run on the list of edges to describe, and
 every hole already there, which it did not move: 804 `restate_edge`
 calls for one cut at 199 holes.
 
-| | 24 | 99 | 199 | last exponent |
+| `describe_minted_edges` | 24 | 99 | 199 | last exponent |
 |---|---:|---:|---:|---:|
-| `describe_minted_edges` | 74M | 369M | 952M | 1.36 |
-| of it, reading faces for the wedge's reach (`WedgeReach::face`) | 9M | 110M | 418M | 1.91 |
+| each edge walking its two faces' boundaries | 74M | 367M | 946M | 1.35 |
+| each boundary walked once a pass | 66M | 260M | 537M | 1.04 |
 
-The second line grows with the square: `describe_edges` and
-`Body::certify_edge_spec` each build a reader for one edge
-(`wedge_reach`), and a rim's reader walks the whole cap.
+The walks were 416M of the 946M and grew with the square. A pass now
+holds what it has walked (`wedge_reach::Describing`), so what is left is
+in proportion to the holes already there. It is still 14% of the cut, for
+edges that the cut did not touch.
+
+Counted again on main `2057ed3ff`: the pass is 74M without the shared walk
+and 66M with it at 24 holes, 368M and 260M at 99, and the whole cut 1,832M
+and 1,722M at 99.
 
 ## What a description rests on
 
@@ -60,14 +65,13 @@ definite sign read at the one from below stands, and a Zero that held at
 the one from above stands. A face that grew, by a union or a merge, or
 that lost its farthest vertex, has no such bound.
 
-## The order of work
+## What to do
 
-1. **One reader for the whole pass**, each face walked once. It removes
-   the square and changes no reading. A restated edge changes no vertex,
-   so the reading stays true across the list. The body is borrowed mutably
-   between the reads, so the reading has to be held apart from it.
-2. **Passing over an edge that did not change** comes with the carry for
-   each edge, which compares the reach as a value by the argument above.
+Pass over an edge that did not change, with the carry for each edge that
+the chain-of-cuts row asks for, which compares the reach as a value by
+the argument above. A skipped run that both operands' bodies already
+carried unmerged then keeps its descriptions. `describe_edges` already
+leaves a smooth edge whose description is not stale.
 
 **Not taken**: passing over every edge whose description names its faces'
 current surfaces, and leaving the reach to tier 3. Where a trim removes

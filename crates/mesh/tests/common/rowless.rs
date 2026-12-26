@@ -22,7 +22,7 @@ pub fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
         .validate(tol())
         .unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&profile, Extrusion::Distance { depth, side }, tol())
+    extrude(&profile, Extrusion::straight(depth, side), tol())
         .unwrap()
         .body
         .into_body()

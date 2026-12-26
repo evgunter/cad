@@ -4,8 +4,9 @@ Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
 (`crates/topo/src/draft.rs`), which drafts plane walls among plane
 neighbours (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
 angle with the pull direction afterwards, whatever the wall leaned by
-before. In a document it is `Node::Draft`, and in Python `Node.draft`. What
-the page asks for beyond them:
+before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
+the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
+asks for beyond them:
 
 | *Not yet* | row |
 |---|---|
@@ -52,8 +53,8 @@ interfere at the requested angle.
 **DR3 — It selects walls by which way they lean.** "Every face whose
 normal leans against the pull direction" is a decided predicate, so it
 is an arm of `GeomPred` with its own margin (the levered sine against
-the pull direction) and an in-band refusal, added to SELECT-DESIGN with
-the unit that builds it.
+the pull direction) and an in-band refusal: `GeomPred::FaceLean`, whose
+rules are SELECT-DESIGN §1's.
 
 **DR4 — The neutral plane is a point and a normal**, as a split's plane
 is, beside the pull direction and the angle. What the recipe wraps it in

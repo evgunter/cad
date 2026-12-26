@@ -29,6 +29,7 @@ use crate::props::PropsError;
 use crate::props::bracket::pt;
 
 /// Weight of one cell of the integral patch lane's composite.
+// work-bound: unspendable — no loop: what a cell is charged
 const W_INTEGRAL_COMPOSITE: usize = 32;
 
 /// **The exact per-span lane** (the primary flux path): on each

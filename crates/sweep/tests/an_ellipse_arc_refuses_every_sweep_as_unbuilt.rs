@@ -79,10 +79,7 @@ fn an_extrusion_refuses() {
     fn read<T: Decide + topo::AtRestPolicy>(vp: &ValidatedProfile<T>) {
         let got = sweep::extrude(
             vp,
-            Extrusion::Distance {
-                depth: T::from_f64(0.1),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(T::from_f64(0.1), ExtrudeSide::Along),
             Tol::witness(),
         );
         let Err(refused) = got else {
@@ -239,10 +236,10 @@ fn a_loft_and_a_sweep_along_a_curve_refuse() {
     };
     let sections = [vec![oval(0.0)], vec![oval(0.0)]];
     let places = [at(0.0), at(0.1)];
-    let lofted = sweep::loft_body(&sections, &places, 1, tol);
+    let lofted = sweep::loft_body(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol);
     read("loft_body", lofted.map(|_| ()));
     let profiles = [validated(oval(0.0)), validated(oval(0.0))];
-    let lofted = sweep::loft_profiles(&profiles, 1, tol);
+    let lofted = sweep::loft_profiles(&profiles, &sweep::LoftMatch::InOrder, 1, tol);
     read("loft_profiles", lofted.map(|_| ()));
 
     let path = sweep::segment_curve(SketchSegment::Line(

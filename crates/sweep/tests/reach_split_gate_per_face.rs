@@ -578,7 +578,9 @@ impl Rim {
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(self.mid),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(spline.clone())),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                spline.clone(),
+            ))),
             param_start: domain.0,
             param_end: domain.1,
         };
@@ -597,9 +599,8 @@ fn cylinder_with_a_spline_rim() -> (Body<f64>, topo::EdgeKey) {
 }
 
 /// A spline edge between two armed faces, its ends on one side of the
-/// plane and its belly across it, refuses at the gate. Nothing else
-/// reads it: no crossing lane serves a spline, so passing it would
-/// leave the edge uncut while the plane crosses the faces beside it.
+/// plane and its belly across it, is cut at both crossings of its belly,
+/// though its ends say nothing of them.
 ///
 /// The re-description moves the rim's carrier, so it re-mints the
 /// faces the rim bounds. The spline's image on the cylinder is its
@@ -612,9 +613,9 @@ fn cylinder_with_a_spline_rim() -> (Body<f64>, topo::EdgeKey) {
 /// a crease tier 3 refuses in an edge carrier (`CreasedCurve`). Those
 /// two are all the finish refuses: the rows the face owes are completed.
 /// The body is not a finished body and no split door takes it, so the
-/// row reads the carrier gate past the door.
+/// row reads the reduction past the door.
 #[test]
-fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
+fn a_spline_edge_whose_belly_crosses_the_plane_is_cut_there() {
     let (body, edge) = cylinder_with_a_spline_rim();
     for part in [validate(&body), validate_closed(&body)] {
         assert_eq!(part, Ok(()), "the re-described body is well formed");
@@ -641,12 +642,20 @@ fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
         .filter_map(|h| finished.pcurve(h))
         .any(|c| matches!(c.pcurve(), geom_brep::Pcurve::Projected(_)));
     assert!(projected, "the finish stores the spline's projected row");
-    match topo::test_support::split_carrier_gate(&body, &plane(0.0, 0.4), Tol::witness()) {
-        Err(SplitReduceError::CurvedEdgeUnsupported { edge: e }) => {
-            assert_eq!(e, edge, "the refusal names the spline edge");
-        }
-        other => panic!("the plane through the spline's belly refuses, got {other:?}"),
-    }
+    let cut = plane(0.0, 0.4);
+    let reduced = topo::test_support::split_reduce_unfinished(&body, &cut, Tol::witness())
+        .expect("the reduction cuts the spline where the plane meets it");
+    let splines = |body: &Body<f64>| {
+        body.edges()
+            .filter_map(|(_, e)| body.get_curve_geom(e.curve)?.certified())
+            .filter(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+            .count()
+    };
+    assert_eq!(
+        (splines(&body), splines(&reduced.body)),
+        (1, 3),
+        "the plane crosses the belly twice"
+    );
 }
 
 /// **A spline carrier on the rim's own locus and interval, moved only

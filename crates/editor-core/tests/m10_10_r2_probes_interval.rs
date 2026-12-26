@@ -345,6 +345,7 @@ pub(crate) fn d_tab_at(
     let tab = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
     let hole_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -360,6 +361,7 @@ pub(crate) fn d_tab_at(
     let hole = r.insert(Node::Extrude {
         profile: hole_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
     // The hole joins the tab's space where it is drawn.
     let hole = r.against(tab, hole, &editor_core::Frame::IDENTITY);

@@ -83,20 +83,19 @@
 //!   its sign again (DESIGN `[sizes]`). A torus's radii are likewise a
 //!   [`RingTorus`], decided a ring on that band, and a spindle sheet's
 //!   datums a [`SpindleSheet`], decided a sheet's on it.
-//!   **A cone's half-angle is exact**: the field is a [`HalfAngle`],
-//!   strictly inside `(0, π/2)` by its one mint, with no band.
+//!   **A cone's slope is exact**: the field is a [`ConeSlope`],
+//!   positive and finite by its one mint, with no band.
 //!   **At rest, `topo`'s tier-3 check 1 reads what no type holds**: a
 //!   stored point that is not a finite number, and a direction that is
 //!   the zero vector. Every scalar datum of an analytic surface or a
 //!   conic is held inside its convention by its type (a radius, a ring,
-//!   a sheet, a half-angle, a conic's [`Size`](geom_core::Size)s, a
+//!   a sheet, a cone's slope, a conic's [`Size`](geom_core::Size)s, a
 //!   spiric's torus's ring), so check 1 reads none. It reads no frame: the
 //!   `axis`/`u_ref` frame of a cylinder, cone, sphere, torus, circle,
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
 //!   its entries. At an enclosure scalar those entries enclose a
-//!   rotation; at `f64` they hold one to their rounding, which the
-//!   readers that lever it charge ([`Frame::rounding`]). Nor does it
+//!   rotation; at `f64` they are read as the rotation they hold. Nor does it
 //!   certify a line's `dir`, unit by its type, or a plane's unit
 //!   `normal` — each spans the same locus at any length. A spline's stored datum is its
 //!   control net, and the same check refuses a net — a face's or an
@@ -144,7 +143,6 @@
 mod azimuth;
 pub mod carrier_speed;
 mod chart_point;
-mod convention;
 pub mod cover;
 pub mod curves;
 mod datum;
@@ -176,8 +174,8 @@ pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, ChartPointRead,
     NoClosedInverse,
 };
-pub use convention::SquareFrame;
 pub use cover::stored::{Stored, StoredExtent, StoredPoint};
+pub use curves::nearest_on::{NearestFound, NearestOn, RatedCurve, RatesOver};
 pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
@@ -190,10 +188,11 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
-    Sought, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain,
-    conic_period, crest_roots, ellipse_level_clearance, jet_product, level_clearance,
-    spiric_curvature_sup, spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial,
-    spiric_rate_bounds, spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
+    Sought, SpeedsBySpan, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past,
+    compose_chain, conic_period, crest_roots, ellipse_level_clearance, jet_product,
+    level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
+    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
+    spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset};
@@ -207,12 +206,12 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 #[doc(hidden)]
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, DescribedKind, HalfAngle,
-    HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus,
-    NotASheet, NurbsSurface, OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive,
-    RadiusRefusal, RingTorus, RunSide, Screw, ScrewCertificate, SheetApex, SheetSide, SpanBeside,
-    SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceInversion, SurfaceInversionRefusal, SurfaceJet,
-    SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec,
-    SurfaceWindow, SweptByScrew, meridian_side, sheet_apex, sheet_distance,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, ConeSlope, ConeSlopeRefusal,
+    DescribedKind, HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing,
+    NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate, OffsetClassification, Radius,
+    RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, Screw, ScrewCertificate, SheetApex,
+    SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
+    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion, SurfaceInversionRefusal,
+    SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionRun,
+    SurfaceSpec, SurfaceWindow, SweptByScrew, meridian_side, sheet_apex, sheet_distance,
 };

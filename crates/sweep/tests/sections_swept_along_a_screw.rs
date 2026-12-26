@@ -13,7 +13,9 @@ use std::collections::HashMap;
 
 use geom::surfaces::screw::general_routes_of;
 use geom_core::{Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
-use profile::{ConstructedProfile, Open, PlanarChain, SketchPlane, Start, ValidatedProfile, Via};
+use profile::{
+    ConstructedProfile, End, Open, PlanarChain, SketchPlane, Start, ValidatedProfile, Via,
+};
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
@@ -160,14 +162,12 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         "{what}: {stray:e}"
     );
     let by = 1.001 * stray * measured.surface_area;
+    let (lo, hi) = measured.volume.expect("a volume").pair();
     assert!(
-        measured.volume_lo - by <= want && want <= measured.volume_hi + by,
+        lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
-    assert!(
-        measured.volume_hi - measured.volume_lo <= 1e-6 * want,
-        "{what}: {measured:?}"
-    );
+    assert!(hi - lo <= 1e-6 * want, "{what}: {measured:?}");
 }
 
 /// The most that any wall stands from its screw, proved again off the
@@ -417,7 +417,12 @@ fn rounded_root() -> PlanarChain<f64> {
         .line_to(p2(foot, mid - end), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p2(foot, mid + end), tol())
+        .arc_to(
+            End {
+                p: p2(foot, mid + end),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(up / half.cos(), tol())
