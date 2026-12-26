@@ -242,6 +242,7 @@ fn recorded_block(
     let block = rec.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     match root {
         Some(root) => rec.against(root, block, &editor_core::Frame::IDENTITY),

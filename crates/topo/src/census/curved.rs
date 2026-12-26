@@ -25,17 +25,20 @@
 //! takes its whole stretch, so the in-band points about a vertex event
 //! are no meeting of their own.
 
+use crate::straight_edge::CarrierRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{
     Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
     SpanEnd,
 };
-use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::k_stats::AttemptEnd;
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
-use super::{CensusSubject, CensusUnsupportedCause, ValidationError};
+use super::{CensusUnsupportedCause, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId};
+use crate::entity::{EdgeKey, EntityId, VertexKey};
 use crate::geometry::PointKey;
+use crate::validate::EdgeTangentUnread;
 
 geom_core::decisions! {
     /// Whether a curved edge is long enough to be read along.
@@ -71,26 +74,42 @@ impl<T: Real> Read<T> {
     }
 }
 
-/// Pushes `edge`'s reading refused for `why`, the reason carried whole,
-/// so [`edge_tangent_refusal`] reads it back as itself.
-fn refuse(
-    edge: EdgeKey,
-    why: crate::validate::EdgeTangentUnread,
-    errors: &mut Vec<ValidationError>,
-) {
-    errors.push(ValidationError::CensusUnsupported {
-        subject: CensusSubject::Entity(EntityId::Edge(edge)),
-        cause: CensusUnsupportedCause::CurvedEdge(why),
-    });
+/// **Why one edge was not read** ([`read`], and the readings of a point
+/// against it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum EdgeUnread {
+    /// A decision escalated.
+    Undecided(Indeterminate),
+    /// The reading refused this edge, for its typed reason.
+    Refused(EdgeKey, EdgeTangentUnread),
 }
 
-/// Pushes the meeting of two edges refused for `why`, its
-/// reading's typed reason, carried whole.
-fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut Vec<ValidationError>) {
-    errors.push(ValidationError::CensusUnsupported {
-        subject: CensusSubject::Entity(EntityId::Edge(edge)),
-        cause: CensusUnsupportedCause::Meeting(why),
-    });
+impl EdgeUnread {
+    /// Reports it as a finding of the pair of cells the edge was read for.
+    pub(super) fn report(self, errors: &mut PairFindings) {
+        match self {
+            Self::Undecided(cause) => errors.undecided(cause),
+            Self::Refused(edge, why) => errors.unread(
+                EntityId::Edge(edge),
+                CensusUnsupportedCause::CurvedEdge(why),
+            ),
+        }
+    }
+
+    /// It as a touch's refusal.
+    pub(super) fn touch(self) -> crate::link::TouchUnread {
+        use crate::link::TouchUnread;
+        match self {
+            Self::Undecided(_) => TouchUnread::InBand,
+            Self::Refused(_, why) => TouchUnread::EdgeTangent(why),
+        }
+    }
+}
+
+/// Reports the meeting of two edges refused for `why` on `edge`, one of
+/// them: its reading's typed reason, carried whole.
+fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut PairFindings) {
+    errors.unread(EntityId::Edge(edge), CensusUnsupportedCause::Meeting(why));
 }
 
 /// `margin`'s sign, or `None` with the escalation pushed.
@@ -98,60 +117,56 @@ pub(super) fn decided_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Sign> {
     // reader_door: refusal — the escalation is pushed as the census's finding
     geom_core::k_stats::decide(name, margin, band)
-        .map_err(|cause| {
-            errors.push(ValidationError::CensusEscalated {
-                cause: N::erase(cause),
-            })
-        })
+        .map_err(|cause| errors.undecided(N::erase(cause)))
         .ok()
 }
 
-/// `e`'s certified curve and span, or the typed refusal
-/// pushed for an edge with none; whose speed bound meters no reach over
-/// its span (a span within the band, or a bound that is poison — which
-/// certification refuses to mint, so the refusal guards a door closed
-/// upstream today); or
-/// whose least speed over its span meters no length there (a spline's
+/// `e`'s certified curve and span, or the typed refusal of an edge with
+/// none; whose speed bound meters no reach over its span (a span within
+/// the band, or a bound that is poison — which certification refuses to
+/// mint, so the refusal guards a door closed upstream today); or whose
+/// least speed over its span meters no length there (a spline's
 /// control-net floor can be zero: a single-span rational arc whose
 /// derivative net turns past a right angle has none, so such an edge
 /// refuses here whole).
-fn read<T: Decide>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Read<T>> {
+fn read<T: Decide>(body: &Body<T>, edge: EdgeKey, band: Band) -> Result<Read<T>, EdgeUnread> {
     let Some(curve) = body
         .edges
         .get(edge)
         .and_then(|d| body.curves.get(d.curve))
         .and_then(crate::null::CurveGeom::certified)
     else {
-        refuse(edge, crate::validate::EdgeTangentUnread::NoCurve, errors);
-        return None;
+        return Err(EdgeUnread::Refused(edge, EdgeTangentUnread::NoCurve));
     };
-    let (carrier, span) = crate::straight_edge::carrier_read(body, edge, curve);
+    let CarrierRead {
+        curve: carrier,
+        params: span,
+    } = crate::straight_edge::carrier_read(body, edge, curve);
     let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
-    // flank meters at its own speed and not the minor semi-axis; every
-    // other kind's whole-carrier floor, as `speed_range`'s.
+    // flank meters at its own speed and not the minor semi-axis; a clamped
+    // spline's over the knot spans it meets; every other kind's
+    // whole-carrier floor, as `speed_range`'s.
     let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
-    if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
-        refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
-        return None;
+    let sign = |name: CensusSpeedRead, margin| {
+        geom_core::k_stats::decide(name, margin, band)
+            .map_err(|cause| EdgeUnread::Undecided(cause.erased()))
+    };
+    let refused = |why| Err(EdgeUnread::Refused(edge, why));
+    if sign(CensusSpeedRead::Highest, span_reach)? != Sign::Positive {
+        return refused(EdgeTangentUnread::NoReach);
     }
     let length = Margin::metered((span.1 - span.0).abs(), lo);
-    if decided_as(CensusSpeedRead::Floor, length, band, errors)? != Sign::Positive {
-        refuse(edge, crate::validate::EdgeTangentUnread::NoLength, errors);
-        return None;
+    if sign(CensusSpeedRead::Floor, length)? != Sign::Positive {
+        return refused(EdgeTangentUnread::NoLength);
     }
-    Some(Read {
+    Ok(Read {
         edge,
         curve: carrier,
         span,
@@ -174,52 +189,52 @@ pub(super) fn may_rest_on<T: geom::StoresFoot>(
     let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
+    let read = crate::straight_edge::carrier_read(body, e, curve);
+    let (t0, t1) = read.params;
     !matches!(
-        Span::new(&carrier, (t0, t1)).contact(q, geom::mid_param(t0, t1), band),
+        read.span().contact(q, geom::mid_param(t0, t1), band),
         Ok(None)
     )
 }
 
-/// Whether `q` lies on `e`'s interior (module docs). `None` where a
-/// decision escalated or the edge is not read (pushed).
+/// Whether `q` lies on `e`'s interior (module docs).
+///
+/// # Errors
+///
+/// A decision that escalated, or an edge that is not read.
 pub(super) fn on_curved_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    on_curved_interior_reading(body, e, q, band, errors).map(|on| on.is_some())
+) -> Result<bool, EdgeUnread> {
+    on_curved_interior_reading(body, e, q, band).map(|on| on.is_some())
 }
 
-/// [`on_curved_interior`], keeping the reading: `Some(Some(margin))` on
-/// the interior, by the margin its gap decided Zero on; `Some(None)` not.
+/// [`on_curved_interior`], keeping the reading: `Some(margin)` on the
+/// interior, by the margin its gap decided Zero on; `None` not.
 pub(super) fn on_curved_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<MarginDiag>> {
-    let r = read(body, e, band, errors)?;
-    on_interior_reading(body, &r, q, band, errors)
+) -> Result<Option<MarginDiag>, EdgeUnread> {
+    let r = read(body, e, band)?;
+    on_interior_reading(body, &r, q, band)
 }
 
 /// [`on_curved_interior_reading`] on an edge already read: `q` read
 /// against the edge's span ([`span`]) at its foot by
 /// [`geom_brep::curve_pair::Span::contact`], the one point-on-span
-/// reading. A refusal is pushed typed: an escalation as itself, a
-/// spline's walk past its budget or a spline with no speed bound as the
-/// edge's.
+/// reading. A refusal is typed: an escalation as itself, a spline's walk
+/// past its budget or a spline with no speed bound as the edge's.
 fn on_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<MarginDiag>> {
-    on_interior_at(body, r, q, band, errors).map(|on| on.map(|(_, margin)| margin))
+) -> Result<Option<MarginDiag>, EdgeUnread> {
+    Ok(on_interior_at(body, r, q, band)?.map(|(_, margin)| margin))
 }
 
 /// **`e`'s tangent where `q` lies on its interior**, along its plus
@@ -232,31 +247,34 @@ fn on_interior_reading<T: geom::StoresFoot>(
 /// and where that is known only from both sides (an ellipse, spiric or
 /// spline edge, whose bound from above can pass it many times over) the
 /// half carries both and the wedge acts only on a sign both read. The
-/// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
-/// curved edge's interior; `None` where a decision escalated or the edge
-/// is not read (pushed). Its caller reads a straight edge's departure off
-/// the snapshot's direction first, so a straight edge never reaches it.
+/// direction is [`edge_tangent_at`]'s, and the foot's parameter comes first.
+/// `None` where `q` is not on a curved edge's interior. Its caller reads a
+/// straight edge's departure off the snapshot's direction first, so a straight
+/// edge never reaches it.
+///
+/// # Errors
+///
+/// As [`edge_tangent_at`].
 pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<super::EdgeHalves<T>>> {
-    let Some(tangent) = edge_tangent_at(body, e, q, band, errors)? else {
-        return Some(None);
-    };
-    let EdgeTangent::Curved { dir, t, .. } = tangent else {
-        return Some(None);
+) -> Result<Option<(T, super::EdgeHalves<T>)>, EdgeUnread> {
+    let Some(EdgeTangent::Curved { dir, t, .. }) = edge_tangent_at(body, e, q, band)? else {
+        return Ok(None);
     };
     let halves = body
         .edge(e)
         .and_then(crate::live::EdgeView::certified)
         .and_then(|curve| {
-            let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+            let CarrierRead {
+                curve: carrier,
+                params: span,
+            } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Some(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -304,21 +322,23 @@ impl<T: Real> EdgeTangent<T> {
 /// vector, at the parameter its span certifies `q` on ([`Hit::On`]).
 /// That parameter is `q`'s own branch where the body's boundary is
 /// embedded at the band, which the at-rest gate certifies
-/// (`DESIGN.md` `[topology.tiers]`). `Some(None)` where `q`
-/// is not on a curve's interior; `None` where a decision escalated or
-/// the edge is not read (pushed, [`edge_tangent_refusal`]).
+/// (`DESIGN.md` `[topology.tiers]`). `None` where `q` is not on a curve's
+/// interior.
+///
+/// # Errors
+///
+/// A decision that escalated, or an edge that is not read.
 pub(super) fn edge_tangent_at<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<EdgeTangent<T>>> {
+) -> Result<Option<EdgeTangent<T>>, EdgeUnread> {
     if let Some(read) = crate::straight_edge::course(body, e) {
-        return Some(Some(EdgeTangent::Straight(read.line.dir.get().normalize())));
+        return Ok(Some(EdgeTangent::Straight(read.line.dir.get().normalize())));
     }
-    let r = read(body, e, band, errors)?;
-    Some(on_interior_at(body, &r, q, band, errors)?.map(|(t, _)| {
+    let r = read(body, e, band)?;
+    Ok(on_interior_at(body, &r, q, band)?.map(|(t, _)| {
         let deriv = r.curve.deriv(t);
         EdgeTangent::Curved {
             dir: deriv.normalize(),
@@ -328,53 +348,21 @@ pub(super) fn edge_tangent_at<T: geom::StoresFoot>(
     }))
 }
 
-/// **What [`edge_tangent_at`] pushed when it did not read**, as a
-/// touch's refusal: an escalation is a sign in band
-/// ([`TouchUnread::InBand`](crate::link::TouchUnread::InBand)); a
-/// refusal is its typed reason
-/// ([`TouchUnread::EdgeTangent`](crate::link::TouchUnread::EdgeTangent)),
-/// carried on the refusal whole. A refusal pushed with no reading here,
-/// or none pushed at all, breaks this module's contract (every `None`
-/// pushes one of them), and reads as
-/// [`TouchUnread::Corrupt`](crate::link::TouchUnread::Corrupt).
-pub(super) fn edge_tangent_refusal(refused: &[ValidationError]) -> crate::link::TouchUnread {
-    use crate::link::TouchUnread;
-    refused
-        .iter()
-        .find_map(|r| match r {
-            ValidationError::CensusEscalated { .. } => Some(TouchUnread::InBand),
-            ValidationError::CensusUnsupported {
-                cause: CensusUnsupportedCause::CurvedEdge(why),
-                ..
-            } => Some(TouchUnread::EdgeTangent(*why)),
-            _ => None,
-        })
-        .unwrap_or(TouchUnread::Corrupt)
-}
-
 /// [`on_interior_reading`], keeping the parameter `q`'s foot is at.
 fn on_interior_at<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<(T, MarginDiag)>> {
+) -> Result<Option<(T, MarginDiag)>, EdgeUnread> {
     let span = span(body, r);
     match span.contact(q, geom::mid_param(r.span.0, r.span.1), band) {
-        Ok(Some(Hit::On { t, margin })) => Some(Some((t, margin))),
-        Ok(Some(Hit::End(_)) | None) => Some(None),
-        Err(refusal) => {
-            match refusal.escalation() {
-                Ok(cause) => errors.push(ValidationError::CensusEscalated { cause }),
-                Err(why) => refuse(
-                    r.edge,
-                    crate::validate::EdgeTangentUnread::Unwalked(why),
-                    errors,
-                ),
-            }
-            None
-        }
+        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::End(_)) | None) => Ok(None),
+        Err(refusal) => Err(match refusal.escalation() {
+            Ok(cause) => EdgeUnread::Undecided(cause),
+            Err(why) => EdgeUnread::Refused(r.edge, EdgeTangentUnread::Unwalked(why)),
+        }),
     }
 }
 
@@ -480,19 +468,18 @@ pub(crate) fn edge_span<T: Decide>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<EdgeSpan<T>> {
-    span_of(body, edge, band, &mut Vec::new())
+    span_of(body, edge, band).ok()
 }
 
-/// [`edge_span`], its refusal pushed.
+/// [`edge_span`], with why the census's read of it refuses.
 pub(super) fn span_of<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<EdgeSpan<T>> {
-    let read = read(body, edge, band, errors)?;
+) -> Result<EdgeSpan<T>, EdgeUnread> {
+    let read = read(body, edge, band)?;
     let endless = on_conventional_vertex(body, &read);
-    Some(EdgeSpan { read, endless })
+    Ok(EdgeSpan { read, endless })
 }
 
 /// `r`'s span, with no ends where its edge is closed on a conventional
@@ -596,11 +583,10 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
             crate::link::TouchUnread::Curved(crate::CurvedUnread::Unreadable),
         )
     };
-    let (Some(ra), Some(rb)) = (
-        read(body, a, band, &mut Vec::new()),
-        read(body, b, band, &mut Vec::new()),
-    ) else {
-        return vec![Err(unread(a))];
+    let (ra, rb) = match (read(body, a, band), read(body, b, band)) {
+        (Ok(ra), Ok(rb)) => (ra, rb),
+        (Err(_), _) => return vec![Err(unread(a))],
+        (_, Err(_)) => return vec![Err(unread(b))],
     };
     let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
     let on = |span: &Span<'_, T>, r: &Read<T>, p: Point3<T>| match span.contact(
@@ -625,6 +611,168 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
     ends
 }
 
+/// A span as a body holds it: its two ends as stored ([`joined`]).
+type HeldSpan<'r, T> = (Span<'r, T>, Option<[StoredEnd<T>; 2]>);
+
+/// **Whether the whole of `edge` runs along the edges `others`**
+/// ([`runs_cover`]), each of which overlaps it. An edge that does not read
+/// is covered by nothing, and covers nothing.
+pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    others: &[EdgeKey],
+    band: Band,
+) -> bool {
+    let read = |e| read(body, e, band).ok();
+    let runs: Option<Vec<Read<T>>> = others.iter().map(|&o| read(o)).collect();
+    let (Some(own), Some(runs)) = (read(edge), runs) else {
+        return false;
+    };
+    let runs: Vec<_> = runs.iter().map(|r| (span(body, r), r.ends)).collect();
+    // One left undecided is not known to be covered.
+    runs_cover((span(body, &own), own.ends), &runs, band).unwrap_or(false)
+}
+
+/// **Whether no stretch of `own` stands off all of `runs`**, each a span of
+/// the one curve that `own` is on, within a movement.
+///
+/// A run covers a stretch of `own` from one place to another, each an end
+/// of either that is read on the other, so what it covers ends where
+/// something was read. One with a single such place meets `own` there and
+/// leaves it sideways, however little: it covers nothing.
+///
+/// A place on `own` is *carried* where some run goes on from it, along
+/// `own`: it lies inside that run, or at the end that the run leaves from.
+/// `own` is covered where its start is carried, and every place inside it
+/// where a run stops is carried by another run. For then the stretch that
+/// is covered from the start ends nowhere short of `own`'s stop: it would
+/// end where a run stops, and another goes on from there. Going on is past
+/// the band, since a run that stops within the band of a place has its own
+/// stop there: two runs that stop at one place do not carry each other. A
+/// run no longer than the band would read its stop as the end it
+/// leaves from, so it is left out: it covers nothing. Each going on is then
+/// longer than the band's zero, and no two runs carry each other round one
+/// place.
+///
+/// **No order is read.** Each run is asked against each other, so a box over
+/// places that stand in one order at one member and in another at the next
+/// says what holds at both.
+///
+/// Which run carries a place is one question of the reader door
+/// ([`geom_core::k_stats::read_in_turn`]): one that leaves it undecided says
+/// nothing where another carries it.
+///
+/// A whole turn that starts elsewhere than a whole-turn `own`, or runs the
+/// other way, stops where it starts and does not carry itself: it is not
+/// read as covering `own`, though it does.
+///
+/// # Errors
+///
+/// A run's length, an end of either on the other or the way a run goes, not
+/// decided. It is on the record: a caller that is told "not covered"
+/// refuses, and a split of the box may answer.
+fn runs_cover<T: geom::StoresFoot>(
+    own: HeldSpan<'_, T>,
+    runs: &[HeldSpan<'_, T>],
+    band: Band,
+) -> Result<bool, AttemptEnd> {
+    use crate::LoopTurnRead;
+    use geom_core::k_stats::{Ended, decide, prove, read_in_turn};
+    let contact = |s: &Span<'_, T>, p: Point3<T>| {
+        let (t0, t1) = s.params();
+        s.contact(p, geom::mid_param(t0, t1), band).map_err(|why| {
+            why.escalation()
+                .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
+        })
+    };
+    // Whether `run` leaves its end `end` along `own`, whose parameter there
+    // is `t`; else it stops there.
+    let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
+        let (t0, t1) = run.params();
+        let at = if end == SpanEnd::Start { t0 } else { t1 };
+        let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
+        let forward = match prove(LoopTurnRead::Along, Margin::sign_of(along))? {
+            Sign::Positive => true,
+            Sign::Negative => false,
+            Sign::Zero => return Err(AttemptEnd::Unread),
+        };
+        Ok(forward == (end == SpanEnd::Start))
+    };
+    let carries = |run: &Span<'_, T>, hit: Hit<T>, t: T| match hit {
+        Hit::On { .. } => Ok(true),
+        Hit::End(end) => leaves(run, end, t),
+    };
+    let mut long: Vec<HeldSpan<'_, T>> = Vec::with_capacity(runs.len());
+    for &(run, ends) in runs {
+        let (t0, t1) = run.params();
+        let slowest = geom::carrier_speed::speed_inf_between(run.carrier(), t0, t1);
+        let length = Margin::metered(t1 - t0, slowest);
+        // question-mark: not-a-search — every run is asked, and none answers for another: which
+        // runs there are is owed before any carries a place.
+        if decide(LoopTurnRead::RunLength, length, band)? == Sign::Positive {
+            long.push((run, ends));
+        }
+    }
+    // Where a run stops inside `own`: the run, the end it stops at, and
+    // `own`'s parameter there.
+    let mut stops: Vec<(usize, SpanEnd, T)> = Vec::new();
+    let mut started = false;
+    // The runs that cover a stretch of `own`.
+    let mut along: Vec<usize> = Vec::new();
+    for (k, &run) in long.iter().enumerate() {
+        let (own, run) = joined(own, run, band);
+        // Of a place that is an end of both, the run's end is counted.
+        let mut places = 0;
+        let mut starts = false;
+        let mut its = Vec::new();
+        // An endless span has no ends: any place on it is a start.
+        let (t0, _) = own.params();
+        let whole = (own.ends().next().is_none()).then(|| (t0, own.carrier().eval(t0)));
+        for (nth, (t, p)) in own.ends().chain(whole).enumerate() {
+            let hit = contact(&run, p)?;
+            places += usize::from(matches!(hit, Some(Hit::On { .. })));
+            if let (Some(hit), true) = (hit, nth == 0) {
+                starts = carries(&run, hit, t)?;
+            }
+        }
+        for (end, (_, p)) in [SpanEnd::Start, SpanEnd::Stop].into_iter().zip(run.ends()) {
+            let hit = contact(&own, p)?;
+            places += usize::from(hit.is_some());
+            if let Some(Hit::On { t, .. }) = hit
+                && !leaves(&run, end, t)?
+            {
+                its.push((k, end, t));
+            }
+        }
+        // Two spans with no ends are one whole curve.
+        let endless = whole.is_some() && run.ends().next().is_none();
+        if places >= 2 || endless {
+            started |= starts;
+            stops.extend(its);
+            along.push(k);
+        }
+    }
+    let carried = |&(k, end, t): &(usize, SpanEnd, T)| {
+        let others = along.iter().copied().filter(|&o| o != k);
+        let read = read_in_turn(LoopTurnRead::Carried, others, |o| {
+            let (run, other) = joined(long[k], long[o], band);
+            let stop = run.ends().nth(usize::from(end == SpanEnd::Stop));
+            let on = stop.map_or(Ok(None), |(_, p)| contact(&other, p));
+            let goes_on = on.and_then(|hit| hit.map_or(Ok(false), |hit| carries(&other, hit, t)));
+            Ok::<_, core::convert::Infallible>(match goes_on {
+                Ok(true) => Ok(Sign::Positive),
+                Ok(false) => Err(Ended {
+                    ending: AttemptEnd::Unread,
+                    report: (),
+                }),
+                Err(ending) => Err(Ended { ending, report: () }),
+            })
+        });
+        matches!(read, Ok(Ok(Sign::Positive)))
+    };
+    Ok(started && stops.iter().all(carried))
+}
+
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
 /// curve**: a meeting on both interiors of two spans read as one curve,
 /// over both or over the run they share
@@ -637,7 +785,8 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census and check 9 read them**, topo's one
+/// **Two spans' meetings as the census, check 9 and the offset door read
+/// them**, topo's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
 /// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
@@ -661,15 +810,20 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
 /// other, and the plane's normal.
 type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
 
-/// [`meet_unlogged`], with whether the question `asked` stands open: the
-/// meeting refuses it, or leaves it open beside a run, and the two spans,
-/// in the plane of the normal beside `ends`, are not shown to stand apart
-/// past the ends `ends` they share, everywhere where they share none
-/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
-/// `None`). Its escalations are on the log only where it does: a reader
-/// whose corner arm reads a shared end (tier 3's loop arm,
-/// `crate::loop_crossing`) rests no answer on a refusal about that end
-/// alone, so it is no cue to refine.
+/// [`meet_unlogged`], with the fault that leaves the question `asked` open,
+/// where one does: the meeting refuses it, or leaves it open beside a run,
+/// and the two spans, in the plane of the normal beside `ends`, are not
+/// shown to stand apart past the ends `ends` they share, everywhere where
+/// they share none ([`geom_brep::curve_pair::apart_past_ends`], not asked
+/// where `ends` is `None`). Standing apart answers a question of the pose's:
+/// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
+/// the spans do.
+///
+/// Two that share no end need lie in no one plane: the normal is then a
+/// direction to measure across alone. The escalations are on the log only
+/// where a fault stands open: a reader whose corner arm reads a shared end
+/// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
+/// about that end alone, so it is no cue to refine.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
@@ -680,23 +834,93 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     ends: Option<SharedEnds<'_, T>>,
     asked: MeetingAsked,
     band: Band,
-) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
+) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
     use geom_brep::curve_pair::apart_past_ends;
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
             let met = geom_brep::curve_pair::meet(a, b, band);
-            let open = match (&met, asked) {
-                (Err(_), _) => true,
-                (Ok(met), MeetingAsked::Whole) => met.undecided.is_some(),
-                (Ok(_), MeetingAsked::Whether) => false,
+            let fault = match (&met, asked) {
+                (Err(refusal), _) => Some(refusal.fault),
+                (Ok(met), MeetingAsked::Whole) => met.undecided,
+                (Ok(_), MeetingAsked::Whether) => None,
             };
-            let unread = open
-                && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
-            (met, unread)
+            let apart =
+                || ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+            let open = fault.filter(|&fault| stands_open(fault, apart));
+            (met, open)
         },
-        |&(_, unread)| unread,
+        |(_, open)| open.is_some(),
     )
+}
+
+/// How two edges stand to each other off the points they share
+/// ([`meet_off_joints`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OffJoints {
+    /// They meet at no point but a stored one both end on.
+    OnlyJoined,
+    /// They meet at another point, or run together.
+    Meet,
+    /// A decision of the reading fell in the band.
+    Undecided(geom_core::Indeterminate),
+    /// The reading did not run to an answer.
+    Unread(MeetUnread),
+}
+
+/// **Whether edges `a` and `b` meet anywhere but where they are joined**:
+/// [`meet_unlogged`] of their two spans, each end on one stored point
+/// joined ([`joined`]), any other meeting of either one's interior or end
+/// with the other's a crossing, a touch or a shared run. A meeting placed
+/// before a refusal stands. An edge with no certified curve or no length
+/// has nothing to cross, and is the validator's to refuse.
+pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> OffJoints {
+    let [ra, rb] = [a, b].map(|e| read(body, e, band));
+    let (ra, rb) = match (ra, rb) {
+        (Ok(ra), Ok(rb)) => (ra, rb),
+        (Err(EdgeUnread::Undecided(cause)), _) | (_, Err(EdgeUnread::Undecided(cause))) => {
+            return OffJoints::Undecided(cause);
+        }
+        (Err(EdgeUnread::Refused(..)), _) | (_, Err(EdgeUnread::Refused(..))) => {
+            return OffJoints::OnlyJoined;
+        }
+    };
+    let end = |r: &Read<T>, which: SpanEnd| {
+        r.ends.map(|[start, stop]| match which {
+            SpanEnd::Start => start.0,
+            SpanEnd::Stop => stop.0,
+        })
+    };
+    let joint = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+        (Hit::End(x), Hit::End(y)) => super::on_one_point_key(end(&ra, x), end(&rb, y)),
+        _ => false,
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
+        points.iter().chain(beside).any(|m| !joint(m))
+    };
+    match meet_unlogged(&sa, &sb, MeetingAsked::Whether, band) {
+        Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
+        Ok(_) => OffJoints::OnlyJoined,
+        Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
+        Err(refusal) => {
+            match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {
+                Ok(why) => OffJoints::Unread(why),
+                Err(cause) => OffJoints::Undecided(cause),
+            }
+        }
+    }
+}
+
+/// Whether a meeting's `fault` leaves the question open though its spans may
+/// be shown `apart`, which is asked only where it can settle one.
+fn stands_open(fault: MeetFault, apart: impl FnOnce() -> bool) -> bool {
+    matches!(fault.kind(), MeetKind::Fault { .. }) || !apart()
 }
 
 /// What a reader of two spans' meeting asks of it ([`meet_unlogged`]).
@@ -720,10 +944,10 @@ pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     a: EdgeKey,
     b: EdgeKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<Interior<T>>> {
-    let ra = read(body, a, band, errors)?;
-    let rb = read(body, b, band, errors)?;
+    let mut read = |e| read(body, e, band).map_err(|why| why.report(errors)).ok();
+    let (ra, rb) = (read(a)?, read(b)?);
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
@@ -735,15 +959,96 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
     ea: &super::EdgeGeo<T>,
     eb: &super::EdgeGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<Interior<T>>> {
-    let [ra, rb] = [ea, eb].map(|e| Read {
+    let [ra, rb] = [ea, eb].map(segment_read);
+    interior_meeting(body, &ra, &rb, band, errors)
+}
+
+/// A line edge read as the segment between its vertices
+/// ([`segments_meeting`]).
+fn segment_read<T: Real>(e: &super::EdgeGeo<T>) -> Read<T> {
+    Read {
         edge: e.key,
         curve: e.carrier(),
         span: (T::zero(), e.len),
         ends: e.stored_ends(),
-    });
-    interior_meeting(body, &ra, &rb, band, errors)
+    }
+}
+
+/// **The end of each of `a` and `b` that their one meeting is at**, `None`
+/// for one that it is inside: the owner of their touch by C5's end rule.
+/// `None` for the pair where they meet inside both, along a run, nowhere, or
+/// more than once, and where the reading refuses. `lines` are the two as the
+/// census reads line edges, where both are.
+pub(super) fn meeting_at_an_end<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    lines: Option<(&super::EdgeGeo<T>, &super::EdgeGeo<T>)>,
+    band: Band,
+) -> Option<[Option<VertexKey>; 2]> {
+    let (ra, rb) = match lines {
+        Some((ea, eb)) => (segment_read(ea), segment_read(eb)),
+        None => (read(body, a, band).ok()?, read(body, b, band).ok()?),
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let met = meet_unlogged(&sa, &sb, MeetingAsked::Whether, band).ok()?;
+    let ([one], None) = (met.points.as_slice(), met.shared) else {
+        return None;
+    };
+    let end = |edge, hit| {
+        let (start, stop) = crate::query::edge_ends(body, edge);
+        match hit {
+            Hit::On { .. } => None,
+            Hit::End(SpanEnd::Start) => Some(start),
+            Hit::End(SpanEnd::Stop) => Some(stop),
+        }
+    };
+    let at = [end(a, one.on_a), end(b, one.on_b)];
+    (at != [None, None]).then_some(at)
+}
+
+/// **Whether two line edges share a run of positive length**, by the reading
+/// [`segments_meeting`] makes of the pair, with nothing asked about where
+/// else they meet. The pose of the two lines answers
+/// ([`geom_brep::curve_pair::pose()`]), and it reads no span's end against the
+/// other edge, so an end in the band's gap refuses a meeting and nothing
+/// here. Only of two edges on one line that overlap by no definite length do
+/// the ends say whether there is a run, and there the whole meeting is read.
+///
+/// "No run" over a box is every member's
+/// ([`geom_brep::curve_pair::pose::run_left_open`]): the pose alone can be a
+/// crossing where a member of the box runs.
+///
+/// # Errors
+///
+/// Why the pose, or that meeting, is undecided, or what leaves a run open to
+/// some member.
+pub(super) fn segments_share_a_run<T: geom::StoresFoot>(
+    ea: &super::EdgeGeo<T>,
+    eb: &super::EdgeGeo<T>,
+    band: Band,
+) -> Result<bool, MeetFault> {
+    use geom_brep::curve_pair::pose::{Pose, PoseRefusal, pose, run_left_open};
+    let [ca, cb] = [ea, eb].map(super::EdgeGeo::carrier);
+    let (a, b) = joined(
+        (Span::new(&ca, (T::zero(), ea.len)), ea.stored_ends()),
+        (Span::new(&cb, (T::zero(), eb.len)), eb.stored_ends()),
+        band,
+    );
+    let run = match pose(&a, &b, band) {
+        Ok(Pose::Run { .. }) => true,
+        Ok(Pose::Coincident { .. }) => meet_unlogged(&a, &b, MeetingAsked::Whether, band)
+            .map_err(|refusal| refusal.fault)?
+            .shares_a_run(),
+        Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => false,
+        Err(PoseRefusal::Closed(fault)) => return Err(fault),
+        Err(PoseRefusal::Walked { .. }) => unreachable!("two lines have a closed-form pose"),
+    };
+    match run_left_open(&a, &b, band) {
+        Some(open) if !run => Err(MeetFault::Escalated(open)),
+        _ => Ok(run),
+    }
 }
 
 /// The first meeting [`meet_unlogged`] places on both
@@ -754,7 +1059,7 @@ fn interior_meeting<T: geom::StoresFoot>(
     ra: &Read<T>,
     rb: &Read<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<Interior<T>>> {
     meetings_of(body, ra, rb, MeetingAsked::Whether, band, errors)
         .map(|(all, _)| all.into_iter().next())
@@ -769,10 +1074,10 @@ pub(super) fn interior_meetings<T: geom::StoresFoot>(
     (a, b): (EdgeKey, EdgeKey),
     asked: MeetingAsked,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<(Vec<Interior<T>>, bool)> {
-    let ra = read(body, a, band, errors)?;
-    let rb = read(body, b, band, errors)?;
+    let mut read = |e| read(body, e, band).map_err(|why| why.report(errors)).ok();
+    let (ra, rb) = (read(a)?, read(b)?);
     meetings_of(body, &ra, &rb, asked, band, errors)
 }
 
@@ -788,9 +1093,9 @@ fn meetings_of<T: geom::StoresFoot>(
     rb: &Read<T>,
     asked: MeetingAsked,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<(Vec<Interior<T>>, bool)> {
-    // A shared run's witness first, then the meetings beside it, which
+    // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
     let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
         let run = points.iter().map(|m| (m, shared.is_some()));
@@ -827,13 +1132,194 @@ fn meetings_of<T: geom::StoresFoot>(
     ) {
         Ok(why) => why,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.undecided(cause);
             return None;
         }
     };
     refuse_meeting(ra.edge, why, errors);
     refuse_meeting(rb.edge, why, errors);
     None
+}
+
+/// **What runs cover, over a box and at its members** ([`runs_cover`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod cover_rows {
+    use geom::{Circle, Curve3, Frame, Line};
+    use geom_brep::curve_pair::Span;
+    use geom_core::{
+        Band, Interval, ParamSymbol, Point3, Size, Sym, SymBudget, Tol, UnitVec3, Vec3,
+    };
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Whether the runs over `runs` cover the one over `own`, all on
+    /// `carrier`, a run given from its far end back running the other way.
+    fn covers<T: geom::StoresFoot>(
+        carrier: &Curve3<T>,
+        own: (T, T),
+        runs: &[((T, T), bool)],
+    ) -> bool {
+        let back = carrier.reversed();
+        let spans: Vec<_> = (runs.iter())
+            .map(|&((a, b), reversed)| {
+                let zero = T::zero();
+                let span = if reversed {
+                    Span::new(&back, (zero - b, zero - a))
+                } else {
+                    Span::new(carrier, (a, b))
+                };
+                (span, None)
+            })
+            .collect();
+        super::runs_cover((Span::new(carrier, own), None), &spans, band()) == Ok(true)
+    }
+
+    fn line<T: geom_core::Real>() -> Curve3<T> {
+        Curve3::Line(Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::exact_x(),
+        })
+    }
+
+    /// Every order of three.
+    const ORDERS: [[usize; 3]; 6] = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+
+    /// An edge ten long, a run over `[0, x]`, one over `[z, 10]` and one over
+    /// `[4.4, 6.6]`, in every order and either way: a member covers it where
+    /// the three join up. A box over members that do and members that leave
+    /// a gap does not, though the middles of its stretches, a metre wide,
+    /// all read on a run. Red where the stops are put in an order.
+    #[test]
+    fn a_box_over_a_member_with_a_gap_is_not_covered() {
+        fn ask<T: geom::StoresFoot>(x: T, z: T) -> bool {
+            let at = T::from_f64;
+            let runs = [(at(0.0), x), (z, at(10.0)), (at(4.4), at(6.6))];
+            let asked: Vec<bool> = (ORDERS.iter())
+                .flat_map(|order| {
+                    [false, true].map(|back| {
+                        let runs = order.map(|k| (runs[k], back != (k == 1)));
+                        covers(&line(), (at(0.0), at(10.0)), &runs)
+                    })
+                })
+                .collect();
+            assert!(asked.iter().all(|&a| a == asked[0]), "{asked:?}");
+            asked[0]
+        }
+        for (x, z, want) in [
+            (4.0, 5.2, false),
+            (4.2, 5.0, false),
+            (5.0, 5.25, true),
+            (6.0, 5.5, true),
+        ] {
+            assert_eq!(ask(x, z), want, "the member {x}, {z}");
+        }
+        // At the driver's scalar: a bare enclosure does not tell that a wide
+        // point of the line is on it.
+        let boxed = |x: (f64, f64), z: (f64, f64)| {
+            let budget = SymBudget {
+                max_terms: 64,
+                max_degree: 8,
+            };
+            let over = |name: &str, (lo, hi): (f64, f64)| {
+                let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+            };
+            geom_core::sym::with_session(budget, || ask(over("x", x), over("z", z))).0
+        };
+        assert!(!boxed((4.0, 6.0), (5.0, 5.5)), "the box of all four");
+        assert!(boxed((4.9, 5.1), (5.2, 5.4)), "a box with no gap");
+    }
+
+    /// Two runs that touch at one place cover an edge past it; two that stop
+    /// at one place, with nothing going on from it, do not. Red where a run
+    /// that stops at a place is taken to go on from it.
+    #[test]
+    fn two_runs_that_stop_at_one_place_do_not_carry_each_other() {
+        let own = (0.0, 10.0);
+        for back in [false, true] {
+            let run = |a: f64, b: f64| ((a, b), back);
+            let on = |runs: &[((f64, f64), bool)]| covers(&line(), own, runs);
+            assert!(on(&[run(0.0, 5.0), run(5.0, 10.0)]), "they touch");
+            assert!(!on(&[run(0.0, 5.0), run(2.0, 5.0)]), "both stop");
+            assert!(!on(&[run(0.0, 5.0), run(5.5, 10.0)]), "a gap");
+            assert!(!on(&[run(3.0, 10.0)]), "no run at the start");
+            assert!(on(&[run(-1.0, 11.0)]), "one past both ends");
+        }
+    }
+
+    /// Runs shorter than the band at the place where another stops cover
+    /// nothing past it, however many. Red where they are not left out: each
+    /// reads the others' stops as the end that it leaves from.
+    #[test]
+    fn runs_shorter_than_the_band_carry_nothing() {
+        let eps = Tol::witness().eps();
+        let on = |runs: &[(f64, f64)]| {
+            let runs: Vec<_> = runs.iter().map(|&run| (run, false)).collect();
+            covers(&line(), (0.0, 10.0), &runs)
+        };
+        let (long, before, after) = ((0.0, 5.0), (5.0 - 0.4 * eps, 5.0), (5.0, 5.0 + 0.4 * eps));
+        assert!(!on(&[long, after]));
+        assert!(!on(&[long, before, after]));
+        assert!(!on(&[before, after]));
+        assert!(
+            on(&[long, before, after, (5.0, 10.0)]),
+            "beside one that goes on"
+        );
+    }
+
+    /// A straight run that meets the edge at one place and leaves it sideways
+    /// covers nothing, alone or between two that lie on it, however little it
+    /// leans past the band. Red where a run is taken to go on along the edge
+    /// from an end that is on it, wherever its other end is.
+    #[test]
+    fn a_run_that_leaves_the_edge_sideways_covers_nothing() {
+        let to = |a: f64, b: f64, off: f64| {
+            let (from, to) = (Point3::new(a, 0.0, 0.0), Point3::new(b, off, 0.0));
+            let (line, length) = Line::chord(from, to);
+            (Curve3::Line(line), length)
+        };
+        let on = |own: f64, runs: &[(f64, f64, f64)]| {
+            let runs: Vec<_> = runs.iter().map(|&(a, b, off)| to(a, b, off)).collect();
+            let spans: Vec<_> = (runs.iter())
+                .map(|(carrier, length)| (Span::new(carrier, (0.0, *length)), None))
+                .collect();
+            super::runs_cover((Span::new(&line(), (0.0, own)), None), &spans, band()) == Ok(true)
+        };
+        let eps = Tol::witness().eps();
+        for off in [20.0 * eps, 1e-3, 1.0] {
+            for past in [2.0, 3.0] {
+                assert!(!on(2.0, &[(0.0, past, off)]), "alone, {off} off");
+                assert!(!on(2.0, &[(past, 0.0, off)]), "at the other end, {off} off");
+            }
+            let between = |off| [(0.0, 3.0, 0.0), (3.0, 7.0, off), (7.0, 10.0, 0.0)];
+            assert!(!on(10.0, &between(off)), "between two, {off} off");
+            assert!(on(10.0, &between(0.0)), "between two, on the edge");
+        }
+        assert!(on(2.0, &[(0.0, 2.0, 0.0)]), "on the edge");
+        assert!(on(2.0, &[(-1.0, 3.0, 0.0)]), "past both its ends");
+    }
+
+    /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
+    /// greater parameter. Red where "goes on past" compares the parameters.
+    #[test]
+    fn a_run_across_a_circles_seam_carries_one_that_stops_before_it() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let whole = (0.0, core::f64::consts::TAU);
+        let on = |runs: &[((f64, f64), bool)]| covers(&circle, whole, runs);
+        assert!(on(&[((1.0, 5.0), false), ((4.0, 8.0), false)]));
+        assert!(!on(&[((1.0, 5.0), false), ((5.5, 8.0), false)]));
+    }
 }
 
 #[cfg(test)]
@@ -845,8 +1331,9 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Read, ValidationError, interior_meeting, interiors_meeting};
+    use super::{EdgeUnread, EntityId, PairFindings, Read, interior_meeting, interiors_meeting};
     use crate::EdgeCurveSpec;
+    use crate::ValidationError;
 
     /// **A touch read on a curved edge ends with its reason's recourse**:
     /// a walk past its budget offers the tolerance, a reason the kernel
@@ -1016,15 +1503,17 @@ mod tests {
                 reading,
                 "{why:?}: the cause renders its reason's sentence"
             );
-            let mut errors = Vec::new();
+            let edge = EntityId::Edge(EdgeKey::default());
+            let mut errors = PairFindings::of(edge, edge);
             super::refuse_meeting(EdgeKey::default(), why, &mut errors);
             assert_eq!(
                 errors
+                    .found()
                     .iter()
                     .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
                     .collect::<Vec<_>>(),
                 [format!(
-                    "an edge could not be checked: {reading}. {recourse}"
+                    "an edge could not be checked against an edge: {reading}. {recourse}"
                 )],
                 "{why:?}: a person reads the reason's sentence and recourse"
             );
@@ -1072,13 +1561,15 @@ mod tests {
                 NOT_YET_ENDING,
             ),
         ] {
-            let mut errors = Vec::new();
-            super::refuse(EdgeKey::default(), why, &mut errors);
+            let refused = EdgeUnread::Refused(EdgeKey::default(), why);
             assert_eq!(
-                super::edge_tangent_refusal(&errors),
+                refused.touch(),
                 TouchUnread::EdgeTangent(why),
                 "{why:?}: the reason reads back as itself"
             );
+            let edge = EntityId::Edge(EdgeKey::default());
+            let mut errors = PairFindings::of(edge, edge);
+            refused.report(&mut errors);
             assert_eq!(
                 crate::CensusUnsupportedCause::CurvedEdge(why).to_string(),
                 sentence,
@@ -1086,11 +1577,12 @@ mod tests {
             );
             assert_eq!(
                 errors
+                    .found()
                     .iter()
                     .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
                     .collect::<Vec<_>>(),
                 [format!(
-                    "an edge could not be checked: {sentence}. {recourse}"
+                    "an edge could not be checked against an edge: {sentence}. {recourse}"
                 )],
                 "{why:?}: a person reads the reason's sentence and recourse"
             );
@@ -1119,7 +1611,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1139,7 +1632,7 @@ mod tests {
             ([(0.0, 80.0), (90.0, 190.0)], false),
         ] {
             let (body, [a, b]) = arcs(spans);
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             assert_eq!(
                 interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 Some(meet),
@@ -1182,7 +1675,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 flat.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(flat.clone(), turn, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(flat.clone()),
+                    turn,
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1195,7 +1693,8 @@ mod tests {
                     he2: at_v,
                 },
                 up.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(up.clone(), 0.0, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(up.clone()), 0.0, quarter)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1205,7 +1704,7 @@ mod tests {
             apart > 1.5 * tol.eps() && apart < 2.0 * tol.eps(),
             "the carriers' ends at v lie in the band of each other: {apart:e}"
         );
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let met = super::interiors_meeting(&body, a, b, band(), &mut errors);
         assert!(errors.is_empty(), "no reading escalates: {errors:?}");
         assert!(
@@ -1247,7 +1746,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1255,9 +1755,8 @@ mod tests {
         };
         let a = arc(&flat, (0.0, quarter));
         let b = arc(&up, (-0.5 * quarter, 0.5 * quarter));
-        let mut errors = Vec::new();
-        let ra = super::read(&body, a, band(), &mut errors).unwrap();
-        let rb = super::read(&body, b, band(), &mut errors).unwrap();
+        let ra = super::read(&body, a, band()).unwrap();
+        let rb = super::read(&body, b, band()).unwrap();
         let (x, y) = super::joined(
             (super::span(&body, &ra), ra.ends),
             (super::span(&body, &rb), rb.ends),
@@ -1275,6 +1774,7 @@ mod tests {
                 span.ends().collect::<Vec<_>>()
             );
         }
+        let mut errors = PairFindings::stand_in();
         let met = meet(&x, &y, band()).expect("the spans meet");
         assert!(
             met.points
@@ -1343,18 +1843,18 @@ mod tests {
     /// Whether the two carriers' spans meet, read without a body: no
     /// vertex of theirs is conventional.
     fn meet(a: &Read<f64>, b: &Read<f64>) -> (Option<bool>, Vec<crate::ValidationError>) {
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let met = interior_meeting(&Body::new(), a, b, band(), &mut errors).map(|m| m.is_some());
-        (met, errors)
+        (met, errors.into_iter().collect())
     }
 
     /// **A touch of two splines across planes is undecided, and no point of
     /// it is read as where they meet.** `y = x²/2r` and `z = x²/2r` touch at
     /// the origin and lie within the band's zero of each other for some way
     /// either side, so the two orders read it at points up to `11ε` apart
-    /// (`geom_brep::curve_pair::MeetRefusal::unplaced`). At `r = 320ε` the
-    /// walk's budget refuses, and at the others the spread. Each is pushed
-    /// on both edges.
+    /// (`geom_brep::curve_pair::MeetRefusal::unplaced`). At 32 and `100ε`
+    /// the spread refuses, which is pushed on both edges. At `320ε` how far
+    /// the two run together escalates, which is pushed once.
     ///
     /// Red where the refusal lists the meeting among those found: each order
     /// reads its own point, with nothing pushed.
@@ -1382,14 +1882,14 @@ mod tests {
                 }),
             )
         };
-        for radii in [32.0, 100.0, 320.0] {
+        for (radii, pushed) in [(32.0, 2), (100.0, 2), (320.0, 1)] {
             let r = radii * Tol::witness().eps();
             let x = parabola(r, -r, r, Vec3::unit_y());
             let y = parabola(r, -0.83 * r, 0.9 * r, Vec3::unit_z());
             for (a, b) in [(&x, &y), (&y, &x)] {
                 let (met, errors) = meet(a, b);
                 assert!(
-                    met.is_none() && errors.len() == 2,
+                    met.is_none() && errors.len() == pushed,
                     "radius {radii}ε: {met:?}, {errors:?}"
                 );
             }
@@ -1571,10 +2071,8 @@ mod tests {
         let t0 = core::f64::consts::FRAC_PI_2;
         let r = read(ellipse(1.0, 0.05, Vec3::unit_x()), (t0, t0 + 1.0));
         let q = r.curve.eval(t0 - 15.0 * eps);
-        let mut errors = Vec::new();
-        let on = super::on_interior_reading(&Body::new(), &r, q, band(), &mut errors)
-            .map(|on| on.is_some());
-        assert_eq!((on, errors), (Some(false), vec![]), "the vertex reading");
+        let on = super::on_interior_reading(&Body::new(), &r, q, band()).map(|on| on.is_some());
+        assert_eq!(on, Ok(false), "the vertex reading");
         let thin = read(ellipse(1.0, 0.02, Vec3::unit_x()), (t0, t0 + 1.0));
         let (q, d) = thin.curve.ders1(t0 - 30.0 * eps);
         let across = Vec3::unit_z().cross(d).normalize();
@@ -1609,14 +2107,9 @@ mod tests {
         for k in [20.0, 50.0, 100.0, 200.0] {
             for (sign, inside) in [(1.0, true), (-1.0, false)] {
                 let (q, d) = r.curve.ders1(t0 + sign * k * eps);
-                let mut errors = Vec::new();
-                let on = super::on_interior_reading(&Body::new(), &r, q, band(), &mut errors)
-                    .map(|on| on.is_some());
-                assert_eq!(
-                    (on, errors),
-                    (Some(inside), vec![]),
-                    "the vertex {sign}·{k}ε"
-                );
+                let on =
+                    super::on_interior_reading(&Body::new(), &r, q, band()).map(|on| on.is_some());
+                assert_eq!(on, Ok(inside), "the vertex {sign}·{k}ε");
                 if !inside && k < 50.0 {
                     continue;
                 }
@@ -1671,10 +2164,8 @@ mod tests {
         let (p, d) = r.curve.ders1(0.3);
         let normal = Vec3::unit_z().cross(d).normalize();
         let q = p + normal * (0.5 * eps);
-        let mut errors = Vec::new();
-        let on = super::on_interior_reading(&Body::new(), &r, q, band(), &mut errors)
-            .map(|on| on.is_some());
-        assert_eq!((on, errors), (Some(true), vec![]));
+        let on = super::on_interior_reading(&Body::new(), &r, q, band()).map(|on| on.is_some());
+        assert_eq!(on, Ok(true));
     }
 
     /// **Two circles kissing in their plane meet at the point**: the
@@ -1723,7 +2214,8 @@ mod tests {
                         r#loop: born.r#loop,
                     },
                     c.eval(t1),
-                    EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                        .unwrap(),
                     tol,
                 )
                 .unwrap()
@@ -1731,7 +2223,7 @@ mod tests {
             };
             let a = arc(Point3::new(0.0, 0.0, 0.0), 1.0, (-30.0, 30.0));
             let b = arc(Point3::new(cx, 0.0, 0.0), r, (t - 30.0, t + 30.0));
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             assert_eq!(
                 interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 meet,
@@ -1769,7 +2261,7 @@ mod tests {
             circle(Point3::new(1.0, 0.0, 0.0), 1.0),
             (0.5 * PI, 2.5 * PI - 0.1),
         );
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let met = interior_meeting(&Body::new(), &a, &b, band(), &mut errors);
         assert!(
             errors.is_empty() && matches!(&met, Some(Some(m)) if !m.overlap),
@@ -1805,13 +2297,13 @@ mod tests {
         };
         let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
         let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let met = interior_meeting(&Body::new(), &ellipse_arc, &circle_arc, band(), &mut errors);
         assert!(
             met.is_none()
                 && matches!(
-                    errors.as_slice(),
-                    [ValidationError::CensusEscalated { cause }]
+                    errors.found(),
+                    [ValidationError::CensusEscalated { cause, .. }]
                         if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
                 ),
             "the triple contact escalates: {errors:?}"
@@ -1836,7 +2328,13 @@ mod tests {
                 let over = read(c.clone(), (long - l * band().zero(), long + 0.83));
                 let inside = read(c.clone(), (0.4137, 0.4137 + l * band().zero()));
                 for (what, b) in [("over the end", over), ("inside", inside)] {
-                    let met = interior_meeting(&Body::new(), &a, &b, band(), &mut Vec::new());
+                    let met = interior_meeting(
+                        &Body::new(),
+                        &a,
+                        &b,
+                        band(),
+                        &mut PairFindings::stand_in(),
+                    );
                     if matches!(met, Some(None)) {
                         clean.push(format!("{what} of {long}, {l}"));
                     }
@@ -1866,7 +2364,7 @@ mod tests {
             ))
         };
         let (a, b) = (read(cubic(), (0.0, 0.6)), read(cubic(), (0.4, 1.0)));
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let met = super::meetings_of(
             &Body::new(),
             &a,
@@ -1901,10 +2399,10 @@ mod tests {
         let half_pi = core::f64::consts::FRAC_PI_2;
         let arc = read(circle(Point3::new(0.0, 0.0, 0.0), 1.0), (0.0, half_pi));
         let pass = |other: &Read<f64>| {
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let met = interior_meeting(&Body::new(), &arc, other, band(), &mut errors)
                 .map(|m| m.map(|m| m.overlap));
-            (met, errors)
+            (met, errors.into_iter().collect::<Vec<_>>())
         };
         let joint = read(
             line(Point3::new(0.0, 1.0, 0.0), -geom_core::UnitVec3::exact_x()),
@@ -1960,7 +2458,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 circle.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(circle.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1973,7 +2476,12 @@ mod tests {
                     he2: at_v,
                 },
                 back.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(back.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(back.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2001,7 +2509,7 @@ mod tests {
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
             let (body, a, b) = two_quarters::<T>(tol);
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let (met, log) = geom_core::k_stats::detached(|| {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
@@ -2009,8 +2517,8 @@ mod tests {
             let logged = curve_pair(&log);
             assert!(logged.is_empty(), "the census's reading logged {logged:?}");
             let (ra, rb) = (
-                super::read(&body, a, band(), &mut errors).unwrap(),
-                super::read(&body, b, band(), &mut errors).unwrap(),
+                super::read(&body, a, band()).unwrap(),
+                super::read(&body, b, band()).unwrap(),
             );
             let (_, raw) = geom_core::k_stats::detached(|| {
                 geom_brep::curve_pair::meet(
@@ -2030,6 +2538,25 @@ mod tests {
             met,
             "the two lanes read the pair apart"
         );
+    }
+
+    /// **A fault of the kernel's own stands open though the spans are shown
+    /// apart**, and a reading left undecided does not: standing apart
+    /// answers where two curves are, and no contradiction in the reader.
+    #[test]
+    fn a_kernel_fault_stands_open_though_the_spans_are_apart() {
+        use geom_brep::curve_pair::MeetFault;
+        let contradiction = MeetFault::Contradiction {
+            readings: "two readings of one pose",
+        };
+        for (fault, past_apart) in [
+            (contradiction, true),
+            (MeetFault::Desync, true),
+            (MeetFault::Unsupported { pose: "a pose" }, false),
+        ] {
+            assert_eq!(super::stands_open(fault, || true), past_apart, "{fault:?}");
+            assert!(super::stands_open(fault, || false), "{fault:?}");
+        }
     }
 
     /// **An undecided meeting reaches the node's log as an escalation**
@@ -2079,7 +2606,7 @@ mod tests {
                 &ellipse_arc,
                 &circle_arc,
                 band(),
-                &mut Vec::new(),
+                &mut PairFindings::stand_in(),
             )
         });
         assert!(met.is_none(), "the triple contact is read undecided");
@@ -2118,7 +2645,7 @@ mod tests {
         let one = Read::unheld(circle(), (k(0.0), k(4.0)));
         let two = Read::unheld(circle(), (k(3.0), Interval::from_bounds(TAU - w, TAU + w)));
         for asked in [super::MeetingAsked::Whole, super::MeetingAsked::Whether] {
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let (met, log) = geom_core::k_stats::detached(|| {
                 super::meetings_of(&Body::new(), &one, &two, asked, band(), &mut errors)
             });

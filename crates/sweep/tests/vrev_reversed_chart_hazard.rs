@@ -45,10 +45,16 @@ fn prism() -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 #[test]
@@ -103,12 +109,17 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
         .expect_err("the reversed charts stranded the edge descriptions recorded against them");
     let mut stale_descriptions = 0usize;
     let mut stale_pcurves = 0usize;
+    let mut unread_sides = 0usize;
     for e in &errs {
         match e {
             ValidationError::DescriptionNotAdjacent { .. } => stale_descriptions += 1,
             ValidationError::Pcurve {
                 finding: topo::PcurveMintError::Unminted { .. },
             } => stale_pcurves += 1,
+            ValidationError::CurvedSideUnread {
+                why: topo::CurvedSideWhy::Unlifted,
+                ..
+            } => unread_sides += 1,
             other => panic!("an unexpected finding after a chart reversal: {other:?}"),
         }
     }
@@ -122,6 +133,11 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
         "one per reversed wall: `set_face_surface` drops a face's rows when the \
          new surface is not the chart they were stated in, so each reversed \
          wall arrives rowless and is reported unminted ({errs:?})"
+    );
+    assert_eq!(
+        unread_sides, 4,
+        "one per reversed wall: with no rows its loops are not read on its chart, so check 6 \
+         reads no side of it ({errs:?})"
     );
 
     // The rows are not lost for good: a re-mint restores every reversed

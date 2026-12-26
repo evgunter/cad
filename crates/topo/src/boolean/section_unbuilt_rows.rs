@@ -85,7 +85,7 @@ fn samples(kind: SectionUnbuiltKind) -> Vec<(String, SectionUnbuilt)> {
         SectionUnbuiltKind::Refused => vec![(
             "Refused".to_owned(),
             SectionUnbuilt::Refused(geom_brep::SectionError::DegenerateOperand {
-                what: "a cone's half-angle is not definitely positive",
+                what: "a net's height is poisoned",
             }),
         )],
         SectionUnbuiltKind::Carry => CarryRefusalKind::iter().flat_map(carried).collect(),

@@ -12,13 +12,14 @@
 
 use std::sync::{Arc, Mutex};
 
+use pncad::document::coincide::KeptProofs;
 use pncad::document::{CancelToken, CheckId, coincide};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{DoorDone, DoorRequest, DoorService, InlineEvaluator};
 use viewer::frame::{Tone, checks_badge, pending_line};
 use viewer::session::{DocSession, SessionOp};
 
-use crate::corpus;
+use crate::{common, corpus};
 
 /// What the held seam saw, and the answers it hands back on `poll`.
 #[derive(Default)]
@@ -130,7 +131,11 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     assert_ne!(second.generation, first.generation);
     let stale = first
         .job
-        .run(&first.doc, &pncad::document::Stop::default())
+        .run(
+            &first.doc,
+            &pncad::document::Stop::default(),
+            &KeptProofs::default(),
+        )
         .expect("an uncanceled door");
     held.seen().answers.push(DoorDone {
         generation: first.generation,
@@ -159,7 +164,11 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     // are in the report.
     let found = second
         .job
-        .run(&second.doc, &pncad::document::Stop::default())
+        .run(
+            &second.doc,
+            &pncad::document::Stop::default(),
+            &KeptProofs::default(),
+        )
         .expect("an uncanceled door");
     held.seen().answers.push(DoorDone {
         generation: second.generation,
@@ -179,7 +188,11 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     // twice.
     let again = second
         .job
-        .run(&second.doc, &pncad::document::Stop::default())
+        .run(
+            &second.doc,
+            &pncad::document::Stop::default(),
+            &KeptProofs::default(),
+        )
         .expect("an uncanceled door");
     held.seen().answers.push(DoorDone {
         generation: second.generation,
@@ -187,6 +200,35 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     });
     session.pump();
     assert_eq!(unproven(&session), UNPROVEN, "settled once");
+}
+
+/// **What the door proved is asked once, and goes with its document**: a
+/// landing that changes nothing it read sends it no job, and a document
+/// opened in its place starts with nothing kept, though it is written
+/// alike.
+#[test]
+fn an_opened_document_starts_with_no_answers_kept() {
+    let tol = Tol::witness();
+    let held = Held::default();
+    let mut session = DocSession::new(scene(), tol, Box::new(InlineEvaluator::new()))
+        .with_door(Box::new(held.clone()));
+    session.pump();
+    let asked = held.seen().requests.last().expect("a job").clone();
+    asked
+        .job
+        .run(&asked.doc, &pncad::document::Stop::default(), &asked.kept)
+        .expect("an uncanceled door");
+    let land = |session: &mut DocSession, op| {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+        (held.seen().requests.len(), unproven(session))
+    };
+    assert_eq!(land(&mut session, SessionOp::Reevaluate), (1, UNPROVEN));
+
+    let path = common::tempdir("door-reopened").join("scene.cad");
+    std::fs::write(&path, session.document_text().expect("it saves")).expect("a file");
+    assert_eq!(land(&mut session, SessionOp::Open(path)), (2, 0));
 }
 
 /// **The threaded door seam answers the newest landing only.** Two jobs
@@ -232,6 +274,7 @@ fn the_threaded_door_seam_answers_the_newest_landing() {
             generation,
             doc: Arc::clone(&doc),
             job: job.clone(),
+            kept: KeptProofs::default(),
         });
     }
     let mut answers = Vec::new();
@@ -268,4 +311,156 @@ fn the_threaded_door_seam_answers_the_newest_landing() {
         "{report}"
     );
     drop(seam);
+}
+
+/// Review of #10773: **an undo while the door is out settles at once, a
+/// finding for finding as before the edit**, the late answer to the edited
+/// document changes nothing, and a redo owes the door again only what it
+/// had not answered.
+#[test]
+fn review_an_undo_while_the_door_is_out_says_what_it_said() {
+    use pncad::document::{Node, SlotId};
+    let run = |request: &DoorRequest| {
+        let stop = pncad::document::Stop::default();
+        DoorDone {
+            generation: request.generation,
+            findings: request.job.run(&request.doc, &stop, &request.kept),
+        }
+    };
+    let held = Held::default();
+    let mut session = DocSession::new(scene(), Tol::witness(), Box::new(InlineEvaluator::new()))
+        .with_door(Box::new(held.clone()));
+    session.pump();
+    let first = held.seen().requests.last().expect("a job").clone();
+    held.seen().answers.push(run(&first));
+    session.pump();
+    let said = |session: &DocSession| session.checks().expect("the checks ran").to_string();
+    let stood = said(&session);
+    assert_eq!(unproven(&session), UNPROVEN);
+
+    let boss = (session.doc().ids().into_iter())
+        .filter(|&id| matches!(session.doc().node(id), Some(Node::Extrude { .. })))
+        .nth(1)
+        .expect("the boss");
+    let land = |session: &mut DocSession, op| {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+    };
+    land(
+        &mut session,
+        SessionOp::SetSlot {
+            node: boss,
+            slot: SlotId::Distance,
+            value: viewer::props::SlotValue::Continuous(0.25),
+        },
+    );
+    let edited = held.seen().requests.last().expect("a job").clone();
+    assert_ne!(
+        edited.generation, first.generation,
+        "the door owes the edit"
+    );
+    assert_eq!(
+        session.checks().expect("the checks ran").pending,
+        [CheckId::UnprovenCoincidence]
+    );
+    let asked = held.seen().requests.len();
+    land(&mut session, SessionOp::Undo);
+    assert_eq!(said(&session), stood, "the undo says what it said");
+    assert_eq!(held.seen().requests.len(), asked, "and asks nothing");
+
+    // The worker answers late, for the document undone.
+    held.seen().answers.push(run(&edited));
+    session.pump();
+    assert_eq!(said(&session), stood, "an older document's answer");
+
+    // What it proved is kept, so the redo owes nothing.
+    land(&mut session, SessionOp::Redo);
+    assert_eq!(
+        held.seen().requests.len(),
+        asked,
+        "a redo of what was proved"
+    );
+    assert!(session.checks().expect("the checks ran").pending.is_empty());
+}
+
+/// Review of #10773: **the badge in the app never reads clear while a
+/// check is owed**, frame by frame through a value typed that the rows
+/// read, and its undo pressed while the door still owes the edit. The
+/// events are raw, since a driver's own verbs settle.
+#[cfg(feature = "app")]
+#[test]
+fn review_the_badge_never_reads_clear_while_a_check_is_owed() {
+    use eframe::egui::{Event, Key, Modifiers, PointerButton, vec2};
+    use viewer::app::drive::Driver;
+    let dir = common::tempdir("review-10773-badge");
+    let mut driver = Driver::start_on(dir.join("prefs.toml"), Tol::witness(), Some(scene()))
+        .expect("the app starts");
+    driver.resize(vec2(1800.0, 1700.0));
+    driver.click("Fit", 0).expect("the graph fits");
+    driver.click("Extrude", 1).expect("the boss");
+    let badge = |driver: &Driver| {
+        (driver.screen().iter())
+            .map(|landed| landed.text.clone())
+            .find(|text| text.starts_with("checks:"))
+            .unwrap_or_else(|| "none".to_owned())
+    };
+    // Each reading of the badge, with whether anything is owed, until
+    // `until` holds.
+    let watch = |driver: &mut Driver, until: &dyn Fn(bool, bool) -> bool| {
+        let mut said: Vec<(String, bool)> = Vec::new();
+        for _ in 0..5_000 {
+            driver.step(Vec::new());
+            let report = driver.session().checks();
+            let pending = report.is_none_or(|report| !report.pending.is_empty());
+            let landed =
+                driver.session().landed_generation() == Some(driver.session().generation());
+            let owed = pending || !landed || driver.session().checking();
+            let now = (badge(driver), owed);
+            assert!(!(pending && now.0 == "checks: clear"), "{said:?}");
+            if said.last() != Some(&now) {
+                said.push(now);
+            }
+            if until(landed && pending, owed) {
+                return said;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("never: {said:?}")
+    };
+    let press = |driver: &mut Driver, key, modifiers| {
+        for pressed in [true, false] {
+            let event = Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            };
+            driver.step(vec![event]);
+        }
+    };
+    let stood = badge(&driver);
+    let type_over = |driver: &mut Driver, from: &str, to: &str| {
+        let at = driver.find(from, 0).expect("the distance");
+        driver
+            .click_at(at, PointerButton::Primary, Modifiers::NONE, 2)
+            .expect("the field");
+        driver.key(Key::A, Modifiers::COMMAND).expect("all of it");
+        driver.type_text(to).expect("typed");
+    };
+    type_over(&mut driver, "0.5 m", "0.6 m");
+    press(&mut driver, Key::Enter, Modifiers::NONE);
+    println!("typed: {:?}", watch(&mut driver, &|_, owed| !owed));
+    assert!(driver.shows("0.6 m"), "{}", driver.dump());
+    type_over(&mut driver, "0.6 m", "0.7 m");
+    press(&mut driver, Key::Enter, Modifiers::NONE);
+    println!("typed again: {:?}", watch(&mut driver, &|door, _| door));
+    for _ in 0..2 {
+        press(&mut driver, Key::Z, Modifiers::COMMAND);
+    }
+    println!("undone twice: {:?}", watch(&mut driver, &|_, owed| !owed));
+    driver.settle().expect("settles");
+    assert!(driver.shows("0.5 m"), "{}", driver.dump());
+    assert_eq!(badge(&driver), stood, "what it said before");
 }

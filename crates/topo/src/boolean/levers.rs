@@ -169,6 +169,20 @@ pub fn section_report(
         .collect())
 }
 
+/// The face pairs that a boolean of `a` and `b` reads for glue, for
+/// sections, for point touches and for nodes, in that order, each
+/// through its door's own search.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
+pub fn doors_pairs<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    a: &Body<T>,
+    b: &Body<T>,
+    band: geom_core::Band,
+) -> [Vec<(crate::FaceKey, crate::FaceKey)>; 4] {
+    let [a, b] = [a, b].map(|body| crate::face_boxes::Indexed::fresh(body, band));
+    super::glue::doors_pairs(&a, &b)
+}
+
 /// The no-crossings path's certificates on `a` × `b` — the sphere
 /// extent scan, then the section pass — as that path runs them over
 /// `op`'s glue door and reduction, whatever the crossing layer
@@ -213,7 +227,9 @@ pub fn no_crossings_section_report(
 /// spelled as [`section_report`]'s: every pair the no-crossings pass
 /// would examine, no pair exempt and no event. No production path
 /// reads it; a certificate arm's rows take it to reach the no-event
-/// decision on a pose the crossing layer would see.
+/// decision on a pose the crossing layer would see. `coincident` is the
+/// face pairs taken as settled one carrier and glued, A's face first: those
+/// are not read.
 ///
 /// # Errors
 ///
@@ -221,12 +237,15 @@ pub fn no_crossings_section_report(
 pub fn no_event_section_report(
     a: &Body<f64>,
     b: &Body<f64>,
+    coincident: &[(crate::FaceKey, crate::FaceKey)],
     tol: geom_core::Tol,
 ) -> Result<Vec<(crate::FaceKey, crate::FaceKey, String)>, crate::BooleanError> {
-    Ok(crate::boolean::no_event_section_report(a, b, tol)?
-        .into_iter()
-        .map(|p| (p.a_face, p.b_face, format!("{:?}", p.verdict)))
-        .collect())
+    Ok(
+        crate::boolean::no_event_section_report(a, b, coincident, tol)?
+            .into_iter()
+            .map(|p| (p.a_face, p.b_face, format!("{:?}", p.verdict)))
+            .collect(),
+    )
 }
 
 /// **The interior-loop guard's reading of two carriers, with no

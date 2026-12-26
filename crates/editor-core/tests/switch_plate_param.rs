@@ -66,6 +66,7 @@ fn scene() -> Scene {
             node: Box::new(Node::Extrude {
                 profile: profile.into(),
                 distance: len(PLATE_DEPTH),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
