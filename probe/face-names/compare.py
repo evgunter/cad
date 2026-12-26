@@ -42,5 +42,5 @@ for t,d in docs.items():
                 q=(min(ys)+(i+.5)/N*(max(ys)-min(ys)),min(xs)+(j+.5)/N*(max(xs)-min(xs)))
                 if inside(q,P): got|={k for k,f in foot.items() if f[0]+1e-6<q[0]<f[1]-1e-6 and f[2]+1e-6<q[1]<f[3]-1e-6}
         tot+=1
-        if named!=got: bad+=1; print('WRONG',t,'named',sorted(named),'holds',sorted(got),[(round(a,3),round(b,3)) for a,b in P],'\n   feet',foot)
+        if named-got: bad+=1; print('WRONG',t,'named',sorted(named),'holds',sorted(got),[(round(a,3),round(b,3)) for a,b in P],'\n   feet',foot)
 print(tot,'faces',bad,'wrong')

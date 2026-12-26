@@ -10,8 +10,9 @@ height `zface` is told with its corners and its name.
   `plate ∩ lump` of `inset/32`, `/44` and `/55` whose holdings are unread.
 - `cargo run < names.docs > out` (the crate is its own workspace; it uses the
   crates of this checkout), and `python3 compare.py out`: a face is `WRONG`
-  where the operand prisms its name holds are not those whose side at z = 1 it
-  overlaps in area.
+  where its name holds an operand prism whose side at z = 1 it overlaps in no
+  area. The other way about is no fault: where one prism is above z = 1 and
+  another below, the union dissolved the side between them.
 - `python3 zzc.py` in a checkout's root plants the record dump in
   `crates/topo/src/boolean/ops.rs` and `holdings.rs`. With `ZZC=1`, each
   parting of a merged face says how much of its line lay along a border that
