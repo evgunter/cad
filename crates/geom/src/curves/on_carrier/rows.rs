@@ -453,7 +453,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.erased())),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == CarrierRead::Unadmitted.erased()),
         "{got:?}"
     );
 }

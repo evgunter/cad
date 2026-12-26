@@ -40,3 +40,37 @@ So what is likely growing is a search that writes its arithmetic as new expressi
 fits that. **Not known:** which search it is. Nothing here shows that it is the one of that row.
 
 **Next step:** a stack at the failing allocation, as that row has, to name the search.
+
+## Traced (2026-12-26, main `e3c2872b30`)
+
+Both documents still run out of 4 GB, in 12 s. The stack, at every sample taken that could be placed: `split` → `insert_crossings` →
+`certify::row_certificate` → `pcurve_cache::spline_incidence::read_samples_as`, the wall edge just cut read against its spline wall.
+
+**What holds the memory.** Each sample of the edge is read against one chart point, at a foot found in `f64`. Where that is not decided,
+the chart's cells are walked, up to 4,096 visits, every cell's net new expressions. On a wall and edge alone, four or five such
+samples take 3 GB, and an edge has at least 65.
+
+**Why the foot does not decide.** `NurbsSurface::eval_at` enters the foot as an opaque number (`geom::places::at_place`), on which the
+tier's read over a box declines, so the sample's motion and the chart point's do not cancel and the miss reads as wide as the box.
+Entered as a place, two of the four edges tried read on in 0.04 s, up to ±5e-2. The two whose direction is divided by its length do not.
+
+**That read only words a refusal.** On a spline wall it is taken where the row's certificate has refused (`pcurve_cache::incidence_ended`).
+With it left out, both documents, and a loft whose four walls are all twisted, refuse typed in half a second, under 90 MB.
+
+## What the certificate refuses (2026-12-26)
+
+`EnvelopeRead::Envelope`, `[0, 2.8e-3]` over ±1e-3, on the corner edge that the plane has just cut: a spline that is its wall's own boundary
+column. `pcurve_cache::seam_envelope` answers a sum of two terms that are zero for different reasons:
+
+- the edge's control points against the column's are the same expressions, so zero by form, and as wide as the box by value;
+- how far the span leaves the column's domain holds the cut's parameter, a root that a search found and so an unknown to the symbolic
+  tier. It is zero by value and not by form.
+
+The sum is shown zero by neither. The whole edge passes, since its ends are 0 and 1.
+
+**Tried**, in a throwaway tree: where the span is shown to lie in the domain, no such term is added. All three lofts then pass the edge
+at ±1e-3 and ±1e-5 in under a second and 130 MB, and refuse next on `NoMarch`: a plane is not marched against a spline wall over a box
+(`a-lofts-flat-wall-is-a-spline-so-no-plane-cuts-it-over-a-box`, `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box`).
+So that cure ends the memory and certifies no cut by itself.
+
+The frustum's walls are all flat, and two of the other document's are.
