@@ -761,8 +761,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
             let (curve, (cos, sin)) = section.level_with(pivot, height)?;
             Ok(BisectorEllipse {
                 curve,
-                // `π/2 − θ₀`.
-                node: cos.atan2(sin),
+                // `π/2 − θ₀`, within a quarter turn: `sin θ₀ ≥ 0`.
+                node: geom::Azimuth::of(cos, sin).near(T::zero()),
                 reach: section.semi_sizes().0.get(),
             })
         };

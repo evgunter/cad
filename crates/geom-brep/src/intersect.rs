@@ -1401,9 +1401,8 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     } else {
         // Held level with the reach's pivot on the axis.
         let f = reach.foot_on(geom::Line { origin: o, dir: a });
-        let e = TiltedSection::new(n, a.get(), r)?
-            .level_with(f, geom::plane_offset(q, n, f))?
-            .0;
+        let section = TiltedSection::new(n, a.get(), r)?;
+        let (e, _) = section.level_with(f, geom::plane_offset(q, n, f))?;
         PlaneCylinderSection::TiltedEllipse(e)
     };
     Ok((section, parallel, None))
