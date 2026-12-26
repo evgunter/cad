@@ -1002,6 +1002,31 @@ fn a_lune_with_an_edge_into_it_encodes_a_side() {
     }
 }
 
+/// **A corner that is not told from a pole leaves the side unread**, as built
+/// and turned: how many corners stand at the pole is not known, and that is
+/// what tells the bit. No public door builds one, so the pole's own vertex is
+/// moved into the band off it.
+///
+/// *Breaks if* such a corner is counted as at the pole or as off it: a lune is
+/// then read, and reads the same whatever its bit.
+#[test]
+fn a_corner_not_told_from_a_pole_leaves_the_side_unread() {
+    let unread = Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
+    let sheet = On::Sphere.surface();
+    let built = lune_with_a_slit(&sheet);
+    let lune = faces(&built)[1];
+    let turned = built.flipped_face_sense_for_tests(lune, Tol::witness());
+    for (what, mut body) in [("built", built), ("turned", turned.unwrap())] {
+        assert_eq!(encodes_none(&body, lune), Some(NoSide::BothPoles), "{what}");
+        let top = sheet.eval(0.0, pole_of(&sheet));
+        let mut points = body.points.iter();
+        let (at, _) = points.find(|(_, p)| (**p - top).norm() < 0.5).unwrap();
+        body.points.get_mut(at).unwrap().x += 3.0 * Tol::witness().get().eps;
+        assert_eq!(encodes_none(&body, lune), None, "{what}, moved");
+        assert_eq!(read(&body)[1], unread, "{what}, moved");
+    }
+}
+
 // ---- What the chart says of itself ----
 
 /// **A box of a chart is held by the points that its hull is said to have**:
