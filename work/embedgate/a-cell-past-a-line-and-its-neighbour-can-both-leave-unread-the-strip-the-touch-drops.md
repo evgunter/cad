@@ -33,3 +33,8 @@ it, by a curve too, so that the strip is held by the cell across in every
 reading. It must also widen a near cell read by a curve, which the first trial
 left out. Branch `embedgate/overrun-strip`, into main, two reviews. PR 10452
 rests on the same sentence, pins the gap as known, and lands after the fix.
+
+## Read 2026-12-26 (nothing run)
+
+Does the gap still stand on main? Yes, as the code reads. In `present_chart_in` (`crates/topo/src/injective.rs`) the answers of `curved_walls`, `read_visits` and `beside_line` are returned before the block that builds the rectangle `(x, y)` and widens it to a line within a touch of the cell (the comment "widened to it, a superset still"). `curved_walls` is handed the unwidened `piece`.
+So the widening has to move above the `curved_walls` call, and hand that call a wider piece: a change to `x` and `y` where they are built today cannot reach a reading by a curve.
