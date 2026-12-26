@@ -2,9 +2,11 @@
 id: an-inline-of-an-instance-that-a-pick-names-as-a-piece-strands-the-pick
 kind: issue
 title: an inline of an instance that is a piece of an assembly leaves every pick of that piece naming nothing
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P2
+branch: reads/inline-carries-picks
+cost: M
 ---
 
 

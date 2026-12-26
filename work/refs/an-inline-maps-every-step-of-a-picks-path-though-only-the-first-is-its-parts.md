@@ -2,9 +2,11 @@
 id: an-inline-maps-every-step-of-a-picks-path-though-only-the-first-is-its-parts
 kind: issue
 title: an inline maps every step of a pick's path into the document, though only the first is an id of the part, so a later step that meets one strands the pick
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P2
+branch: reads/inline-carries-picks
+cost: M
 ---
 
 Found by the second review of PR 10961, by reading. It is main's, and loud.
