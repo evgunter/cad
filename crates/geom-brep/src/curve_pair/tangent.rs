@@ -56,10 +56,11 @@
 //! nothing refuses** (E9; DUAL-DESIGN DL6, its last line): a derivative
 //! decides nothing, and most readers of a meeting never read it.
 
-use geom_core::{Band, Decide, Point3, Real, Vec3};
+use geom_core::k_stats::decide;
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use super::polish::Hold;
-use super::{Hit, Meeting, Parting, Root, Span};
+use super::{Hit, Meeting, Parting, PolishRead, Root, Span};
 
 /// The meeting at `point`, its places `on_a` and `on_b`, with the kind its
 /// candidate says (`super::kind`) and the tangents of what it solves
@@ -213,6 +214,66 @@ fn at_an_angle<T: geom::StoresFoot>(
 /// The root the walk's witness `(s, t)` stands beside.
 fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> [T::Value; 2] {
     closest_pair((a, b), from, |_| true, (None, None))
+}
+
+/// The steps [`beside_a_touch`] takes, each squaring how far off a contact it
+/// stands.
+// work-bound: construction — the pair of parameters reached is read as the level one
+const LEVEL_STEPS: usize = 4;
+
+/// **Where the curves run level beside a meeting read within the band of a
+/// touch**: the parameters, held to the two spans, of the contact in the
+/// plane of normal `n` (module docs) that `at` stands beside. A walk names a
+/// meeting by any pair within the band, and beside a touch those run along
+/// both curves some `√(2·e/κ)` to each side of it, where the two stand at an
+/// angle. Read there they seem to cross; read where they are level, how they
+/// curve apart says whether they do.
+///
+/// `None` where `at` is an angle of its own: neither curve bends and
+/// nowhere are they level, the way to the level pair leaves the band (by
+/// half the sine over the way), or the two stand apart by the escalation
+/// there.
+///
+/// **It does not say that the two touch.** Where they cross with no angle,
+/// neither bending to a side there, the steps halve the way to the crossing
+/// and no more, or reach one of two level pairs beside it. The sides read
+/// there may lie apart though the two cross within the band. A walk does not
+/// settle at such a crossing, and its refusal is what a caller answers by.
+///
+/// # Errors
+///
+/// The band's escalation, where the gap at the level pair is in it.
+pub fn beside_a_touch<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    at: (T, T),
+    n: Vec3<T>,
+    band: Band,
+) -> Result<Option<(T, T)>, Indeterminate> {
+    let (mut s, mut t) = at;
+    for _ in 0..LEVEL_STEPS {
+        let [ds, dt] = contact(a, b, (s, t), n);
+        (s, t) = (s + ds, t + dt);
+    }
+    if !(s.is_bounded() && t.is_bounded()) {
+        return Ok(None);
+    }
+    let (s, t) = (a.held_param(s), b.held_param(t));
+    let sine = {
+        let (da, db) = (a.carrier().deriv(at.0), b.carrier().deriv(at.1));
+        n.dot(da.cross(db)).abs() / (da.norm() * db.norm())
+    };
+    let (p, q) = (a.carrier().eval(s), b.carrier().eval(t));
+    let dip = (p - a.carrier().eval(at.0)).norm() * sine * T::from_f64(0.5);
+    let past = |row: PolishRead, gap: Margin<T>| match decide(row, gap, band) {
+        Ok(sign) => Ok(sign == Sign::Positive),
+        Err(diag) => Err(diag.erased()),
+    };
+    if past(PolishRead::LevelDip, Margin::of(dip))?
+        || past(PolishRead::LevelGap, Margin::norm3(q - p))?
+    {
+        return Ok(None);
+    }
+    Ok(Some((s, t)))
 }
 
 /// The Newton step of the contact's two equations from `(s, t)`, in the

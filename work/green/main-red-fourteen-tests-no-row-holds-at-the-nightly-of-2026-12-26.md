@@ -1,7 +1,7 @@
 ---
-id: main-red-thirteen-tests-no-row-holds-at-the-nightly-of-2026-12-26
+id: main-red-fourteen-tests-no-row-holds-at-the-nightly-of-2026-12-26
 kind: issue
-title: main red: thirteen tests newly red in the nightly of 2026-12-26 that no row names
+title: main red: fourteen tests newly red in the nightly of 2026-12-26 that no row names
 status: open
 opened: 2026-12-26
 priority: P2
@@ -9,9 +9,8 @@ cost: M
 ---
 
 Nightly 51902506956, main at 8ac85a28f1. Of its failures, 52 were not in the
-nightly before it (51731502766, at 977a256b55); these thirteen of the 52 are
-named by no row I could find by a search for the test's name. The rest have
-one. "Newly" is against that one nightly; no earlier one was compared.
+nightly before it (51731502766, at 977a256b55); these fourteen of the 52 have
+no open row that a search for the test's name finds. The rest have one. "Newly" is against that one nightly; no earlier one was compared.
 
 - `a_body_on_a_rods_cap_glues_as_its_rim_reads::a_corner_in_band_far_off_leaves_the_walls_side_read` (eps 1E-06): `crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs:704`
 - `a_part_turn_of_a_spindle_capped_frustum_finishes_at_home::a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume` (eps least): `crates/sweep/tests/a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs`
@@ -24,6 +23,7 @@ one. "Newly" is against that one nightly; no earlier one was compared.
 - `emit_union_borders::an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches` (eps 1E-06, eps default, eps least): `crates/editor-core/tests/emit_union_borders.rs:2671:5`
 - `near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed` (eps 1E-06): `crates/sweep/tests/near_tangent_pierce_poses.rs:422:5`
 - `review_chamfer_r1_probes::the_chamfers_probe_rows_are_exactly_its_own_questions` (all-features): `crates/sweep/tests/review_chamfer_r1_probes.rs:322:5`
+- `tilted_sphere_pair_k_rows::a_carved_balls_meridian_fragments_record_no_clearance_charge` (all-features): `crates/sweep/tests/tilted_sphere_pair_k_rows.rs:93:17`, "a clearance recorded -0e0, under the metre floor". The closed row `work/topo/the-carved-balls-clearance-row-is-vacuous-on-main.md` is on this test but another failure: there no clearance was asked.
 - `two_bodies_on_one_plane_that_never_touch_are_never_glued::two_bodies_that_never_touch_are_never_glued` (eps 1E-06): `crates/editor-core/tests/two_bodies_on_one_plane_that_never_touch_are_never_glued.rs`
 - `union_fold_face_face_touch::a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are` (eps 1E-06): `crates/editor-core/tests/union_fold_face_face_touch.rs:160:5`
 

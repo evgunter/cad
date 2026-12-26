@@ -6643,11 +6643,13 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
 /// halves a seam cuts a bore into are one cylinder, so whichever holds the
 /// foot answers. A wall that ends on the cylinder where they meet, a
 /// plug's side across its bore, holds no such point. `false` where
-/// anything there is undecided, and for a cone, whose second meeting is
-/// not parallel to the line.
+/// anything there is undecided, and for a cone, whose second meeting is not
+/// parallel to the line. What the search went without leaves one reading on the
+/// record where a smaller box may settle it, since some members of the box may
+/// then be through.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not, but for one reading of what it went without over a box"
 )]
 fn wall_comes_back<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -6685,12 +6687,32 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
     let foot = c + (past - c).normalize() * (p - c).norm();
     let along = |at: Point3<T>| e.p0 + (at - p);
-    let positive = |name, m| matches!(decide(name, Margin::of(m), band), Ok(Sign::Positive));
+    // What the search went without, which some member of a box may be shown: the
+    // parts of the search that are read whole, by their records, and the runs by
+    // what was refused of them.
+    let open = core::cell::Cell::new(Wanting::default());
+    let note = |left: &k_stats::Recorded| open.set(open.get().then(Wanting::left_by(left)));
+    let positive = |name: CensusRead, m| decide(name, Margin::of(m), band) == Ok(Sign::Positive);
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
-        let unread = |_, _, refused: &mut Vec<()>| refused.push(());
-        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), unread)
+        let refused = |_, why: crate::line_runs::FaceUnread, _: &mut Vec<()>| {
+            let left = why.may_be_inside();
+            note(&k_stats::Recorded {
+                escalations: (left.into_iter())
+                    .map(|source| k_stats::Escalation { source })
+                    .collect(),
+                ..Default::default()
+            });
+        };
+        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), refused)
             .unwrap_or_default()
+    };
+    // A part of the search read whole: an open reading of it that a smaller box
+    // may settle may let a member go on, at a zero as at a sign.
+    let whole = |part: &dyn Fn() -> bool| {
+        let read = geom_core::k_stats::sealed(part);
+        note(read.recorded());
+        read.splice()
     };
     let behind = |f| {
         let (p0, p1) = (along(foot), along(foot) + e.dir.get() * e.len);
@@ -6710,24 +6732,32 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
-    // Found through, its decisions are the answer; else the wall is clear
-    // by what it parts by, and nothing rests on them.
-    geom_core::k_stats::sealed(|| {
+    let read = geom_core::k_stats::sealed(|| {
         let walls = runs(wall, past);
         !walls.is_empty()
             && body
                 .faces()
                 .map(|(f, _)| f)
                 .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
-                .filter(|&f| matches!(surface(f), geom::Surface::Cylinder { .. }) && behind(f))
+                .filter(|&f| {
+                    matches!(surface(f), geom::Surface::Cylinder { .. }) && whole(&|| behind(f))
+                })
                 .flat_map(|f| runs(f, foot))
                 .any(|(b0, b1)| {
-                    walls
-                        .iter()
-                        .any(|&(a0, a1)| positive(CensusRead::SpanGap, a1.min(b1) - a0.max(b0)))
+                    let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
+                    let shared = |a| positive(CensusRead::SpanGap, meets(a));
+                    whole(&|| walls.iter().any(shared))
                 })
-    })
-    .splice_where(|&through| through)
+    });
+    // Found through, its decisions are the answer. Else the wall is clear by
+    // what it parts by, and nothing rests on them, but where the search went
+    // without a reading that a smaller box may settle: some members may be
+    // through, which is another answer, so that reading stands.
+    let through = read.splice_where(|&through| through);
+    if !through && open.get().may_settle() {
+        let _ = open.get().rests();
+    }
+    through
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:
@@ -22163,27 +22193,15 @@ mod tests {
     #[test]
     fn the_isolator_pair_answers_false_with_the_door_in_hand_too() {
         let tol = Tol::witness();
-        let post: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-            0.0,
-            0.5,
-            tol,
-        );
-        let shelf: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-            0.5,
-            0.54,
-            tol,
-        );
+        let seat = crate::test_support_fixtures::straddle_seat(tol);
         let block: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
             &[(0.10, 0.30), (0.30, 0.30), (0.30, 0.50), (0.10, 0.50)],
             0.5,
             0.54,
             tol,
         );
-        let post_top = post.top_face;
-        let mut body = post.body;
-        let _ = crate::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
+        let post_top = seat.post_top;
+        let mut body = seat.body;
         let bkeys = crate::graft_disjoint_all_keyed(&mut body, &block.body).unwrap();
         let block_bottom = bkeys.face(block.bottom_face).unwrap();
         for region in [Some(RegionLane::certified()), None] {
