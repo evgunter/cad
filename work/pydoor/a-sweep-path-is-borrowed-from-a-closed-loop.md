@@ -45,3 +45,12 @@ or the open-chain vocabulary directly is this program's call.
 ## Merged from `pncad-py-exposes-path-start-frame-but-no-curve-value-door` (2026-12-24)
 
 `Frame.path_start_frame` retired (PR 6465), so the title of that row no longer holds. What does: Python has no curve value at all (no `eval` or `ders1`), so a script cannot place a section at a station along a spine, as the tour's `tube_place` does, and has no spelling of `RigidMotion::turned_onto`. A curve object, or one `station_frame(path, t)` door, would do.
+
+## 2026-12-26 (DEMOS)
+
+The open chain is built (`profile::OpenPath`), and a document sweeps along one
+(`Node::Path`, `Node::Sweep`), so `skinned.rs` no longer borrows its arc from a
+closed loop. What is left for a kernel caller is the chain's curve:
+`sweep_geometry` and `sweep_body` take a `NurbsCurve3`, and the scene takes the
+chain's one leg out and converts it by `segment_curve`. `compose_chain` still
+has no caller outside `geom`.
