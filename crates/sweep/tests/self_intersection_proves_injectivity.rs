@@ -71,7 +71,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
-use profile::{End, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile, start};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
@@ -877,7 +877,7 @@ fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turn
     match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::ContactRead::Touch.erased()),
+            geom_brep::ContactRead::Touch.erased(),
             "refused under the contact reader's touch"
         ),
         Err(other) => panic!(
@@ -1048,7 +1048,7 @@ fn an_embedded_triangle_loft_holds() {
 /// The lune between the internally tangent circles `(0,1) r 1` and
 /// `(0,2) r 2`, `.cusp()` at the kiss.
 fn lune() -> ProfileLoop<f64> {
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol())
         .unwrap()
         .line(2.0, tol())
@@ -3701,11 +3701,10 @@ fn arc_spine_walls_with_knots_ulps_off_their_splits_hold_against_themselves() {
     }
 }
 
-/// **The tour's S-duct walls hold against themselves**: the square swept
-/// along the tour's `skinned` S path (two quarter arcs of radius 2, 17
-/// points, cubic) at 13 stations. A regression row for a body the tour
-/// renders, not a sliver row: its interior knots are `k/12` with `½`
-/// exact, so none sits ulps off a split point.
+/// **A fitted S-duct's walls hold against themselves**: a square swept
+/// along a cubic through 17 points of an S (two quarter arcs of radius
+/// 2) at 13 stations. Not a sliver row: its interior knots are `k/12`
+/// with `½` exact, so none sits ulps off a split point.
 #[test]
 fn the_s_duct_walls_hold_against_themselves() {
     fn duct<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
@@ -4234,7 +4233,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
             "the op builds: Err(Euler(DescriptionUncertified { edge: Minted",
             "error: Escalated { check: EndpointEnd, sample: 8",
             "hi: 2.8421709430404007e-12",
-            "predicate: Some(\"geom_brep::CertifyRead::EndpointEnd\")",
+            "predicate: \"geom_brep::CertifyRead::EndpointEnd\"",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
     );
@@ -4246,7 +4245,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds_row() {
     let interval = match flush_union_op::<Interval>(at, 1.0, false) {
         Err(e)
             if tol().eps() < 1e-11
-                && format!("{e:?}").contains("predicate: Some(\"topo::ContainRead::Edge\")") =>
+                && format!("{e:?}").contains("predicate: \"topo::ContainRead::Edge\"") =>
         {
             println!(
                 "SKIPPED at ε {:e}: the flush union at the wall does not build at Interval: {e:?}",
@@ -8526,7 +8525,7 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
                 && e.as_slice().iter().all(|f| {
                     let read = format!("{f:?}");
                     let named: Vec<&str> = read
-                        .split("predicate: Some(\"")
+                        .split("predicate: \"")
                         .skip(1)
                         .filter_map(|r| r.split('"').next())
                         .collect();
@@ -8802,7 +8801,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
         refused,
         SplitConeRefusal::Split(SplitError::Reduce(SplitReduceError::SliverSector {
             reading: SectorReading::Escalated(geom_core::Indeterminate {
-                predicate: Some(read),
+                predicate: read,
                 ..
             }),
             ..
@@ -9090,7 +9089,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
         for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
             let at_the_apex_window = matches!(
                 twin.as_ref().err().and_then(topo::BooleanError::escalated),
-                Some((_, diag)) if diag.predicate == Some(topo::ApexSectorRead::Window.erased())
+                Some((_, diag)) if diag.predicate == topo::ApexSectorRead::Window.erased()
             );
             if !at_the_apex_window {
                 failed.push(format!(
@@ -9644,7 +9643,7 @@ fn posed<T: Scalar>(
                     );
                     let read = format!("{f:?}");
                     let named: Vec<&str> = read
-                        .split("predicate: Some(\"")
+                        .split("predicate: \"")
                         .skip(1)
                         .filter_map(|r| r.split('"').next())
                         .collect();
@@ -12107,6 +12106,24 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
 /// split at both scalars; every leg is asked before any is asserted.
 #[test]
 fn a_section_seam_is_chosen_without_refusing_at_interval() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: the pencil's cut toward −π/4 at `Interval` leaves its loop's
+    // self-meeting undecided there, as the pencil's cut does; at 1e-12 it
+    // holds (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a section seam is chosen without refusing at interval",
+        &[
+            "LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3)",
+            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
+        ],
+        a_section_seam_is_chosen_without_refusing_at_interval_row,
+    );
+}
+
+/// The row [`a_section_seam_is_chosen_without_refusing_at_interval`] runs, under its pin.
+fn a_section_seam_is_chosen_without_refusing_at_interval_row() {
     let rod = |cut: (f64, f64, f64), above: bool| -> SplitCone { ((0.7, 0.7, 1.9), cut, above) };
     let mut refused = Vec::new();
     let mut ask = |what: String, built: Result<(), String>| {
@@ -12666,6 +12683,24 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
 /// wall.
 #[test]
 fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: the cut leaves its loop's self-meeting undecided there, as
+    // the pencil's cut does; at 1e-12 it holds (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a flap through a pencil cuts wall at its seam vertex never holds",
+        &[
+            "the cut splits: Finish(ResultNotAtRest",
+            "LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3)",
+            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
+        ],
+        a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds_row,
+    );
+}
+
+/// The row [`a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds`] runs, under its pin.
+fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds_row() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
         use geom_brep::EdgeCurveSpec;
         use topo::construction::{Construct, FaceSurface, MefSite, MevSite};

@@ -20,3 +20,16 @@ Found by the read door's review (PR 8459); it predates the door. The
 fix reads the order as a margin (`tb − ta`) through `Decide::sign_within`,
 or names why an upper-end order is the reading this site wants.
 (BOXFINISH read-door lane)
+
+## Read 2026-12-26 (nothing run)
+
+The comparison is still there, now spelled `certified_hi(ta) < certified_hi(tb)`
+in the closure `after` of `face_reading.rs`, still inside `Place::decide`.
+Which pairs reach it: only a cone's apex against each meeting already found.
+`after` is called once, as `after(&apex, m)`, in the arm that inserts the
+pose's singular point, and both must be `OnSpan::Inside`. The other meetings
+keep the order they arrive in.
+A refused enclosure makes `certified_hi` `NaN`, so the comparison is false and
+the apex is placed after that meeting with nothing refused.
+`after` returns `bool`, so a decided order needs it, and the insertion loop, to
+carry a refusal.

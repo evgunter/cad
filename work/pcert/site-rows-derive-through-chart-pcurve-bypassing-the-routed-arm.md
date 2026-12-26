@@ -39,3 +39,16 @@ What a fix owes is one of two things. Either hand the scalar's fitted
 door to the site mint from the doors whose bound is already
 `AtRestPolicy` (`set_edge_curve` is one), or audit that every public
 door reaching a net-carrying analytic face has a closing mint.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. The site mint is now in `topo/src/pcurves/site.rs`: it calls
+`certify_walked(derived, chart.surface(), band, None)`, and any refusal
+becomes `SiteRows::Clear`. The other callers outside tests (`complete.rs`,
+`mint.rs`, `tier3.rs`) pass `Some(&fitted)`.
+
+The first option is reachable in type: `set_edge_curve` is on
+`impl<T: AtRestPolicy> Describing<T>` (`wedge_reach/describing.rs`), and its
+rows come from `description_rows`. The Euler operators' rows come from
+`plan_site_rows` (`euler.rs`), so the two families can take different doors.
+Not checked: which of the Euler operators' own bounds are `AtRestPolicy`.

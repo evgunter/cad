@@ -738,10 +738,13 @@ fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) 
         let (doc, profile) = crate::fixture::insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
-                    radius: Formula::named(VarName::from_static("r"), Dimension::Length),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                        radius: Formula::named(VarName::from_static("r"), Dimension::Length),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -1055,13 +1058,13 @@ fn a_traced_boss_over_its_depth() -> (
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cylinder, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, footprint) = crate::fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(s6::boss_steps())],
+            loops: vec![LoopProgram::Chain(s6::boss_steps()).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,

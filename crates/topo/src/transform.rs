@@ -12,9 +12,8 @@
 //! # Contract
 //!
 //! The map is an [`Isometry`], exact apart from rounding: a
-//! [`RigidMotion`] (rigidity carried by the witness it was minted as,
-//! or admitted within rounding at the `f64` door,
-//! [`RigidMotion::check_rigid`]) or a [`crate::Reflection`] (a
+//! [`RigidMotion`] (rigidity carried by the witness it was minted as)
+//! or a [`crate::Reflection`] (a
 //! Householder matrix decided at its own door). A scale has no spelling
 //! as either; a uniform one is affinely self-consistent, so no check on
 //! the image would catch it, and the type is what keeps it out.
@@ -60,7 +59,7 @@
 //! - a pending surface slot has no geometry and stays pending;
 //! - approximating surfaces: the offset description's base net and the
 //!   fit net by the full affine map, `d` negated under a reflection,
-//!   the window kept (`map_approx`); its slot carries the certificate
+//!   the window kept (`map_approx_under`); its slot carries the certificate
 //!   with the support it was derived on ([`crate::SurfaceSlot::carried`]).
 
 use std::sync::Arc;
@@ -245,8 +244,7 @@ pub(crate) enum Hand {
 /// length the gate compares against ε.
 ///
 /// Each arm is exact apart from rounding at its door: a motion is
-/// minted by its own constructors, or admitted within rounding as the
-/// nearest rotation ([`RigidMotion::check_rigid`]); a reflection is decided at
+/// minted by its own constructors; a reflection is decided at
 /// [`crate::Reflection::across`].
 #[derive(Clone, Copy, Debug)]
 pub enum Isometry<T: Real> {
@@ -317,7 +315,7 @@ fn map_frame<T: Real>(iso: &Isometry<T>, f: &geom::Frame<T>, axial: bool) -> geo
 /// An analytic frame's image is [`map_frame`]'s, a plane's normal the axial
 /// one.
 fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>, TransformError> {
-    let (map, hand) = (&iso.to_affine(), iso.hand());
+    let map = &iso.to_affine();
     let mapped = |f: &geom::Frame<T>, axial: bool| map_frame(iso, f, axial);
     Ok(match *s {
         // The normal is the face's outward side, so the inside-out
@@ -348,6 +346,13 @@ fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>,
             frame: mapped(&carrier_frame, false),
             radius,
         },
+        Surface::Spheroid {
+            frame: carrier_frame,
+            radii,
+        } => Surface::Spheroid {
+            frame: mapped(&carrier_frame, false),
+            radii,
+        },
         Surface::Torus {
             frame: carrier_frame,
             ring,
@@ -367,7 +372,7 @@ fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>,
         // certificate to re-derive and no fit door to reach
         // (`NurbsSurface::map_points` states what the caller owes).
         Surface::Nurbs(ref n) => Surface::Nurbs(Arc::new(n.map_points(|p| map.transform_point(p)))),
-        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, a))),
+        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx_under(iso, a))),
     })
 }
 
@@ -380,15 +385,6 @@ pub(crate) fn map_surface_under<T: Real>(
     map_surface(iso, s)
 }
 
-/// An approximating surface under `iso`: the slot's carrying door's
-/// map of the surface its certificate is about.
-pub(crate) fn map_approx_under<T: Real>(
-    iso: &Isometry<T>,
-    a: &geom::ApproxSurface<T>,
-) -> geom::ApproxSurface<T> {
-    map_approx(&iso.to_affine(), iso.hand(), a)
-}
-
 /// **The mapped approximating surface**: the offset description's base
 /// net and the fit net by the full affine map (weights and knots are
 /// invariants of it), `d` negated under a reflection, the window kept.
@@ -399,20 +395,40 @@ pub(crate) fn map_approx_under<T: Real>(
 /// under a reflection. The slot carries the certificate across with the
 /// support it was derived on, so the finish derives it again on the
 /// image (O5).
-fn map_approx<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
+///
+/// A screw's wall maps by its frame and its curve. A reflection keeps the
+/// axis and the heights along it and turns the other way about it, so the
+/// climb changes sign: the image is a screw of the other hand.
+pub(crate) fn map_approx_under<T: Real>(
+    iso: &Isometry<T>,
     a: &geom::ApproxSurface<T>,
 ) -> geom::ApproxSurface<T> {
+    let map = &iso.to_affine();
     let old = a.spec();
-    let geom::SurfaceDescription::Offset { ref base, d } = old.description;
-    let base = Arc::new(base.map_points(|p| map.transform_point(p)));
-    let d = match hand {
-        Hand::Proper => d,
-        Hand::Improper => -d,
+    let handed = |x: T| match iso.hand() {
+        Hand::Proper => x,
+        Hand::Improper => -x,
+    };
+    let description = match &old.description {
+        geom::SurfaceDescription::Offset { base, d } => geom::SurfaceDescription::Offset {
+            base: Arc::new(base.map_points(|p| map.transform_point(p))),
+            d: handed(*d),
+        },
+        geom::SurfaceDescription::Screw(swept) => {
+            let (curve, stretch) = map_curve(iso, &swept.curve);
+            geom::SurfaceDescription::Screw(geom::SweptByScrew {
+                screw: geom::Screw {
+                    frame: map_frame(iso, &swept.screw.frame, false),
+                    climb: handed(swept.screw.climb),
+                },
+                curve,
+                span: (swept.span.0 * stretch, swept.span.1 * stretch),
+                rise: swept.rise,
+            })
+        }
     };
     geom::ApproxSurface::new(geom::SurfaceSpec {
-        description: geom::SurfaceDescription::Offset { base, d },
+        description,
         fit: old.fit.map_points(|p| map.transform_point(p)),
         window: old.window,
     })
@@ -441,18 +457,23 @@ pub(crate) fn map_carrier_stretched<T: Real>(
     iso: &Isometry<T>,
     c: &Curve3<T>,
 ) -> Result<(Curve3<T>, T), TransformError> {
+    Ok(map_curve(iso, c))
+}
+
+/// [`map_carrier_stretched`]'s map.
+fn map_curve<T: Real>(iso: &Isometry<T>, c: &Curve3<T>) -> (Curve3<T>, T) {
     let map = &iso.to_affine();
     // A conic's frame: the frame's own image under a motion, and under a
     // reflection the axial axis, so the image keeps its parameter.
     let frame = |f: &geom::Frame<T>| map_frame(iso, f, true);
-    Ok((
+    (
         match *c {
             Curve3::Line(geom::Line { origin, dir }) => {
                 // An isometry's image of a unit direction: measured, and
                 // squared past its rounding with the parameter stretched
                 // to match.
                 let (dir, stretch) = dir.through_isometry(map.linear);
-                return Ok((Curve3::line(map.transform_point(origin), dir), stretch));
+                return (Curve3::line(map.transform_point(origin), dir), stretch);
             }
             // A rigid map preserves the sizes and the frame's orthonormality —
             // the ellipse's axis ordering transfers unchanged, so no
@@ -498,7 +519,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
             }
         },
         T::one(),
-    ))
+    )
 }
 
 /// Applies the rigid motion to every geometric datum of `body`, returning
@@ -692,6 +713,7 @@ impl OrientationClass {
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Self::Analytic,
             Surface::Nurbs(_) | Surface::Approx(_) => Self::Net,
@@ -1585,27 +1607,26 @@ mod chain_rows {
     /// **A brick moved a thousand times by a map stated a little off rigid
     /// keeps its frames and lines rigid and its ends on its vertices**:
     /// the map is a rotation whose columns are scaled by `1 + 4ε`, which
-    /// [`RigidMotion::check_rigid`] admits as the rotation nearest it,
+    /// the suites' door takes as the rotation nearest it,
     /// applied a thousand times to a `2 m` brick. Applied as given, it
     /// would stretch the brick by about `4ε` a move. Each surface's frame
-    /// stays within the door's rounding, each line unit to its rounding,
+    /// stays within the mint invariant, each line unit to its rounding,
     /// each line edge's ends within `2e-13 m` of its vertices, and the
     /// body valid at tier 3. Red with the frames' images stored as
-    /// computed (they drift until they fail the door), and under the line
-    /// door keeping every image.
+    /// computed (they drift off their rotation), and under the line door
+    /// keeping every image.
     #[test]
     fn a_brick_moved_by_a_motion_off_rigid_keeps_its_frames_and_its_ends() {
         // Each move translates the brick; a small step keeps a thousand
         // of them inside the session box.
-        use super::{Curve3, CurveGeom, RigidMotion, transform_rigid};
+        use super::{Curve3, CurveGeom, transform_rigid};
         use geom_core::{Affine3, Point3, UnitVec3};
         let tol = Tol::witness();
         let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, -0.7, 0.64), 0.83);
         let off = 1.0 + 4.0 * f64::EPSILON;
         let scaled =
             Affine3::from_parts(turn.linear.map(|x| x * off), Vec3::new(0.01, -0.02, 0.03));
-        let motion =
-            RigidMotion::check_rigid(&scaled).expect("the door admits a column 8ε off unit");
+        let motion = geom_core::test_support::rigid(&scaled, tol);
         let mut body =
             crate::test_support_fixtures::brick::<f64>((-1.0, 1.0), (-0.5, 0.5), (0.0, 0.5), tol);
         for _ in 0..1000 {
@@ -1613,9 +1634,10 @@ mod chain_rows {
         }
         for (_, s) in body.described_surfaces() {
             if let Some(frame) = s.frame() {
+                let (axis, seam) = geom_core::test_support::polar_distance(&frame.motion());
                 assert!(
-                    RigidMotion::check_rigid(&frame.motion().to_affine()).is_ok(),
-                    "a surface's frame stays within the door's rounding: {frame:?}"
+                    axis.max(seam) <= 4.0 * geom_core::UNIT_ROUNDOFF,
+                    "a surface's frame stays within the mint invariant: {frame:?}"
                 );
             }
         }

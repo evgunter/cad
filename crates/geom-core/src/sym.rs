@@ -975,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -4275,12 +4275,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // opaque `copysign` atom is never minted (`manifest`
             // carries the predicate, the two identities and the
             // signed-zero edge that makes the predicate STRICT).
-            if node.op == SymOp::Copysign
-                && f_sign
-                && manifest::positive(b, sess)
-                && let Some(m) = manifest::magnitude(a, sess)
-            {
-                return Some(m);
+            if node.op == SymOp::Copysign && f_sign && manifest::positive(b, sess) {
+                return Some(manifest::magnitude(a, sess));
             }
             // The same rule's NEGATIVE arm: `copysign(Y, X) = −|Y|`
             // wherever the form of `X` is manifestly NEGATIVE (the
@@ -4288,8 +4284,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             if node.op == SymOp::Copysign
                 && f_sign
                 && manifest::negative(b, sess)
-                && let Some(m) = manifest::magnitude(a, sess)
-                && let Some(m) = m.neg()
+                && let Some(m) = manifest::magnitude(a, sess).neg()
             {
                 return Some(m);
             }
@@ -5809,9 +5804,49 @@ impl<T: Real> Real for Sym<T> {
         Self::bound(T::from_bound(b), b.get())
     }
 
-    /// The lane scalar's.
+    /// The reading of the value's ends (`Sym::door_ends`), and the lane
+    /// scalar's where the value's own number is its read.
     fn told_reading(&self) -> crate::told::Reading {
-        self.own_number().told_reading()
+        self.read_as(|e| e.told_reading(), |x| x.told_reading())
+    }
+
+    /// At a lane that speaks for no box, the lane's answer. Over a box:
+    /// one node, which is one expression and so one real at every member;
+    /// two numbers that are one point, that value at every member; or two
+    /// brackets with the same ends whose difference is proven zero by the
+    /// structural question ([`crate::Expression::proves_zero`]: a stored
+    /// vertex and the end its carrier evaluates). Brackets that agree say
+    /// nothing alone; they only spare the question where they do not. A
+    /// margin whose number bounds another real than its node's
+    /// (`scalar::NumberOf`) is one with nothing past a point, its copy
+    /// included: two bounds of two reals can share an identity and a
+    /// bracket, and nothing held there tells them apart.
+    fn same_number(self, other: Self) -> bool {
+        let (a, b) = (self.own_number(), other.own_number());
+        let Some((x, y)) = read::LaneBox::over_a_box(a).zip(read::LaneBox::over_a_box(b)) else {
+            return a.same_number(b);
+        };
+        if x.point_value().is_some_and(|v| y.point_value() == Some(v)) {
+            return true;
+        }
+        let refused = (self.is_poison(), other.is_poison());
+        if refused.0 || refused.1 {
+            return refused.0 && refused.1;
+        }
+        if self.bounds_another_real() || other.bounds_another_real() {
+            return false;
+        }
+        if self.node() == other.node() {
+            return true;
+        }
+        if x.is_poison() || y.is_poison() {
+            return false;
+        }
+        x.same_number(y)
+            && (self - other)
+                .expression()
+                .and_then(crate::Expression::proves_zero)
+                .is_some()
     }
 
     fn zero() -> Self {
@@ -5902,12 +5937,21 @@ impl<T: Real> Real for Sym<T> {
         Self::of(SymOp::Abs, 0, [self])
     }
 
+    /// Poison only where the value's own number is and its expression is
+    /// not shown defined at every member ([`Sym::door_ends`]): a caller
+    /// that reads `true` refuses the value for having no reading, and a
+    /// value with ends has one.
     fn is_poison(self) -> bool {
-        self.own_number().is_poison()
+        self.own_number().is_poison() && self.door_ends().is_none()
     }
 
+    /// Where the value's own number is not bounded, whether its ends are
+    /// ([`Sym::door_ends`]): a caller that reads `true` may lever by the
+    /// value at every member, which the ends show as the number does. An
+    /// uncertified number with finite ends reads bounded here as it does
+    /// at the lane's scalar: this says nothing of a domain.
     fn is_bounded(self) -> bool {
-        self.own_number().is_bounded()
+        self.own_number().is_bounded() || self.door_ends().is_some_and(Real::is_bounded)
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5985,14 +6029,58 @@ impl<T: Real> Real for Sym<T> {
     }
 }
 
-/// The bracket is the value channel's, verbatim: the DAG carries no
-/// numbers of its own and is never read here.
-// sole-bounds: impl — the symbolic tier's bracket delegation (ERROR-DESIGN E12): a `Sym<T>` carries
-// `T`'s bracket verbatim because the DAG holds no numbers of its own, and nothing in this impl
-// reads one — the two accessors forward and return
+impl<T: Real> Sym<T> {
+    /// **The one view of a moving value's ends** (ERROR-DESIGN E12,
+    /// [`read`]): over a box, a value whose expression reaches a
+    /// parameter bracketed with real width is its expression, and its
+    /// ends are its own number's met with its expression's enclosure over
+    /// the box. Every read of a bracket at `Sym` asks here first:
+    /// [`Bounds::ends`], [`CertifiedEnclosure`]'s, [`SpanLocate`]'s, and
+    /// [`Real::is_poison`], [`Real::is_bounded`] and
+    /// [`Real::told_reading`].
+    ///
+    /// `None` where the value's own number is its read, a refusal
+    /// included: at a lane that speaks for no box, with no session, once a
+    /// bracket the session held was moved, for a margin whose number bounds
+    /// another real than its node's ([`Sym::over_its_box`]), and for the
+    /// values [`Real::meet_readings`] names, which the door does not narrow.
+    ///
+    /// **They hold the value's real at every member, and at a step no more
+    /// than that.** A member's own `f64` build computes a rounded number.
+    /// Where an argument cancels to exactly a step (`floor(h + h)` with
+    /// `h = (x + ½) − x`), the ends are on the real's side and a member's
+    /// rounding can land on the other. A read that takes a structure from
+    /// such ends takes the real's, which may not be the one a member's
+    /// build took, so it has to be one that either choice serves.
+    ///
+    /// **Not every read of a value is of its ends.** A read that names
+    /// the number the build computed with ([`SpanLocate::point_value`]
+    /// and what stands on it: whether two records hold one value, which
+    /// knot a value is) stays on the number: there it is the `f64`
+    /// build's own, and the door's enclosure of the real, a point where
+    /// the expression cancels, need not be.
+    fn door_ends(self) -> Option<crate::Interval> {
+        read::ends(self.node(), self.over_its_box()?)
+    }
+
+    /// **The read of this value**: `door` of its ends
+    /// ([`Self::door_ends`]), or `own` of its own number where that is its
+    /// read.
+    fn read_as<R>(self, door: impl FnOnce(crate::Interval) -> R, own: impl FnOnce(T) -> R) -> R {
+        match self.door_ends() {
+            Some(ends) => door(ends),
+            None => own(self.own_number()),
+        }
+    }
+}
+
+/// The ends of the value over the box ([`Sym::door_ends`]), and its own
+/// number's where that is its read.
+// sole-bounds: impl — the symbolic tier's bracket (ERROR-DESIGN E12): a moving `Sym<T>`'s ends are
+// the read door's and every other value's are `T`'s, and nothing in this impl compares one
 impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
-        self.own_number().ends()
+        self.read_as(Bounds::ends, Bounds::ends)
     }
 
     fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
@@ -6000,27 +6088,20 @@ impl<T: Bounds> Bounds for Sym<T> {
     }
 }
 
-/// Certification delegates: whether the computation was defined on the
-/// whole box is a question about the numeric channel, and the symbolic
-/// tier neither widens nor narrows the answer.
+/// Certification reads the ends' own refusal: a value invalid at its own
+/// number certifies where its expression is shown defined at every
+/// member of the box ([`Sym::door_ends`]), and refuses everywhere else
+/// its number does.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     fn bracket_read(self) -> crate::Interval {
-        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
-        //   own enclosure, read outside E12's read door
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — an interim:
+        //   the lane is handed the value's ends, the read door's, and what it computes from them
+        //   is read operation by operation; its final state computes in the scalar
         crate::Interval::from_certified(self)
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {
-        self.own_number().certified_bracket()
-    }
-
-    const DOOR: bool = true;
-
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        let over = self.over_its_box()?;
-        read::bracket(self.node(), over)?
-            .ends()
-            .map(crate::Ends::pair)
+        self.read_as(|e| e.certified_bracket(), |x| x.certified_bracket())
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
@@ -6043,37 +6124,44 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     }
 }
 
-/// Span selection is STRUCTURE selection and reads the value channel;
-/// the hull mints a `Hull` node keyed by the two operands' ids (never by
-/// their forms — see [`SymOp::Hull`]).
+/// The spans a value can lie in, its sign over every member and its ends
+/// are read off its ends ([`Sym::door_ends`]); the one number it locates
+/// by is its own ([`SpanLocate::point_value`]). The hull mints a `Hull`
+/// node keyed by the two operands' ids (never by their forms — see
+/// [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.own_number().locate_spans(knots)
+        self.read_as(|e| e.locate_spans(knots), |x| x.locate_spans(knots))
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
         self.hull(other)
     }
 
+    /// The value's own number, over a box too: a point there is exact
+    /// arithmetic on points, so it is the `f64` build's number, which is
+    /// what a structure read off it (one value held twice, a knot named)
+    /// must be. The door's enclosure is of the real, and where an
+    /// expression cancels (`(x + ½) − x`) is a point the `f64` build's
+    /// rounded number need not be.
     fn point_value(self) -> Option<f64> {
         self.own_number().point_value()
     }
 
     fn structure_positive(self) -> bool {
-        self.own_number().structure_positive()
+        self.read_as(|e| e.structure_positive(), |x| x.structure_positive())
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {
         #[expect(
             clippy::disallowed_methods,
-            reason = "home: the value channel's own answer"
+            reason = "home: the ends' own answer, or the own number's"
         )]
-        let ends = self.own_number().unasked_ends();
-        ends
+        self.read_as(|e| e.unasked_ends(), |x| x.unasked_ends())
     }
 
     fn structure_ends(self) -> Option<crate::Ends> {
-        self.own_number().structure_ends()
+        self.read_as(|e| e.structure_ends(), |x| x.structure_ends())
     }
 
     /// A constant only when this value's node is the literal of its
@@ -6086,6 +6174,40 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn plain_constant(self) -> Option<f64> {
         let v = self.own_number().plain_constant()?;
         (!self.bounds_another_real() && self.node() == SymNode::literal(v).id()).then_some(v)
+    }
+
+    /// `read` where the scalar wrapped would read it, and `exact`
+    /// elsewhere: over a scalar with a tangent `exact`'s node would write
+    /// a constant for a value that moves.
+    ///
+    /// Whether the scalar wrapped reads is asked by what it runs, here and
+    /// in `moving_as`: a named question whether a scalar carries a tangent
+    /// would be one that a construction could select by, which DL5.3 rules
+    /// out.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut reads = false;
+        T::read_exactly([T::zero()], || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let by: Vec<T> = by.iter().map(|x| x.own_number()).collect();
+        let mut reads = false;
+        T::moving_as([T::zero()], &by, || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -6140,8 +6262,8 @@ impl<T: LaneBox> Sym<T> {
 fn note_undecided_between(
     ends: (f64, f64),
     witness: crate::Witness,
-    undecided: Indeterminate,
-) -> Indeterminate {
+    undecided: OpenSign,
+) -> OpenSign {
     note_witness(witness);
     count_decision(false);
     report::record(&Err(undecided), false, None, Some(ends));
@@ -6162,7 +6284,7 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, Indeterminate> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<SettledSign, OpenSign> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -6197,7 +6319,7 @@ impl<T: Decide> Sym<T> {
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
-                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => Decided {
+                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => SettledSign {
                     margin: d.margin.as_unasked(),
                     ..d
                 },
@@ -6229,9 +6351,9 @@ impl<T: Decide> Sym<T> {
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
-                Ok(Decided { margin, .. }) | Err(Indeterminate { margin, .. }) => margin,
+                Ok(SettledSign { margin, .. }) | Err(OpenSign { margin, .. }) => margin,
             };
-            return Ok(Decided {
+            return Ok(SettledSign {
                 sign: Sign::Zero,
                 margin: margin.as_proven(),
             });

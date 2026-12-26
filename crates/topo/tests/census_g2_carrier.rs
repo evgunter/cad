@@ -238,7 +238,7 @@ fn an_in_band_carrier_disagreement_escalates_naming_the_row() {
         Err(ChartRegionError::Escalated(diag)) => {
             assert_eq!(
                 diag.predicate,
-                Some(topo::ChartRegionRead::CarrierTilt.erased()),
+                topo::ChartRegionRead::CarrierTilt.erased(),
                 "the escalation names the row that could not decide: {diag:?}"
             );
         }
@@ -485,10 +485,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
     match r {
         Ok(o) => format!("Ok({o:?})"),
         Err(ChartRegionError::Escalated(diag)) => {
-            format!(
-                "Escalated({})",
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+            format!("Escalated({})", diag.predicate)
         }
         // By VARIANT only: a refusal that names a face names A's in one
         // order and B's in the other, which is the two descriptions
@@ -501,6 +498,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::TrimOffFace { .. } => "TrimOffFace",
                 ChartRegionError::MissingCache { .. } => "MissingCache",
                 ChartRegionError::ArmUnbounded { .. } => "ArmUnbounded",
+                ChartRegionError::KindUnbuilt { .. } => "KindUnbuilt",
                 ChartRegionError::SeamBranch { .. } => "SeamBranch",
                 ChartRegionError::LoopWinds { .. } => "LoopWinds",
                 ChartRegionError::RestOfSurface { .. } => "RestOfSurface",
@@ -615,7 +613,7 @@ fn near_parallel_pairs_never_contradict_and_agree_on_their_margins() {
     let ks = [2.0, 10.0, 30.0, 100.0, 300.0, 3000.0];
     let margin_of = |r: &Result<ChartOverlap, ChartRegionError>| match r {
         Err(ChartRegionError::Escalated(d)) => match d.margin.diagnostic_f64_for_error_text() {
-            geom_core::ErrorTextReading::Value(v) => d.predicate.map(|p| (p, v)),
+            geom_core::ErrorTextReading::Value(v) => Some((d.predicate, v)),
             _ => None,
         },
         _ => None,
@@ -788,7 +786,7 @@ fn the_band_edge_is_where_the_lemma_stops_and_the_margins_still_agree() {
     let base = slab(1.0);
     let margin_of = |r: &Result<ChartOverlap, ChartRegionError>| match r {
         Err(ChartRegionError::Escalated(d)) => match d.margin.diagnostic_f64_for_error_text() {
-            geom_core::ErrorTextReading::Value(v) => d.predicate.map(|p| (p, v)),
+            geom_core::ErrorTextReading::Value(v) => Some((d.predicate, v)),
             _ => None,
         },
         _ => None,

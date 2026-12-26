@@ -2,10 +2,13 @@
 id: the-operand-slot-door-cannot-write-a-read-through-a-role
 kind: issue
 title: The operand slot door cannot write a read's role (a frame's xy at a plane slot), nor change a body seat's index count
-status: open
+status: closed
 priority: P1
 opened: 2026-12-06
 cost: M
+branch: doctail/slot-role
+closed: 2026-12-26
+pr: 11540
 ---
 
 
@@ -15,6 +18,14 @@ The viewer's re-pick tool (`combine::RepickTool`, lowered by `DocSession::repick
 
 The same door keeps a body seat's indices (`BodyRead::at`) when it re-points the read, and the only door that writes one is `DocEdit::SetStructuralParam` on an index the seat already has (`set_slot`, `crates/editor-core/src/edit.rs`). So the viewer's re-pick writes a member read (`xs[i]`) over a seat of the same rank, the read and each index together in one step, but cannot change a seat's rank: a plain body over a member seat, or a member over a plain seat, keeps the old indices and is refused at the write. A seat-role-and-indices write on the operand door would close both.
 
+A draft's pull is a third. Off a datum or another body's face it is the plane read through its normal (or a frame through its `z`), which the insert writes (`pull_of`, `crates/viewer/src/session.rs`) and this door cannot. Only a pull against a normal is a plain read, a `Flip`. So the pull's re-pick takes a face of the drafted body alone and declines the rest in its own words (`RepickTool::feed_pull`, `RepickEvent::NotADraftedFace`), though it opens on such a pull and keeps it. No other plain spelling serves: the door refuses the flip of a flip through a role (`PoseFault::DoubleFlip`). `tests/re_pick_holds_its_read.rs` expects the refusal for every read through a role, so it is red once the door writes one.
+
 - 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
   yet*, and in the GUI, a split's or mirror's plane cannot be re-picked
   onto a datum, though it can be placed on one.
+
+## Closed
+
+By PR 11540. The slot door takes a read as an insert writes it
+(`crate::SeatRead`), its role or its indices with it, and one lowering
+(`lower_seat`) serves both doors.

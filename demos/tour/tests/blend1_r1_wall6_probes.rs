@@ -26,7 +26,7 @@ use demo_tour::booleans::at_rest;
 use pncad::authoring::p2;
 use pncad::geom::Curve3;
 use pncad::geom_core::Tol;
-use pncad::prelude::{Open, Start, fillet_edges};
+use pncad::prelude::{Start, fillet_edges, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop};
 use pncad::topo::{AtRestBody, Body, EdgeKey};
 
@@ -60,8 +60,7 @@ fn lily_lantern(tol: Tol) -> (Body<f64>, Rims) {
     let shoulder = (r_top - NECK_R) / NECK_HALF_ANGLE.tan();
     let t_mouth = shoulder + TOP + MOUTH;
     let t_end = t_mouth + LIP_DROP;
-    let meridian: ConstructedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let meridian: ConstructedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(NECK_R, 0.0), tol)
         .expect("throat disk")
         .line_to(p2(r_top, shoulder), tol)
