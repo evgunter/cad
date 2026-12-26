@@ -137,6 +137,7 @@ pub mod strut;
 // The lowering the sweep verbs share (its own docs say what is in it
 // and what deliberately is not); crate-internal, so not `pub`.
 mod swept;
+mod wrap;
 // The gate is the module's own subject — see its docs for why
 // `cfg(test)` cannot serve and what each arm buys. `doc(hidden)`
 // because this repo's rustdoc gate runs `--all-features`, which turns
@@ -159,8 +160,8 @@ pub use extrude::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
 };
 pub use loft::{
-    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles,
-    sweep_body,
+    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
+    loft_profiles, sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
@@ -187,8 +188,11 @@ pub use skin::{
     segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
-pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
+pub use strut::{
+    LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts, WallsMeet,
+};
 pub use swept::CosurfaceRead;
+pub use wrap::{Faced, FacedBy, WrapRead};
 
 pub mod blend;
 pub mod chamfer;

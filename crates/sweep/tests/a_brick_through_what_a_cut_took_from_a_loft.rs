@@ -235,7 +235,11 @@ fn right(
         "{name}: {want} for {read:?}"
     );
     let band = Band::linear(tol).unwrap();
-    let faces = topo::SolidFaces::of_body(&body).unwrap();
+    let solids: Vec<_> = body.solids().map(|(key, _)| key).collect();
+    let [solid] = solids[..] else {
+        panic!("{name}: one solid: {solids:?}");
+    };
+    let faces = topo::SolidFaces::of(&body, solid).unwrap();
     for p in shape.points() {
         let q = Point3::new(p[0], p[1], p[2]);
         let got = topo::point_in_solid_faces(&faces, q, band, tol).unwrap();

@@ -303,14 +303,12 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let w = p - apex;
             let h = w.dot(axis);
             let rho = (w - axis * h).norm();
-            let (s, c) = half_angle.sin_cos();
+            let (s, c) = slope.sin_cos();
             // Both nappes; fall back to the apex where no foot exists.
             let mut best = f64::INFINITY;
             for hh in [h, -h] {

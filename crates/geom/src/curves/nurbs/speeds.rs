@@ -57,11 +57,41 @@ impl<T: SpanLocate> SpeedsBySpan<T> {
     /// across a knot reads the spans on both sides. "Proved clear" compares
     /// brackets, so an undecided order reads the span. `None` for a run
     /// proved clear of them all, and where the net states no bound.
+    ///
+    /// **Over a box the answer holds every member's.** A run whose end
+    /// straddles a knot has members that meet the span past it and members
+    /// that do not, whose bound is the less. So where the run may meet a span
+    /// that it is not proved to, the answer reaches down to the greatest over
+    /// the spans that every member meets, and its upper end is the bound. It
+    /// does not hold a member whose run lies wholly off the domain, whose own
+    /// answer is `None`. The curve's other bounds over a run (its acceleration,
+    /// its curvature, its least speed) give the one bound alone over a box, so a
+    /// one-sided test that an answer rests on is not asked of them.
     #[must_use]
     pub fn over(&self, (a, b): (T, T)) -> Option<T> {
-        (spans_met(&self.0, |&(ends, _)| ends, (a.min(b), a.max(b))).iter())
-            .map(|&(_, bound)| bound)
-            .reduce(T::max)
+        let run = (a.min(b), a.max(b));
+        let met = spans_met(&self.0, |&(ends, _)| ends, run);
+        let greatest = |bounds: &mut dyn Iterator<Item = T>| bounds.reduce(T::max);
+        let most = greatest(&mut met.iter().map(|&(_, bound)| bound))?;
+        let every = |ends: (T, T)| proved_past(run.1, ends.0) && proved_past(ends.1, run.0);
+        if met.iter().all(|&(ends, _)| every(ends)) {
+            return Some(most);
+        }
+        let sure = met.iter().filter(|&&(ends, _)| every(ends));
+        // No span met by every member: each meets one of them.
+        let least = greatest(&mut sure.map(|&(_, bound)| bound))
+            .or_else(|| met.iter().map(|&(_, bound)| bound).reduce(T::min))?;
+        Some(least.enclosure_hull(most))
+    }
+}
+
+/// Whether every value of `x` is proved past every value of `y`: where
+/// neither this nor [`proved_below`] holds, a box has members either way.
+/// An end that does not certify proves nothing.
+fn proved_past<T: SpanLocate>(x: T, y: T) -> bool {
+    match (x.structure_ends(), y.structure_ends()) {
+        (Some(x), Some(y)) => x.lo() > y.hi(),
+        _ => false,
     }
 }
 
@@ -119,6 +149,9 @@ pub(crate) mod speed_cuts {
         rational: bool,
         values: impl Iterator<Item = T>,
     ) {
+        if geom_core::k_stats::held_check::running() {
+            return;
+        }
         TAKEN.with(|n| n.set(n.get() + 1));
         RUN.with_borrow_mut(|run| {
             if let Some((cuts, seen)) = run {

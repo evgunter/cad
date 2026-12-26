@@ -972,6 +972,9 @@ pub enum SessionOp {
         /// Each later section's profile node and its station's moves,
         /// in skin order.
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        /// Which points of the sections join. The insert door mints the
+        /// strut ids.
+        matching: pncad::document::LoftMatch<Formula>,
         /// The v-direction interpolation degree (`Count`).
         v_degree: Formula,
     },
@@ -1010,7 +1013,7 @@ pub enum SessionOp {
     ///
     /// **The result takes the operands' place where they were seen**
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
-    /// the first operand something reads so, in the spec's order, read
+    /// one of its operands, which one [`crate::lists::Plan`] says, read
     /// the boolean instead, and every other operand's `⊔` seats are
     /// dropped, in the same action. That takeover writes no placement: a
     /// combine of copies picked in the viewport reads the copies, which it hides
@@ -1021,8 +1024,8 @@ pub enum SessionOp {
     ///
     /// **Operands in two spaces are related by a placement** (D10), and
     /// the op carries each one it writes ([`super::Relation`]), in the
-    /// one action: an operand nothing places is placed into the first's
-    /// space by the identity bundle, and a copy or a family is moved
+    /// one action, into the space where the boolean stands: an operand
+    /// nothing places is placed there by the identity bundle, and a copy or a family is moved
     /// there, its values as written. `relates` is what the pressing
     /// control names, so the door writes no other: an operand standing in
     /// another space that no relation carried brings in refuses
@@ -1190,6 +1193,12 @@ pub enum SessionOp {
     /// zero refuses at evaluation on the family's own badge — the same
     /// division of labour a degenerate profile takes, one rule for
     /// authored and hand-written documents.
+    ///
+    /// A pattern of a family, a pattern or one whose copies were each cut,
+    /// split or mirrored, is a grid, a family of its own keyed by the
+    /// repeated one's keys and its own index; the repeated one keeps its
+    /// keys, and both read one variable for its count
+    /// ([`crate::combine::KeyBinder`]).
     AddPattern {
         /// The body replicated.
         input: Operand,
@@ -1391,6 +1400,17 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
+    },
+    /// **Write which points of a loft's sections join**: one
+    /// `DocEdit::SetLoftSections` that keeps every section and station,
+    /// and each strut that states its id, one undo. The match the loft has
+    /// is no action. Whether it joins every vertex once is the loft's own
+    /// refusal where it evaluates.
+    SetLoftMatch {
+        /// The loft.
+        node: RecipeNodeId,
+        /// Its match.
+        matching: pncad::document::LoftMatch<Formula>,
     },
     /// **Take a profile off the frame it is drawn on**: one
     /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
@@ -1862,6 +1882,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -1974,6 +1995,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2231,6 +2253,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2391,6 +2414,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2511,6 +2535,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }

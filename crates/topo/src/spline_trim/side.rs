@@ -1,4 +1,4 @@
-//! **Which side of a spline face its loops bound, read at a point clear of
+//! **Which side of a curved face its loops bound, read at a point clear of
 //! them** (`docs/DESIGN.md` `[topology.operators]`, "Which way a loop
 //! turns").
 //!
@@ -99,14 +99,16 @@ use geom_core::{
     Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SizedPass, Vec3, lit,
 };
 
-use super::{Patch, Piece, Rect, bezier_cells, middle, periods_onto};
+use super::{Node, Patch, Piece, Rect, bezier_cells, middle, periods_onto};
 use crate::clear_point::{Field, Found, Touch, beside, levels};
 use crate::edge_pieces::{FINEST_PIECE, MOST_PIECES, off_piece, piece_length};
 use crate::validate::decide;
 
+pub(super) mod revolved;
+
 geom_core::decisions! {
-    /// What the reader of a spline face's side decides.
-    pub enum SplineSideRead {
+    /// What the reader of a curved face's side decides.
+    pub enum CurvedSideRead {
         /// Whether a point stands clear of every edge.
         Clearance,
         /// How far off every edge the deepest point found stands.
@@ -120,17 +122,14 @@ geom_core::decisions! {
 /// points it is asked about. What each edge starts as is not counted: a face
 /// of many edges is no more work to show clear than its size, and the points
 /// tried are bounded.
+// work-bound: cap — the side is not decided, and the bound is named (`CurvedSideWhy::RanOut`)
 pub(crate) const PIECES: Cap = Cap::new(
     &Counted {
-        name: "spline_side_pieces",
+        name: "curved_side_pieces",
         unit: "cuts of a face's edges",
     },
     1 << 16,
 );
-
-/// How often a piece of a chain is halved before a point beside it is
-/// given up: the bits of its coordinates.
-const HALVED: usize = 60;
 
 /// The most periods that a point is moved by: a chart that takes more has
 /// no bits left for a place in it.
@@ -151,9 +150,11 @@ const NEAR_A_SEAM: f64 = 1e-12;
 const RUNS_ON: f64 = 1.0 - 1e-4;
 
 /// The chords that the search reads a curved edge as.
+// work-bound: unspendable — every chord is read, and which points are tried turns on how many
 const CHORDS: usize = 16;
 
 /// How often the search moves a parameter towards an edge's nearest point.
+// work-bound: construction — a point's clearance reads greater than it is, so another point may be tried first; the side is certified at whichever is found
 const FOOT_STEPS: usize = 6;
 
 /// **An edge of a loop in space**: its carrier over its span, and the
@@ -179,8 +180,8 @@ pub(super) struct Row<S: Real> {
 /// chain with no row at all, every piece is an edge of its own that its
 /// image alone states.
 #[derive(Clone, Copy)]
-pub(super) struct Loop<'a, S: Real> {
-    pub(super) pieces: &'a [Piece<S>],
+pub(super) struct Loop<'a, S: Real, P = Piece<S>> {
+    pub(super) pieces: &'a [P],
     pub(super) rows: &'a [Row<S>],
 }
 
@@ -209,11 +210,152 @@ pub(crate) enum SideUnread {
     NoCells,
 }
 
-/// The sheet and the loops on it, as the reader measures them.
-pub(super) struct Sheet<'a, S: Real> {
+/// **A stretch of a loop's chain in the chart**: what the winding asks of
+/// it, a box that shrinks as it is halved and the points that it runs
+/// between; and its points, for the search.
+pub(super) trait Stretch<S>: Clone {
+    /// The stretch as the search draws it.
+    type Drawn;
+
+    /// How often one is halved before a point beside it is given up: the
+    /// bits of its coordinates.
+    // work-bound: floor — a piece halved this often is `2⁻⁶⁰` of its chain, far under the band: a point still not clear of it is not clear of the edge, and is passed over
+    const HALVED: usize = 60;
+
+    /// The straight stretch between two chart points, in homogeneous form.
+    fn segment(a: Node<S>, b: Node<S>) -> Self;
+    fn first(&self) -> Node<S>;
+    fn last(&self) -> Node<S>;
+    /// Run the other way.
+    fn reversed(self) -> Self;
+    /// A box that holds it; `None` where it has none.
+    fn bbox(&self) -> Option<Rect>;
+    fn halves(&self) -> (Self, Self);
+    /// The middles of the points it runs between. Two stretches that meet
+    /// agree on the one they share.
+    fn ends(&self) -> ([f64; 2], [f64; 2]);
+    /// The boxes of its two ends, where it is straight between them.
+    fn straight(&self) -> Option<[Rect; 2]>;
+    fn drawn(&self) -> Self::Drawn;
+    /// Its chart point this share along it, and the way it runs there;
+    /// `None` for the way where its edge's carrier says it.
+    fn at(drawn: &Self::Drawn, share: f64) -> ([f64; 2], Option<[f64; 2]>);
+}
+
+/// **What a chart says of itself** to the reader of the loops on it.
+pub(super) trait Chart<S: Decide<Value = S>> {
+    /// A stretch of an edge's image on it, or of what closes a joint.
+    type Stretch: Stretch<S>;
+
+    /// The point at `(u, v)` and the two partials there.
+    fn frame(&self, at: [S; 2]) -> (Point3<S>, Vec3<S>, Vec3<S>);
+    /// Whether it may have two normals at `at`.
+    fn creased(&self, at: [f64; 2]) -> bool;
+    /// Points whose hull holds the chart over `over`, a box in its domain;
+    /// `None` where it has none to say.
+    fn hull(&self, over: Rect) -> Option<Vec<Point3<S>>>;
+}
+
+/// **A spline chart**, its Bézier cells cut where a joint's closing first
+/// asks.
+pub(super) struct Net<'a, S: Real> {
     chart: &'a NurbsSurface<S>,
-    /// Its Bézier cells, cut where a joint's closing first asks.
     cells: OnceCell<Option<Vec<Patch<S>>>>,
+}
+
+impl<'a, S: Real> Net<'a, S> {
+    pub(super) fn of(chart: &'a NurbsSurface<S>) -> Self {
+        Self {
+            chart,
+            cells: OnceCell::new(),
+        }
+    }
+}
+
+impl<S: Decide<Value = S>> Chart<S> for Net<'_, S> {
+    type Stretch = Piece<S>;
+
+    fn frame(&self, [u, v]: [S; 2]) -> (Point3<S>, Vec3<S>, Vec3<S>) {
+        let jet = self.chart.ders(u, v);
+        (jet.point, jet.du, jet.dv)
+    }
+
+    /// On a knot of either channel.
+    fn creased(&self, at: [f64; 2]) -> bool {
+        [self.chart.knot_values_u(), self.chart.knot_values_v()]
+            .iter()
+            .zip(at)
+            .any(|(knots, x)| {
+                #[allow(clippy::float_cmp)] // the one knot the place stands on
+                let on = knots.runs().any(|(k, _)| k.value_channel() == x);
+                on
+            })
+    }
+
+    /// The control points of the cells cut to it.
+    fn hull(&self, over: Rect) -> Option<Vec<Point3<S>>> {
+        let cells = self.cells.get_or_init(|| bezier_cells(self.chart));
+        let mut points = Vec::new();
+        for cell in cells.as_ref()? {
+            if let Some(part) = cell.rect.meet(over) {
+                let cut = cell.restricted(part);
+                points.extend(cut.points().map(|p| p + cut.centre));
+            }
+        }
+        Some(points)
+    }
+}
+
+impl<S: Decide<Value = S>> Stretch<S> for Piece<S> {
+    type Drawn = Vec<[f64; 3]>;
+
+    fn segment(a: Node<S>, b: Node<S>) -> Self {
+        Piece::segment(a, b)
+    }
+
+    fn first(&self) -> Node<S> {
+        Piece::first(self)
+    }
+
+    fn last(&self) -> Node<S> {
+        Piece::last(self)
+    }
+
+    fn reversed(self) -> Self {
+        Piece::reversed(self)
+    }
+
+    fn bbox(&self) -> Option<Rect> {
+        Piece::bbox(self)
+    }
+
+    fn halves(&self) -> (Self, Self) {
+        Piece::halves(self)
+    }
+
+    fn ends(&self) -> ([f64; 2], [f64; 2]) {
+        Piece::ends(self)
+    }
+
+    fn straight(&self) -> Option<[Rect; 2]> {
+        let tip = |h| Piece::segment(h, h).bbox();
+        (self.net.len() == 2).then_some(())?;
+        Some([tip(Piece::first(self))?, tip(Piece::last(self))?])
+    }
+
+    fn drawn(&self) -> Self::Drawn {
+        self.net.iter().map(|h| h.map(middle)).collect()
+    }
+
+    fn at(net: &Self::Drawn, share: f64) -> ([f64; 2], Option<[f64; 2]>) {
+        let (at, d) = bezier(net, share);
+        (at, Some(d))
+    }
+}
+
+/// The sheet and the loops on it, as the reader measures them.
+pub(super) struct Sheet<'a, S: Decide<Value = S>, C: Chart<S>> {
+    chart: C,
     /// The chart's domain in its own coordinates, and its start, which the
     /// chains are held about.
     domain: Rect,
@@ -222,15 +364,15 @@ pub(super) struct Sheet<'a, S: Real> {
     /// The channel a loop winds, if one does.
     wound: Option<super::Channel>,
     /// Every loop's chain, boxed.
-    chains: Vec<Boxed<'a, S>>,
+    chains: Vec<Boxed<'a, C::Stretch>>,
     /// Where each loop that winds starts: a ray through it is not read.
     seams: Vec<[f64; 2]>,
     reach: Rect,
-    edges: Vec<Run<'a, S>>,
+    edges: Vec<Run<'a, S, C::Stretch>>,
     /// Which of them are each loop's.
     loops: Vec<Range<usize>>,
     /// The pieces that close a joint.
-    closing: Vec<&'a Piece<S>>,
+    closing: Vec<&'a C::Stretch>,
     eps: f64,
     /// No disc on the sheet is wider.
     across: f64,
@@ -239,8 +381,8 @@ pub(super) struct Sheet<'a, S: Real> {
 /// **A chain with a box over each run of its pieces**: a run past the point
 /// that a ray leaves crosses the ray as its two ends say, so a count reads
 /// only the pieces near the ray.
-struct Boxed<'a, S: Real> {
-    pieces: &'a [Piece<S>],
+struct Boxed<'a, P> {
+    pieces: &'a [P],
     /// The box over all, then over each half, and so on, each run's halves
     /// after it.
     runs: Vec<Boxes>,
@@ -255,12 +397,12 @@ struct Boxes {
 }
 
 /// An edge as the search reads it.
-struct Run<'a, S: Real> {
-    /// Its chart image, in the loop's direction, out of homogeneous form.
-    image: Vec<Vec<[f64; 3]>>,
+struct Run<'a, S: Real, P: Stretch<S>> {
+    /// Its chart image, in the loop's direction.
+    image: Vec<P::Drawn>,
     /// Its carrier; `None` where its one piece alone states it.
     edge: Option<&'a Edge<S>>,
-    pieces: &'a [Piece<S>],
+    pieces: &'a [P],
     forward: bool,
     /// The points at equal parameters along the carrier (or the image,
     /// where that alone states it), and how far each chord sags.
@@ -334,18 +476,24 @@ fn hull(a: Rect, b: Rect) -> Rect {
     }
 }
 
-impl<'a, S: Decide<Value = S>> Boxed<'a, S> {
+impl<'a, P> Boxed<'a, P> {
     /// `pieces`, boxed; `None` where one has no box, or there is none.
-    fn of(pieces: &'a [Piece<S>]) -> Option<Self> {
+    fn of<S>(pieces: &'a [P]) -> Option<Self>
+    where
+        P: Stretch<S>,
+    {
         let mut chain = Boxed {
             pieces,
             runs: Vec::with_capacity(2 * pieces.len()),
         };
-        chain.boxed(0..pieces.len())?;
+        chain.boxed::<S>(0..pieces.len())?;
         Some(chain)
     }
 
-    fn boxed(&mut self, of: Range<usize>) -> Option<Rect> {
+    fn boxed<S>(&mut self, of: Range<usize>) -> Option<Rect>
+    where
+        P: Stretch<S>,
+    {
         let at = self.runs.len();
         self.runs.push(Boxes {
             of: of.clone(),
@@ -356,16 +504,19 @@ impl<'a, S: Decide<Value = S>> Boxed<'a, S> {
             self.pieces.get(of.start)?.bbox()?
         } else {
             let half = of.start + of.len() / 2;
-            let first = self.boxed(of.start..half)?;
+            let first = self.boxed::<S>(of.start..half)?;
             self.runs[at].second = Some(self.runs.len());
-            hull(first, self.boxed(half..of.end)?)
+            hull(first, self.boxed::<S>(half..of.end)?)
         };
         self.runs[at].rect = rect;
         Some(rect)
     }
 
     /// How often the run `at` crosses the ray ([`crossings`]).
-    fn crossings(&self, at: usize, (q, across): (Rect, f64), up: usize) -> Option<i64> {
+    fn crossings<S>(&self, at: usize, (q, across): (Rect, f64), up: usize) -> Option<i64>
+    where
+        P: Stretch<S>,
+    {
         let Boxes { of, rect, second } = &self.runs[at];
         let ends = || {
             let last = &self.pieces[of.end - 1];
@@ -376,10 +527,10 @@ impl<'a, S: Decide<Value = S>> Boxed<'a, S> {
         }
         match second {
             Some(second) => Some(
-                self.crossings(at + 1, (q, across), up)?
-                    + self.crossings(*second, (q, across), up)?,
+                self.crossings::<S>(at + 1, (q, across), up)?
+                    + self.crossings::<S>(*second, (q, across), up)?,
             ),
-            None => crossings(&self.pieces[of.start], *rect, (q, across), up, HALVED),
+            None => crossings(&self.pieces[of.start], *rect, (q, across), up, P::HALVED),
         }
     }
 }
@@ -405,12 +556,12 @@ fn bezier(net: &[[f64; 3]], t: f64) -> ([f64; 2], [f64; 2]) {
     (at, [(d[0] - d[2] * at[0]) / w, (d[1] - d[2] * at[1]) / w])
 }
 
-impl<S: Decide<Value = S>> Run<'_, S> {
+impl<S: Decide<Value = S>, P: Stretch<S>> Run<'_, S, P> {
     /// The chart point this share along the edge as its loop runs it, and
     /// the way it runs there.
-    fn image_at(&self, share: f64) -> ([f64; 2], [f64; 2]) {
+    fn image_at(&self, share: f64) -> ([f64; 2], Option<[f64; 2]>) {
         let (piece, t) = self.piece_at(share);
-        bezier(&self.image[piece], t)
+        P::at(&self.image[piece], t)
     }
 
     /// Which piece of the image this share along the edge is on, and the
@@ -424,21 +575,37 @@ impl<S: Decide<Value = S>> Run<'_, S> {
         let t = along - k as f64;
         (k, t)
     }
+
+    /// The way its carrier runs in space, as the loop runs it, this share
+    /// along its piece `k`.
+    fn carried(&self, k: usize, t: f64) -> Option<Vec3<f64>> {
+        let edge = self.edge?;
+        #[allow(clippy::cast_precision_loss)] // a chain's pieces
+        let share = (k as f64 + t) / self.image.len() as f64;
+        let (t0, t1) = (middle(edge.span.0), middle(edge.span.1));
+        let way = |d: S::Value| middle(d);
+        let (at, sign) = if self.forward {
+            (t0 + (t1 - t0) * share, 1.0)
+        } else {
+            (t1 - (t1 - t0) * share, -1.0)
+        };
+        let (_, d) = edge.carrier.ders1_at(at);
+        Some(Vec3::new(way(d.x), way(d.y), way(d.z)) * sign)
+    }
 }
 
-impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
+impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
     /// The loops `loops` on `chart`.
     pub(super) fn of(
-        chart: &'a NurbsSurface<S>,
+        chart: C,
         (domain, start): (Rect, [S; 2]),
         periods: [Option<S>; 2],
-        loops: &[Loop<'a, S>],
+        loops: &[Loop<'a, S, C::Stretch>],
         wound: Option<super::Channel>,
         band: Band,
     ) -> Result<Self, SideUnread> {
         let mut sheet = Self {
             chart,
-            cells: OnceCell::new(),
             domain,
             start,
             periods,
@@ -493,11 +660,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 
     /// Takes an edge up: its image, and the points the search reads it as.
-    fn push(&mut self, pieces: &'a [Piece<S>], edge: Option<&'a Edge<S>>, forward: bool) {
-        let image = pieces
-            .iter()
-            .map(|p| p.net.iter().map(|h| h.map(middle)).collect())
-            .collect();
+    fn push(&mut self, pieces: &'a [C::Stretch], edge: Option<&'a Edge<S>>, forward: bool) {
+        let image = pieces.iter().map(Stretch::drawn).collect();
         let mut run = Run {
             image,
             edge,
@@ -535,13 +699,13 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 
     /// The point at `t` along an edge and its derivative.
-    fn on(&self, run: &Run<'_, S>, t: f64) -> (Point3<f64>, Vec3<f64>) {
+    fn on(&self, run: &Run<'_, S, C::Stretch>, t: f64) -> (Point3<f64>, Vec3<f64>) {
         if let Some(edge) = run.edge {
             let (p, d) = edge.carrier.ders1_at(t);
             return (mid_point(p), mid_vec(d));
         }
         let (at, d) = run.image_at(t);
-        let Some((p, du, dv)) = self.frame(at) else {
+        let (Some((p, du, dv)), Some(d)) = (self.frame(at), d) else {
             let nan = f64::NAN;
             return (Point3::new(nan, nan, nan), Vec3::new(nan, nan, nan));
         };
@@ -577,13 +741,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     /// The point and the partials at `held`, for the search.
     fn frame(&self, held: [f64; 2]) -> Option<(Point3<f64>, Vec3<f64>, Vec3<f64>)> {
         let at = self.inside(held)?;
-        let jet = self.jet(at);
-        Some((mid_point(jet.point), mid_vec(jet.du), mid_vec(jet.dv)))
-    }
-
-    fn jet(&self, at: [f64; 2]) -> geom::SurfaceJet<S> {
-        let [u, v] = at.map(at_a_searched_point);
-        self.chart.ders(u, v)
+        let (point, du, dv) = self.chart.frame(at.map(at_a_searched_point));
+        Some((mid_point(point), mid_vec(du), mid_vec(dv)))
     }
 
     /// What the nearest edge but `but` stands from `q` at most: the end of
@@ -599,12 +758,12 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
 
     /// The least that `run` stands from `q`, or `least` where it is no
     /// nearer.
-    fn off_run(&self, run: &Run<'_, S>, q: &Place, least: f64) -> f64 {
+    fn off_run(&self, run: &Run<'_, S, C::Stretch>, q: &Place, least: f64) -> f64 {
         self.nearest(run, q, least).0
     }
 
     /// [`Self::off_run`], and the point of the edge that stands there.
-    fn nearest(&self, run: &Run<'_, S>, q: &Place, least: f64) -> (f64, Point3<f64>) {
+    fn nearest(&self, run: &Run<'_, S, C::Stretch>, q: &Place, least: f64) -> (f64, Point3<f64>) {
         let stands = |p: Point3<f64>| vector_stands(p - q.point, q.normal, self.eps);
         let (centre, reach) = run.ball;
         if (centre - q.point).norm() - reach - 2.0 * self.eps >= least {
@@ -693,7 +852,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                     return None;
                 }
                 for chain in &self.chains {
-                    sum += chain.crossings(0, (q, across), up)?;
+                    sum += chain.crossings::<S>(0, (q, across), up)?;
                 }
             }
         }
@@ -704,19 +863,11 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
 
     /// The certificate's reading of the place `at`.
     fn spot(&self, at: [f64; 2]) -> Spot<S> {
-        let jet = self.jet(at);
-        let creased = [self.chart.knot_values_u(), self.chart.knot_values_v()]
-            .iter()
-            .zip(at)
-            .any(|(knots, x)| {
-                #[allow(clippy::float_cmp)] // the one knot the place stands on
-                let on = knots.runs().any(|(k, _)| k.value_channel() == x);
-                on
-            });
-        let (normal, length) = jet.du.cross(jet.dv).direction_and_length();
+        let (point, du, dv) = self.chart.frame(at.map(at_a_searched_point));
+        let (normal, length) = du.cross(dv).direction_and_length();
         Spot {
-            point: jet.point,
-            normal: (!creased && length.structure_positive()).then_some(normal),
+            point,
+            normal: (!self.chart.creased(at) && length.structure_positive()).then_some(normal),
         }
     }
 
@@ -736,7 +887,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let finest: S = band.zero_width().times(FINEST_PIECE).at();
         let mut clearances: Vec<S> = Vec::new();
         let positive =
-            |x: S| steer(SplineSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
+            |x: S| steer(CurvedSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let off = |a: Point3<S>, b: Point3<S>, length: S| {
             let (a, b) = (a - spot.point, b - spot.point);
             let sideways = spot
@@ -817,7 +968,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             return Ok(false);
         };
         let stands_off = decide(
-            SplineSideRead::Clearance,
+            CurvedSideRead::Clearance,
             Margin::sign_of(least - eps),
             Band::enclosure_sign(),
         )
@@ -828,19 +979,19 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     /// **How far a piece that no carrier stands for is off `spot`**, a lower
     /// bound; `None` where some of it is not clear.
     ///
-    /// The sheet over the piece's box lies in the hull of the control
-    /// points of the cells cut to it, so it stands as far off as the
-    /// nearest of them in any one direction.
+    /// The sheet over the piece's box lies in the hull of the points that
+    /// [`Self::hull_over`] gives, so it stands as far off as the nearest of
+    /// them in any one direction.
     fn closing_off(
         &self,
-        piece: &Piece<S>,
+        piece: &C::Stretch,
         spot: &Spot<S>,
         eps: S,
         finest: S,
         spent: &mut Counter,
     ) -> Result<Option<S>, SideUnread> {
         let positive =
-            |x: S| steer(SplineSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
+            |x: S| steer(CurvedSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let mut least: Option<S> = None;
         let mut pieces = vec![(1_u64, piece.clone())];
         while let Some((n, piece)) = pieces.pop() {
@@ -889,11 +1040,9 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         Ok(least)
     }
 
-    /// The control points of the chart's cells cut to `held`, a box about
-    /// its start, on every sheet of a closed channel that it meets.
+    /// Points whose hull holds the chart ([`Chart::hull`]) over `held`, a box
+    /// about its start, on every sheet of a closed channel that it meets.
     fn hull_over(&self, held: Rect) -> Result<Vec<Point3<S>>, SideUnread> {
-        let cells = self.cells.get_or_init(|| bezier_cells(self.chart));
-        let cells = cells.as_ref().ok_or(SideUnread::NoCells)?;
         let ends = [self.domain.u, self.domain.v];
         let mut boxes: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
         for (k, side) in [held.u, held.v].into_iter().enumerate() {
@@ -926,12 +1075,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let mut points = Vec::new();
         for &u in &boxes[0] {
             for &v in &boxes[1] {
-                for cell in cells {
-                    if let Some(part) = cell.rect.meet(Rect { u, v }) {
-                        let cut = cell.restricted(part);
-                        points.extend(cut.points().map(|p| p + cut.centre));
-                    }
-                }
+                points.extend(self.chart.hull(Rect { u, v }).ok_or(SideUnread::NoCells)?);
             }
         }
         Ok(points)
@@ -1009,14 +1153,14 @@ fn cut(spent: &mut Counter) -> Result<(), SideUnread> {
 /// it: no bound of a longer one, so both ends are `d`.
 fn gap<S: Decide>(d: f64, band: Band) -> Indeterminate {
     let read =
-        geom_core::k_stats::decide_reported(SplineSideRead::Gap, Margin::<S>::between(d, d), band);
+        geom_core::k_stats::decide_reported(CurvedSideRead::Gap, Margin::<S>::between(d, d), band);
     match read {
         Ok(decided) => {
             let passes = match decided.sign {
                 Sign::Positive => SizedPass::Zero,
                 Sign::Zero | Sign::Negative => SizedPass::Positive,
             };
-            geom_core::k_stats::gate_rejection(SplineSideRead::Gap, decided, band, passes).erased()
+            geom_core::k_stats::gate_rejection(CurvedSideRead::Gap, decided, band, passes).erased()
         }
         Err(source) => source.erased(),
     }
@@ -1051,8 +1195,8 @@ fn by_box(
 /// An end stands on one side of the ray by its middle, so two pieces that
 /// share it agree, and moving it there within its box moves the chain over
 /// nothing nearer than the box.
-fn crossings<S: Decide<Value = S>>(
-    piece: &Piece<S>,
+fn crossings<S, P: Stretch<S>>(
+    piece: &P,
     rect: Rect,
     (q, across): (Rect, f64),
     up: usize,
@@ -1062,11 +1206,11 @@ fn crossings<S: Decide<Value = S>>(
     if let Some(count) = by_box(rect, ends, (q, across), up) {
         return Some(count);
     }
-    if piece.net.len() == 2
-        && let Some(above) = segment_past(piece, q, up)
+    if let Some(ends) = piece.straight()
+        && let Some(above) = segment_past(ends, q, up)
     {
         return Some(if above {
-            sides_changed(ends(), across, up)
+            sides_changed(piece.ends(), across, up)
         } else {
             0
         });
@@ -1080,14 +1224,10 @@ fn crossings<S: Decide<Value = S>>(
     )
 }
 
-/// Whether a segment whose ends stand clearly either side of `q` across
+/// Whether a segment whose ends, in the boxes `a` and `b`, stand clearly either side of `q` across
 /// the ray passes past it along `up`; `None` where that is not told.
-fn segment_past<S: Decide<Value = S>>(piece: &Piece<S>, q: Rect, up: usize) -> Option<bool> {
+fn segment_past([a, b]: [Rect; 2], q: Rect, up: usize) -> Option<bool> {
     let held = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
-    let (a, b) = (
-        Piece::segment(piece.first(), piece.first()).bbox()?,
-        Piece::segment(piece.last(), piece.last()).bbox()?,
-    );
     let of = |r: Rect| [held(r.u), held(r.v)];
     let (a, b, q) = (of(a), of(b), of(q));
     let x = 1 - up;
@@ -1103,7 +1243,7 @@ fn segment_past<S: Decide<Value = S>>(piece: &Piece<S>, q: Rect, up: usize) -> O
     }
 }
 
-impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
+impl<S: Decide<Value = S>, C: Chart<S>> Field for Sheet<'_, S, C> {
     type Place = Place;
     type Grown = Grown;
 
@@ -1118,10 +1258,13 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
     fn grown(&self, touch: Touch) -> Option<Grown> {
         // On a piece of an edge, this share along it.
         let left_at = |(i, piece, t): (usize, usize, f64)| {
-            let (at, d) = bezier(&self.edges[i].image[piece], t);
+            let (at, d) = C::Stretch::at(&self.edges[i].image[piece], t);
             let (p, du, dv) = self.frame(at)?;
             let normal = du.cross(dv).normalize();
-            let run = du * d[0] + dv * d[1];
+            let run = match d {
+                Some(d) => du * d[0] + dv * d[1],
+                None => self.edges[i].carried(piece, t)?,
+            };
             let left = normal.cross(run).normalize();
             left.norm().is_finite().then_some((at, p, (du, dv), left))
         };

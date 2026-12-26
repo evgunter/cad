@@ -113,3 +113,6 @@ mismatches on two pipes along the core's tangent at tilt 0. Each spends its
 16,384 `gap_cells` ("cells of the torus's turn"). In two of them the swapped
 order prints the same refusal as the straight one and is still counted as a
 disagreement. The PR touches no torus reading; the seed was not run on main.
+
+A fourth seed, at 1e-9: `CAD_FUZZ_SEED=0x63bfdb9fe3e97886`, six mismatches,
+the same six on main (`4ba46f61e5c`) and at PR 10940's head. Not looked into.
