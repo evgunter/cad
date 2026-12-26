@@ -106,6 +106,22 @@ fn meeting(
     (inside(uv.0) && inside(uv.1)).then_some(uv)
 }
 
+/// The plane through `at` of normal `n` as a skewed net, `at` at its middle.
+fn flat(at: P, n: V, size: f64) -> NurbsSurface<f64> {
+    let (a, b) = n.orthonormal_basis();
+    let points = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)]
+        .map(|(s, t)| at + (a * (s + 0.3 * t) + b * t) * (4.0 * size));
+    NurbsSurface::new(clamped(1, 1), clamped(1, 1), points.to_vec(), vec![1.0; 4]).unwrap()
+}
+
+/// The straight image from one chart point to another.
+fn image_through(ends: [(f64, f64); 2]) -> Pcurve<f64> {
+    let points = ends.map(|(u, v)| Point2::new(u, v)).to_vec();
+    Pcurve::General(Arc::new(
+        NurbsCurve2::new(clamped(1, 1), points, vec![1.0; 2]).unwrap(),
+    ))
+}
+
 /// **The error holds the true edge, and the faces' planes there, wherever a
 /// chart, the other face, the angle between them and the point's standing off
 /// both are drawn**: the point up to `ε` off each, and the edge's image up to
@@ -170,15 +186,28 @@ fn the_error_beside_a_spline_face_holds_the_edge() {
         let edge = Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(clamped(1, 1), vec![p, q], vec![1.0; 2]).unwrap(),
         ));
-        let uv = |(u, v): (f64, f64)| Point2::new(u, v);
-        let image = Pcurve::General(Arc::new(
-            NurbsCurve2::new(clamped(1, 1), vec![uv(image), uv(end)], vec![1.0; 2]).unwrap(),
-        ));
+        let image = image_through([image, end]);
         asked += 1;
         let Some(first) = Sheet::on_chart(&chart, &image, (p, 0.0), band()) else {
             continue;
         };
-        let sheets = [first, Sheet::at(&other, p)];
+        // A plane is a net as often as not, read where the edge's image on it is.
+        let as_net = match &other {
+            Surface::Plane { .. } if rng.below(2) == 0 => {
+                let net = flat(jet.point, n2, size);
+                let ends = [p + t * down, q].map(|x| foot(&net, x, (0.5, 0.5)));
+                Some((net, image_through(ends)))
+            }
+            _ => None,
+        };
+        let second = match &as_net {
+            Some((net, on_net)) => Sheet::on_chart(net, on_net, (p, 0.0), band()),
+            None => Some(Sheet::at(&other, p)),
+        };
+        let Some(second) = second else {
+            continue;
+        };
+        let sheets = [first, second];
         let normals = sheets.each_ref().map(|s| s.normal);
         let extent = geom_core::test_support::fixture_lever((q - p).norm());
         let Ok(Some(got)) = along_faces(&sheets, &edge, p, (0.0, 1.0), (extent, band())) else {
@@ -229,10 +258,7 @@ fn quadric_chart(half: f64, (a, b, c): (f64, f64, f64)) -> NurbsSurface<f64> {
 /// The image of an edge that runs along `x` from the middle of a
 /// [`quadric_chart`], a fifth of a metre on one a metre wide.
 fn from_middle() -> Pcurve<f64> {
-    let points = vec![Point2::new(0.5, 0.5), Point2::new(0.7, 0.5)];
-    Pcurve::General(Arc::new(
-        NurbsCurve2::new(clamped(1, 1), points, vec![1.0; 2]).unwrap(),
-    ))
+    image_through([(0.5, 0.5), (0.7, 0.5)])
 }
 
 /// **A chart bends as its jet says**, whatever its parameters: its second
@@ -312,10 +338,7 @@ fn a_chart_is_read_beside_a_pole_or_a_crease_and_not_on_it() {
     let along = KnotVector::clamped(along, 2).unwrap();
     let roof = NurbsSurface::new(along, clamped(1, 1), points, weights).unwrap();
     let read = |chart: &NurbsSurface<f64>, u: f64| {
-        let points = vec![Point2::new(u, 0.5), Point2::new(1.0, 0.5)];
-        let image = Pcurve::General(Arc::new(
-            NurbsCurve2::new(clamped(1, 1), points, vec![1.0; 2]).unwrap(),
-        ));
+        let image = image_through([(u, 0.5), (1.0, 0.5)]);
         Sheet::on_chart(chart, &image, (chart.eval(u, 0.5), 0.0), band()).is_some()
     };
     for (what, chart, at, by) in [("a pole", &pole, 0.0, 0.2), ("a crease", &roof, 0.5, 0.4)] {

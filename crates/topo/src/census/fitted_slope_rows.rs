@@ -66,19 +66,18 @@ struct Keel {
     angle: f64,
     slope: f64,
     fit: f64,
-    /// How many of the two floors are splines; the rest are cylinders.
-    nets: usize,
-    /// How far each spline floor's net reaches past the floor ([`net_floor`]).
-    past: f64,
+    /// How far the first floor's net reaches past it ([`net_floor`]); `None`
+    /// where that floor is a cylinder, as the second always is.
+    net: Option<f64>,
     /// Whether the spline's slope is off inside the keel, at its middle, and
     /// not at its ends.
     inside: bool,
 }
 
 impl Keel {
-    /// The keel between `nets` spline floors, whose nets reach `past` them.
-    fn on(self, (nets, past): (usize, f64)) -> Self {
-        Self { nets, past, ..self }
+    /// The keel beside a `net`.
+    fn on(self, net: Option<f64>) -> Self {
+        Self { net, ..self }
     }
 
     /// The keel with `slope` added at its ends, straying `part` of what
@@ -103,8 +102,7 @@ fn keel() -> Keel {
         slope,
         // The spline strays `4/27·slope` of the fitted length at most.
         fit: 0.4 * eps / (4.0 / 27.0 * slope * 2.0 * HALF),
-        nets: 0,
-        past: 0.0,
+        net: None,
         inside: false,
     }
 }
@@ -195,8 +193,7 @@ fn edge<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         .expect("the edge")
 }
 
-/// Edge `e` on `carrier`, as its two faces' intersection, or, between two
-/// nets, as a line of the first's.
+/// Edge `e` on `carrier`, as its two faces' intersection.
 // bounds: at-rest — the validator the rows read, at its own bound
 fn carry<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &mut Body<T>,
@@ -206,20 +203,11 @@ fn carry<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
 ) {
     let (f, g) = crate::readback::edge_sides(body, e).unwrap().faces();
     let surface = |f| body.get_face(f).unwrap().surface;
-    let on_net = |f| {
-        let on = body.face(f).unwrap().surface().unwrap();
-        on.spline_chart().is_some()
-    };
-    let description = if on_net(f) && on_net(g) {
-        EdgeDescriptionSpec::chart(surface(f))
-    } else {
-        EdgeDescriptionSpec::Intersection {
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(surface(f), surface(g)),
             selector: CurveSelector::Witness(carrier.eval((t0 + t1) * n(0.5))),
-        }
-    };
-    let spec = EdgeCurveSpec {
-        description,
+        },
         carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
@@ -302,8 +290,7 @@ fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
             } else {
                 FaceSense::ALONG.reversed()
             };
-            let on_net = if side > 0.0 { k.nets > 0 } else { k.nets > 1 };
-            if on_net {
+            if let (Some(past), true) = (k.net, side > 0.0) {
                 // The net runs along the keel, then up the floor.
                 let along = Vec3::unit_x().cross(Vec3::new(0.0, side, 1.0));
                 let sense = if along.dot(up * out) > 0.0 {
@@ -311,7 +298,7 @@ fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                 } else {
                     FaceSense::ALONG.reversed()
                 };
-                let surface = net_floor(side, sign, radius, k.past);
+                let surface = net_floor(side, sign, radius, past);
                 return (face, FaceSurface::New { surface, sense });
             }
             (face, FaceSurface::New { surface, sense })
@@ -471,11 +458,11 @@ fn a_pocket_that_sags_through_its_block_crosses_itself<
     T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 >(
     poses: usize,
-    floors: (usize, f64),
+    net: Option<f64>,
 ) {
     let mut wrong = Vec::new();
     for (pose, motion) in moved::<T>(poses) {
-        for (k, slope) in slopes(floors) {
+        for (k, slope) in slopes(net) {
             let (body, ties) = block(k, true, slope, &motion);
             let records = crate::test_support::records(&body, ties);
             let read = validate_pseudomanifold(&body, &records, tol());
@@ -497,10 +484,10 @@ fn a_pocket_that_sags_through_its_block_crosses_itself<
     );
 }
 
-/// The slopes a keel on `floors` ([`Keel::on`]) is given at its ends, each
+/// The slopes a keel beside a `net` ([`Keel::on`]) is given at its ends, each
 /// with the keel that holds it within ε.
-fn slopes(floors: (usize, f64)) -> [(Keel, f64); 5] {
-    let k = keel().on(floors);
+fn slopes(net: Option<f64>) -> [(Keel, f64); 5] {
+    let k = keel().on(net);
     let steep = k.sloped(1.0, 1.0);
     [
         (k, 0.0),
@@ -513,24 +500,19 @@ fn slopes(floors: (usize, f64)) -> [(Keel, f64); 5] {
 
 #[test]
 fn a_pocket_that_sags_through_its_block_crosses_itself_f64() {
-    a_pocket_that_sags_through_its_block_crosses_itself::<f64>(2, (0, 0.0));
+    a_pocket_that_sags_through_its_block_crosses_itself::<f64>(2, None);
 }
 
 #[test]
 fn a_pocket_that_sags_through_its_block_crosses_itself_interval() {
-    a_pocket_that_sags_through_its_block_crosses_itself::<Interval>(1, (0, 0.0));
+    a_pocket_that_sags_through_its_block_crosses_itself::<Interval>(1, None);
 }
 
 #[test]
 fn a_pocket_on_a_spline_floor_that_sags_through_its_block_crosses_itself_f64() {
     for past in [0.0, 0.2] {
-        a_pocket_that_sags_through_its_block_crosses_itself::<f64>(2, (1, past));
+        a_pocket_that_sags_through_its_block_crosses_itself::<f64>(2, Some(past));
     }
-}
-
-#[test]
-fn a_pocket_on_two_spline_floors_that_sags_through_its_block_crosses_itself_f64() {
-    a_pocket_that_sags_through_its_block_crosses_itself::<f64>(2, (2, 0.0));
 }
 
 /// **A pocket whose keel arches inside its block passes**, whatever its
@@ -541,11 +523,11 @@ fn a_pocket_that_arches_inside_its_block_passes<
     T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 >(
     poses: usize,
-    floors: (usize, f64),
+    net: Option<f64>,
 ) {
     let mut wrong = Vec::new();
     for (pose, motion) in moved::<T>(poses) {
-        for (k, slope) in slopes(floors) {
+        for (k, slope) in slopes(net) {
             let (body, ties) = block(k, false, slope, &motion);
             let records = crate::test_support::records(&body, ties);
             if let Err(found) = validate_pseudomanifold(&body, &records, tol()) {
@@ -558,29 +540,24 @@ fn a_pocket_that_arches_inside_its_block_passes<
 
 #[test]
 fn a_pocket_that_arches_inside_its_block_passes_f64() {
-    a_pocket_that_arches_inside_its_block_passes::<f64>(2, (0, 0.0));
+    a_pocket_that_arches_inside_its_block_passes::<f64>(2, None);
 }
 
 #[test]
 fn a_pocket_that_arches_inside_its_block_passes_interval() {
-    a_pocket_that_arches_inside_its_block_passes::<Interval>(1, (0, 0.0));
+    a_pocket_that_arches_inside_its_block_passes::<Interval>(1, None);
 }
 
 #[test]
 fn a_pocket_on_a_spline_floor_that_arches_inside_its_block_passes_f64() {
     for past in [0.0, 0.2] {
-        a_pocket_that_arches_inside_its_block_passes::<f64>(2, (1, past));
+        a_pocket_that_arches_inside_its_block_passes::<f64>(2, Some(past));
     }
-}
-
-#[test]
-fn a_pocket_on_two_spline_floors_that_arches_inside_its_block_passes_f64() {
-    a_pocket_that_arches_inside_its_block_passes::<f64>(2, (2, 0.0));
 }
 
 /// **No pocket is read the wrong way, however it is drawn**: its keel's angle
 /// and way, the slope its spline has at the ends and the stretch that holds
-/// it, and which floors are splines, from a sag of two ε, where the keel's
+/// it, and whether a floor is a spline, from a sag of two ε, where the keel's
 /// middle hardly leaves the bottom, up. What each body does is known by how it
 /// is built. One read undecided is no wrong answer and is counted.
 #[test]
@@ -594,15 +571,14 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
         let depth = eps * rng.log_uniform(2.0, 1e5);
         // The keel sags `HALF·angle/2` under its ends.
         let angle = (2.0 * depth / HALF).clamp(least, 0.3);
-        let (nets, past) = [(1, 0.0), (1, 0.2), (2, 0.0)][rng.below(3)];
+        let net = [None, Some(0.0), Some(0.2)][rng.below(3)];
         let slope = rng.log_uniform(0.1 * angle, 3.0) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
         let strays = 4.0 / 27.0 * slope.abs() * 2.0 * HALF;
         let k = Keel {
             angle,
             slope,
             fit: (rng.range(0.05, 0.6) * eps / strays).min(0.1),
-            nets,
-            past,
+            net,
             inside: false,
         };
         let down = rng.below(2) == 0;
@@ -638,15 +614,16 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
 /// sheet is turned by the spline's slope.
 #[test]
 fn two_solids_that_meet_along_a_spline_edge_are_read_there() {
-    for nets in 0..3 {
-        two_solids_on(nets);
-    }
+    two_solids_on(false);
+    two_solids_on(true);
 }
 
-fn two_solids_on(nets: usize) {
+/// [`two_solids_that_meet_along_a_spline_edge_are_read_there`], one floor of
+/// each solid a net's (`net`) or none.
+fn two_solids_on(net: bool) {
     use crate::census::confirm_only;
     use crate::props::AtRestPolicy as _;
-    let k = keel().on((nets, 0.0));
+    let k = keel().on(net.then_some(0.0));
     // A fifth of the pocket rows', so the two keels are one curve to the band
     // wherever they are read.
     let fitted = |slope: f64| k.sloped(slope, 0.2);
@@ -657,7 +634,7 @@ fn two_solids_on(nets: usize) {
         let solid = |slope: f64, over: bool| {
             let keel = if slope == 0.0 { k } else { fitted(slope) };
             let mut body = keeled::<f64>(keel, true, slope, over);
-            if nets > 0 {
+            if net {
                 crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
             }
             body
@@ -696,7 +673,7 @@ fn two_solids_on(nets: usize) {
                 // The sheets touch at the points read, and the proof that
                 // they do all along reads no fitted image.
                 [ValidationError::CoincidentWedgesOverlapUndecided { why, .. }] => {
-                    rests && nets > 0 && unread(why)
+                    rests && net && unread(why)
                 }
                 _ => false,
             };
@@ -720,10 +697,10 @@ fn two_solids_on(nets: usize) {
 #[test]
 fn a_corner_inside_a_spline_edge_is_read_by_the_edges_faces() {
     let mut wrong = Vec::new();
-    for nets in 0..3 {
+    for net in [None, Some(0.0), Some(0.2)] {
         for slope in [0.0, 1.0, -1.0] {
             for crosses in [false, true] {
-                let found = corner_inside(nets, slope, crosses);
+                let found = corner_inside(net, slope, crosses);
                 let read = |e: &ValidationError| match e {
                     ValidationError::BoundaryCrossesItself { .. } => Some(true),
                     ValidationError::BoundaryCrossesItselfUndecided { .. } => Some(false),
@@ -735,7 +712,7 @@ fn a_corner_inside_a_spline_edge_is_read_by_the_edges_faces() {
                     found.is_empty()
                 };
                 if !right {
-                    wrong.push((nets, slope, crosses, found));
+                    wrong.push((net, slope, crosses, found));
                 }
             }
         }
@@ -746,7 +723,7 @@ fn a_corner_inside_a_spline_edge_is_read_by_the_edges_faces() {
 
 /// What tier 3′ finds of [`a_corner_inside_a_spline_edge_is_read_by_the_edges_faces`]'s
 /// block, the touch on record.
-fn corner_inside(nets: usize, slope: f64, crosses: bool) -> Vec<ValidationError> {
+fn corner_inside(net: Option<f64>, slope: f64, crosses: bool) -> Vec<ValidationError> {
     use super::self_touch_curved::graft_in;
     let k = if slope == 0.0 {
         keel()
@@ -755,7 +732,7 @@ fn corner_inside(nets: usize, slope: f64, crosses: bool) -> Vec<ValidationError>
     };
     let k = Keel {
         inside: true,
-        ..k.on((nets, 0.0))
+        ..k.on(net)
     };
     let over = keeled::<f64>(k, true, slope, true);
     let e = edge(&over, P::new(-HALF, 0.0, 0.0), P::new(HALF, 0.0, 0.0)).0;
