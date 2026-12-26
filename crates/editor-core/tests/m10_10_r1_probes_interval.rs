@@ -103,8 +103,8 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
 
     let neg_c = Formula::neg(plen("chord_half")).expect("a shallow negation");
     let seg_loop = LoopProgram::Chain(vec![
-        ProgramStep::Start([neg_c, len(0.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([plen("chord_half"), len(0.0)])),
+        ProgramStep::Start([neg_c, len(0.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([plen("chord_half"), len(0.0)].into())),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
             b: scl(BULGE),
@@ -124,7 +124,7 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
     let bore_centre_y = Formula::mul(plen("chord_half"), scl(0.2)).expect("Length * Scalar");
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), bore_centre_y],
+            centre: [len(0.0), bore_centre_y].into(),
             radius: plen("bore_r"),
         }],
         ids: Vec::new(),

@@ -147,9 +147,9 @@ fn revolve_doc(pts: Vec<(f64, f64)>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
 fn ball_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("m4_pr3_names", Tol::witness());
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -1.0])),
+        ProgramStep::Start(len2([0.0, -1.0]).into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([0.0, 1.0])),
+            target: ProgramTarget::Point(len2([0.0, 1.0]).into()),
             b: fixture::scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),

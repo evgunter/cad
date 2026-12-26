@@ -83,7 +83,7 @@ impl Run {
     fn tool(&mut self, x: f64, y: f64, r: f64) -> RecipeNodeId {
         let profile = self.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(x), len(y)],
+                centre: [len(x), len(y)].into(),
                 radius: len(r),
             }],
             ids: Vec::new(),
@@ -1579,10 +1579,10 @@ fn what_a_gather_shows_of_a_shortened_edge_is_offered_and_not_taken() {
 fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
     use editor_core::{ProgramStep, ProgramTarget};
     let ring = |run: &mut Run, (r0, r1): (f64, f64), (y0, y1): (f64, f64)| {
-        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([x, y])));
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([x, y]).into()));
         let profile = run.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start(fixture::len2([r0, y0])),
+                ProgramStep::Start(fixture::len2([r0, y0]).into()),
                 to(r1, y0),
                 to(r1, y1),
                 to(r0, y1),

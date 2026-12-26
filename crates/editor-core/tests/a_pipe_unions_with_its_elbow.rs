@@ -85,7 +85,7 @@ fn insert(
 
 fn circle(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(r),
     }
 }
@@ -770,7 +770,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
 /// The ring split in two with its first vertex `phase` round from `+x`.
 fn split_loops(hollow: bool, phase: f64) -> Vec<LoopProgram<Formula>> {
     let split = |r: f64| LoopProgram::CircleSplit {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(r),
         n: 2,
         phase: ang(phase),

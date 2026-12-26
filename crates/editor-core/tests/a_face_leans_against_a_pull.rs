@@ -363,10 +363,10 @@ fn a_pull_is_the_way_its_face_faces() {
 fn keyhole(half: f64, below: f64) -> LoopProgram<Formula> {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(-half, -below)),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(half, -below))),
+        ProgramStep::Start(pt(-half, -below).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(half, -below).into())),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(0.0, 0.0),
+            c: pt(0.0, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
             target: ProgramTarget::Start,
         }),
@@ -712,26 +712,26 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> (f64, b
 #[test]
 fn the_bounds_hold_the_marched_run() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
-    let line = |x, y| ProgramStep::LineTo(ProgramTarget::Point(pt(x, y)));
+    let line = |x, y| ProgramStep::LineTo(ProgramTarget::Point(pt(x, y).into()));
     let arc = |(cx, cy), (x, y)| {
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(cx, cy),
+            c: pt(cx, cy).into(),
             winding: profile::ArcSweep::Cw,
-            target: ProgramTarget::Point(pt(x, y)),
+            target: ProgramTarget::Point(pt(x, y).into()),
         })
     };
     let (doc, profile) = insert(
         doc(),
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start(pt(1.0, 0.0)),
+                ProgramStep::Start(pt(1.0, 0.0).into()),
                 line(3.0, 0.0),
                 // A cylinder, a torus bulging, a cone, a torus hollow and
                 // a sphere about the axis.
                 line(3.0, 1.0),
                 ProgramStep::Tangent,
                 ProgramStep::ArcTo(ProgramArcData::End {
-                    target: ProgramTarget::Point(pt(2.5, 1.5)),
+                    target: ProgramTarget::Point(pt(2.5, 1.5).into()),
                 }),
                 line(2.0, 2.5),
                 arc((2.0, 2.8), (1.7, 2.8)),
@@ -920,11 +920,11 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
     let past = 0.1 * Tol::witness().get().eps.sqrt();
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(3.0, -0.75)),
+        ProgramStep::Start(pt(3.0, -0.75).into()),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(3.0, 0.0),
+            c: pt(3.0, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(pt(3.0, 0.75)),
+            target: ProgramTarget::Point(pt(3.0, 0.75).into()),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -1080,15 +1080,15 @@ fn a_long_strip_is_read_to_its_ends() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let round = |x: f64, y: f64| {
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(x, 0.0),
+            c: pt(x, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(pt(if x < half { 0.0 } else { long }, y)),
+            target: ProgramTarget::Point(pt(if x < half { 0.0 } else { long }, y).into()),
         })
     };
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, half)),
+        ProgramStep::Start(pt(0.0, half).into()),
         round(half / 2.0, -half),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(long, -half))),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(long, -half).into())),
         round(long - half / 2.0, half),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -1119,12 +1119,12 @@ fn a_long_strip_is_read_to_its_ends() {
 fn a_ball_runs_its_radius() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let quarter = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, 0.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0))),
+        ProgramStep::Start(pt(0.0, 0.0).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0).into())),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(0.0, 0.0),
+            c: pt(0.0, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(pt(0.0, 1.0)),
+            target: ProgramTarget::Point(pt(0.0, 1.0).into()),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -1140,11 +1140,11 @@ fn a_ball_runs_its_radius() {
     }
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, -1.0)),
+        ProgramStep::Start(pt(0.0, -1.0).into()),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(0.0, 0.0),
+            c: pt(0.0, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(pt(0.0, 1.0)),
+            target: ProgramTarget::Point(pt(0.0, 1.0).into()),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -1262,14 +1262,14 @@ fn a_tubes_overrun_is_read_to_second_order_along_its_axis() {
     for (past, leans_back) in [(0.5 * eps.sqrt(), false), (10.0 * eps.sqrt(), true)] {
         let from = pt(2.0 + past.cos(), -past.sin());
         let bull = LoopProgram::Chain(vec![
-            ProgramStep::Start(pt(1.0, -past.sin())),
-            ProgramStep::LineTo(ProgramTarget::Point(from)),
+            ProgramStep::Start(pt(1.0, -past.sin()).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(from.into())),
             ProgramStep::ArcTo(ProgramArcData::Center {
-                c: pt(2.0, 0.0),
+                c: pt(2.0, 0.0).into(),
                 winding: profile::ArcSweep::Ccw,
-                target: ProgramTarget::Point(top.clone()),
+                target: ProgramTarget::Point(top.clone().into()),
             }),
-            ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 1.0_f64.sin()))),
+            ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 1.0_f64.sin()).into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let (doc, ring) = revolved(vec![bull], 2.0);

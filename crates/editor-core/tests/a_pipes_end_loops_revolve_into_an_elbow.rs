@@ -32,7 +32,7 @@ fn insert(
 
 fn circle(r: f64) -> LoopProgram<editor_core::Formula> {
     LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(r),
     }
 }

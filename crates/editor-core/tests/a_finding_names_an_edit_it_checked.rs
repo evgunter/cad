@@ -250,11 +250,11 @@ fn unioned(r: &mut Recorder, members: Vec<BodyRead<Formula>>) {
 
 /// A ring `ρ ∈ [inner, outer]`, `y ∈ [lo, hi]` revolved about `y`.
 fn ring(r: &mut Recorder, (inner, outer): (f64, f64), (lo, hi): (f64, f64)) -> Revolved {
-    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()));
     revolved(
         r,
         vec![
-            ProgramStep::Start(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo]).into()),
             to(outer, lo),
             to(outer, hi),
             to(inner, hi),

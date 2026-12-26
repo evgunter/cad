@@ -82,10 +82,10 @@ fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
         )
         .expect("two lengths")
     };
-    let to = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
+    let to = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y].into()));
     let program = ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(-1.0), len(-1.0)]),
+            ProgramStep::Start([len(-1.0), len(-1.0)].into()),
             to(len(1.0), len(-1.0)),
             to(x(0.0), len(1.0)),
             ProgramStep::LineTo(ProgramTarget::Start),

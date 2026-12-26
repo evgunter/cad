@@ -90,9 +90,9 @@ pub const BORE: &str = "bore";
 
 /// A rectangle `ρ ∈ [inner, outer]`, `y ∈ [lo, hi]`, as a meridian.
 fn rectangle(inner: &Formula, outer: &Formula, (lo, hi): (f64, f64)) -> Vec<ProgramStep<Formula>> {
-    let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
+    let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)].into());
     vec![
-        ProgramStep::Start([inner.clone(), len(lo)]),
+        ProgramStep::Start([inner.clone(), len(lo)].into()),
         ProgramStep::LineTo(to(outer, lo)),
         ProgramStep::LineTo(to(outer, hi)),
         ProgramStep::LineTo(to(inner, hi)),
@@ -164,9 +164,9 @@ pub fn split_bore(bore2_at_top: bool) -> CorpusDoc {
     } else {
         (bore2, bore.clone())
     };
-    let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
+    let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)].into());
     let housing = vec![
-        ProgramStep::Start([lo, len(0.0)]),
+        ProgramStep::Start([lo, len(0.0)].into()),
         ProgramStep::LineTo(to(&len(HOUSING_R), 0.0)),
         ProgramStep::LineTo(to(&len(HOUSING_R), HOUSING_H)),
         ProgramStep::LineTo(to(&hi, HOUSING_H)),
@@ -209,8 +209,8 @@ pub fn rounded_mouth() -> CorpusDoc {
         ),
         (
             vec![
-                ProgramStep::Start(len2([HOUSING_R, 0.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([HOUSING_R, HOUSING_H]))),
+                ProgramStep::Start(len2([HOUSING_R, 0.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([HOUSING_R, HOUSING_H]).into())),
                 ProgramStep::Toward {
                     dx: scl(-1.0),
                     dy: scl(0.0),
@@ -220,7 +220,7 @@ pub fn rounded_mouth() -> CorpusDoc {
                     dx: scl(0.0),
                     dy: scl(-1.0),
                 },
-                ProgramStep::FarEndTo(len2([BORE_R, 0.0])),
+                ProgramStep::FarEndTo(len2([BORE_R, 0.0]).into()),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ],
             &[],
@@ -303,9 +303,9 @@ fn scene(
             let ball = revolved(
                 &mut r,
                 vec![
-                    ProgramStep::Start(len2([0.0, -BALL_R])),
+                    ProgramStep::Start(len2([0.0, -BALL_R]).into()),
                     ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-                        target: ProgramTarget::Point(len2([0.0, BALL_R])),
+                        target: ProgramTarget::Point(len2([0.0, BALL_R]).into()),
                         b: scl(1.0),
                     }),
                     ProgramStep::LineTo(ProgramTarget::Start),

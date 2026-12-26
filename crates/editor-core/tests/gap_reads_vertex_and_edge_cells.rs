@@ -706,7 +706,7 @@ mod real_bodies {
     fn real_pin_and_bore_read_a_vertex_by_their_sense() {
         use editor_core::{EntityKind, GeomPred, NamePat, Selector, SurfaceKindSet, select_where};
         let circle = || LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: len(0.5),
         };
         for (bore, d, want) in [

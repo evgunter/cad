@@ -4953,7 +4953,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(" cannot read "),
+                    " cannot read ",
                     by.var(var),
                     format_args!(
                         " as its {}: it is a point of ",

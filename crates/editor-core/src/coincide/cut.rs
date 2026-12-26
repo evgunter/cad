@@ -513,12 +513,12 @@ mod tests {
     /// A triangle through `points`, drawn on `frame`.
     fn drawn(points: [[f64; 2]; 3], frame: VarId) -> crate::AuthoredNode {
         use crate::{ProgramStep, ProgramTarget};
-        let to = |at| ProgramStep::LineTo(ProgramTarget::Point(len2(at)));
+        let to = |at| ProgramStep::LineTo(ProgramTarget::Point(len2(at).into()));
         let [a, b, c] = points;
         let start = ProgramStep::LineTo(ProgramTarget::Start);
         Node::Profile(crate::ProfileProgram {
             loops: vec![crate::LoopProgram::Chain(vec![
-                ProgramStep::Start(len2(a)),
+                ProgramStep::Start(len2(a).into()),
                 to(b),
                 to(c),
                 start,

@@ -393,11 +393,11 @@ fn a_headed_press_fit_is_not_quietable() {
 /// A closed meridian through `points`, straight between them, revolved a
 /// full turn about its profile's y axis.
 fn spun(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
-    let mut steps = vec![ProgramStep::Start(len2([points[0].0, points[0].1]))];
+    let mut steps = vec![ProgramStep::Start(len2([points[0].0, points[0].1]).into())];
     steps.extend(
         points[1..]
             .iter()
-            .map(|&(x, y)| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))),
+            .map(|&(x, y)| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()))),
     );
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     revolved(doc, steps)
@@ -409,9 +409,9 @@ fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
     revolved(
         doc,
         vec![
-            ProgramStep::Start(len2([0.0, -r])),
+            ProgramStep::Start(len2([0.0, -r]).into()),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([0.0, r])),
+                target: ProgramTarget::Point(len2([0.0, r]).into()),
                 b: scl(1.0),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
@@ -862,15 +862,15 @@ fn a_seam_crossed_on_any_wall_leaves_the_fit_quietable() {
         )
     };
     let torus: Pin = |doc| {
-        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()));
         revolved(
             doc,
             vec![
-                ProgramStep::Start(len2([0.0, -0.5])),
+                ProgramStep::Start(len2([0.0, -0.5]).into()),
                 to(0.505, -0.5),
                 to(0.505, 0.6),
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.45, 0.655])),
+                    target: ProgramTarget::Point(len2([0.45, 0.655]).into()),
                     b: scl(0.3),
                 }),
                 to(0.0, 0.655),
@@ -880,16 +880,16 @@ fn a_seam_crossed_on_any_wall_leaves_the_fit_quietable() {
     };
     // A nose about `(0, 0.5)`, its arc from the wall up to the axis.
     let sphere: Pin = |doc| {
-        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()));
         let turned = 0.505_f64.atan2(0.1);
         revolved(
             doc,
             vec![
-                ProgramStep::Start(len2([0.0, -0.5])),
+                ProgramStep::Start(len2([0.0, -0.5]).into()),
                 to(0.505, -0.5),
                 to(0.505, 0.6),
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, 0.5 + 0.505_f64.hypot(0.1)])),
+                    target: ProgramTarget::Point(len2([0.0, 0.5 + 0.505_f64.hypot(0.1)]).into()),
                     b: scl((turned / 4.0).tan()),
                 }),
                 ProgramStep::LineTo(ProgramTarget::Start),

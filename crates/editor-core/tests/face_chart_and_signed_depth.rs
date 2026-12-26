@@ -87,7 +87,7 @@ fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
 /// A disc of radius `r` about the profile's origin.
 fn disc(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(r),
     }
 }
@@ -875,8 +875,8 @@ fn lens(chord: f64, bulge: f64) -> (LoopProgram<Formula>, f64) {
     let radius = (chord * chord / 4.0 + sagitta * sagitta) / (2.0 * sagitta);
     let centre = ((chord / 2.0).powi(2) + (radius - sagitta).powi(2)).sqrt();
     let program = LoopProgram::Chain(vec![
-        ProgramStep::Start(fixture::len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([chord, 0.0]))),
+        ProgramStep::Start(fixture::len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([chord, 0.0]).into())),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
             b: fixture::scl(bulge),
@@ -931,10 +931,10 @@ fn agrees_with_twin(
 /// that bulge where it is one.
 fn outline(corners: &[([f64; 2], Option<f64>)]) -> LoopProgram<Formula> {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
-    let mut steps = vec![ProgramStep::Start(fixture::len2(corners[0].0))];
+    let mut steps = vec![ProgramStep::Start(fixture::len2(corners[0].0).into())];
     for (i, (_, bulge)) in corners.iter().enumerate() {
         let target = corners.get(i + 1).map_or(ProgramTarget::Start, |(p, _)| {
-            ProgramTarget::Point(fixture::len2(*p))
+            ProgramTarget::Point(fixture::len2(*p).into())
         });
         steps.push(match bulge {
             None => ProgramStep::LineTo(target),
@@ -1220,7 +1220,7 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
             vec![side],
         )];
         let steps = LoopProgram::Chain(vec![
-            ProgramStep::Start(fixture::len2([0.0, y0])),
+            ProgramStep::Start(fixture::len2([0.0, y0]).into()),
             ProgramStep::Toward {
                 dx: fixture::scl(1.0),
                 dy: fixture::scl(0.0),
@@ -1229,8 +1229,8 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
                 face: 0,
                 crossing: TraceCrossing::first(TracePassage::Leave),
             }),
-            ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([2.0, y1]))),
-            ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, y1]))),
+            ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([2.0, y1]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, y1]).into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), at, steps);

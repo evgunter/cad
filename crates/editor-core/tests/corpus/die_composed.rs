@@ -353,9 +353,9 @@ pub fn document() -> CorpusDoc {
 /// The half-disc loop PROGRAM (die_pips' twin).
 fn half_disc_program() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -PIP_R])),
+        ProgramStep::Start(len2([0.0, -PIP_R]).into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([0.0, PIP_R])),
+            target: ProgramTarget::Point(len2([0.0, PIP_R]).into()),
             b: scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),

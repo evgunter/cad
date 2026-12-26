@@ -4934,14 +4934,14 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()].into()),
                     ProgramStep::Line(zero()),
-                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()].into())),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
                 ]),
                 LoopProgram::Circle {
-                    centre: [zero(), zero()],
+                    centre: [zero(), zero()].into(),
                     radius: zero(),
                 },
             ],

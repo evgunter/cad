@@ -53,10 +53,10 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
         }),
     });
     let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
-    let pt = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
+    let pt = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y].into()));
     let profile = Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             pt(Formula::div(w(), scl(2.0)).unwrap(), len(0.0)),
             pt(w(), len(0.0)),
             pt(w(), len(1.0)),

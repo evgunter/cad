@@ -418,15 +418,15 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.5]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 0.5]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.5]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 0.5]).into())),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([0.5, 0.5])),
+            target: ProgramTarget::Point(len2([0.5, 0.5]).into()),
             b: scl(1.0),
         }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.5]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.5]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {

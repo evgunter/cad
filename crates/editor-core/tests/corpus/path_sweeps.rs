@@ -45,7 +45,7 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
 /// A path from the origin along `x`, its legs `steps`.
 fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
     let mut chain = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);
@@ -61,7 +61,7 @@ fn arc_onto(x: f64, y: f64) -> [ProgramStep<Formula>; 2] {
     [
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(len2([x, y])),
+            target: ProgramTarget::Point(len2([x, y]).into()),
         }),
     ]
 }

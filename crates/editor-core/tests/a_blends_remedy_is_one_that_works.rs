@@ -81,7 +81,7 @@ fn cap(edges: &[StableName], end: &str) -> Vec<StableName> {
 
 fn rect(w: f64, h: f64) -> LoopProgram<Formula> {
     LoopProgram::Rectangle {
-        centre: [mm(w / 2.0), mm(h / 2.0)],
+        centre: [mm(w / 2.0), mm(h / 2.0)].into(),
         width: mm(w),
         height: mm(h),
     }
@@ -89,7 +89,7 @@ fn rect(w: f64, h: f64) -> LoopProgram<Formula> {
 
 fn circle(x: f64, y: f64, r: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [mm(x), mm(y)],
+        centre: [mm(x), mm(y)].into(),
         radius: mm(r),
     }
 }

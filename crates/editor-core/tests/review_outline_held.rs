@@ -16,11 +16,11 @@ use geom_core::Tol;
 type Step = ProgramStep<Formula>;
 
 fn to(x: f64, y: f64) -> Step {
-    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))
+    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()))
 }
 
 fn start(x: f64, y: f64) -> Step {
-    ProgramStep::Start(len2([x, y]))
+    ProgramStep::Start(len2([x, y]).into())
 }
 
 fn home() -> Step {
@@ -107,7 +107,7 @@ fn family(wrong: u32) -> (ProfileDoc, RecipeNodeId) {
         doc,
         of(vec![LoopProgram::Chain(vec![
             start(0.0, 0.0),
-            ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)].into())),
             to(2.0, 2.0),
         ])]),
     );
@@ -220,7 +220,7 @@ fn an_unread_unfinished_outline_stops_no_monte_carlo() {
 /// drive that read the outline would find leaves that turn otherwise.
 fn beside_an_outline_of_x(doc: ProfileDoc) -> ProfileDoc {
     let x = Formula::named(VarName::from_static("x"), Dimension::Length);
-    let third = ProgramStep::LineTo(ProgramTarget::Point([x, len(2.0)]));
+    let third = ProgramStep::LineTo(ProgramTarget::Point([x, len(2.0)].into()));
     let steps = vec![start(1.2495, 0.0), to(1.2495, 1.0), third, to(0.0, 2.0)];
     let (doc, id) = insert(doc, of(vec![LoopProgram::Chain(steps)]));
     assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));

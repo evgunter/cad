@@ -37,11 +37,11 @@ pub const SEAT: &str = "seat";
 fn ring(r: &mut Recorder, [lo, hi]: [[Formula; 2]; 2]) -> RecipeNodeId {
     let (inner, outer) = RADII;
     let x = |rho: f64| AXIS_AT.0 + rho;
-    let to = |rho, y| ProgramTarget::Point([len(x(rho)), y]);
+    let to = |rho, y| ProgramTarget::Point([len(x(rho)), y].into());
     let ([lo_bore, lo_wall], [hi_bore, hi_wall]) = (lo, hi);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(x(inner)), lo_bore]),
+            ProgramStep::Start([len(x(inner)), lo_bore].into()),
             ProgramStep::LineTo(to(outer, lo_wall)),
             ProgramStep::LineTo(to(outer, hi_wall)),
             ProgramStep::LineTo(to(inner, hi_bore)),

@@ -221,12 +221,12 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
     // v4: the declared-tangent joints [2, 3] author structurally —
     // `.tangent()` before the arc and before the leg out of it.
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.75]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.75]).into())),
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(len2([0.75, 1.0])),
+            target: ProgramTarget::Point(len2([0.75, 1.0]).into()),
         }),
         ProgramStep::Tangent,
         // Declared-tangent straight leg: rides the inherited

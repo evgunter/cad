@@ -16,8 +16,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
+    NodeErrorKind, PointArg, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -66,12 +66,12 @@ fn profile_nodes_enumerate_program_slots() {
             SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: StepArg::CenterX
+                arg: PointArg::Center.x()
             },
             SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: StepArg::CenterY
+                arg: PointArg::Center.y()
             },
             radius_slot(),
         ]
@@ -276,7 +276,7 @@ fn define_var_never_refuses_for_downstream_profiles() {
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
                     loops: vec![LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
+                        centre: [len(0.0), len(0.0)].into(),
                         radius: Formula::named(VarName::from_static("r"), Dimension::Length),
                     }],
                     ids: Vec::new(),
@@ -336,7 +336,7 @@ fn insert_node_checks_program_dimensions() {
     let doc = ProfileDoc::empty_derived("switch_slots", Tol::witness());
     let bad = ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             // An Angle where the Radius role demands Length.
             radius: ang(0.5),
         }],
@@ -388,7 +388,7 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
         len: len(l),
     };
     let bulge = |b: f64| ProgramArcData::Bulge {
-        target: ProgramTarget::Point([len(2.0), len(1.0)]),
+        target: ProgramTarget::Point([len(2.0), len(1.0)].into()),
         b: scl(b),
     };
 
@@ -432,7 +432,7 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
         };
         let mut program: ProfileNode = Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start([len(0.0), len(0.0)]),
+                ProgramStep::Start([len(0.0), len(0.0)].into()),
                 ProgramStep::ArcFilletArc {
                     spec,
                     radius: len(0.5),

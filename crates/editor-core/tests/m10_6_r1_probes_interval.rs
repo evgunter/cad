@@ -1380,7 +1380,7 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [centre, len(0.0)],
+                centre: [centre, len(0.0)].into(),
                 radius: Formula::named(name(radius), Dimension::Length),
             }],
             ids: Vec::new(),

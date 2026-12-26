@@ -107,7 +107,7 @@ fn a_box() -> Fixture {
     let (doc, node) = extruded(
         doc,
         vec![LoopProgram::Rectangle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             width: w,
             height: h,
         }],
@@ -128,7 +128,7 @@ fn a_pipe() -> Fixture {
     let (doc, small) = var(doc, "r", 0.6);
     let (doc, d) = var(doc, "d", 2.0);
     let circle = |radius| LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius,
     };
     let (doc, node) = extruded(doc, vec![circle(big), circle(small)], d);
@@ -147,12 +147,12 @@ fn a_stadium() -> Fixture {
     let (doc, long) = var(doc, "L", 2.0);
     let (doc, wide) = var(doc, "D", 2.0);
     let chain = LoopProgram::Chain(vec![
-        S::Start([len(0.0), len(0.0)]),
+        S::Start([len(0.0), len(0.0)].into()),
         S::Angle(ang(0.0)),
         S::Line(long.clone()),
         S::Tangent,
         S::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point([long.clone(), wide]),
+            target: ProgramTarget::Point([long.clone(), wide].into()),
         }),
         S::Tangent,
         S::Line(long),
@@ -176,12 +176,12 @@ fn a_lune() -> Fixture {
     use editor_core::{ProgramStep as S, ProgramTarget};
     use std::f64::consts::FRAC_PI_2;
     let chain = LoopProgram::Chain(vec![
-        S::Start([len(0.0), len(4.0)]),
+        S::Start([len(0.0), len(4.0)].into()),
         S::Angle(ang(-FRAC_PI_2)),
         S::Line(len(2.0)),
         S::Turn(ang(FRAC_PI_2)),
         S::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+            target: ProgramTarget::Point([len(0.0), len(0.0)].into()),
         }),
         S::Cusp,
         S::ArcTo(ProgramArcData::End {

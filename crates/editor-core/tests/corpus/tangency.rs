@@ -41,9 +41,9 @@ pub fn document() -> CorpusDoc {
     // the ray carries no sin_cos dirt; the trims are the algebra's own
     // closed forms).
     let filleted = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]).into())),
         ProgramStep::Toward {
             dx: scl(-1.0),
             dy: scl(0.0),
@@ -53,8 +53,8 @@ pub fn document() -> CorpusDoc {
             dx: scl(0.0),
             dy: scl(1.0),
         },
-        ProgramStep::FarEndTo(len2([1.0, 3.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 3.0]))),
+        ProgramStep::FarEndTo(len2([1.0, 3.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 3.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let fillet_p = r.insert(Node::Profile(ProfileProgram {
@@ -73,10 +73,10 @@ pub fn document() -> CorpusDoc {
     // the line leaving (1,1.5) — joints 3 and 4, both declared.
     // Bulge of a 90° arc is tan(90°/4) = √2 − 1.
     let bracket = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]).into())),
         // The declared-tangent quarter arc and the declared-tangent
         // straight leg out of it: `.tangent()` DECLARES joints 3 and 4
         // structurally (the hand-set `tangent_joints = vec![3, 4]` of
@@ -85,13 +85,13 @@ pub fn document() -> CorpusDoc {
         // −(√2 − 1) — the W1 ulp class, a numbered deviation.
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(len2([1.0, 1.5])),
+            target: ProgramTarget::Point(len2([1.0, 1.5]).into()),
         }),
         ProgramStep::Tangent,
         // The declared-tangent straight leg rides the inherited
         // direction: authored as its LENGTH (the (1,1.5) → (1,3) run).
         ProgramStep::Line(len(1.5)),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 3.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 3.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let tangent_p = r.insert(Node::Profile(ProfileProgram {

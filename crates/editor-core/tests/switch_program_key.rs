@@ -14,9 +14,9 @@
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId, StepArg,
-    VarName, eval::ContentKey, parse_formula,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, PointArg,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId,
+    StepArg, VarName, eval::ContentKey, parse_formula,
 };
 use geom_core::Tol;
 
@@ -152,7 +152,7 @@ fn resolved_values_feed_the_key() {
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
                     loops: vec![LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
+                        centre: [len(0.0), len(0.0)].into(),
                         radius: Formula::named(VarName::from_static("r"), Dimension::Length),
                     }],
                     ids: Vec::new(),
@@ -206,7 +206,8 @@ fn a_carrier_centre_respelled_keys_identically() {
                         centre: [
                             Formula::named(VarName::from_static("cx"), Dimension::Length),
                             len(0.0),
-                        ],
+                        ]
+                        .into(),
                         radius: len(0.5),
                     }],
                     ids: Vec::new(),
@@ -218,7 +219,7 @@ fn a_carrier_centre_respelled_keys_identically() {
         )
         .unwrap()
         .doc;
-    let literal = respelled(&parameterized, StepArg::CenterX, len(1.0));
+    let literal = respelled(&parameterized, PointArg::Center.x(), len(1.0));
     assert_eq!(
         key_of(&parameterized),
         key_of(&literal),
@@ -231,7 +232,7 @@ fn a_carrier_centre_respelled_keys_identically() {
 /// leg.
 fn one_arc_chain(radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -316,13 +317,13 @@ fn a_chain_arcs_radius_feeds_the_key() {
 fn a_straight_chain_respelled_keys_identically() {
     let straight = |length: Formula| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
             },
             ProgramStep::Line(length),
-            ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(3.0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(3.0)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
@@ -351,7 +352,7 @@ fn display_units_never_enter_the_key() {
     let canonical = len(0.5);
     let make = |r: Formula| {
         doc_with(vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: r,
         }])
     };
@@ -365,16 +366,16 @@ fn display_units_never_enter_the_key() {
 #[test]
 fn step_structure_moves_the_key() {
     let tri = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let quad = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     assert_ne!(key_of(&doc_with(vec![tri])), key_of(&doc_with(vec![quad])));

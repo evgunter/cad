@@ -310,11 +310,11 @@ pub(crate) fn d_rod(doc: ProfileDoc, end: (f64, f64)) -> (ProfileDoc, editor_cor
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start([len(0.3), len(0.0)]),
+                ProgramStep::Start([len(0.3), len(0.0)].into()),
                 ProgramStep::ArcTo(ProgramArcData::Center {
-                    c: [len(0.0), len(0.0)],
+                    c: [len(0.0), len(0.0)].into(),
                     winding: profile::ArcSweep::Ccw,
-                    target: ProgramTarget::Point([len(end.0), len(end.1)]),
+                    target: ProgramTarget::Point([len(end.0), len(end.1)].into()),
                 }),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])],

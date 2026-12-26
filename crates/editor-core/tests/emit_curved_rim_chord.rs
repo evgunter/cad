@@ -24,7 +24,7 @@ use geom_core::Tol;
 use topo::EdgeKey;
 
 fn to(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 /// Which rim the notches cut.
@@ -43,18 +43,18 @@ enum Rim {
 fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
     let steps = match rim {
         Rim::Arc => vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
             ProgramStep::LineTo(to(1.0, 0.0)),
             ProgramStep::ArcTo(ProgramArcData::Via {
-                q: len2([-1.0, 0.0]),
+                q: len2([-1.0, 0.0]).into(),
                 target: to(0.0, -1.0),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
         Rim::Circle => vec![
-            ProgramStep::Start(len2([1.0, 0.0])),
+            ProgramStep::Start(len2([1.0, 0.0]).into()),
             ProgramStep::ArcTo(ProgramArcData::Via {
-                q: len2([0.0, 1.0]),
+                q: len2([0.0, 1.0]).into(),
                 target: to(-1.0, 0.0),
             }),
             ProgramStep::Tangent,

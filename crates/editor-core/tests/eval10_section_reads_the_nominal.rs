@@ -40,7 +40,7 @@ pub(crate) fn var(doc: &ProfileDoc) -> editor_core::VarId {
 /// between them. Returns the document and the loft's id.
 fn loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
     let circle = |radius| LoopProgram::Circle {
-        centre: [fixture::len(0.0), fixture::len(0.0)],
+        centre: [fixture::len(0.0), fixture::len(0.0)].into(),
         radius,
     };
     loft_doc_of(
@@ -56,13 +56,12 @@ fn loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
 pub(crate) fn square_loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
     let rect = |w: Formula| {
         let at = |x: Formula, y: f64| {
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                x,
-                fixture::len(y),
-            ]))
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                [x, fixture::len(y)].into(),
+            ))
         };
         LoopProgram::Chain(vec![
-            editor_core::ProgramStep::Start([fixture::len(0.0), fixture::len(0.0)]),
+            editor_core::ProgramStep::Start([fixture::len(0.0), fixture::len(0.0)].into()),
             at(w.clone(), 0.0),
             at(w, 1.0),
             at(fixture::len(0.0), 1.0),

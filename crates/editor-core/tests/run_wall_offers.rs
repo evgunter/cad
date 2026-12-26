@@ -19,7 +19,7 @@ use geom_core::Tol;
 use crate::fixture::{insert, len, len2, member_entity, minted, piece, run};
 
 fn to(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
@@ -90,7 +90,7 @@ fn offers(doc: &ProfileDoc, name: &StableName) -> Vec<StableName> {
 #[test]
 fn a_station_joining_or_splitting_a_run_offers_across_it() {
     let plain = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
@@ -101,7 +101,7 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
     let i = ids(&doc, p);
     // A station on the bottom side: its two pieces are one run.
     let joined = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(to(1.0, 0.0)),
         ProgramStep::Tangent,
         ProgramStep::LineTo(to(2.0, 0.0)),
@@ -130,7 +130,7 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
     );
     // Bend the station off the line: the run splits.
     let split = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(to(1.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 0.3)),
         ProgramStep::LineTo(to(2.0, 2.0)),
@@ -161,7 +161,7 @@ fn run_names_agree_across_scalar_types() {
         (
             "oblique run, extruded",
             vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 ProgramStep::LineTo(to(1.0, 0.7)),
                 ProgramStep::Tangent,
                 ProgramStep::LineTo(to(2.0, 1.4)),
@@ -173,7 +173,7 @@ fn run_names_agree_across_scalar_types() {
         (
             "run on the axis-normal base, revolved full",
             vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 ProgramStep::LineTo(to(0.7, 0.0)),
                 ProgramStep::Tangent,
                 ProgramStep::LineTo(to(2.0, 0.0)),
@@ -244,7 +244,7 @@ fn run_names_agree_across_scalar_types() {
 #[test]
 fn a_union_offers_its_members_run_wall_across_a_station() {
     let plain = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
@@ -258,7 +258,7 @@ fn a_union_offers_its_members_run_wall_across_a_station() {
     let held = keyed(lateral(ex, vec![piece(&doc, ex, 0, 0)]));
     let i = ids(&doc, p);
     let joined = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(to(1.0, 0.0)),
         ProgramStep::Tangent,
         ProgramStep::LineTo(to(2.0, 0.0)),

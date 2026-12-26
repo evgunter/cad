@@ -15,13 +15,13 @@ use editor_core::{
 use geom_core::Tol;
 
 fn to(x: f64, y: f64) -> ProgramStep<Formula> {
-    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))
+    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()))
 }
 
 /// Three sides of a square, its last left unwritten.
 fn three_sides() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         to(2.0, 0.0),
         to(2.0, 2.0),
         to(0.0, 2.0),
@@ -31,7 +31,7 @@ fn three_sides() -> LoopProgram<Formula> {
 /// A leg with a fillet opened at its start, which no leg has reached.
 fn out_of_order() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([5.0, 0.0])),
+        ProgramStep::Start(len2([5.0, 0.0]).into()),
         ProgramStep::Fillet(len(0.1)),
         to(6.0, 0.0),
     ])
@@ -199,7 +199,7 @@ fn an_outline_written_a_step_at_a_time_is_unfinished_until_it_closes() {
     let mut steps = Vec::new();
     let (mut doc, id) = profile(vec![LoopProgram::Chain(Vec::new())]);
     for next in [
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         to(2.0, 0.0),
         to(2.0, 2.0),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -238,7 +238,7 @@ fn a_deleted_variable_a_profile_reads_does_not_stop_its_other_steps() {
         let LoopProgram::Chain(chain) = &mut steps else {
             unreachable!("a chain")
         };
-        chain[1] = ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)]));
+        chain[1] = ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)].into()));
         steps
     };
     let w = |var: VarId| Formula::var(var, Dimension::Length);

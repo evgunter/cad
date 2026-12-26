@@ -36,7 +36,7 @@ fn extruded(r: &mut Recorder, loops: Vec<LoopProgram<Formula>>) -> RecipeNodeId 
 fn circle(radius: f64) -> LoopProgram<Formula> {
     let zero = Formula::zero(Dimension::Length);
     LoopProgram::Circle {
-        centre: [zero.clone(), zero],
+        centre: [zero.clone(), zero].into(),
         radius: len(radius),
     }
 }

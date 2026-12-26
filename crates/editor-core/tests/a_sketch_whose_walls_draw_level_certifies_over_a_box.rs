@@ -135,14 +135,14 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
         ])
     };
     // A slot between `x = s` and `x = 2 + s`, its ends half circles.
-    let point = |x: C, y: f64| ProgramTarget::Point([at(x), len(y)]);
+    let point = |x: C, y: f64| ProgramTarget::Point([at(x), len(y)].into());
     let toward = |dx, dy| ProgramStep::Toward {
         dx: scl(dx),
         dy: scl(dy),
     };
     let bow = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::Start([at(s(1.0)), len(0.5)]),
+        ProgramStep::Start([at(s(1.0)), len(0.5)].into()),
         toward(1.0, 0.0),
         ProgramStep::Line(len(2.5)),
         ProgramStep::Tangent,
@@ -192,7 +192,7 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
             vec![
                 notched(),
                 LoopProgram::Circle {
-                    centre: [len(1.0), at(s(1.6))],
+                    centre: [len(1.0), at(s(1.6))].into(),
                     radius: len(0.4),
                 },
             ],

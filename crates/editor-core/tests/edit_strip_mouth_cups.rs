@@ -52,7 +52,7 @@ fn post(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(x), len(y)],
+                centre: [len(x), len(y)].into(),
                 radius: len(A),
             }],
             ids: Vec::new(),

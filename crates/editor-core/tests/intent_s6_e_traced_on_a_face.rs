@@ -58,7 +58,7 @@ fn cx() -> Formula {
 /// A disc of radius `RADIUS` centred at `(x, 0)`.
 fn disc_at(x: Formula) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [x, len(0.0)],
+        centre: [x, len(0.0)].into(),
         radius: len(RADIUS),
     }
 }
@@ -353,7 +353,7 @@ fn turned_cylinder(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(centre[0]), len(centre[1])],
+                centre: [len(centre[0]), len(centre[1])].into(),
                 radius: len(RADIUS),
             }],
             ids: Vec::new(),
@@ -830,7 +830,7 @@ fn tilted_on_a_corner_frame(value: f64) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(3.0), len(0.5)],
+                centre: [len(3.0), len(0.5)].into(),
                 radius: len(RADIUS),
             }],
             ids: Vec::new(),
@@ -868,7 +868,7 @@ fn a_boss_traced_across_two_cylinders_coaxial_only_at_zero_tilt_is_not_proved() 
         BodyRead::plain(Operand::output(block, 0)),
         cap(block, CapEnd::End),
         vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: len(RADIUS),
         }],
         editor_core::OnFace::nearest(),

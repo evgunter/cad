@@ -78,18 +78,18 @@ pub fn one_bore() -> CorpusDoc {
 /// The scene with the bore's lower and upper ends at `foot` and `mouth`
 /// from the axis.
 fn bored(name: &'static str, (foot, mouth): (Formula, Formula), mut r: Recorder) -> CorpusDoc {
-    let to = |x, y| ProgramTarget::Point(len2([x, y]));
+    let to = |x, y| ProgramTarget::Point(len2([x, y]).into());
     let bushing = revolved(
         &mut r,
         vec![
-            ProgramStep::Start([foot, len(0.0)]),
+            ProgramStep::Start([foot, len(0.0)].into()),
             ProgramStep::LineTo(to(SPIGOT_R, 0.0)),
             ProgramStep::LineTo(to(SPIGOT_R, SPIGOT_L)),
             ProgramStep::LineTo(to(BODY_R, SPIGOT_L)),
             ProgramStep::LineTo(to(BODY_R, HEIGHT)),
             ProgramStep::LineTo(to(SPIGOT_R, HEIGHT)),
             ProgramStep::LineTo(to(SPIGOT_R, HEIGHT - SPIGOT_L)),
-            ProgramStep::LineTo(ProgramTarget::Point([mouth, len(HEIGHT - SPIGOT_L)])),
+            ProgramStep::LineTo(ProgramTarget::Point([mouth, len(HEIGHT - SPIGOT_L)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
     );

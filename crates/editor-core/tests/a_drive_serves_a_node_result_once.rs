@@ -739,7 +739,7 @@ fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) 
             doc,
             Node::Profile(ProfileProgram {
                 loops: vec![LoopProgram::Circle {
-                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)].into(),
                     radius: Formula::named(VarName::from_static("r"), Dimension::Length),
                 }],
                 ids: Vec::new(),

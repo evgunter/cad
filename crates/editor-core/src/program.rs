@@ -1151,12 +1151,6 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
         reader: &mut dyn FnMut(VarId, Dimension) -> crate::Formula,
         operand: &mut dyn FnMut(VarId) -> crate::Operand,
     ) -> Self::Authored;
-    /// Whether any expression of this program reads the variable
-    /// `var` — over `ProfilePayload::rows`, so every payload answers
-    /// it the one way.
-    fn reads(&self, var: VarId) -> bool {
-        self.rows().into_iter().any(|(_, &e)| e == var)
-    }
     /// **What of this program no edit can be on the way to**: the one
     /// question the edit door and the load door ask a profile's program
     /// (`[recipe.doors]`; [`ProfileProgram::door_fault`]). The order of
@@ -3390,14 +3384,6 @@ pub fn resolve_written_loops(
 }
 
 impl ProfileProgram {
-    /// Whether any expression of this program reads the variable
-    /// `var` — the question a C6/D9-pinned consumer of the program (a
-    /// loft's or a sweep's section) asks before a seed on that variable
-    /// is silently embedded as a constant.
-    pub fn reads(&self, var: VarId) -> bool {
-        ProfilePayload::reads(self, var)
-    }
-
     /// Resolves every loop — [`resolve_loops`] over this program's own
     /// loops, reading no trace.
     ///

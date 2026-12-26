@@ -16,11 +16,11 @@ use profile::ProfileError;
 type Step = ProgramStep<Formula>;
 
 fn to(x: f64, y: f64) -> Step {
-    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))
+    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()))
 }
 
 fn start(x: f64, y: f64) -> Step {
-    ProgramStep::Start(len2([x, y]))
+    ProgramStep::Start(len2([x, y]).into())
 }
 fn home() -> Step {
     ProgramStep::LineTo(ProgramTarget::Start)
@@ -97,10 +97,9 @@ fn reads_a_deleted() -> (ProfileDoc, RecipeNodeId, VarId) {
         },
     );
     let w = doc.var_named("w").unwrap();
-    let corner = ProgramStep::LineTo(ProgramTarget::Point([
-        Formula::var(w, Dimension::Length),
-        len(0.0),
-    ]));
+    let corner = ProgramStep::LineTo(ProgramTarget::Point(
+        [Formula::var(w, Dimension::Length), len(0.0)].into(),
+    ));
     let (doc, id) = insert(doc, of(vec![vec![start(0.0, 0.0), corner, to(2.0, 2.0)]]));
     let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: w.into() });
     (doc, id, w)
@@ -119,10 +118,9 @@ fn pushed(
     };
     let mut ids = held.kept_in_place();
     ids[0].push(None);
-    let corner = ProgramStep::LineTo(ProgramTarget::Point([
-        Formula::var(w, Dimension::Length),
-        len(0.0),
-    ]));
+    let corner = ProgramStep::LineTo(ProgramTarget::Point(
+        [Formula::var(w, Dimension::Length), len(0.0)].into(),
+    ));
     let loops = vec![LoopProgram::Chain(vec![
         start(0.0, 0.0),
         corner,
@@ -148,10 +146,9 @@ fn pushed(
 fn a_second_read_of_a_deleted_variable_lands() {
     let (doc, id, w) = reads_a_deleted();
     pushed(&doc, id, w, to(0.0, 2.0)).expect("the control");
-    let again = ProgramStep::LineTo(ProgramTarget::Point([
-        len(0.0),
-        Formula::var(w, Dimension::Length),
-    ]));
+    let again = ProgramStep::LineTo(ProgramTarget::Point(
+        [len(0.0), Formula::var(w, Dimension::Length)].into(),
+    ));
     pushed(&doc, id, w, again).expect("the profile reads it already");
 }
 
@@ -164,10 +161,9 @@ fn a_write_beside_a_deleted_read_loads() {
     for step in [
         to(0.0, 2.0),
         ProgramStep::Angle(Formula::var(w, Dimension::Angle)),
-        ProgramStep::LineTo(ProgramTarget::Point([
-            len(0.0),
-            Formula::var(w, Dimension::Length),
-        ])),
+        ProgramStep::LineTo(ProgramTarget::Point(
+            [len(0.0), Formula::var(w, Dimension::Length)].into(),
+        )),
     ] {
         let Ok(applied) = pushed(&doc, id, w, step) else {
             continue;

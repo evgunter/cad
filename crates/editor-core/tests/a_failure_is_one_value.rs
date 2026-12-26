@@ -54,7 +54,7 @@ fn plate(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         &ProfileDoc::empty(DocumentId::derive("failure-one-value"), Tol::witness()),
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Rectangle {
-                centre: [mm(40.0), mm(25.0)],
+                centre: [mm(40.0), mm(25.0)].into(),
                 width: mm(80.0),
                 height: mm(50.0),
             }],
@@ -189,10 +189,10 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
         &ProfileDoc::empty(DocumentId::derive("failure-cusp"), Tol::witness()),
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start([mm(0.0), mm(0.0)]),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)])),
+                ProgramStep::Start([mm(0.0), mm(0.0)].into()),
+                ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)].into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])],
             ids: Vec::new(),
@@ -218,12 +218,13 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start(
+        [mm(points[0][0]), mm(points[0][1])].into(),
+    )];
     for p in &points[1..] {
-        steps.push(ProgramStep::LineTo(ProgramTarget::Point([
-            mm(p[0]),
-            mm(p[1]),
-        ])));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Point(
+            [mm(p[0]), mm(p[1])].into(),
+        )));
     }
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     LoopProgram::Chain(steps)
@@ -473,7 +474,7 @@ fn review_sweep(
 
 fn review_rect(w: f64, h: f64) -> LoopProgram<Formula> {
     LoopProgram::Rectangle {
-        centre: [mm(w / 2.0), mm(h / 2.0)],
+        centre: [mm(w / 2.0), mm(h / 2.0)].into(),
         width: mm(w),
         height: mm(h),
     }
@@ -537,7 +538,7 @@ fn a_bound_holds_on_a_holed_plate() {
             vec![
                 review_rect(80.0, 50.0),
                 LoopProgram::Circle {
-                    centre: [mm(hole[0]), mm(hole[1])],
+                    centre: [mm(hole[0]), mm(hole[1])].into(),
                     radius: mm(hole[2]),
                 },
             ],
@@ -619,7 +620,7 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
         vec![
             review_rect(80.0, 50.0),
             LoopProgram::Circle {
-                centre: [mm(40.0), mm(25.0)],
+                centre: [mm(40.0), mm(25.0)].into(),
                 radius: mm(5.0),
             },
         ],

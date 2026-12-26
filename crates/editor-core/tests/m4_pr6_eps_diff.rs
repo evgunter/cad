@@ -62,12 +62,12 @@ fn thin_profile_doc() -> ProfileDoc {
             use editor_core::{LoopProgram, ProgramArcData, ProgramStep, ProgramTarget};
             let mut d = desc(vec![]);
             d.loops = vec![LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]).into())),
                 // The (1,1) → (0,1) segment's thin bulge.
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, 1.0])),
+                    target: ProgramTarget::Point(len2([0.0, 1.0]).into()),
                     b: scl(1.5e-6),
                 }),
                 ProgramStep::LineTo(ProgramTarget::Start),

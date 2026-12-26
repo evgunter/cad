@@ -56,11 +56,11 @@ fn extruded(
 fn half_disc() -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("a_cut_is_no_coincidence_with_itself", Tol::witness());
     let arc = ProgramArcData::Bulge {
-        target: ProgramTarget::Point(len2([0.0, 5.0])),
+        target: ProgramTarget::Point(len2([0.0, 5.0]).into()),
         b: scl(1.0),
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -5.0])),
+        ProgramStep::Start(len2([0.0, -5.0]).into()),
         ProgramStep::ArcTo(arc),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -244,7 +244,7 @@ fn a_plane_through_the_arcs_own_end_still_says_so() {
 fn a_plane_through_an_outlines_vertex_still_says_so() {
     let doc = ProfileDoc::empty_derived("a_plane_through_a_vertex", Tol::witness());
     let outline = LoopProgram::CircleSplit {
-        centre: len2([0.0, 0.0]),
+        centre: len2([0.0, 0.0]).into(),
         radius: len(5.0),
         n: 2,
         phase: ang(60f64.to_radians()),
@@ -301,7 +301,7 @@ fn a_ring_across_a_blocks_side_has_no_caution() {
     let doc = ProfileDoc::empty_derived("a_ring_across_a_side", Tol::witness());
     let (doc, base) = block(doc, (0.0, 10.0), (0.0, 10.0), 4.0);
     let tube = LoopProgram::Circle {
-        centre: len2([0.0, 3.0]),
+        centre: len2([0.0, 3.0]).into(),
         radius: len(1.0),
     };
     let (doc, ring) = revolved(doc, tube);
@@ -318,7 +318,7 @@ fn a_ring_across_a_blocks_side_has_no_caution() {
 fn equal_rods_crossing_keep_the_identities_at_their_nodes() {
     let doc = ProfileDoc::empty_derived("equal_rods", Tol::witness());
     let rod = |phase: f64| LoopProgram::CircleSplit {
-        centre: len2([0.0, 0.0]),
+        centre: len2([0.0, 0.0]).into(),
         radius: len(2.0),
         n: 2,
         phase: ang(phase),

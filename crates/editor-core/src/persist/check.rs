@@ -241,8 +241,9 @@ pub(crate) enum Walk {
     /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
     /// [`first_line_fault`] over the lines of profiles and the revolves
-    /// that turn about them ([`crate::LineFault`]): the predicates the
-    /// edit door asks of a revolve it writes. After [`Walk::Program`],
+    /// that turn about them ([`crate::LineFault`]), and over the points
+    /// that steps read ([`crate::PointElsewhere`]): the predicates the
+    /// edit door asks. After [`Walk::Program`],
     /// whose lattice says which pieces a program draws.
     Line,
     /// [`validate_snapshot`] over the document's structural invariants
@@ -704,7 +705,8 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 }
 
 /// The first line of a profile, in id order, no door could have written,
-/// then the first revolve whose line is not in its profile's coordinates
+/// or point, then the first revolve whose line is not in its profile's
+/// coordinates, then the first point read in two sets of coordinates
 /// ([`Walk::Line`]). A line along a piece whose step was dropped since
 /// loads, and refuses at evaluation.
 fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
@@ -714,13 +716,28 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             fault: snapshot.line_shape_fault(var.def().pose2()?)?,
         })
     });
-    shape.or_else(|| {
+    let axis = || {
         let (id, fault) = snapshot.first_line_fault()?;
         Some(SnapshotError::AxisLine {
             node: snapshot.spoken(id),
             fault,
         })
-    })
+    };
+    let point = || {
+        let crate::PointElsewhere {
+            node,
+            slot,
+            var,
+            of,
+        } = snapshot.first_point_fault()?;
+        Some(SnapshotError::PointElsewhere {
+            node: snapshot.spoken(node),
+            slot: SlotId::Operand(slot),
+            var: Box::new(snapshot.spoken_var(var)),
+            of: Box::new(snapshot.spoken(of)),
+        })
+    };
+    shape.or_else(axis).or_else(point)
 }
 
 /// The first selection, in id order, no door could have written
@@ -1506,10 +1523,10 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::pose::PoseFault,
     },
-    /// A line of a profile no door could have written
+    /// A line or a point of a profile no door could have written
     /// ([`crate::LineFault`]).
     LineShape {
-        /// The line's variable.
+        /// The line's or the point's variable.
         var: SpokenVar,
         /// Why.
         fault: crate::LineFault,
@@ -1521,6 +1538,18 @@ pub enum SnapshotError {
         node: SpokenNode,
         /// Why.
         fault: crate::LineFault,
+    },
+    /// A point read in two sets of coordinates — the edit doors'
+    /// [`crate::EditError::PointElsewhere`].
+    PointElsewhere {
+        /// The profile or path reading it.
+        node: SpokenNode,
+        /// Where it reads it.
+        slot: SlotId,
+        /// The point.
+        var: Box<SpokenVar>,
+        /// The other reader.
+        of: Box<SpokenNode>,
     },
     /// A selection whose body read no door could have written.
     SelectionBody {
@@ -1997,7 +2026,7 @@ impl crate::Say for SnapshotError {
             Self::LineShape { var, fault } => say!(
                 f,
                 by.var(var),
-                " is not a line of a profile a door writes: ",
+                " is not a line or a point of a profile a door writes: ",
                 Said(fault, by),
                 format_args!(
                     ". {}",
@@ -2009,6 +2038,27 @@ impl crate::Say for SnapshotError {
                 by.mention(node),
                 " cannot turn about its line: ",
                 Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::PointElsewhere {
+                node,
+                slot,
+                var,
+                of,
+            } => say!(
+                f,
+                by.mention(node),
+                " cannot read ",
+                by.var(var),
+                format_args!(
+                    " as its {}: it is a point of ",
+                    slot.label(profile::ReadAs::default())
+                ),
+                by.mention(of),
+                ", which is in other coordinates",
                 format_args!(
                     ". {}",
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
@@ -2834,6 +2884,7 @@ mod tests {
             PoseShape,
             LineShape,
             AxisLine,
+            PointElsewhere,
             ReadCycle,
             WitnessSite,
             WitnessOnMissingNode,
@@ -2886,7 +2937,9 @@ mod tests {
                 Walk::Selection
             }
             SnapshotError::PoseShape { .. } => Walk::Pose,
-            SnapshotError::LineShape { .. } | SnapshotError::AxisLine { .. } => Walk::Line,
+            SnapshotError::LineShape { .. }
+            | SnapshotError::AxisLine { .. }
+            | SnapshotError::PointElsewhere { .. } => Walk::Line,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -3048,6 +3101,16 @@ mod tests {
             SnapshotError::AxisLine {
                 node: node(),
                 fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
+            },
+            SnapshotError::PointElsewhere {
+                node: node(),
+                slot: SlotId::Operand(crate::OperandSlot::Point {
+                    loop_: 0,
+                    step: 0,
+                    arg: crate::PointArg::Center,
+                }),
+                var: Box::new(crate::SpokenVar::new(crate::VarId::new(0, 7), None)),
+                of: Box::new(at(9)),
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },

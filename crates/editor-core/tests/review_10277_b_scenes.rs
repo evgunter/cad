@@ -62,7 +62,7 @@ fn bulge(to: ProgramTarget<Formula>, b: f64) -> ProgramStep<Formula> {
 }
 
 fn pt(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 /// The parts. Each is built in `doc` and is the root of its own space.
@@ -90,14 +90,14 @@ enum Part {
 
 fn part(doc: ProfileDoc, part: Part) -> Built {
     let two_arcs = |r: f64, phase: f64| LoopProgram::CircleSplit {
-        centre: len2([0.0, 0.0]),
+        centre: len2([0.0, 0.0]).into(),
         radius: len(r),
         n: 2,
         phase: ang(phase),
     };
     let half = |r: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([0.0, -r])),
+            ProgramStep::Start(len2([0.0, -r]).into()),
             bulge(pt(0.0, r), 1.0),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
@@ -107,7 +107,7 @@ fn part(doc: ProfileDoc, part: Part) -> Built {
         Part::Filleted => extruded(
             doc,
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(0.0),
@@ -117,7 +117,7 @@ fn part(doc: ProfileDoc, part: Part) -> Built {
                     dx: scl(0.0),
                     dy: scl(1.0),
                 },
-                ProgramStep::FarEndTo(len2([6.0, 6.0])),
+                ProgramStep::FarEndTo(len2([6.0, 6.0]).into()),
                 ProgramStep::LineTo(pt(0.0, 6.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ]),
