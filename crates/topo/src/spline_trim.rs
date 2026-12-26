@@ -2238,7 +2238,7 @@ pub(crate) fn curve_cells<T: Decide<Value = T>>(
     let (p, origin) = (knots.degree(), *curve.control().first()?);
     let centre = origin - Point3::origin();
     let row = (curve.control().iter())
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(&c, &w)| {
             let d = c - origin;
             [d.x * w, d.y * w, d.z * w, w]

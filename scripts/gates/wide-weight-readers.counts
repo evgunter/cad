@@ -25,4 +25,4 @@ crates/geom/src/surfaces/inversion.rs 1 products and sums over its enclosure
 crates/geom/src/surfaces/nearest.rs 1 products and sums over its enclosure
 crates/sweep/src/loft.rs 1 copied to the piece between two joints
 crates/sweep/src/skin.rs 6 a row is constant across the sections by its numbers alone, else solved with its weights; copied beside a corner, on pinned knots and into a slab's two rows
-crates/topo/src/spline_trim.rs 2 products and sums
+crates/topo/src/spline_trim.rs 3 products and sums; a cell whose weights are not positive for every member is not formed
