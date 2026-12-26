@@ -30,3 +30,15 @@ whole. So the wait is true of what the answer reads today.
 
 A judgement by the nodes that the act touches and those that read them, with the product's own
 failures left to the run that follows the press.
+
+## Read 2026-12-26 (nothing run)
+
+Does the loft's trial read the landed failures, as an act's does? Not for its verdict: the bench's
+`loft` (`crates/viewer/src/session/product.rs`) runs the scratch document and reads only the loft's own
+node (`node_error(node)`, `usable(node)`), its section planes and its struts. Where that run stops
+early it already tries the loft "with what it reads alone" (`evaluate_reads`).
+So the loft's wait comes from the shared gates and not from its answer. There are two, and both have
+to let it by: `trial_of`, which asks no question while `whole_waits` answers, and `try_acts`, which
+submits nothing until `whole_run()` is there and `checking()` is over. `trying` has the first too.
+Next step: the loft can be parted from the acts on its own, by a wait on its sections alone. Not
+checked: whether the moment that keys a kept answer would hold over a run that is still landing.

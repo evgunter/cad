@@ -41,3 +41,13 @@ typed): the sheet's own classes (parallels, meridians) in closed form,
 and the projected lane's chart scalars, frame, form and metre conversion
 for the spindle (`projected::Meters`, `implicit::conic_form_sup`), with
 its two apexes as the singular set the sector condition refuses near.
+
+## Read 2026-12-26 (nothing run)
+
+Question: does every carrier on a spindle still refuse, as the title says? No. The closed forms are in, and the projected lane is not.
+- **Closed form, built:** the harmonic derivation under `derive_class_zero` (`crates/geom-brep/src/pcurve_cache.rs`) has one arm for `Surface::Torus` and `Surface::Spindle`. Its comment says a sheet holds the same parallels and meridians, its tube angle named in `Window::Sheet`. `kind_unbuilt` (`edge_nurbs.rs`) answers `true` for `Spheroid` and `false` for the other analytic kinds.
+- **Projected lane, still refused:** `chart_at` (`pcurve_cache/projected.rs`) gives `UnsupportedChart` for a spindle, and so does the envelope before its arms. `lane_of` admits a spline there and no circle, ellipse or line. An oblique circle on a sheet is sent to that lane (`incidence::general_lane`).
+- `crates/geom-brep/README.md` agrees with this: any curve on a spindle torus has "no general lane".
+- Some of the projected lane's parts name the kind already (`Meters::Spindle`).
+
+What is left is the *Fix*'s second half: the projected lane's chart scalars, frame and arms, with the apexes as its singular set. The title and *What*'s first bullet are out of date.

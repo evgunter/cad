@@ -42,3 +42,18 @@ The fix should ask the box where the image stands
 (`asked_where_it_stands` already does), not where the source's frame
 holds it. Alternatively, it could compose the reflection into the
 frame rather than into the held body.
+
+## Read 2026-12-26 (nothing run)
+
+Can `wire_mirror` just drop `moved_by`'s ask, since `asked_where_it_stands`
+asks again? Not alone, for two reasons.
+`Framed::asked_where_it_stands` (`eval/framed.rs`) asks only where the frame has
+a map; a body in its space's own coordinates (`Frame::Own`) is asked nothing
+there, so for it `moved_by`'s ask is the only one.
+And `moved_by` goes through `finish::moved_and_asked`, which also completes the
+rows a reflection leaves owed (`Owed::Whole`) before it asks
+(`asked_after_isometry`). The completion must stay.
+So the fix by the box needs a door in `topo` that maps and completes, and takes
+the frame's motion to ask under (`FinishedBody::asked_at` is that question for a
+finished body), with the identity where there is no map. `FinishedBody::moved_by`
+offers no such split today.

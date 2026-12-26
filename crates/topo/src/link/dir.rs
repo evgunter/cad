@@ -55,6 +55,12 @@ pub(crate) struct Dir<T: Real> {
     /// true directions. Every reading charges it
     /// ([`metric::Reading::drifted`]).
     stray: Option<Stray<T>>,
+    /// **How far its face runs along it**, a ray of a sector: what a sheet
+    /// is there over ([`super::Sector::runs_along`]). Its extent, but for a
+    /// corner's divider, which is read over a length its corner's edges give
+    /// and which says nothing of the face's width: the face's own there, or
+    /// `None` where that is not known ([`crate::bound_side`]).
+    run: Option<geom_brep::LeverBounds<T>>,
 }
 
 /// **An edge, and the way it leaves the point along a ray.** Two rays that
@@ -384,6 +390,7 @@ impl<T: Decide> Dir<T> {
             edge: None,
             error: None,
             stray: None,
+            run: Some(reach),
         }
     }
 
@@ -566,11 +573,13 @@ impl<T: Decide> Dir<T> {
     /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
-        let extent = self.extent.widened((from - at).norm());
+        let moved = (from - at).norm();
+        let extent = self.extent.widened(moved);
         Self {
             edge: self.edge,
             error: self.error,
             stray: self.stray_at(extent),
+            run: self.run.map(|run| run.widened(moved)),
             ..Self::at(self.unit(), extent)
         }
     }
@@ -585,6 +594,24 @@ impl<T: Decide> Dir<T> {
         } else {
             self.extent.widened(self.apart(x))
         }
+    }
+
+    /// **How far this ray's face runs along it** ([`Dir::run`]), used by a
+    /// direction leaving where `x` does, widened as [`Dir::extent_at`]
+    /// widens an extent.
+    pub(super) fn run_at(self, x: Self) -> Option<geom_brep::LeverBounds<T>> {
+        let run = self.run?;
+        Some(if self.leaves.same(x.leaves) {
+            run
+        } else {
+            run.widened(self.apart(x))
+        })
+    }
+
+    /// **This ray over its face's run** ([`Dir::run`]), and as it stands where
+    /// that is not known: what a reference on the face is drawn from.
+    pub(super) fn on_its_face(self) -> Self {
+        self.run.map_or(self, |run| self.at_extent(run))
     }
 
     /// **This direction at another extent**, leaving where it leaves: a
@@ -632,7 +659,10 @@ impl<T: Decide> Dir<T> {
                 )
             },
             BoundSupport::Conic { reach, .. } => Self::at(UnitVec3::squared(dir), reach),
-            BoundSupport::Bisector { reach, .. } => Self::at(UnitVec3::squared(dir), reach.over()?),
+            BoundSupport::Bisector { reach, run, .. } => Self {
+                run,
+                ..Self::at(UnitVec3::squared(dir), reach.over()?)
+            },
             BoundSupport::Extent(l) => {
                 Self::at(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
             }
@@ -652,6 +682,7 @@ impl<T: Decide> Dir<T> {
             edge: self.edge.and_then(EdgeWay::opposite),
             error: self.error,
             stray: self.stray_at(self.extent),
+            run: self.run,
             ..Self::at(self.unit().reversed(), self.extent)
         }
     }
@@ -703,6 +734,7 @@ impl<T: Decide> Dir<T> {
                 a.stray.map(|s| s.weighted(wa)),
                 b.stray.map(|s| s.weighted(wb)),
             ),
+            run: Some(extent),
         })
     }
 
