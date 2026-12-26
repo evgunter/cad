@@ -5711,6 +5711,11 @@ mod beside_rows {
             assert!(beside(&ring(1.0, axis), &round));
             assert!(!beside(&ring(0.5, axis), &round));
         }
+        // An arc along `y` on the wall's foot, in the plane `z = 0`, which a
+        // wall that ends on it again comes back to, far from the arc.
+        let foot = ring(0.0, Vec3::unit_z());
+        assert!(beside(&foot, &wall(&[(1.0, 0.0), (2.0, 1.0), (3.0, 1.0)])));
+        assert!(!beside(&foot, &wall(&[(1.0, 0.0), (2.0, 1.0), (3.0, 0.0)])));
     }
 }
 
