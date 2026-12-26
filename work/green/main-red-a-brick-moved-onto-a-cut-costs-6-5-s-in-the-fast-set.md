@@ -2,7 +2,8 @@
 id: main-red-a-brick-moved-onto-a-cut-costs-6-5-s-in-the-fast-set
 kind: issue
 title: main-red: a brick moved onto a loft's cut costs 6.5 s in the fast set, whose bar is 1 s
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-12-26
 priority: P1
 ---
@@ -23,3 +24,7 @@ whose diff runs sweep's tests.
 **Cure**: add it to the slow set with the others, or make it faster. The entry
 that the check asks for:
 `binary_id(sweep::all) & test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit)`.
+
+## Closed (2026-12-26)
+
+Moved to the slow set beside the file's other rows in `.config/nextest.toml` (7.9 s alone on a hosted runner at 1.225x the median, 6.5 s scaled), by GREEN.
