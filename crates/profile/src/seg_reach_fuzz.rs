@@ -21,8 +21,8 @@
 //! of internal tangency the way validation does, shared-vertex discount
 //! included, against the arcs' crossings: none far from the joint may
 //! read clear. A fourth ([`turned`]) judges the same way an arc and a line,
-//! or two arcs, that leave a corner up to ε off the arc at any turn:
-//! none that cross more than the band from it may read clear.
+//! or two arcs, that leave a corner up to ε off them at any turn: none may
+//! read clear over a lobe deeper than the corner's own offsets allow.
 //!
 //! In a file of its own so the per-file test gate can skip it without
 //! skipping `seg`'s deterministic pair rows.
@@ -267,7 +267,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
     let (Some((seg1, read1)), Some((seg2, read2))) = (build(s1), build(s2)) else {
         return Read::Unbuilt;
     };
-    match pair_contacts(&seg1, &seg2, &[], band) {
+    match pair_contacts(&seg1, &seg2, None, band) {
         Ok(PairOutcome::Contacts(contacts)) => Read::Contacts(contacts.len(), read1, read2),
         Ok(PairOutcome::Overlap) => Read::Contacts(1, read1, read2),
         Err(_) => Read::Escalated,
@@ -927,48 +927,95 @@ fn a_joint_reads_clear_only_where_its_arcs_cross_near_it() {
     );
 }
 
-/// An arc into a corner `v` that stands up to ε off its end, and a line or
-/// a second arc through `v` itself, at a turn from a hair off smooth or off
-/// a cusp to any, each arc sweeping from 0.1 rad, past which the build never
-/// reads it as its chord, up to 10⁻³ short of a full turn. The
-/// carriers cross about ε over the turn from `v`, ahead of it or behind on
-/// either segment. Returns the two, the corner and the turn from smooth or
-/// from a cusp, whichever is less.
-fn turned(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P, f64) {
+/// An arc into a corner `v` that stands up to ε off its circle, and a line
+/// from `v` or an arc that `v` stands up to ε off as well, at a turn from a
+/// hair off smooth or off a cusp to any. Each arc sweeps from 0.1 rad, past
+/// which the build never reads it as its chord, up to nearly a full turn. The
+/// carriers cross about ε over the turn from `v`, on either side of it, and
+/// once more farther off. A third of the draws end the second segment where
+/// its span reads that farther crossing in band. A third set a small arc on a
+/// large one so nearly round that its own span does, past a lens deeper than
+/// the band. Returns the two and the corner.
+fn turned(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
     let sign = |rng: &mut fuzz::Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
     let radius = |rng: &mut fuzz::Rng| 10f64.powf(rng.range(-1.0, 1.0));
     let swept = |rng: &mut fuzz::Rng| {
         let sweep = sweep_of(rng, 0.1);
         sweep.signum() * sweep.abs().max(0.1)
     };
-    let (c, r) = ((rng.range(-2.0, 2.0), rng.range(-2.0, 2.0)), radius(rng));
-    let (end, w1) = (rng.range(0.0, TAU), swept(rng));
+    let aim = rng.below(3);
+    let (r, r2) = if aim == 2 {
+        (rng.range(3.0, 10.0), rng.range(0.1, 0.5))
+    } else {
+        (radius(rng), radius(rng))
+    };
+    let c = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
+    let (end, mut w1) = (rng.range(0.0, TAU), swept(rng));
     let v = at(c, r + eps * rng.range(-1.0, 1.0), end);
-    // The carriers cut a chord past the band from about the band's root up.
-    let turn = 10f64.powf(rng.range(0.5 * (k * eps).log10(), 0.0));
+    let turn = if aim == 2 {
+        // From the least at which the two circles cut a lens past the band.
+        (2.0 * k * eps * (1.0 / r + 1.0 / r2)).sqrt() * rng.range(1.0, 4.0)
+    } else {
+        10f64.powf(rng.range(0.5 * eps.log10(), 0.0))
+    };
     let heading = end + w1.signum() * PI / 2.0 + [0.0, PI][rng.below(2)] + sign(rng) * turn;
+    let in_band = |rng: &mut fuzz::Rng| k * eps * rng.range(-1.0, 1.0);
+    let second = if aim != 2 && rng.unit() < 0.5 {
+        let u = (heading.cos(), heading.sin());
+        // The line meets the circle again at twice its foot's distance.
+        let again = -2.0 * (sub(v, c).0 * u.0 + sub(v, c).1 * u.1);
+        let l = if aim == 1 && again > 1e-3 {
+            again + in_band(rng)
+        } else {
+            10f64.powf(rng.range(-2.0, 1.0))
+        };
+        let b = (v.0 + l * u.0, v.1 + l * u.1);
+        Shape::Line { a: v, b }
+    } else {
+        let mut sweep = swept(rng);
+        let start = heading - sweep.signum() * PI / 2.0;
+        let from = r2 + eps * rng.range(-1.0, 1.0);
+        let c2 = (v.0 - from * start.cos(), v.1 - from * start.sin());
+        let q = crossings((c, r), (c2, r2))
+            .into_iter()
+            .max_by(|p, q| dist(*p, v).total_cmp(&dist(*q, v)));
+        if let (1, Some(q)) = (aim, q) {
+            let to = sub(q, c2);
+            let turn = (sweep.signum() * (to.1.atan2(to.0) - start)).rem_euclid(TAU);
+            // An arc's span reads `cos(θ/4)` of the distance past its end.
+            let ends = turn + in_band(rng) / (r2 * (0.25 * turn).cos());
+            if (0.1..TAU - 1e-4).contains(&ends) {
+                sweep = sweep.signum() * ends;
+            }
+        }
+        if let (2, Some(q)) = (aim, q) {
+            // At `far` along, an arc `gap` short of a full turn reads
+            // `far·(gap + far/r)/4`.
+            let far = dist(q, v);
+            let gap = 4.0 * in_band(rng).abs() / far - far / r;
+            // Its ends stand past the band of each other.
+            if gap > 4.0 * k * eps / r {
+                w1 = w1.signum() * (TAU - gap.min(1.0));
+            }
+        }
+        Shape::Arc {
+            c: c2,
+            r: r2,
+            start,
+            sweep,
+        }
+    };
     let first = Shape::Arc {
         c,
         r,
         start: end - w1,
         sweep: w1,
     };
-    let second = if rng.unit() < 0.5 {
-        let l = 10f64.powf(rng.range(-2.0, 1.0));
-        let b = (v.0 + l * heading.cos(), v.1 + l * heading.sin());
-        Shape::Line { a: v, b }
-    } else {
-        let (r, sweep) = (radius(rng), swept(rng));
-        let start = heading - sweep.signum() * PI / 2.0;
-        let c = (v.0 - r * start.cos(), v.1 - r * start.sin());
-        Shape::Arc { c, r, start, sweep }
-    };
-    (first, second, v, turn)
+    (first, second, v)
 }
 
-/// The crossings of an arc and a second segment that both hold, where their
-/// carriers cut a chord deeper than `depth`; none where they do not.
-fn held_crossings(first: Shape, second: Shape, depth: f64) -> Vec<P> {
+/// The crossings of an arc and a second segment that both hold.
+fn held_crossings(first: Shape, second: Shape) -> Vec<P> {
     let Shape::Arc { c, r, start, sweep } = first else {
         unreachable!("the first segment is an arc")
     };
@@ -982,7 +1029,7 @@ fn held_crossings(first: Shape, second: Shape, depth: f64) -> Vec<P> {
             let u = (sub(b, a).0 / l, sub(b, a).1 / l);
             let to = sub(c, a);
             let (tc, h) = (to.0 * u.0 + to.1 * u.1, u.0 * to.1 - u.1 * to.0);
-            if r - h.abs() <= depth {
+            if r <= h.abs() {
                 return Vec::new();
             }
             let half = ((r - h) * (r + h)).sqrt();
@@ -998,10 +1045,6 @@ fn held_crossings(first: Shape, second: Shape, depth: f64) -> Vec<P> {
             start,
             sweep,
         } => {
-            let d = dist(c, c2);
-            if r + r2 - d <= depth || d - (r - r2).abs() <= depth {
-                return Vec::new();
-            }
             let mut found = crossings((c, r), (c2, r2));
             found.retain(|&p| on(c2, start, sweep, p));
             found
@@ -1011,120 +1054,102 @@ fn held_crossings(first: Shape, second: Shape, depth: f64) -> Vec<P> {
     found
 }
 
-/// **Two neighbours read clear only where they cross, if at all, within the
-/// band of the corner they share**, their carriers cutting a chord past the
-/// band: a counterexample search over [`turned`] at `f64` and at
-/// `Interval`. The corner's own touch is discounted, so nothing else would
-/// report such a crossing. A crossing moves by the coordinates' rounding
-/// over the turn, and a draw where that is a share of ε is counted and
-/// skipped.
+/// The distance from `p` to the carrier of `s`.
+fn off_carrier(s: Shape, p: P) -> f64 {
+    match s {
+        Shape::Line { a, b } => {
+            let (d, m) = (sub(b, a), sub(p, a));
+            (d.0 * m.1 - d.1 * m.0).abs() / len(d)
+        }
+        Shape::Arc { c, r, .. } => (dist(p, c) - r).abs(),
+    }
+}
+
+/// How deep the lobe is that two neighbours close between their corner `v`
+/// and their crossing `q`: the farthest that either stands there from the
+/// other's carrier.
+fn lobe(s1: Shape, s2: Shape, v: P, q: P) -> f64 {
+    let strays = |s: Shape, leaves: f64, other: Shape| {
+        let way = match s {
+            Shape::Line { .. } => 0.0,
+            Shape::Arc { c, sweep, .. } => {
+                let angle = |p: P| sub(p, c).1.atan2(sub(p, c).0);
+                let way = sweep.signum() * leaves;
+                let turn = (way * (angle(q) - angle(v))).rem_euclid(TAU);
+                // Past its sweep, `q` is the corner to rounding, behind it.
+                way * if turn > sweep.abs() { 0.0 } else { turn }
+            }
+        };
+        (0..=32)
+            .map(|i| f64::from(i) / 32.0)
+            .map(|t| match s {
+                Shape::Line { .. } => (v.0 + t * (q.0 - v.0), v.1 + t * (q.1 - v.1)),
+                Shape::Arc { c, r, .. } => {
+                    let from = sub(v, c);
+                    at(c, r, from.1.atan2(from.0) + t * way)
+                }
+            })
+            .map(|p| off_carrier(other, p))
+            .fold(0.0, f64::max)
+    };
+    strays(s1, -1.0, s2).max(strays(s2, 1.0, s1))
+}
+
+/// **Two neighbours that read clear and cross close no lobe deeper than ε,
+/// or than the corner's distances from the two carriers together**, each
+/// within ε, however far from the corner they cross: a counterexample search
+/// over [`turned`], at `f64`, at `Interval` and over a box of 10⁻³ε either
+/// side. That is why the corner's own touch may be discounted there
+/// (`seg::end_in_stretch`, `[topology.census]`). A line starts at the corner,
+/// so beside one the bound is ε; two arcs may stand ε either side of it.
 #[test]
-fn a_corner_reads_clear_only_where_its_segments_cross_in_the_band_of_it() {
+fn a_corner_that_reads_clear_hides_no_lobe_past_its_own_offsets() {
     let t = Tol::witness().get();
     let band = Band::linear(Tol::witness()).expect("the run's band");
-    let mut rng = fuzz::start(
-        "seg_reach_fuzz::a_corner_reads_clear_only_where_its_segments_cross_in_the_band_of_it",
-    );
+    let mut rng =
+        fuzz::start("seg_reach_fuzz::a_corner_that_reads_clear_hides_no_lobe_past_its_own_offsets");
+    let boxed = |x: f64| Interval::from_bounds(x - 1e-3 * t.eps, x + 1e-3 * t.eps);
     let mut wrong = Vec::new();
-    let (mut crossing, mut unresolved) = (0, 0);
-    for (scalar, n) in [
-        ("f64", fuzz::scaled(20_000)),
-        ("Interval", fuzz::scaled(5_000)),
-    ] {
-        for _ in 0..n {
-            let (s1, s2, v, turn) = turned(&mut rng, t.eps, t.k);
-            if oracle_slack(s1, s2) / turn > 0.25 * t.eps {
-                unresolved += 1;
+    let mut far = [0; 3];
+    for (lane, n) in [10_000, 3_000, 3_000].into_iter().enumerate() {
+        for _ in 0..fuzz::scaled(n) {
+            let (s1, s2, v) = turned(&mut rng, t.eps, t.k);
+            let slack = 0.02 * t.eps;
+            let held = held_crossings(s1, s2);
+            if held.is_empty() || oracle_slack(s1, s2) > slack {
                 continue;
             }
-            let ke = t.k * t.eps;
-            let far = held_crossings(s1, s2, 1.01 * ke)
-                .into_iter()
-                .map(|p| dist(p, v))
-                .find(|&d| d > ke + t.eps);
-            let Some(far) = far else { continue };
-            crossing += 1;
-            let judged = if scalar == "f64" {
-                judge_joint::<f64>(s1, s2, v, band)
-            } else {
-                judge_joint::<Interval>(s1, s2, v, band)
+            let judged = match lane {
+                0 => judge_joint::<f64>(s1, s2, v, band),
+                1 => judge_joint::<Interval>(s1, s2, v, band),
+                _ => judge_joint_at(boxed, s1, s2, v, band),
             };
-            if matches!(judged, Judged::Clear) {
+            if !matches!(judged, Judged::Clear) {
+                continue;
+            }
+            far[lane] += usize::from(held.iter().any(|&q| dist(q, v) > (t.k + 1.0) * t.eps));
+            let offs = [s1, s2].map(|s| off_carrier(s, v));
+            let deepest = held.iter().map(|&q| lobe(s1, s2, v, q)).fold(0.0, f64::max);
+            if deepest > t.eps.max(offs[0] + offs[1]) + slack
+                || offs.iter().any(|&off| off > t.eps + slack)
+            {
                 wrong.push(format!(
-                    "{scalar}: {s1:?} × {s2:?} at {v:?}: clear, crossing {far:e} from it"
+                    "lane {lane}: {s1:?} × {s2:?} at {v:?}, {offs:?} off them: clear over a \
+                     lobe {deepest:e} deep"
                 ));
             }
         }
     }
-    println!("{crossing} corners crossed past the band; {unresolved} past the oracle's resolution");
+    println!("clear with a crossing past the band of the corner, by lane: {far:?}");
+    assert!(
+        far.iter().all(|&n| n > 0),
+        "a lane read no far crossing: {far:?}"
+    );
     assert!(
         wrong.is_empty(),
-        "{} corners crossed past the band read clear, e.g.\n{}\n{}",
+        "{} corners read clear over a lobe, e.g.\n{}\n{}",
         wrong.len(),
         wrong[..wrong.len().min(5)].join("\n"),
         fuzz::replay()
     );
-}
-
-/// Two nearly round arcs whose circles cross about `out / 0.0086` from
-/// their corner, in the gap of the first and on the second. The corner
-/// stands `out` inside the first's circle, and the second heads up there,
-/// turned out of it. Returns the arcs and the corner.
-fn across_a_gap(out: f64) -> (Shape, Shape, P) {
-    let (turn, sweep) = (-0.0086_f64, 5.66);
-    let first = Shape::Arc {
-        c: (0.0, 0.0),
-        r: 1.0,
-        start: -6.26,
-        sweep: 6.26,
-    };
-    let v = (1.0 - out, 0.0);
-    let second = Shape::Arc {
-        c: (v.0 - 3.0 * turn.cos(), v.1 - 3.0 * turn.sin()),
-        r: 3.0,
-        start: turn,
-        sweep,
-    };
-    (first, second, v)
-}
-
-/// **A crossing behind the corner on one of two nearly round arcs reads
-/// clear**, whatever that arc's own span reads. It stands 58ε ahead of the
-/// corner along the second arc, whose span reads it in band, and as far
-/// behind it on the first, in its gap. The first's span, more compressed,
-/// reads that at its end and not undecided, and its end proves the settle
-/// all the same.
-#[test]
-fn a_crossing_in_the_gap_of_an_arc_that_reads_it_at_its_end_reads_clear() {
-    let band = Band::linear(Tol::witness()).expect("the run's band");
-    let (first, second, v) = across_a_gap(0.5 * Tol::witness().get().eps);
-    let judged = judge_joint::<f64>(first, second, v, band);
-    assert!(matches!(judged, Judged::Clear), "refused or unbuilt");
-}
-
-/// **An arc's gap answers past a crossing that the other arc leaves
-/// undecided**, whichever is read first: over a box that takes the crossing
-/// either side of Kε along the second arc, that arc cannot say whether it is
-/// the corner's, and on the first it is in the gap throughout. The box is
-/// thin because the arcs' short chords spread it a thousandfold in the
-/// corner's own span readings, which have to decide.
-#[test]
-fn an_arcs_gap_answers_past_a_crossing_the_other_leaves_undecided() {
-    let eps = Tol::witness().get().eps;
-    let band = Band::linear(Tol::witness()).expect("the run's band");
-    let boxed = |x: f64| Interval::from_bounds(x - 3e-4 * eps, x + 3e-4 * eps);
-    let (first, second, v) = across_a_gap(0.086 * eps);
-    let back = |s: Shape| match s {
-        Shape::Arc { c, r, start, sweep } => Shape::Arc {
-            c,
-            r,
-            start: start + sweep,
-            sweep: -sweep,
-        },
-        Shape::Line { a, b } => Shape::Line { a: b, b: a },
-    };
-    for (s1, s2) in [(first, second), (back(second), back(first))] {
-        let judged = judge_joint_at(boxed, s1, s2, v, band);
-        assert!(matches!(judged, Judged::Clear), "refused or unbuilt");
-    }
 }

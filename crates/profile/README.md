@@ -246,11 +246,6 @@ on which way the loop is walked
   reading asks the same margin and decides by it alike. A box that answers clear
   does so for every member (`validate::judge_pair`). An undecided reading
   that an arc's pair answers past stays beside the answer.
-- **A crossing beside a shared corner is the corner's own only within the
-  band of it.** Where two neighbours' carriers cross and a span cannot say
-  whether its segment reaches the crossing, the corner answers for it only
-  if the crossing stands no further into a segment than the band, or behind
-  its end (`Gate::CrossingPastVertex`). Any other undecided one refuses.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however

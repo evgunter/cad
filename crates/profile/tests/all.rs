@@ -55,8 +55,6 @@ mod common;
 
 #[path = "a_boxed_rectangle_validates.rs"]
 mod a_boxed_rectangle_validates;
-#[path = "a_crossing_past_a_shared_corner_refuses.rs"]
-mod a_crossing_past_a_shared_corner_refuses;
 #[path = "a_far_arcs_lens_reads_its_own_width.rs"]
 mod a_far_arcs_lens_reads_its_own_width;
 #[path = "a_filleted_rectangle_along_its_axes_validates_over_a_box.rs"]
@@ -71,6 +69,8 @@ mod a_line_records_its_stride;
 mod a_radius_is_decided_before_it_is_read;
 #[path = "a_segment_names_the_zero_its_verb_chose_it_on.rs"]
 mod a_segment_names_the_zero_its_verb_chose_it_on;
+#[path = "a_shallow_crossing_beside_a_corner_is_the_corners_own.rs"]
+mod a_shallow_crossing_beside_a_corner_is_the_corners_own;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
 #[path = "a_thin_loop_is_read_by_its_gaps.rs"]

@@ -44,11 +44,7 @@
 //!    the candidate (`Gate::NearerEnd`) stands within ε of the other carrier
 //!    and definitely nearer that candidate than the carriers' other one
 //!    (`Gate::OwnCandidate`), so inside the candidate's own stretch;
-//!    otherwise the pair escalates. Where that end is a vertex the pair
-//!    shares, whose touch is discounted, a crossing has besides to stand
-//!    no more than the band into the segment from it
-//!    (`Gate::CrossingPastVertex`): past that it is a crossing of the two,
-//!    and not their joint's. The pass reads where a loop meets
+//!    otherwise the pair escalates. The pass reads where a loop meets
 //!    itself, never how far two adjacent segments run within ε of each
 //!    other past their joint: that neighbourhood is the joint's own,
 //!    and its extent is not a number any pass reads
@@ -153,7 +149,6 @@
 //! | `Gate::LineSpan` | min(t, L−t) along carrier | direct |
 //! | `Gate::NearerEnd` | (q − a)·û − L/2 along the chord | direct |
 //! | `Gate::OwnCandidate` | ‖e − q′‖ − ‖e − q‖ | direct |
-//! | `Gate::CrossingPastVertex` | ‖q − v‖ ahead of the shared vertex v along the segment, zero behind it | direct |
 //! | `Gate::ArcSpan` | chordal defect from apex | ×1/cos(θ/4) near full arcs |
 //! | `Gate::CarrierLineCircle` | r − |h| clearance | tangency: r·φ²/2 |
 //! | `Gate::CarrierCirclesIdentity` | d + |Δr| | direct |
@@ -2705,7 +2700,11 @@ fn meeting<T: Decide>(
     ends: &[seg::SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
-    let contacts = match seg::pair_contacts(s1, s2, ends, band)? {
+    let shared_end = match ends {
+        [e] => Some(*e),
+        _ => None,
+    };
+    let contacts = match seg::pair_contacts(s1, s2, shared_end, band)? {
         PairOutcome::Overlap => return Ok(Meeting::Overlap),
         PairOutcome::Contacts(contacts) => contacts,
     };
