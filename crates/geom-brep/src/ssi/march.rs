@@ -3504,7 +3504,7 @@ pub(crate) mod tests {
         let e = band.zero();
         let k = band.escalate() / e;
         for (r, certain) in [(0.95 * k, false), (1.05 * k, true)] {
-            let sys = Scripted::new(&[r * e, (r + 1.0) * e, (r + 2.0) * e]);
+            let sys = Scripted::new(&[r, r + 1.0, r + 2.0, r + 3.0].map(|v| v * e));
             let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap_err();
             assert_eq!(stopped.certain(), certain, "{r} eps: {stopped:?}");
         }
