@@ -281,6 +281,16 @@ would rename everything after an insertion.
     two that change places is another name.
   - A reference to a name that went is refused, and is not bound to what is
     there now.
+- **A loft's edge that turns.** Where a seam or a rim ends because its
+  faces turn from convex to concave there (DESIGN
+  `[topology.conventions]`), the vertex is the edge's name and the way it
+  turns, `Turn(Convex)` or `Turn(Concave)`: a seam's from the first
+  section on, a rim's as its loop is walked. Its pieces are pieces of the
+  edge, named by their ends (N2). So neither says how many turns there
+  are, and a turn that slides along the edge renames nothing. A seam that
+  does not turn keeps its name, and a reference to it fails once it does,
+  with both pieces offered (N5). Two turns the same way along one edge
+  tie.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece

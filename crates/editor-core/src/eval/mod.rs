@@ -11697,6 +11697,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
         S::Copy => 69,
+        S::Turn => 70,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,
@@ -11921,6 +11922,10 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             faces(h, at);
         }
+        RoleSeg::Turn(to) => h.write_tag(match to {
+            crate::names::EdgeTurnTo::Convex => 0,
+            crate::names::EdgeTurnTo::Concave => 1,
+        }),
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
         }

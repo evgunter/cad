@@ -203,9 +203,14 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 /// **At ±0.2 the tilted cut certifies whole though some side reads answer
 /// on a later aim**, with the read door shut: no leaf is refused, and at
 /// least one side read in the drive answered on an aim after its first
-/// (the door watch), so the row cannot go vacuous, in 18 leaves (17
-/// splits; 2 of 137 side reads on a later aim), every member across each
-/// building the witness's part. No answer here keeps an
+/// (the door watch), so the row cannot go vacuous, in 16 leaves (15
+/// splits; 2 of 83 side reads on a later aim), every member across each
+/// building the witness's part. The leaves `[-0.2, -0.15]` and
+/// `[-0.15, -0.1]` certify unsplit because a planar face's volume term is
+/// enclosed without slack for the edges' height over its plane: with that
+/// slack the sign of the part's volume (`topo::AtRestRead::VolumeExact`) is
+/// open over both, and nothing else is, so each splits once more (18 leaves).
+/// No answer here keeps an
 /// escalation (the reader door's M6 moves no count). The reader door's M1 and M5, an abandoned attempt's steps
 /// reaching the record, leave it green at this pin: main's crossing walk
 /// bisects these leaves where their escalations would. A rerouted box's
@@ -219,11 +224,11 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 /// building the witness's part. How many of its side reads
 /// still answer on a later aim is not this row's claim: none at the
 /// default ε and 1e-6, one of 116 at 1e-12. Red with the read door shut
-/// in the shipped drive (18 leaves).
+/// in the shipped drive (16 leaves).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open() {
     let half = 0.2;
-    for (door, leaves) in [(false, 18), (true, 2)] {
+    for (door, leaves) in [(false, 16), (true, 2)] {
         let (v, reads, later) = side_reads(|| driven(half, door));
         if !door {
             assert!(

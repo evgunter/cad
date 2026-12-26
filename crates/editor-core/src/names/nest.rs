@@ -1879,6 +1879,7 @@ pub(super) mod tests {
                 R::SubArc(1),
                 R::SubArcJoint(2),
                 R::Between(PartEnd::Vertex, PartEnd::Strut(StrutId::new(5, 5))),
+                R::Turn(crate::names::EdgeTurnTo::Convex),
                 R::AtStrut(StrutId::new(6, 6)),
                 R::Between(
                     PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Side(e())),

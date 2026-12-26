@@ -3126,6 +3126,47 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
+/// [`loft_body_construction`] matched in order, with no edge read for a
+/// turn: the door to a loft whose walls fold through each other, which
+/// the loft refuses.
+///
+/// # Errors
+///
+/// The door's own, short of reading the turns.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 40 × 30 rectangle at `z = 0` under a centred circle of radius 8
+/// at `z = 10`**, the circle drawn as four arcs, its first joint `phase`
+/// degrees round from `+x`, and matched in order from the rectangle's
+/// lower left corner. How far that corner's joint is turned past it
+/// decides the walls' seams: at -135 no seam turns, at -30 each turns from
+/// convex to concave where its walls lie flat, at 0 a wall pinches there
+/// and at 45 the walls fold.
+#[must_use]
+pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
+    let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
+    (sections.to_vec(), stacked_at(&[0.0, 10.0]))
+}
+
 /// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius
 /// `r` at `z = h`**, both about the axis, with the struts of the walls
 /// their convex hull has ([`vertex_struts`]): a triangle on each side of

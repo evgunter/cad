@@ -61,9 +61,9 @@ exit at `u = 1` to an entry at `u = 0` by the period, so it answers that the
 joint closes. On a ring whose last row has other weights than its first, that
 is said across 0.25 m of the model at `v = 0.5`, at `f64` and at an interval,
 at ε 1e-6, 1e-9 and 1.37e-12 (run, PR 11299's review, and the same before that
-PR). No body is known that it lets through: by reading, each of the two images
-is certified against its own edge as well, and those two edges would have to
-meet at one vertex across the jump. That is not run on a body yet.
+PR). A body whose wall is torn so along its seam passes tier 3 and finishes:
+[`a-wall-torn-at-its-seam-by-its-weights-alone-finishes`](../scalar/a-wall-torn-at-its-seam-by-its-weights-alone-finishes.md),
+P0, which takes the weights out of this row.
 
 **Pinned** by `pcurves::net_period_rows::a_seam_a_near_band_offset_apart`
 (`crates/topo/src/pcurves.rs`): a prism net closed in `v` whose last row

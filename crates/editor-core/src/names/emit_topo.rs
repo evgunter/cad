@@ -6558,6 +6558,7 @@ mod tests {
                 operand: topo::Operand::A,
                 face,
                 region: topo::RegionCell::Face(face),
+                united: None,
                 bordered: Vec::new(),
                 bordered_through: Vec::new(),
                 boundary_chains: vec![vec![e1, e0]],
