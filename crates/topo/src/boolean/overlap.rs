@@ -720,7 +720,7 @@ fn normal_at<T: Decide>(
 
 /// Where point `q`, a point of the other face, lies against `face`: on
 /// its carrier by the verdict that put both faces on one carrier, within
-/// that verdict's band ([`crate::held::Held::in_band`], as the census's
+/// that verdict's band ([`crate::held::Held::settled`], as the census's
 /// `meets_at` holds its probe), so the placement reads no on-plane
 /// margin again, and a reading definitely off a curved face's carrier (a
 /// planar face's placement never says so) contradicts the verdict
@@ -730,7 +730,7 @@ fn place<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<FaceContainment, OverlapRefusal> {
-    let held = crate::held::Held::in_band(q);
+    let held = crate::held::Held::settled(q);
     match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(CurvedPlacement::Trim(Some(at))) => Ok(at),
         Ok(CurvedPlacement::Trim(None)) => Err(OverlapRefusal::Unread(OverlapUnread::RegionUnread)),

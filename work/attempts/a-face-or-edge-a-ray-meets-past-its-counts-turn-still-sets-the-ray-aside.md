@@ -41,6 +41,19 @@ then answers beside a ray that refuses at a member. None was drawn:
 `topo`'s `a_side_read_over_a_box_is_every_members` counts such members, and
 aims few rays that near an edge's line.
 
+**Such a member loses that ray and not its answer** (2026-12-25, by
+reading). `side_off_rays` hands the schedule's rays to `ray_walk::walk` in
+turn, and `edge_gap::set_aside` ends one ray alone. The record holds the
+side under the question's name whichever ray found it, so where a later
+ray answers alike, the member's record is the box's. The member refuses as a whole
+only where every ray of the schedule ends so, and only that would be a
+certificate over a refusing member.
+
+An aimed look did not show the case either way: at ε = 1e-9, rays leaning
+1e-8 to 2e-7 off an L's edge, 6ε to 12ε beside it and passing it 0.95 to 0.99
+along, over boxes of its height 2ε to 20ε wide either way. In none of the
+9,600 poses did the box's first ray answer with nothing left open.
+
 So a ray whose first crossing decides the side is lost to a face or an edge
 behind the body. No answer is wrong by it. A leaf can lose a ray that a
 narrower one keeps, and split for it.
