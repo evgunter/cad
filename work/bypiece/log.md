@@ -196,3 +196,11 @@
 - **PR 11308 is on main** (bf4bf862a8). PR 11151 takes its arm and rows.
 - **PR 11130** waits for PR 11316 before its reviews: it is built on the code
   that 11316 replaces.
+
+## 2026-12-26, 08:10Z: PR 11330 goes to review
+
+- `a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap` (P1),
+  PR 11330, stacked on PR 11151. Letter H, tier dual, as logged at 03:20Z.
+  Frozen head ec8cbea111, read against fbecaccb7a.
+- **PR 11151's corner scenes are clean** with PR 11308's code: 1,636 scenes,
+  no overlap silent. Its lane adds the arm and the rows.
