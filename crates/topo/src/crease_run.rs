@@ -71,14 +71,25 @@ impl EdgeRun {
     }
 }
 
+/// **An edge that was not parted at every change along it**, and the body
+/// it was left in: every cut made before the refusal stands, each a legal
+/// split, so a caller may go on with the body.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartingStopped {
+    /// The edge as the cuts made before the refusal part it: whole, where
+    /// the first reading refused.
+    pub run: EdgeRun,
+    /// Why no more were made.
+    pub refusal: PartingRefusal,
+}
+
 /// **Why an edge whose faces change how they meet was not parted there.**
-/// The edge is as it was.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartingRefusal {
     /// At a change the faces do not lie flat, so no body has it as a
     /// vertex ([`ChangeKind::Fold`], [`ChangeKind::Pinch`]).
     NotFlat {
-        /// The edge.
+        /// The edge, or the piece of it that was read.
         edge: EdgeKey,
         /// How the faces stand at the first such change.
         kind: ChangeKind,
@@ -86,7 +97,7 @@ pub enum PartingRefusal {
     /// The crease changes sign, and where, how often, or how the faces
     /// stand there, is not decided.
     Undecided {
-        /// The edge.
+        /// The edge, or the piece of it that was read.
         edge: EdgeKey,
         /// The reading.
         escalation: WedgeEscalation,
@@ -135,41 +146,44 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         edge: EdgeKey,
         band: Band,
         tol: Tol,
-    ) -> Result<EdgeRun, PartingRefusal> {
-        let mut run = self.cut_at_changes(edge, band, tol)?;
-        if !run.is_parted() {
-            return Ok(run);
-        }
+    ) -> Result<EdgeRun, PartingStopped> {
+        let mut run = EdgeRun::whole(edge);
         // A piece is read over its own length and its own wedge, so it may
         // show a turn that the whole edge left undecided.
         let mut at = 0;
         loop {
             let next = run.pieces().nth(at);
             let Some(piece) = next else { break };
-            // question-mark: not-a-search — every piece has to stand, so one refused refuses the edge.
-            let finer = self.cut_at_changes(piece, band, tol)?;
+            let mut finer = EdgeRun::whole(piece);
+            let cut = self.cut_at_changes(&mut finer, band, tol);
             if !finer.is_parted() {
                 at += 1;
-                continue;
             }
             run.rest.splice(at..at, finer.rest);
+            // question-mark: not-a-search — every piece has to stand, so one refused refuses the edge.
+            if let Err(refusal) = cut {
+                return Err(PartingStopped { run, refusal });
+            }
             if run.rest.len() > CUTS {
                 let escalation = WedgeEscalation::unread_span(band);
-                return Err(PartingRefusal::Undecided { edge, escalation });
+                let refusal = PartingRefusal::Undecided { edge, escalation };
+                return Err(PartingStopped { run, refusal });
             }
         }
         Ok(run)
     }
 
-    /// `edge` cut at every change that one reading of it shows.
+    /// `run`, a whole edge, cut at every change that one reading of it
+    /// shows. On a refusal it holds the cuts that were made.
     fn cut_at_changes(
         &mut self,
-        edge: EdgeKey,
+        run: &mut EdgeRun,
         band: Band,
         tol: Tol,
-    ) -> Result<EdgeRun, PartingRefusal> {
+    ) -> Result<(), PartingRefusal> {
+        let edge = run.first;
         let Some(read) = self.changes_along(edge, band) else {
-            return Ok(EdgeRun::whole(edge));
+            return Ok(());
         };
         let mut changes =
             read.map_err(|escalation| PartingRefusal::Undecided { edge, escalation })?;
@@ -183,7 +197,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             Some(end) => self.stands_past(edge, change.t, end, band, tol),
             None => true,
         });
-        let mut run = EdgeRun::whole(edge);
         // The first child of a split keeps the edge's key, so each later
         // change lies on the piece minted last.
         let mut last = edge;
@@ -198,7 +211,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             };
             run.rest.push((turn, made.new_edge));
         }
-        Ok(run)
+        Ok(())
     }
 
     /// Whether the short piece that a cut of `edge` at `t` leaves beside its

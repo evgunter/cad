@@ -186,7 +186,7 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
             let body = &mut lofted.body;
             let run = body
                 .part_at_changes(edge, band, tol)
-                .map_err(|refusal| sections.refused(refusal, place))?;
+                .map_err(|stopped| sections.refused(stopped.refusal, place))?;
             if !run.is_parted() {
                 continue;
             }

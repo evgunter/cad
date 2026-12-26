@@ -1746,9 +1746,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// # Errors
     ///
-    /// [`PartingRefusal`](crate::PartingRefusal): a fold, a pinch or an
+    /// [`PartingStopped`](crate::PartingStopped): a fold, a pinch or an
     /// undecided change, an edge that turns past its bound of cuts among
-    /// them, or a cut's own refusal. The caller discards the body.
+    /// them, or a cut's own refusal. It hands back the pieces cut so far,
+    /// each a legal split, and the body is usable with them: whole, where
+    /// the first reading refused.
     ///
     /// # Panics
     ///
@@ -1758,7 +1760,7 @@ pub trait Construct<T: geom_core::Real> {
         edge: EdgeKey,
         band: Band,
         tol: Tol,
-    ) -> Result<crate::EdgeRun, crate::PartingRefusal>
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
     where
         T: Decide + crate::props::AtRestPolicy;
     /// **The join** (`docs/DESIGN.md`, maximal edges): every joinable
@@ -2759,7 +2761,7 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         edge: EdgeKey,
         band: Band,
         tol: Tol,
-    ) -> Result<crate::EdgeRun, crate::PartingRefusal>
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
     where
         T: Decide + crate::props::AtRestPolicy,
     {
