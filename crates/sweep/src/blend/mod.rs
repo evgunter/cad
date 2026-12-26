@@ -2172,8 +2172,8 @@ pub enum BlendError {
         /// Meters; positive = convex. This is the link's OWN
         /// classified margin, the one its convexity was decided from
         /// when the link resolved (`chain::Link::convexity_margin`):
-        /// `((n₊ × n₋)·τ̂)·arm` under `geom_brep::WedgeRead::Sign` at the
-        /// fold's first station on a crease, and on a knife link the end's
+        /// `((n₊ × n₋)·τ̂)·arm` under `geom_brep::WedgeRead::Sign`, a bound
+        /// from below of the most it is along the edge, on a crease, and on a knife link the end's
         /// levered sagitta under `geom_brep::WedgeRead::CuspSide` (a cusp convex, a slit
         /// concave) — the reading whose sign is the disagreement,
         /// carried from the decision rather than re-derived at the

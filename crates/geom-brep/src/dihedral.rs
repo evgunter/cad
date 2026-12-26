@@ -2411,8 +2411,8 @@ impl Settled {
 }
 
 /// **Readings of an edge that disagree**: two neighbouring stations,
-/// named by their indices
-/// in the schedule they were read on (an edge's certification schedule,
+/// named by their indices in the schedule they were read on (an edge's
+/// certification schedule,
 /// `1..`[`crate::CERT_SAMPLES`]`-1`, the `sample` a certification refusal
 /// names; a rim's uniform phases from `0`): two corners of opposite sign,
 /// or, along a tangency, two pairings or two ends that differ. The signed
@@ -2498,9 +2498,10 @@ impl MixedStations {
         bracket(reads, |e| e == WedgeEnd::Cusp).map(|(cusp, slit)| Self::End { cusp, slit })
     }
 
-    /// Whether the disagreement is first-order — a corner's sign, which the geometry can be moved to settle — rather than a
-    /// material verdict along a tangency, or two readings of one class
-    /// that disagree, which no edit is known to reach.
+    /// Whether the disagreement is first-order (a corner's sign, which the
+    /// geometry can be moved to settle) rather than a material verdict along
+    /// a tangency, or two readings of one class that disagree, which no edit
+    /// is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
         matches!(self, Self::Sign { .. } | Self::Turn { .. })
@@ -2864,7 +2865,8 @@ pub enum MustCarryRefusal {
     /// typed with the deciding station's escalation (D4 ¶3) — never
     /// folded into either description.
     InBand(MustCarryEscalation),
-    /// [`MustCarryVerdict::Transverse`]: the join is a crease, refuting the smooth premise the caller entered on.
+    /// [`MustCarryVerdict::Transverse`]: the join is a crease, refuting the
+    /// smooth premise the caller entered on.
     Refuted,
     /// [`MustCarryVerdict::Mixed`]: the edge is no one class, refused
     /// typed with where it turns.
