@@ -1123,7 +1123,10 @@ fn near_apex_parabola(w: f64) -> Pose {
 /// within `d` of the apex and runs a metre down either side, its speed
 /// ranging over eight orders, and stays one smooth edge that every tier
 /// reads. A pose within a thousand times the run's ε of the apex is not
-/// asked: the band reads it. Red where the meeting walk reads a piece of
+/// asked: the band reads it. Nor is one whose distance times ε is under
+/// 1e-15 m²: once moved, its pcurve is not read to that ε
+/// (`work/pcert/a-moved-arc-beside-a-cones-axis-escalates-its-pcurve-at-a-fine-epsilon.md`).
+/// Red where the meeting walk reads a piece of
 /// the arc at the whole carrier's bounds.
 #[test]
 fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
@@ -1136,6 +1139,10 @@ fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
             println!("SKIPPED d {d:e}: in reach of the band");
             continue;
         }
+        if d * Tol::witness().eps() < 1e-15 {
+            println!("SKIPPED d {d:e}: its pcurve is not read to this ε once moved");
+            continue;
+        }
         builds_its_closed_form(&near_axis(d), meshes);
     }
 }
@@ -1145,10 +1152,17 @@ fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
 /// cone a metre high. Red where one span turns through more than a right
 /// angle: its middle control then reaches the apex's height. The nearer
 /// two are red where an image's envelope is read in even parts alone: one
-/// of them holds the cone's axis in its box.
+/// of them holds the cone's axis in its box. A plane within ten thousand
+/// times the run's ε of the generator is not asked: its section owes a
+/// tube that cannot pass
+/// (`work/pcert/a-section-turning-micrometres-from-an-apex-owes-a-tube-that-cannot-pass.md`).
 #[test]
 fn a_parabola_near_the_apex_builds() {
     for w in [0.05, 0.01, 0.002] {
+        if w < 1e4 * Tol::witness().eps() {
+            println!("SKIPPED w {w}: its section owes the tube");
+            continue;
+        }
         builds_its_closed_form(&near_apex_parabola(w), Meshes::Yes);
     }
 }

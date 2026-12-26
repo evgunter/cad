@@ -28,6 +28,11 @@ Witnesses, ε 1e-9, each a cone a metre high:
 - a parabola whose plane passes the apex within 0.01 to 0.34 mm, 63 of
   400 drawn between 0.01 and 100 mm.
 
+At ε 1e-6 the same parabola (`cone_join_lane`'s `near_apex_parabola`, plane
+`w` from the generator, vertex at about `w/2`) builds at `w` 50, 20 and 10 mm,
+fails at rest once moved at 5 mm, and is refused at 3 and 2 mm. The row
+`a_parabola_near_the_apex_builds` asks no `w` under 1e4 ε.
+
 What the floor reads is the surfaces' angle at one point, against a moat
 the same all along the arc. Near an apex both change as fast as the point
 moves, so a moat scaled to the point's own distance from the apex is what
