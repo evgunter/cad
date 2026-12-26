@@ -90,6 +90,8 @@ mod a_boxed_loft_records_alike_at_every_scalar;
 mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
+#[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
+mod a_brick_through_what_a_cut_took_from_a_loft;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
@@ -360,6 +362,8 @@ mod a_sliver_is_halved_across_before_its_length;
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
 mod a_sphere_or_spindle_cover_holds_its_face;
+#[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
+mod a_spheroid_face_refuses_by_its_kind_at_rest;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -1943,3 +1947,5 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+#[path = "what_a_band_adds_is_read_whole.rs"]
+mod what_a_band_adds_is_read_whole;
