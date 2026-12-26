@@ -23,8 +23,10 @@ fn between((a, c): (f64, f64), (z0, z1): (f64, f64)) -> f64 {
     PI * a * a * ((z1 - z0) - (z1.powi(3) - z0.powi(3)) / (3.0 * c * c))
 }
 
-/// Each sphere's body on `y`, and its volume stretched by a ratio.
-fn bodies() -> Vec<(&'static str, Body<f64>, fn(f64) -> f64)> {
+/// A sphere's body on `y` by its name, and its volume stretched by a ratio.
+type Case = (&'static str, Body<f64>, fn(f64) -> f64);
+
+fn bodies() -> Vec<Case> {
     let half_disc = || vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
     let (sin, cos) = 0.6f64.sin_cos();
     let zone = vec![

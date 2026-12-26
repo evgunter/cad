@@ -69,9 +69,12 @@ const BANDS: [(Lat, Lat); 8] = [
     (At(1.4), At(1.41)),
 ];
 
-/// `((a, c), [[area, its derivative in c]; per radian, over BANDS])`.
+/// A pair of radii `(a, c)`, and each of [`BANDS`]' area per radian of
+/// azimuth with its derivative in `c`.
+type Reference = ((f64, f64), [[f64; 2]; 8]);
+
 #[rustfmt::skip]
-const AREAS: [((f64, f64), [[f64; 2]; 8]); 8] = [
+const AREAS: [Reference; 8] = [
     ((1.0, 1.0), [
         [2.0, 1.3333333333333333],
         [0.6105816576913495, 0.2969329861045766],
