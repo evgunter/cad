@@ -184,7 +184,7 @@ fn revolved(doc: ProfileDoc, angle: Formula) -> (ProfileDoc, RecipeNodeId) {
 fn theorems(
     run: impl Fn() -> geom_core::Sym<Interval>,
 ) -> (
-    Option<Result<geom_core::predicate::Sign, geom_core::predicate::Indeterminate>>,
+    Option<Result<geom_core::predicate::Sign, geom_core::predicate::OpenSign>>,
     u64,
 ) {
     use geom_core::predicate::{Band, Decide};
