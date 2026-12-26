@@ -4786,7 +4786,13 @@ fn roots_from<T: Decide>(
     found: impl Iterator<Item = Point3<T>>,
 ) -> Option<[Point3<T>; 2]> {
     let u = line.dir.get();
-    let sign = |x: T| geom_core::k_stats::prove(EdgePairPose::RootSide, Margin::sign_of(x)).ok();
+    // A side left open leaves the carriers' own reading of the roots, which stands.
+    let positive = |x: T| {
+        first_road(Sign::Positive, || {
+            geom_core::k_stats::prove(EdgePairPose::RootSide, Margin::sign_of(x))
+                .map_err(geom_core::Escalation::erased)
+        })
+    };
     // The near root, the far one, and whether the near one is past the middle.
     let read = |point: Point3<T>| {
         let at = line.origin + u * line.param(point);
@@ -4796,15 +4802,17 @@ fn roots_from<T: Decide>(
         let bend = wx.powi(2) + wy.powi(2);
         let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
         let under = half.powi(2) - bend * level;
-        if sign(under) != Some(Sign::Positive) {
+        if !positive(under) {
             return None;
         }
         // A sum of one sign, so a meeting on the conic is its own root to the last
         // digit.
-        let (ahead, sum) = match sign(half)? {
-            Sign::Positive => (true, half + under.sqrt()),
-            Sign::Negative => (false, half - under.sqrt()),
-            Sign::Zero => return None,
+        let (ahead, sum) = if positive(half) {
+            (true, half + under.sqrt())
+        } else if positive(T::zero() - half) {
+            (false, half - under.sqrt())
+        } else {
+            return None;
         };
         let near = at - u * (level / sum);
         Some((near, at - u * (sum / bend), ahead))
