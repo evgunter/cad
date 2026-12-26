@@ -9930,14 +9930,17 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let made_face = (created.face, created.edge);
         let piece =
             crate::chord_join::ChordJoiner::home_after_cut(body, face, made_face, band, tol)
-                .map_err(|unplaced| match unplaced {
-                    crate::chord_join::JoinError::Escalated { diag, .. } => esc(diag),
-                    crate::chord_join::JoinError::SectionInvariant { what, .. } => corrupt(what),
-                    crate::chord_join::JoinError::RingHomingAmbiguous { .. }
-                    | crate::chord_join::JoinError::DegeneratePath { .. } => {
-                        refuse("a hole of the sphere face is read on neither side of the cut")
-                    }
-                    _ => corrupt("cut-in: a sphere face's holes do not go to the cut's pieces"),
+                .map_err(|unplaced| {
+                    use crate::chord_join::JoinError;
+                    let unread = || match &unplaced {
+                        JoinError::RingHomingAmbiguous { .. }
+                        | JoinError::DegeneratePath { .. } => {
+                            refuse("a hole of the sphere face is read on neither side of the cut")
+                        }
+                        JoinError::SectionInvariant { what, .. } => corrupt(what),
+                        _ => corrupt("cut-in: a sphere face's holes do not go to the cut's pieces"),
+                    };
+                    AskedReading::of_cut_in_hole(&unplaced).map_or_else(unread, AskedReading::raise)
                 })?;
         pieces.push((cut.operand, cut.face, piece));
         let side = &mut made[cut.operand.index()];

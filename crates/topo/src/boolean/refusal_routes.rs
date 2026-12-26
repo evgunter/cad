@@ -2314,6 +2314,16 @@ impl AskedReading {
         }
     }
 
+    /// A hole of a sphere face, its side of the cut read in band
+    /// ([`crate::chord_join::ChordJoiner::home_after_cut`]). `None` for every
+    /// refusal with no reading.
+    pub(super) const fn of_cut_in_hole(why: &crate::chord_join::JoinError) -> Option<Self> {
+        match why {
+            crate::chord_join::JoinError::Escalated { diag, .. } => Some(Self::cut_in(*diag)),
+            _ => None,
+        }
+    }
+
     /// A corner whose bound ties with the plane of the other solid's face,
     /// of a pair the glue door did not glue: whatever made the tie
     /// ([`crate::bound_side::TiedBy`]) is refused as the reading that left
