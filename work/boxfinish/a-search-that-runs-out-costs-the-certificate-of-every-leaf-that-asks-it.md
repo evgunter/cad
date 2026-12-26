@@ -31,8 +31,10 @@ one of these is asked and its caller goes on:
   rod, a cone or a torus off a common axis, which may touch along a circle of its
   tube, and a pair of kinds with no arm.
 
-No document is known that loses one: none of the 38 certified leaves of the cut
-sketches, and no node of the 35 corpus documents at `f64`, holds one.
+One ordinary document is known that loses one, a rod beside a ring
+(`a-ball-or-a-rod-beside-a-ring-costs-a-drive-its-certificate`). None of the 38
+certified leaves of the cut sketches holds one, and no node of the 35 corpus
+documents does at `f64`.
 
-**Done when** a document that loses a certificate to one of these is found and
+**Done when** another document that loses a certificate to one of these is found and
 that search answers, or the search is shown to reach no drive.
