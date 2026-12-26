@@ -129,3 +129,19 @@ an edge over its own span does: a moved body and an import.
 SECT recommends the fourth route above. It moves no end and names no
 rounding, and the direction it reads is the loop's own, which is well
 conditioned. It is not measured yet: the seats of the table are the test.
+
+## 2026-12-26: at a ring's own start, the third route (SPLINEWALL)
+
+A plane's section round a closed spline wall is a loop whose base knot is
+where it crosses the wall's seam. A wall of one face has its edge there, so
+every such cut puts a vertex on that knot, and its foot reads a rounding to
+one side of it. Two things failed on it: the edge's image on the wall had no
+solution (its nodes stood a rounding apart), and the piece's mesh asked for
+2·10⁸ chords (`ResolutionOverflow`) off the narrow span's second derivative.
+
+Both are answered at that one knot, and the fork stays open for the others:
+a foot within the band's zero of its loop's own start reads the start
+(`CarriedComponent::at_its_start`, a pick off the record under F66, so it
+refuses nothing), and an image's nodes leave out a knot within a rounding of
+the span's end (`carrier_image`'s `chain`). A vertex by chance at another
+knot is as it was.

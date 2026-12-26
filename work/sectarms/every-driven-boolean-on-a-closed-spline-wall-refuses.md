@@ -104,3 +104,14 @@ and the level cut above of the smooth barrel is likely the same.
 **One pose more, not in the table:** a brick taken out across the seam of such a
 wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
 refuses `RingIslandUnread`. Clear of the seam the same brick builds.
+
+## 2026-12-26 — a cut that goes once round the wall builds (SPLINEWALL)
+
+A plane clear of the wall's rims, level or tilted, cuts such a solid by the
+split and by every Boolean, and a slab does, on a wall of one face or of two,
+bulging or straight, weighted or not
+(`crates/sweep/tests/a_closed_spline_wall_cut_round.rs`): the section is
+closed where it is made (`BranchEnd::Ring`). The tilts driven there are 0.2
+to 0.29 of slope; the rest of the table was not driven again. What is still
+listed open is
+`work/sectarms/a-section-ring-of-several-arcs-or-through-a-crease-is-listed-open.md`.
