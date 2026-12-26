@@ -258,6 +258,11 @@ the angles that are one.
   carries a derivative or a symbol, a neighbour's would carry another, so there
   the wall is the exact one, at the degree it takes. The two lie within ε/2 of
   each other (the same row).
+- An arc's parameter is still that of the pieces that it is written in, and
+  not one for every angle. So where a section's arc passes the angle at which it
+  takes one piece more, 95.6° for the first, the points that it is joined at
+  jump, and the body with them
+  (`work/lathe/a-lofted-arc-changes-its-parameter-where-it-is-written-in-one-more-piece.md`).
 - The spacing `v` of three sections or more is still read off their control
   points, so a section written in more pieces moves the body between the
   sections (`work/lathe/a-lofts-spacing-reads-its-sections-control-points.md`).

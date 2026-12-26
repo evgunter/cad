@@ -26,7 +26,9 @@ sections, so the body moves.
 control points, weights and joints change no point of the body. At given
 parameters that holds (`skin::one_weight_tests::a_wall_reads_no_sections_writing`).
 The parameters themselves break it for the joints and the control points.
-Weights are not read by them.
+Weights are not read by them. The joints break it once more, at two sections
+too, since an arc's own parameter is that of its pieces
+(`work/lathe/a-lofted-arc-changes-its-parameter-where-it-is-written-in-one-more-piece.md`).
 
 An author cannot write one arc two ways today, so what they can meet is a
 jump: a section whose arc passes 95.6° moves the body between the other
