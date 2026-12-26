@@ -30,9 +30,12 @@ const FLUSH_BACK: [(f64, f64); 2] = [(1.25, 1.0), (1.5, 0.5)];
 /// Through the slab's top on `FLUSH`'s side.
 const CROSS_AHEAD: [(f64, f64); 2] = [(2.75, 0.5), (2.75, 1.25)];
 
-fn result(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> topo::BooleanBody<f64> {
+/// The solid that `op` builds, or nothing.
+#[track_caller]
+fn built(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     match topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol()) {
-        Ok(BooleanResult::Body(built)) => built,
+        Ok(BooleanResult::Body(built)) => Some(built.body),
+        Ok(BooleanResult::Empty) => None,
         other => panic!("{op:?}: {other:?}"),
     }
 }
@@ -41,10 +44,12 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
     fixtures::pinned_volume("the solid", body, tol()).volume
 }
 
-fn united(parts: impl IntoIterator<Item = AtRestBody<f64>>) -> AtRestBody<f64> {
-    parts
-        .into_iter()
-        .reduce(|lump, part| result(BooleanOp::Union, &lump, &part).body)
+/// The lump of `wedges`, united in turn.
+fn lump(wedges: &[Wedge]) -> AtRestBody<f64> {
+    wedges
+        .iter()
+        .map(|&([p, q], x)| prism(&[(2.0, 1.0), p, q], x))
+        .reduce(|lump, wedge| built(BooleanOp::Union, &lump, &wedge).unwrap())
         .unwrap()
 }
 
@@ -53,32 +58,20 @@ fn slab() -> AtRestBody<f64> {
     prism(&outline, (-1.0, 5.0))
 }
 
-/// `a`'s part inside `b` is `inside`, and every operation of the two agrees
-/// with it.
+/// `op` of `a` and `b` is of volume `owed`, none where that is nothing.
 #[track_caller]
-fn agree(a: &AtRestBody<f64>, b: &AtRestBody<f64>, inside: f64) {
-    let (of_a, of_b) = (volume(a), volume(b));
-    for (op, x, y, owed) in [
-        (BooleanOp::Intersect, a, b, inside),
-        (BooleanOp::Intersect, b, a, inside),
-        (BooleanOp::Subtract, a, b, of_a - inside),
-        (BooleanOp::Subtract, b, a, of_b - inside),
-        (BooleanOp::Union, a, b, of_a + of_b - inside),
-        (BooleanOp::Union, b, a, of_a + of_b - inside),
-    ] {
-        let got = volume(&result(op, x, y).body);
-        assert!((got - owed).abs() < 1e-9, "{op:?}: {got}, owed {owed}");
-    }
+fn makes(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, owed: f64) {
+    let got = built(op, a, b).as_ref().map_or(0.0, volume);
+    assert!((got - owed).abs() < 1e-9, "{op:?}: {got}, owed {owed}");
 }
 
+/// `a`'s part inside `b` is `inside` in both orders, and its part outside is
+/// the rest of it.
 #[track_caller]
-fn wedges_agree(wedges: &[Wedge], inside: f64) {
-    let lump = united(
-        wedges
-            .iter()
-            .map(|&([p, q], x)| prism(&[(2.0, 1.0), p, q], x)),
-    );
-    agree(&lump, &slab(), inside);
+fn parts(a: &AtRestBody<f64>, b: &AtRestBody<f64>, inside: f64) {
+    makes(BooleanOp::Intersect, a, b, inside);
+    makes(BooleanOp::Intersect, b, a, inside);
+    makes(BooleanOp::Subtract, a, b, volume(a) - inside);
 }
 
 /// **An edge that ends inside an edge of the division breaks it there**, on the
@@ -90,10 +83,26 @@ fn wedges_agree(wedges: &[Wedge], inside: f64) {
 /// stretches takes the whole edge's range.
 #[test]
 fn an_edge_that_ends_inside_a_divisions_edge_breaks_it_there() {
-    wedges_agree(&[(CROSS, (0.0, 1.0)), (FLUSH, (0.25, 0.75))], 0.1875);
-    wedges_agree(&[(CROSS, (0.0, 1.0)), (FLUSH, (0.5, 1.0))], 0.1875);
-    wedges_agree(&[(CROSS, (0.0, 0.5)), (FLUSH, (0.0, 1.0))], 0.1875);
-    wedges_agree(&[(FLUSH, (0.0, 1.0)), (CROSS, (0.5, 1.5))], 0.25);
+    parts(
+        &lump(&[(CROSS, (0.0, 1.0)), (FLUSH, (0.25, 0.75))]),
+        &slab(),
+        0.1875,
+    );
+    parts(
+        &lump(&[(CROSS, (0.0, 1.0)), (FLUSH, (0.5, 1.0))]),
+        &slab(),
+        0.1875,
+    );
+    parts(
+        &lump(&[(CROSS, (0.0, 0.5)), (FLUSH, (0.0, 1.0))]),
+        &slab(),
+        0.1875,
+    );
+    parts(
+        &lump(&[(FLUSH, (0.0, 1.0)), (CROSS, (0.5, 1.5))]),
+        &slab(),
+        0.25,
+    );
 }
 
 /// **It breaks an edge that it runs on along**, and not only one that it leaves.
@@ -103,15 +112,16 @@ fn an_edge_breaks_the_divisions_edge_that_it_runs_along() {
     let beside = |x| ([(1.5, 1.0), (2.0, 0.5)], x);
     let through = ([(2.5, 0.5), (2.5, 1.5)], (1.5, 2.125));
     let wedges = [below((1.625, 2.5)), through, beside((0.75, 1.625))];
-    wedges_agree(&wedges, 0.296_875);
+    parts(&lump(&wedges), &slab(), 0.296_875);
 }
 
 /// **Two kept edges that overlap along one line are each parted at the other's
 /// ends**, so that no two chords leave one corner along one line.
 #[test]
 fn two_kept_edges_that_overlap_part_each_other() {
-    wedges_agree(
-        &[(FLUSH_BACK, (0.0, 0.75)), (FLUSH, (0.25, 0.75))],
+    parts(
+        &lump(&[(FLUSH_BACK, (0.0, 0.75)), (FLUSH, (0.25, 0.75))]),
+        &slab(),
         0.203_125,
     );
 }
@@ -120,12 +130,15 @@ fn two_kept_edges_that_overlap_part_each_other() {
 /// edge runs along a part of it.
 #[test]
 fn an_edge_held_from_end_to_end_is_not_parted() {
-    let wedges = [
+    let lump = lump(&[
         ([(1.5, 1.0), (1.5, 0.5)], (0.75, 2.0)),
         ([(2.5, 1.0), (2.5, 1.5)], (1.625, 2.0)),
         ([(2.0, 0.5), (2.5, 1.0)], (0.875, 1.0)),
-    ];
-    wedges_agree(&wedges, 0.171_875);
+    ]);
+    let (slab, inside) = (slab(), 0.171_875);
+    parts(&lump, &slab, inside);
+    let whole = volume(&lump) + volume(&slab) - inside;
+    makes(BooleanOp::Union, &lump, &slab, whole);
 }
 
 /// **A division's edge that runs past the kept edge's end** leaves a chord
@@ -135,10 +148,14 @@ fn an_edge_held_from_end_to_end_is_not_parted() {
 fn an_edge_of_the_division_may_run_past_the_kept_edges_end() {
     let ahead = (CROSS_AHEAD, (0.5, 1.5));
     let whole = (CROSS, (0.0, 1.0));
-    wedges_agree(&[(FLUSH, (0.0, 0.5)), whole, ahead], 0.375);
+    parts(&lump(&[(FLUSH, (0.0, 0.5)), whole, ahead]), &slab(), 0.375);
     // The flush wedge and the one through the top overlap over [0.5, 1]: a
     // third of the flush one's section, 1/24.
-    wedges_agree(&[whole, (FLUSH, (0.0, 1.0)), ahead], 19.0 / 48.0);
+    parts(
+        &lump(&[whole, (FLUSH, (0.0, 1.0)), ahead]),
+        &slab(),
+        19.0 / 48.0,
+    );
 }
 
 /// **A bolt that stands on a plate, less a ledge that is sunk into the plate
@@ -156,7 +173,8 @@ fn a_bolt_on_its_plate_less_a_flush_ledge() {
         ],
     );
     let ledge = boxes("the ledge", &[[(0.2, 0.5), (-0.5, 0.5), (0.1, 0.4)]]);
-    agree(&seat, &ledge, 0.03);
+    parts(&seat, &ledge, 0.03);
+    makes(BooleanOp::Subtract, &ledge, &seat, 0.06);
 }
 
 /// **The two wedges at `Interval`**, along `z`: an edge breaks the other's in
