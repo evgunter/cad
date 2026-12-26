@@ -7413,16 +7413,16 @@ mod pose_reach_rows {
         );
     }
 
-    /// **A loop that slides past itself is not followed backwards.** A rod
+    /// **A loop that slides past itself is followed forwards.** A rod
     /// of radius 0.5 mm leaning 30° off the axis of one of 10, whose wall
     /// is inset by 2 mm: the loop, 2 mm long, slides 3.5 mm along the thin
     /// rod. The part of the old loop toward the new one lies nearest the
-    /// new loop's side that faces it, which runs the other way, and no part
-    /// of the new loop runs with it there. Red where the nearest is taken
-    /// and turned to suit, and where a component's sense is not asked.
+    /// new loop's side that faces it, which runs the other way. The edge
+    /// continues on the new loop's far side, as it was on the old one's, and
+    /// runs as it ran. Red where the old edge's points are not carried with
+    /// the loop, or a component's sense is not asked.
     #[test]
-    fn a_loop_that_slides_past_itself_is_not_followed_backwards() {
-        use crate::offset_derive::SectionVerdict;
+    fn a_loop_that_slides_past_itself_is_followed_forwards() {
         let z = Vec3::unit_z();
         let thin = wall(0.05, Vec3::new(0.5, 0.0, 0.75_f64.sqrt()), (0.0, 0.0));
         let (old, moved) = (wall(1.0, z, (0.0, 0.0)), wall(0.8, z, (0.0, 0.0)));
@@ -7438,11 +7438,22 @@ mod pose_reach_rows {
                 c.carrier().curve(),
                 (near - 0.05 * turn, near + 0.05 * turn),
             );
-            let got = continued((&moved, &thin), edge, true).map(|got| got.over);
+            let got = continued((&moved, &thin), edge, true)
+                .unwrap_or_else(|e| panic!("loop {i}: {e:?}"));
+            let (t0, t1) = got.over.expect("a component's span");
+            let turn = got.carrier.period().expect("a loop").length();
+            let far = |t: f64| got.carrier.eval(t).distance(Point3::origin());
+            let nearest = (0..720)
+                .map(|k| far(t0 + turn * f64::from(k) / 720.0))
+                .fold(f64::INFINITY, f64::min);
+            let middle = 0.5 * (t0 + t1);
             assert!(
-                matches!(got, Err(SectionVerdict::NoBranch)),
-                "loop {i}: {got:?}"
+                far(middle) - nearest < 1e-3 * CM,
+                "loop {i}: on the same side"
             );
+            let ran = c.carrier().ders1(near).1.normalize();
+            let runs = got.carrier.ders1(middle).1.normalize();
+            assert!(runs.dot(ran) > 0.9, "loop {i}: it runs as it ran");
         }
     }
 
@@ -7776,10 +7787,12 @@ mod pose_reach_rows {
     /// **The staged loop's ends hold the edge inside its reading**
     /// ([`super::end_derived`]): the ruling row's derived plan, its
     /// corner moved onto the moved ruling, ends there and stands inside
-    /// the ball it was read over; the same plan read over a ball of
-    /// radius `0.01` about the old edge's middle, which the moved corner
-    /// stands `≈ 0.1` from, refuses off its reading. An `end_derived` that
-    /// does not ask containment: red.
+    /// the ball it was read over. Read over a ball of radius `0.01` about the
+    /// old edge's middle, which the moved corner stands `≈ 0.1` from, the
+    /// same plan is asked again over the edge itself, and is served. It
+    /// refuses off its reading where the pair there meets elsewhere, and
+    /// where nothing is left to ask. An `end_derived` that does not ask
+    /// containment, or takes any second answer: red.
     #[test]
     fn a_derived_edge_ended_off_its_reading_refuses_typed() {
         let phi: f64 = 0.1;
@@ -7801,18 +7814,31 @@ mod pose_reach_rows {
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
         end(&mut plan).unwrap_or_else(|e| panic!("inside its reading, got {e:?}"));
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
-        plan.read_over = Some(geom_brep::ExtentBall::fixture(old.eval(0.5), 0.01));
-        let got = end(&mut plan);
-        assert!(
-            matches!(
-                got,
-                Err(super::ReplaceFaceError::MovedEdgeOffRegion {
-                    cause: super::MovedEdgeCause::OffItsReading,
-                    ..
-                })
-            ),
-            "ended off its reading, refused typed, got {got:?}"
-        );
+        let short = Some(geom_brep::ExtentBall::fixture(old.eval(0.5), 0.01));
+        plan.read_over = short;
+        end(&mut plan).unwrap_or_else(|e| panic!("read again over itself, got {e:?}"));
+        let (elsewhere, ..) = ruling_pose(phi, 0.2 * phi.sin() * phi.sin());
+        let twist = |asked: Option<Box<super::Asked<f64>>>| {
+            let mut asked = asked.expect("a derived section");
+            asked.pair[0] = elsewhere.clone();
+            Some(asked)
+        };
+        for (what, asked) in [("elsewhere", Some(())), ("nothing", None)] {
+            let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
+            plan.read_over = short;
+            plan.asked = asked.and(twist(plan.asked.take()));
+            let got = end(&mut plan);
+            assert!(
+                matches!(
+                    got,
+                    Err(super::ReplaceFaceError::MovedEdgeOffRegion {
+                        cause: super::MovedEdgeCause::OffItsReading,
+                        ..
+                    })
+                ),
+                "{what}: ended off its reading, refused typed, got {got:?}"
+            );
+        }
     }
 
     /// **An edge outside the ball its section was read over refuses.**

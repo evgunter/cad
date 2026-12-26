@@ -295,7 +295,7 @@ pub enum NeighbourLimit {
     Uncovered,
     /// The wall's edge runs across a seam of the curved face, or across the
     /// line between two faces on that surface, away from its corners, or a
-    /// corner of it moved past one.
+    /// corner of it moved off one or past its end.
     AcrossSeam,
     /// Anything else the pass does not do, in its own words.
     Method(&'static str),
@@ -649,7 +649,7 @@ impl<T: Real> DraftError<T> {
                     }
                     NeighbourLimit::AcrossSeam => {
                         f.write_str(
-                            "the edge, or a corner of it, runs across a seam of that surface",
+                            "the edge, or a corner of it, would move over a seam of that surface",
                         )?;
                     }
                     NeighbourLimit::Method(what) => f.write_str(what)?,
@@ -1607,14 +1607,7 @@ impl<T: Decide> Plan<T> {
                 outer_edge,
             } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
         };
-        let worn = |f| proven(&staged.faces, f, EntityId::Face).surface;
-        let seam = |cell: Cell| {
-            matches!(cell, Cell::Edge(_))
-                && !is_flat(staged, face)
-                && faces_at(staged, cell)
-                    .iter()
-                    .all(|&f| worn(f) == worn(face))
-        };
+        let seam = |cell: Cell| matches!(cell, Cell::Edge(edge) if is_seam(staged, edge));
         if seam(a) || seam(b) {
             let running = if seam(a) { b } else { a };
             if let Some(wall) = wall_moving(staged, &self.walls, running)
@@ -1666,6 +1659,14 @@ impl<T: Decide> Plan<T> {
             .filter(|_| turned.next().is_none())
             .or_else(|| beside.first().copied())
     }
+}
+
+/// Whether `edge` has one curved surface on both its sides: a seam, or the
+/// line between two faces on the surface.
+fn is_seam<T: Real>(body: &Body<T>, edge: EdgeKey) -> bool {
+    let sides = crate::edge_faces(body, edge);
+    let [a, b] = sides.map(|f| proven(&body.faces, f, EntityId::Face).surface);
+    a == b && !is_flat(body, sides[0])
 }
 
 /// The faces `cell` is on, or is.
@@ -2197,7 +2198,14 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 ),
             },
             E::CornerSection { verdict, .. } => match verdict {
-                V::NoRoot | V::Graze { .. } => leaves,
+                // A corner that is on a seam alone leaves the seam, where the
+                // wall still crosses the face.
+                V::NoRoot | V::Graze { .. } => match cell {
+                    Cell::Edge(edge) if is_seam(self.body, edge) => {
+                        self.unserved(cell, L::AcrossSeam)
+                    }
+                    _ => leaves,
+                },
                 V::Undecided { source } => undecided(source),
                 V::Fault { what } | V::Unsupported { what } => self.unserved(cell, L::Method(what)),
                 V::Unread { .. } | V::Unstored { .. } => self.unserved(
@@ -2464,18 +2472,22 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     Ok(())
 }
 
-/// **Whether a flat and a round face that both hold still meet only as
-/// they met**, by what the walls beside them swept. A face that holds gains
-/// only points that a wall turned over, which are off its two planes on
-/// different sides. The two faces are in two surfaces that meet in one
-/// closed conic, on which an edge between them lies, so where the whole
-/// conic is on one side of both planes of every wall there, no point that
-/// either gained is on the other. The operand is a body, so they met in no
-/// other point before.
+/// **Whether two faces that both hold meet only as they met**, by what the
+/// walls beside them swept. A face that holds gains only points that a wall
+/// turned over, which are off the wall's two planes on different sides. So
+/// where all that the two can have in common is on one side of both planes
+/// of every wall beside either, neither gained a point of the other, and the
+/// operand is a body, so they met in no other point before. That is read of
+/// what holds all they have in common:
+///
+/// - one of them, where it is flat, by its outer loop;
+/// - the one closed conic that a plane meets a cylinder, a cone or a ball
+///   in, where an edge between the two lies on it.
 ///
 /// Two that hold are asked at all because one of them can grow into the
 /// other with no wall on either
-/// (`crates/sweep/tests/draft_curved_neighbours.rs`).
+/// (`draft_rims_that_slide::a_side_that_grows_into_a_rod_refuses`,
+/// `crates/sweep/tests/`).
 ///
 /// # Errors
 ///
@@ -2487,63 +2499,133 @@ fn stood_apart<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     use geom::SurfaceKind as K;
-    let kinds = pair.map(|f| staged.proven_face(f).expect_described().kind());
-    let one_conic = matches!(
-        kinds,
-        [K::Plane, K::Cylinder | K::Cone | K::Sphere]
-            | [K::Cylinder | K::Cone | K::Sphere, K::Plane]
-    );
-    if !one_conic || pair.iter().any(|&f| plan.wall_of(f).is_some()) {
+    if pair.iter().any(|&f| plan.wall_of(f).is_some()) {
         return Ok(false);
     }
-    // The conic's centre and its two half-axes.
-    let conic = staged.edge_views().find_map(|edge| {
-        let sides = crate::edge_faces(staged, edge.key());
-        if !pair.iter().all(|f| sides.contains(f)) {
-            return None;
+    let round = |f: FaceKey| {
+        matches!(
+            staged.proven_face(f).expect_described().kind(),
+            K::Cylinder | K::Cone | K::Sphere
+        )
+    };
+    let flat = pair.map(|f| is_flat(staged, f));
+    let conic = (flat[0] && round(pair[1]) || flat[1] && round(pair[0]))
+        .then(|| {
+            staged.edge_views().find_map(|edge| {
+                let sides = crate::edge_faces(staged, edge.key());
+                let conic = Swept::conic(curve_of(edge).carrier())?;
+                (pair.iter().all(|f| sides.contains(f))).then(|| vec![conic])
+            })
+        })
+        .flatten();
+    let outlines = (pair.into_iter().zip(flat))
+        .filter(|(_, flat)| *flat)
+        .filter_map(|(face, _)| Swept::outline(staged, face));
+    let beside = pair
+        .map(|f| walls_moving(staged, &plan.walls, Cell::Face(f)))
+        .concat();
+    let walls: Vec<&Wall<T>> = beside.iter().filter_map(|&f| plan.wall_of(f)).collect();
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
+    let read = climb(
+        Answering::Any,
+        outlines.chain(conic),
+        |held| match clear_of_the_turns(&held, &walls, band) {
+            Ok(true) => Rung::Answers(()),
+            Ok(false) => Rung::Passes,
+            Err(open) => Rung::InBand(open),
+        },
+    );
+    match read {
+        Climb::Answered { .. } => Ok(true),
+        Climb::Passed => Ok(false),
+        Climb::Undecided(open) => Err(open),
+    }
+}
+
+/// A part of what holds two faces' points in common ([`stood_apart`]): a
+/// whole closed conic, by its centre and its two half-axes, or a point,
+/// whose axes are zero.
+struct Swept<T: Real> {
+    centre: Point3<T>,
+    axes: [Vec3<T>; 2],
+}
+
+impl<T: geom_brep::ScalarLanes> Swept<T> {
+    fn point(centre: Point3<T>) -> Self {
+        Self {
+            centre,
+            axes: [Vec3::zero(); 2],
         }
-        match curve_of(edge).carrier() {
-            geom::Curve3::Circle(c) => Some((
-                c.frame().origin(),
-                [c.u_ref() * c.radius(), c.v_ref() * c.radius()],
-            )),
+    }
+
+    /// The whole of `carrier`, where it is a closed conic.
+    fn conic(carrier: &geom::Curve3<T>) -> Option<Self> {
+        match carrier {
+            geom::Curve3::Circle(c) => Some(Self {
+                centre: c.frame().origin(),
+                axes: [c.u_ref() * c.radius(), c.v_ref() * c.radius()],
+            }),
             geom::Curve3::Ellipse(e) => {
                 let ((u, v), (a, b)) = (e.plane_basis(), e.semi_axes());
-                Some((e.frame().origin(), [u * a, v * b]))
+                Some(Self {
+                    centre: e.frame().origin(),
+                    axes: [u * a, v * b],
+                })
             }
             _ => None,
         }
-    });
-    let Some((centre, axes)) = conic else {
-        return Ok(false);
-    };
+    }
+
+    /// What the outer loop of the flat `face` is in the hull of, where each
+    /// edge of it is a line or on a closed conic.
+    fn outline(body: &Body<T>, face: FaceKey) -> Option<Vec<Self>> {
+        let outer = body.proven_face(face).outer().0;
+        let mut parts: Vec<Self> = (loop_vertices(body, outer).into_iter())
+            .map(|v| Self::point(point_at(body, v)))
+            .collect();
+        let halves = body.loop_halves(outer);
+        for half_edge in halves.unwrap_or_else(|| unreachable!("{outer:?} walks")) {
+            let edge = proven(&body.half_edges, half_edge, EntityId::HalfEdge).edge;
+            let carrier = curve_of(body.proven_edge(edge)).carrier();
+            if carrier.kind() != geom::CurveKind::Line {
+                parts.push(Self::conic(carrier)?);
+            }
+        }
+        Some(parts)
+    }
+}
+
+/// Whether all of `held` is on one side of both planes of each of `walls`,
+/// the plane that it had and the one that it has.
+fn clear_of_the_turns<T: Decide>(
+    held: &[Swept<T>],
+    walls: &[&Wall<T>],
+    band: Band,
+) -> Result<bool, Indeterminate> {
     let sign = |length: T| {
         decide(DraftRead::FeatureSide, Margin::of(length), band)
             .map_err(geom_core::decision::Escalation::erased)
     };
-    // The side of the plane that all of the conic is on.
-    let side = |wall: &Wall<T>, n: Vec3<T>| -> Result<Option<Sign>, Indeterminate> {
-        let off = (centre - wall.pivot).dot(n);
-        let [a, b] = axes.map(|axis| axis.dot(n));
-        let reach = (a * a + b * b).sqrt();
-        Ok(if sign(off - reach)? == Sign::Positive {
-            Some(Sign::Positive)
-        } else if sign(off + reach)? == Sign::Negative {
-            Some(Sign::Negative)
-        } else {
-            None
-        })
-    };
-    let beside = pair.map(|f| walls_moving(staged, &plan.walls, Cell::Face(f)));
-    for face in beside.concat() {
-        let Some(wall) = plan.wall_of(face) else {
-            continue;
-        };
-        // question-mark: not-a-search — every wall there has to leave the conic where it was.
-        let was = side(wall, wall.was)?;
-        // question-mark: not-a-search — as above.
-        if was.is_none() || was != side(wall, wall.outward.get())? {
-            return Ok(false);
+    for wall in walls {
+        let mut on = None;
+        for part in held {
+            for n in [wall.was, wall.outward.get()] {
+                let off = (part.centre - wall.pivot).dot(n);
+                let [a, b] = part.axes.map(|axis| axis.dot(n));
+                let reach = (a * a + b * b).sqrt();
+                // question-mark: not-a-search — every part has to be on the one side.
+                let side = if sign(off - reach)? == Sign::Positive {
+                    Sign::Positive
+                // question-mark: not-a-search — as above.
+                } else if sign(off + reach)? == Sign::Negative {
+                    Sign::Negative
+                } else {
+                    return Ok(false);
+                };
+                if *on.get_or_insert(side) != side {
+                    return Ok(false);
+                }
+            }
         }
     }
     Ok(true)

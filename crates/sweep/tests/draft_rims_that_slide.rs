@@ -415,4 +415,19 @@ fn a_rim_across_a_balls_seam_is_told_as_the_seam() {
         let first: &Body<f64> = &first.unwrap().body;
         less(first.clone(), ball.clone());
     }
+    // The wall comes in beside the bump's seam, and still crosses the ball.
+    let ball = along_x(&ball_poled_y(0.32, Vec3::zero(), tol()), [4.05, 1.49, 0.92]);
+    let operand = at_rest::<f64>(with(block(), ball));
+    let wall = ends(&operand)[0];
+    let error = refusal(&operand, &[wall], 1.65, -21.0);
+    assert!(
+        matches!(
+            error,
+            DraftError::NeighbourUnserved {
+                why: NeighbourLimit::AcrossSeam,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
 }
