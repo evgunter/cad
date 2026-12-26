@@ -32,3 +32,13 @@ candidate for the last, and the import drops them today
 **Done when** a STEP part stands in a document as a body variable, its
 faces can be selected, one verb is run on it, and it saves, loads and
 replays.
+
+- 2026-12-26 — **What a scene does without it**, from the tour's
+  `bearingplate` stop (`demos/tour/src/bearingplate.rs`), which fits a plate
+  to an imported bracket. Every kernel door that it tried holds on the
+  imported body. What it lacks is all the document's: it finds the bracket's
+  flange by its shape, since no face has a name and the selectors read a
+  document (`Flange::read`); it asks its clearance of the engine's sweep, and
+  not as an assertion; its sizes are numbers copied out of the bracket, so
+  another bracket changes the plate only by a new run; and Python can import
+  the bracket and measure it whole, and neither read a face nor drill it.

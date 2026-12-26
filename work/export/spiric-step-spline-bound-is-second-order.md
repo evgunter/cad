@@ -133,3 +133,8 @@ Moved from CURVED at its close (2026-10-01): the arm lives in
   that corner. The side cuts the fillet's torus in a spiric, the cut builds,
   and the export refuses `UnsupportedCurve`, "spiric: export tolerance not
   met".
+
+- 2026-12-26 — **Who meets it**: a flat slot cut in an imported washer with a
+  rounded face (`nist_ftc_11_asme1_rb.stp`, less the box x ∈ [−2, 2],
+  y ∈ [14, 40], z ∈ [−3, 3] mm). The cut builds, passes tier 3′ and meshes,
+  and does not export, at the default ε.
