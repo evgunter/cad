@@ -1040,7 +1040,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             }
             placed
         } else {
-            let germ = match (a_ms.first().copied(), b_ms.first().copied()) {
+            let germs: Vec<usize> = match (a_ms.first().copied(), b_ms.first().copied()) {
                 (Some(am), Some(bm)) if am.real && bm.real => meet(
                     Wedge::at_bound(a_sectors, am.start_holder),
                     Wedge::at_bound(b_sectors, bm.start_holder),
@@ -1049,7 +1049,9 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                 )?
                 .0
                 .map(|germ| EdgeGerm::Folded(germ).place(records, first_read, &marked))
-                .transpose()?,
+                .transpose()?
+                .into_iter()
+                .collect(),
                 (Some(am), bm) if am.real => resolve_edge_sector(
                     records,
                     first_read,
@@ -1065,7 +1067,9 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     bm.map(|m| m.start_holder),
                 )?
                 .map(|germ| germ.place(records, first_read, &marked))
-                .transpose()?,
+                .transpose()?
+                .into_iter()
+                .collect(),
                 (am, Some(bm)) if bm.real => resolve_edge_sector(
                     records,
                     first_read,
@@ -1081,22 +1085,23 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     am.map(|m| m.start_holder),
                 )?
                 .map(|germ| germ.place(records, first_read, &marked))
-                .transpose()?,
-                (am, bm) => resolve_bisector_graze(
+                .transpose()?
+                .into_iter()
+                .collect(),
+                (am, bm) => resolve_bisector_grazes(
                     records,
                     a_sectors,
                     b_sectors,
                     |o1, f1, o2, f2| declared.touch(o1, f1, o2, f2),
                     band,
-                    am.map(|m| m.start_holder),
-                    bm.map(|m| m.start_holder),
+                    [am.map(|m| m.start_holder), bm.map(|m| m.start_holder)],
                 )?,
             };
-            if let Some(g) = germ {
+            for &g in &germs {
                 mark_germ(&mut records[g])?;
                 marked.push(g);
             }
-            germ.into_iter().collect()
+            germs
         };
         // Cancel every other surviving record mentioning the event.
         let in_event = |a_side: bool, holder: usize| {
@@ -2333,31 +2338,146 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
             what: "single-on-edge crossing without a flanking record",
         });
     }
-    let (a, b) = pair(ref_idx);
-    let (sa, sb) = pair_codes(
-        &a_sectors[a],
-        &b_sectors[b],
-        declared.touch(
-            super::Operand::A,
-            a_sectors[a].face,
-            super::Operand::B,
-            b_sectors[b].face,
-        ),
-        band,
-    )?;
-    Ok(Some(EdgeGerm::Folded(PairRecord {
-        a,
-        b,
-        sa,
-        sb,
-        intersect: true,
-        coincident: None,
-        ray: None,
-    })))
+    // Where the ray parts the reference at its bisector, either half holds
+    // the germ, and it goes on one that the flanker's face parts: a half
+    // whose other bound is an edge too short to leave that face reads `On`
+    // at both, and names no side to fold to.
+    let halves = [
+        Some(ref_idx),
+        other_holder.map(|h| (h + 1) % ref_secs.len()),
+    ];
+    for r in halves.into_iter().flatten() {
+        let (a, b) = pair(r);
+        let (sa, sb) = pair_codes(
+            &a_sectors[a],
+            &b_sectors[b],
+            declared.touch(
+                super::Operand::A,
+                a_sectors[a].face,
+                super::Operand::B,
+                b_sectors[b].face,
+            ),
+            band,
+        )?;
+        let lies = |codes| codes == (SideCode::On, SideCode::On);
+        if !lies(sa) && !lies(sb) {
+            return Ok(Some(EdgeGerm::Folded(PairRecord {
+                a,
+                b,
+                sa,
+                sb,
+                intersect: true,
+                coincident: None,
+                ray: None,
+            })));
+        }
+    }
+    // The whole reference lies in the flanker's face at its bounds'
+    // reaches, which the flanker's own reach reads off it.
+    Err(super::sectors::lies_in(ref_sector, &own_secs[flank], band))
 }
 
 /// Bisector-only graze (module docs): the wide sector is crossed iff
-/// its halves' outer keys transition.
+/// its halves' outer keys transition, by each face of the other solid
+/// that its bisector lies on.
+///
+/// There may be several. Two faces of a ridge that leaves the wide
+/// sector's plane within the band cross it along rays that part by less
+/// than the band at the sector's arm, and one bisector lies on both. Each
+/// is a crossing of its own, read against its own face
+/// ([`resolve_bisector_graze`]). Their germs go on one half of the wide
+/// sector, so that the order within an entry orders them
+/// (`insert::cut_order`), and not which half each was found on; where
+/// they were found on both, nothing orders them, and the bisector's side
+/// of the faces refuses as the coincidence it is.
+fn resolve_bisector_grazes<T: geom_brep::ScalarLanes>(
+    records: &[PairRecord],
+    a_sectors: &[BoolSector<T>],
+    b_sectors: &[BoolSector<T>],
+    touch: impl Fn(
+        super::Operand,
+        crate::entity::FaceKey,
+        super::Operand,
+        crate::entity::FaceKey,
+    ) -> Option<super::sectors::TangentTouch<T>>,
+    band: Band,
+    holders: [Option<usize>; 2],
+) -> Result<Vec<usize>, BooleanError> {
+    let secs = [a_sectors, b_sectors];
+    let own_and_other = |r: &PairRecord, side: usize| {
+        if side == 0 {
+            (r.a, r.b, r.sa)
+        } else {
+            (r.b, r.a, r.sb)
+        }
+    };
+    // The faces a bisector lies on, each by its first record there, but
+    // for the one whose own bisector is on the ray.
+    let beside = |side: usize| {
+        let mut faces: Vec<usize> = Vec::new();
+        let (Some(holder), other_secs) = (holders[side], secs[1 - side]) else {
+            return faces;
+        };
+        let paired = holders[1 - side].map(|h| other_secs[h].he);
+        for r in records.iter().filter(|r| r.intersect) {
+            let (own, other, codes) = own_and_other(r, side);
+            let on = on_bound(codes)
+                .is_some_and(|at_start| flankers(own, at_start, secs[side].len()).0 == holder);
+            let he = other_secs[other].he;
+            if on && Some(he) != paired && !faces.iter().any(|&f| other_secs[f].he == he) {
+                faces.push(other);
+            }
+        }
+        faces
+    };
+    let faces = [beside(0), beside(1)];
+    let graze = |holders, at| {
+        resolve_bisector_graze(records, a_sectors, b_sectors, &touch, band, holders, at)
+    };
+    let mut germs = Vec::new();
+    if matches!(holders, [Some(_), Some(_)]) || faces.iter().all(Vec::is_empty) {
+        germs.extend(graze(holders, None)?);
+    }
+    for (side, faces) in faces.iter().enumerate() {
+        let mut alone = [None; 2];
+        alone[side] = holders[side];
+        for &f in faces {
+            germs.extend(graze(alone, Some(f))?);
+        }
+    }
+    for (side, secs) in secs.into_iter().enumerate() {
+        let Some(h) = holders[side] else { continue };
+        let on = |half: usize| {
+            germs
+                .iter()
+                .any(|&g| own_and_other(&records[g], side).0 == half)
+        };
+        if on(h) && on((h + 1) % secs.len()) {
+            return Err(bisector_on_the_face(band));
+        }
+    }
+    Ok(germs)
+}
+
+/// The refusal of a bisector's side of a face that its `On` leaves unread.
+/// The `On` rides a record's code, which keeps no margin (a coplanar
+/// pair's codes are `On` with no bound read at all), so the Zero the gate
+/// rejects is the one every `On` states: within `±zero`.
+fn bisector_on_the_face(band: Band) -> BooleanError {
+    let on = super::sectors::OnReading {
+        predicate: ReclassifyRead::BisectorSide.erased(),
+        decided: geom_core::Decided {
+            sign: geom_core::Sign::Zero,
+            margin: geom_core::MarginDiag::enclosure(-band.zero(), band.zero()),
+        },
+        by: crate::bound_side::TiedBy::Band,
+    };
+    super::sectors::bisector_zero_refusal(on, band)
+}
+
+/// One face's graze of [`resolve_bisector_grazes`]: the reference is the
+/// other solid's bisector on the ray, else `at`, else the first record's on
+/// the bisector.
 fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     records: &[PairRecord],
     a_sectors: &[BoolSector<T>],
@@ -2369,8 +2489,8 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         crate::entity::FaceKey,
     ) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
-    a_holder: Option<usize>,
-    b_holder: Option<usize>,
+    [a_holder, b_holder]: [Option<usize>; 2],
+    at: Option<usize>,
 ) -> Result<Option<usize>, BooleanError> {
     let (a_side, f_s) = match (a_holder, b_holder) {
         (Some(h), _) => (true, h),
@@ -2387,7 +2507,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         // grazing bisector on its germ record's other side into that
         // germ's transition, so a graze no surviving record names is
         // already resolved.
-        None => match find_ref_sector(records, a_side, f_s, n_own) {
+        None => match at.or_else(|| find_ref_sector(records, a_side, f_s, n_own)) {
             Some(f) => f,
             None => return Ok(None),
         },
@@ -2417,22 +2537,11 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     // a reflex sector with both bounds on one side does cross the
     // plane. So this Zero is the ambiguity band's, and it refuses
     // rather than read "not crossed".
-    // The bisector's `On` rides a record's code, which keeps no margin
-    // (a coplanar pair's codes are `On` with no bound read at all), so
-    // the Zero the gate rejects is the one every `On` states: within
-    // `±zero`. A key tied at first order leaves the bisector's Zero
-    // its sector's tangency, not the band's: the keys' sides are their
-    // second order, which the argument does not bound.
+    // A key tied at first order leaves the bisector's Zero its sector's
+    // tangency, not the band's: the keys' sides are their second order,
+    // which the argument does not bound.
     if k1.code() == k2.code() && k1.code() != SideCode::On && !k1.tied() && !k2.tied() {
-        let on = super::sectors::OnReading {
-            predicate: ReclassifyRead::BisectorSide.erased(),
-            decided: geom_core::Decided {
-                sign: geom_core::Sign::Zero,
-                margin: geom_core::MarginDiag::enclosure(-band.zero(), band.zero()),
-            },
-            by: crate::bound_side::TiedBy::Band,
-        };
-        return Err(super::sectors::bisector_zero_refusal(on, band));
+        return Err(bisector_on_the_face(band));
     }
     let crossing = matches!(
         (k1.code(), k2.code()),
@@ -3347,8 +3456,8 @@ mod tests {
             &reference,
             |_, _, _, _| None,
             band,
-            Some(0),
-            Some(0),
+            [Some(0), Some(0)],
+            None,
         );
         let log = bracket.finish();
         let Err(BooleanError::Escalated {
@@ -3388,8 +3497,8 @@ mod tests {
                 &reference,
                 |_, _, _, _| None,
                 band,
-                Some(0),
-                Some(0),
+                [Some(0), Some(0)],
+                None,
             )
             .unwrap(),
             Some(0),

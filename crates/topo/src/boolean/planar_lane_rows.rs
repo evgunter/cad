@@ -287,46 +287,88 @@ fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
 }
 
 /// A triangular prism whose long edges start half a zero band under the plane
-/// of a brick's face `y = 0` and cross it at a sine of `10⁻²`, `run` along,
-/// with the brick's side half way between; and `run`.
-fn prism_beside_a_side() -> ([Body<f64>; 2], f64) {
+/// of a brick's face `y = 0` and cross it at `sine`, `run` along, with the
+/// brick's side at a `share` of the run back from the crossing; and `run`.
+fn prism_beside_a_side(sine: f64, share: f64) -> ([Body<f64>; 2], f64) {
     let tol = Tol::witness();
-    let (zero, sine) = (band().zero(), 1e-2);
+    let zero = band().zero();
     let run = 0.5 * zero / sine;
     let e = Vec3::new(1.0, sine, 0.0).normalize();
     let at = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
     let corners = [at(-run, 0.0), at(0.27, 0.0), at(0.0, 0.2)];
     let prism = prism_z::<f64>(&corners, -0.3, 0.3, tol).body;
     let brick = crate::test_support_fixtures::brick::<f64>;
-    let brick = brick((-0.5 * run, 1.0), (0.0, 1.0), (-1.0, 1.0), tol);
+    let brick = brick((-share * run, 1.0), (0.0, 1.0), (-1.0, 1.0), tol);
     ([prism, brick], run)
 }
 
-/// **Its operations refuse as a kernel fault**, a germ's record lying on both
-/// its bounds, whether or not the long edges are split at the side
-/// (`work/splitdoor/a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant.md`).
-/// The row pins what the kernel says, and moves with that row.
+/// **Every operation on it holds what clipping the prism's section by the
+/// brick's two planes gives**, wherever the side stands between the corner and
+/// the crossing.
+///
+/// The brick's upright edge lies in the prism's long face, which the split at
+/// the side parts into two: the piece back to the corner is so short that all
+/// of it is within the band of the brick's face, and the piece past it is not.
+/// The crossing along the upright edge is of the second. Red where it is
+/// recorded on the first, both of whose bounds lie in the brick's face.
 #[test]
-fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
+fn a_prism_starting_in_band_beside_a_side_builds() {
     let tol = Tol::witness();
-    let (bodies, _) = prism_beside_a_side();
-    let [a, b] = bodies.map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
-    for got in [
-        crate::union(&a, &b, tol),
-        crate::subtract(&a, &b, tol),
-        crate::subtract(&b, &a, tol),
-        crate::intersect(&a, &b, tol),
-    ] {
-        let why = got.expect_err("refused");
-        assert!(
-            matches!(
-                why,
-                crate::boolean::BooleanError::ClassificationInvariant { what }
-                    if what.starts_with("germ record without a clean")
+    for (sine, share) in [(1e-2, 0.5), (1e-2, 0.3), (1e-3, 0.8)] {
+        let (bodies, run) = prism_beside_a_side(sine, share);
+        let [a, b] = bodies.map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        // The section's corners as built, its area, and its part in the
+        // brick, whose two far sides it does not reach.
+        let e = Vec3::new(1.0, sine, 0.0).normalize();
+        let corners = [(-run, 0.0), (0.27, 0.0), (0.0, 0.2)]
+            .map(|(s, o)| (e.x * s - e.y * o, e.y * s + e.x * o));
+        let inside = clipped(&corners, |q| q.0 + share * run);
+        let common = 0.6 * area(&clipped(&inside, |q| q.1));
+        let (ours, theirs) = (0.6 * area(&corners), 2.0 * (1.0 + share * run));
+        for (op, got, owed) in [
+            ("union", crate::union(&a, &b, tol), ours + theirs - common),
+            ("subtract", crate::subtract(&a, &b, tol), ours - common),
+            (
+                "the brick less it",
+                crate::subtract(&b, &a, tol),
+                theirs - common,
             ),
-            "{why:?}"
-        );
+            ("intersect", crate::intersect(&a, &b, tol), common),
+        ] {
+            let got = held(got);
+            assert!(
+                got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+                "sine {sine}, the side {share} along, {op}: {got:?}, not {owed}"
+            );
+        }
     }
+}
+
+/// A convex polygon's part where `side` is not negative.
+fn clipped(polygon: &[(f64, f64)], side: impl Fn((f64, f64)) -> f64) -> Vec<(f64, f64)> {
+    let mut kept = Vec::new();
+    for (k, &q) in polygon.iter().enumerate() {
+        let r = polygon[(k + 1) % polygon.len()];
+        let (a, b) = (side(q), side(r));
+        if a >= 0.0 {
+            kept.push(q);
+        }
+        if a * b < 0.0 {
+            let s = a / (a - b);
+            kept.push((q.0 + s * (r.0 - q.0), q.1 + s * (r.1 - q.1)));
+        }
+    }
+    kept
+}
+
+/// A polygon's area.
+fn area(polygon: &[(f64, f64)]) -> f64 {
+    let n = polygon.len();
+    let twice = |k: usize| {
+        let (q, r) = (polygon[k], polygon[(k + 1) % n]);
+        q.0 * r.1 - q.1 * r.0
+    };
+    (0..n).map(twice).sum::<f64>().abs() / 2.0
 }
 
 /// **A line split on a face's boundary beside its end is read against that
@@ -339,7 +381,7 @@ fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
 fn both_pieces_of_a_line_split_beside_its_end_are_read_against_the_face_again() {
     use crate::boolean::Operand;
     let (tol, zero) = (Tol::witness(), band().zero());
-    let ([prism, brick], run) = prism_beside_a_side();
+    let ([prism, brick], run) = prism_beside_a_side(1e-2, 0.5);
     let low = brick
         .faces()
         .map(|(k, _)| k)
@@ -1015,6 +1057,126 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
             let got = held(got);
             let in_band = what == "onto a side"
                 && band().zero() > 1e-7
+                && matches!(got, Err(crate::BooleanError::Escalated { .. }));
+            assert!(
+                in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+                "{what}, {op}: {got:?}, not {owed}"
+            );
+        }
+    }
+}
+
+/// A bar whose ridge starts in band under the top of a plate, passes over a
+/// notch in the plate's side and rises off the plane past it. Lengths are in
+/// zero bands.
+struct OverANotch {
+    /// The way the ridge heads, an angle in the top's plane.
+    heading: f64,
+    /// How far along itself the ridge passes the notch's corner, how far along
+    /// its line crosses the top's plane, and how far under it it starts.
+    corner: f64,
+    root: f64,
+    under: f64,
+    /// The bar's section, as [`OverACorner`]'s.
+    section: (f64, f64),
+    /// The notch: its opening's distance from the corner, and its width.
+    opening: f64,
+    width: f64,
+}
+
+/// **Every operation on a bar whose ridge rises off a plate's top beside a
+/// notch's corner holds the volumes that clipping by half-spaces gives.**
+///
+/// The ridge leaves the top's plane so slowly that its two faces cross the
+/// top along rays that part by less than the band over the short piece of the
+/// notch's rim at the corner; along the ridge's own length it is far off the
+/// plane.
+///
+/// - `one half`: both rays lie in one half of the top's corner. Red where
+///   their order is read by their directions alone.
+/// - `on the bisector`: both lie on the corner's bisector. Red where one of
+///   the two crossings is taken for the bisector's only one. At `ε = 1e-6` the
+///   ridge's far end reads in the gap of the plate, and it refuses so.
+#[test]
+fn a_ridge_rising_off_a_face_beside_a_notchs_corner_builds() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let at = |turn: f64, r: f64| (r * turn.cos(), r * turn.sin());
+    for (what, pose, [ours, common]) in [
+        (
+            "one half",
+            OverANotch {
+                heading: 2.405_663_7,
+                corner: 213.281,
+                root: 232.863,
+                under: 0.192_352,
+                section: (-2.522_622_7, 1.570_536),
+                opening: 79.752_8,
+                width: 151.418,
+            },
+            [0.006_2, 0.005_626_375],
+        ),
+        (
+            "on the bisector",
+            OverANotch {
+                heading: -1.571_615_65,
+                corner: 29.413_4,
+                root: 112.865,
+                under: 0.203_907,
+                section: (-1.064_913_3, 0.571_028_4),
+                opening: 84.166_9,
+                width: 146.976,
+            },
+            [0.003_351_085, 0.0],
+        ),
+    ] {
+        let (x, y) = at(pose.heading, 1.0);
+        let (ahead, up) = (Vec3::new(x, y, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let along = (ahead + up * (pose.under / pose.root)).normalize();
+        let start = ahead * (-pose.corner * zero) + up * (0.5 - pose.under * zero);
+        let (first, past) = pose.section;
+        let section = [(0.0, 0.0), at(first, 0.2), at(first + past, 0.2)];
+        let bar = bar(start, along, section, 0.31);
+        let (open, wide) = (pose.opening * zero, pose.width * zero);
+        let plate = prism_z::<f64>(
+            &[
+                (-0.5, -0.5),
+                (open, -0.5),
+                (open, 0.0),
+                (-0.3, 0.0),
+                (-0.3, wide),
+                (open, wide),
+                (open, 0.5),
+                (-0.5, 0.5),
+            ],
+            -0.5,
+            0.5,
+            tol,
+        )
+        .body;
+        let theirs = open + 0.5 - (open + 0.3) * wide;
+        let [bar, plate] =
+            [bar, plate].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        for (op, got, owed) in [
+            (
+                "union",
+                crate::union(&bar, &plate, tol),
+                ours + theirs - common,
+            ),
+            (
+                "subtract",
+                crate::subtract(&bar, &plate, tol),
+                ours - common,
+            ),
+            (
+                "the plate less it",
+                crate::subtract(&plate, &bar, tol),
+                theirs - common,
+            ),
+            ("intersect", crate::intersect(&bar, &plate, tol), common),
+        ] {
+            let got = held(got);
+            let in_band = what == "on the bisector"
+                && zero > 1e-7
                 && matches!(got, Err(crate::BooleanError::Escalated { .. }));
             assert!(
                 in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),

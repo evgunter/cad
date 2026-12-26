@@ -4074,6 +4074,7 @@ pub(in crate::boolean) mod tests {
             (R::MovedRay, sectors),
             (R::BesideFlush, sectors),
             (R::SharedCutOrder, sectors),
+            (R::EdgeTurn, sectors),
             (R::GermLine, BooleanDecision::SelfCheck(SelfCheck::GermLine)),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
