@@ -411,11 +411,23 @@ record on a spline, which places no point. A split, a shell and a blend
 read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
 name, a part is a piece, and several are their `Merged` set. A split's
-joined chords stay a chord of the face they cross, and a chord joined to
-whole operand edges across a merged face is named from its two faces, as
-a seam is. Joined to a piece of one it refuses, as does any blend's join
-that takes an end arc, a mitre or a slit, which are the image of no
-edge.
+joined chords stay a chord of the face they cross. A chord may run on
+along an operand edge that lies in the plane, and what the whole is
+called is read off its two faces:
+
+- **The operand edge's own two faces are not both there**: the cut drew
+  one of them, as in either half of a cut through an inside corner. So the
+  half holds nothing of the operand edge, and the whole line is a chord of
+  the one face, by that name and nothing more.
+- **Both are there**, one of them merged with the section: it is that edge
+  for part and a chord for the rest, so it is named from its two faces, as
+  a seam is, however much of the edge it holds.
+
+*Not yet:* where such a line runs beside a merged face of the operand that
+the plane does not lie in, it refuses
+(`work/refs/a-split-that-joins-its-chord-beside-a-merged-face-refuses-the-name.md`).
+So does any blend's join that takes an end arc, a mitre or a slit, which
+are the image of no edge.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
