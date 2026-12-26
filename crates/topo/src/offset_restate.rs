@@ -438,14 +438,13 @@ pub(crate) fn reauthor<T: Decide>(
             // Each end's station `u` along the whole strut, `p =
             // place(point) + vec·u`, moves by the end's travel along the
             // vector, a length, over the vector's own.
-            let length = vec.norm();
+            let (along, length) = UnitVec3::chord(vec);
             if zero(OffsetRestateRead::ReauthorTravel, length)? {
                 return Err(refuse("an extruded point whose extrusion has no length"));
             }
-            let along = vec / length;
             let from = placed(place, point);
             let shift_as = |name, p: Point3<T>, station: Option<T>| {
-                let reached = (p - from).dot(along);
+                let reached = (p - from).dot(along.get());
                 let off = station.map_or(reached, |u| reached - length * u);
                 Ok((!zero(name, off)?).then(|| off / length))
             };
@@ -461,7 +460,11 @@ pub(crate) fn reauthor<T: Decide>(
                     Some(range.at(T::one())),
                 )?,
             );
-            let apart = (p_end - p_start).cross(along).norm();
+            let apart = geom::Line {
+                origin: p_start,
+                dir: along,
+            }
+            .distance(p_end);
             if !zero(OffsetRestateRead::ReauthorExtrudeLine, apart)? {
                 return Err(refuse(
                     "an extruded point whose moved ends are on no one line along its extrusion",
@@ -495,7 +498,7 @@ pub(crate) fn reauthor<T: Decide>(
                 })
             };
             let was = axis_line.offset(placed(place, point));
-            let radius = was.norm();
+            let radius = axis_line.distance(placed(place, point));
             if zero(OffsetRestateRead::ReauthorRadius, radius)? {
                 return Err(refuse("a revolved point that is on its own axis"));
             }
@@ -527,7 +530,7 @@ pub(crate) fn reauthor<T: Decide>(
                 Some(range.at(T::one()) * angle),
                 p_end,
             )?;
-            let ring = |p| axis_line.offset(p).norm();
+            let ring = |p| axis_line.distance(p);
             if !(zero(
                 OffsetRestateRead::ReauthorHeight,
                 (p_end - p_start).dot(a.get()),
