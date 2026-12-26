@@ -798,12 +798,13 @@ fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine>
 
 /// **The first-order walk** of `root`'s graph into `memo`, children
 /// first, without recursion. **This is where a selection's arm is read**
-/// (ERROR-DESIGN E12): a `select` reads its decision first and then only
-/// the arm the decision takes over the box, both where it straddles
-/// ([`select_arms`]), and `min`, `max`, `abs` and `copysign` take theirs in
-/// [`node`] the same way. The number a selection was made with may be the
-/// hull of its arms, chosen between on the selector's own number; a
-/// value whose expression is enclosed is read met with the arm taken here.
+/// (ERROR-DESIGN E12), off the operands' forms and not off the number the
+/// selection was made with, which may be the hull of its arms: a `select`
+/// by the sign of its decision, read first so that only the arm it takes is
+/// walked ([`select_arms`]), and in [`node`] a `min` or a `max` by the order
+/// of its operands, an `abs` by its operand's sign and a `copysign` by its
+/// second's. Where the sign or the order is open over the box, both arms
+/// are read.
 fn walk(
     sess: &Session,
     memo: &mut IdMap<Option<Arc<Affine>>>,
@@ -1038,7 +1039,9 @@ fn node(
                 return Some(Affine::clone_of(b_first));
             }
             // Two ranges that overlap may still be in one order at every
-            // member: what the two share cancels in `a − b`.
+            // member: what the two share cancels in `a − b`. The identity
+            // test reads the same order off normal forms
+            // (`signed::order`).
             let d = lin(
                 &[(one, &a), (-one, &b)],
                 Interval::zero(),
@@ -1070,14 +1073,11 @@ fn node(
         }
         SymOp::Select => {
             let c = kid(0)?;
-            if c.v.hi() <= 0.0 {
-                kid(1).map(|a| Affine::clone_of(&a))
-            } else if c.v.lo() > 0.0 {
-                kid(2).map(|a| Affine::clone_of(&a))
-            } else {
-                let (a, b) = (kid(1)?, kid(2)?);
-                between(&a, &b, hull(a.v, b.range()), np)
+            if let &[arm] = select_arms(Some(&c)) {
+                return kid(arm).map(|a| Affine::clone_of(&a));
             }
+            let (a, b) = (kid(1)?, kid(2)?);
+            between(&a, &b, hull(a.v, b.range()), np)
         }
     }
 }

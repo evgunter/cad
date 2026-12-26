@@ -5969,9 +5969,21 @@ impl<T: Real> Real for Sym<T> {
         self.sin_cos_pair()
     }
 
-    /// Opaque: a remainder is no function of its bound.
+    /// Opaque: a remainder is no function of its bound. So the read door
+    /// cannot narrow it afterwards, and the bound is read through the door
+    /// here ([`Sym::door_ends`]): the greatest size of its ends, and its own
+    /// number where that is its read.
     fn left_out(self) -> Self {
-        Self::opaque(self.own_number().left_out())
+        let most = self
+            .door_ends()
+            .and_then(Bounds::ends)
+            .map(|e| Real::max(e.lo().abs(), e.hi().abs()))
+            .filter(|most| most.is_finite());
+        Self::opaque(match most {
+            // from_f64: concrete — a bound on the value at every member
+            Some(most) => T::from_f64(most).left_out(),
+            None => self.own_number().left_out(),
+        })
     }
 
     fn less_sin(self) -> Self {

@@ -159,9 +159,9 @@ fn a_value_with_an_undefined_member_refuses_every_certified_read() {
 /// `t = (x + ½) − x` over `[0, 1]` is `½` at every member and `[−½, 3/2]`
 /// on its number, so each selection below takes one arm at every member
 /// and is made of both, `100` or an undefined root among them (`max`, `min`
-/// and `abs` less `x`, which cancels in the one arm alone). Every
-/// certified read, the validity, and the sign of a quarter past the arm's
-/// largest member less the value, are the one arm's. Red where the walk takes a
+/// and `abs` less `x`, which cancels in the one arm alone). The one arm is
+/// what every certified read answers, the value is valid, and a number ¼
+/// above the arm decides above the value. Red where the walk takes a
 /// selection's arm from the number, or reads both.
 #[test]
 fn a_selections_arm_is_read_where_its_value_is() {
@@ -187,6 +187,7 @@ fn a_selections_arm_is_read_where_its_value_is() {
             ("the larger, first", Real::max(x + t, x) - x, (0.5, 0.5)),
             ("the smaller", Real::min(x, x + t) - x, (0.0, 0.0)),
             ("abs", (x + t).abs() - x, (0.5, 0.5)),
+            ("abs, negated", (-x - t).abs() - x, (0.5, 0.5)),
             ("copysign", (x + lit(1.0)).copysign(t), (1.0, 2.0)),
             (
                 "copysign, negated",
@@ -209,9 +210,33 @@ fn a_selections_arm_is_read_where_its_value_is() {
                 );
             }
             let band = Band::linear(Tol::witness()).expect("a linear band");
-            let past = (lit(arm.1 + 0.25) - value).sign_within(band);
-            assert_eq!(past.map(|d| d.sign), Ok(Sign::Positive), "{what}");
+            let above = (lit(arm.1 + 0.25) - value).sign_within(band);
+            assert_eq!(above.map(|d| d.sign), Ok(Sign::Positive), "{what}");
         }
+    });
+}
+
+/// **What a rule leaves out is bounded by the arm every member takes.**
+/// `t = (x + ½) − x` over `[0, 1]` picks `x` at every member, and the
+/// number of the selection holds `100` besides. A remainder is opaque, so
+/// no later read narrows it: its ends are `[−1, 1]`, which hold it at every
+/// member. A bound with no value at any member is still refused. Red where
+/// the remainder is made from the bound's own number.
+#[test]
+fn a_remainder_is_bounded_by_the_arm_every_member_takes() {
+    session(|| {
+        let x = bound("rest_x", 0.0, 1.0);
+        let t = (x + lit(0.5)) - x;
+        let most = t.select_le_zero(lit(100.0), x);
+        assert!(most.value().hi() >= 100.0, "made of both arms");
+        for read in certified_reads(most.left_out()) {
+            let (lo, hi) = read.expect("a bounded remainder certifies");
+            let (lo, hi) = (f64::from_bits(lo), f64::from_bits(hi));
+            assert!(lo <= -1.0 && 1.0 <= hi, "[{lo}, {hi}] holds each member's");
+            assert!(lo > -1.0 - 1e-12 && hi < 1.0 + 1e-12, "[{lo}, {hi}]");
+        }
+        let nowhere = (-x - lit(1.0)).sqrt();
+        assert_eq!(certified_reads(nowhere.left_out()), [None; 4]);
     });
 }
 
