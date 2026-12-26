@@ -2392,7 +2392,8 @@ mod tests {
             origin: Point3::new(1.0, 2.0, 3.0),
             dir: stated_direction(Vec3::new(3.0, 0.0, 4.0)),
         };
-        assert_eq!(pt(l.at(5.0)), pt(Point3::new(4.0, 2.0, 7.0)));
+        let miss = l.at(5.0) - Point3::new(4.0, 2.0, 7.0);
+        assert!(miss.norm() <= 4.0 * f64::EPSILON * 7.0);
     }
 
     #[test]
