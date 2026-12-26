@@ -2351,7 +2351,7 @@ fn span_row<T: Decide>(
     let channel = |c: usize| {
         let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
         geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
-            .map(Bern)
+            .map(|row| Bern(row.into_iter().collect()))
     };
     Some(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
 }
