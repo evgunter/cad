@@ -2277,8 +2277,8 @@ fn heading<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> Vec2<T> {
 /// Every road spells it through [`DirectionRefusal::node_error`].
 #[derive(Debug, Clone, Copy)]
 pub struct DirectionRefusal {
-    /// Which vector refused, in the words a user reads — "frame x axis",
-    /// "frame y axis".
+    /// What refused, in the words a user reads: a vector ("frame x axis",
+    /// "frame y axis") or the "frame origin".
     pub role: &'static str,
     /// What the kernel's direction door said.
     pub error: UnitVec3Error,
@@ -2327,6 +2327,7 @@ pub(crate) fn frame_axes<T: Decide>(
             role: match e.axis {
                 OrthoAxis::U => FRAME_X_ROLE,
                 OrthoAxis::V => FRAME_Y_ROLE,
+                OrthoAxis::Origin => FRAME_ORIGIN_ROLE,
             },
             error: e.error,
         },
@@ -6842,6 +6843,10 @@ pub(crate) const FRAME_X_ROLE: &str = "frame x axis";
 /// after Gram-Schmidt ([`frame_axes`]).
 pub(crate) const FRAME_Y_ROLE: &str = "frame y axis";
 
+/// The role word a frame's origin is refused under, where it is not a
+/// finite point ([`frame_axes`]).
+pub(crate) const FRAME_ORIGIN_ROLE: &str = "frame origin";
+
 /// The role word a plane pose's normal is normalized under.
 pub(crate) const PLANE_NORMAL_ROLE: &str = "plane normal";
 
@@ -8290,5 +8295,30 @@ mod union_row_tests {
             VarId::new(3, 3),
         ];
         assert_eq!(member_ranks(&reads).ok(), Some(vec![2, 0, 1, 0]));
+    }
+}
+
+#[cfg(test)]
+mod frame_origin_rows {
+    use super::*;
+
+    /// **A frame whose origin is not finite is told as a point**, which has
+    /// no length. Red with the origin's refusal worded as a direction's.
+    #[test]
+    fn a_frame_origin_that_is_not_finite_is_told_as_a_point() {
+        let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let refused = |at: f64| {
+            frame_axes(Point3::new(at, 0.0, 0.0), x, y, Band::least())
+                .err()
+                .map(|e| e.node_error().to_string())
+        };
+        assert_eq!(refused(0.0), None);
+        for at in [f64::INFINITY, f64::NAN] {
+            let said = refused(at).unwrap_or_default();
+            assert!(
+                said.starts_with("the frame origin is not a finite point."),
+                "{said:?}"
+            );
+        }
     }
 }
