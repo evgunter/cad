@@ -4648,7 +4648,7 @@ mod spline_wall_side_rows {
         );
         assert_eq!(
             gap(read([-0.5 * eps; 5], (0.0, 3.0))),
-            EdgeInFaceGap::Tangent
+            Some(EdgeInFaceGap::Tangent)
         );
         let near = [-0.4, -0.4, -3.0 * eps, -0.4, -0.4];
         let got = read(near, (0.0, 3.0));
