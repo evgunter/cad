@@ -137,7 +137,8 @@ impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
 /// The greatest of the bounds of `spans`, each finite.
 fn greatest<T: Real>(spans: &[crate::curves::nurbs::SpanSpeed]) -> SupSpeed<T> {
     let sup = spans.iter().map(|s| s.sup).fold(0.0, f64::max);
-    // from_f64: concrete — a bound proved at `Interval`, one number to every scalar
+    // from_f64: owed(a-splines-proved-speed-enters-t-as-a-constant) — a bound: the greatest
+    //   speed proved at `Interval`, for the `SupSpeed<T>` every other carrier answers
     SupSpeed::new(T::from_f64(sup))
 }
 
