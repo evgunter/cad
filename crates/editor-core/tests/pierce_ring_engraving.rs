@@ -40,7 +40,7 @@ const DEPTH: f64 = 0.005;
 /// to the start.
 fn letter() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.02])),
+        ProgramStep::Start(len2([0.0, 0.02])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -0.02]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.008, -0.02]))),
         ProgramStep::Tangent,
