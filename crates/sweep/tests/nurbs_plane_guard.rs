@@ -50,7 +50,7 @@ fn blade(
                 .expect("the station's two directions span a plane"),
         ));
     }
-    let lofted = loft_body::<f64>(&sections, &places, 3, tol)
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body;
     topo::test_support::finished("a lens blade", lofted, tol)
@@ -81,11 +81,12 @@ fn kind(body: &Body<f64>, face: topo::FaceKey) -> geom::SurfaceKind {
 /// **Lily's four cap × wall pairs clear.** Each body's base cap is the
 /// plane `x = 0`, and the other body's two walls stand on it along
 /// their rim: the plane holds a side of each wall's rectangle, and the
-/// wall's normal is never the plane's, so the regularity sweep proves
-/// every component open, ending on sides that bound the wall (W1′).
+/// wall's normal is never the plane's, so the two faces' own reading
+/// (F1) proves every component open, ending on sides that bound the wall
+/// (W1′).
 /// Read in both operand orders, at the run's ε (the suite runs it at
-/// 1e-9, 1e-6 and 1e-12). Red against the plane × spline arm dropped
-/// (each pair refuses on reach), and against the sweep's verdict read
+/// 1e-9, 1e-6 and 1e-12). Red without that reading (the pairs clear by
+/// the whole section's, `Reaches`), and against the sweep's verdict read
 /// as a loop.
 #[test]
 fn lilys_four_cap_pairs_clear() {
@@ -96,7 +97,7 @@ fn lilys_four_cap_pairs_clear() {
         ("sheath, blade", &sheath, &leaf),
     ] {
         let t = std::time::Instant::now();
-        let caps: Vec<String> = topo::test_support::no_event_section_report(a, b, tol)
+        let caps: Vec<String> = topo::test_support::no_event_section_report(a, b, &[], tol)
             .expect("the section pass reads every pair")
             .into_iter()
             .filter_map(|(fa, fb, v)| match (kind(a, fa), kind(b, fb)) {
@@ -111,10 +112,10 @@ fn lilys_four_cap_pairs_clear() {
             .collect();
         eprintln!("{what}: the pass read every pair in {:.2?}", t.elapsed());
         let mut want = vec![
-            "Plane × Nurbs: Ok([Reaches(G)])".to_string(),
-            "Plane × Nurbs: Ok([Reaches(G)])".to_string(),
-            "Nurbs × Plane: Ok([Reaches(F)])".to_string(),
-            "Nurbs × Plane: Ok([Reaches(F)])".to_string(),
+            "Plane × Nurbs: Ok([Faces])".to_string(),
+            "Plane × Nurbs: Ok([Faces])".to_string(),
+            "Nurbs × Plane: Ok([Faces])".to_string(),
+            "Nurbs × Plane: Ok([Faces])".to_string(),
         ];
         let mut got = caps.clone();
         got.sort();
@@ -460,12 +461,13 @@ fn a_spline_witness_by_an_edge_is_placed_on_the_widened_band() {
         (far, 10.0 * band.escalate(), "Ok([Out(G)])"),
     ] {
         let bottom = floor(&block).0;
-        let got: Vec<String> = topo::test_support::no_event_section_report(&blade, &block, tol)
-            .expect("the section pass reads every pair")
-            .into_iter()
-            .filter(|&(fa, fb, _)| fa == ridge_face && fb == bottom)
-            .map(|(_, _, v)| v)
-            .collect();
+        let got: Vec<String> =
+            topo::test_support::no_event_section_report(&blade, &block, &[], tol)
+                .expect("the section pass reads every pair")
+                .into_iter()
+                .filter(|&(fa, fb, _)| fa == ridge_face && fb == bottom)
+                .map(|(_, _, v)| v)
+                .collect();
         assert_eq!(
             got,
             vec![want.to_string()],

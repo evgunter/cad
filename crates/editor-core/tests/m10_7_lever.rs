@@ -41,10 +41,11 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, LoopProgram,
     MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat, SegTag,
-    Selector, SitedRef, ValuePayload, apply, evaluate, select,
+    Selector, SitedRef, ValuePayload, apply, select,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -141,6 +142,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(THICKNESS),
+                slide: editor_core::straight(),
             },
         );
         doc = next;

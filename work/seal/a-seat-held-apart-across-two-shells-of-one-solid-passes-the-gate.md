@@ -2,8 +2,9 @@
 id: a-seat-held-apart-across-two-shells-of-one-solid-passes-the-gate
 kind: issue
 title: A seat whose two faces end in different shells of one solid passes the held-apart gate, which compares shells
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-25
 priority: P3
 cost: E
 refs: [a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record]
@@ -29,3 +30,19 @@ A face–face record inside one solid, this row's two-shells shape, is handled a
 Not measured: whether a finished body can hold a planar one. No fixture was built, since an operator whose result holds an area self-touch inside one shell refuses `TouchesItself`. The refusal is pinned with a caller's forged record.
 
 The row narrows to the ops that keep the pieces: a `∪` that bridges a seat and leaves its two faces in two shells of one solid, and a curved record inside one solid, which no gate reads.
+
+## Narrowed (2026-12-25): the planar pair is asked by solid
+
+The gate asks the flat faces of two pieces of one operand that end in one solid,
+whichever shells they lie in (`crates/topo/src/boolean/ops.rs`, `Held::joined`),
+with a row for two cavities on each other
+(`crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_other.rs`). What
+remains is the curved record inside one solid, which no gate reads.
+
+## Closed (2026-12-25)
+
+A curved pair of two pieces of one operand is asked by solid too, with a row for
+two cavities on each other
+(`a_cut_by_a_seated_pin_leaves_no_crack_between_two_cavities`, in the same file).
+A curved record between two faces that one solid of an operand already holds is
+still not read. No op builds such a solid now, so it takes a hand-made record.

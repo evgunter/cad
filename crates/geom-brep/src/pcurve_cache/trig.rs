@@ -26,6 +26,7 @@ use crate::harmonic::harmonic_sup;
 /// a conic's closed-form image turns at most once per period; a stated
 /// winding past this is no closed form's, and its image's structure is
 /// read wrong.
+// work-bound: cap — the angle is not read, and the image's certificate refuses as `ImageMismatch`
 pub(super) const MAX_WINDING: u32 = 64;
 
 /// One scalar of the family over `s`, dense in `(k, j)`.

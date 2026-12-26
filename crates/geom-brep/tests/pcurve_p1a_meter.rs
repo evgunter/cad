@@ -31,7 +31,7 @@ fn band() -> Band {
 fn cone_seam(half_angle: f64, d: f64) -> (Surface<f64>, Curve3<f64>, f64, f64) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     let generator = Vec3::new(s, 0.0, c);
@@ -61,7 +61,7 @@ fn a_cone_edge_inside_the_band_certifies_at_its_perpendicular_drift() {
     let read = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -142,7 +142,7 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
         let cert = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },
@@ -187,7 +187,7 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
     let err = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -258,7 +258,7 @@ mod at_intervals {
         let certified = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },
@@ -303,7 +303,7 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv(alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(iv(alpha)),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(c * d), iv(0.0), iv(-s * d)),
@@ -314,7 +314,7 @@ mod at_intervals {
         let certified = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },

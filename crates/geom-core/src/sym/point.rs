@@ -37,9 +37,8 @@
 //!   `Interval`). An arm the reading does not take is not read;
 //! - a value whose expression the graph does not hold declines the whole
 //!   reading: an opaque value, a hull (a function of enclosures, not of
-//!   the reals they stand for), a `SymOp::Free` variable (the
-//!   mark of [`crate::Decide::free_identity`], whose number is a measured
-//!   bound and not its expression's value), a node this session's table
+//!   the reals they stand for), a `SymOp::Free` variable (a
+//!   point left free, [`crate::Decide::free_identity`]), a node this session's table
 //!   does not hold, and a parameter with no finite bracket;
 //! - and a reading that lost its domain at the point (decoration below
 //!   `Def`: an empty or ill-formed enclosure among them) declines rather
@@ -537,10 +536,8 @@ mod tests {
         assert_eq!(forms, 0, "the hull excludes 0: refuted");
     }
 
-    /// **Values with no expression decline**: a `free_identity` margin,
-    /// read by the `SymOp::Free` it mints (its number is a measured bound,
-    /// not its expression's value; the variable is minted here as the
-    /// door's one minting site mints it), an
+    /// **Values with no expression decline**: a free variable
+    /// (minted here as `free_identity`'s one minting site mints it), an
     /// opaque value, a hull and a parameter with no bracket each read
     /// nothing, and the tier is asked as before. The row asserts the
     /// reading DECLINED (the memo holds no value for the margin), so it
@@ -550,7 +547,7 @@ mod tests {
     fn values_with_no_expression_decline() {
         type Row = (&'static str, fn() -> S);
         let rows: [Row; 4] = [
-            ("free identity", || {
+            ("free variable", || {
                 S::free(Interval::from_bounds(-1.0, 1.0)) + lit(0.5)
             }),
             ("opaque", || {
@@ -695,13 +692,15 @@ mod tests {
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 30] = [
+        let rows: [Row; 32] = [
             ("tau", r::tau, r::tau),
             ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
             ("difference_dot", r::difference_dot, r::difference_dot),
             ("harmonic_belly", r::harmonic_belly, r::harmonic_belly),
             ("quartic_disc", r::quartic_disc, r::quartic_disc),
             ("quartic_depth", r::quartic_depth, r::quartic_depth),
+            ("nearest_rotation", r::read_rotation, r::read_rotation),
+            ("nearest_unit", r::read_unit, r::read_unit),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),

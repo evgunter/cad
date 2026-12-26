@@ -426,54 +426,23 @@ type ApexPose = (
     Option<(f64, f64)>,
 );
 
-/// The one pose through the apex that stops short of building, and only
-/// at ε 1e-12: the ball within one face mirrored through the apex, `K`
-/// moved, with the cone first. Its section edge's rung-3 tube probe is
-/// silent at every rung, so the join refuses the minted edge's
-/// description, before any pcurve is minted
-/// (`work/sectcone/a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12.md`);
-/// the other order builds. The same three runs refuse the same way with
-/// the cone's stated apex ends switched off, main's reading before the
-/// apex image (measured by PR 9745's review), so the wall is not the
-/// image's.
-const TUBE_SILENT: &str = "Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: \
-    AnalyticRung3(Tube(ProbeSilent { rungs: 20, refused: 20 })) })))";
-
-/// Each run's pinned outcome of the pose `what` through the apex at the
-/// run's ε: [`PINNED`], but [`TUBE_SILENT`]'s pose at 1e-12.
-fn apex_pins(what: &str, tol: Tol) -> [&'static str; 6] {
-    if what == "the ball within one face, mirrored, moved" && tol.eps() <= test_utils::least_eps() {
-        [
-            TUBE_SILENT,
-            TUBE_SILENT,
-            TUBE_SILENT,
-            "built",
-            "built",
-            "built",
-        ]
-    } else {
-        PINNED
-    }
-}
-
-/// **Every op and order of each pose through the apex reaches its pin**
-/// ([`apex_pins`]; `every_order`, its volumes closed where an order
-/// builds), and the intersection, in each order that builds it, is the
-/// oracle's within its pad and ten times the oracle's error estimate.
+/// **Every op and order of each pose through the apex builds**
+/// ([`PINNED`]; `every_order`, its volumes closed), and the intersection,
+/// in each order, is the oracle's within its pad and ten times the
+/// oracle's error estimate.
 fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
     for (what, k, other, v_other, oracle) in poses {
-        let pins = apex_pins(what, tol);
-        every_order(what, (k, other), *v_other, pins, (tol, apex_pad_floor(tol)));
+        every_order(
+            what,
+            (k, other),
+            *v_other,
+            PINNED,
+            (tol, apex_pad_floor(tol)),
+        );
         let Some((want, error)) = *oracle else {
             continue;
         };
-        for (name, a, b, pin) in [
-            ("the cone first", k, other, pins[1]),
-            ("the other first", other, k, pins[4]),
-        ] {
-            if pin != "built" {
-                continue;
-            }
+        for (name, a, b) in [("the cone first", k, other), ("the other first", other, k)] {
             let r = topo::intersect(a, b, tol)
                 .unwrap_or_else(|e| panic!("{what}, {name}: ∩ builds: {e:?}"));
             let out = r
@@ -560,9 +529,7 @@ fn a_ball_through_the_cones_apex_builds_in_every_order() {
 
 /// **The same four balls build with `K` moved off every axis**
 /// ([`moved`]), as
-/// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them,
-/// but for one pose's one order at ε 1e-12, which refuses typed at the
-/// join ([`TUBE_SILENT`]) and is pinned there.
+/// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them.
 #[test]
 fn a_ball_through_the_moved_cones_apex_builds_in_every_order() {
     let tol = Tol::witness();

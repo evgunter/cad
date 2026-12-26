@@ -40,5 +40,6 @@ The analogue this row cites, `respell_through_cuts` refusing `RechartedRowUnstat
 From the delta review of PR 6860, read from code and not measured:
 - **The seam's pick.** `seam_faces` takes `first_held` on each side, the least `FaceKey` among the tool faces the material face holds. The faces lie on one plane, so the line lies on the chosen face's carrier, but the chosen face may not reach the seam, and the pick follows arena order, which NS1 forbids a name to read. It needs three or more solids in one fused group, and no fixture builds one.
 - **Crossing vertices.** In `big − cross` (the crossing-outline fixture), the two vertices the union minted where the tool's outlines cross are grafted under the material's keys with no naming row. `crossings` re-spells coincidence rows only. Whether the editor names such vertices from their edges is untested.
+  - 2026-12-25: tested, and it refuses. The row is `a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named` (borders), which takes this point over.
 
-Done when a three-solid fused group with a seam beside a merged face is built and the seam is spelled by a face that reaches it, chosen by no arena order, and an editor row names a crossing vertex of a fused cut, stably across a reorder of the tool's pieces.
+Done when a three-solid fused group with a seam beside a merged face is built and the seam is spelled by a face that reaches it, chosen by no arena order.

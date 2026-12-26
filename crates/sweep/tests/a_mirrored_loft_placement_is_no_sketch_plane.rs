@@ -96,6 +96,7 @@ fn a_proper_rotation_of_the_square_lofts_its_twisted_volume() {
     let lofted = loft_body::<f64>(
         &[square.clone(), square],
         &[SketchPlane::xy(), SketchPlane::from_frame(top)],
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

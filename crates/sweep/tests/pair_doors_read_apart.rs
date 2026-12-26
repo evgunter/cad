@@ -291,12 +291,9 @@ fn a_split_between_the_lumps_clears_their_sphere_patches() {
     }
 }
 
-/// The two lumps a ring torus (`R = 8`, `r = 2`, about `z`) leaves of the
-/// bar `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
-/// bounded by spiric arcs, whose cover is the whole tube
-/// (`x ∈ [−10, 10]`). The ring's seams are its top and bottom circles and a
-/// meridian a radian off the bar, so none is on a patch.
-fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
+/// The ring torus `R = 8`, `r = 2` about `z`, its seams its top and bottom
+/// circles and the meridian a radian round from `x`.
+fn ring() -> AtRestBody<f64> {
     let ring = sweep::test_support::revolved_about_y(
         vec![(Point2::new(8.0, -2.0), 1.0), (Point2::new(8.0, 2.0), 1.0)],
         sweep::Revolution::Full,
@@ -305,12 +302,18 @@ fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
     let still = Vec3::new(0.0, 0.0, 0.0);
     let stood = moved(&ring, Some((Vec3::unit_x(), FRAC_PI_2)), still);
     let stood = moved(&stood, Some((Vec3::unit_z(), 1.0)), still);
+    finished("the ring", stood, tol())
+}
+
+/// The two lumps the [`ring`] leaves of the bar
+/// `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
+/// bounded by spiric arcs, whose carrier's tube spans `x ∈ [−10, 10]`. No
+/// seam of the ring is on a patch.
+fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
     let bar = sweep::test_support::brick::<f64>((5.0, 11.0), (-0.2, 0.25), zs, tol());
-    let Ok(BooleanResult::Body(lumps)) = topo::subtract(
-        &finished("the bar", bar, tol()),
-        &finished("the ring", stood, tol()),
-        tol(),
-    ) else {
+    let Ok(BooleanResult::Body(lumps)) =
+        topo::subtract(&finished("the bar", bar, tol()), &ring(), tol())
+    else {
         panic!("bar ∖ ring builds");
     };
     lumps.body
@@ -318,7 +321,7 @@ fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
 
 /// **A torus patch reads no further than its boundary where it does not
 /// hold its carrier's crest, and to the crest where it does**, though its
-/// cover is the whole tube.
+/// carrier spans both patches and what lies between.
 ///
 /// The [`ring_lumps`] over `z ∈ [0.1, 0.4]` hold neither crest along `x`:
 /// their patches lie in `x ∈ [6, 6.05]` and `[9.95, 10]`. An `Approx` cap
@@ -329,8 +332,8 @@ fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
 /// Over `z ∈ [−0.1, 0.4]` the outer patch holds the crest `(10, 0, 0)`,
 /// and its boundary stays under `x = 9.9985`. The plane `x = 9.9995` meets
 /// no edge of the patch and cuts it near the crest, so what refuses the
-/// split is the patch's reach. Red where a pair door or the split's gate reads
-/// a torus face by its cover alone, and where a held crest is dropped.
+/// split is the patch's reach. Red where a torus patch is read by its carrier,
+/// and where a held crest is dropped.
 #[test]
 fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
     let lumps = ring_lumps((0.1, 0.4));
@@ -359,4 +362,58 @@ fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
         "the plane x = 9.9995 cuts the patch: {:?}",
         split.err()
     );
+}
+
+/// **A torus patch reads no further than its boundary where its cover
+/// does.** The slice of the [`ring`] over `z = 0.3` between two planes
+/// along its axis, 5 and 5.5 from it, holds one patch, between a spiric arc
+/// of either plane and two parallels. An arc's azimuth runs on as it nears
+/// the hole, so the patch's cover, the rectangle round it in the chart,
+/// reaches 2 past the nearer plane. An `Approx` cap
+/// standing 0.1 short of that plane parts from the patch, and the
+/// union is the two solids; and with a block beside the slice, the split
+/// between them builds.
+///
+/// *Breaks if* a pair door or the split's gate reads a torus face by its
+/// cover alone.
+#[test]
+fn a_cap_and_a_split_beside_a_rings_slice_clear_its_torus_patch() {
+    let block = |x, y, z| {
+        let brick = sweep::test_support::brick::<f64>(x, y, z, tol());
+        finished("the block", brick, tol())
+    };
+    let between = block((0.0, 11.0), (-5.5, -5.0), (0.3, 3.0));
+    let Ok(BooleanResult::Body(slice)) = topo::intersect(&ring(), &between, tol()) else {
+        panic!("ring ∩ block builds");
+    };
+    // The nearer plane is now `x = 5`, and the slice stands across `y = 0`.
+    let slice = moved(
+        &slice.body.into_body(),
+        Some((Vec3::unit_z(), FRAC_PI_2)),
+        Vec3::new(0.0, -5.5, 0.0),
+    );
+    let slice = finished("the slice", slice, tol());
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let torus = |f| slice.face_surface(f).unwrap().kind() == geom::SurfaceKind::Torus;
+    let patches: Vec<_> = slice
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| torus(f))
+        .collect();
+    let [patch] = patches[..] else {
+        panic!("one patch: {patches:?}")
+    };
+    let cover = topo::face_cover(&slice, patch, band).unwrap();
+    let (least, _) = cover.range_along(Point3::origin(), Vec3::unit_x());
+    assert!((3.0..3.1).contains(&least), "the cover reaches {least}");
+    let [_, (name, cap)] = caps();
+    let built = union_of(&slice, &stood_at(name, &cap, 4.9));
+    let apart = volume("the slice", &slice) + 4.0;
+    assert!(side_by_side(&built, 2, apart), "{name}: {built:?}");
+    let beside = block((3.5, 4.4), (-1.0, 1.0), (0.0, 1.0));
+    let Ok(BooleanResult::Body(both)) = topo::union(&slice, &beside, tol()) else {
+        panic!("two solids apart are a body");
+    };
+    let split = topo::split(&both.body, &plane_at(4.7, Vec3::unit_x()), tol());
+    assert!(split.is_ok(), "the plane x = 4.7: {:?}", split.err());
 }

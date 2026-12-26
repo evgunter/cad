@@ -610,7 +610,7 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
             }),
             tol,
         );
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &doc,
             None,
             &editor_core::CancelToken::new(),
@@ -694,7 +694,11 @@ fn a_plane_made_on_a_face_is_seated_in_the_step_that_makes_it() {
 
     let mut tools = viewer::tools::Tools::new();
     tools.awaiting_datum(VarKind::Plane, Some(top));
-    tools.datum_made(&op, Some(made), session.committed_doc());
+    let dropped = tools.answered(&op, Some(made), true, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "a datum made drops nothing: {dropped:?}"
+    );
     let tool = tools.placement().expect("the editor opened");
     assert_eq!(tool.rows().len(), 1, "on the mate that seats it");
     assert_eq!(tool.active(), Some(0), "which the next pick re-seats");

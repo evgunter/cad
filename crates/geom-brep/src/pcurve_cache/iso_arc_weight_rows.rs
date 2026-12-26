@@ -20,6 +20,8 @@
 //! weights; it is the circle exactly where each interior weight is
 //! `cos(h/2)`.
 
+use core::f64::consts::FRAC_1_SQRT_2;
+
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::{KnotVector, Knots, SpanLocate};
 use geom_core::test_support::RawEnds as _;
@@ -143,6 +145,11 @@ impl ArcRow {
     }
 
     pub(super) fn wall<T: SpanLocate>(&self) -> Surface<T> {
+        self.wall_off::<T>(0.0)
+    }
+
+    /// The wall with each interior knot `off` past its joint.
+    fn wall_off<T: SpanLocate>(&self, off: f64) -> Surface<T> {
         let f = T::from_f64;
         let (pts, w) = self.column();
         let mut control = Vec::new();
@@ -157,7 +164,7 @@ impl ArcRow {
         let mut ku = vec![0.0, 0.0, 0.0];
         for k in 1..n {
             #[allow(clippy::cast_precision_loss)]
-            let t = k as f64 / n as f64;
+            let t = k as f64 / n as f64 + off;
             ku.extend([t, t]);
         }
         ku.extend([1.0, 1.0, 1.0]);
@@ -377,5 +384,72 @@ fn a_span_past_the_arc_pays_its_overshoot() {
             ),
             other => panic!("{scalar}: expected a certificate, got {other:?}"),
         }
+    }
+}
+
+/// **Each parameter slack is paid at the wall's stretch.** On an exact rim,
+/// one parameter at a time a twentieth of the band off: the wall's middle
+/// knot, the image's far end, its start on the high side, and its row, which
+/// drifts across. The envelope holds that much, where the rim as it stands
+/// costs rounding alone. Each case is red with its own term dropped.
+#[test]
+fn a_rims_parameter_slacks_are_paid_at_the_walls_stretch() {
+    let row = ArcRow::half(R, [1.0, FRAC_1_SQRT_2, 1.0, FRAC_1_SQRT_2, 1.0]);
+    let carrier = row.carrier::<f64>();
+    // The half circle from its far end back, for an image that runs down.
+    let back = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, -1.0),
+        geom_core::Size::fixture(R),
+        Vec3::new(-1.0, 0.0, 0.0),
+    );
+    let picked = pick_arc_rim(&carrier, (0.0, row.angle()), &row.wall::<f64>(), band());
+    let Ok(Some(Pcurve::IsoArc { breaks, .. })) = picked else {
+        panic!("an exact arc rim: {picked:?}")
+    };
+    let envelope = |off: f64, (u, v): (f64, f64), (du, dv): (f64, f64)| {
+        let Curve3::Circle(circle) = (if du > 0.0 { &carrier } else { &back }) else {
+            unreachable!("the rows' carrier is a circle")
+        };
+        let wall = row.wall_off::<f64>(off);
+        let payload = wall.spline_chart().unwrap();
+        let placed = (geom_core::Point2::new(u, v), geom_core::Vec2::new(du, dv));
+        let arc = (0.0, row.angle());
+        super::iso_arc_envelope(
+            placed,
+            arc,
+            (&breaks, &[]),
+            circle,
+            (payload, super::stretch_ends(payload)),
+            0.0,
+            band(),
+        )
+        .unwrap()
+        .ends()
+        .unwrap()
+        .hi()
+    };
+    let (sup_u, sup_v) = {
+        let wall = row.wall::<f64>();
+        let (u, v) = super::stretch_ends(wall.spline_chart().unwrap());
+        (u.greatest().get(), v.greatest().get())
+    };
+    let paid = zero() / 20.0;
+    let (u, v) = (paid / sup_u, paid / sup_v);
+    assert!(envelope(0.0, (0.0, 0.0), (1.0, 0.0)) < 0.1 * paid);
+    assert!(envelope(0.0, (1.0, 0.0), (-1.0, 0.0)) < 0.1 * paid);
+    for (what, got) in [
+        ("a knot", envelope(u, (0.0, 0.0), (1.0, 0.0))),
+        ("the far end", envelope(0.0, (0.0, 0.0), (1.0 - u, 0.0))),
+        (
+            "a high start",
+            envelope(0.0, (1.0 - u, 0.0), (u - 1.0, 0.0)),
+        ),
+        ("a drift", envelope(0.0, (0.0, 0.0), (1.0, v))),
+    ] {
+        assert!(
+            0.9 * paid <= got && got < 2.0 * paid,
+            "{what}: {got:e} of {paid:e}"
+        );
     }
 }

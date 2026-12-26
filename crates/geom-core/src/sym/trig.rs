@@ -119,6 +119,7 @@ use super::rational::{Int, Rat};
 use super::{INDET_PI, Session, SymOp};
 
 /// The largest `|k|` in `q = k / 2ᵐ` this rule folds.
+// work-bound: construction — a larger multiple of an arctangent is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_MULTIPLE: i128 = 32;
 
 /// **Lowest terms leans on the halving being at LEAST one.** The normal
@@ -126,7 +127,7 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// by `c₂ = cos(φ/2ʲ) > cos(π/4)`, which holds because every halving
 /// this loop performs has `j ≥ 1`; a zeroth halving would put `c₂` at
 /// `cos φ`, which `atan`'s range keeps positive but not away from
-/// zero. The cap below bounds `j` from ABOVE and is not what that
+/// zero. The number below bounds `j` from ABOVE and is not what that
 /// argument needs.
 ///
 /// The most halvings `m` in `q = k / 2ᵐ` this rule folds: the
@@ -138,7 +139,7 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// (R2's note: `3/8 = 1/4 + 1/8` refuses over every box). A fold that
 /// cannot be met by its own algebra is a missed cancellation, never a
 /// wrong one, but stating a schedule wider than the algebra closes is
-/// a claim the code does not keep, so the cap is the schedule's.
+/// a claim the code does not keep, so the number is the schedule's.
 ///
 /// **What the minted atoms are keyed on.** `sqrt(1 + X²)` is keyed on
 /// the form `1 + X·X` exactly as built here — the un-reduced square —
@@ -149,6 +150,7 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// spelled with a `sqrt` or a denominator inside `X` mints a different
 /// atom and the residual stays NUMERIC (never false: two atoms that
 /// are not the same node are two indeterminates).
+// work-bound: construction — a finer fraction of an arctangent is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_HALVINGS: u32 = 2;
 
 /// The argument form read as `(k / 2ᵐ) · atan(X)`: `(k, m, X)`, or
@@ -158,9 +160,6 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<(i128, u32, Arc<Form>)> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
@@ -231,9 +230,6 @@ fn fold_at_half_pi(op: SymOp, arg: &Form) -> Option<Form> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };

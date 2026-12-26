@@ -26,14 +26,16 @@ by its first crossings, and a crossing is certain at the point it is aimed
 at, so nothing past that point can change the answer: a read that stops
 there would cost a long rod what a short one does, for any body.
 
-**At ε = 1.37e-12 a ray through ten turns or more exhausts its search**, so a
-point beside a long thread was undecided. A point straight out from the axis
-past every face is now read without a ray
+**A ray through many turns exhausts its search**: `topo::point_in_solid` on a
+40-turn spring (r 5 mm, climb 2 mm, a 1 mm square) refuses after 2.9 s at
+ε = 1e-9, and at ε = 1.37e-12 ten turns are enough. A point straight out from
+the axis past every face is read without a ray
 (`topo::solid_contain::past_a_screws_faces`). A point between the root and the
 crest still needs one, and so does one 20 nm past the crest.
 
-This reader does not report through `geom::surfaces::screw`'s guard: it
-takes the general line reader for every wall, so a test that asked would
-always fail. It reports once it has a way of its own.
+This reader reports through `geom::surfaces::screw`'s guard as "a point
+against a solid", and the screw's tests allow that one name
+(`none_but_a_ray` in `crates/sweep/tests/sections_swept_along_a_screw.rs`):
+drop the exception with the search.
 
 **Review: single, full; letter M.**

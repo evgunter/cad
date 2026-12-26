@@ -98,7 +98,7 @@ impl ScrewNet {
                     grown(
                         v,
                         certified_hi(
-                            by + point(self.skew())
+                            by + point(self.skew)
                                 * point(size((v.x, v.y)) + certified_hi(v.z.abs())),
                         ),
                     )

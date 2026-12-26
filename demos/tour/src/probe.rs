@@ -113,9 +113,11 @@ fn sweep<F: FnOnce() -> Vec<ProbeBody>>(
             "bracket"
         };
         let e = reading.enclosure.enclosure();
+        let e_volume = e.volume.expect("a certified volume");
         eprintln!(
             "k_probe(demo)\tvolume\t{scene}\t{label}\t{kind}\t{:e}\t{:e}",
-            e.volume_lo.0, e.volume_hi.0
+            e_volume.lo(),
+            e_volume.hi()
         );
     }
     let samples = k_stats::take_samples();
@@ -421,11 +423,6 @@ pub fn run(out: Option<String>, tol: Tol) {
         lily_walls,
     );
 
-    // Pinned at main's count, checked after the dump is written: the
-    // pair-section placement reads its listing signs unnamed
-    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
-    // Zero once that row lands.
-    const UNNAMED_PINNED: usize = 104;
     eprintln!("k_probe(demo): eps={eps:e}, {total} samples");
     match out {
         Some(path) => {
@@ -436,8 +433,8 @@ pub fn run(out: Option<String>, tol: Tol) {
         None => print!("{csv}"),
     }
     assert_eq!(
-        unnamed, UNNAMED_PINNED,
-        "<unnamed> must be unreachable from shipped decide paths, save the pinned count"
+        unnamed, 0,
+        "<unnamed> must be unreachable from shipped decide paths"
     );
 }
 

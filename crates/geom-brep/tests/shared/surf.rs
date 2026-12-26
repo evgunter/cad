@@ -138,10 +138,7 @@ pub(crate) fn at_apex<T: Real>(cone: &Surface<T>, lever: T) -> geom_brep::Reach<
 /// whole turn, `ρ` and `h` the point's radius and height about the
 /// apex.
 pub(crate) fn off_cone(carrier: &geom::Curve3<f64>, cone: &Surface<f64>) -> f64 {
-    let &Surface::Cone {
-        frame, half_angle, ..
-    } = cone
-    else {
+    let &Surface::Cone { frame, slope, .. } = cone else {
         unreachable!("off_cone measures against a cone chart")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
@@ -150,7 +147,7 @@ pub(crate) fn off_cone(carrier: &geom::Curve3<f64>, cone: &Surface<f64>) -> f64 
             let w = carrier.eval(core::f64::consts::TAU * f64::from(i) / 4096.0) - apex;
             let h = w.dot(axis);
             let rho = (w - axis * h).norm();
-            (rho * half_angle.cos() - h.abs() * half_angle.sin()).abs()
+            (rho * slope.cos() - h.abs() * slope.sin()).abs()
         })
         .fold(0.0, f64::max)
 }

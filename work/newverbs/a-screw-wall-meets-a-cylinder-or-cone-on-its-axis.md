@@ -22,7 +22,7 @@ Three parts of it have rows of their own:
 - a cylinder exactly as wide as the crest or the root
   (`a-cylinder-as-wide-as-a-threads-crest-refuses`);
 - a cone, for a chamfered end and a countersunk mouth
-  (`a-thread-is-cut-by-a-cone-on-its-axis`);
+  (`a-screw-wall-meets-a-cone-on-its-axis`);
 - the time that a long thread's columns take
   (`a-long-threads-column-is-certified-chord-by-chord`).
 

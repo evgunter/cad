@@ -44,5 +44,8 @@ caller's `Definite` grew with it.
 ## Clean-up (2026-12-24)
 
 The door is `topo::glued_pair_overlap` now, and the caller's verdict is a
-`CarrierPremise` (`Decided` or `InBand`). It is still public, and its callers
+`CarrierPremise` (`Decided` or `InBand`), each with how the two faces face each
+other (`Facing`), which orders the second plane's outline. One stated the wrong
+way round refuses `SenseInverted`, and is not read on one surface key or on
+cylinders. The door is still public, and its callers
 outside the crate are still tests.

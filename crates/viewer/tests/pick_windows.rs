@@ -58,6 +58,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -73,6 +74,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: twinned.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -105,6 +107,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: last.into(),
             distance: common::len(0.004),
+            slide: pncad::document::straight(),
         },
         tol,
     );

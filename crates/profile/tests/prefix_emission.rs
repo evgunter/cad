@@ -43,10 +43,11 @@ fn point_bits<T: Bounds + Copy>(p: Point2<T>) -> [[u64; 2]; 2] {
 }
 
 /// A carrier's bits, its kind first.
-fn carrier_bits<T: Bounds + Copy + geom_core::Real>(c: PieceCarrier<T>) -> (bool, [[u64; 2]; 2]) {
+fn carrier_bits<T: Bounds + Copy + geom_core::Real>(c: PieceCarrier<T>) -> (u8, [[u64; 2]; 2]) {
     match c {
-        PieceCarrier::Straight { ray } => (false, [bits(ray.get().x), bits(ray.get().y)]),
-        PieceCarrier::Arc { centre } => (true, point_bits(centre)),
+        PieceCarrier::Straight { ray } => (0, [bits(ray.get().x), bits(ray.get().y)]),
+        PieceCarrier::Arc { centre } => (1, point_bits(centre)),
+        PieceCarrier::Ellipse { centre } => (2, point_bits(centre)),
     }
 }
 
@@ -307,6 +308,9 @@ fn no_later_step_moves_an_emitted_pieces_start() {
                     (PieceCarrier::Arc { centre: c }, PieceCarrier::Arc { centre: e }) => {
                         ([c.x, c.y], [e.x, e.y])
                     }
+                    (PieceCarrier::Ellipse { centre: c }, PieceCarrier::Ellipse { centre: e }) => {
+                        ([c.x, c.y], [e.x, e.y])
+                    }
                     (PieceCarrier::Straight { ray: r }, PieceCarrier::Straight { ray: e }) => {
                         let (r, e) = (r.get(), e.get());
                         ([r.x, r.y], [e.x, e.y])
@@ -342,13 +346,14 @@ fn no_later_step_moves_an_emitted_pieces_start() {
     }
 }
 
-/// `line(2).fillet(0.5).toward(0, 1).to(…)`: the fillet rounds the
+/// `line(2).tangent().fillet(0.5).toward(0, 1).to(…)`: the fillet rounds the
 /// corner at (2, 0), its arc about (2, 0.5) from (2, 0) to (2.5, 0.5).
 fn rounded(far_end: Point2<f64>) -> Vec<Step<f64>> {
     vec![
         Step::At(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(2.0),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::Toward { dx: 0.0, dy: 1.0 },
         Step::FarEndTo(far_end),
@@ -367,14 +372,18 @@ fn emitted(prefix: &PrefixEmission<f64>, step: usize, role: PieceRole) -> PieceE
 fn straight(e: PieceEmission<f64>) -> (f64, f64, f64, f64) {
     match e.carrier {
         PieceCarrier::Straight { ray } => (e.start.x, e.start.y, ray.get().x, ray.get().y),
-        PieceCarrier::Arc { .. } => panic!("a straight piece, got {e:?}"),
+        PieceCarrier::Arc { .. } | PieceCarrier::Ellipse { .. } => {
+            panic!("a straight piece, got {e:?}")
+        }
     }
 }
 
 fn arc(e: PieceEmission<f64>) -> (f64, f64, f64, f64) {
     match e.carrier {
         PieceCarrier::Arc { centre } => (e.start.x, e.start.y, centre.x, centre.y),
-        PieceCarrier::Straight { .. } => panic!("an arc piece, got {e:?}"),
+        PieceCarrier::Straight { .. } | PieceCarrier::Ellipse { .. } => {
+            panic!("an arc piece, got {e:?}")
+        }
     }
 }
 
@@ -386,7 +395,7 @@ fn arc(e: PieceEmission<f64>) -> (f64, f64, f64, f64) {
 #[test]
 fn a_fillets_pieces_are_emitted_where_its_arrival_is_bound() {
     let program = rounded(Point2::new(2.5, 2.0));
-    let at_fillet = prefix_emission(&program[..4], None, tol()).expect("replays");
+    let at_fillet = prefix_emission(&program[..5], None, tol()).expect("replays");
     assert_eq!(
         straight(emitted(&at_fillet, 2, PieceRole::Leg)),
         (0.0, 0.0, 1.0, 0.0),
@@ -394,15 +403,15 @@ fn a_fillets_pieces_are_emitted_where_its_arrival_is_bound() {
     );
     for piece in [
         Piece {
-            step: 3,
+            step: 4,
             role: PieceRole::RunIn,
         },
         Piece {
-            step: 3,
+            step: 4,
             role: PieceRole::Arc,
         },
         Piece {
-            step: 5,
+            step: 6,
             role: PieceRole::Leg,
         },
     ] {
@@ -411,14 +420,14 @@ fn a_fillets_pieces_are_emitted_where_its_arrival_is_bound() {
             "{piece} before its arrival is bound"
         );
     }
-    let at_far_end = prefix_emission(&program[..6], None, tol()).expect("replays");
+    let at_far_end = prefix_emission(&program[..7], None, tol()).expect("replays");
     assert_eq!(
-        arc(emitted(&at_far_end, 3, PieceRole::Arc)),
+        arc(emitted(&at_far_end, 4, PieceRole::Arc)),
         (2.0, 0.0, 2.0, 0.5),
         "the fillet arc springs off the leg's end, about its centre"
     );
     assert_eq!(
-        straight(emitted(&at_far_end, 5, PieceRole::Leg)),
+        straight(emitted(&at_far_end, 6, PieceRole::Leg)),
         (2.5, 0.5, 0.0, 1.0),
         "the far end's leg leaves the arc's end along the arrival"
     );
@@ -435,7 +444,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
     let whole = prefix_emission(&run_in_zero, None, tol()).expect("replays");
     let (_, structure) = profile::replay_recording(&run_in_zero, tol()).expect("closes");
     let run_in = Piece {
-        step: 3,
+        step: 4,
         role: PieceRole::RunIn,
     };
     assert!(
@@ -443,7 +452,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
         "the run in is no segment"
     );
     assert_eq!(
-        straight(emitted(&whole, 3, PieceRole::RunIn)),
+        straight(emitted(&whole, 4, PieceRole::RunIn)),
         (2.0, 0.0, 1.0, 0.0),
         "the undrawn run in"
     );
@@ -452,7 +461,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
     let whole = prefix_emission(&leg_zero, None, tol()).expect("replays");
     let (_, structure) = profile::replay_recording(&leg_zero, tol()).expect("closes");
     let leg = Piece {
-        step: 5,
+        step: 6,
         role: PieceRole::Leg,
     };
     assert!(
@@ -460,7 +469,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
         "the far end's leg is no segment"
     );
     assert_eq!(
-        straight(emitted(&whole, 5, PieceRole::Leg)),
+        straight(emitted(&whole, 6, PieceRole::Leg)),
         (2.5, 0.5, 0.0, 1.0),
         "the undrawn far-end leg"
     );

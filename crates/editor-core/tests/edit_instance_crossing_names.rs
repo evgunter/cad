@@ -58,6 +58,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -390,6 +391,7 @@ fn deleting_an_outers_minting_node_strands_it_on_the_instance() {
             | Maintenance::StrandedAppearance { .. }
             | Maintenance::StrandedRead { .. }
             | Maintenance::StrandedAxis { .. }
+            | Maintenance::StrandedStrut { .. }
             | Maintenance::StrandedSpace { .. }
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }

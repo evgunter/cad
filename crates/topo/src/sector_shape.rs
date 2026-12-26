@@ -17,8 +17,7 @@ use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 
 geom_core::decisions! {
-    /// How the corner of a cone's apex, or a corner's partner, stands to
-    /// a plane.
+    /// How the corner of a cone's apex stands to a plane.
     pub enum ApexSectorRead {
         /// A plane's side varies round the apex.
         ///
@@ -40,12 +39,22 @@ geom_core::decisions! {
         Window,
         /// That window's two readings disagree.
         WindowStraddle,
-        /// The partner's plane tilts off the corner's.
+    }
+}
+
+geom_core::decisions! {
+    /// Whether a direction lies within a corner, by which side of each
+    /// bound it is on; and, of a partner cone's extremal directions,
+    /// whether it has any in the corner's plane.
+    pub enum WithinSectorRead {
+        /// The partner's axis tilts off the corner's normal.
         PartnerTilt,
         /// That tilt's two readings disagree.
         PartnerTiltStraddle,
         /// A direction is within the corner.
         Within,
+        /// A ray lies within every one of the corners it is read against.
+        RayWithin,
         /// That reading's two readings disagree.
         WithinStraddle,
     }
@@ -179,7 +188,7 @@ fn ruling_chord<T: Decide>(
     arm: CornerArm<T>,
     band: Band,
 ) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
-    let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
+    let x = (angle * T::from_f64(0.5)).sin() * apex.slope.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
         (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
         x,
@@ -313,7 +322,7 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     if arm
         .decide_levered(
             (ApexSectorRead::Tilt, ApexSectorRead::TiltStraddle),
-            n_r.norm() * apex.half_angle.sin(),
+            n_r.norm() * apex.slope.sin(),
             band,
         )
         .map_err(rung)?
@@ -362,14 +371,14 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
 ///   (`ApexSectorRead::Window`).
 /// - **In a tangent plane** the sector's bounds are two directions in the
 ///   plane of unit normal `n`, and "inside" is the sign of `(start × d)·n`
-///   and of `(d × end)·n` (`ApexSectorRead::Within`).
+///   and of `(d × end)·n` (`WithinSectorRead::Within`).
 ///
 /// Both are displacements at the sector's arm, levered at the same
 /// length, so neither reading is the other's in another spelling. The
 /// partner's extrema are the directions along the plane's trace on its
 /// cone ([`geom_brep::cone_plane_apex_extrema`]), and a partner whose axis
 /// lies within the band of square to the plane has none
-/// (`ApexSectorRead::PartnerTilt`, `‖axis − n(axis·n)‖` at `arm`). The
+/// (`WithinSectorRead::PartnerTilt`, `‖axis − n(axis·n)‖` at `arm`). The
 /// first extremum inside is returned.
 ///
 /// # Errors
@@ -381,12 +390,12 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
     partner: &crate::sector_face::ConeApex<T>,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Option<Vec3<T>>, geom_core::Escalation<ApexSectorRead>> {
+) -> Result<Option<Vec3<T>>, geom_core::Escalation<WithinSectorRead>> {
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
-            ApexSectorRead::PartnerTilt,
-            ApexSectorRead::PartnerTiltStraddle,
+            WithinSectorRead::PartnerTilt,
+            WithinSectorRead::PartnerTiltStraddle,
         ),
         tilt.norm(),
         band,
@@ -400,7 +409,7 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
         let d = d.normalize();
         let inside = |a: Vec3<T>, b: Vec3<T>| {
             arm.decide_levered(
-                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
+                (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
                 a.cross(b).dot(n),
                 band,
             )

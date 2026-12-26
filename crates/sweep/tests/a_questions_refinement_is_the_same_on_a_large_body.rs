@@ -26,7 +26,7 @@ fn column(stations: u32, tol: Tol) -> Body<f64> {
         z += 0.3 + 0.1 * (2.3 * f64::from(k)).cos();
     }
     let degree = if stations > 3 { 3 } else { 1 };
-    sweep::loft_body::<f64>(&sections, &places, degree, tol)
+    sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, degree, tol)
         .expect("the column lofts")
         .body
         .into_body()

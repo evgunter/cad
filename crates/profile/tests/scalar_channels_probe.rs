@@ -63,6 +63,7 @@ fn probe_records_margin_distributions_without_changing_decisions() {
         match s.outcome {
             SampleOutcome::Definite(Sign::Zero) => assert!(s.margin.abs() <= s.band_zero),
             SampleOutcome::Definite(_) => assert!(s.margin.abs() >= s.band_escalate),
+            SampleOutcome::Within => assert!(s.margin.abs() < s.band_escalate),
             SampleOutcome::Indeterminate => {
                 assert!(s.margin.abs() > s.band_zero && s.margin.abs() < s.band_escalate);
             }
@@ -93,7 +94,14 @@ fn probe_records_margin_distributions_without_changing_decisions() {
         profile::Gate::CanonicalOrderX.erased(),
         profile::Gate::CanonicalOrderY.erased(),
         profile::Gate::ChordSide.erased(),
-        profile::Gate::LineSpan.erased(),
+        // A segment and an arc are one question since BOXFINISH PR 11024
+        // (`judge_pair`), and its clear certificates screen first: the
+        // segment's span is read with its making charged
+        // (`CircleFootPastSegment`, in place of `LineSpan`), with its ends'
+        // and the arc's extreme's clearance beside it.
+        profile::Gate::CircleFootPastSegment.erased(),
+        profile::Gate::CircleEndClear.erased(),
+        profile::Gate::CircleExtremePastArc.erased(),
     ] {
         assert!(
             samples.iter().any(|s| s.predicate == name),

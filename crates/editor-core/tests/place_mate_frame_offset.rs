@@ -232,7 +232,7 @@ fn a_parameter_drives_a_value_and_the_solved_pose_moves() {
             value: FreeValue::Continuous(2.0),
         },
     );
-    let second = editor_core::evaluate::<f64>(
+    let second = editor_core::test_support::evaluate::<f64>(
         &moved,
         Some(&first),
         &editor_core::CancelToken::new(),

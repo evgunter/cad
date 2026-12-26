@@ -1,14 +1,14 @@
 ---
 id: a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol
 kind: unit
-title: a conic walk's tangent pose reaches to the rounding reach, handed down from where a Tol is held
-status: open
+title: The conic doors' root slacks go, since a crossing's root is placed and its place is not tested
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: []
 refs: [9001]
+branch: oneround/conic-root-slacks
 ---
 
 
@@ -48,3 +48,7 @@ The walk unit landed (PR 9591), with PR 9001's sentence. The premise above no lo
 - **The `Tol` threading is done.** The walk lane threaded the run's `Tol` through 57 production signatures (log, 2026-12-15).
 
 What is left is the root slacks on main after PR 9591: `circle_torus_root_slack` (`curve_face/circle_torus.rs:533`) and the quadric doors' slack, including `conic_quadric_cone_root_slack` (`conic_quadric.rs:470`). Under PR 9181 a root's place is not tested, so these meters are owed removal, not a reach. The cone door follows later (Ev, 2026-12-13), so its slack may stay until the cone's walk does. Re-specify the row from these before dispatch.
+
+## Order, 2026-12-24 (orchestrator)
+
+It follows `world-difference-chains-exceed-the-admission-floor-at-the-diagonal`, which edits the same doors, and goes to the same lane.

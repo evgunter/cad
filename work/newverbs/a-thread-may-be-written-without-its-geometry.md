@@ -8,7 +8,7 @@ parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
 design: true
-blocked_on: [a-screw-wall-cut-square-keeps-its-screw, a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly]
+blocked_on: [a-screw-wall-cut-square-keeps-its-screw]
 ---
 
 Ev, PR 10203 (2026-12-24): "you can proceed, but i don't want to commit to

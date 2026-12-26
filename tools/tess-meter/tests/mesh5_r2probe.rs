@@ -115,10 +115,7 @@ fn cone_patch_report(body: &Body<f64>, mesh: &mesh::Mesh) -> (usize, f64) {
     let mut tris = 0usize;
     let mut max_dev = 0.0_f64;
     for patch in &mesh.patches {
-        let Surface::Cone {
-            frame, half_angle, ..
-        } = *body.face_surface(patch.face).unwrap()
-        else {
+        let Surface::Cone { frame, slope, .. } = *body.face_surface(patch.face).unwrap() else {
             continue;
         };
         let (apex, axis) = (frame.origin(), frame.axis());
@@ -142,7 +139,7 @@ fn cone_patch_report(body: &Body<f64>, mesh: &mesh::Mesh) -> (usize, f64) {
                         + (a - Point3::origin()) * li
                         + (b - Point3::origin()) * lj
                         + (c - Point3::origin()) * lk;
-                    max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle.get(), p));
+                    max_dev = max_dev.max(dist_to_cone(apex, axis, slope.half_angle(), p));
                 }
             }
         }
@@ -190,11 +187,12 @@ fn r2_wedge_bytes() {
 fn r2_overflow_edge_needle_cone() {
     // Slant (0,0) → (5e-7, 10): dr = 5e-7 (500× ambient ε — decidedly
     // a cone, not a cylinder), dz = 10, half-angle = atan(5e-8).
-    // ρ_max = 5e-7, so at δ = 0.1 (≥ ρ_max·cos α) hu caps at π/4 (the
-    // merge base's cap)
+    // ρ_max = 5e-7, so at δ = 0.1 (≥ ρ_max·cos α) hu caps at π/4
     // and the merge base's v-schedule count is
     // ceil(vspan/(ρ_max·hu)) ≈ ceil(10/(5e-7·π/4)) ≈ 2.55e7 ≥ 2^24.
     // A Partial(0.5) wedge keeps nu = ceil(0.5/(π/4)) = 1.
+    // The schedule and its π/4 cap are the merge base's, and are not
+    // kept in step with the kernel's.
     let needle = revolve_polygon(
         &[
             Point2::new(0.0, 0.0),
@@ -206,13 +204,13 @@ fn r2_overflow_edge_needle_cone() {
     let half_angle = needle
         .faces()
         .find_map(|(fk, _)| match *needle.face_surface(fk).unwrap() {
-            Surface::Cone { half_angle, .. } => Some(half_angle),
+            Surface::Cone { slope, .. } => Some(slope.half_angle()),
             _ => None,
         })
         .expect("the revolve minted a cone face");
     println!(
         "R2 NEEDLE CONE: public-door half_angle = {:.3e} rad",
-        half_angle.get()
+        half_angle
     );
     match mesh::tessellate(
         &sweep::test_support::finished("the body", needle.clone(), geom_core::Tol::witness()),
@@ -289,7 +287,7 @@ fn r2_cone_shape_sweep() {
         let (rho_rim, half_angle) = body
             .faces()
             .find_map(|(fk, _)| match *body.face_surface(fk).unwrap() {
-                Surface::Cone { half_angle, .. } => Some((poly[1].x, half_angle)),
+                Surface::Cone { slope, .. } => Some((poly[1].x, slope.half_angle())),
                 _ => None,
             })
             .expect("cone face");

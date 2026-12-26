@@ -40,8 +40,26 @@
 //!   falls out of the domain (`−f` points out) is held there, and the
 //!   step is taken on the free coordinate alone (the active-set step,
 //!   `u ← u − f/J₁₁` or `v ← v − g/J₂₂`); at a corner where both are
-//!   held, the step is zero; any step is clamped to the rectangle. Clamped-v1 surfaces; periodic wraparound is a
-//!   designed absence until the periodic form exists.
+//!   held, the step is zero; any step is clamped to the rectangle.
+//! - **A seam.** A run ends pressed against a side where the foot is past
+//!   it. The surface may go on from the opposite side, so where the two
+//!   sides stand no farther apart there than the point is off, or the
+//!   opposite one is nearer, the run is run again from that one and the
+//!   nearer is kept ([`NurbsSurface::project_across`]). A run that
+//!   started on a side is run from the opposite one too, wherever it
+//!   ended: at a crease a point beside one side falls into the net from
+//!   both. The seeding sweep reads a seam at both its sides and keeps the
+//!   first, so without this a point just past a seam's far side has no
+//!   foot but the seam.
+//! - **The foot returned is the nearest, to a hundredth.** The grid and
+//!   Newton can miss the near branch: at a creased seam, by a collapsed side,
+//!   where the parametrisation's speed changes fast. So
+//!   [`NurbsSurface::project`] ends by reading the whole surface for a nearer
+//!   place, by control hulls (`crate::surfaces::nearest`), and the foot it
+//!   returns is no farther than the nearest by more than a hundredth of its
+//!   distance, and some rounding steps of the coordinates. So a point *on* the
+//!   surface has its foot at itself, wherever it lies. Where that reading
+//!   can't be made, [`SurfaceProjectionRun::nearest`] says so.
 //! - **The residual** is formed locally, on the net translated by
 //!   `−P` (`crate::projection_policy`, "The residual is formed
 //!   locally").
@@ -67,12 +85,13 @@
 //! control points, where the cosine test meets a trivially-zero
 //! residual) each read a distance no smaller than the true one.
 
-use geom_core::{Bounds, CertifiedBounds, Point3, Real};
+use geom_core::{CertifiedBounds, Point3, Real};
 
 use crate::projection_policy::{
     Along, Held, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid, mutant,
 };
 use crate::surfaces::NurbsSurface;
+use crate::surfaces::nearest::NEAREST_MAX_PIECES;
 
 /// The residual along a partial `d`: `d·r/|d|`, or `d·r` itself where
 /// the partial vanishes (a collapsed row), where the distance's
@@ -142,15 +161,20 @@ pub struct SurfaceProjectionRun<T: Real> {
     pub iterations: usize,
     /// The best iterate, at the consumer's scalar.
     pub best: Option<SurfaceProjection<T>>,
+    /// Whether the surface was read for a nearer foot than `best` and has
+    /// none nearer by more than a hundredth ([`NurbsSurface::project`], module
+    /// docs). `false` is no answer: a run from one seed doesn't ask, and the
+    /// reading can fail. Then `best` bounds the point's distance from above
+    /// and says nothing of how far the surface is.
+    pub nearest: bool,
 }
 
-/// The seeding sweep is not a certification door and keeps the sole
-/// bracket bound — `crate::projection_policy`'s `# Scalars` for why.
-// sole-bounds: selection — the surface half of the projection impl above
-impl<T: Bounds> NurbsSurface<T> {
+impl<T: CertifiedBounds> NurbsSurface<T> {
     /// The fixed-count seeding sweep (module docs: the seeding rule).
     /// Public for warm-start consumers (the PR 7 marcher and its
-    /// subdivision seeds) and for the planted wrong-sheet fixtures.
+    /// subdivision seeds) and for the planted wrong-sheet fixtures. A
+    /// seed is where a search starts, whose foot a reader then certifies,
+    /// so another sampling could cost a foot and never a verdict.
     pub fn project_seed(&self, p: Point3<T>) -> (f64, f64) {
         let start = |k: (T, T)| mid(k.0);
         let mut best = (
@@ -190,31 +214,114 @@ impl<T: Bounds> NurbsSurface<T> {
                     #[allow(clippy::cast_precision_loss)]
                     let fu = i as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                     let u = a0 + (a1 - a0) * fu;
-                    // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
-                    //   a sweep's place under a bound that admits a dual
-                    let tu = T::from_computed(u);
                     for j in 0..PROJECT_SEEDS_PER_SPAN {
                         #[allow(clippy::cast_precision_loss)]
                         let fv = j as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                         let v = b0 + (b1 - b0) * fv;
-                        // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
-                        //   a sweep's place under a bound that admits a dual
-                        read((u, v), win.eval_in_span(tu, T::from_computed(v)));
+                        read((u, v), win.sampled_in_span(u, v));
                     }
                 }
             }
         }
     }
-}
 
-impl<T: CertifiedBounds> NurbsSurface<T> {
     /// Projects `p` onto the surface: the fixed seeding sweep (module
-    /// docs) followed by [`Self::project_from_seed`]. Deterministic
-    /// bit-for-bit per D9.
+    /// docs) followed by [`Self::project_across`] in both channels, and
+    /// then the reading that the surface comes no nearer (module docs).
+    /// Deterministic bit-for-bit per D9.
     #[must_use]
     pub fn project(&self, p: Point3<T>) -> SurfaceProjectionRun<T> {
-        let (u, v) = self.project_seed(p);
-        self.project_from_seed(p, u, v)
+        let run = self.project_across(p, self.project_seed(p), [true; 2]).0;
+        self.nearest_from(p, run, NEAREST_MAX_PIECES).0
+    }
+
+    /// **[`Self::project_from_seed`], carried on past a seam** (module docs)
+    /// in each channel `across` admits, and how many domain lengths each
+    /// coordinate was carried: `-1` from the low side to the high one, `1`
+    /// the other way, and `0` where the run kept is the first.
+    ///
+    /// The side is the one the run ended on, or else the one it started on.
+    /// The run is run again from the opposite side, at the iterate's other
+    /// coordinate, where the net's point there is nearer to `p` than the
+    /// iterate, or stands no farther from this side's than `p` does from the
+    /// iterate. That is no reading of whether the net closes: an open net's
+    /// two sides pass it for a point far enough off. It chooses where to run
+    /// again, and the nearer of the two runs is kept, the first of two as
+    /// near.
+    ///
+    /// **A caller that adds what was carried to a lap answers for the net's
+    /// closing** in the channels it admits: on an open net a carried
+    /// coordinate names a place a domain length off the surface. A run that
+    /// comes back to the side it left has gone round the net and is not
+    /// kept, so a foot is never counted a lap from where it is.
+    #[must_use]
+    pub fn project_across(
+        &self,
+        p: Point3<T>,
+        (u, v): (f64, f64),
+        across: [bool; 2],
+    ) -> (SurfaceProjectionRun<T>, [i32; 2]) {
+        let domains = self.rectangle();
+        let mut run = self.project_from_seed(p, u, v);
+        let mut carried = [0; 2];
+        for axis in 0..2 {
+            let Some(here) = run.best.filter(|_| across[axis]) else {
+                continue;
+            };
+            let ((lo, hi), at) = (domains[axis], [here.u, here.v]);
+            // The side the run ended on, or else the one it started on.
+            let from = [u, v][axis].clamp(lo, hi);
+            let on = [at[axis], from].into_iter().find(|&k| k == lo || k == hi);
+            let Some(near) = on.filter(|&k| k == at[axis] || !mutant("ends-only")) else {
+                continue;
+            };
+            let (far, step) = if near == lo { (hi, -1) } else { (lo, 1) };
+            let (local, origin) = self.about(p);
+            let on_side = |k: f64| {
+                let mut to = at;
+                to[axis] = k;
+                let side = self.iterate_at(&local, origin, (domains[0], domains[1]), to.into());
+                side.map(|side| (to, side))
+            };
+            let (Some((_, left)), Some((start, side))) = (on_side(near), on_side(far)) else {
+                continue;
+            };
+            let off = mid(here.distance);
+            let meets = mid(side.foot.distance(left.foot)) <= off;
+            if !(meets || mid(side.distance) < off) || mutant("stop-at-the-seam") {
+                continue;
+            }
+            let there = self.project_from_seed(p, start[0], start[1]);
+            // One that reaches this side again went round the net.
+            let nearer = there
+                .best
+                .is_some_and(|there| [there.u, there.v][axis] != near && mid(there.distance) < off);
+            if nearer {
+                run = there;
+                carried[axis] = step;
+            }
+        }
+        (run, carried)
+    }
+
+    /// The net translated by `−p`, and where `p` is on it: the residual is
+    /// formed locally there (module docs).
+    fn about(&self, p: Point3<T>) -> (Self, Point3<T>) {
+        if mutant("world-residual") {
+            return (self.clone(), p);
+        }
+        (
+            self.map_points(|q| Point3::origin() + (q - p)),
+            Point3::origin(),
+        )
+    }
+
+    /// The knot rectangle Newton's steps are clamped to, `u` then `v`.
+    fn rectangle(&self) -> [(f64, f64); 2] {
+        [
+            self.knots_u_f64_interim().domain(),
+            self.knots_v_f64_interim().domain(),
+        ]
     }
 
     /// Newton on the two orthogonality conditions from an explicit seed
@@ -228,18 +335,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         seed_u: f64,
         seed_v: f64,
     ) -> SurfaceProjectionRun<T> {
-        // The net translated by −P, so the residual is formed locally
-        // (module docs).
-        let (local, from) = if mutant("world-residual") {
-            (self.clone(), p)
-        } else {
-            (
-                self.map_points(|q| Point3::origin() + (q - p)),
-                Point3::origin(),
-            )
-        };
-        let du_dom = self.knots_u_f64_interim().domain();
-        let dv_dom = self.knots_v_f64_interim().domain();
+        let (local, from) = self.about(p);
+        let [du_dom, dv_dom] = self.rectangle();
         let (ulo, uhi) = du_dom;
         let (vlo, vhi) = dv_dom;
         // +1 where a coordinate at `at` sits on the high end, −1 on the
@@ -265,9 +362,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let Some(win) = local.window_at(u, v) else {
                 break ProjectionStop::Degenerate;
             };
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-            //   Newton's iterate, the best one project returns
-            let j = win.ders_in_span(T::from_computed(u), T::from_computed(v));
+            let j = win.ders_in_span_at(u, v);
             let r = j.point - from;
             // The iteration reads structure through the brackets; the
             // T-valued jet is what the best iterate is built from
@@ -334,7 +429,24 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             best: held
                 .least()
                 .and_then(|at| self.iterate_at(&local, from, (du_dom, dv_dom), at)),
+            nearest: false,
         }
+    }
+
+    /// [`Self::project_from_seed`], its best iterate the seed itself where
+    /// Newton ends farther off: beside a collapsed side it ends on the side.
+    pub(super) fn run_from(&self, p: Point3<T>, seed: (f64, f64)) -> SurfaceProjectionRun<T> {
+        let mut run = self.project_from_seed(p, seed.0, seed.1);
+        let (local, from) = self.about(p);
+        let [u, v] = self.rectangle();
+        let farther = |at: &SurfaceProjection<T>| {
+            let held = run.best.map(|b| mid(b.distance));
+            held.is_none_or(|held| held > mid(at.distance))
+        };
+        if let Some(at) = self.iterate_at(&local, from, (u, v), seed).filter(farther) {
+            run.best = Some(at);
+        }
+        run
     }
 
     /// The iterate `(u, v)` at the consumer's scalar: the surface's
@@ -348,15 +460,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         (du_dom, dv_dom): ((f64, f64), (f64, f64)),
         (u, v): (f64, f64),
     ) -> Option<SurfaceProjection<T>> {
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — iterate_at:
-        //   an iterate a run held, the best one it returns
-        let (tu, tv) = (T::from_computed(u), T::from_computed(v));
-        let j = local.window_at(u, v)?.ders_in_span(tu, tv);
+        let (j, foot) = local
+            .window_at(u, v)?
+            .ders_beside_at(self.window_at(u, v)?, u, v);
         let r = j.point - from;
         Some(SurfaceProjection {
             u,
             v,
-            foot: self.window_at(u, v)?.eval_in_span(tu, tv),
+            foot,
             distance: r.norm(),
             along: [
                 Along::at(u, du_dom, along(j.du, r)),

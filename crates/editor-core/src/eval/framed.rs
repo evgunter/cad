@@ -153,7 +153,8 @@ impl<T: Real> Frame<T> {
 /// its taker does not run tier 3 again, at either lane.
 #[derive(Debug)]
 pub enum Held<T: topo::AtRestPolicy> {
-    /// A finished body: a Boolean's, a split's, a shell's, a blend's.
+    /// A finished body: what a verb that finishes its result hands back
+    /// (a Boolean's, a split's, a shell's, a draft's, a blend's).
     Finished(Arc<T::Finished>),
     /// The scalar's leaf.
     Leaf(Arc<T::Leaf>),
@@ -212,6 +213,14 @@ impl<T: topo::AtRestPolicy> Held<T> {
                 topo::take::<T>(leaf, tol).err()
             }
             Self::Finished(_) | Self::Leaf(_) => None,
+        }
+    }
+
+    /// **The node whose value holds this has closed with `record`**
+    /// ([`topo::AtRestPolicy::leaf_door_closed`]).
+    pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
+        if let Self::Leaf(leaf) = self {
+            T::leaf_door_closed(leaf, record);
         }
     }
 
@@ -303,12 +312,98 @@ impl Held<f64> {
     }
 }
 
+/// **A body's solids, grouped by what its doors decided between them**:
+/// every meeting between two solids of different groups is decided, and
+/// one between two of a group is not known to be.
+pub(crate) type SolidGroups = std::collections::BTreeMap<topo::SolidKey, u32>;
+
+/// **Which meetings between two solids of a value its doors decided.** The
+/// one reader of the two places a value says so: its carry, where a door
+/// decided them all ([`super::Carry::censused`]), and its body's groups
+/// ([`Framed::groups`]).
+#[derive(Clone, Debug)]
+pub(crate) enum DecidedPairs {
+    /// None.
+    Nothing,
+    /// Those between two solids of different groups.
+    Between(Arc<SolidGroups>),
+    /// Every one, inside one solid too.
+    Everything,
+}
+
+impl DecidedPairs {
+    /// What the doors of `body` decided, `censused` on its carry.
+    pub(crate) fn of<T: topo::AtRestPolicy>(censused: bool, body: &Framed<T>) -> Self {
+        match body.groups() {
+            _ if censused => Self::Everything,
+            Some(groups) => Self::Between(Arc::clone(groups)),
+            None => Self::Nothing,
+        }
+    }
+
+    /// Whether what solids `a` and `b` do to each other is decided. A solid
+    /// its groups do not hold is decided against none.
+    pub(crate) fn between(&self, a: topo::SolidKey, b: topo::SolidKey) -> bool {
+        match self {
+            Self::Nothing => false,
+            Self::Between(groups) => {
+                matches!((groups.get(&a), groups.get(&b)), (Some(x), Some(y)) if x != y)
+            }
+            Self::Everything => true,
+        }
+    }
+}
+
+/// **The groups of a door's result**, of a door that reads the cells it
+/// made against its operand's other pieces: from `descent`, the operand
+/// solids each solid of the result descends from, and `decided`, what the
+/// operand's own doors decided.
+///
+/// Two solids are in different groups where every solid one descends from
+/// was decided against every solid the other does: a pair of carried cells
+/// by the operand's doors, any other by this one. Two that share a solid of
+/// the operand, or descend from two whose meeting nobody decided, are in
+/// one, since no door read their carried cells; so are two that a third
+/// joins. `None`, nothing decided, where a solid's descent does not read.
+pub(crate) fn groups_past(
+    descent: &topo::SolidDescent,
+    decided: &DecidedPairs,
+) -> Option<SolidGroups> {
+    if descent.values().any(std::collections::BTreeSet::is_empty) {
+        return None;
+    }
+    let apart = |a: &std::collections::BTreeSet<topo::SolidKey>,
+                 b: &std::collections::BTreeSet<topo::SolidKey>| {
+        a.iter()
+            .all(|&x| b.iter().all(|&y| x != y && decided.between(x, y)))
+    };
+    let mut groups: Vec<Vec<(topo::SolidKey, &std::collections::BTreeSet<topo::SolidKey>)>> =
+        Vec::new();
+    for (&solid, from) in descent {
+        // Every group this solid is not apart from is one with it.
+        let (clear, mut joined): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|group| group.iter().all(|(_, other)| apart(from, other)));
+        joined.push(vec![(solid, from)]);
+        groups = clear;
+        groups.push(joined.concat());
+    }
+    let numbered = groups.into_iter().zip(0..);
+    Some(
+        numbered
+            .flat_map(|(group, k)| group.into_iter().map(move |(solid, _)| (solid, k)))
+            .collect(),
+    )
+}
+
 /// **A body value** (the copies ruling): the body in its own
 /// coordinates ([`Held`]) and the map from them into its space's.
 #[derive(Debug, Clone)]
 pub struct Framed<T: topo::AtRestPolicy> {
     body: Held<T>,
     frame: Frame<T>,
+    /// Which of its solids' meetings its doors decided ([`Self::groups`]).
+    groups: Option<Arc<SolidGroups>>,
 }
 
 impl<T: topo::AtRestPolicy> Framed<T> {
@@ -338,7 +433,25 @@ impl<T: topo::AtRestPolicy> Framed<T> {
 
     /// `body` in `frame`.
     pub(crate) fn held(body: Held<T>, frame: Frame<T>) -> Self {
-        Self { body, frame }
+        Self {
+            body,
+            frame,
+            groups: None,
+        }
+    }
+
+    /// This, its solids' meetings decided as `groups` says.
+    pub(crate) fn grouped(self, groups: Option<Arc<SolidGroups>>) -> Self {
+        Self { groups, ..self }
+    }
+
+    /// **Which meetings between two of its solids its doors decided**
+    /// ([`SolidGroups`]): a split's side's and a shell's, whose door read
+    /// what it made against the operand's other pieces (`docs/DESIGN.md`
+    /// `[topology.tiers]`, "An op answers only for what it made"). `None`
+    /// where no door said. [`DecidedPairs`] reads it.
+    pub(crate) fn groups(&self) -> Option<&Arc<SolidGroups>> {
+        self.groups.as_ref()
     }
 
     /// **The body, in its own coordinates.** A reader that relates it to
@@ -431,6 +544,7 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         Ok(Self {
             body: self.body.clone(),
             frame: self.frame.moved(motion)?,
+            groups: self.groups.clone(),
         })
     }
 
@@ -551,12 +665,24 @@ impl GraftIn {
             topo::CarryRefusal::Unmapped {
                 cell: Cell::Vertex(_),
                 ..
+            }
+            | topo::CarryRefusal::DivisionUnread {
+                cell: Cell::Vertex(_),
+                ..
             } => "vertex",
             topo::CarryRefusal::Unmapped {
                 cell: Cell::Edge(_),
                 ..
+            }
+            | topo::CarryRefusal::DivisionUnread {
+                cell: Cell::Edge(_),
+                ..
             } => "edge",
             topo::CarryRefusal::Unmapped {
+                cell: Cell::Face(_),
+                ..
+            }
+            | topo::CarryRefusal::DivisionUnread {
                 cell: Cell::Face(_),
                 ..
             } => "face",
@@ -657,7 +783,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
     /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
     pub(crate) fn graft_into(
         frame: &Frame<T>,
-        dst: &mut topo::Assembled<T>,
+        dst: &mut topo::Assembling<T>,
         other: &Self,
         tol: Tol,
     ) -> Result<topo::GraftKeys, GraftIn> {
@@ -675,5 +801,59 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
             }
             topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
         })
+    }
+}
+
+#[cfg(test)]
+mod groups_past_rows {
+    #![allow(clippy::unwrap_used)]
+    use super::{DecidedPairs, groups_past};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::Arc;
+    use topo::SolidKey;
+
+    /// `n` solid keys.
+    fn keys(n: usize) -> Vec<SolidKey> {
+        let mut arena = slotmap::SlotMap::<SolidKey, ()>::with_key();
+        (0..n).map(|_| arena.insert(())).collect()
+    }
+
+    /// **Only solids that descend from different decided pieces are told
+    /// apart.** `p` and `q` are a `⊔`'s; a door parts `p` in two and keeps
+    /// `q`. The parts of `p` share a group, since no door read `p`'s cells
+    /// against each other, and `q` has its own. Where nobody decided `p`
+    /// against `q`, or where `p` is missing from what was decided, the three
+    /// are one group. A solid that joins two pieces joins their groups, and
+    /// one of no descent leaves nothing decided.
+    #[test]
+    fn the_parts_of_one_piece_and_of_undecided_pieces_stay_together() {
+        let k = keys(3);
+        let (p, q) = (k[0], k[1]);
+        let from = |sets: &[&[SolidKey]]| -> BTreeMap<_, BTreeSet<_>> {
+            k.iter()
+                .copied()
+                .zip(sets.iter().map(|s| s.iter().copied().collect()))
+                .collect()
+        };
+        let parts = from(&[&[p], &[p], &[q]]);
+        let between = |held: &[(SolidKey, u32)]| {
+            DecidedPairs::Between(Arc::new(held.iter().copied().collect()))
+        };
+        for decided in [DecidedPairs::Everything, between(&[(p, 4), (q, 7)])] {
+            let parted = groups_past(&parts, &decided).unwrap();
+            assert_eq!(parted[&k[0]], parted[&k[1]], "the two parts of p");
+            assert_ne!(parted[&k[0]], parted[&k[2]], "p's part and q");
+            let joined = groups_past(&from(&[&[p], &[p, q], &[q]]), &decided).unwrap();
+            assert_eq!(joined[&k[0]], joined[&k[2]], "one solid joins p and q");
+            assert_eq!(groups_past(&from(&[&[p], &[], &[q]]), &decided), None);
+        }
+        for undecided in [
+            DecidedPairs::Nothing,
+            between(&[(p, 4), (q, 4)]),
+            between(&[(q, 0)]),
+        ] {
+            let one = groups_past(&parts, &undecided).unwrap();
+            assert_eq!(one[&k[0]], one[&k[2]], "nobody read p against q");
+        }
     }
 }

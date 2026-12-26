@@ -8,9 +8,10 @@
 use crate::fixture::{Recorder, len};
 use topo::BooleanOp;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, EntityKind, EvalOptions, Evaluation, Node, NodeError, NodeErrorKind,
-    ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload, evaluate,
+    ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload,
 };
 use geom_core::Tol;
 use topo::BooleanResultKind;
@@ -38,6 +39,7 @@ fn block(r: &mut Recorder, (x0, x1): (f64, f64), (y0, y1): (f64, f64), h: f64) -
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(h),
+        slide: editor_core::straight(),
     })
 }
 
@@ -86,10 +88,9 @@ fn answer(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(f64, usize, Boolean
                 .kind;
             panic!("node {} refused: {kind:?}", id.0)
         }
-        Err(
-            editor_core::NodeStanding::NotEvaluated { .. }
-            | editor_core::NodeStanding::NotInDocument { .. },
-        ) => panic!("node {} did not evaluate", id.0),
+        Err(editor_core::NodeStanding::NotInDocument { .. }) => {
+            panic!("node {} did not evaluate", id.0)
+        }
         _ => {}
     }
     match &ev.value(id).expect("a value").payload {

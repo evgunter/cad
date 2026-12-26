@@ -142,6 +142,7 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         // carrier, so the verb re-authors it from the tip's own bits —
         // the carrier radius and the side its centre sits on (left of
         // travel is CCW) — and the arrival is straight.
+        .tangent()
         .arc_fillet(
             Radius {
                 // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
@@ -172,6 +173,7 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         .expect("flank→hub blend fits")
         // hub → lower flank: arc incoming off the hub carrier, straight
         // arrival, again in one verb.
+        .tangent()
         .arc_fillet(
             Radius {
                 // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
@@ -316,10 +318,7 @@ pub fn profile<S: Scalar>(tol: Tol) -> ValidatedProfile<S> {
 fn plate<S: Scalar>(tol: Tol) -> Extruded<S> {
     extrude(
         &profile::<S>(tol),
-        Extrusion::Distance {
-            depth: S::from_f64(DEPTH),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(DEPTH), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude rocker")

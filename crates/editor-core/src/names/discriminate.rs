@@ -51,6 +51,13 @@ geom_core::decisions! {
         /// lands in another shared edge), the ladder ranks that flip as
         /// a generic one rather than as the name's own.
         ChordOnRim,
+        /// Whether a stretch of a region the boolean lost runs beside an
+        /// edge of a piece of the face that held it (`borders`'
+        /// `runs_beside`), so that the wall there may be cited.
+        ///
+        /// **A discriminator** ([`NameRead::discriminates`]): it decides
+        /// which walls a `Borders` qualifier holds.
+        BesideLost,
     }
 }
 
@@ -59,7 +66,7 @@ impl NameRead {
     /// enters the name as a fragment's own qualifier.
     pub(crate) const fn discriminates(self) -> bool {
         match self {
-            Self::OnMemberEdge => true,
+            Self::OnMemberEdge | Self::BesideLost => true,
             Self::ChordOnRim => false,
         }
     }
@@ -79,7 +86,19 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
         "whether a chord lies on its rim",
     ),
     (
+        NameRead::BesideLost.erased(),
+        "whether an edge runs along a region the boolean lost",
+    ),
+    (
         crate::pose::SelectionRead::PlaneDistance.erased(),
         "which side of a selection's stated distance from a plane a point lies on",
+    ),
+    (
+        crate::pose::SelectionRead::FaceLean.erased(),
+        "which way a face leans against a pull direction",
+    ),
+    (
+        crate::pose::SelectionRead::FaceLeanStraddle.erased(),
+        "which way a face leans against a pull direction",
     ),
 ];

@@ -69,3 +69,15 @@ folded here once the edge showed it to be this pair.
 
 Pinned: the body row's `Interval` mirrored cell below ε 1e-9, across
 the right joint's edge (`Pinned::AcrossHornBack(1.0)`).
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`): at the least admitted
+ε, 1.37e-12, the turned cell and the one a hundred units out refuse on
+another pair.** `Uncertified { a: 5v1, b: 14v1, shared: Vertex(17v1), arm:
+Departure }`: the vertex is the right joint `(1, 1.4, 1)`, `5v1` the right
+fillet's cylinder wall under it and `14v1` the prism's wall on `x = 1`
+over it, tangent to each other there and sharing the joint alone. Main
+`05e52453b8` reads the same from ε 1.2e-12 up. The cells are embedded from
+3e-12 up. The mirrored cell reads its horn as before (`28v3`), and at
+3e-12 and 5e-12 refuses at a shared vertex too (`7v1`, `16v1`, `18v1`,
+not traced), embedded from 1e-11. The body row pins the first pair as
+`Pinned::WallsAtJoint(1.0)`.

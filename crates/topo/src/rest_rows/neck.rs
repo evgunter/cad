@@ -19,6 +19,7 @@ use crate::EdgeKey;
 use crate::construction::FaceSurface;
 pub(crate) use crate::polyhedron_by_euler_ops::Built;
 use crate::polyhedron_by_euler_ops::{Faces, P, topology};
+use crate::poses::{POSES, Pose};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -28,10 +29,22 @@ fn pt<T: geom_core::Decide>(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
-/// **The neck prism at `d`**, its faces by name: `X` the top cap, `Xb`
-/// the bottom one, `Y` the wall over `PA`, `Z` the cylinder over the
-/// arc, `W` over `BC`, `V` over `CP`.
+/// [`neck_in`], as built.
 pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) -> Built<T> {
+    neck_in(d, POSES[0])
+}
+
+/// **The neck prism at `d`**, placed by `at`, its faces by name: `X` the
+/// top cap, `Xb` the bottom one, `Y` the wall over `PA`, `Z` the cylinder
+/// over the arc, `W` over `BC`, `V` over `CP`.
+pub(crate) fn neck_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    d: f64,
+    at: Pose,
+) -> Built<T> {
+    let vec = |v: P| -> Vec3<T> {
+        let v = (at.turn)(v);
+        Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
+    };
     let c = [-0.5, d / 2.0];
     let rho = 0.5 * (1.0 + d * d).sqrt();
     let theta_a = (-d / 2.0).atan2(0.5);
@@ -53,21 +66,39 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
         ("X", &["Pt", "At", "Bt", "Ct"]),
         ("Xb", &["Pb", "Cb", "Bb", "Ab"]),
     ];
+    let corners: Vec<(&'static str, P)> =
+        corners.iter().map(|&(n, p)| (n, (at.place)(p))).collect();
+    // The cycles outlive the build: leaked, a few names per test.
+    let faces: Vec<(&'static str, &'static [&'static str])> = faces
+        .iter()
+        .map(|&(name, cycle)| {
+            let mut cycle = cycle.to_vec();
+            if at.mirrored {
+                cycle.reverse();
+            }
+            (name, &*Box::leak(cycle.into_boxed_slice()))
+        })
+        .collect();
     let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
     let arc = |z: f64, ccw: bool| -> EdgeCurveSpec<T> {
-        let n: Vec3<T> = if ccw { Vec3::unit_z() } else { -Vec3::unit_z() };
+        let up = if ccw == at.mirrored { -1.0 } else { 1.0 };
         let circle = Curve3::circle(
-            pt::<T>([c[0], c[1], z]),
-            n,
+            pt::<T>((at.place)([c[0], c[1], z])),
+            vec([0.0, 0.0, up]),
             geom_core::Size::fixture(T::from_f64(rho)),
-            Vec3::<T>::unit_x(),
+            vec([1.0, 0.0, 0.0]),
         );
         let (t0, t1) = if ccw {
             (theta_a, theta_a + core::f64::consts::PI)
         } else {
             (-(theta_a + core::f64::consts::PI), -theta_a)
         };
-        EdgeCurveSpec::arc_of_circle(circle, T::from_f64(t0), T::from_f64(t1)).unwrap()
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            T::from_f64(t0),
+            T::from_f64(t1),
+        )
+        .unwrap()
     };
     let spec = |a: &str, b: &str| -> EdgeCurveSpec<T> {
         match (a, b) {
@@ -85,13 +116,13 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
             vertices,
         },
         _,
-    ) = topology::<T>(&corners, faces, &spec);
+    ) = topology::<T>(&corners, &faces, &spec);
     crate::test_support_fixtures::plane_every_face(&mut body, tol());
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(
-            pt::<T>([c[0], c[1], 0.0]),
-            Vec3::<T>::unit_z(),
-            Vec3::<T>::unit_x(),
+            pt::<T>((at.place)([c[0], c[1], 0.0])),
+            vec([0.0, 0.0, 1.0]),
+            vec([1.0, 0.0, 0.0]),
         ),
         radius: geom::Radius::fixture(T::from_f64(rho), tol()),
     };
@@ -116,7 +147,7 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(mid),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };

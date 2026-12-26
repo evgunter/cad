@@ -6,11 +6,10 @@
 //! The rule they are read under is DESIGN `[simple.conditioned]`: at
 //! `f64` nothing charges, pads or estimates float rounding, and what
 //! must account for it is evaluated at `Interval`, whose enclosure is the
-//! bound. Uses of this module outside `geom-core` are counted by
-//! `scripts/gates/bare-rounding-allowlist.sh` (its header names what it
-//! cannot see) and listed with their reasons in
-//! `scripts/gates/bare-rounding-sites.tsv`; this module is no home for a
-//! new charge.
+//! bound. Each production use of this module outside `geom-core` carries a
+//! `// bare-rounding:` marker with its class and reason, which
+//! `scripts/gates/bare-rounding-allowlist.sh` requires (its header names
+//! what it cannot see); this module is no home for a new charge.
 //!
 //! Each correctly rounded operation adds `u·|result|`, `u` the unit
 //! roundoff ([`UNIT_ROUNDOFF`]), and carries its operands' bounds

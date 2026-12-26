@@ -46,8 +46,8 @@
 
 use geom_core::{Point2, Real, Tol};
 use profile::{
-    Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, Step, Target, lift_checked,
-    test_support::bulge_loop,
+    ArcData, End, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, Step, Target,
+    lift_checked, test_support::bulge_loop,
 };
 
 /// A table only the fixture helpers can spell: arcs of both signs, a
@@ -166,13 +166,23 @@ fn stadium() -> ProfileLoop<f64> {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the stadium closes")
         .loop_
         .into_loop()
@@ -209,11 +219,14 @@ fn r1_the_all_tangent_loop_lifts_at_every_seam() {
                 println!("seam {r}: {fidelity:?} worst_ulps {worst_ulps}: {program:?}");
                 assert!(
                     matches!(
-                        program.last(),
-                        Some(
-                            Step::TangentArcTo(Target::StartArriving)
-                                | Step::ContinueTo(Target::StartArriving)
-                        )
+                        program.as_slice(),
+                        [
+                            ..,
+                            Step::Tangent,
+                            Step::ArcTo(ArcData::End {
+                                target: Target::StartArriving
+                            }) | Step::LineTo(Target::StartArriving)
+                        ]
                     ),
                     "seam {r}: the arrival carries the tangency: {program:?}"
                 );
@@ -248,7 +261,7 @@ fn r1_a_two_arc_circle_lifts_as_the_circle_form() {
 
 /// A closing joint collinear to within 1e-13 m — inside the band, so
 /// validation decides it one carrier continuing, a tangent joint. The
-/// lift spells `continue_to`, the driver accepts within the band, and
+/// lift spells `.tangent().line_to`, the driver accepts within the band, and
 /// the replayed table is the source bit for bit: the lift moves nothing
 /// and re-adjudicates nothing.
 #[test]
@@ -269,7 +282,10 @@ fn r1_a_closing_joint_collinear_within_the_band_lifts_bit_identical() {
             assert_eq!(rotation, 0);
             assert_eq!(fidelity, Fidelity::BitIdentical, "{program:?}");
             assert!(
-                matches!(program.last(), Some(Step::ContinueTo(Target::Start))),
+                matches!(
+                    program.as_slice(),
+                    [.., Step::Tangent, Step::LineTo(Target::Start)]
+                ),
                 "{program:?}"
             );
         }

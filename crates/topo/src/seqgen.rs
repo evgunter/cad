@@ -1124,7 +1124,7 @@ fn kev_candidates(body: &Body<f64>, _tol: Tol) -> Vec<OpChoice> {
 }
 
 /// A describing kill's list: each merged member with its spec.
-type Redescriptions = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
+type MemberSpecs = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
 
 /// What this walk hands [`Body::kev_describing`](crate::construction::Construct::kev_describing) when it kills `he`:
 /// every merged member ([`Body::kev_merged_members`](crate::construction::Construct::kev_merged_members)), re-described as
@@ -1147,7 +1147,7 @@ type Redescriptions = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
 fn chord_redescriptions(
     body: &Body<f64>,
     he: HalfEdgeKey,
-) -> (Vec<MergedMember<f64>>, Redescriptions) {
+) -> (Vec<MergedMember<f64>>, MemberSpecs) {
     let members = body
         .kev_merged_members(he)
         .expect("valid body: a kev site's merged fan resolves");
@@ -1158,10 +1158,7 @@ fn chord_redescriptions(
 /// [`chord_redescriptions`] over a body that need not be valid: `None`
 /// where [`Body::kev_merged_members`](crate::construction::Construct::kev_merged_members) refuses. Its caller is
 /// `review_d18`'s kill through either door.
-pub(crate) fn try_chord_redescriptions(
-    body: &Body<f64>,
-    he: HalfEdgeKey,
-) -> Option<Redescriptions> {
+pub(crate) fn try_chord_redescriptions(body: &Body<f64>, he: HalfEdgeKey) -> Option<MemberSpecs> {
     let members = body.kev_merged_members(he).ok()?;
     Some(members.iter().map(chord_of).collect())
 }

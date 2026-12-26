@@ -157,6 +157,14 @@ impl Map {
     fn theta(self, u: f64) -> f64 {
         self.sign * (u - self.offset)
     }
+
+    /// The line `u` stands on: its angle in `[0, 2π)`, the open end never
+    /// read. An angle a hair under zero is the line at zero, where
+    /// `rem_euclid` rounds it to `2π`, a second name for that line which
+    /// [`lines_at`] reads as another one.
+    fn line(self, u: f64) -> f64 {
+        geom_core::period::Period::angle().at_or_above(self.theta(u), 0.0)
+    }
 }
 
 /// **A rim** (module docs) as one face's chart holds it.
@@ -788,7 +796,7 @@ fn fixed_of(
         let map = r.maps[&rim.face];
         for &u in &rim.at {
             out.push(Fixed {
-                theta: map.theta(u).rem_euclid(turn()),
+                theta: map.line(u),
                 source: (rim.face, u),
                 owner: rim.edge,
                 end: true,
@@ -801,7 +809,7 @@ fn fixed_of(
         for &t in ts {
             let u = rim.phase + rim.rate * t;
             out.push(Fixed {
-                theta: map.theta(u).rem_euclid(turn()),
+                theta: map.line(u),
                 source: (rim.face, u),
                 owner: edge,
                 end: false,
@@ -1074,7 +1082,7 @@ fn rim_points(
             mine.sort_by(f64::total_cmp);
             for t in mine {
                 let u = rim.phase + rim.rate * t;
-                let theta = map.theta(u).rem_euclid(turn());
+                let theta = map.line(u);
                 let l = lines
                     .iter()
                     .position(|l| l.members.contains(&(edge, theta.to_bits(), false)))
@@ -1279,6 +1287,32 @@ pub(crate) mod tests {
             source: (f, theta),
             owner: e,
             end: true,
+        }
+    }
+
+    /// **A line has one angle, in `[0, 2π)`.** A rim's end a rounding
+    /// under zero in the run, as a chart whose phase is `sin 2π`'s
+    /// rounding reads it, is the line at zero, and never one at `2π`; a
+    /// turn over it is too. Every other angle is kept bit for bit.
+    #[test]
+    fn an_end_a_rounding_under_zero_is_the_line_at_zero() {
+        let tau = std::f64::consts::TAU;
+        let hair = 2.449_293_598_294_706_4e-16;
+        for sign in [1.0, -1.0] {
+            let map = super::Map {
+                sign,
+                offset: sign * hair,
+            };
+            for u in [0.0, tau, -tau] {
+                assert_eq!(map.line(u), 0.0, "the end at {u}, wound {sign}");
+            }
+        }
+        let map = super::Map {
+            sign: 1.0,
+            offset: 0.0,
+        };
+        for u in [hair, 1.0, 3.5, 5.0, tau.next_down()] {
+            assert_eq!(map.line(u).to_bits(), u.to_bits(), "the end at {u}");
         }
     }
 

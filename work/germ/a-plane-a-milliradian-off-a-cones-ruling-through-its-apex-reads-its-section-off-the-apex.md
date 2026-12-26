@@ -50,3 +50,12 @@ apex offset's rounding: at `t = 10⁻³` the discriminant `D` is about
 `sin α·t`, so `|δ|/D` and the reach bound amplify the rounding by 10³.
 Whether the split should instead hand the table the plane as through
 the apex (its walk decided the apex ON) is the other question.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`).** At ε 1e-9 all 18
+poses land, each side at its closed form and past tier 3′. At the least
+admitted ε, 1.37e-12, the four poses at 30° held at θ = 0 and 0.3 land
+so too; the other fourteen still refuse `ApexSection`: at 30° (θ = 2) and
+45° the section is read off the apex (`OpenOffApex`), and at 60° its
+stand-off reads in band (`ApexStandOff`, 2.3e-12 to 9.3e-12). Which poses
+land is their own rounding's, amplified by `1/t`. `near_tangent` pins each.
+What is left here is the least ε alone.

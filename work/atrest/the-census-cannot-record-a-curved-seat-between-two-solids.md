@@ -10,7 +10,7 @@ refs: [curved-copies-filling-one-volume-read-as-undecidable]
 ---
 
 
-Found by SEAL's lane on `work/seal/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md` (2026-11-10), from a run probe.
+Found by SEAL's lane on `work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md` (2026-11-10), from a run probe.
 
 Two solids seated along a cylinder: a shaft `cylinder_of_arcs_at(2, 0.4, (1, 1), …)` in a plate `bored_block_of_arcs(2, 2.0, 0.5, 0.4)` bored at r = 0.4. `record_at_rest` returns `CensusUndecidable` ("the kernel cannot yet tell whether curved faces of two parts touch") for every bore-wall/shaft-wall pair, and for the shaft wall against the plate's top and bottom. A planar peg in a square hole records four face–face records.
 
@@ -75,3 +75,11 @@ first assembly that most people make.
 So a sound pin joint carries more than a dozen warnings, and a real fault
 would be one line among them. The row's band, P3, was set from a probe. This
 is a reason to weigh it again; it is left as it is here.
+
+## 2026-12-25 — a bolt mated to its hole (MSOLVE `msolve/flag-pivot-structural`)
+
+A bolt of one revolve, pivot-mated by its under-head rim to a hole's mouth,
+reports at rest `UnrecordedContact` for its corners and rims on the plate's,
+and `CensusUndecidable` for the shaft's wall beside it, at one radius, two
+typed alike and a clearance alike. So the head's seat, which the mate states
+and a union of the two proves, is no row at rest.

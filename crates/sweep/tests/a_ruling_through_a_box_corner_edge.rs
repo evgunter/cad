@@ -105,7 +105,7 @@ fn wall_through(axis: Axis, (u, v): (f64, f64), (su, sv): (f64, f64)) -> AtRestB
     .unwrap();
     let depth = axis.length() + 2.0;
     let side = ExtrudeSide::Along;
-    let body = extrude(&p, Extrusion::Distance { depth, side }, t)
+    let body = extrude(&p, Extrusion::straight(depth, side), t)
         .unwrap()
         .body;
     finished("the wall", body, t)

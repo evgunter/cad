@@ -190,7 +190,7 @@ fn the_audits_open_sites_refuse_past_the_range() {
 
     let cone = Surface::Cone {
         frame: frame(0.0),
-        half_angle: geom::HalfAngle::fixture(1.5),
+        slope: geom::ConeSlope::fixture_half_angle(1.5),
     };
     let got = geom_brep::intersect::cone_sphere_section(
         &cone,
@@ -208,7 +208,7 @@ fn the_audits_open_sites_refuse_past_the_range() {
 
     let steep = Surface::Cone {
         frame: frame(0.0),
-        half_angle: geom::HalfAngle::fixture(1.55),
+        slope: geom::ConeSlope::fixture_half_angle(1.55),
     };
     let far = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1e307), Vec3::unit_z(), Vec3::unit_x()),

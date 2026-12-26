@@ -32,7 +32,7 @@ decisions left open there are `AzimuthCut::Chart`.
 
 | box | read |
 |---|---|
-| ±1e-6 | builds with nothing open, and its record parts from the `f64` build's: 20416 decisions and 20383, first at entry 18960. Not traced |
+| ±1e-6 | builds with nothing open, and its record parts from the `f64` build's: 20416 decisions and 20383, first at entry 18960. Cured (below) |
 | ±1e-4, ±1e-3, ±1e-2 | refuses on `CarrierRead::Gap`, `[0, 8.5e-8]`, `[0, 8.5e-6]`, `[0, 8.7e-4]` |
 
 **Who asks.** The first refusal is a vertex of one disc placed against the rim of
@@ -42,7 +42,7 @@ on that rim beforehand, and the question is needed. What is wrong is how the gap
 the distance from the point to the circle evaluated at the point's own angle. The
 angle is an `atan2` and the circle a `cos` and a `sin` of it, which the forms do
 not reduce. That is
-`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`.
+`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`.
 
 **The gap's closed form alone does not cure it** (tried in a scratch build:
 `circle_clearance` for a circle's gap). Containment then passes, and the union
@@ -52,5 +52,11 @@ reads the same `[0, 8.5e-8]` at ±1e-4.
 
 The quarters at 0.3 rad refuse `RegionRayExhausted` at ±1e-6 and on the gap at
 ±1e-3.
+
+**±1e-6 holds the `f64` record** (2026-12-24): the parting was a re-chart that dropped
+restated edges' rows at the box scalar alone
+(`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`,
+closed). Pinned by
+`a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn`.
 
 **Done** when the 0.7 rad pose holds the `f64` record over ±1e-3.

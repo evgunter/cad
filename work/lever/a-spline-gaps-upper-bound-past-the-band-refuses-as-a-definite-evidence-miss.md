@@ -2,8 +2,9 @@
 id: a-spline-gaps-upper-bound-past-the-band-refuses-as-a-definite-evidence-miss
 kind: issue
 title: step-import's spline gap is an upper bound, and past the band it refuses as a definite evidence miss
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -16,3 +17,14 @@ It predates PR 9446 (base read a failed projection as `f64::INFINITY`, also defi
 Done when: a spline gap past the band refuses on an undecided arm that names the reading as a bound from above (or the gap is read at a scalar that bounds it from both sides), with a row whose point is off the built carrier only by a wrong-branch projection.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Closed 2026-12-24
+
+By `exch/printed-on-built` (PR 10536), the second way: the gap is read from
+both sides. `spline_gap`, `gap_to`, `held_gap` and `description_gap` are gone.
+A point's distance from a carrier is `geom::NearestOn`'s, and a printed
+trim's is `stand_off`'s; each has a certified lower bound, and only that
+bound ends a reading as a miss. A distance proved neither within the band
+nor past it refuses not-yet-supported, so no `Refusal` variant was needed.
+The rows are `stand_off::tests::copies_of_curves_that_double_back_are_read_on_their_own_stretch`,
+whose built curves drew a foot on the wrong branch, and the fuzzer beside it.

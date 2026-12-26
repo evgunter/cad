@@ -57,3 +57,27 @@ The ring never meets the open cut (the hit scan refuses a hit between
 s₁ and s₂). Row: the die row green with the move, red under a no-op
 mutant. Related: `a-chart-cut-kef-onto-a-ringed-piece-has-no-row` (the
 kef side; this die is a body that reaches a ringed piece).
+
+## What `path_ring_side` offers since the slot's cure (BORDERS)
+
+It reads the new face's own boundary now and asks for no point outside it, so
+the shared seam no longer leaves it without a reading: asked of the new lune
+after the mef, it can place each ring. Not tried on the die; the move itself is
+still owed here.
+
+## Read 2026-12-26 (nothing run)
+
+The gap stands: in `apply_cut_ins` (`boolean/ops.rs`) the `body.mef(..)` is
+followed only by the bookkeeping (`pieces`, `divisions`, `edges`), and no
+ring is read or moved.
+The placing the row asks for exists as a ladder: `ChordJoiner::rehome_rings`
+(`crates/topo/src/chord_join.rs`) reads each ring by `path_ring_side`, which
+now climbs from paths to `newf`'s edges (`side_by_paths`: plain, then steered
+detours) to the pieces' width (`LoopLegs::side`), and then places an
+undecided pierce ring by its point (`strut_in_run`).
+What the cut-in would have to answer itself: `path_ring_side` can return
+`RingSide::Tied`, and its doc names a ball cut from pole to pole along its
+seam as the case where two thin pieces tie. `rehome_rings` leaves such a ring
+pending until a later division; `apply_cut_ins` has no joiner and no pending
+list. `path_ring_side` is private to `chord_join`, so a call from the cut-in
+needs a door there. Not read: which answer the die's ring gets.

@@ -79,17 +79,12 @@ fn arm(
     side: Sign,
     locus: Option<geom::Circle<f64>>,
 ) -> Result<CurvedEvent<f64>, BooleanError> {
-    let (u, v) = crate::query::edge_ends(x, edge);
     curved_face_arm(
         x,
         &mut y.clone(),
         Operand::A,
         x.proven_edge(edge),
-        u,
-        v,
         face,
-        point(x, u),
-        point(x, v),
         &glued((parent, face), side, locus),
         &mut ContactAcc::default(),
         band(),
@@ -651,7 +646,7 @@ fn crossing(
 ) -> super::CrossAnswer<f64> {
     let curve = super::certified(x.proven_edge(edge)).unwrap();
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    geom_brep::curve_face::cross(&span, y.face_surface(face).unwrap(), band())
+    geom_brep::curve_face::cross(&span, y.face(face).unwrap().surface().unwrap(), band())
 }
 
 /// What [`super::touch_inside`] answers of an edge whose start is on the
@@ -665,7 +660,7 @@ fn inside(
 ) -> Result<Option<CurvedEvent<f64>>, BooleanError> {
     super::touch_inside(
         (x, Operand::A, edge),
-        (y, face, y.face_surface(face).unwrap()),
+        (y, face, y.face(face).unwrap().surface().unwrap()),
         [true, false],
         answer,
         &glued((parent, face), side, locus),
@@ -769,6 +764,7 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
             why: CrossWhy::Pose(PoseRefusal::Fault("the row's fault")),
         }],
         beside_ends: Vec::new(),
+        open_end: false,
     }));
     assert!(
         matches!(
@@ -779,24 +775,4 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
         ),
         "a reading's fault: {fault:?}"
     );
-}
-
-/// **A meeting reader's kernel fault is no unread meeting.** Every other
-/// refusal of it leaves the meetings unread, for the crossing reading to
-/// answer.
-#[test]
-fn a_meeting_readers_fault_goes_out_as_one() {
-    use geom_brep::curve_pair::MeetFault;
-    for fault in [
-        MeetFault::Desync,
-        MeetFault::Contradiction { readings: "two" },
-    ] {
-        let got = super::fault_or_unread(fault);
-        assert!(
-            matches!(got, Err(BooleanError::ClassificationInvariant { .. })),
-            "{fault:?}: {got:?}"
-        );
-    }
-    let unread = super::fault_or_unread(MeetFault::Unsupported { pose: "the row's" });
-    assert!(unread.is_ok(), "{unread:?}");
 }

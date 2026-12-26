@@ -2522,3 +2522,35 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - The three MEASUREMENT ONLY branches `embedcorner/lens-1e12-measure`, `-measure-point`, `-measure-frame` could not be deleted from here (the proxy refuses branch deletes); left for Ev.
 - **The sitting ends here:** no dispatchable P0 or P1 row of the track is open. P2s are not dispatched (Ev, 2026-12-22).
 - 2026-12-23 (EMBEDGATE): Ev ruled on `tier-3-keeps-no-tie-at-a-lens-node` (PR 9909); the ruling is on the row, now P1, and EMBEDGATE builds it.
+
+## 2026-12-23: `OpensWithinBand` is removed (EMBED, PR 8537, `embed/no-run-gate`)
+
+- `EngineRefusal::OpensWithinBand` and `injective::opens_within_band` (PR 9512) are gone. The refusal said that no cell below the pair could certify it, and step 5 of that argument was the departure's lever at the faces' runs. PR 8452 takes the lever out of the certificate, so the step is false, and PR 9735 admits a refusal at once only where no split could show the pair certified.
+- Measured: with the refusal left in and the lever out, the control tongue's `A`, `F` was refused at `Interval` and certified at `f64`. Without it the tongue is `Embedded`, whole and pair by pair, at both scalars at ε 1e-6 and 1e-9.
+- Two rows close with it: `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge` and `the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row`.
+- 2026-12-26: **From EMBEDSMOOTH: a loft body that needs the fact Ev ruled on in PR 9909** (tier 3 keeps which side two faces tangent at a vertex lie on). A three-section loft, cut by a plane that leans through its middle section, leaves two spline slivers tangent over a sector at a vertex, with no shared edge. PR 11171 parts the other four pairs there and refuses this one by name (`tangent_sheets`, `CertificateArm::SecondOrder`), so the body is a ready test. `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact` is raised to P1 and has the numbers. **Coming in PR 10403:** `Tier3Facts::closes` goes, with the order at which a crease closes at its end (PR 11142, agreed by Ev), so the side has to be read at the vertex. (EMBEDSMOOTH orchestrator)
+
+## 2026-12-26 — a new sitting: one P0 and two P1 units (EMBEDCORNER orchestrator)
+
+Ev, in the task's chat (2026-12-26 07:05Z), answering whether to start a round on the open P0 and P1 rows: "yes, and
+you don't need to ask me to confirm in the future". Common terms: `briefs/duet-common-1226.md` on
+`embedcorner/briefs` (points at the rules by path). CI mode: mindful, so each PR stays draft until its review and
+fixes are in. Letters and tiers are set here, before any draw.
+
+- **`embedcorner/spline-corner`** (P0 `a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run`).
+  **Letter M. Tier: dual**: a new reading in `graph_read` that every door asks, and the reading decides what a
+  spline corner is certified as; a wrong side certifies a crossing.
+- **`embedcorner/two-arc-horn`** (P1 `a-plane-horn-of-two-arcs-is-read-by-no-corner`, an EMBEDGATE landing
+  blocker). **Letter M. Tier: single, FULL review** (claims to falsify): the same argument as `horn_graph`, which
+  had its own review, with the straight side replaced by the other arc.
+- **`embedcorner/line-arc-tangent`** (P1 `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`,
+  and P1 `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, whose close condition is a re-measure
+  this lane takes first). **Letter H. Tier: dual**: a new tier 3 fact (Ev's PR 9070), which every later reader of the
+  vertex takes on trust and which is hard to change once readers build on it. The design flag is off: PR 9070
+  decided it.
+- **Not dispatched:** `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact` (raised to P1 by
+  EMBEDSMOOTH, 12-26) is parked on `tier-3-keeps-no-tie-at-a-lens-node`: Ev's PR 9909 ruling makes that unit
+  (EMBEDGATE's, PR 10175) the one reading for every shape of the contact, this row's included.
+  `tier-3-keeps-no-tie-at-a-lens-node` itself is EMBEDGATE's.
+- **Chore:** `two-walls-each-read-past-a-tied-vertex-are-refused-before-the-tie-is-asked` closed: PR 9990 merged on
+  12-23 (`d20741ea7c`) and the row was left at `review`.

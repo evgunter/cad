@@ -19,6 +19,7 @@ use crate::pair_section::{
 use crate::ssi::SsiError;
 use crate::ssi::square_row::{AboutAxis, KnownLine};
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+use crate::stated_curve::StatedCurve;
 
 /// The line's pieces, one for each span of its knots: the span's control
 /// points hold the piece, and a point of the component stands within `pad`
@@ -49,6 +50,21 @@ fn runs(row: &NurbsCurve3<f64>, pad: f64) -> Vec<TubeRun> {
         .collect()
 }
 
+/// The sides of the chart that a line which holds `fixed` touches, `end` the
+/// end of the chart that it is: a line inside the chart ends on the two sides
+/// across it, and one along an end lies on that side.
+pub(super) fn rims(fixed: ChartAxis, end: Option<ChartEnd>) -> ChartReach {
+    let side = |fixed, end| ChartReach::side(ChartSide { fixed, end });
+    let across = match fixed {
+        ChartAxis::U => ChartAxis::V,
+        ChartAxis::V => ChartAxis::U,
+    };
+    match end {
+        Some(end) => side(fixed, end),
+        None => side(across, ChartEnd::Low).or(side(across, ChartEnd::High)),
+    }
+}
+
 /// The section of `pose`, a screw's wall and a partner that meets it in the
 /// lines known of it, one component each.
 ///
@@ -74,46 +90,29 @@ fn component(
 ) -> Result<SectionComponent<f64>, SsiError> {
     let line = KnownLine::of(pose.net(), known.at, known.end)?;
     let extent = pose.ball().certified_diameter();
+    let (curve, (fixed, at), end) = (line.curve().clone(), line.at(), line.end());
     let screw = (pose.wall.approx()).and_then(|a| a.screw_net().zip(a.screw()));
-    let about = match (&pose.partner, known.across, &screw) {
-        (Surface::Cylinder { frame, radius }, Some(across), Some((_, stated))) => Some(AboutAxis {
-            radius: radius.get(),
-            apart: crate::screw_stand::axes_apart(stated, frame),
-            across,
-        }),
-        _ => None,
-    };
-    let (certificate, pad) = match (&about, &screw) {
-        (Some(about), Some((net, _))) => LocusCertificate::of_column(
-            &line,
-            (pose.net(), net),
-            (&pose.partner, about),
-            extent,
-            band,
-        )?,
-        _ if known.across.is_some() => {
+    let (certificate, pad) = match (&pose.partner, known.across, screw) {
+        (Surface::Cylinder { frame, radius }, Some(across), Some((net, stated))) => {
+            let about = AboutAxis {
+                radius: radius.get(),
+                apart: crate::screw_stand::axes_apart(stated, frame),
+                across,
+            };
+            let (wall, partner) = ((pose.net(), net), (&pose.partner, about));
+            LocusCertificate::of_column(line, wall, partner, extent, band)?
+        }
+        (_, Some(_), _) => {
             return Err(SsiError::UnsupportedCertificate {
                 what: "a known column of a wall that is no screw's",
             });
         }
-        _ => LocusCertificate::of_row(&line, (pose.net(), pose.plane()), extent, band)?,
+        (_, None, _) => LocusCertificate::of_row(line, (pose.net(), pose.plane()), extent, band)?,
     };
-    let runs = runs(line.curve(), pad);
-    // A line inside the chart ends on the two sides across it; one along an
-    // end lies on that side.
-    let side = |fixed, end| ChartReach::side(ChartSide { fixed, end });
-    let (fixed, _) = line.at();
-    let across = match fixed {
-        ChartAxis::U => ChartAxis::V,
-        ChartAxis::V => ChartAxis::U,
-    };
-    let on_wall = match line.end() {
-        Some(end) => side(fixed, end),
-        None => side(across, ChartEnd::Low).or(side(across, ChartEnd::High)),
-    };
+    let runs = runs(&curve, pad);
     let shape = ComponentShape::Open {
         ends: ComponentEnds {
-            rims: pose.order(ChartReach::default(), on_wall),
+            rims: pose.order(ChartReach::default(), rims(fixed, end)),
             ..ComponentEnds::default()
         },
     };
@@ -125,11 +124,11 @@ fn component(
         witness: Some(witness),
         pad,
         carrier: ClassCarrier::Fitted(Box::new(Ok(CarriedComponent {
-            carrier,
+            carrier: StatedCurve::new(carrier),
             span,
             shape,
             certificate: Some(certificate),
-            line: Some(line.at()),
+            line: Some((fixed, at)),
             winds: [false, false],
             pad,
             // Each line of the wall across this one holds one point of the

@@ -27,9 +27,10 @@ use crate::fixture;
 
 use crate::fixture::len;
 use corpus::die_composed;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, NamePat, Node, OpGroup, ProfileDoc, RecipeNodeId,
-    RoleSeg, SegPat, SegTag, Selector, StableName, evaluate,
+    RoleSeg, SegPat, SegTag, Selector, StableName,
 };
 use geom_core::Tol;
 
@@ -57,6 +58,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -198,7 +200,7 @@ fn op_groups_partition_a_boxs_table() {
 /// **A constrained path is EXACT in length.** A two-segment pattern
 /// never matches a one-segment name — composition is visible in the
 /// pattern or it is not there at all, which is what keeps
-/// `FromA(RimEdge(..))` distinguishable from a bare `RimEdge(..)`.
+/// a piece of a `RimEdge(..)` distinguishable from the whole.
 #[test]
 fn a_path_pattern_matches_length_for_length() {
     let (doc, cube) = box_doc();
@@ -262,8 +264,8 @@ fn composed_ids(doc: &ProfileDoc) -> (RecipeNodeId, RecipeNodeId, RecipeNodeId) 
 /// set, same order, bit for bit. The authored list stays in the corpus
 /// as an INDEPENDENT statement of the answer, so this is a real
 /// equivalence and not a tautology: it is written in the boolean
-/// emitter's vocabulary (twelve `prism_edges` names lifted through
-/// `FromA`, two `Seam` names spelled out), while the selector is
+/// emitter's vocabulary (twelve `prism_edges` names, which the cut
+/// passes on, and a `Seam` name spelled out), while the selector is
 /// written in role-path shapes and never names a profile segment, a
 /// vertex index or an operand node at all.
 ///
@@ -343,7 +345,8 @@ fn a_seam_pattern_may_constrain_either_side_in_either_order() {
         NamePat::of_kind(EntityKind::Face)
             .seg(SegPat::tag(SegTag::From).of([NamePat::of_kind(EntityKind::Face).seg(seg)]))
     };
-    let cap = || carried(SegPat::tag(SegTag::Cap).side(CapEnd::End));
+    // The cube's cap is the subtract's own body's, and keeps its name.
+    let cap = || NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
     let seam = |sides: Vec<NamePat>| {
         NamePat::of_kind(EntityKind::Edge).seg(SegPat::tag(SegTag::Seam).of(sides))
     };
@@ -386,6 +389,7 @@ fn two_boxes(low_first: bool) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Recipe
             Node::Extrude {
                 profile: p.into(),
                 distance: len(d),
+                slide: editor_core::straight(),
             },
         );
         let (doc, placed) = fixture::in_world(doc, body, &editor_core::Frame::IDENTITY);

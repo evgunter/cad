@@ -53,8 +53,8 @@ so each point is a design and not a measurement.
   cell rule alone.
 - **What has to be shown first**, beside `loops_bound_a_region`: the loops
   are exactly two; they wind one channel opposite ways, on a chart open
-  across it (`spline_trim::strip_channel`, check 6's rule); their strip form
-  decides a side (`loops_side` with that channel); and they are apart,
+  across it (`spline_trim::strip_channel`, check 6's rule); their
+  side is read (`loops_side` with that channel); and they are apart,
   `LoopsApart` asked of one rim against every copy of the other a period on
   that it runs beside. A tube with a hole in its wall as well has three
   loops, and stays refused.

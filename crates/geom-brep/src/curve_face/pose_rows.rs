@@ -9,11 +9,11 @@
 use core::f64::consts::{PI, TAU};
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Vec3};
+use geom_core::{Band, Point3, Sign, Vec3};
 
 use super::pose::{Pose, PoseRefusal, PoseRung};
-use super::{CrossWhy, Crossings, cross, pose};
-use crate::curve_pair::Span;
+use super::{CrossRefusal, CrossWhy, Crossings, cross, pose};
+use crate::curve_pair::{Span, SpanEnd};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -48,7 +48,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 fn cone() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -85,10 +85,7 @@ fn whole(c: &Curve3<f64>) -> Span<'_, f64> {
     }
 }
 
-fn read(
-    c: &Curve3<f64>,
-    s: &geom::Surface<f64>,
-) -> Result<Crossings<f64>, super::CrossRefusal<f64>> {
+fn read(c: &Curve3<f64>, s: &geom::Surface<f64>) -> Result<Crossings<f64>, CrossRefusal<f64>> {
     cross(&whole(c), s, band())
 }
 
@@ -517,7 +514,7 @@ fn a_touchs_arc_holds_the_in_band_arc() {
 fn cone_of(alpha: f64) -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -685,7 +682,7 @@ fn a_pair_the_band_cannot_part_is_one_window() {
         placed.meetings,
         placed.refused.iter().map(|r| r.0).collect::<Vec<_>>()
     );
-    let (window, _) = placed.refused[0];
+    let (window, ..) = placed.refused[0];
     assert!(window.0 <= 0.5 && window.1 >= 0.5 + 1e-12, "{window:?}");
 }
 
@@ -1008,4 +1005,152 @@ fn a_spline_lies_in_a_plane_over_its_own_span() {
     assert!(lies(0.0, 0.4), "up to the knot");
     assert!(!lies(0.0, 1.0), "the whole of it");
     assert!(!lies(0.4, 1.0), "past the knot");
+}
+
+/// The line from height `h0` to height `h1` over the plane `z = 0`, a metre
+/// along `x`: what `read` answers of it, the verdicts recorded, and whether
+/// nothing was left open.
+fn over_the_floor<T: crate::ScalarLanes, R>(
+    (h0, h1): (T, T),
+    read: impl FnOnce(&Span<'_, T>, &geom::Surface<T>) -> R,
+) -> (R, Vec<(geom_core::Predicate, Sign)>, bool) {
+    let start = Point3::new(T::zero(), T::zero(), h0);
+    let along = Point3::new(T::one(), T::zero(), h1) - start;
+    let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+    let floor = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let bracket = geom_core::k_stats::Bracket::open();
+    let got = read(&Span::new(&carrier, (T::zero(), along.norm())), &floor);
+    let log = bracket.finish();
+    let said = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+    (got, said, log.escalations.is_empty())
+}
+
+/// **A line clear of a plane is clear whichever way it leans, and its
+/// record says that alone.** A line `0.16` m over a plane, level, leaning by
+/// a drift in the band's gap, and leaning by `1e-3`; then a box of them,
+/// level at the nominal and at no other member. Each answers clear with one
+/// verdict and nothing open. Red where the drift is asked first: the box
+/// leaves it open, and the level line and the leaning one record two
+/// decisions.
+#[test]
+fn a_line_clear_of_a_plane_records_that_alone_however_it_leans() {
+    fn clear<T: crate::ScalarLanes>(heights: (T, T)) {
+        let (got, said, closed) = over_the_floor(heights, |span, floor| cross(span, floor, band()));
+        let row = super::pose::EdgeFacePose::PlaneRun.erased();
+        assert!(
+            matches!(&got, Ok(found) if matches!(found.pose, Pose::Apart)),
+            "{heights:?}: {got:?}"
+        );
+        assert_eq!(said, [(row, Sign::Positive)], "{heights:?}");
+        assert!(closed, "{heights:?}");
+    }
+    for lean in [0.0, gap(), -gap(), 1e-3, -1e-3] {
+        clear((0.16, 0.16 + lean));
+        clear((-0.16, -0.16 + lean));
+    }
+    let at = geom_core::Interval::from_bounds;
+    for half in [3e-6, 1e-3] {
+        clear((at(0.16, 0.16), at(0.16 - half, 0.16 + half)));
+    }
+}
+
+/// **An end in the band's gap is left open, and the line still meets the
+/// plane elsewhere or not at all**: a line leaving a plane from `end` at one
+/// end, past the band at the other, on either side. The pose answers by the
+/// drift, and `cross` refuses for the end, never clear and never whole on
+/// the pose. Red where an end left open refuses the pose.
+#[test]
+fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
+    for far in [0.2, -0.2] {
+        let carrier = line([0.0, 0.0, gap()], [1.0, 0.0, far]);
+        let span = Span::new(&carrier, (0.0, 1.0));
+        assert!(
+            matches!(pose(&span, &plane(0.0), band()), Ok(Pose::Isolated(_))),
+            "{far}"
+        );
+        let got = cross(&span, &plane(0.0), band());
+        let Err(CrossRefusal { windows, .. }) = &got else {
+            panic!("{far}: {got:?}");
+        };
+        let [window] = &windows[..] else {
+            panic!("{far}: {windows:?}");
+        };
+        assert!(
+            matches!(
+                window.why,
+                CrossWhy::End {
+                    end: SpanEnd::Start,
+                    ..
+                }
+            ) && window.window.1 < 0.5,
+            "{far}: {window:?}"
+        );
+    }
+}
+
+/// **A line that ends on a plane far from the world's origin meets it at
+/// that end**: a metre along `x`, falling one to seven times the band's
+/// escalation onto a plane `700` m up. Its root is the end to its chord, and not a
+/// point beside it that a run joins to the end. Red where the line's height
+/// is read off a point formed first, which rounds at the size of its
+/// coordinates and moves so shallow a root by microns.
+#[test]
+fn a_line_ending_on_a_plane_far_out_meets_it_at_that_end() {
+    let up = 700.0;
+    for step in 0..16 {
+        let fall = (1.03 + 0.37 * f64::from(step)) * band().escalate();
+        let start = Point3::new(0.0, 0.0, up + fall);
+        let along = Point3::new(1.0, 0.0, up) - start;
+        let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+        let span = Span::new(&carrier, (0.0, along.norm()));
+        let got = cross(&span, &plane(up), band());
+        let ends = |found: &Crossings<f64>| {
+            let at = |m: &super::Meeting<f64>| matches!(m.on_span, super::OnSpan::End(_));
+            found.meetings.len() == 1 && found.meetings.iter().all(at)
+        };
+        assert!(
+            matches!(&got, Ok(found) if ends(found)),
+            "{fall:e}: {got:?}"
+        );
+    }
+}
+
+/// **A box of lines and its member's poses say alike whether the line lies on
+/// the plane, and record alike**, where neither leaves anything open: drawn
+/// end heights zero, about either edge of the band, or past it, each end a
+/// box of up to twice the band's escalation or a millimetre. A box with an
+/// end reaching into the band's gap answers by the drift where its member
+/// stands clear. Red where the record says which of the two answered.
+#[test]
+fn a_box_of_lines_and_its_member_pose_alike_against_a_plane() {
+    use test_utils::fuzz;
+    fn lies<T: crate::ScalarLanes>(
+        heights: (T, T),
+    ) -> (Option<bool>, Vec<(geom_core::Predicate, Sign)>, bool) {
+        over_the_floor(heights, |span, floor| {
+            let got = pose(span, floor, band());
+            got.ok().map(|pose| matches!(pose, Pose::Lies(_)))
+        })
+    }
+    let mut rng = fuzz::start("line-plane-box-and-member");
+    let (zero, escalate) = (band().zero(), band().escalate());
+    for _ in 0..fuzz::scaled(2000) {
+        let mut ends = [(0.0, 0.0); 2].map(|_| {
+            let size = [0.0, zero, 1.1 * zero, 1.1 * escalate, 30.0 * escalate, 1.0][rng.below(6)];
+            let half = [0.0, zero, 2.0 * escalate, 1e-3][rng.below(4)] * rng.unit();
+            (rng.range(-size, size), half)
+        });
+        if rng.below(3) == 0 {
+            ends[1].0 = ends[0].0;
+        }
+        let at = |(x, half)| geom_core::Interval::from_bounds(x - half, x + half);
+        let whole = lies((at(ends[0]), at(ends[1])));
+        let mut pick = |(x, half): (f64, f64)| [x - half, x, x + half][rng.below(3)];
+        let member = lies((pick(ends[0]), pick(ends[1])));
+        if whole.2 && member.2 {
+            assert_eq!(whole, member, "{ends:?}; {}", fuzz::replay());
+        }
+    }
 }

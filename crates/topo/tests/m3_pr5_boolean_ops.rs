@@ -579,7 +579,9 @@ fn with_reversed_face(
         *face,
         *sense,
     )];
-    let specs = out.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        out.carried_redescriptions(&charts).unwrap(),
+    );
     out.set_face_surfaces_describing(charts, &specs, Tol::witness())
         .unwrap();
     (finished("the re-charted body", out, Tol::witness()), *face)

@@ -16,6 +16,13 @@ The way through that the refusal names works, and was run on M6 x 1: a shank
 At 0.02 um the wider ones still do, and some of the thinner ones are refused
 as undecided.
 
+A rounded crest or root refuses the same way at its widest or narrowest, where
+the cylinder touches it along the whole helix. A little off that the two
+surfaces meet at a small angle, and where a point of the section stands is
+undecided (`SectionSiteRead::SiteFootAlong`): on a coil of round wire of
+0.5 mm radius about 5 mm, from 0 to about 0.03 mm inside its widest. That is
+why the refusal says a hundredth of the radius, which works there and on M6.
+
 `geom_brep::screw_stand` answers `Along` for such a cylinder: the section
 stays at its radius for a stretch, so there is no column to cut in. The gate
 (`boolean::reduce::first_unsupported_pair`) refuses it where the two touch at

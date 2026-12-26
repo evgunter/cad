@@ -1,6 +1,6 @@
 //! **Where the E12 tier's time goes** — the cost profile of the
 //! symbolic normal form on the M10-3 slab and the two-hole plate
-//! (`work/sym/symbolic-tier-costs-95-percent-of-the-m10-3-drive`).
+//! (`work/tier/symbolic-tier-costs-95-percent-of-the-m10-3-drive`).
 //!
 //! The `#[ignore]`d rows are EVIDENCE-ONLY: each
 //! prints the tier's structural profile (`geom_core::sym::profile`,
@@ -46,7 +46,8 @@ use crate::m10_7_plate::plate;
 use crate::m10_8_arc_family_interval::replay;
 use crate::m10_8_harness::nominal_box;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions};
 use geom_core::SymBudget;
 use geom_core::sym::with_session_rules;
 use std::sync::Arc;

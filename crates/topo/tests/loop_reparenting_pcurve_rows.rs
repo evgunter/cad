@@ -115,12 +115,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     let start = u_ref() * U1.cos() + w * U1.sin();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin() + axis() * v,
             -axis(),
             geom_core::Size::fixture(1.0),
             start,
-        ),
+        )),
         param_start: 0.0,
         param_end: U1 - U0,
     }
@@ -130,12 +130,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
 fn rim_fwd(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin() + axis() * v,
             axis(),
             geom_core::Size::fixture(1.0),
             u_ref(),
-        ),
+        )),
         param_start: U0,
         param_end: U1,
     }
@@ -454,7 +454,8 @@ fn on_a_key_of_its_own(
         face,
         geom_brep::FaceSense::of_same_sense(sense),
     )];
-    let specs = body.carried_redescriptions(&charts)?;
+    let specs =
+        topo::construction::Redescription::keeping_curves(body.carried_redescriptions(&charts)?);
     // Lifts RechartUnvouched: the edge between the panels names the lower panel's key, on a curved chart whose residuals no door reads; the rows across the chart change are the row.
     let keys = body.lifting_rechart_refusals_for_tests(|body| {
         body.set_face_surfaces_describing(charts, &specs, tol())
@@ -1836,7 +1837,9 @@ fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
         s.low,
         geom_brep::FaceSense::ALONG,
     )];
-    let specs = s.body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        s.body.carried_redescriptions(&charts).unwrap(),
+    );
     // Lifts RechartUnvouched: the edge between the panels names the upper panel's key, on a curved chart whose residuals no door reads; the rows across the chart change are the row.
     s.body
         .lifting_rechart_refusals_for_tests(|b| {
@@ -1848,6 +1851,105 @@ fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
     topo::mint_pcurves(&mut s.body, tol()).unwrap();
     assert_eq!(rows_of(&s.body, s.low), (4, 0));
     assert_eq!(validate_pcurves(&s.body, band()), vec![]);
+}
+
+/// **On a face that keeps its chart, a listed edge's row is kept where
+/// the edge keeps its curve and dropped where it takes another.** The
+/// upper panel moves onto a key of its own, and the arc it
+/// shares with the lower panel is listed. Kept, the arc is the one the
+/// lower panel's row is stated over, so the row stands. Given the
+/// same arc from another `u_ref`, the arc's points have other
+/// parameters and the row would be wrong at every one of them, so it
+/// goes. Given the very arc it has,
+/// it goes too: the door is told which it is, and compares no curve.
+///
+/// Red if the door keeps the row of an edge that takes a curve (the
+/// pcurve pass then refuses the turned arc's row on the lower panel),
+/// if it drops a kept edge's, or if it reads the two arcs' numbers
+/// instead of the listing.
+#[test]
+fn a_listed_edges_row_on_a_kept_chart_follows_what_its_listing_says() {
+    use topo::construction::{Rechart, Redescription};
+    let turned = {
+        let by = 0.1;
+        let w = axis().cross(u_ref());
+        let start = u_ref() * (U1 + by).cos() + w * (U1 + by).sin();
+        EdgeCurveSpec {
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                Point3::origin() + axis() * VM,
+                -axis(),
+                geom_core::Size::fixture(1.0),
+                start,
+            )),
+            param_start: by,
+            param_end: by + (U1 - U0),
+            ..rim_back(VM, topo::SurfaceKey::default())
+        }
+    };
+    let spec = |cyl, own: &EdgeCurveSpec<f64>| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart(cyl),
+        ..own.clone()
+    };
+    type Listing<'a> = &'a dyn Fn(topo::SurfaceKey) -> Redescription<f64>;
+    let listings: [(&str, Listing<'_>, (usize, usize)); 3] = [
+        (
+            "its curve kept",
+            &|cyl| Redescription::KeepsCurve(EdgeDescriptionSpec::chart(cyl)),
+            (4, 0),
+        ),
+        (
+            "an arc turned in its frame",
+            &|cyl| Redescription::TakesCurve(spec(cyl, &turned)),
+            (3, 1),
+        ),
+        (
+            "the arc it has",
+            &|cyl| Redescription::TakesCurve(rim_back(VM, cyl)),
+            (3, 1),
+        ),
+    ];
+    for (what, listing, want) in listings {
+        let mut s = sheet();
+        let cyl = s.body.get_face(s.low).unwrap().surface;
+        let low_edges: Vec<_> = outer_cycle(&s.body, s.low)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .collect();
+        let shared = outer_cycle(&s.body, s.up)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .find(|e| low_edges.contains(e))
+            .expect("the panels share an arc");
+        let charts = vec![Rechart::new(cylinder(), s.up, geom_brep::FaceSense::ALONG)];
+        let mut specs =
+            Redescription::keeping_curves(s.body.carried_redescriptions(&charts).unwrap());
+        specs.retain(|(e, _)| *e != shared);
+        specs.push((shared, listing(cyl)));
+        // Lifts RechartUnvouched: the shared arc names the lower panel's key, on a curved chart whose residuals no door reads; the row it has there is the row.
+        s.body
+            .lifting_rechart_refusals_for_tests(|b| {
+                b.set_face_surfaces_describing(charts, &specs, tol())
+            })
+            .unwrap();
+        // Before any mint clears the map: no row the door kept is stale.
+        // A row that is not there is the pass's to report too, and is no
+        // stale one.
+        let stale: Vec<_> = validate_pcurves(&s.body, band())
+            .into_iter()
+            .filter(|f| {
+                !matches!(
+                    f,
+                    PcurveMintError::MissingCache { .. } | PcurveMintError::Unminted { .. }
+                )
+            })
+            .collect();
+        assert_eq!(stale, vec![], "{what}: a stale row is kept");
+        assert_eq!(rows_of(&s.body, s.low), want, "{what}: the kept chart");
+        assert_eq!(rows_of(&s.body, s.up), (0, 4), "{what}: the moved face");
+        topo::mint_pcurves(&mut s.body, tol()).unwrap();
+        assert_eq!(rows_of(&s.body, s.low), (4, 0), "{what}");
+        assert_eq!(validate_pcurves(&s.body, band()), vec![], "{what}");
+    }
 }
 
 /// **The sibling setter is not the same case.** `set_edge_curve` moves
@@ -1903,7 +2005,9 @@ fn outer_cycle(body: &Body<f64>, face: FaceKey) -> Vec<topo::HalfEdgeKey> {
 /// chart. The half-minted face keeps the swapped edge's row, and
 /// `validate_pcurves`, which re-certifies every row a face stores
 /// whether or not the set is complete, refuses it for its interval and
-/// its certification, beside the face's gap. The mate's face, left
+/// its certification. The face's gap is not named beside the
+/// derivation's refusal, which is why no row can be put there; it is once
+/// the edge is on the chart again. The mate's face, left
 /// rowless, re-derives and refuses the line's row.
 #[test]
 fn a_carrier_swap_on_a_half_minted_face_leaves_its_staled_row_refused() {
@@ -1953,7 +2057,7 @@ fn a_carrier_swap_on_a_half_minted_face_leaves_its_staled_row_refused() {
         PcurveMintError::MissingCache { half_edge } => Some(*half_edge),
         _ => None,
     });
-    assert_eq!(absent, vec![victim], "{findings:?}");
+    assert!(absent.is_empty(), "{findings:?}");
     // The first is the half-minted face's re-derivation: its walk lifts
     // every joint, and the chord's own row refuses certification. The
     // last is the mate's face, which the swap left rowless: tier 3
@@ -2974,4 +3078,50 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The shared arc listed while both its faces keep their chart (no
+/// face moves): its curve kept, both rows
+/// stand and certify as they are; given a curve, both go.
+#[test]
+fn a_listed_edge_between_two_kept_charts_keeps_or_loses_both_rows() {
+    use topo::construction::{Rechart, Redescription};
+    let run = |takes: bool| {
+        let mut s = sheet();
+        let cyl = s.body.get_face(s.low).unwrap().surface;
+        let low_edges: Vec<_> = outer_cycle(&s.body, s.low)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .collect();
+        let shared = outer_cycle(&s.body, s.up)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .find(|e| low_edges.contains(e))
+            .expect("the panels share an arc");
+        let charts = Vec::<Rechart<f64>>::new();
+        let mut specs = Vec::new();
+        specs.push((
+            shared,
+            if takes {
+                Redescription::TakesCurve(rim_back(VM, cyl))
+            } else {
+                Redescription::KeepsCurve(EdgeDescriptionSpec::chart(cyl))
+            },
+        ));
+        s.body
+            .set_face_surfaces_describing(charts, &specs, tol())
+            .unwrap();
+        s
+    };
+    let s = run(false);
+    assert_eq!(rows_of(&s.body, s.low), (4, 0), "kept: low");
+    assert_eq!(rows_of(&s.body, s.up), (4, 0), "kept: up");
+    assert_eq!(
+        validate_pcurves(&s.body, band()),
+        vec![],
+        "kept: no row is stale"
+    );
+    let s = run(true);
+    assert_eq!(rows_of(&s.body, s.low), (3, 1), "taken: low");
+    assert_eq!(rows_of(&s.body, s.up), (3, 1), "taken: up");
 }

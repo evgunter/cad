@@ -85,10 +85,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>) -> Body<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: HEIGHT,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(HEIGHT, ExtrudeSide::Along);
     extrude(&profile, depth, tol()).unwrap().body.into_body()
 }
 

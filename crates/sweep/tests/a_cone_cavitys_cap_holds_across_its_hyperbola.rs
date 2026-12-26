@@ -12,6 +12,7 @@
 //!   a hundred units out and mirrored across a generic plane, and built
 //!   off the dyadic grid, at `f64`; at `Interval` the cavity is not built
 //!   (the shell refuses), pinned;
+//! - a cavity whose cap cuts a long hyperbola builds;
 //! - the whole hollow holds, an outer plane face and the cavity's cone,
 //!   which share no cell, among its pairs.
 
@@ -225,6 +226,89 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>, faces: Vec<FaceKey>) -> Embe
         },
     )
     .verdict
+}
+
+/// **The volume of a three-quarter frustum's hollow**: the frustum less
+/// its cavity, whose section at a height is a disc less the quadrant that
+/// the two caps, each moved in by `t`, take from it. Each section's area is
+/// in closed form, and Simpson's rule sums them.
+fn hollow_volume(Cavity { r0, r1, h, t, .. }: Cavity) -> f64 {
+    let pi = core::f64::consts::PI;
+    let slope = (r0 - r1) / h;
+    let section = |y: f64| {
+        let r = r0 - slope * y - t * slope.hypot(1.0);
+        let strip = 0.5 * (t * (r * r - t * t).sqrt() + r * r * (t / r).asin());
+        0.75 * pi * r * r - 2.0 * strip - t * t
+    };
+    let steps = 2000;
+    let step = (h - 2.0 * t) / f64::from(steps);
+    let cavity: f64 = (0..=steps)
+        .map(|k| {
+            let weight = match k {
+                0 => 1.0,
+                k if k == steps => 1.0,
+                k if k % 2 == 1 => 4.0,
+                _ => 2.0,
+            };
+            weight * section(t + step * f64::from(k))
+        })
+        .sum::<f64>()
+        * step
+        / 3.0;
+    0.25 * pi * h * (r0 * r0 + r0 * r1 + r1 * r1) - cavity
+}
+
+/// **A frustum much wider at its base than at its top hollows**, at its
+/// volume: its cavity's caps cut the cone in long hyperbolas, each an edge
+/// whose curve is smooth inside it by its knots, every one of them simple,
+/// which a finished body asks of every edge. Red where a long hyperbola's
+/// spans meet at a double knot: the finish then refuses the hollow as a
+/// kernel defect. Red at the last five where a long hyperbola is one span:
+/// the shell sizes each piece of an arc by the whole arc's speed, which on
+/// one span outruns its split budget, and refuses `OffsetsCross`.
+///
+/// At `f64` alone: at `Interval` the cavity is not built ([`caps_hold`]).
+#[test]
+fn a_frustum_much_wider_at_its_base_hollows() {
+    for (r1, h, t) in [
+        (0.15, 2.0, 0.02),
+        (0.02, 2.0, 0.004),
+        (1.0 / 300.0, 2.0, 0.02 / 300.0),
+        (1.0 / 300.0, 2.0, 0.2 / 300.0),
+        (1.0 / 300.0, 2.0, 0.4 / 300.0),
+        (1.0 / 172.0, 2.9, 0.1 / 172.0),
+        (1.0 / 542.0, 2.0, 0.1 / 542.0),
+    ] {
+        let c = Cavity {
+            r1,
+            h,
+            t,
+            ..FRUSTUM
+        };
+        let what = format!("top radius {r1}, {h} high, {t} thick");
+        let body = c.hollow::<f64>();
+        let most: Vec<usize> = body
+            .edges()
+            .filter_map(
+                |(_, e)| match body.get_curve_geom(e.curve)?.certified()?.carrier() {
+                    geom::Curve3::Nurbs(n) => {
+                        let runs: Vec<usize> = n.knot_values().runs().map(|r| r.1).collect();
+                        runs[1..runs.len() - 1].iter().max().copied().or(Some(0))
+                    }
+                    _ => None,
+                },
+            )
+            .collect();
+        assert!(
+            most.len() == 2 && most.iter().all(|&m| m <= 1),
+            "{what}: two hyperbolas, each knot inside simple: {most:?}"
+        );
+        let read = topo::test_support::pinned_volume(&what, &body, tol());
+        let stated = topo::test_support::pinned_len(tol()) * read.surface_area;
+        assert!(read.volume_pad <= stated, "{what}: ± {:e}", read.volume_pad);
+        let want = hollow_volume(c);
+        topo::test_support::assert_volume_near(&what, read.volume, read.volume_pad, want, 1e-9);
+    }
 }
 
 /// The cap and cone across each hyperbola of `c`'s cavity, asked alone,

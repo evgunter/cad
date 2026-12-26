@@ -49,3 +49,13 @@ nobody has checked.
 - `a_ball_against_a_donut_carries_onto_the_torus_and_builds` runs the
   donut-first ∪ at every ε: 1012 s at 1e-12, so it is in `.config/nextest.toml`'s
   start-first list.
+
+## Not the crest's graze (2026-12-24)
+
+`embed/a-parallel-beside-the-crest-is-read-as-running-along-it` made a side
+beside a torus's top circle answer in place of trying every path. It does not
+move these ops: donut first, ∖, at 1e-12 takes 141 s with the old reading and
+139 s with the new, two processes at once, release. That was a body of the same
+sizes and pose built by an example of the EMBED hunt and not by the row, its
+donut parted at its equators, so the 774 s above and these are not one
+measurement.

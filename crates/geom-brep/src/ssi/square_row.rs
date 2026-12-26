@@ -60,6 +60,7 @@ geom_core::decisions! {
 
 /// **A line of a wall's chart**: a copy along an end of the chart, or the
 /// collapse of the net inside it.
+#[derive(Clone, Debug)]
 pub(crate) struct KnownLine {
     line: NurbsCurve3<f64>,
     fixed: ChartAxis,
@@ -204,7 +205,7 @@ pub(crate) fn limbs(
         off_the_wall(row, wall).ok_or(unsupported("a known row's parameter is in no span"))?;
     let sup = max_bound(off_plane, off_wall);
     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
-    match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
+    match decide(SquareRowRead::OnBoth, Margin::<f64>::at_most(sup), band) {
         Ok(Sign::Zero) => {}
         Ok(_) => {
             return Err(unsupported(
@@ -242,6 +243,7 @@ pub(crate) fn limbs(
 }
 
 /// A cylinder about a screw's axis, as a known column is held against it.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct AboutAxis {
     /// Its radius.
     pub radius: f64,
@@ -279,7 +281,7 @@ pub(crate) fn column_limbs(
     );
     let sup = max_bound(off_round, off_wall);
     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
-    match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
+    match decide(SquareRowRead::OnBoth, Margin::<f64>::at_most(sup), band) {
         Ok(Sign::Zero) => {}
         Ok(_) => {
             return Err(unsupported(
@@ -393,19 +395,18 @@ mod tests {
 
     #[test]
     fn a_row_that_is_not_the_whole_section_is_refused() {
-        // Off the plane, and in the band of it.
+        // Off the plane, past the band and in it: how far is a bound, which
+        // shows that the row is near and never that it is not.
         let climbs = wall(RISING);
         let ask = |wall: &NurbsSurface<f64>, by: f64| {
             read(wall, &square(wall.eval(0.3, 0.31).z + by), 0.31, None)
         };
-        assert!(matches!(
-            ask(&climbs, 1e-7),
-            Err(SsiError::UnsupportedCertificate { .. })
-        ));
-        assert!(matches!(
-            ask(&climbs, 5e-9),
-            Err(SsiError::CertificateEscalated { .. })
-        ));
+        for by in [1e-7, 5e-9] {
+            assert!(matches!(
+                ask(&climbs, by),
+                Err(SsiError::CertificateEscalated { .. })
+            ));
+        }
         // A wall that comes back down may cross the plane again.
         let back = wall([0.0, 0.6, 0.2, 1.0]);
         assert!(matches!(

@@ -135,11 +135,12 @@ fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> Recipe
 fn eval(doc: &Doc<ProfileProgram>, prior: Option<&Evaluation<f64>>, tol: Tol) -> Evaluation<f64> {
     evaluate::<f64>(
         doc,
-        prior,
+        prior.map(|ev| ev as _),
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
     )
+    .expect("nothing stops the run")
 }
 
 /// The fin-count edit, the one the tour's story is about: the index
@@ -188,6 +189,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         Node::Extrude {
             profile: base_p.into(),
             distance: pe("250 mm"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -209,6 +211,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         Node::Extrude {
             profile: fin_p.into(),
             distance: pe(fin_height),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -252,7 +255,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         .expect("the pitch is a length"),
         tol,
     );
-    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The fins are the binder's yield: what every reader outside
@@ -267,7 +270,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     let union = insert(
         &mut doc,
         Node::Union {
-            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::All(group.into())]),
+            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::all(group)]),
         },
         tol,
     );
@@ -352,13 +355,14 @@ pub(crate) fn probe_solids(tol: Tol) -> Vec<pncad::topo::Body<Probe>> {
     let r = scene_doc(tol);
     let cancel = CancelToken::new();
     let opts = EvalOptions::default();
-    let ev5 = evaluate::<Probe>(&r.doc, None, &cancel, &opts, tol);
+    let ev5 = evaluate::<Probe>(&r.doc, None, &cancel, &opts, tol).expect("nothing stops the run");
     let mut out = vec![solidify(&r, &ev5, 5, tol)];
     let mut doc = r.doc.clone();
     let mut prior = ev5;
     for n in [7usize, 9] {
         doc = set_count(&doc, r.fins, n, tol);
-        let ev = evaluate::<Probe>(&doc, Some(&prior), &cancel, &opts, tol);
+        let ev = evaluate::<Probe>(&doc, Some(&prior), &cancel, &opts, tol)
+            .expect("nothing stops the run");
         out.push(solidify(&r, &ev, n, tol));
         prior = ev;
     }

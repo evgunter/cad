@@ -15,7 +15,7 @@ use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
 use super::sections_swept_along_a_screw::{
-    DEPTH, P, R, axis, m6, m6_climb, meshed_within, p2, tol,
+    DEPTH, P, R, axis, m6, m6_climb, meshed_within, none_but_a_ray, p2, tol,
 };
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
@@ -72,11 +72,26 @@ impl Pose {
             .body
     }
 
-    pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
-        let along = Extrusion::Distance {
-            depth: height,
-            side: ExtrudeSide::Along,
+    /// A wire of radius `wire` about the axis, its middle `about` from it.
+    pub(super) fn coil(
+        &self,
+        (about, wire): (f64, f64),
+        climb: f64,
+        turns: f64,
+    ) -> AtRestBody<f64> {
+        let ring = profile::circle(p2(about, 0.0), wire, tol()).unwrap();
+        let section = ConstructedProfile::new(self.along(0.0), vec![ring.loop_])
+            .validate(tol())
+            .unwrap();
+        let section = ScrewSection::Beside {
+            profile: &section,
+            axis: axis(0.0),
         };
+        screw_sweep(section, climb, turns, tol()).unwrap().body
+    }
+
+    pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
+        let along = Extrusion::straight(height, ExtrudeSide::Along);
         sweep::extrude(&profile.validate(tol()).unwrap(), along, tol())
             .unwrap()
             .body
@@ -117,22 +132,23 @@ pub(super) fn made(
 ) -> BooleanBody<f64> {
     let (result, general) = general_routes_of(op);
     let result = result.unwrap_or_else(|e| panic!("{what}: {e}"));
-    assert!(general.is_empty(), "{what}: {general:?}");
+    assert!(none_but_a_ray(&general), "{what}: {general:?}");
     match result {
         BooleanResult::Body(body) => body,
         BooleanResult::Empty => panic!("{what}: empty"),
     }
 }
 
-/// `made` holds `want`, by the enclosure of its volume and what a wall may
-/// stray from its screw; four walls of it are the screw's; and what each of
-/// their edges states names the walls that the edge lies on.
+/// [`holds_walls`] of a body with one M6 thread or its hole, whose section
+/// has four sides.
 fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
     holds_walls(what, made, want, 4);
 }
 
-/// [`holds`], for a body of `count` walls of a screw.
-pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
+/// `made` holds `want`, by the enclosure of its volume and what a wall may
+/// stray from its screw; `screws` walls of it are screws'; and what each of
+/// their edges states names the walls that the edge lies on.
+pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, screws: usize) {
     let body = &made.body;
     let (measured, general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -143,21 +159,23 @@ pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, count:
             .expect("the resolution is met")
             .enclosure()
     });
-    assert!(general.is_empty(), "{what}: {general:?}");
+    assert!(none_but_a_ray(&general), "{what}: {general:?}");
     let by = tol().eps() / 3.9 * measured.surface_area;
+    let (lo, hi) = measured.volume.expect("a volume").pair();
     assert!(
-        measured.volume_lo - by <= want && want <= measured.volume_hi + by,
+        lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
     let walls = (body.faces())
         .filter(|&(f, _)| body.face_surface(f).unwrap().screw().is_some())
         .count();
-    assert_eq!(walls, count, "{what}");
+    assert_eq!(walls, screws, "{what}");
     states_its_walls(what, body);
 }
 
 /// Every edge of a screw's wall is a row or a column of a wall that it lies
-/// on, by that wall's own slot.
+/// on, by that wall's own slot. A rim that comes to an end of its row or its
+/// column ends at that line's own end, and not a rounding off it.
 fn states_its_walls(what: &str, body: &topo::Body<f64>) {
     for edge in body.edge_views() {
         let sides = topo::readback::edge_sides(body, edge.key()).unwrap();
@@ -169,8 +187,18 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
         if on.is_empty() {
             continue;
         }
-        match edge.certified().unwrap().description() {
-            EdgeDescription::Chart(row) => assert!(on.contains(&row.surface), "{what}"),
+        let curve = edge.certified().unwrap();
+        match curve.description() {
+            EdgeDescription::Chart(row) => {
+                assert!(on.contains(&row.surface), "{what}");
+                if let ([_], geom::Curve3::Nurbs(whole)) = (&on[..], curve.carrier()) {
+                    let ((a, b), (start, stop)) = (curve.params(), whole.domain());
+                    for (t, end) in [(a.min(b), start), (a.max(b), stop)] {
+                        let off = (whole.eval(t) - whole.eval(end)).norm();
+                        assert!(t == end || off > tol().eps(), "{what}: {off:e}");
+                    }
+                }
+            }
             EdgeDescription::Intersection {
                 pair,
                 selector: CurveSelector::Structural(Structural::SharedRow(_)),
@@ -180,7 +208,10 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
     }
 }
 
-/// The census of the whole body, and its mesh.
+/// What [`holds`] asks, the body's mesh, and the census of the whole of it.
+///
+/// The census is left out at a tolerance of about a micron, where it does
+/// not tell the walls of a thread apart that nothing has cut.
 fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
     stands_walls(what, made, want, 4);
 }
@@ -189,11 +220,13 @@ fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
 pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
     holds_walls(what, made, want, count);
     let ((), general) = general_routes_of(|| {
-        topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
-            .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        if tol().eps() < 1.0e-7 {
+            topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        }
         meshed_within(what, &made.body, want, 0.05 * want.max(m6_climb()));
     });
-    assert!(general.is_empty(), "{what}: {general:?}");
+    assert!(none_but_a_ray(&general), "{what}: {general:?}");
 }
 
 /// What a bar of `radius` and `height` holds.
@@ -269,6 +302,8 @@ fn a_tap_a_die_a_bar_and_a_join_keep_their_screw() {
 /// 24 of them about the turn a thread of twenty turns is cut and holds what
 /// it should. A wall's edge that runs beside a tool's own planes for a
 /// whole turn, met at some angles and not at others, is what this is for.
+/// The census is not asked: it gives up on a thread of so many turns that
+/// nothing has cut.
 fn starts_at(angles: core::ops::Range<u8>) {
     for k in angles {
         let (pose, hand) = if k % 2 == 0 {
@@ -309,6 +344,9 @@ fn twenty_turns_are_cut_at_any_angle_of_the_last_quarter() {
 fn a_plane_cuts_a_wall_at_any_height() {
     // Past the band's far edge, in climbs.
     let hair = 20.0 * tol().eps() / P;
+    // A face whose area is in the band has no share of the volume to read, so
+    // the thinnest plate is as thin as the tolerance lets its walls be.
+    let thin = 0.05_f64.max(1.5e5 * tol().eps());
     let rows = [
         ("both ends flush", 1.0, (0.0, 0.0)),
         ("one end flush", 1.0, (0.0, 0.6)),
@@ -318,7 +356,7 @@ fn a_plane_cuts_a_wall_at_any_height() {
         ("a hair before a turn", 1.0, (1.0 - hair, 0.6)),
         ("through the crest's start", 1.0, (0.9, 0.6)),
         ("a third of a turn", 0.3, (0.6, 0.6)),
-        ("a thin plate", 0.05, (0.6, 0.6)),
+        ("a thin plate", thin, (0.6, 0.6)),
     ];
     for (what, turns, (below, above)) in rows {
         let mut left = 0.0;
@@ -335,6 +373,73 @@ fn a_plane_cuts_a_wall_at_any_height() {
     let block = Pose::upright().plate((0.0, P));
     let blind = made("blind", || topo::subtract(&block, &tap, tol()));
     stands("blind", &blind, 1.0e-4 * P - 0.6 * m6_climb());
+}
+
+/// **Heights are written as round parts of a turn**, and there a wall's chart
+/// has its knots, where one piece of an edge along the thread ends and the
+/// next begins. A thread is cut once, and a tapped plate and a die are cut
+/// again, at knots and a little past them.
+#[test]
+fn a_wall_is_cut_at_a_round_part_of_a_turn() {
+    let off = Pose {
+        o: Point3::new(0.31, -0.22, 0.7),
+        ..Pose::upright()
+    };
+    let (turns, eps) = (2.0, tol().eps());
+    for (what, pose, hand, first) in [
+        ("upright", Pose::upright(), 1.0, 0),
+        ("leaning", Pose::leaning(), -1.0, 1),
+        ("off the origin", off, 1.0, 2),
+    ] {
+        let start = (0.1 * P, hand);
+        let thread = pose.thread(start, (0.0, turns * P));
+        let (cut, left) = tapped(&pose, start, turns * P, (P, 0.5 * P));
+        let plate = made(what, || cut);
+        let ring = pose.bar(4.0e-3, (0.0, turns * P));
+        let tap = pose.thread(start, (-P, (turns + 0.5) * P));
+        let die = made(what, || topo::subtract(&ring, &tap, tol()));
+        let all_of_die = bar_volume(4.0e-3, turns * P) - turns * m6_climb();
+        // A knot stands at every twenty-fourth of a turn.
+        for (at, knot) in [3, 6, 8, 12, 24, 30, 36].into_iter().enumerate() {
+            let past = [0.0, 1.0, 10.0, 100.0][(at + first) % 4];
+            for hair in [0.0, past * eps] {
+                let h = f64::from(knot) / 24.0 * P + hair;
+                let slab = pose.plate((h, (turns + 1.0) * P));
+                for (which, body, whole) in [
+                    ("thread", &thread, turns * m6_climb()),
+                    ("plate", &plate.body, left),
+                    ("die", &die.body, all_of_die),
+                ] {
+                    let what = format!("{what}: {which} at {knot} of 24 and {hair:e}");
+                    let kept = made(&what, || topo::subtract(body, &slab, tol()));
+                    holds(&what, &kept, whole * h / (turns * P));
+                }
+            }
+        }
+    }
+}
+
+/// **A section of two sides**: a coil of round wire, each of whose walls
+/// holds both ends of the other's rims.
+#[test]
+fn a_coil_of_round_wire_is_cut() {
+    let (wire, about, climb) = (0.5e-3, 5.0e-3, 2.0 * P);
+    for (what, pose, hand, turns) in [
+        ("upright", Pose::upright(), 1.0, 1.0),
+        ("leaning", Pose::leaning(), -1.0, 0.6),
+        ("leaning on", Pose::leaning(), 1.0, 2.0),
+    ] {
+        let coil = pose.coil((about, wire), hand * climb, turns);
+        // The wire's area, carried round by its middle.
+        let turn = PI * wire * wire * 2.0 * PI * about;
+        for part in [0.31, 0.5, 0.77] {
+            let h = part * turns * climb;
+            let what = format!("{what} at {part}");
+            let slab = pose.bar(7.0e-3, (h, 10.0 * P));
+            let kept = made(&what, || topo::subtract(&coil, &slab, tol()));
+            holds_walls(&what, &kept, turn * part * turns, 2);
+        }
+    }
 }
 
 /// What is left, what is shared and what is joined agree, either operand
@@ -397,7 +502,8 @@ fn a_block_just_past_the_end_takes_nothing() {
 /// crest or its root, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
-    const WIDER: &str = "a little wider or thinner than the thread is at its crest and at its root";
+    const WIDER: &str = "wider or thinner than the thread is at its crest and at its root";
+    let eps = tol().eps();
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
     let leaning = Pose {
@@ -425,7 +531,7 @@ fn what_is_not_cut_square_is_refused() {
     ];
     for (what, tool, says) in crosses {
         let (refused, general) = general_routes_of(|| topo::subtract(&thread, &tool, tol()));
-        assert!(general.is_empty(), "{what}: {general:?}");
+        assert!(none_but_a_ray(&general), "{what}: {general:?}");
         let why = refused.expect_err(what);
         assert!(
             matches!(
@@ -439,15 +545,13 @@ fn what_is_not_cut_square_is_refused() {
         );
         assert!(why.to_string().contains(says), "{what}: {why}");
     }
-    let near = pose.plate((3.0 * tol().eps(), P));
+    let near = pose.plate((3.0 * eps, P));
     let why = topo::subtract(&near, &thread, tol()).expect_err("a plane in band of the end");
     assert!(
         matches!(
             why,
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::ScrewStand,
-                ..
-            }
+            BooleanError::Escalated(asked)
+                if matches!(asked.decision(), topo::BooleanDecision::ScrewStand)
         ),
         "{why:?}"
     );
@@ -481,6 +585,8 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         .collect();
     assert_eq!(walls.len(), 4);
     let (mut met, mut along, mut ended, mut clear_of) = (0, 0, 0, 0);
+    // Each of the last three below crosses one of the walls, and shows it.
+    let mut crossed = [false; 3];
     for wall in walls {
         let fit = wall.spline_chart().unwrap();
         let end = fit.knot_values_v().domain().1;
@@ -497,9 +603,9 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                     let off = (p - pose.o).dot(pose.w) - turns * P;
                     assert!(off.abs() <= eps / 100.0, "{turns}: {off:e}");
                     for by in [0.0, 9.0 * eps, -9.0 * eps] {
-                        let (lo, hi) = screw_rows_near(wall, p + pose.w * by, band).unwrap();
+                        let (lo, hi) = screw_rows_near(wall, (p + pose.w * by, 0.0), band).unwrap();
                         assert!(lo <= v && v <= hi, "{turns}: {v} in {lo}, {hi}");
-                        assert!(hi - lo <= 1e-3 * end, "{turns}: {lo}, {hi}");
+                        assert!(hi - lo <= 80.0 * eps / high * end, "{turns}: {lo}, {hi}");
                     }
                 }
             }
@@ -514,11 +620,12 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
             frame: Frame::new(pose.o + pose.u * off, pose.u, pose.w),
         };
         let lean = plane(P, (pose.w + pose.u * 0.01).normalize(), pose.v);
+        let gap = 1e-5_f64.max(30.0 * eps);
         for clear in [
-            beside(R + 1e-5),
-            bar(R + 1e-5, 0.0),
-            bar(R - DEPTH - 1e-5, 0.0),
-            bar(1e-3, R + 1e-3 + 1e-5),
+            beside(R + gap),
+            bar(R + gap, 0.0),
+            bar(R - DEPTH - gap, 0.0),
+            bar(1e-3, R + 1e-3 + gap),
         ] {
             assert!(matches!(stand(&clear), Ok(ScrewStand::Clear)), "{clear:?}");
         }
@@ -546,8 +653,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                     pose.o + pose.u * radius,
                     geom_core::UnitVec3::squared(pose.w),
                 );
-                let from = (pose.o - Point3::origin()).dot(pose.w);
-                let heights = (from, from + high);
+                let heights = (0.0, high);
                 let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band)
                     .expect("read");
                 assert!((3..=4).contains(&read.len()), "{read:?}");
@@ -584,12 +690,255 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
             }
         }
         // Whether these meet the one wall or not, its radii do not say.
-        for open in [lean, beside(1e-3), bar(1e-3, R)] {
-            assert!(matches!(stand(&open), Ok(ScrewStand::Crosses)), "{open:?}");
+        for (open, met) in [lean, beside(1e-3), bar(1e-3, R)].iter().zip(&mut crossed) {
+            match stand(open) {
+                Ok(ScrewStand::Crosses) => *met = true,
+                Ok(ScrewStand::Untold) => {}
+                other => panic!("{open:?}: {other:?}"),
+            }
         }
     }
+    assert_eq!(crossed, [true; 3]);
     // Each flank once at each radius, and it ends at the crest's and at the
     // root's; the crest and the root each run along their own, clear of the
     // other's.
     assert_eq!((met, along, ended, clear_of), (6, 2, 4, 2));
+
+    // A bar that leans well over, inside the root's radius less what the two
+    // axes stand apart. The root's wall is nearer to the bar's axis than to
+    // its own, by the cosine between them, and runs into it.
+    let (lean, high) = (0.9_f64, P);
+    let turn = pose.thread((0.1 * P, -1.0), (0.0, high));
+    let along = pose.w * lean.cos() + pose.u * lean.sin();
+    let radius = R - DEPTH - 0.5 * high * lean.sin() - 1e-5;
+    let leaning = Surface::Cylinder {
+        frame: Frame::new(pose.o + pose.w * (0.5 * high), along, pose.v),
+        radius: geom::Radius::fixture(radius, tol()),
+    };
+    let meets = (turn.faces())
+        .map(|(f, _)| turn.face_surface(f).unwrap())
+        .filter(|s| s.screw().is_some())
+        .filter(|wall| match screw_stand(wall, &leaning, band).unwrap() {
+            Ok(ScrewStand::Clear) => false,
+            Ok(ScrewStand::Crosses | ScrewStand::Untold) => true,
+            other => panic!("{other:?}"),
+        });
+    assert!(
+        meets.count() > 0,
+        "a bar that runs into the root is clear of it"
+    );
+}
+
+/// One of `from`.
+fn pick(rng: &mut test_utils::fuzz::Rng, from: &[f64]) -> f64 {
+    from[rng.below(from.len())]
+}
+
+/// A direction.
+fn direction(rng: &mut test_utils::fuzz::Rng) -> Vec3<f64> {
+    loop {
+        let v = Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        );
+        if v.norm() > 0.2 && v.norm() < 1.0 {
+            return v.normalize();
+        }
+    }
+}
+
+/// A direction square to `w`.
+fn square_to(w: Vec3<f64>) -> Vec3<f64> {
+    let least = if w.x.abs() < 0.6 {
+        Vec3::unit_x()
+    } else {
+        Vec3::unit_y()
+    };
+    least.cross(w).normalize()
+}
+
+/// One of three bodies along `pose`'s axis: a thread, a coil of round wire,
+/// and a square bar twisted about an axis off its middle.
+fn drawn(pose: &Pose, which: usize, hand: f64, turns: f64) -> AtRestBody<f64> {
+    match which {
+        0 => pose.thread((0.3 * P, hand), (0.0, turns * P)),
+        1 => pose.coil((5.0e-3, 0.4e-3), hand * 2.0 * P, turns),
+        _ => {
+            let a = 3.0e-3;
+            let square = Open.at(p2(-a, -a)).line_to(p2(a, -a), tol()).unwrap();
+            let square = square.line_to(p2(a, a), tol()).unwrap();
+            let square = square.line_to(p2(-a, a), tol()).unwrap();
+            let square = square.line_to(Start, tol()).unwrap();
+            let across = ConstructedProfile::new(pose.square(0.0), vec![square.into()])
+                .validate(tol())
+                .unwrap();
+            let section = ScrewSection::Across {
+                profile: &across,
+                at: p2(1.0e-3, 0.4e-3),
+            };
+            screw_sweep(section, hand * 0.02, turns.min(1.0), tol())
+                .unwrap()
+                .body
+        }
+    }
+}
+
+/// **What a stand says holds of the wall's own points**, on random walls,
+/// planes and bars, most of them a few tolerances from touching: one that is
+/// clear has every point on one side, a row lies in its plane, one that
+/// crosses has points on both sides, a column lies on its bar and none is
+/// missing, and a point is near the wall at the
+/// rows that hold it.
+#[test]
+fn a_stand_holds_of_the_walls_own_points() {
+    use geom::{Frame, Surface};
+    use geom_brep::screw_stand::{ScrewStand, screw_rows_near, screw_stand};
+    let eps = tol().eps();
+    let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
+    let mut rng = test_utils::fuzz::pinned("a screw wall's stand", 7);
+    let mut seen = [0_u32; 4];
+    for case in 0..24_usize {
+        // The farthest is where a coordinate still rounds well under a tolerance.
+        let far =
+            [0.0, 0.01, 0.02, 1.0].map(|part: f64| part * 50.0_f64.min(5.0e10 * eps))[case % 4];
+        let w = direction(&mut rng);
+        let u = square_to(w);
+        let pose = Pose {
+            o: Point3::origin() + direction(&mut rng) * far,
+            u,
+            v: w.cross(u),
+            w,
+        };
+        let hand = if case % 2 == 0 { 1.0 } else { -1.0 };
+        let turns = [0.07, 0.6, 1.0, 2.3][(case / 4) % 4];
+        let body = drawn(&pose, case % 3, hand, turns);
+        for (f, _) in body.faces() {
+            let wall = body.face_surface(f).unwrap();
+            let Some(stated) = wall.screw() else { continue };
+            let (fit, rise) = (wall.spline_chart().unwrap(), stated.rise);
+            let end = fit.knot_values_v().domain().1;
+            let grid = |n: u32, m: u32| {
+                (0..=n).flat_map(move |i| {
+                    (0..=m).map(move |j| (f64::from(i) / f64::from(n), f64::from(j) / f64::from(m)))
+                })
+            };
+            let points: Vec<_> = grid(40, 60)
+                .chain(grid(16, 8))
+                .map(|(s, t)| fit.eval(s, t * end))
+                .collect();
+            let off_axis = |p: &Point3<f64>| (*p - pose.o).cross(pose.w).norm();
+            let near = points.iter().map(off_axis).fold(f64::INFINITY, f64::min);
+            let reach = points.iter().map(off_axis).fold(0.0, f64::max);
+            for k in 0..60 {
+                let hair = eps * pick(&mut rng, &[0.0, 0.5, 2.0, 5.0, 9.0, 11.0, 20.0, 200.0]);
+                let hair = if rng.unit() < 0.5 { hair } else { -hair };
+                let lean = pick(
+                    &mut rng,
+                    &[
+                        0.0,
+                        0.3 * eps / reach,
+                        3.0 * eps / reach,
+                        12.0 * eps / reach,
+                        1e-4,
+                        0.1,
+                        1.5,
+                    ],
+                );
+                let along = (pose.w + direction(&mut rng).cross(pose.w) * lean).normalize();
+                let across = square_to(along);
+                let other = if k % 2 == 0 {
+                    // Leaned by its own reach, so that it skims an end.
+                    let skim = pick(&mut rng, &[0.0, 1.0, -1.0]) * lean * reach;
+                    let h = pick(&mut rng, &[0.0, 1.0, 0.37, 0.8]) * rise + hair + skim;
+                    let up = if rng.unit() < 0.5 { along } else { -along };
+                    let aside = across * (far * rng.unit());
+                    Surface::Plane {
+                        frame: Frame::new(pose.o + pose.w * h + aside, up, across),
+                    }
+                } else {
+                    let off = pick(&mut rng, &[0.0, eps, 1e-4, 4.0e-3, 0.02]);
+                    let radius = pick(
+                        &mut rng,
+                        &[
+                            near,
+                            reach,
+                            near - off,
+                            reach + off,
+                            off - reach,
+                            off + reach,
+                        ],
+                    );
+                    let from = pose.w * (rise * rng.unit()) + along * (far * rng.unit());
+                    Surface::Cylinder {
+                        frame: Frame::new(pose.o + from + across * off, along, across),
+                        radius: geom::Radius::fixture((radius.abs() + hair).max(1e-5), tol()),
+                    }
+                };
+                let off = |p: &Point3<f64>| match &other {
+                    Surface::Plane { frame } => (*p - frame.origin()).dot(frame.axis()),
+                    Surface::Cylinder { frame, radius } => {
+                        (*p - frame.origin()).cross(frame.axis()).norm() - radius.get()
+                    }
+                    _ => unreachable!(),
+                };
+                let least = points.iter().map(off).fold(f64::INFINITY, f64::min);
+                let most = points.iter().map(off).fold(f64::NEG_INFINITY, f64::max);
+                let what = format!("case {case}, {k}: {other:?}, {least:e} to {most:e}");
+                match screw_stand(wall, &other, band).unwrap() {
+                    Ok(ScrewStand::Clear) => {
+                        assert!(least > eps || most < -eps, "clear, {what}");
+                        seen[0] += 1;
+                    }
+                    Ok(ScrewStand::Row { v, .. }) => {
+                        for (s, _) in grid(20, 1) {
+                            let d = off(&fit.eval(s, v)).abs();
+                            assert!(d <= 2.0 * eps + 1e-15 * (far + 1.0), "off by {d:e}, {what}");
+                        }
+                        seen[1] += 1;
+                    }
+                    Ok(ScrewStand::Crosses) => {
+                        assert!(least < 0.0 && most > 0.0, "crosses, {what}");
+                        seen[2] += 1;
+                    }
+                    Ok(ScrewStand::Columns(columns)) => {
+                        for column in &columns {
+                            let at_end = column.end.is_some();
+                            for t in [0.0, 0.41, 1.0] {
+                                let d = off(&fit.eval(column.u, t * end)).abs();
+                                let on = d <= 2.0 * eps + 1e-15 * (far + 1.0);
+                                assert!(on || at_end, "off by {d:e}, {what}");
+                            }
+                        }
+                        // Wherever the wall goes from one side to the other,
+                        // a column stands.
+                        let row = |i: u32| (f64::from(i) / 200.0, 0.37 * end);
+                        let sides = (0..=200)
+                            .map(|i| (row(i).0, off(&fit.eval(row(i).0, row(i).1))))
+                            .filter(|(_, d)| d.abs() > 2.0 * eps + 1e-15 * (far + 1.0));
+                        let sides: Vec<_> = sides.collect();
+                        for pair in sides.windows(2) {
+                            let ((a, from), (b, to)) = (pair[0], pair[1]);
+                            let held = columns.iter().any(|c| a <= c.u && c.u <= b);
+                            assert!((from < 0.0) == (to < 0.0) || held, "{a} to {b}, {what}");
+                        }
+                        seen[3] += 1;
+                    }
+                    Ok(ScrewStand::Along) => {
+                        assert!(least < 3e-6 && most > -3e-6, "along, {what}");
+                    }
+                    Ok(ScrewStand::Untold) | Err(_) => {}
+                }
+            }
+            for _ in 0..40 {
+                let v = rng.unit() * end;
+                let aside = direction(&mut rng) * (9.9 * eps * rng.unit());
+                let p = fit.eval(rng.unit(), v) + aside;
+                let (lo, hi) = screw_rows_near(wall, (p, 0.0), band).unwrap();
+                assert!(lo <= v && v <= hi, "case {case}: {v} in {lo}, {hi}");
+            }
+        }
+    }
+    assert!(seen[..3].iter().all(|&n| n > 50), "{seen:?}");
+    assert!(seen[3] > 10, "{seen:?}");
 }

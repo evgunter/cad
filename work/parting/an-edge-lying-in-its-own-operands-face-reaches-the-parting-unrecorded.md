@@ -2,10 +2,11 @@
 id: an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded
 kind: issue
 title: An edge lying in a face of its own operand reaches the parting with no record, so only the geometric reading parts it
-status: open
+status: dispatched
 opened: 2026-11-01
 priority: P1
 cost: M
+branch: parting/records-only
 ---
 
 

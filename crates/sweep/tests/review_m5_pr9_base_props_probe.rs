@@ -22,10 +22,7 @@ fn symmetric_double_rim_split_volume_at_base() {
         .unwrap();
     let mut body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

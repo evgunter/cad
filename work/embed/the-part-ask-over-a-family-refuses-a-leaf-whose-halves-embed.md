@@ -21,7 +21,7 @@ face read `(0, x)` over the family, so not past the band.
 - The tilted cut (`a_tilted_cut_is_read_through_the_door_interval`), leaf
   `[-0.2, 0]`: `3v1`/`12v3`, stranger `18v3`, read `(0, 0.91)`. Leaf
   `[-0.4, -0.2]`: `3v1`/`6v1`, stranger `23v1`, read `(0, 0.61)`.
-- The same cut with a pocket (`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip`),
+- The same cut with a pocket (`a_tilted_cut_with_a_pocket_parts_nowhere`),
   leaves `[-0.1, 0]`, `[-0.15, -0.1]` (two bodies) and `[-0.2, -0.15]`.
 
 **No member is that near.** Each leaf's two halves embed, and between them they hold

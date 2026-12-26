@@ -40,7 +40,9 @@ pub(super) fn screw_heights<T: geom_brep::ScalarLanes>(
     let Some(stated) = surface.screw() else {
         return Ok(Heights::Shared);
     };
-    let up = stated.screw.frame.axis();
+    // Heights are read from the axis's own point, and not from the world's
+    // origin, however far off that is.
+    let (from, up) = (stated.screw.frame.origin(), stated.screw.frame.axis());
     // cover-reader: refuses — a wall's boundary's cover's heights along its axis: looser closes the gap that parts the pair, refusing the grant
     let Ok(boundary) = crate::cover::boundary_cover(y, face) else {
         return Ok(Heights::Shared);
@@ -53,7 +55,11 @@ pub(super) fn screw_heights<T: geom_brep::ScalarLanes>(
             };
             // The face's own support is exact where its cover is a hull.
             // cover-reader: refuses — a face's reach along a wall's axis: looser closes the gap that parts the pair, refusing the grant
-            let reach = |e| crate::cover::face_reach_along(x, f, &cover, e, band);
+            let reach = |e| {
+                let cover = cover.range_along(from, e).1;
+                crate::cover::face_support_along(x, f, from, e, band)
+                    .map_or(cover, |own| cover.min(own))
+            };
             (-reach(-up), reach(up))
         }
         Part::Edge(e) => {
@@ -61,9 +67,9 @@ pub(super) fn screw_heights<T: geom_brep::ScalarLanes>(
             let Ok(cover) = crate::cover::edge_cover(x, e) else {
                 return Ok(Heights::Shared);
             };
-            cover.range_along(up)
+            cover.range_along(from, up)
         }
     };
-    geom_brep::screw_stand::screw_parts(surface, boundary.range_along(up), other, band)
+    geom_brep::screw_stand::screw_parts(surface, boundary.range_along(from, up), other, band)
         .unwrap_or(Ok(Heights::Shared))
 }

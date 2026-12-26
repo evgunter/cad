@@ -44,7 +44,10 @@
 //!
 //! An edge lying on a leg's own circle — the leg runs along it — grazes
 //! where the path reaches it; a first leg that turns at its corner short
-//! of it does not.
+//! of it does not. A parallel past twice the band from a parallel leg is not
+//! on it, and is no meeting, read by the distance between the two circles
+//! ([`region::Course::clear_of`]): by the torus's top and bottom circles
+//! their planes are one to second order, and do not tell them apart.
 //!
 //! The paths read every loop of the face at once, rings included. An
 //! edge both of whose sides are the face (a seam) is no boundary of it
@@ -87,7 +90,9 @@
 //! Past that, every reading is about one path ([`crate::ray_walk`]): a
 //! closest crossing at a vertex, a tie with the closest crossing, a
 //! crossing at the path's start or within the band of its corner, a
-//! tangency of a leg with an edge, a root or a component in band, or a
+//! tangency of a leg with an edge (not of an edge with another curve that
+//! what it is read across cuts from the torus, [`region::meetings`]), a
+//! root or a component in band, or a
 //! leg running along an edge grazes; a path that meets no edge gives nothing to read; and the next
 //! is tried.
 //!
@@ -105,8 +110,9 @@
 //!   face side at the closest crossing, at the tube's radius.
 //! - `TorusRegionRead::Component`: which of the two curves that a plane,
 //!   or the sphere square to the torus along a parallel leg, cuts from the
-//!   torus a root lies on, and an edge's offset from a leg's plane it is
-//!   parallel to.
+//!   torus a root lies on, an edge's offset from a leg's plane it is
+//!   parallel to, and a parallel's distance from a parallel leg, on the band
+//!   padded by its own top.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from
@@ -163,6 +169,7 @@ use crate::body::Body;
 use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, LegFamily, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
@@ -174,6 +181,8 @@ use crate::spiric_oval::SpiricOval;
 geom_core::decisions! {
     /// Where a point lies against a torus face's boundary.
     pub enum TorusRegionRead {
+        /// A point is on the face's boundary, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the boundary is in the face, whichever ray
         /// read it.
         Read,
@@ -193,6 +202,8 @@ geom_core::decisions! {
         ArcSpan,
         /// A circle span's two readings disagree.
         ArcStraddle,
+        /// A circle edge winds past a whole turn.
+        ArcWound,
         /// The point is an end of a spiric edge.
         SpiricEnd,
         /// The point is clear of a piece of a spiric edge.
@@ -256,14 +267,12 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// its certified carrier, and crossed by the curve × face table's ring
 /// composite at the region's scalar ([`region::meetings`]).
 ///
-/// Null scaffolding, a zero-length copy of a vertex (its two ends on one
-/// point), bounds nothing and is left out; an uncertified edge between
-/// two points answers `None`.
+/// `None` too where [`region::boundary`] reads a gap in the boundary.
 ///
 /// # Errors
 ///
-/// [`PointInSolidError::CorruptFace`] for a surface that is not a torus,
-/// or an outer loop with no cycle.
+/// [`PointInSolidError::CorruptFace`] for a surface that is not a torus; a
+/// face with no outline as [`region::boundary`] refuses it.
 ///
 /// # Panics
 ///
@@ -276,6 +285,22 @@ pub(crate) fn torus_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<TorusFaceRegion<T>>, PointInSolidError> {
+    torus_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`torus_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`torus_face_region`].
+///
+/// # Panics
+///
+/// As [`torus_face_region`].
+pub(crate) fn torus_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<TorusFaceRegion<A::At>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
     let surface = f
@@ -289,11 +314,11 @@ pub(crate) fn torus_face_region<T: Decide>(
         geom::CurveKind::Spiric,
         geom::CurveKind::Nurbs,
     ];
-    let Some(edges) = region::boundary(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     Ok(Some(TorusFaceRegion::on(
-        Charted::record(f.record().surface, surface),
+        Charted::record(f.record().surface, &A::surface(surface)),
         f.sense(),
         edges,
     )))
@@ -306,7 +331,11 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
+    pub(crate) fn on(
+        charted: Charted<T>,
+        sense: geom_brep::FaceSense,
+        edges: Vec<Edge<T>>,
+    ) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
@@ -343,6 +372,24 @@ impl<T: Decide> TorusFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }
@@ -365,13 +412,13 @@ impl<T: Decide> TorusFaceRegion<T> {
             return Ok(None);
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
-        if self.on_boundary(foot.at(), band)? {
+        if self.on_boundary(TorusRegionRead::OnBoundary, foot.at(), band)? {
             return Ok(None);
         }
         if region::slits_only(&self.edges) {
             return Ok(Some(true));
         }
-        region::walk(self, foot, band).map(Some)
+        region::walk(self, foot, placed, band).map(Some)
     }
 
     fn frame(&self) -> geom::Frame<T> {
@@ -487,17 +534,22 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         band: Band,
     ) -> Result<(Round<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
-        let target = QueryFoot::read(surface, target, band);
-        let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
+        let (up, vp) = (p.uv().x, p.uv().y);
         let (leg, corner) = match first {
-            LegFamily::Parallels => (
-                self.parallel(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
-            ),
-            LegFamily::Crossing => (
-                self.meridian(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
-            ),
+            LegFamily::Parallels => {
+                let ut = QueryFoot::read(surface, target, band).uv().x;
+                (
+                    self.parallel(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
+                )
+            }
+            LegFamily::Crossing => {
+                let vt = region::level(surface, target, band);
+                (
+                    self.meridian(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
+                )
+            }
         };
         let end = End {
             place: leg.course.arc(corner.at()),
@@ -583,6 +635,11 @@ mod crest_leg_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "off_leg_rows.rs"]
+mod off_leg_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::entity::{EdgeKey, LoopKey};
@@ -618,6 +675,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -738,6 +796,7 @@ mod tests {
                 turn: crate::region::fixture_turn(t0, t1),
                 forward,
                 slit: false,
+                covered: Default::default(),
             }
         }
 
@@ -943,6 +1002,47 @@ mod tests {
         Point3::new(rho * cu, rho * su, MINOR * sv)
     }
 
+    /// **A point joined to one already placed reads its own side**
+    /// ([`region::Path::Joined`]): on a patch of the torus and off it. A
+    /// path's meridian is a whole circle of the tube, so a band's rims are
+    /// in the way of every one.
+    #[test]
+    fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let ((u0, u1), (v0, v1)) = ((0.3, 1.1), (0.4, 1.2));
+        let along = |v, forward, key| Edge {
+            t0: u0,
+            t1: u1,
+            turn: crate::region::fixture_turn(u0, u1),
+            ..parallel(v, forward, key)
+        };
+        let round = |u, forward| Edge {
+            forward,
+            ..meridian_arc(u, (v0, v1))
+        };
+        let region = region(
+            R,
+            MINOR,
+            vec![
+                along(v0, true, 1),
+                round(u1, true),
+                along(v1, false, 2),
+                round(u0, false),
+            ],
+        );
+        let points: Vec<_> = [-2.0, 0.3, 0.5, 1.1, 2.6]
+            .iter()
+            .flat_map(|&v| [-2.0, 0.32, 0.7, 1.4].map(|u| at(u, v)))
+            .collect();
+        let joined = region::joined_as_alone(
+            "patch",
+            (&region, &points),
+            |p, placed| region.contains_beside(p, placed, b),
+            b,
+        );
+        assert!(joined > points.len(), "{joined} joined");
+    }
+
     /// **A point off the torus reads as its foot**: ten times the band's
     /// escalation off along the tube's normal, every lattice point clear
     /// of the fillet band's rims reads the side its foot reads, and a
@@ -1028,6 +1128,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         };
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
@@ -1161,6 +1262,7 @@ mod tests {
                 turn: crate::region::fixture_turn(0.0, TAU),
                 forward,
                 slit: false,
+                covered: Default::default(),
             };
             let point = |phi: f64, t: f64| {
                 let (s, c) = t.sin_cos();
@@ -1248,6 +1350,7 @@ mod tests {
             turn: crate::region::fixture_turn(t0, t1),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -1367,6 +1470,96 @@ mod tests {
         }
     }
 
+    /// **A point just past the crest, beside a corner, reads its side off
+    /// the first path aimed along its parallel**, the fifth of the schedule,
+    /// after the four legs of its own. The patch
+    /// `0.4 < u < 2.9`, `0.3 < v < π/2` ends at the crest, and the point
+    /// stands `1.1e-8` or more past it, over ten times the band, and
+    /// `3e-10` past the corner's meridian, inside it. So neither meridian
+    /// leg reads it. Its parallel lies in the crest's own plane to `1e-16`
+    /// and never comes nearer than that `1.1e-8` to the crest: read as
+    /// running along it, every path of the schedule is set aside.
+    #[test]
+    fn a_point_past_the_crest_beside_a_corner_reads_its_side_at_once() {
+        let b = Band::new(5e-10, 1e-9).unwrap();
+        let (us, vs) = ((0.4, 2.9), (0.3, FRAC_PI_2));
+        let mut sides = [meridian_arc(us.1, vs), meridian_arc(us.0, vs)];
+        sides[1].forward = false;
+        for (side, key) in sides.iter_mut().zip([3, 4]) {
+            side.edge = EdgeKey::from(KeyData::from_ffi(key));
+        }
+        let mut edges = vec![
+            parallel_arc(vs.0, us, true, 1),
+            parallel_arc(vs.1, us, false, 2),
+        ];
+        edges.extend(sides);
+        let region = region(R, MINOR, edges);
+        for off in [1.1e-8, 2.2e-8, 3.3e-8, 1e-6] {
+            for u in [us.0 - 3e-10 / R, us.0 + 3e-10 / R, us.1 + 3e-10 / R] {
+                let p = at(u, vs.1 + off / MINOR);
+                assert_eq!(region.contains(p, b), Ok(Some(false)), "{off:e} off at {u}");
+                let tried = region::schedule(&region)
+                    .position(|path| region::read_path(&region, foot(&region, p), path, b).is_ok());
+                assert_eq!(tried, Some(4), "{off:e} off at {u}: the paths set aside");
+            }
+        }
+    }
+
+    /// **A leg slips through no corner beside an edge that stands off the
+    /// torus.** A patch over `0.4 < u < 2` whose lower parallel stands `n`
+    /// bands off along the normal and `t` over the leg, its meridians ending
+    /// `l` over the leg and `r` under it, each end within the band of one vertex
+    /// that is within the band of the parallel's. The leg passes under the one
+    /// and over the other. From a point well outside the patch it must not read
+    /// inside.
+    ///
+    /// Read by its distance from the leg alone, the parallel is past the band
+    /// and called clear, and the leg then meets the far meridian from within.
+    #[test]
+    fn a_leg_slips_through_no_corner_beside_an_edge_off_the_torus() {
+        let b = 1e-9;
+        let band = Band::new(0.5 * b, b).unwrap();
+        let corners = [
+            (0.99, 0.2, 1.6, -1.25),
+            (1.0, 0.7, 1.6, -1.02),
+            (0.99, 0.3, 1.6, -1.3),
+            (0.9, 0.5, 1.6, -1.1),
+            (0.0, 1.05, 1.1, -0.9),
+            (0.0, 0.2, 1.6, -1.25),
+        ];
+        for (n, t, l, r) in corners {
+            for v0 in [0.0, 0.8, FRAC_PI_2, 2.0] {
+                for off in [n, -n] {
+                    let (us, v1) = ((0.4, 2.0), v0 + 1.0);
+                    let over = |bands: f64| v0 + bands * b / MINOR;
+                    let mut low = parallel_arc(over(t), us, true, 1);
+                    let (sin, cos) = sin_cos(over(t));
+                    let tube = MINOR + off * b;
+                    low.carrier = geom::Curve3::circle(
+                        Point3::new(0.0, 0.0, tube * sin),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        geom_core::Size::fixture(R + tube * cos),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    );
+                    let mut left = meridian_arc(us.0, (over(l), v1));
+                    left.forward = false;
+                    let region = region(
+                        R,
+                        MINOR,
+                        vec![
+                            low,
+                            meridian_arc(us.1, (over(r), v1)),
+                            parallel_arc(v1, us, false, 3),
+                            left,
+                        ],
+                    );
+                    let got = region.contains(at(-1.0, v0), band);
+                    assert_ne!(got, Ok(Some(true)), "{off} off, {t}, {l}, {r} at v {v0}");
+                }
+            }
+        }
+    }
+
     /// **A leg ending in band of an edge's plane sets the path aside.** A
     /// parallel leg read across a meridian arc's plane, bounded so its end
     /// lies `5e-9` (in the band's gap) short of that plane: the leg's
@@ -1400,30 +1593,37 @@ mod tests {
         );
     }
 
-    /// **A leg's plane tangent to the torus along an edge escalates in
-    /// band.** The parallel leg round the tube's top lies in the plane
-    /// `z = r`, which touches the torus along that circle; an edge on the
-    /// parallel whose height is `r − g`, `g` in the band's gap, is parallel
-    /// to the plane at an offset the band cannot call: the crossing
-    /// reading's pose escalates on it, and the path is set aside on that
-    /// margin, never read as no crossing.
+    /// **A parallel edge is read against a parallel leg by the distance
+    /// between the two, and escalates in band of it.** `g` is in the band's
+    /// gap. By the outer equator an edge `g` over the leg's plane is `g` from
+    /// the leg: whether it lies in that plane is no reading the band can
+    /// call, and the path is set aside on that margin, never read as no
+    /// crossing. By the tube's top, whose plane touches the torus along the
+    /// leg, an edge `g` under it is `√(2·r·g)`, some `7e-5`, from the leg,
+    /// and is no crossing of it.
     #[test]
-    fn a_plane_tangent_along_an_edge_escalates_in_band() {
+    fn a_parallel_edge_is_read_by_its_distance_from_a_parallel_leg() {
         let b = Band::new(1e-9, 1e-8).unwrap();
         let g = 0.5 * (b.zero() + b.escalate());
-        let edge = parallel((1.0 - g / MINOR).asin(), true, 9);
-        let region = holding(edge.clone());
-        let leg = region
-            .parallel(foot(&region, at(0.3, core::f64::consts::FRAC_PI_2)), true)
-            .unwrap();
-        let got = region::landings(&region, &edge, &leg, b);
+        let read = |edge_v: f64, leg_v: f64| {
+            let edge = parallel(edge_v, true, 9);
+            let region = holding(edge.clone());
+            let leg = region.parallel(foot(&region, at(0.3, leg_v)), true);
+            region::landings(&region, &edge, &leg.unwrap(), b)
+        };
+        let got = read((g / MINOR).asin(), 0.0);
         assert!(
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
                     if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
             ),
-            "{got:?}"
+            "by the equator: {got:?}"
+        );
+        let got = read((1.0 - g / MINOR).asin(), FRAC_PI_2);
+        assert!(
+            matches!(&got, Ok(none) if none.is_empty()),
+            "by the top: {got:?}"
         );
     }
 
@@ -1453,6 +1653,7 @@ mod tests {
             turn: crate::region::fixture_turn(-2.5, 2.5),
             forward: true,
             slit: false,
+            covered: Default::default(),
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
@@ -1667,19 +1868,10 @@ mod tests {
     }
 
     /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
-    /// count: 35 while a leg's plane squared its curve's normal again
-    /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
-    /// curve's frame holds it; either re-square (the whole frame, or the
-    /// normal alone) puts it back to 35. With the plane door's roots
-    /// posed from the belly ([`geom::ConicPoly::roots_from`]) beside it,
-    /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
-    /// 19 with both from the pinned `libm`; 28 since the patch's frames'
-    /// seams are squared as `a × (u × a)`: the 19 stand, and nine more
-    /// queries on the parallel legs `v0` and `v1` (stations 0.02 to 0.95,
-    /// eight `1e-8` inside and one outside) have one frame refuse at
-    /// `geom_brep::EdgeFacePose::PlaneOffset` where another answers, the frames'
-    /// last bits choosing which. The row asserts that no frame answers
-    /// against another.
+    /// count: the queries at the band's escalation that some frame answers or
+    /// refuses otherwise than the first, by its last bits. It may rise or fall
+    /// with nothing wrong. What must hold is the row's other assertion, that
+    /// no frame answers against another.
     const KEPT_TORUS: usize = 28;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
@@ -1928,6 +2120,7 @@ mod tests {
                 turn: None,
                 forward,
                 slit: false,
+                covered: Default::default(),
             })
         };
         let edges = vec![circle(0.0, 1.0, true, 1), circle(phi1, 2.0, false, 2)];

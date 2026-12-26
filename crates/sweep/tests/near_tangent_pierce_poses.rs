@@ -497,7 +497,7 @@ type Pose = (&'static str, usize, f64, f64);
 /// escalation, by ε: on the zero band's edge (`|d| = ε`), the
 /// [`EDGE_ON_FACES`] class — the section edge from the pierce to the far
 /// vertex measures its end one rounding past the band (about `ε + 2e-16`
-/// m at ε = 1e-9), in certification arithmetic, so limb 2 escalates on
+/// m at ε = 1e-9), in certification arithmetic, so the edge escalates on
 /// that measured value (`Escalated` on `HullValue`, which the boolean
 /// refuses as `Escalated` on `EdgeOnFaces`), the input ambiguous
 /// at this ε. No other run of these poses refuses on it.
@@ -520,38 +520,27 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     (
         1e-6,
         ("Lmirror", 1, 0.0, -1e-6),
-        &[
-            "prism ∪ cube",
-            "prism ∩ cube",
-            "cube ∩ prism",
-            "prism ∖ cube",
-            "cube ∖ prism",
-        ],
+        &["prism ∪ cube", "cube ∩ prism", "prism ∖ cube"],
     ),
     (
         1e-6,
         ("Ltop", 0, 12.0, -1e-6),
-        &[
-            "prism ∪ cube",
-            "cube ∪ prism",
-            "cube ∩ prism",
-            "prism ∖ cube",
-        ],
+        &["prism ∪ cube", "cube ∩ prism", "prism ∖ cube"],
     ),
 ];
 
-/// Whether a run's refusal is limb 2's measured in-band escalation as
+/// Whether a run's refusal is the edge's measured in-band escalation as
 /// the boolean reads it: `Escalated` on [`BooleanDecision::EdgeOnFaces`],
-/// decided by limb 2's value predicate (`geom_brep::SectionLimbRead::HullValue`) — the section
+/// decided by a line's end against a plane (`geom_brep::WithinBandRead::LineEnd`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
-    refusal.contains("Escalated { decision: EdgeOnFaces")
-        && refusal.contains("predicate: Some(\"geom_brep::SectionLimbRead::HullValue\")")
+    refusal.contains("Escalated(AskedReading { decision: EdgeOnFaces")
+        && refusal.contains("predicate: Some(\"geom_brep::WithinBandRead::LineEnd\")")
 }
 
 /// **The band-edge runs escalate on the measured value**
 /// ([`BAND_EDGE_RUNS`]): at their ε each pinned pose's runs that refuse
-/// on limb 2's measured value ([`measured_in_band`]) are exactly the pinned ones,
+/// on their ends' measured value ([`measured_in_band`]) are exactly the pinned ones,
 /// and none of them reads as the kernel's limit.
 #[test]
 fn the_band_edge_runs_escalate_on_the_measured_value() {
@@ -609,29 +598,6 @@ fn the_pierce_germs_witnesses_build_every_run() {
 
 #[test]
 fn the_edge_and_twin_witnesses_build() {
-    // Pinned red at 1e-6: since PR 10097 (a stretch's probe step taken to
-    // 29/128 of the escalation) the `d = -1e-7` witness builds three of
-    // its six runs, where its parent built all six. The three prism-first
-    // runs refuse: at PR 10097 a curved pierce as unsupported, on main an
-    // escalated vertex crossing read 9.6e-6 m off, in band. The PR names
-    // no such move (`work/scalar/the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the edge and twin witnesses",
-        &[
-            "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
-            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
-            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
-            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
-            "predicate: Some(\"topo::ContainRead::Vertex\")",
-        ],
-        the_edge_and_twin_witnesses_build_row,
-    );
-}
-
-/// The row [`the_edge_and_twin_witnesses_build`] runs, under its pin.
-fn the_edge_and_twin_witnesses_build_row() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()

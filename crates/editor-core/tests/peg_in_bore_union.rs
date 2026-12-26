@@ -9,9 +9,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, ValuePayload, evaluate,
+    RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -56,6 +57,7 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: peg_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_profile) = insert(
@@ -74,6 +76,7 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block) = fixture::slid(doc, peg, block, [0.0, 0.0, -0.5]);

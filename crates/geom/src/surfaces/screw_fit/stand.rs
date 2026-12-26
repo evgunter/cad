@@ -12,6 +12,7 @@ use super::{DEGREE, ScrewNet, piece_series, point, points};
 
 /// Into how many equal parts a span of the section is cut to read how near
 /// the axis it comes.
+// work-bound: unspendable — every part is read, and how tight the radii are turns on how many
 const PARTS: u32 = 8;
 
 /// Between which distances from the axis a screw's wall lies, in metres
@@ -64,7 +65,7 @@ impl ScrewNet {
         // The section's coordinates are in a frame that is square only as
         // far as its numbers are.
         let turn = self.turn().square_range.sqrt();
-        let (off, skew, one) = (point(self.net_sup), point(self.skew()), point(1.0));
+        let (off, skew, one) = (point(self.net_sup), point(self.skew), point(1.0));
         let near = certified_lo((point(near) * turn - off) / (one + skew)).max(0.0);
         let far = certified_hi((point(far) * turn + off) / (one - skew));
         (near.is_finite() && far.is_finite()).then_some(WallRadii { near, far })
@@ -89,7 +90,15 @@ impl ScrewNet {
 /// How many times a part of the section that may reach a radius and does
 /// not climb or fall through it all along is halved before it is given up:
 /// past the last the part is a rounding of the chart's.
+// work-bound: cap — the columns are not shown (`ScrewNet::columns_at`), and the cylinder refuses as one that runs along the wall
 const HALVINGS: u32 = 48;
+
+/// How many parts of the section are read for its columns, at most: so many,
+/// and so many again for each span. A turning point of the section takes
+/// about a hundred. A stretch that keeps one radius but for the fit's
+/// rounding, which rises and falls in every part of it, would take millions.
+// work-bound: cap — the columns are not shown (`ScrewNet::columns_at`), and the cylinder refuses as one that runs along the wall
+const PARTS_READ: (usize, usize) = (4096, 64);
 
 /// A column of a screw's wall where its flat section reaches a radius
 /// ([`ScrewNet::columns_at`]).
@@ -134,7 +143,8 @@ impl ScrewNet {
     /// every other part of the wall the distance from the axis is decided
     /// off the radius, and about each column it only rises or only falls.
     /// `None` where that is not shown: the section touches the radius, runs
-    /// along it, or a number that it needs is not finite. A part of the wall
+    /// along it, or as good as does ([`PARTS_READ`]), or a number that it needs
+    /// is not finite. A part of the wall
     /// within `room` of the radius counts as one that may reach it.
     ///
     /// A column whose part runs to an end of the chart says how far the wall
@@ -153,7 +163,7 @@ impl ScrewNet {
             })
             .collect();
         let turn = self.turn().square_range.sqrt();
-        let (slack, skew) = (point(self.net_sup), point(self.skew()));
+        let (slack, skew) = (point(self.net_sup), point(self.skew));
         let wide = |x: Interval| Interval::from_bounds(-certified_hi(x), certified_hi(x));
         let against = |span: usize, (lo, hi): (Interval, Interval)| {
             let (_, c, d) = &series[span];
@@ -179,10 +189,12 @@ impl ScrewNet {
         // The parts that may reach the radius, in order, each rising or
         // falling all along.
         let mut parts: Vec<(Part, bool, Against)> = Vec::new();
+        let mut left = PARTS_READ.0 + PARTS_READ.1 * series.len();
         for (span, (mid, _, _)) in series.iter().enumerate() {
             let (lo, hi) = (held[p + span] - *mid, held[p + span + 1] - *mid);
             let mut open = vec![((lo, hi), 0)];
             while let Some((over, depth)) = open.pop() {
+                left = left.checked_sub(1)?;
                 let read = against(span, over);
                 if sign(read.off, room).is_some() {
                     continue;
@@ -298,7 +310,7 @@ impl ScrewNet {
             return (0.0, f64::INFINITY);
         };
         let r = (q.0.powi(2) + q.1.powi(2)).sqrt() * self.turn().square_range.sqrt();
-        let slack = point(self.net_sup) + r * point(self.skew()) * point(2.0);
+        let slack = point(self.net_sup) + r * point(self.skew) * point(2.0);
         let off = (r - point(radius)).abs();
         (
             certified_lo(off - slack).max(0.0),

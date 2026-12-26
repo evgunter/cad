@@ -23,10 +23,11 @@
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Cmp, CurveKind, CurveKindSet, Dimension, EntityKind, EvalOptions,
     GeomPred, NamePat, Node, ProfileDoc, RecipeNodeId, SegPat, SegTag, SelectRefusal, Selector,
-    SurfaceKindSet, VarEnv, evaluate, select, select_where,
+    SurfaceKindSet, VarEnv, select, select_where,
 };
 use geom::SurfaceKind;
 
@@ -59,6 +60,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let floor = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::Start));
@@ -434,6 +436,7 @@ fn a_face_that_is_no_plane_refuses() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

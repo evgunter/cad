@@ -105,7 +105,7 @@ fn a_spline_circle_turns_as_its_circle_does() {
 fn an_ellipse_on_a_cone_turns_once_however_long_it_is() {
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     for m in [0.3_f64, 0.9, 0.96] {
         let (long, x) = (1.0 / (1.0 - m * m), m / (1.0 - m * m));
