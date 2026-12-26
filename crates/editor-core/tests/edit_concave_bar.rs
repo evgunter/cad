@@ -67,10 +67,13 @@ fn barred_die() -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.262), len(0.512)],
-                radius: len(A),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.262), len(0.512)],
+                    radius: len(A),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

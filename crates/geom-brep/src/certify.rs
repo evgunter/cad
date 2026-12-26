@@ -1040,6 +1040,7 @@ fn row_crossing_verdict<T: Decide>(
                 verdict: Refused::Zero(crate::recourse::Classified {
                     margin: decided.margin,
                     band,
+                    predicate: decided.predicate,
                 }),
             });
         }
@@ -5917,6 +5918,7 @@ fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<Ma
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
                 margin,
+                ..
             }) => Some(margin),
             Ok(_) | Err(_) => None,
         }
@@ -6167,8 +6169,12 @@ fn decide_turn<T: Decide>(
     };
     let not_forward = |refused: NotForward<Escalation<IntervalSpan>>| match refused {
         NotForward::Undecided(cause) => span_escalated(cause.erased()),
-        NotForward::Zero(margin) => CertifyError::IntervalNotForward {
-            verdict: Refused::Zero(Classified { margin, band }),
+        NotForward::Zero(zero) => CertifyError::IntervalNotForward {
+            verdict: Refused::Zero(Classified {
+                margin: zero.margin,
+                band,
+                predicate: zero.predicate,
+            }),
         },
         NotForward::Reversed(margin) => CertifyError::IntervalNotForward {
             verdict: Refused::Negative { margin },
@@ -7024,8 +7030,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 if i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
-                        Ok((DihedralClass::Smooth, margin)) => {
-                            let verdict = Refused::Zero(Classified { margin, band });
+                        Ok((DihedralClass::Smooth, zero)) => {
+                            let verdict = Refused::Zero(Classified {
+                                margin: zero.margin,
+                                band,
+                                predicate: zero.predicate,
+                            });
                             return Err(CertifyError::NotTransverse {
                                 sample: i,
                                 lever: None,
@@ -8462,6 +8472,7 @@ mod tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(0.0),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let below = Refused::Negative {
             margin: MarginDiag::value(-5e-9),
@@ -10316,6 +10327,7 @@ mod tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band: band(),
+                    predicate: crate::WedgeRead::Wedge.erased()
                 }),
             }
         );
@@ -10736,6 +10748,7 @@ mod tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
@@ -10841,7 +10854,13 @@ mod tests {
         use geom_core::interval::certification::Certification;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let point = Interval::point;
-        let zero = |m| Refused::Zero(Classified { margin: m, band });
+        let zero = |m| {
+            Refused::Zero(Classified {
+                margin: m,
+                band,
+                predicate: crate::WedgeRead::TubeMargin.erased(),
+            })
+        };
         let rows = [
             (
                 (1e-9, 0.0),
@@ -10936,6 +10955,7 @@ mod tests {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(m),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             })
         };
         let negative = |m| Refused::Negative {
@@ -10969,6 +10989,7 @@ mod tests {
                         verdict: Refused::Zero(Classified {
                             margin: MarginDiag::enclosure(-2e-10, 3e-10),
                             band,
+                            predicate: geom_core::test_support::StandIn::Reading.erased(),
                         }),
                     },
                     lever(span),
@@ -11012,6 +11033,7 @@ mod tests {
         let straddle = Refused::Zero(Classified {
             margin: MarginDiag::value(0.0),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let lever = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         for at in [
@@ -11663,6 +11685,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(m),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
         };
         let stated = |verdict| CertifyError::StatedInterval {
@@ -11676,6 +11699,7 @@ mod tests {
                 stated(Refused::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 })),
                 Reading::Build,
                 "this edge's parameter interval is not shown to run forward (length 0 m). Recourse: \
@@ -12025,6 +12049,7 @@ mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(0.0),
                         band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 }
                 .ending(Reading::AtRest)
@@ -12209,7 +12234,14 @@ mod tests {
                 MarginDiag::value(-5e-10),
                 MarginDiag::enclosure(-2e-12, 6e-12),
             ] {
-                arms.push((RefusedArm::Zero(Classified { margin, band }), false));
+                arms.push((
+                    RefusedArm::Zero(Classified {
+                        margin,
+                        band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                    }),
+                    false,
+                ));
             }
             for (arm, miss) in arms {
                 let at_rest = check.recourse(arm, Reading::AtRest);
@@ -12461,6 +12493,7 @@ mod tests {
             RefusedArm::Zero(Classified {
                 margin: MarginDiag::value(-m),
                 band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             })
         };
         let missed: fn(f64) -> RefusedArm<'static> =
@@ -12788,6 +12821,7 @@ mod tests {
         let verdict = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         for (refusal, check) in [
             (
@@ -12907,7 +12941,13 @@ mod tests {
         use geom_core::{Margin, ParamSymbol, Sym, SymBudget};
 
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let zero = |margin| Refused::Zero(Classified { margin, band });
+        let zero = |margin| {
+            Refused::Zero(Classified {
+                margin,
+                band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+            })
+        };
         let (sized, across, none) = (
             MarginDiag::value(5e-10),
             MarginDiag::enclosure(-2e-10, 3e-10),

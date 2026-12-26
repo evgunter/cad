@@ -385,7 +385,7 @@ fn slab(
 ) -> (RecipeNodeId, RecipeNodeId) {
     let profile = rec
         .insert(Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         }))
