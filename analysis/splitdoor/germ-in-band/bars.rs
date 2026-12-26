@@ -293,7 +293,7 @@ fn one(fam: usize, i: usize, p: &[f64; 16], cubic: bool) {
                         .and_then(|m| m.met().ok().map(|m| m.volume))
                         .unwrap_or(f64::NAN)
                 });
-                if (v - owed).abs() < 1e-5 {
+                if (v - owed).abs() < 4.0 * z + 1e-12 {
                     "right".into()
                 } else {
                     format!("WRONG {v}, owed {owed}")

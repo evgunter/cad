@@ -493,11 +493,17 @@ fn find_ref_sector(
     f_s: usize,
     n_own: usize,
 ) -> Option<usize> {
-    records.iter().find_map(|r| {
-        let (own_i, other_i) = if a_side { (r.a, r.b) } else { (r.b, r.a) };
-        let at_start = on_bound(if a_side { r.sa } else { r.sb })?;
-        (flankers(own_i, at_start, n_own).0 == f_s).then_some(other_i)
-    })
+    records
+        .iter()
+        .find_map(|r| on_that_bound(r, a_side, f_s, n_own))
+}
+
+/// The other solid's sector index of `r`, where `r`'s own-side On code
+/// names the bound whose start-holder is `f_s`.
+fn on_that_bound(r: &PairRecord, a_side: bool, f_s: usize, n_own: usize) -> Option<usize> {
+    let (own_i, other_i) = if a_side { (r.a, r.b) } else { (r.b, r.a) };
+    let at_start = on_bound(if a_side { r.sa } else { r.sb })?;
+    (flankers(own_i, at_start, n_own).0 == f_s).then_some(other_i)
 }
 
 /// `idx` and its twins: the entries of one physical sector split at a
@@ -2112,6 +2118,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        membership: true,
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2361,12 +2368,13 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 intersect: true,
                 coincident: None,
                 ray: None,
+                membership: false,
             })));
         }
     }
     // The whole reference lies in the flanker's face at its bounds'
     // reaches, which the flanker's own reach reads off it.
-    super::sectors::lies_in(ref_sector, &own_secs[flank], band)
+    match super::sectors::lies_in(ref_sector, &own_secs[flank], band)? {}
 }
 
 /// Bisector-only graze (module docs): the wide sector is crossed iff
@@ -2396,55 +2404,58 @@ fn resolve_bisector_grazes<T: geom_brep::ScalarLanes>(
     holders: [Option<usize>; 2],
 ) -> Result<Vec<usize>, BooleanError> {
     let secs = [a_sectors, b_sectors];
-    let own_and_other = |r: &PairRecord, side: usize| {
-        if side == 0 {
-            (r.a, r.b, r.sa)
-        } else {
-            (r.b, r.a, r.sb)
-        }
-    };
-    // The faces a bisector lies on, each by its first record there, but
-    // for the one whose own bisector is on the ray.
-    let beside = |side: usize| {
-        let mut faces: Vec<usize> = Vec::new();
-        let (Some(holder), other_secs) = (holders[side], secs[1 - side]) else {
-            return faces;
-        };
-        let paired = holders[1 - side].map(|h| other_secs[h].he);
-        for r in records.iter().filter(|r| r.intersect) {
-            let (own, other, codes) = own_and_other(r, side);
-            let on = on_bound(codes)
-                .is_some_and(|at_start| flankers(own, at_start, secs[side].len()).0 == holder);
-            let he = other_secs[other].he;
-            if on && Some(he) != paired && !faces.iter().any(|&f| other_secs[f].he == he) {
-                faces.push(other);
-            }
-        }
-        faces
-    };
-    let faces = [beside(0), beside(1)];
-    let graze = |holders, at| {
-        resolve_bisector_graze(records, a_sectors, b_sectors, &touch, band, holders, at)
+    // Read off the codes as they stand: a bisector's On only relays its
+    // sector's side between twins, and `mark_germ` resolves a grazing
+    // bisector on its germ record's other side into that germ's
+    // transition, so a graze no surviving record names is already resolved.
+    let graze = |a_side, holder, face| {
+        resolve_bisector_graze(
+            records,
+            a_sectors,
+            b_sectors,
+            &touch,
+            band,
+            (a_side, holder),
+            face,
+        )
     };
     let mut germs = Vec::new();
-    if matches!(holders, [Some(_), Some(_)]) || faces.iter().all(Vec::is_empty) {
-        germs.extend(graze(holders, None)?);
+    if let [Some(a), Some(b)] = holders {
+        germs.extend(graze(true, a, b)?);
     }
-    for (side, faces) in faces.iter().enumerate() {
-        let mut alone = [None; 2];
-        alone[side] = holders[side];
-        for &f in faces {
-            germs.extend(graze(alone, Some(f))?);
+    for (side, a_side) in [(0, true), (1, false)] {
+        let (own, other) = (secs[side], secs[1 - side]);
+        let Some(holder) = holders[side] else {
+            continue;
+        };
+        // The faces the bisector lies on, each by its first record there,
+        // but for the one whose own bisector is on the ray, read above.
+        let paired = holders[1 - side].map(|h| other[h].he);
+        let mut faces: Vec<usize> = Vec::new();
+        for face in records
+            .iter()
+            .filter(|r| r.intersect)
+            .filter_map(|r| on_that_bound(r, a_side, holder, own.len()))
+        {
+            let he = other[face].he;
+            if Some(he) != paired && !faces.iter().any(|&f| other[f].he == he) {
+                faces.push(face);
+            }
+        }
+        for face in faces {
+            germs.extend(graze(a_side, holder, face)?);
         }
     }
-    for (side, secs) in secs.into_iter().enumerate() {
-        let Some(h) = holders[side] else { continue };
+    for (side, own) in secs.into_iter().enumerate() {
+        let Some(holder) = holders[side] else {
+            continue;
+        };
         let on = |half: usize| {
             germs
                 .iter()
-                .any(|&g| own_and_other(&records[g], side).0 == half)
+                .any(|&g: &usize| [records[g].a, records[g].b][side] == half)
         };
-        if on(h) && on((h + 1) % secs.len()) {
+        if on(holder) && on((holder + 1) % own.len()) {
             return Err(bisector_on_the_face(band));
         }
     }
@@ -2467,9 +2478,9 @@ fn bisector_on_the_face(band: Band) -> BooleanError {
     super::sectors::bisector_zero_refusal(on, band)
 }
 
-/// One face's graze of [`resolve_bisector_grazes`]: the reference is the
-/// other solid's bisector on the ray, else `at`, else the first record's on
-/// the bisector.
+/// One face's graze of [`resolve_bisector_grazes`]: the bisector that
+/// sector `f_s` starts at, of A where `a_side`, against the other solid's
+/// sector `ref_idx`.
 fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     records: &[PairRecord],
     a_sectors: &[BoolSector<T>],
@@ -2481,29 +2492,11 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         crate::entity::FaceKey,
     ) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
-    [a_holder, b_holder]: [Option<usize>; 2],
-    at: Option<usize>,
+    (a_side, f_s): (bool, usize),
+    ref_idx: usize,
 ) -> Result<Option<usize>, BooleanError> {
-    let (a_side, f_s) = match (a_holder, b_holder) {
-        (Some(h), _) => (true, h),
-        (None, Some(h)) => (false, h),
-        (None, None) => return Ok(None),
-    };
     let own_secs: &[BoolSector<T>] = if a_side { a_sectors } else { b_sectors };
-    let n_own = own_secs.len();
-    let f_e = (f_s + 1) % n_own;
-    let ref_idx = match if a_side { b_holder } else { a_holder } {
-        Some(h) => h,
-        // Read off the codes as they stand: a bisector's On only relays
-        // its sector's side between twins, and `mark_germ` resolves a
-        // grazing bisector on its germ record's other side into that
-        // germ's transition, so a graze no surviving record names is
-        // already resolved.
-        None => match at.or_else(|| find_ref_sector(records, a_side, f_s, n_own)) {
-            Some(f) => f,
-            None => return Ok(None),
-        },
-    };
+    let f_e = (f_s + 1) % own_secs.len();
     let ref_sector = if a_side {
         &b_sectors[ref_idx]
     } else {
@@ -3441,8 +3434,8 @@ mod tests {
             &reference,
             |_, _, _, _| None,
             band,
-            [Some(0), Some(0)],
-            None,
+            (true, 0),
+            0,
         );
         let log = bracket.finish();
         let Some((crate::boolean::BooleanDecision::BisectorSide, diag)) =
@@ -3480,8 +3473,8 @@ mod tests {
                 &reference,
                 |_, _, _, _| None,
                 band,
-                [Some(0), Some(0)],
-                None,
+                (true, 0),
+                0,
             )
             .unwrap(),
             Some(0),
@@ -3615,6 +3608,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            membership: false,
         }
     }
 

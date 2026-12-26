@@ -21,8 +21,19 @@ moved between two logs.
   `RV_SEED`, `RV_N` poses, and `RV_ONLY` a list of poses. A pose whose bodies
   cannot be built prints `PANIC` for all four operations.
 
-A result is `right` within 1e-5 m³ of the volume that clipping by half-planes
-or half-spaces gives.
+- **`review_battery.rs`**: the review's own shapes, prisms and pyramids with
+  one ridge, a reflex one or two close together, over ten outlines. It stands
+  alone: put it in `crates/topo/examples/`, build it with
+  `--features test-support`, and give it `N` poses a family, `SEED`, `FAMS`,
+  or `ONLY` a list of poses. An operation that refuses early at a reading of
+  no interest here ends its pose, so it counts operations asked.
+
+A result is `right` within four zero bands, read as a volume (4e-9 m³ at
+ε 1e-9), of the volume that clipping by half-planes or half-spaces gives. The
+common part can be as small as 1e-8 m³. A common part under the bar is not told
+from an empty one, and there the other three volumes are the check. The table's
+counts were first taken at a bar of 1e-5 m³, and the prisms at each ε and
+families 1, 3 and 5 at 1e-9 were taken again at this one, with the same counts.
 
 Against main `2c82a2e543b`:
 

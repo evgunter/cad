@@ -772,10 +772,18 @@ impl SectorFaceError {
     }
 }
 
-/// The refusal for a bisector reading On between two bounds definitely
-/// on one side (`vtxfac`'s on-edge resolution,
-/// `recl::resolve_bisector_graze`): reachable only at a band of K ≤ 2,
-/// which no run's is, where the Zero is the band's and does not decide.
+/// The refusal for a bisector whose `On` decides no side, for either of
+/// two reasons:
+///
+/// - It reads `On` between two bounds definitely on one side
+///   (`vtxfac::resolve_on_entries`, `recl::resolve_bisector_graze`). That
+///   is reachable only at a band of K ≤ 2, which no run's is, where the
+///   Zero is the band's.
+/// - It lies on several faces of the other solid, and their crossings were
+///   found on both its halves (`recl::resolve_bisector_grazes`), so the
+///   side of it that each lies on is what would order them. Any band
+///   allows that.
+///
 /// The side is read off a sign, so `on`, the Zero the bisector's code was
 /// decided on, is the nonzero gate's rejection, on the log under the
 /// predicate that decided it.
@@ -1842,6 +1850,13 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
+    /// Whether the codes are each flanker's membership in the other
+    /// solid's wedge about a common line (an edge-edge germ's,
+    /// `recl::resolve_edge_edge`), and not its bounds' sides of the other
+    /// sector's plane. The two can differ where the wedge is not a
+    /// half-turn, so a reader of a bound's side of the plane takes no such
+    /// code (`insert::far_edges`).
+    pub membership: bool,
 }
 
 impl PairRecord {
@@ -1861,6 +1876,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
+            membership: false,
         }
     }
 
@@ -3660,7 +3676,7 @@ fn cut_ray<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{SizedPass, k_stats};
     let (d, reach, which) = match codes {
-        (SideCode::On, SideCode::On) => return lies_in(s, other, band),
+        (SideCode::On, SideCode::On) => match lies_in(s, other, band)? {},
         (SideCode::On, _) => (s.start.normalize(), s.start_reach, Which::Start),
         (_, SideCode::On) => (s.end.normalize(), s.end_reach, Which::End),
         _ => return Ok(cut_above(codes) == a_side),
@@ -3709,12 +3725,12 @@ fn cut_ray<T: Decide>(
 
 /// **The refusal of a sector that lies in `other`'s plane**, both its
 /// bounds read `On` it: the two coincide to the tolerance at its bounds'
-/// reaches, so it names no ray of their line. Never `Ok`.
-pub(super) fn lies_in<T: Decide, R>(
+/// reaches, so it names no ray of their line.
+pub(super) fn lies_in<T: Decide>(
     s: &BoolSector<T>,
     other: &BoolSector<T>,
     band: Band,
-) -> Result<R, BooleanError> {
+) -> Result<core::convert::Infallible, BooleanError> {
     use geom_core::{SizedPass, k_stats};
     // The start bound's side of `other`'s plane, which a ray would need
     // decided off it.
@@ -4553,6 +4569,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
+                membership: false,
             });
         }
     }

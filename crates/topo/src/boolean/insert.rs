@@ -96,7 +96,7 @@
 
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_any_found};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Margin, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Sign, Vec3};
 
 use super::sectors::{BoolSector, Leaned, PairRecord, leaned};
 use super::{
@@ -337,9 +337,26 @@ pub(super) struct Cut<T: geom_core::Real> {
     line: Leaned<T>,
     beside: Option<[Vec3<T>; 2]>,
     /// The line edges bounding the other solid's sector the cut's germ was
-    /// read in, that sector's start bound's then its end bound's, each
-    /// where its side of this sector's plane is decided ([`far_edges`]).
-    far: [Option<FarEdge<T>>; 2],
+    /// read in ([`far_edges`]).
+    far: FarEdges<T>,
+}
+
+/// The line edges that bound a sector of the other solid, each where its
+/// side of the cut's sector's plane is decided ([`far_edges`]).
+#[derive(Clone, Copy, Debug)]
+struct FarEdges<T: geom_core::Real> {
+    /// The one behind the sector's start bound.
+    start: Option<FarEdge<T>>,
+    /// The one behind its end bound.
+    end: Option<FarEdge<T>>,
+}
+
+impl<T: geom_core::Real> FarEdges<T> {
+    /// No edge read.
+    const NONE: Self = Self {
+        start: None,
+        end: None,
+    };
 }
 
 /// A line edge of the other solid bounding the plane sector a germ was
@@ -361,12 +378,12 @@ impl<T: geom_core::Real> Cut<T> {
     /// the other solid: the rows' spelling of one (every minter's cut is
     /// read off its germ's cells).
     #[cfg(test)]
-    pub(super) fn apart(entry: usize, line: Leaned<T>) -> Self {
+    pub(super) fn beside_none(entry: usize, line: Leaned<T>) -> Self {
         Self {
             entry,
             line,
             beside: None,
-            far: [None; 2],
+            far: FarEdges::NONE,
         }
     }
 
@@ -381,7 +398,7 @@ impl<T: geom_core::Real> Cut<T> {
     /// The other solid's edge that bounds both cuts' sectors there, as the
     /// start of `self`'s and the end of `other`'s.
     fn edge_to(self, other: Self) -> Option<[FarEdge<T>; 2]> {
-        let (own, theirs) = (self.far[0]?, other.far[1]?);
+        let (own, theirs) = (self.far.start?, other.far.end?);
         (own.he == theirs.he && own.side == theirs.side).then_some([own, theirs])
     }
 
@@ -729,11 +746,12 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                         .then(|| flankers_of(edge_sectors, k, codes))
                         .flatten(),
                     // A germ minted across a tangent bound lies in another
-                    // sector than its codes were read in.
-                    far: if read(r).0 == k {
+                    // sector than its codes were read in, and an edge-edge
+                    // germ's codes are no bound's side of the plane.
+                    far: if read(r).0 == k && !w.membership {
                         far_edges(&walked[entry(r)], edge_sectors, k, codes)
                     } else {
-                        [None; 2]
+                        FarEdges::NONE
                     },
                 }
             })
@@ -1043,7 +1061,7 @@ fn arc_holders(arcs: &[[usize; 2]]) -> Result<Vec<Option<usize>>, ArcRefusal> {
 
 /// The survivors' walk order round one solid's orbit ([`walks_before`])
 /// at their `cuts`: the order's ranks, the walk positions
-/// [`arc_holders`] reads; a tie refuses ([`apart`]).
+/// [`arc_holders`] reads; a tie refuses ([`comes_before`]).
 fn walk_order<T: Decide>(
     sectors: &[BoolSector<T>],
     cuts: &[Cut<T>],
@@ -1054,7 +1072,7 @@ fn walk_order<T: Decide>(
         let mut at = order.len();
         for (p, &j) in order.iter().enumerate() {
             // question-mark: not-a-search — walk_order's comparison, a sort, needs every pair.
-            let before = apart(sectors, cuts[i], cuts[j], band)?;
+            let before = comes_before(sectors, cuts[i], cuts[j], band)?;
             if before {
                 at = p;
                 break;
@@ -1720,7 +1738,7 @@ fn leads<T: Decide>(
     if !is_strut(secs, run.from.cut.entry, run.to.cut.entry)? {
         return Ok(true);
     }
-    apart(secs, run.from.cut, run.to.cut, band)
+    comes_before(secs, run.from.cut, run.to.cut, band)
 }
 
 /// The owner of the first cut `run` holds, walking its orbit forward
@@ -1890,9 +1908,9 @@ fn tied_held<T: Decide>(
         return Ok(false);
     }
     match cut_order(secs, far, cut.mate, band)? {
-        CutOrder::Apart(_) | CutOrder::ByEdge(_) => Ok(false),
-        CutOrder::Tied(Sign::Zero) => Ok(true),
-        CutOrder::Tied(_) => Err(BooleanError::ClassificationInvariant {
+        CutOrder::Apart(_) => Ok(false),
+        CutOrder::Tied(Sign::Zero, _) => Ok(true),
+        CutOrder::Tied(..) => Err(BooleanError::ClassificationInvariant {
             what: "a limit, not a broken invariant: two runs tied at one end, unread, whose \
                    other ends the tie's reading orders",
         }),
@@ -1900,19 +1918,17 @@ fn tied_held<T: Decide>(
 }
 
 /// How two cuts lie round a vertex orbit ([`cut_order`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum CutOrder {
-    /// In two entries, or apart within one: whether the first comes
-    /// before the second.
+    /// In two entries, or apart within one, by their directions
+    /// ([`walks_after`]) or, where those tie, by the other solid's edge
+    /// between them ([`edge_order`]): whether the first comes before the
+    /// second.
     Apart(bool),
-    /// In one entry, along one direction at its arm ([`walks_after`] reads
-    /// `Zero`), and apart by the other solid's edge between them
-    /// ([`edge_order`]): whether the first comes before the second.
-    ByEdge(bool),
-    /// In one entry along one direction ([`walks_after`] reads `Zero`),
-    /// read one order further ([`beside_order`]): `Negative` where the
-    /// first comes before the second, `Zero` where nothing reads them.
-    Tied(Sign),
+    /// In one entry along one direction ([`Walk::Along`], the reading
+    /// kept), read one order further ([`beside_order`]): `Negative` where
+    /// the first comes before the second, `Zero` where nothing reads them.
+    Tied(Sign, Tie),
 }
 
 impl CutOrder {
@@ -1920,10 +1936,10 @@ impl CutOrder {
     /// reads them apart.
     fn before(self) -> Option<bool> {
         match self {
-            Self::Apart(before) | Self::ByEdge(before) => Some(before),
-            Self::Tied(Sign::Negative) => Some(true),
-            Self::Tied(Sign::Positive) => Some(false),
-            Self::Tied(Sign::Zero) => None,
+            Self::Apart(before) => Some(before),
+            Self::Tied(Sign::Negative, _) => Some(true),
+            Self::Tied(Sign::Positive, _) => Some(false),
+            Self::Tied(Sign::Zero, _) => None,
         }
     }
 }
@@ -1952,17 +1968,17 @@ fn cut_order<T: Decide>(
         return Ok(CutOrder::Apart(p.entry < q.entry));
     }
     let s = &sectors[p.entry];
-    Ok(match walks_after(s, p.line, q.line, band)? {
-        Sign::Negative => CutOrder::Apart(true),
-        Sign::Positive => CutOrder::Apart(false),
-        Sign::Zero => match beside_order(s, p, q, band)? {
-            Sign::Zero => match edge_order(s, p, q, band)? {
-                Sign::Negative => CutOrder::ByEdge(true),
-                Sign::Positive => CutOrder::ByEdge(false),
-                Sign::Zero => CutOrder::Tied(Sign::Zero),
-            },
-            beside => CutOrder::Tied(beside),
-        },
+    let tie = match walks_after(s, p.line, q.line, band)? {
+        Walk::Off(sign) => return Ok(CutOrder::Apart(sign == NonzeroSign::Negative)),
+        Walk::Along(tie) => tie,
+    };
+    let beside = beside_order(s, p, q, band)?;
+    if beside != Sign::Zero {
+        return Ok(CutOrder::Tied(beside, tie));
+    }
+    Ok(match edge_order(s, p, q, band)? {
+        Sign::Zero => CutOrder::Tied(Sign::Zero, tie),
+        sign => CutOrder::Apart(sign == Sign::Negative),
     })
 }
 
@@ -1986,26 +2002,16 @@ fn walks_before<T: Decide>(
 /// they coincide to the tolerance at the sector's arm: the first-order
 /// reading that tied them is the refusal, as the strut order's is
 /// ([`walk_faces_first`]).
-fn apart<T: Decide>(
+fn comes_before<T: Decide>(
     sectors: &[BoolSector<T>],
     p: Cut<T>,
     q: Cut<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    if let Some(before) = walks_before(sectors, p, q, band)? {
-        return Ok(before);
-    }
-    let s = &sectors[p.entry];
-    if let Some(apex) = s.apex() {
-        return Ok(crate::validate::decide_nonzero(
-            InsertRead::SharedCutOrder,
-            fan_turn(s, apex, p.line, q.line),
-            band,
-        )? == geom_core::NonzeroSign::Negative);
-    }
-    match crate::star::turn((p.line, q.line), s.tangent().vec(), s.arm, band)? {
-        crate::star::Turn::Off(sign) => Ok(sign == geom_core::NonzeroSign::Negative),
-        crate::star::Turn::Along(tie) => Err(tie.into()),
+    match cut_order(sectors, p, q, band)? {
+        CutOrder::Tied(Sign::Zero, tie) => Err(tie.refusal(band)),
+        CutOrder::Apart(before) => Ok(before),
+        CutOrder::Tied(sign, _) => Ok(sign == Sign::Negative),
     }
 }
 
@@ -2082,7 +2088,7 @@ fn beside_order<T: Decide>(
     };
     // `oq − op` is an offset between two unit bounds, read at its own
     // length one order down: its sides are the flankers', lean 1.
-    walks_after(s, p.line, Leaned::upright(oq - op), band)
+    Ok(walks_after(s, p.line, Leaned::upright(oq - op), band)?.sign())
 }
 
 /// **How cut `q` turns from cut `p` in the plane sector `s`, by the
@@ -2100,8 +2106,9 @@ fn beside_order<T: Decide>(
 ///
 /// `sign (p × q)·n = −sign (m_p × m_q)·e · sign e·n`.
 ///
-/// Both signs are the edge's: its side is the code the pair search read
-/// at the edge's own reach, and the faces' turn a sine at `s`'s arm. A
+/// Both signs are the edge's: its side is its code against `s`'s face, read
+/// at the edge's own reach (`sectors::pair_codes`), and the faces' turn a
+/// sine at `s`'s arm. A
 /// ridge that leaves a plane within the band at the corner's shorter edge
 /// and rises off it along its own length has its two faces' germs along
 /// one direction at that arm, and apart by this.
@@ -2133,18 +2140,19 @@ fn edge_order<T: Decide>(
 }
 
 /// The line edges bounding entry `i` of `other`'s sectors, whose bounds
-/// read `codes` against `s`, start then end: each where the two sectors
-/// are plane and the edge's side decided ([`edge_order`]).
+/// read `codes` against `s`'s face: each where the two sectors are plane
+/// and the edge's side decided ([`edge_order`]). The codes are the bounds'
+/// sides, and not memberships ([`PairRecord::membership`]).
 fn far_edges<T: Decide>(
     s: &BoolSector<T>,
     other: &[BoolSector<T>],
     i: usize,
     codes: (SideCode, SideCode),
-) -> [Option<FarEdge<T>>; 2] {
+) -> FarEdges<T> {
     use super::sectors::{BoundSupport, FaceShape};
     let o = &other[i];
     if s.bend.shape() != FaceShape::Plane || o.bend.shape() != FaceShape::Plane {
-        return [None; 2];
+        return FarEdges::NONE;
     }
     let edge = |he, dir: Vec3<T>, reach, side| {
         (matches!(reach, BoundSupport::Chord { .. }) && side != SideCode::On).then(|| FarEdge {
@@ -2154,15 +2162,11 @@ fn far_edges<T: Decide>(
             normal: o.tangent().vec(),
         })
     };
-    [
-        edge(
-            other[(i + 1) % other.len()].he,
-            o.start,
-            o.start_reach,
-            codes.0,
-        ),
-        edge(o.he, o.end, o.end_reach, codes.1),
-    ]
+    let next = other[(i + 1) % other.len()].he;
+    FarEdges {
+        start: edge(next, o.start, o.start_reach, codes.0),
+        end: edge(o.he, o.end, o.end_reach, codes.1),
+    }
 }
 
 /// The far bounds of the two sectors flanking the bound of entry `i`
@@ -2184,9 +2188,55 @@ fn flankers_of<T: Decide>(
     .map(|b| b.map(Vec3::normalize))
 }
 
+/// How one direction turns from another walking a convex sector forward
+/// ([`walks_after`]).
+#[derive(Clone, Copy, Debug)]
+enum Walk {
+    /// Off its line: `Negative` where it lies after the other.
+    Off(NonzeroSign),
+    /// Along one direction, with the reading that decided it so.
+    Along(Tie),
+}
+
+impl Walk {
+    /// The turn's sign, `Zero` along one direction.
+    fn sign(self) -> Sign {
+        match self {
+            Self::Off(sign) => sign.into(),
+            Self::Along(_) => Sign::Zero,
+        }
+    }
+}
+
+/// The reading that put two directions of one entry along one line
+/// ([`walks_after`]): what a caller that needs them apart refuses with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tie {
+    /// A plane sector's: the star's order's.
+    Star(geom_core::decision::Escalation<crate::star::GermOrderRead>),
+    /// A cone's fan's, under `InsertRead::SharedCutOrder`.
+    Fan(geom_core::Decided),
+}
+
+impl Tie {
+    /// The refusal of the tie, as the sectors' coincidence it is.
+    fn refusal(self, band: Band) -> BooleanError {
+        match self {
+            Self::Star(tie) => tie.into(),
+            Self::Fan(read) => geom_core::k_stats::gate_rejection(
+                InsertRead::SharedCutOrder,
+                read,
+                band,
+                geom_core::SizedPass::NonZero,
+            )
+            .into(),
+        }
+    }
+}
+
 /// How `y` turns from `x` walking the convex sector `s` forward, from
 /// its end bound toward its start: the sign of `(x × y)·n`, `Negative`
-/// where `y` lies after `x`, `Zero` where the two lie along one
+/// where `y` lies after `x`, or the tie where the two lie along one
 /// direction. The rotation from start to end is positive about the
 /// sector's normal, the convention `sectors::within` reads. The reading
 /// is foreshortened by the two directions' smaller lean
@@ -2198,28 +2248,34 @@ fn walks_after<T: Decide>(
     x: Leaned<T>,
     y: Leaned<T>,
     band: Band,
-) -> Result<Sign, BooleanError> {
+) -> Result<Walk, BooleanError> {
     // At a cone's apex the sector is a fan, whose sweep runs from its
     // start bound to its end bound as a planar sector's turn about its
     // normal does: `y` after `x` is the face's turn from `x`'s ruling to
     // `y`'s ([`crate::sector_face::ConeApex::turn`]).
-    match s.apex() {
-        Some(apex) => Ok(crate::validate::decide(
+    if let Some(apex) = s.apex() {
+        let read = geom_core::k_stats::decide_reported(
             InsertRead::SharedCutOrder,
             fan_turn(s, apex, x, y),
             band,
-        )?),
-        // The star's one sine of two germs' order.
-        None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)? {
-            crate::star::Turn::Off(sign) => Ok(sign.into()),
-            crate::star::Turn::Along(_) => Ok(Sign::Zero),
-        },
+        )?;
+        return Ok(match read.sign {
+            Sign::Positive => Walk::Off(NonzeroSign::Positive),
+            Sign::Negative => Walk::Off(NonzeroSign::Negative),
+            Sign::Zero => Walk::Along(Tie::Fan(read)),
+        });
     }
+    // The star's one sine of two germs' order.
+    Ok(
+        match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)? {
+            crate::star::Turn::Off(sign) => Walk::Off(sign),
+            crate::star::Turn::Along(tie) => Walk::Along(Tie::Star(tie)),
+        },
+    )
 }
 
 /// **A fan's turn from `x`'s ruling to `y`'s**, read as the sector's
-/// sides are ([`leaned`]): the one margin [`walks_after`] and
-/// [`walk_faces_first`] read a fan's order by
+/// sides are ([`leaned`]): the margin [`walks_after`] reads a fan's order by
 /// ([`crate::sector_face::ConeApex::turn`]).
 fn fan_turn<T: Decide>(
     s: &BoolSector<T>,
@@ -2619,16 +2675,14 @@ fn strut_anchor<T: Decide>(
         .map(|h| h.segment.0)
     {
         match cut_order(sectors, at, germ, band)? {
-            CutOrder::Apart(true) | CutOrder::ByEdge(true) => {
-                he = orbit_step_at(body, vertex, he);
-            }
-            CutOrder::Apart(false) | CutOrder::ByEdge(false) => break,
-            CutOrder::Tied(Sign::Zero) => {
+            CutOrder::Apart(true) => he = orbit_step_at(body, vertex, he),
+            CutOrder::Apart(false) => break,
+            CutOrder::Tied(Sign::Zero, _) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "two dangling null edges in one corner start along one direction",
                 });
             }
-            CutOrder::Tied(_) => {
+            CutOrder::Tied(..) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "a limit, not a broken invariant: two dangling null edges in one \
                            corner start along one direction on two sides of it",
@@ -2818,9 +2872,7 @@ fn walk_faces_first<T: Decide>(
         return Ok(walks_before(sectors, first, second, band)? == Some(true));
     }
     if (first.tie_flankers(second).is_some() || first.across_an_edge(second))
-        && let order @ (CutOrder::Tied(_) | CutOrder::ByEdge(_)) =
-            cut_order(sectors, first, second, band)?
-        && let Some(before) = order.before()
+        && let Some(before) = cut_order(sectors, first, second, band)?.before()
     {
         return Ok(before);
     }
@@ -2828,18 +2880,13 @@ fn walk_faces_first<T: Decide>(
     // A fan's germs are rulings: the strut order agrees with the walk
     // within an entry (`the_strut_order_agrees_with_the_walk_within_an_entry`),
     // the first germ met first where the walk reads the second before
-    // it, and a tie refuses as the coincidence it is.
-    // The margin is [`walks_after`]'s ([`fan_turn`]); the decision is not:
-    // there a tie is a shared cut its callers read, here two distinct
-    // germs of one entry, where a tie is a coincidence and refuses.
-    if let Some(apex) = s.apex() {
-        return crate::validate::decide_nonzero(
-            InsertRead::SharedCutOrder,
-            fan_turn(s, apex, first.line, second.line),
-            band,
-        )
-        .map(|sign| sign == geom_core::NonzeroSign::Negative)
-        .map_err(BooleanError::from);
+    // it. A tie, a shared cut to [`cut_order`]'s other callers, is here two
+    // distinct germs of one entry, and refuses as the coincidence it is.
+    if s.apex().is_some() {
+        return match walks_after(s, first.line, second.line, band)? {
+            Walk::Off(sign) => Ok(sign == NonzeroSign::Negative),
+            Walk::Along(tie) => Err(tie.refusal(band)),
+        };
     }
     // The germs are read from the corner's arrival bound: the arrival
     // edge's departure from the vertex, which a germ leaving along a
@@ -3401,6 +3448,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            membership: false,
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3644,6 +3692,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            membership: false,
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3821,6 +3870,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            membership: false,
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -3934,7 +3984,7 @@ mod tests {
                 geom_core::test_support::fixture_lever(1.0),
             )),
         ];
-        let at = |k, d| Cut::apart(k, up(d));
+        let at = |k, d| Cut::beside_none(k, up(d));
         let before = |p, q| walks_before(&secs, p, q, band);
         assert_eq!(
             before(at(1, x), at(0, x)).unwrap(),
@@ -4036,7 +4086,7 @@ mod tests {
     /// below, a convex wedge and a reflex one. At an arm where the two
     /// directions part, [`edge_order`] gives [`walks_after`]'s sign; at one of
     /// a hundred zero bands they tie, and [`cut_order`] still reads
-    /// it. With no edge between them nothing does, and [`apart`] refuses as
+    /// it. With no edge between them nothing does, and [`comes_before`] refuses as
     /// the sectors' coincidence.
     #[test]
     fn an_edge_between_two_germs_orders_them_where_their_directions_tie() {
@@ -4072,16 +4122,22 @@ mod tests {
                 let (p, from) = far(u, e.cross(u));
                 let (q, to) = far(w, w.cross(e));
                 let p = Cut {
-                    far: [Some(from), None],
-                    ..Cut::apart(0, p)
+                    far: FarEdges {
+                        start: Some(from),
+                        end: None,
+                    },
+                    ..Cut::beside_none(0, p)
                 };
                 let q = Cut {
-                    far: [None, Some(to)],
-                    ..Cut::apart(0, q)
+                    far: FarEdges {
+                        start: None,
+                        end: Some(to),
+                    },
+                    ..Cut::beside_none(0, q)
                 };
                 let what = format!("slope {slope}, reflex {reflex}");
                 let wide = sector(1.0);
-                let by_direction = walks_after(&wide, p.line, q.line, band).unwrap();
+                let by_direction = walks_after(&wide, p.line, q.line, band).unwrap().sign();
                 assert_ne!(by_direction, Sign::Zero, "{what}");
                 assert_eq!(
                     edge_order(&wide, p, q, band).unwrap(),
@@ -4096,11 +4152,11 @@ mod tests {
                 let short = [sector(100.0 * band.zero())];
                 assert_eq!(
                     cut_order(&short, p, q, band).unwrap(),
-                    CutOrder::ByEdge(by_direction == Sign::Negative),
+                    CutOrder::Apart(by_direction == Sign::Negative),
                     "{what}, tied"
                 );
-                let alone = |c: Cut<f64>| Cut::apart(0, c.line);
-                let tied = apart(&short, alone(p), alone(q), band).expect_err("a tie");
+                let alone = |c: Cut<f64>| Cut::beside_none(0, c.line);
+                let tied = comes_before(&short, alone(p), alone(q), band).expect_err("a tie");
                 assert!(
                     matches!(
                         tied.escalated(),
@@ -4351,6 +4407,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            membership: false,
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -4620,7 +4677,7 @@ mod tests {
 
     fn strut_at(p: u32) -> Cut<f64> {
         let t = (90.0 - 0.8 * f64::from(p)).to_radians();
-        Cut::apart(0, up(Vec3::new(t.cos(), t.sin(), 0.0)))
+        Cut::beside_none(0, up(Vec3::new(t.cos(), t.sin(), 0.0)))
     }
 
     /// **Crossing struts hold each other not** (the FULL review on PR 6871,
@@ -4876,7 +4933,7 @@ mod tests {
                         let walk = |d0: f64, d1: f64| {
                             let g0 = germ(a0 + Vec3::new(d0, 0.0, 0.0), flat);
                             let g1 = germ(a1 + turn(Vec3::new(d1, 0.0, 0.0)), flat);
-                            walks_after(&entry, g0, g1, band).ok()
+                            walks_after(&entry, g0, g1, band).ok().map(Walk::sign)
                         };
                         let upright = walk(0.0, 0.0);
                         assert!(
@@ -4955,7 +5012,9 @@ mod tests {
                     .collect();
                 for &d0 in &grid {
                     for &d1 in grid.iter().filter(|&&d1| d1 != d0) {
-                        let walk = walks_after(&entry, up(at(d0)), up(at(d1)), band).unwrap();
+                        let walk = walks_after(&entry, up(at(d0)), up(at(d1)), band)
+                            .unwrap()
+                            .sign();
                         assert_ne!(walk, Sign::Zero, "{alpha}°: {d0}° then {d1}°");
                         let strut = strut_order(
                             (up(e), geom_core::test_support::fixture_lever(1.0)),
@@ -5023,8 +5082,8 @@ mod tests {
             ),
         ];
         for inside in [10.0, 45.0, 80.0] {
-            let along = Cut::apart(0, up(e));
-            let other = Cut::apart(0, up(at(inside)));
+            let along = Cut::beside_none(0, up(e));
+            let other = Cut::beside_none(0, up(at(inside)));
             assert!(
                 walk_faces_first(&sectors, along, other, band).unwrap(),
                 "along the tangent, then {inside}°"
@@ -5276,6 +5335,7 @@ mod tests {
                 intersect: true,
                 coincident: None,
                 ray: None,
+                membership: false,
             };
             let r = PairRecord {
                 sa: clean(sa),
