@@ -3356,6 +3356,10 @@ failure-output = "immediate-final"
 #    6.35 s  geom-brep patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members
 # A box and its members read at either cut of a rational wall's arm (a cloud box, opt 1, alone):
 #    11.4 s  geom-brep edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut
+#    211 s  geom-brep edge_wedge::tests::carry_rows::a_box_of_walls_turning_together_answers_as_every_member
+#      5 s  geom-brep edge_wedge::tests::carry_rows::a_box_about_a_walls_seam_answers_as_every_member
+#     25 s  geom-brep edge_wedge::tests::carry_rows::a_narrow_box_about_a_smooth_seam_answers_as_every_member
+#    1.1 s  geom-brep edge_wedge::tests::carry_rows::an_interval_at_a_point_records_as_its_number
 # Prisms 10 to 15 ε thin under every Boolean (a cloud box, beside others):
 #    8.0 s   sweep::all a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut
 # The twisted loft's re-attach threshold, measured per sign by bisecting
@@ -5395,7 +5399,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::placed_rows::a_touch_of_the_others_plane_is_held_to_its_spread)) |
   (binary_id(geom-brep) & test(=patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members)) |
-  (binary_id(geom-brep) & test(=edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut)) |
+  (binary_id(geom-brep) & (test(=edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut) | test(=edge_wedge::tests::carry_rows::a_box_of_walls_turning_together_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_box_about_a_walls_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_narrow_box_about_a_smooth_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::an_interval_at_a_point_records_as_its_number))) |
   (binary_id(geom-brep) & (test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side)) |
