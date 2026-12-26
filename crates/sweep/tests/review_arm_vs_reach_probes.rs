@@ -122,7 +122,7 @@ fn run(
             .and_then(|bb| topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()).err())
             .map(|e| {
                 let e = format!("{e:?}");
-                let name = e.split("predicate: Some(\"").nth(1);
+                let name = e.split("predicate: \"").nth(1);
                 format!(
                     " census={}",
                     name.and_then(|n| n.split('"').next()).unwrap_or("none")

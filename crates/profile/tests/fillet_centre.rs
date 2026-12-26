@@ -769,7 +769,7 @@ fn a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame() {
         [
             "built, 3 vertices",
             "built, 3 vertices",
-            "escalated Some(\"profile::Gate::FilletLegFit\")",
+            "escalated \"profile::Gate::FilletLegFit\"",
             "built, 4 vertices",
             "built, 4 vertices",
         ],
@@ -828,7 +828,7 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
     assert_eq!(say(0.5 * eps / s), "built, 3 vertices", "ε/(2s) lands");
     assert_eq!(
         say(2.0 * k * eps),
-        "escalated Some(\"profile::Gate::FilletLegFit\")",
+        "escalated \"profile::Gate::FilletLegFit\"",
         "2Kε is inside the window K·ε/s"
     );
     assert_eq!(

@@ -113,7 +113,7 @@ fn only_doc() -> Option<String> {
 /// ended the replay.
 fn refusal_predicate(refusal: &str) -> String {
     refusal
-        .split_once("predicate: Some(\"")
+        .split_once("predicate: \"")
         .and_then(|(_, rest)| rest.split_once('"'))
         .map_or_else(|| head(refusal, 60), |(name, _)| name.to_owned())
 }

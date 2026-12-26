@@ -231,7 +231,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         assert!(
             site_predicate == geom_brep::CertifyRead::MappedSource.erased()
                 && r.contains("Incidence(IncidenceRefusal(Undecided")
-                && r.contains("predicate: Some(\"geom_brep::ChartIncidence::Line\")"),
+                && r.contains("predicate: \"geom_brep::ChartIncidence::Line\""),
             "{what}: the only admitted incidence escape is the crossing insertion's line \
              chart, undecided; direct {d}, re-posed {r}"
         );

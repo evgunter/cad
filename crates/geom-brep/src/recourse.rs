@@ -1768,10 +1768,6 @@ mod tests {
         let in_band = asked(5e-9).unwrap_err().erased();
         for arm in [zero.arm(), RefusedArm::Undecided(&in_band)] {
             let named = match row.standing(arm, Reading::Build) {
-                Ok(Refusal::Margin(read)) => read.predicate,
-                _ => None,
-            };
-            let named = match row.standing(arm, Reading::Build) {
                 Ok(Refusal::Margin(read)) => Some(read.predicate),
                 _ => None,
             };
