@@ -1562,6 +1562,18 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// What material its door added does to its result's other solids
+    /// ([`NodeValue::added`]), a family's members' in member order, each its member's copy.
+    pub(crate) fn added(self) -> Vec<crate::checks::at_rest::AddedReading> {
+        match self {
+            Self::Value(v) => v.added.to_vec(),
+            Self::Family(f) => (0u32..)
+                .zip(&f.members.members)
+                .flat_map(|(k, (_, v))| v.added.iter().map(move |o| o.clone().of_member(k)))
+                .collect(),
+        }
+    }
+
     /// Its verdict log ([`NodeValue::verdicts`]).
     #[must_use]
     pub fn verdicts(self) -> &'v Arc<VerdictLog> {
@@ -1646,6 +1658,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// ([`crate::checks::at_rest`]). They are this node's, so no copy of
     /// its body carries them. **Not persisted.**
     pub(crate) unread: Arc<[(u8, topo::ValidationError)]>,
+    /// **What material the node's door added does to its result's other
+    /// solids** (`docs/DESIGN.md` `[topology.tiers]`), reported and kept
+    /// as [`Self::unread`] is. **Not persisted.**
+    pub(crate) added: Arc<[crate::checks::at_rest::AddedReading]>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1695,9 +1711,8 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
-    /// RESERVED empty slot: the solved witness assignment, filled by
-    /// the sketch solver `docs/DESIGN.md` `[open.sketch-solver]` adopts
-    /// when constraint-driven sketches have a consumer.
+    /// RESERVED empty slot, from the earlier form of the sketch
+    /// contract; it goes when `docs/DESIGN.md` `[sketches]` is built.
     pub witness: WitnessSlot,
     /// The node's input-content hash (spec D4) — the memo currency.
     pub content_key: ContentKey,
@@ -1746,6 +1761,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             carry: out.carry,
             coincidences: out.coincidences,
             unread: out.unread,
+            added: out.added,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1780,6 +1796,7 @@ impl NodeValue<f64> {
             carry: Carry::default(),
             coincidences: Arc::new([]),
             unread: Arc::new([]),
+            added: Arc::new([]),
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -1938,9 +1955,8 @@ pub type MarkLog = Vec<geom_core::k_stats::Mark>;
 pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
 
 /// The sketch solver's solved-assignment slot, as a type stub (spec
-/// D2): no solver is in the tree, and `docs/DESIGN.md`
-/// `[open.sketch-solver]` adopts one when constraint-driven sketches
-/// have a consumer.
+/// D2): no solver is in the tree, and the stub goes when
+/// `docs/DESIGN.md` `[sketches]` is built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WitnessSlot {}
 
@@ -3369,10 +3385,8 @@ pub enum NodeErrorKind {
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
-    /// sketch solver is in the tree (`docs/DESIGN.md`
-    /// `[open.sketch-solver]`, which waits on constraint-driven
-    /// sketches having a consumer): the arm exists so the solver lands
-    /// as logic, not a schema change.
+    /// sketch solver is in the tree. The arm is the earlier form of the
+    /// refusal that `docs/DESIGN.md` `[sketches.drawing]` asks for.
     WitnessBifurcation(crate::witness::WitnessBifurcation),
     /// An `InstantiatePart` node could not produce its part's placed
     /// body (ASM-2A D-3). The reference names WHICH document was being
@@ -9329,7 +9343,7 @@ where
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
-            store::Taken::Held(result) => Some(result),
+            store::Taken::Held(result) => Some(*result),
             store::Taken::Pending(pending) => {
                 *claim = Some(KeepsIn::Store(pending));
                 None
@@ -9424,6 +9438,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     unread: out.unread,
+                    added: out.added,
                     motion: out.motion,
                     need: out.need,
                     family: None,
