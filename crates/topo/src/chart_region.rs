@@ -246,8 +246,12 @@ geom_core::decisions! {
         CollinearOffset,
         /// Two segments of one line share length.
         CollinearOverlap,
-        /// A crossing is inside a segment.
-        CrossSpan,
+        /// An end of one segment is off the other's line.
+        EndSide,
+        /// An end on the other segment's line is between its ends.
+        EndAlong,
+        /// One segment lies past the other's end along it.
+        Beside,
     }
 }
 
@@ -2939,12 +2943,12 @@ impl NominalSeg {
     ///
     /// # Two spellings of one determinant, on purpose
     ///
-    /// `perp_dot(r, s)` and the two advance fractions below are the same
-    /// quantities [`proper_crossings`] computes, and this is deliberately
-    /// NOT a call into it. The difference is the whole hint/certificate
-    /// split: there, every one of them is a DECIDED row
-    /// (`ChartRegionRead::Parallel`, `ChartRegionRead::CrossSpan`) carrying a
-    /// named margin and a typed refusal, and the answer is a certificate;
+    /// `perp_dot(r, s)` and the two advance fractions below are the
+    /// quantities [`proper_crossings`] places a crossing by, and this is
+    /// deliberately NOT a call into it. The difference is the whole
+    /// hint/certificate split: there, the crossing is DECIDED by named rows
+    /// (`ChartRegionRead::Parallel`, then the ends' places, [`ends_meeting`])
+    /// carrying named margins and typed refusals, and the answer is a certificate;
     /// here they are bare `f64` with `== 0.0` and `0..=1` tests, and the
     /// answer is only a place to LOOK. Routing this through the certified
     /// rows would refuse exactly where the rung is reached (that refusal
@@ -4204,13 +4208,9 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 ///   the shorter length because that is the union-max of the two
 ///   descriptions' candidate margins and therefore argument-order
 ///   symmetric; see the invariant comment at the row itself.
-/// - `ChartRegionRead::CrossSpan`: each of the four advance clearances
-///   `t·|r|`, `(1−t)·|r|`, `u·|s|`, `(1−u)·|s|` — the crossing
-///   point's distance from a segment endpoint along its segment
-///   (dimensionless fraction levered by the segment length). All four
-///   definitely positive ⇒ a proper crossing; any definitely negative
-///   ⇒ the lines cross off-segment (no crossing); an exact Zero is a
-///   boundary-touch configuration ⇒ typed refusal.
+/// - `ChartRegionRead::EndSide`, `ChartRegionRead::EndAlong`,
+///   `ChartRegionRead::Beside` (transverse lane): the ends' places
+///   ([`ends_meeting`]). A touch is a typed refusal.
 /// - `ChartRegionRead::CollinearOffset` (parallel lane): how far apart the
 ///   two lines are, as the MAX of the two perpendicular offsets —
 ///   `q`'s from `r`'s line and `p`'s from `s`'s (m), again the
@@ -4222,8 +4222,9 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 ///   share a segment ⇒ typed touching refusal; Zero/Negative ⇒
 ///   disjoint spans, no crossing.
 ///
-/// The division by the determinant in `t`/`u` is certified: the
-/// parallel row's definite sign excludes zero from the enclosure.
+/// A crossing's fractions `t`/`u` are quotients by the determinant,
+/// formed once the ends have decided the crossing: the parallel row's
+/// definite sign excludes zero from the enclosure.
 ///
 /// # Argument-order symmetry (#1063)
 ///
@@ -4231,10 +4232,9 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 ///
 /// - `ChartRegionRead::Parallel` and `ChartRegionRead::CollinearOffset` are
 ///   union-max forms, symmetric by construction (see their rows);
-/// - `ChartRegionRead::CrossSpan` already was: swapping the arguments
-///   maps `(t, |r|)` to `(u, |s|)` and back, so the four clearances
-///   are the same MULTISET and the `Negative`/`Zero`/in-band reads
-///   over them are unchanged;
+/// - the transverse lane's rows read the same ends against the same
+///   lines in either order, and its verdict does not turn on which
+///   reading answers ([`ends_meeting`]);
 /// - `ChartRegionRead::CrossOrder` already was too, and is the pattern
 ///   the parallel row should have followed from the start: it decides
 ///   BOTH sides' orders, each levered by its own edge, and requires
@@ -4260,18 +4260,17 @@ fn proper_crossings<T: Decide>(
     b: &[Point2<T>],
     band: Band,
 ) -> Result<Vec<Crossing<T>>, ChartRegionError> {
-    use geom_core::ladder::{Answering, Rung, climb};
     let escalate = ChartRegionError::Escalated;
     let a_lens = edge_lengths(a)?;
     let b_lens = edge_lengths(b)?;
     let mut out = Vec::new();
     for ai in 0..a.len() {
-        let p = a[ai];
-        let r = a[(ai + 1) % a.len()] - p;
+        let (p, p_end) = (a[ai], a[(ai + 1) % a.len()]);
+        let r = p_end - p;
         let r_len = a_lens[ai];
         for bi in 0..b.len() {
-            let q = b[bi];
-            let s = b[(bi + 1) % b.len()] - q;
+            let (q, q_end) = (b[bi], b[(bi + 1) % b.len()]);
+            let s = q_end - q;
             let s_len = b_lens[bi];
             let qp = q - p;
             let (line_a, line_b) = (
@@ -4346,51 +4345,169 @@ fn proper_crossings<T: Decide>(
                     }
                 }
             };
-            // Transverse lane: the intersection fractions `t`, `u`.
-            let one = T::one();
-            let spans = [(t, r_len), (one - t, r_len), (u, s_len), (one - u, s_len)];
-            // All four clearances are decided BEFORE any verdict: a
-            // definite Negative anywhere means the line intersection
-            // lies definitely off a segment — no crossing and no
-            // touch, whatever the other spans read (a Zero there is
-            // the OTHER segment's endpoint sitting on this one's
-            // LINE, far away — the shared-height rectangle corner
-            // configuration). Only with no Negative do the weaker
-            // outcomes speak: an in-band span escalates (a genuine
-            // near-endpoint crossing), an exact Zero is a true
-            // boundary touch.
-            let mut touches = false;
-            // any-climb: pin — a_line_met_in_band_off_its_edge_leaves_no_escalation
-            let off = climb(Answering::Any, spans, |(frac, len)| {
-                let clearance = Margin::metered(frac, InfSpeed::new(len));
-                Rung::of_reading(
-                    decide(ChartRegionRead::CrossSpan, clearance, band)
-                        .map_err(geom_core::decision::Escalation::erased)
-                        .map(|sign| {
-                            touches |= sign == Sign::Zero;
-                            (sign == Sign::Negative).then_some(())
-                        }),
-                )
-            });
-            if off.into_reading().map_err(escalate)?.is_some() {
-                continue;
-            }
-            if touches {
-                return Err(ChartRegionError::TouchingBoundary);
-            }
-            {
-                out.push(Crossing {
+            let (x, y) = (
+                Seg {
+                    line: line_a,
+                    ends: [p, p_end],
+                    len: r_len,
+                },
+                Seg {
+                    line: line_b,
+                    ends: [q, q_end],
+                    len: s_len,
+                },
+            );
+            match ends_meeting(&x, &y, band)? {
+                Meeting::Nowhere => {}
+                Meeting::Touch => return Err(ChartRegionError::TouchingBoundary),
+                Meeting::Cross => out.push(Crossing {
                     ai,
                     bi,
                     ta: t,
                     tb: u,
                     entering: d_sign == Sign::Negative,
                     point: p + r * t,
-                });
+                }),
             }
         }
     }
     Ok(out)
+}
+
+/// One segment of a pair: its line from its start, its two stored ends,
+/// and its length.
+struct Seg<T: Decide> {
+    line: geom_core::Line2<T>,
+    ends: [Point2<T>; 2],
+    len: T,
+}
+
+/// How two segments whose lines are decided not parallel meet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meeting {
+    /// Not at all.
+    Nowhere,
+    /// At an end of either, within the zero of the other.
+    Touch,
+    /// Across each other, every end clear of the other's line.
+    Cross,
+}
+
+/// **How two segments whose lines are decided not parallel meet, read
+/// from their ends' places**, never from where the lines cross: that is a
+/// quotient by the sine of their angle, which the ends' own rounding moves
+/// past the band at a small one. Each reading is a distance, moved by the
+/// ends' rounding and never by it over the sine:
+///
+/// - `ChartRegionRead::EndSide`: each end's signed distance from the
+///   other's line. Both ends of one segment past the band on one side:
+///   apart.
+/// - `ChartRegionRead::EndAlong`: of an end within the zero of the other's
+///   line, how far along it stands from either of the other's ends.
+///   Between them, to the zero: a touch. Past one: that end touches
+///   nothing.
+/// - `ChartRegionRead::Beside`: asked only where a reading is left in the
+///   band, how far one segment lies past the other's end along it ([`gap_along`]).
+///   Past the band: apart.
+/// - Every end past the band, on opposite sides both ways: a crossing.
+///   With every end placed and none on the other, an end on the other's
+///   line is no crossing: what one segment has within `ε` of a line it is
+///   not parallel to is one stretch, here one that reaches its end, so the
+///   two meet only at that end, or at an end of the other that stops
+///   inside the stretch, and neither is on the other.
+///
+/// Either answer that settles the pair early, apart or a touch, settles
+/// it whatever the readings in the band ahead of it: a segment off the
+/// other's line or past its end, and an end on the other, exclude each
+/// other.
+fn ends_meeting<T: Decide>(
+    x: &Seg<T>,
+    y: &Seg<T>,
+    band: Band,
+) -> Result<Meeting, ChartRegionError> {
+    use geom_core::decision::Escalation;
+    use geom_core::ladder::{Answering, Rung, climb};
+    #[derive(Clone, Copy)]
+    enum Reading {
+        /// One segment's two ends against the other's line.
+        Sides(usize),
+        /// One end, on the other's line, along the other.
+        Along(usize, usize),
+        Beside,
+    }
+    let segs = [x, y];
+    let side = |k: usize, e: usize| {
+        let off = segs[1 - k].line.side(segs[k].ends[e]);
+        decide(ChartRegionRead::EndSide, Margin::of(off), band).map_err(Escalation::erased)
+    };
+    let along = |m: T| {
+        decide(ChartRegionRead::EndAlong, Margin::of(m), band)
+            .map(|sign| sign != Sign::Negative)
+            .map_err(Escalation::erased)
+    };
+    // Each end's side once decided, `sides[k][e]` of segment `k`'s end `e`.
+    let mut sides = [[None; 2]; 2];
+    let (mut kept, mut touch) = (false, false);
+    let readings = [
+        Reading::Sides(0),
+        Reading::Sides(1),
+        Reading::Along(0, 0),
+        Reading::Along(0, 1),
+        Reading::Along(1, 0),
+        Reading::Along(1, 1),
+        Reading::Beside,
+    ];
+    // any-climb: pin — a_line_met_in_band_off_its_edge_leaves_no_escalation
+    let settled = climb(Answering::Any, readings, |reading| {
+        let read = match reading {
+            Reading::Sides(k) => {
+                let read = [side(k, 0), side(k, 1)];
+                sides[k] = read.map(|sign| sign.ok());
+                match read {
+                    [Ok(s0), Ok(s1)] => Ok((s0 == s1 && s0 != Sign::Zero).then_some(())),
+                    [Err(cause), _] | [_, Err(cause)] => Err(cause),
+                }
+            }
+            Reading::Along(k, e) if sides[k][e] == Some(Sign::Zero) => {
+                let on = segs[1 - k];
+                let h = on.line.height(segs[k].ends[e]);
+                match [along(h), along(on.len - h)] {
+                    [Ok(from_start), Ok(from_end)] => {
+                        touch = from_start && from_end;
+                        Ok(touch.then_some(()))
+                    }
+                    [Err(cause), _] | [_, Err(cause)] => Err(cause),
+                }
+            }
+            Reading::Beside if kept => {
+                let gap = gap_along(x, y).max(gap_along(y, x));
+                decide(ChartRegionRead::Beside, Margin::of(gap), band)
+                    .map(|sign| (sign == Sign::Positive).then_some(()))
+                    .map_err(Escalation::erased)
+            }
+            Reading::Along(..) | Reading::Beside => return Rung::Passes,
+        };
+        kept |= read.is_err();
+        Rung::of_reading(read)
+    });
+    Ok(
+        match settled
+            .into_reading()
+            .map_err(ChartRegionError::Escalated)?
+        {
+            Some(()) if touch => Meeting::Touch,
+            Some(()) => Meeting::Nowhere,
+            None if sides.iter().flatten().any(|&s| s == Some(Sign::Zero)) => Meeting::Nowhere,
+            None => Meeting::Cross,
+        },
+    )
+}
+
+/// How far `of` lies past the nearer end of `to`, along `to`: negative
+/// where the two overlap along it.
+fn gap_along<T: Decide>(of: &Seg<T>, to: &Seg<T>) -> T {
+    let [h0, h1] = of.ends.map(|p| to.line.height(p));
+    (T::zero() - h0.max(h1)).max(h0.min(h1) - to.len)
 }
 
 /// The intersection pieces of two CCW polygons with proper crossings:
@@ -4406,9 +4523,9 @@ fn proper_crossings<T: Decide>(
 /// metre separation of the two crossing points along the boundary.
 /// A definite Positive certifies the walk order; an in-band or
 /// non-positive separation escalates typed (two crossings the sort
-/// cannot certifiably order — the `ChartRegionRead::CrossSpan` rows
-/// meter clearance from segment ENDPOINTS and say nothing about
-/// crossing-to-crossing separation, so this row exists). Behind the
+/// cannot certifiably order — the crossing rows read each pair by its
+/// ends and say nothing about crossing-to-crossing separation, so this
+/// row exists). Behind the
 /// certificate, the walk's enter/exit alternation, parity and
 /// consumption checks remain the fail-loud backstop: an adjacent
 /// mis-sort breaks alternation and lands in `Corrupt`.
@@ -4857,7 +4974,7 @@ fn walked_area<T: Decide + Bounds>(
             // Defense-in-depth (union fix U3), stated as the
             // invariant it is: a polygon with no definite vertex
             // against the other, at ZERO proper crossings, cannot
-            // occur without a `ChartRegionRead::CrossSpan` Zero having
+            // occur without an end on the other outline having
             // refused first (three adversarial witness
             // constructions all hit TouchingBoundary at the
             // crossing rows). If the arm is ever reached, the pair
@@ -4996,6 +5113,10 @@ mod order_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "chart_region_far_fold_rows.rs"]
 mod far_fold_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod crossing_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
