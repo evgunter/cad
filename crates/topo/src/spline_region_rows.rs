@@ -789,6 +789,60 @@ fn a_face_across_a_closed_charts_seam_reads_its_region_and_its_hole() {
     }
 }
 
+/// **A point on a closed chart's seam, or beside it, is placed as any
+/// other is**, read by its chart point and in space: the seam bounds
+/// nothing. On the square tube's face `u ∈ [0.9, 1.1]` it is in between
+/// the outline's sides, out past them, and out in a hole across the seam.
+#[test]
+fn a_point_on_a_closed_charts_seam_is_placed() {
+    let chart = square_tube();
+    let outer = [
+        (0.9, 0.2),
+        (1.0, 0.2),
+        (1.1, 0.2),
+        (1.1, 0.8),
+        (1.0, 0.8),
+        (0.9, 0.8),
+    ];
+    let hole = [
+        (0.97, 0.4),
+        (1.0, 0.4),
+        (1.03, 0.4),
+        (1.03, 0.6),
+        (1.0, 0.6),
+        (0.97, 0.6),
+    ];
+    let (plain, plain_face) = sheet(&chart, &outer);
+    let (holed, holed_face) = holed_sheet(&chart, &outer, &[&hole]);
+    let e = band().zero();
+    let whole = crate::spline_trim::ChartBands {
+        chart: band(),
+        clear: None,
+    };
+    let (into, out) = (FaceContainment::In, FaceContainment::Out);
+    for off in [0.0, 0.3 * e, 3.0 * e, 1e2 * e, 1e-3] {
+        for u in [off, 1.0 - off] {
+            for (name, body, face, v, want) in [
+                ("inside", &plain, plain_face, 0.5, into),
+                ("past the outline", &plain, plain_face, 0.9, out),
+                ("beside the hole", &holed, holed_face, 0.3, into),
+                ("in the hole", &holed, holed_face, 0.5, out),
+            ] {
+                let at = super::spline_chart_placement(body, face, (u, v), whole);
+                assert!(
+                    matches!(at, Ok(Some(got)) if got == want),
+                    "{name}, by its chart point ({u}, {v}): {at:?}"
+                );
+                assert_eq!(
+                    place(body, face, chart.eval(u, v)),
+                    CurvedPlacement::Trim(Some(want)),
+                    "{name}, in space: ({u}, {v})"
+                );
+            }
+        }
+    }
+}
+
 /// **The ring door's decks on a spline face** ([`crate::Body::face_lift`]),
 /// on the square tube's face across its seam, which holds two holes: the
 /// outer loop's lift runs over `u ∈ [−0.1, 0.1]`. The hole past the seam

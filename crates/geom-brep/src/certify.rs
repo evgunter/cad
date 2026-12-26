@@ -4005,8 +4005,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
     > {
-        use crate::curve_face::spline_face::{SpanCarrier, isolate_on, settle};
-        let isolated = isolate_on(&SpanCarrier::of(carrier), params, chart, band, off)?;
+        use crate::curve_face::spline_face::{ClosedIn, SpanCarrier, isolate_on, settle};
+        let closed = ClosedIn::of(chart, band);
+        let isolated = isolate_on(&SpanCarrier::of(carrier), params, chart, closed, band, off)?;
         settle(carrier, chart, &isolated, band)
     }
 }

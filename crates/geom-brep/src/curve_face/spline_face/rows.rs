@@ -406,18 +406,13 @@ fn review_r2_a_crossing_on_a_closed_charts_seam_near_an_end_is_not_dropped() {
     let chart = full_cylinder();
     let across = line(Point3::new(0.0, 0.0, 0.5), Vec3::unit_x());
     let start = 1.0 - (1_048_576.0 * s).min(0.5);
-    // The control: far from the end the seam refuses, as filed in
-    // `a-meeting-on-a-closed-charts-seam-is-not-isolated`.
-    let far = read(&across, (start, 1.0 + 4096.0 * s), &chart);
-    assert!(
-        matches!(far, Err(SplineFaceRefusal::Unsettled(_))),
-        "the seam crossing refuses: {far:?}"
-    );
-    let near = read(&across, (start, 1.0 + 64.0 * s), &chart);
-    assert!(
-        !matches!(near.as_deref(), Ok([])),
-        "a crossing 64 escalation lengths short of the end is not dropped: {near:?}"
-    );
+    for past in [4096.0, 64.0] {
+        let got = read(&across, (start, 1.0 + past * s), &chart);
+        assert!(
+            matches!(got.as_deref(), Ok([_])),
+            "a crossing {past} escalation lengths short of the end is reported: {got:?}"
+        );
+    }
 }
 
 /// **A pass in the band's sliver escalates**: the dome's row passes at
@@ -1119,6 +1114,7 @@ fn settled_at(
         dir: geom_core::UnitVec3::exact_z(),
     });
     let isolated = super::Isolated {
+        turns: super::Turns([None; 2]),
         span: (0.0, 2.0),
         speed: 1.0,
         roots: vec![[(candidate, candidate), (0.5, 0.5), (0.5, 0.5)]],

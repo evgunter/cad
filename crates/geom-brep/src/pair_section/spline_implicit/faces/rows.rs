@@ -440,7 +440,7 @@ fn a_loop_on_the_edge_is_the_edges_to_answer_across_the_band() {
 
 /// The stage and the edge's read of a loop `d` ε under the end, for each `d`.
 fn stage_beside_the_edge(depths: &[f64]) {
-    use crate::curve_face::spline_face::{SpanCarrier, isolate};
+    use crate::curve_face::spline_face::{ClosedIn, SpanCarrier, isolate};
     let e = band().zero();
     for &d in depths {
         let wall = pocket(d * e);
@@ -455,7 +455,13 @@ fn stage_beside_the_edge(depths: &[f64]) {
             origin: Point3::new(0.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::exact_y(),
         });
-        let met = isolate(&SpanCarrier::of(&edge), (-1.0, 1.0), &net, band());
+        let met = isolate(
+            &SpanCarrier::of(&edge),
+            (-1.0, 1.0),
+            &net,
+            ClosedIn::of(&net, band()),
+            band(),
+        );
         assert_eq!(met.is_err(), d < 100.0, "{d}: {met:?}");
     }
 }

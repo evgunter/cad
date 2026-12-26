@@ -14,7 +14,9 @@ use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
-use super::{ChartMeeting, Isolated, SpanCarrier, SplineFaceRefusal, isolate, settle};
+use super::{
+    ChartMeeting, ClosedIn, Isolated, SpanCarrier, SplineFaceRefusal, Turns, isolate, settle,
+};
 
 const ZERO: f64 = 1e-9;
 const ESCALATE: f64 = 10.0 * ZERO;
@@ -83,6 +85,7 @@ fn settled(
 ) -> Result<Vec<ChartMeeting<f64>>, SplineFaceRefusal> {
     // The line is by arc length: its speed is one.
     let isolated = Isolated {
+        turns: Turns([None; 2]),
         span,
         speed: 1.0,
         roots,
@@ -210,6 +213,7 @@ fn two_meetings_are_parted_with_their_boxes_lengths() {
     let read = |half: f64, apart: f64| {
         let cell = |t: f64| [(t - half, t + half), (t, t), (0.5, 0.5)];
         let isolated = Isolated {
+            turns: Turns([None; 2]),
             span: (0.0, 1.0),
             speed: 1.0,
             roots: vec![cell(0.4), cell(0.4 + apart)],
@@ -270,7 +274,14 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
     for size in [1.0, 1e3] {
         let chart = waved(size);
         let (line, half) = shallow_over(&chart, size);
-        let iso = isolate(&SpanCarrier::of(&line), (0.0, 2.0 * half), &chart, band()).unwrap();
+        let iso = isolate(
+            &SpanCarrier::of(&line),
+            (0.0, 2.0 * half),
+            &chart,
+            ClosedIn::of(&chart, band()),
+            band(),
+        )
+        .unwrap();
         assert_eq!(iso.roots.len(), 1, "size {size}: {iso:?}");
         let (lo, hi) = iso.roots[0][0];
         assert!(
@@ -304,14 +315,28 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
 fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     let chart = waved(1.0);
     let (line, half) = shallow_over(&chart, 1.0);
-    let witness = isolate(&SpanCarrier::of(&line), (0.0, 2.0 * half), &chart, band()).unwrap();
+    let witness = isolate(
+        &SpanCarrier::of(&line),
+        (0.0, 2.0 * half),
+        &chart,
+        ClosedIn::of(&chart, band()),
+        band(),
+    )
+    .unwrap();
     let w = 0.1 * ZERO;
     let fat = chart
         .included::<geom_core::Interval>()
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-w, w)));
     let fat_line = line.fixture_at(geom_core::lift::Stated(Interval::point));
     let span = (Interval::point(0.0), Interval::point(2.0 * half));
-    let leaf = isolate(&SpanCarrier::of(&fat_line), span, &fat, band()).unwrap();
+    let leaf = isolate(
+        &SpanCarrier::of(&fat_line),
+        span,
+        &fat,
+        ClosedIn::of(&fat, band()),
+        band(),
+    )
+    .unwrap();
     assert!(
         witness.roots.len() == 1 && leaf.roots.len() == 1,
         "{witness:?} {leaf:?}"
