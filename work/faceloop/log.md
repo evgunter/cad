@@ -52,3 +52,12 @@ union), and an arc after a smooth joint has to be written about its centre.
 Filed: a merged edge offered twice (REFS), a vertex that the coincidence door
 cannot ask about (COINCIDE, by reading), and a side of a face's loop as a
 revolve's line (here). (FACELOOP orchestrator)
+
+## 2026-12-26 — U2's design is weighed
+
+Two designers, four rounds; they agreed at the end on everything. They crossed
+twice, on what a corner's name cites and on when a wall says its stretch, and
+a case settled the second (a rib that parts a hole, with the hole named by a
+side that it misses). The naming rule and the hole's read go to Ev; the stored
+form, the static doors and the lowering are the build's, in U2's row.
+(FACELOOP orchestrator)

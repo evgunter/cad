@@ -595,11 +595,12 @@ either can fail. In order:
 A read that is no body output, such as a scalar, is no question, and the
 door refuses it.
 
-**A reference that picks out a loop by one of its edges asks which loop, and
-not which edge.** It resolves while all that is left of the edge lies in one
-hole of the face, in one stretch or several. It refuses where none is left,
-where the stretches lie in different loops, and where the table cannot say
-what became of all of them (N4). *Not yet:* it is built with the loop that
+**A reference that picks out a hole by one of its edges asks which hole, and
+not which edge.** It resolves while something is left of the edge and all of
+it lies in one hole of the face: in one stretch or several, or as part of a
+longer edge that it was joined into. It refuses where nothing is left, where
+the stretches lie in different loops, and where the table cannot say what
+became of every stretch (N4). *Not yet:* it is built with the loop that
 asks it
 (`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
 

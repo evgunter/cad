@@ -209,7 +209,6 @@ Where this section and the body above differ, this section holds.
   `ellipse_to`, so an ellipse is no refusal; a spline or a spiric is.
 - **The extrude of an ellipse edge** refuses its wall today, so a lowered
   ellipse is asserted on the profile and not on a sweep of it.
-- **The plan's questions 1 to 3** are with two designers.
 
 ## 2026-12-26: first checks 1 and 2, measured
 
@@ -245,3 +244,58 @@ said here to be kept.
   `.tangent()` then `arc_to(Center { .. })` passes at every lane, and over a
   box of ±1e-3 on the filleted box. `arc_to(End { .. })` is undecided there,
   since each arc then derives its centre from the one before.
+
+## The design
+
+Two designers weighed it (reports on
+`analysis/design-fork/a-face-loops-pieces-and-the-static-doors`). Where this
+section and the body above differ, this section holds. What a name cites, and
+how a hole is found, is `crates/editor-core/src/names/README.md` (N1, "a
+face's own loop"; N5).
+
+- **The stored form.** An entry of `ProfileProgram::loops` is one of three: a
+  loop drawn in steps, a block of one, or a face's loop, `Outline` or
+  `Hole { edge }`. The block moves out of `LoopProgram`, and `NestedBlock`
+  goes, since a block in a block can no longer be written. The hole's edge is
+  an `Edge` selection read held in the entry, at a seat of its own. A face's
+  loop has one step id. The persist channel is told.
+- **Without the body.** `partition` holds the step as the body's to list: it
+  `denotes` any piece, wall or corner of that step that is said by edges, and
+  no drawn role of it, as it holds a block's member. So `reshaped` and `took`
+  take nothing from a kept step, and a dropped one is `Took::Step`. `pieces`
+  refuses typed outside an evaluation; the evaluated profile answers.
+  `structure` has no caller outside tests, and goes.
+- **The doors refuse** a face's loop on a profile that is not drawn on a
+  face's chart, in a path, and a hole's edge selected on another body than the
+  chart's face. **Evaluation refuses** a hole by N5's rule; an edge of the
+  outline, naming `Outline`; a spline or a spiric; and what the joint read
+  refuses.
+- **The locators.** `ProfileEdgeRef::Edge { step, edge }`, `edge` cited by
+  `edge_line`, with its ends where another edge of the face lies on that line
+  or a merged edge there lists it (`NameTable::sets_listing`); a closed edge
+  is cited bare. `ProfileVertexRef::Between { step, from, to }`, both by their
+  lines and in the walk's order; two corners that spell alike tie. A run of
+  pieces on one carrier is a set, in name order (NS1).
+- **A merged edge in a run.** A wall off two arcs of one bore holds both. Once
+  a keyway joins the arcs, its one edge is `Merged` of the two. Spell the wall
+  by the constituents, so that it keeps its name; N3 already reads a run and
+  a `Merged` alike. Not weighed by the designers: the lane checks it.
+- **The hole's read** needs the record in full: which edges hold a stretch,
+  each with whether it holds more, and whether one was not followed.
+  `stretches_of` answers only the first.
+- **The lowering.** `circle` or `ellipse` for a closed edge. Otherwise
+  `line_to`, `arc_to(Center { .. })` and `ellipse_to`, each on the edge's own
+  carrier, after `.tangent()` where the joint is smooth and `.cusp()` where
+  it is a cusp, so `face_loop_joints` answers a cusp as a third kind. The
+  seam cannot declare a cusp, so the walk starts at another joint, and a loop
+  whose joints are all cusps refuses. No answer reads where the walk starts.
+
+**Checks for the lane.** A mirrored body upstream reverses the walk, which
+swaps the two corners of a two-sided loop unless the mirror marks its names
+(N1, *Not yet*). The profile's memo key has to feel its pieces' edge names.
+The first pass has to read the nominal bodies for a face's loop, as it does
+where `reads_a_trace()`. `BandCut(e)` is not read through by `edge_line`:
+find whether a planar face's side can be one.
+
+**Left out**: a side as a revolve's line
+(`a-side-of-a-faces-loop-is-no-line-for-a-revolve`).
