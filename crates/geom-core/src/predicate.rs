@@ -1110,6 +1110,21 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
+    /// **The session box's far distance from `at`**: the box's corners
+    /// stand `√3` of its half side from the world's origin, and `at` its own
+    /// distance from there, so no point of the box is farther from it than
+    /// the two together. The arm of a tilt whose datum is read at `at` and
+    /// whose verdict is used over the whole box; [`Self::session_box`] is
+    /// the half side, short of the corners.
+    ///
+    /// [`crate::tolerance::session_box_reach_from`] is the same length as a
+    /// stated `f64` bound, rounded up, from a distance.
+    #[must_use]
+    pub fn session_box_from(at: crate::Point3<T>) -> Self {
+        let corner = Self::session_box().0 * T::integer(3).sqrt();
+        Self(corner + (at - crate::Point3::origin()).norm())
+    }
+
     /// **The consumed extent's door**: a length the extent's home read
     /// off consumed geometry. Not a door for anything else, which
     /// `scripts/gates/lever-sources.sh` holds: its references stand in
@@ -1481,18 +1496,126 @@ impl TwoEnds {
         against: Against,
     ) -> Result<Decided, Indeterminate> {
         Self::less(reading, (-reach, reach), against).map_err(|e| {
-            let alone = e.margin.ends().is_some_and(|(lo, hi)| {
-                MarginDiag::enclosure(lo + reach, hi - reach).in_one_sliver(against.band())
-            });
+            let alone = reading_alone(e.margin, reach);
             Indeterminate {
                 margin: if distance {
                     e.margin.floored()
                 } else {
                     e.margin
                 },
-                terminal_sliver: alone,
+                terminal_sliver: alone.is_some_and(|alone| alone.in_one_sliver(against.band())),
                 ..e
             }
+        })
+    }
+}
+
+/// The reading alone, of `ends` that a `reach` moved it out to each way.
+fn reading_alone(ends: MarginDiag, reach: f64) -> Option<MarginDiag> {
+    let (lo, hi) = ends.ends()?;
+    Some(MarginDiag::enclosure(lo + reach, hi - reach))
+}
+
+/// **The one sign that a question asks for**, against the two others, which
+/// it answers alike ([`Margin::of_one_sign`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OneSign {
+    Negative,
+    Positive,
+}
+
+impl OneSign {
+    /// The sign.
+    pub(crate) const fn sign(self) -> Sign {
+        match self {
+            Self::Negative => Sign::Negative,
+            Self::Positive => Sign::Positive,
+        }
+    }
+
+    /// Whether one reading answers, `true` for the sign asked for. One that is
+    /// refused in the band on the other side of zero does: it is not of that
+    /// sign, at any member.
+    fn answered(self, read: &Result<Decided, Indeterminate>, band: Band) -> Option<bool> {
+        match read {
+            Ok(decided) => Some(decided.sign == self.sign()),
+            Err(open) => {
+                let (lo, hi) = open.margin.ends()?;
+                let rest = match self {
+                    Self::Negative => lo >= -band.zero,
+                    Self::Positive => hi <= band.zero,
+                };
+                rest.then_some(false)
+            }
+        }
+    }
+}
+
+impl<T: Decide> Margin<T> {
+    /// **Whether this length is of the sign `asked`, for every candidate
+    /// within `reach` of it**: [`crate::k_stats::decide_whether_negative`]'s
+    /// and [`crate::k_stats::decide_whether_positive`]'s reading. The sign is
+    /// `asked` or, for the two others, `Zero`: the answer, and not the sign of
+    /// the end that it was read at, so a box leaves what its members leave (but
+    /// for a member within an ulp of an edge, which its own rounding can put
+    /// past it).
+    ///
+    /// **A refusal is final exactly where the length alone lies in a side of
+    /// the band whose two edges answer differently**, which is the side of
+    /// the sign asked for. No smaller reach then puts both ends in one
+    /// answer. A length anywhere else answers by itself, and so may a smaller
+    /// reach.
+    pub(crate) fn of_one_sign(
+        self,
+        asked: OneSign,
+        reach: Option<crate::solved::Reach>,
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        let band = against.band();
+        let said = |yes: bool, read: &Result<Decided, Indeterminate>| Decided {
+            sign: if yes { asked.sign() } else { Sign::Zero },
+            margin: seen(read),
+        };
+        let Some(reach) = reach else {
+            return one_sample(|| {
+                let read = self.reading.sign_within(against);
+                match asked.answered(&read, band) {
+                    Some(yes) => (0, Ok(said(yes, &read))),
+                    None => (0, read),
+                }
+            });
+        };
+        let reach = reach.get();
+        // The end that is of the sign asked for wherever a candidate is, and
+        // the one that is so only where each is.
+        let (some, each) = match asked {
+            OneSign::Negative => (-reach, reach),
+            OneSign::Positive => (reach, -reach),
+        };
+        let end = |b: f64| (self.reading + T::from_bound(HeldBound(b))).sign_within(against);
+        if reach.is_nan() {
+            return end(f64::NAN);
+        }
+        one_sample(|| {
+            let some = end(some);
+            if asked.answered(&some, band) == Some(false) {
+                return (0, Ok(said(false, &some)));
+            }
+            let each = end(each);
+            if asked.answered(&each, band) == Some(true) {
+                return (1, Ok(said(true, &each)));
+            }
+            let ends = seen(&some).hull(seen(&each)).unwrap_or(MarginDiag::INVALID);
+            let alone = reading_alone(ends, reach).and_then(|alone| {
+                let (lo, _) = alone.ends()?;
+                let side = (lo > 0.0) == (asked == OneSign::Positive);
+                Some(side && alone.in_one_sliver(band))
+            });
+            let refused = Indeterminate {
+                terminal_sliver: alone == Some(true),
+                ..Indeterminate::over_ends(ends, against, T::WITNESS)
+            };
+            (0, Err(refused))
         })
     }
 }
@@ -2189,8 +2312,7 @@ impl Margin<f64> {
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build; the `,E0308` beside it is not verified there, which is what
 /// each twin is for — a typo shared by both would redden the twin.
-/// The code was read off `rustc` on these snippets at the pinned
-/// toolchain (1.97.0).
+/// The code was read off `rustc` 1.97.0 on these snippets.
 ///
 /// Neither type carries `PartialEq` or `PartialOrd`, so a rate cannot
 /// be compared without saying `get()` — the [`Real`](crate::real::Real)
@@ -2413,11 +2535,16 @@ struct ZeroWord(u32);
 /// **Its text names no deferred entry's number**: no two entries of a
 /// process share one, so one reading taken twice has two, and the number
 /// says nothing of the margin. A held reading is compared with one derived
-/// again by their text (`topo::kept_reading`).
+/// again by their text (`topo::kept_reading`), and there the text says what the
+/// entry defers ([`crate::sym::deferred::spelling_entries`]).
 impl core::fmt::Debug for ZeroWord {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self(word) = *self;
         match self.zero() {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            Some(Zero::Deferred(index)) if crate::sym::deferred::spelling() => {
+                write!(f, "ZeroWord({})", crate::sym::deferred::spelled(index))
+            }
             Some(Zero::Deferred(_)) => f.write_str("ZeroWord(deferred)"),
             None | Some(Zero::Proven | Zero::Unasked) => write!(f, "ZeroWord({word})"),
         }
@@ -4497,9 +4624,10 @@ impl Indeterminate {
     /// margin, nor an escalation of several readings of which one is not
     /// ([`crate::k_stats::read_in_turn_with`]).
     ///
-    /// It is not whether a split helps, which is
-    /// [`Indeterminate::terminal_sliver`]: a margin under a bound may lie in
-    /// the band here and past it on a smaller box, whose bound is smaller.
+    /// **It says nothing of the box's members**, nor whether a split helps:
+    /// a margin under a bound may lie in the band here and past it at a member
+    /// or on a smaller box, whose bound is smaller. That every member lies in
+    /// the band is [`Indeterminate::terminal_sliver`].
     #[must_use]
     pub fn in_band(&self) -> bool {
         self.margin.kind() == MarginKind::Value || self.encloses_in_band()

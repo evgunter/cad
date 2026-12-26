@@ -44,7 +44,7 @@ use std::collections::VecDeque;
 
 use geom::NurbsSurface;
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::Escalation;
 use crate::body::Body;
@@ -114,7 +114,7 @@ impl Caps {
 pub(super) fn spline_face_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<(CurvedPlacement, Option<Foot>), ContainError> {
     // Reached on a face the caller read as a spline chart (the curved
@@ -221,7 +221,7 @@ pub(crate) fn read<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Reading {
     read_capped(body, face, chart, q, band, Caps::READ)
@@ -301,7 +301,7 @@ fn read_capped<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
     caps: Caps,
 ) -> Reading {
@@ -312,14 +312,9 @@ fn read_capped<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    carrier_walk(
-        &on_chart,
-        &cells,
-        q.map(Real::without_tangent),
-        band,
-        caps,
-        |rect| trim.place(&cells, rect, band),
-    )
+    carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+        trim.place(&cells, rect, band)
+    })
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,

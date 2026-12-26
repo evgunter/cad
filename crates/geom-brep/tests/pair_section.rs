@@ -325,7 +325,7 @@ fn the_general_rung_carries_through_its_door() {
         "a closed certified loop"
     );
     assert!(
-        matches!(c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
+        matches!(**c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
         "a closed fitted loop is a periodic cubic: {:?}",
         c.carrier().kind()
     );
@@ -1289,7 +1289,7 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
             assert!(
                 c.closed()
                     && c.certificate().is_some()
-                    && matches!(c.carrier(), Curve3::Periodic(_)),
+                    && matches!(**c.carrier(), Curve3::Periodic(_)),
                 "s {s}, h {h}: a closed certified loop"
             );
         }
@@ -1301,7 +1301,7 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
         square.components().len() == 2
             && square.components().iter().all(|c| c.closed()
                 && c.certificate().is_none()
-                && matches!(c.carrier(), Curve3::Circle(_))),
+                && matches!(**c.carrier(), Curve3::Circle(_))),
         "square to the axis, the closed form's two circles"
     );
 }

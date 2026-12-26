@@ -36,7 +36,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, S
 
 use super::{CensusUnsupportedCause, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId};
+use crate::entity::{EdgeKey, EntityId, VertexKey};
 use crate::geometry::PointKey;
 use crate::validate::EdgeTangentUnread;
 
@@ -961,13 +961,51 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Option<Option<Interior<T>>> {
-    let [ra, rb] = [ea, eb].map(|e| Read {
+    let [ra, rb] = [ea, eb].map(segment_read);
+    interior_meeting(body, &ra, &rb, band, errors)
+}
+
+/// A line edge read as the segment between its vertices
+/// ([`segments_meeting`]).
+fn segment_read<T: Real>(e: &super::EdgeGeo<T>) -> Read<T> {
+    Read {
         edge: e.key,
         curve: e.carrier(),
         span: (T::zero(), e.len),
         ends: e.stored_ends(),
-    });
-    interior_meeting(body, &ra, &rb, band, errors)
+    }
+}
+
+/// **The end of each of `a` and `b` that their one meeting is at**, `None`
+/// for one that it is inside: the owner of their touch by C5's end rule.
+/// `None` for the pair where they meet inside both, along a run, nowhere, or
+/// more than once, and where the reading refuses. `lines` are the two as the
+/// census reads line edges, where both are.
+pub(super) fn meeting_at_an_end<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    lines: Option<(&super::EdgeGeo<T>, &super::EdgeGeo<T>)>,
+    band: Band,
+) -> Option<[Option<VertexKey>; 2]> {
+    let (ra, rb) = match lines {
+        Some((ea, eb)) => (segment_read(ea), segment_read(eb)),
+        None => (read(body, a, band).ok()?, read(body, b, band).ok()?),
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let met = meet_unlogged(&sa, &sb, MeetingAsked::Whether, band).ok()?;
+    let ([one], None) = (met.points.as_slice(), met.shared) else {
+        return None;
+    };
+    let end = |edge, hit| {
+        let (start, stop) = crate::query::edge_ends(body, edge);
+        match hit {
+            Hit::On { .. } => None,
+            Hit::End(SpanEnd::Start) => Some(start),
+            Hit::End(SpanEnd::Stop) => Some(stop),
+        }
+    };
+    let at = [end(a, one.on_a), end(b, one.on_b)];
+    (at != [None, None]).then_some(at)
 }
 
 /// **Whether two line edges share a run of positive length**, by the reading
@@ -1573,7 +1611,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1636,7 +1675,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 flat.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(flat.clone(), turn, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(flat.clone()),
+                    turn,
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1649,7 +1693,8 @@ mod tests {
                     he2: at_v,
                 },
                 up.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(up.clone(), 0.0, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(up.clone()), 0.0, quarter)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1701,7 +1746,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2168,7 +2214,8 @@ mod tests {
                         r#loop: born.r#loop,
                     },
                     c.eval(t1),
-                    EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                        .unwrap(),
                     tol,
                 )
                 .unwrap()
@@ -2411,7 +2458,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 circle.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(circle.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2424,7 +2476,12 @@ mod tests {
                     he2: at_v,
                 },
                 back.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(back.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(back.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()

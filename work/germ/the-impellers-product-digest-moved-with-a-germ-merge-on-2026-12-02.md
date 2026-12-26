@@ -72,3 +72,17 @@ change shape.
 back at the wanted bits, and the points' digest is a third value. The pinned
 row is therefore red, in hosted `demos (tour + wild)` too. It passed on a
 merge with main at `259ccde7793` the same day. Not bisected.
+
+## The 2026-12-24 move traced (GREEN, lane C)
+
+**BOXFINISH PR 10738 moved it** (merge `0845273507e`, an edge against a plane is asked by its two
+ends first, and a line's end on a plane is read by one shared height). A first-parent bisect of the
+`demos/tour` row over main between nightly `b5f71c32d3e` (it read the pinned digest) and nightly
+`977a256b551` (the third digest): it reads the pinned digest at `1f366e5a71e`, the merge's first
+parent, and the third at the merge. PR 10738 says that its shared height moves the mesh's "pipe cut
+on a tilt" pin by one ulp; it ran no `demos` job.
+
+Dumped on both trees: 20 of the 108 points move, ten at each height and all at one distance from
+the hub's axis, each by one or two ulp in `x` or `y`, never in `z`. The volume falls one ulp, onto
+`WANT`'s bits. The pinned stop is now main's digest, with that line. `WANT` and this row stand: the
+points are still not the hand-written ring's.

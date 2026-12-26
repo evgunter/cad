@@ -87,7 +87,7 @@ fn certify(
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -222,7 +222,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         };

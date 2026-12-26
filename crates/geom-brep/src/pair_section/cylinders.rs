@@ -1059,7 +1059,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                         .into_iter()
                         .map(|c| SectionComponent {
                             cut_ends: c.cut_ends(),
-                            ..component(
+                            ..SectionComponent::witnessed(
                                 match c.cut_ends() {
                                     Some(_) => cut,
                                     None => ComponentShape::Loop,
@@ -1069,7 +1069,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                                 } else {
                                     [false, false]
                                 },
-                                Some(c.witness.on(&ruled)),
+                                Some(c.witness),
                                 ClassCarrier::General,
                             )
                         })

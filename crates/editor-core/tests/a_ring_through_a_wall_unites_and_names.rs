@@ -549,13 +549,13 @@ fn stacked_collars_cut_across_their_joint_name_their_rim() {
     close(volumes[1], volumes[2], "the upper seam turned");
 }
 
-/// The faces of `table`, each as the face of `stack` it is a piece of, and
-/// how many it has that are no piece of one, a face merged of several
-/// among them.
-fn stacks_faces(table: &NameTable, stack: RecipeNodeId) -> (Vec<StableName>, usize) {
-    fn within(name: &StableName, stack: RecipeNodeId) -> Option<&StableName> {
+/// The faces of `table`, each as the face of the stack it is a piece of,
+/// and how many it has that are no piece of one, a face merged of several
+/// among them. `stack` are the operations that made the stack's faces.
+fn stacks_faces(table: &NameTable, stack: &[RecipeNodeId]) -> (Vec<StableName>, usize) {
+    fn within<'n>(name: &'n StableName, stack: &[RecipeNodeId]) -> Option<&'n StableName> {
         match name.path.first() {
-            _ if name.node == stack => Some(name),
+            _ if stack.contains(&name.node) => Some(name),
             Some(RoleSeg::From { of, .. }) => within(of.name(), stack),
             Some(RoleSeg::SplitFragment { parent }) => within(parent, stack),
             _ => None,
@@ -624,7 +624,7 @@ fn a_slotted_stack_is_split_on_a_slant() {
         (editor_core::SplitHalf::Above, (4, 2)),
         (editor_core::SplitHalf::Below, (8, 1)),
     ] {
-        let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), slotted);
+        let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), &[stack, slotted]);
         assert_eq!((kept.len(), fresh), faces, "{half:?}: {kept:?}");
     }
 }
@@ -682,8 +682,8 @@ fn a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces() {
     let ev = run(&doc, cut);
     assert!(ev.node_error(split).is_none(), "the split builds");
     let below = crate::fixture::half(&ev, split, editor_core::SplitHalf::Below);
-    let (half, sections) = stacks_faces(below, stack);
-    let (kept, walls) = stacks_faces(table(&ev, cut), stack);
+    let (half, sections) = stacks_faces(below, &[stack]);
+    let (kept, walls) = stacks_faces(table(&ev, cut), &[stack]);
     assert_eq!((sections, walls), (1, 1), "one face where it is cut");
     assert_eq!(half.len(), 3, "a foot and two walls: {half:?}");
     assert_eq!(half, kept);
@@ -853,4 +853,84 @@ fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
             None => held = Some(rows),
         }
     }
+}
+
+/// **A ring's cap and a block over part of it unite alike in both member
+/// orders**, wherever the ring's seam stood: the cap's rim is one spline
+/// edge, joined from pieces of the cap's. *Breaks if* a piece that was cut
+/// before the graft is read back to the other operand: the rim is then no
+/// edge of the cap's, and a spline has no other reading.
+#[test]
+fn a_rings_cap_and_a_block_name_alike_in_both_orders() {
+    for seam in [0.0, 60.0] {
+        let [cap_first, block_first] = [false, true].map(|flip| {
+            let doc = ProfileDoc::empty_derived("a_cap_and_a_block", Tol::witness());
+            let (doc, ring) = ring(doc, seam);
+            let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
+            let (doc, slab) = block(doc, [0.0, -2.0, 0.02], [3.0, 2.0, 1.0]);
+            let mut members = vec![Operand::Node(cap), slab];
+            if flip {
+                members.reverse();
+            }
+            let members = Bodies::spelled(members.into_iter().map(Into::into).collect());
+            let (doc, union) = insert(doc, Node::Union { members });
+            let ev = run(&doc, union);
+            (names(&ev, union), volume(&ev, union))
+        });
+        assert_eq!(cap_first.0, block_first.0, "seam at {seam}");
+        close(cap_first.1, block_first.1, "the two orders");
+    }
+}
+
+/// **A wall whose seam is cut in two loses the half that divides it and keeps
+/// the half that closes it**: a hole across the seam and a slot from it to the
+/// top leave a strip of the wall that touches the rest along the upper half
+/// alone. The strip glues, and the lower half stays the wall's own seam. So
+/// the solid has the faces that it has with its seam clear of the cuts.
+/// *Breaks if* the glue takes a face's own seam for one that it made.
+#[test]
+fn a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back() {
+    let cut = |seam: f64| {
+        let doc = ProfileDoc::empty_derived("half_a_seam", Tol::witness());
+        let (doc, [collar, _]) = placed_collars(doc, [seam, 0.0], [1.0; 3]);
+        let (doc, holed) = less(doc, collar, [0.3, -0.2, 0.75], [2.0, 0.5, 1.25]);
+        let (doc, cut) = less(doc, Operand::Node(holed), [0.3, 0.3, 1.0], [2.0, 0.5, 3.0]);
+        let ev = run(&doc, cut);
+        (faces_and_ties(&ev, cut), volume(&ev, cut))
+    };
+    let (across, clear) = (cut(0.0), cut(90.0));
+    assert_eq!(across.0, (9, 0), "the seam under the cuts");
+    assert_eq!(across.0, clear.0, "wherever the seam stood");
+    close(across.1, clear.1, "wherever the seam stood");
+}
+
+/// **A block less a ring's cap and a post across its seam builds in both tool
+/// orders**, one solid. Beside the block alone the cap glues over its seam,
+/// and the post's hole keeps the seam in the solid, so a crossing on it is
+/// read at a vertex that the pair's own result has lost. *Breaks if* a
+/// judgement's crossing goes with the vertex it was read at. *Not yet* the
+/// same faces and names in both orders:
+/// `work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`.
+#[test]
+fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
+    let [cap_first, post_first] = [false, true].map(|flip| {
+        let doc = ProfileDoc::empty_derived("two_tools", Tol::witness());
+        let (doc, ring) = ring(doc, 0.0);
+        let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
+        let (doc, slab) = block(doc, [0.5, -2.0, -1.0], [3.0, 2.0, 0.05]);
+        let (doc, post) = block(doc, [0.9, -0.2, -2.0], [1.0, 0.2, 2.0]);
+        let mut tools = vec![Operand::Node(cap).into(), post.into()];
+        if flip {
+            tools.reverse();
+        }
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: BodyRead::plain(slab),
+                tool: Bodies::spelled(tools),
+            },
+        );
+        volume(&run(&doc, cut), cut)
+    });
+    close(cap_first, post_first, "the two orders");
 }

@@ -1328,6 +1328,16 @@ BOUND_AS = {
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
     "corner_frame": "Doc.corner_frame",
+    # The one mate that says what several say: written by the door, and
+    # named by an overconstrained bundle's refusal, by its kind and the
+    # order its mates are taken in.
+    "finer_mate": "Doc.finer_mate",
+    "FinerOrder": "MateFault.finer_kind",
+    "Paired": "NoFinerMate.which",
+    # A reversed side: its flips are said, and the side and the sense to
+    # write are read off the fault.
+    "Reversal": "MateFault.sense",
+    "RefusedFlips": "MateFault.sense",
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
@@ -3093,6 +3103,9 @@ NOT_BOUND = {
     # Where an extrude's far end stands from its profile, which the
     # viewer draws a leaning extrude's line along: Python reads the body.
     "extrude_translation": INTERIOR,
+    # Whether one key of a family covers another: a list's entry in Python
+    # is written by its keys, and what it lists is read off the body.
+    "key_covers": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3564,6 +3577,10 @@ NOT_BOUND = {
     # directions by a gesture holding an evaluation: Python names them
     # itself (`Node.linear_pattern(..., across=["x", "z"])`).
     "slides_across": INTERIOR,
+    # Which pose two reads make, over their kinds: a Python author cuts
+    # one by the other (`PoseDef.cut`), and the edit door refuses a pair
+    # that makes none.
+    "finer_pose": INTERIOR,
     "FrameMove": INTERIOR,
     # A pose variable's evaluated value, read by the mates and the
     # splits that consume it: a Python caller reads where a face sits
@@ -4216,9 +4233,10 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopTurnUncertified": "ValidationFinding.variant",
     "ValidationError::LoopEnclosesNothing": "ValidationFinding.variant",
     "ValidationError::CurvedSenseInverted": "ValidationFinding.variant",
-    "ValidationError::SplineSideUnread": "ValidationFinding.variant",
+    "ValidationError::CurvedSideUnread": "ValidationFinding.variant",
     "ValidationError::SeamRegionOvercovered": "ValidationFinding.variant",
     "ValidationError::SeamRegionCoverUnresolved": "ValidationFinding.variant",
+    "ValidationError::TorusFaceOutsideItsLoops": "ValidationFinding.variant",
     "ValidationError::ChartSingularityNotAVertex": "ValidationFinding.variant",
     "ValidationError::ChartSingularityUndecided": "ValidationFinding.variant",
     "ValidationError::WrapTipOffChartSingularity": "ValidationFinding.variant",

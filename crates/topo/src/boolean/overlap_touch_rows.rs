@@ -83,7 +83,7 @@ fn lobed(arcs: &[(Point3<f64>, (f64, f64))], far: Point3<f64>) -> (Body<f64>, Fa
                 pair: SurfacePair::new(wall, plane),
                 selector: geom_brep::CurveSelector::Witness(middle),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
