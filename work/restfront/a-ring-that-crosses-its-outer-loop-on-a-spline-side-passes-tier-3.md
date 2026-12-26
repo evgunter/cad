@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P0
 cost: M
-refs: [check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges, a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3, tier3-never-checks-a-planar-loop-is-simple]
+refs: [the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges, check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges, a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3, tier3-never-checks-a-planar-loop-is-simple]
 ---
 
 **A closed solid whose hole runs 0.4 out through its plate's side on a
@@ -17,18 +17,17 @@ The bodies are in `crates/sweep/tests/walls_of_one_solid_that_cross.rs`,
 `a_wall_bowed_through_the_outline_on_a_flat_cap_is_found`, which takes a
 refusal or `clearance::embedded`'s `Crosses`.
 
-Check 9's arm 6 (`validate::spans_meet`) reads two loops' edges through
+Check 9's arm 5 (`validate::spans_meet`) reads two loops' edges through
 `geom_brep::curve_pair::meet`, on the carriers `validate::reads_carrier`
 names: line, circle and ellipse. A spiric, NURBS or periodic carrier's
 method is a walk (`geom_brep::curve_pair::method`). Naming them there is
-the whole change to arm 6.
+the whole change to arm 5.
 
 **The other half of the same gap is one loop against itself**:
-`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, on PR
-9830's branch and not on main, for an outline that crosses itself on a
-spline side. Both arms ask `meet`, so one widening closes both rows. When
-9830 merges main, its arm takes `validate::reads_carrier` for its own
-list, and the two rows name each other in `refs`.
+`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, for an
+outline that crosses itself on a spline side. Its arm
+(`crates/topo/src/loop_crossing.rs`) asks `meet` on the same carriers, by
+`reads_carrier`.
 
 **It cannot be made alone, because the walk would refuse honest bodies.**
 Two splines that run side by side use up `meet`'s budget
@@ -59,3 +58,11 @@ took 32 ms at opt 1. None held two splines.
 Rows it needs: the bodies above refuse; the thinnest skin that has to
 finish does; a body that check 9 refuses `RingContactUnread`, if any still
 reaches it.
+
+## Who builds it (2026-12-24)
+
+SECTARMS builds this row: a reader that shows two spans in one plane
+apart, in `geom_brep::curve_pair`, and the ring arm that asks it.
+RESTFRONT takes one loop against itself
+(`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`) on the
+same reader. (RESTFRONT orchestrator)

@@ -85,10 +85,16 @@ fn wavy() -> topo::Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the wavy loft skins")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the wavy loft skins")
+    .body
+    .into_body()
 }
 
 /// The block `x, z ∈ [−1, 1]`, `−2 ≤ y ≤ x·z`, lofted along `z`.
@@ -105,6 +111,7 @@ fn saddle() -> topo::Body<f64> {
     sweep::loft_body(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -914,6 +921,7 @@ fn every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls() {
                 &stacked_at(&sweep::test_support::PRISM_Z),
                 t,
             ),
+            &sweep::LoftMatch::InOrder,
             sweep::test_support::PRISM_V_DEGREE,
             t,
         )
@@ -944,6 +952,7 @@ fn needle(h: f64) -> topo::Body<f64> {
     sweep::loft_body::<f64>(
         &[section(h), section(1.375 * h), section(h)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -1169,8 +1178,12 @@ fn a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions() {
     let eps = Band::linear(t).unwrap().zero();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
     let vc = 2.0 * PI;
-    let axis =
-        geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap()).unwrap();
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(t).unwrap(),
+    )
+    .unwrap();
     let mut poses: Vec<(String, topo::Body<f64>)> = [-1e-16, -1e-13, -0.9 * eps]
         .into_iter()
         .map(|dz| {
@@ -1224,6 +1237,7 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
     let body = sweep::loft_body::<f64>(
         &[vec![circle(r0)], vec![circle(r1)]],
         &stacked_at(&[0.0, h]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -1262,7 +1276,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
     for (k, refusal) in [
         (-0.05, None),
         (0.05, None),
-        (0.2, Some(geom_brep::BoundaryRead::SideCoincidence.key())),
+        (0.2, Some(geom_brep::BoundaryRead::SideCoincidence.erased())),
         (-0.1, None),
     ] {
         let dz = k * eps;
@@ -1294,14 +1308,17 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
                         band(vf + vb),
                     );
                 }
-                (Err(topo::BooleanError::Escalated { diag, .. }), Some(predicate)) => {
+                (other, want) => {
+                    let read = other.as_ref().err().and_then(topo::BooleanError::escalated);
+                    let (Some((_, diag)), Some(predicate)) = (read, want) else {
+                        panic!(
+                            "{what}: {}, read {:?}",
+                            want.map_or("builds".to_string(), |p| format!("escalates at {p}")),
+                            other.map(|_| ())
+                        );
+                    };
                     assert_eq!(diag.predicate, Some(predicate), "{what}: {diag:?}");
                 }
-                (other, _) => panic!(
-                    "{what}: {}, read {:?}",
-                    refusal.map_or("builds".to_string(), |p| format!("escalates at {p}")),
-                    other.map(|_| ())
-                ),
             }
         }
     }
@@ -1326,8 +1343,12 @@ fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
     let t = tol();
     let eps = Band::linear(t).unwrap().zero();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
-    let axis =
-        geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap()).unwrap();
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(t).unwrap(),
+    )
+    .unwrap();
     let (bk, _) = brick((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.9 * eps));
     let turn = RigidMotion::rotation(axis, std::f64::consts::FRAC_PI_4).unwrap();
     let bk = finished(
@@ -1404,9 +1425,10 @@ fn one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge() {
 /// the outer loop less the ring.** `prism ∖ brick`, the brick through
 /// one wall of the loft prism leaving a frame of it: the wall's ring
 /// bounds most of the chart area its outer loop does. The gate's sense
-/// check reads the wall's side with the ring taken off once and passes
-/// it; the body stops only at check 7, which reads no ring on a curved
-/// face. A ring taken off twice would turn the wall's side and the sense
+/// check reads the wall's side with the ring taken off once, and check 7
+/// reads the volume the same way, the framed wall's trim its whole
+/// rectangle but for the ring. A ring taken off twice would turn the
+/// wall's side and the sense
 /// check would name it.
 #[test]
 fn a_walls_wide_window_is_taken_off_its_side_once() {
@@ -1414,10 +1436,15 @@ fn a_walls_wide_window_is_taken_off_its_side_once() {
     let prism = finished("the loft prism", loft_prism(t), t);
     let (b, _) = brick((-0.9, 0.9), (0.5, 1.6), (0.1, 1.9));
     let window = finished("the brick through a wall", b, t);
-    let refused = topo::subtract(&prism, &window, t).expect_err("check 7 reads no ring on a wall");
-    let shown = format!("{refused:?}");
-    assert!(
-        shown.contains("RingOnCurvedFace") && !shown.contains("CurvedSenseInverted"),
-        "the framed wall passes the sense check and stops at the volume: {shown}"
-    );
+    let framed = topo::subtract(&prism, &window, t).expect("the framed wall builds");
+    let framed = &framed.body().expect("a body").body;
+    assert_eq!(topo::validate_geometric(framed, t), Ok(()), "tier 3");
+    let volume = topo::mass_properties(framed, t, topo::test_support::pinned_resolution(t))
+        .expect("the body measures")
+        .met()
+        .expect("the measure settles")
+        .volume;
+    // The prism's 9 less the brick up to the wall `y = 1`.
+    let owed = 9.0 - 1.8 * 0.5 * 1.8;
+    assert!((volume - owed).abs() < 1e-9, "{volume} against {owed}");
 }

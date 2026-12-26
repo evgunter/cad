@@ -79,7 +79,7 @@ fn sweep(
         Tol::witness(),
     )
     .expect("the sweep runs");
-    let (records, pending) = acc.finish();
+    let (records, pending) = acc.finish().unwrap();
     ([x, y], records, pending)
 }
 
@@ -280,13 +280,14 @@ fn an_end_resting_in_the_face_holds_its_piece() {
         );
     }
     acc.in_face.push(InFace {
+        place: [0, 0],
         x_is: Operand::A,
         fragment: edge,
         mark: acc.splits.mark(Operand::A),
         face: top,
     });
     settle_in_face([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
-    let (records, _) = acc.finish();
+    let (records, _) = acc.finish().unwrap();
     assert_eq!(
         records
             .lying_in(Operand::A)
@@ -313,7 +314,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
 ///
 /// Mutants: reading every piece by its midpoint refuses
 /// `ContainRead::Vertex` `w/2` from a corner; splicing the corner read
-/// with its escalations logs that `w/2`.
+/// with its escalations logs `ReduceUnraisedRead::PieceMidpointAtEnd` at `w/2`.
 #[test]
 fn a_short_piece_reads_at_its_corner() {
     let tol = Tol::witness();
@@ -322,7 +323,7 @@ fn a_short_piece_reads_at_its_corner() {
     let fill = brick((0.0, 1.0), (0.5 + w, 0.8), (0.5, 0.5 + w), tol);
     for (x_is, a, b) in [(Operand::A, &slab, &fill), (Operand::B, &fill, &slab)] {
         let (([sa, sb], records, _), log) = geom_core::k_stats::detached(|| sweep(a, b, |_| {}));
-        let escalated: Vec<&str> = log
+        let escalated: Vec<geom_core::Predicate> = log
             .recorded()
             .escalations
             .iter()

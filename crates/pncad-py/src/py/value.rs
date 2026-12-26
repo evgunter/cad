@@ -61,6 +61,71 @@ fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
+/// The cap a refusal reached, as the exception carries it: `None` where
+/// more work is not what the refusal lacks.
+fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
+    match kind.capped() {
+        Some(capped) => Ok(Py::new(py, ReachedCap(capped))?.into_any()),
+        None => Ok(py.None().into_any()),
+    }
+}
+
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
+/// search was still narrowing its answer when the work it was allowed ran
+/// out, so allowing more may answer it.
+///
+/// `cap` names it, `unit` says what it counts, `allowed` how much the
+/// call allowed and `spent` how much the search used before the step that
+/// did not fit; `work_factor` is the factor in force, what `evaluate`'s
+/// `work_factor=` was, and a retry passes a larger one.
+#[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
+
+#[pymethods]
+impl ReachedCap {
+    /// The cap's name.
+    #[getter]
+    fn cap(&self) -> &'static str {
+        self.0.ran_out().cap().name()
+    }
+
+    /// What it counts.
+    #[getter]
+    fn unit(&self) -> &'static str {
+        self.0.ran_out().cap().unit()
+    }
+
+    /// How much the call allowed, the factor applied.
+    #[getter]
+    fn allowed(&self) -> usize {
+        self.0.ran_out().allowed()
+    }
+
+    /// How much the search used.
+    #[getter]
+    fn spent(&self) -> usize {
+        self.0.ran_out().spent()
+    }
+
+    /// The work factor in force.
+    #[getter]
+    fn work_factor(&self) -> u32 {
+        self.0.factor().get()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ReachedCap({}, spent={}, allowed={}, work_factor={})",
+            self.cap(),
+            self.spent(),
+            self.allowed(),
+            self.work_factor()
+        )
+    }
+}
+
 /// Raise `EvaluationError` with a stable `reason` tag.
 ///
 /// The reason is an [`EvalReason`], not a `&str`, and it rides on the
@@ -71,9 +136,9 @@ fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// any future one, because no raise of this class can be written
 /// without naming a variant of the enum.
 ///
-/// `kind`, `inner_kind`, `place`, `through` and `document` are ALWAYS
+/// `kind`, `inner_kind`, `place`, `capped`, `through` and `document` are ALWAYS
 /// present on the exception — `None` where the reason has no failing
-/// kind, no arm under that kind, no place along a path, no poisoning
+/// kind, no arm under that kind, no place along a path, no cap reached, no poisoning
 /// ancestor, or the node is the evaluated document's own — so
 /// stub-guided code can read them without an `AttributeError` trap — a
 /// stub that over-promises is worse than one that says `None`.
@@ -93,6 +158,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
             ("kind", py.None().into_any()),
             ("inner_kind", py.None().into_any()),
             ("place", py.None().into_any()),
+            ("capped", py.None().into_any()),
             ("through", py.None().into_any()),
             ("document", py.None().into_any()),
         ],
@@ -121,7 +187,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
 fn node_failure(
     py: Python<'_>,
     doc: &d::ProfileDoc,
-    evaluation: &d::Evaluation<f64>,
+    evaluation: &dyn d::NameTables,
     node: NodeId,
     error: &d::NodeError,
 ) -> PyErr {
@@ -152,21 +218,24 @@ pub(crate) fn standing_err(
 ) -> PyErr {
     match evaluation.usable(node.0) {
         Ok(_) => unreachable!("a standing is asked of a node with no value"),
-        Err(standing) => standing_raise(py, doc, evaluation, node, standing),
+        Err(standing) => {
+            let root = evaluation.node_error(node.0);
+            standing_raise(py, doc, evaluation, root, node, standing)
+        }
     }
 }
 
-/// [`standing_err`] over a standing already read.
+/// [`standing_err`] over a standing already read. `root` is the
+/// `node_error` there: a failed node's own error, a poisoned one's
+/// nearest failed ancestor's.
 fn standing_raise(
     py: Python<'_>,
     doc: &d::ProfileDoc,
-    evaluation: &d::Evaluation<f64>,
+    evaluation: &dyn d::NameTables,
+    root: Option<&d::NodeError>,
     node: NodeId,
     standing: d::NodeStanding,
 ) -> PyErr {
-    // `node_error` answers a failed node's own error and a poisoned
-    // one's nearest failed ancestor's.
-    let root = evaluation.node_error(node.0);
     match (standing, root) {
         (d::NodeStanding::Failed { .. }, Some(error)) => {
             node_failure(py, doc, evaluation, node, error)
@@ -176,8 +245,8 @@ fn standing_raise(
         }
         (
             d::NodeStanding::Failed { .. }
-            | d::NodeStanding::NotEvaluated { .. }
             | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::NotAsked { .. }
             | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
@@ -207,6 +276,10 @@ pub(crate) fn refused(
         Ok(place) => place,
         Err(failed) => return failed,
     };
+    let capped = match capped_attr(py, kind) {
+        Ok(capped) => capped,
+        Err(failed) => return failed,
+    };
     let document = match document {
         Some(doc_ref) => match super::store::DocRef(*doc_ref).into_pyobject(py) {
             Ok(bound) => bound.unbind().into_any(),
@@ -230,6 +303,7 @@ pub(crate) fn refused(
             ),
             ("inner_kind", inner_kind(py, kind)),
             ("place", place),
+            ("capped", capped),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -312,7 +386,7 @@ pub(crate) fn carried_cause(
 fn poisoning(
     py: Python<'_>,
     doc: &d::ProfileDoc,
-    evaluation: &d::Evaluation<f64>,
+    evaluation: &dyn d::NameTables,
     node: d::RecipeNodeId,
     through: d::RecipeNodeId,
     root: Option<&d::NodeError>,
@@ -346,6 +420,10 @@ fn poisoning(
                 Ok(place) => fields.push(("place", place)),
                 Err(failed) => return failed,
             }
+            match capped_attr(py, &error.kind) {
+                Ok(capped) => fields.push(("capped", capped)),
+                Err(failed) => return failed,
+            }
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),
@@ -356,6 +434,7 @@ fn poisoning(
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
             fields.push(("place", py.None().into_any()));
+            fields.push(("capped", py.None().into_any()));
             standing.spoken(doc).to_string()
         }
     };
@@ -390,16 +469,16 @@ pub(crate) struct MassProperties {
     /// Total surface area, m².
     #[pyo3(get)]
     surface_area: f64,
-    /// Certified half-width of the volume enclosure.
+    /// Half-width of the quadrature faces' certified volume enclosure.
     #[pyo3(get)]
     volume_pad: f64,
-    /// Certified half-width of the area enclosure.
+    /// Half-width of the quadrature faces' certified area enclosure.
     #[pyo3(get)]
     area_pad: f64,
 }
 
 impl From<topo::MassProperties<f64>> for MassProperties {
-    /// The kernel's four fields, unchanged and unrounded — one
+    /// The kernel's four reported numbers, unchanged and unrounded — one
     /// crossing point, so the two measurement doors cannot answer
     /// differently shaped values.
     fn from(props: topo::MassProperties<f64>) -> Self {
@@ -416,25 +495,48 @@ impl From<topo::MassProperties<f64>> for MassProperties {
 /// under the `reason` a caller dispatches on, and which refusal it is
 /// as `measure_refusal` ([`crate::tags::mass_props_error_tag`]): a face
 /// with no enclosure, a predicate whose margin could not be read, a
-/// resolution finer than ε, or a deciding predicate still undecided
-/// where no face can refine (`"undecided"`). That last one carries its
-/// bracket as data beside the word, as the kernel's refusal does:
-/// `volume`, the enclosure's ends `(lo, hi)` read outward, and `stop`,
-/// why no face could refine further. An unmet resolution is no refusal:
-/// it is a [`MassMeasurement`] whose `stop` says so.
+/// resolution finer than ε, a claim no volume could answer, a claim the
+/// model does not determine (`"undetermined"`), or a deciding predicate
+/// still undecided where no face can refine (`"undecided"`). The last two
+/// carry their bracket as data beside the word, as the kernel's refusal
+/// does: `volume`, the enclosure's ends `(lo, hi)` read outward. An
+/// undecided one adds `stop`, why no face could refine further, and an
+/// undetermined one what the claim would hold at: `tolerance`, or `range`
+/// for a containment, with `change`, the most that a move of the
+/// boundary's points by less than ε changes the volume by, and `eps`, the ε that would decide it as it
+/// stands, where one is known. An unmet resolution is no refusal: it is a
+/// [`MassMeasurement`] whose `stop` says so.
 fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
     let word = |w: &str| PyString::new(py, w).unbind().into_any();
     let mut fields = vec![(
         "measure_refusal",
         word(crate::tags::mass_props_error_tag(err)),
     )];
-    if let topo::MassPropsError::Undecided { volume, stop } = err {
-        fields.push((
-            "volume",
-            pyo3::types::PyTuple::new(py, [volume.0, volume.1])
-                .map_or_else(|_| py.None(), |t| t.unbind().into_any()),
-        ));
-        fields.push(("stop", word(stop.word())));
+    let pair = |(lo, hi): (f64, f64)| {
+        pyo3::types::PyTuple::new(py, [lo, hi])
+            .map_or_else(|_| py.None(), |t| t.unbind().into_any())
+    };
+    let number = |x: f64| pyo3::types::PyFloat::new(py, x).unbind().into_any();
+    match err {
+        topo::MassPropsError::Undecided { volume, stop } => {
+            fields.push(("volume", pair(*volume)));
+            fields.push(("stop", word(stop.word())));
+        }
+        topo::MassPropsError::Undetermined {
+            volume,
+            change,
+            holds_at,
+            eps,
+        } => {
+            fields.push(("volume", pair(*volume)));
+            fields.push(("change", number(*change)));
+            fields.push(match *holds_at {
+                topo::HoldsAt::Tolerance(tolerance) => ("tolerance", number(tolerance)),
+                topo::HoldsAt::Range { lo, hi } => ("range", pair((lo, hi))),
+            });
+            fields.push(("eps", eps.map_or_else(|| py.None(), number)));
+        }
+        _ => {}
     }
     typed_err(
         py,
@@ -549,30 +651,40 @@ impl Settle {
         })
     }
 
-    /// The volume at most `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `pncad_py::PyMeasureRead::AtMost`.
+    /// The volume at most `bound` (m³), within `tolerance` (m³, zero or
+    /// more): `verdict` is whether it holds. It holds where no move of the
+    /// boundary's points by less than ε takes the volume past
+    /// `bound + tolerance`, and fails where every such move leaves it
+    /// past. Where some would and some would not, the model does not
+    /// determine it, and it is refused (`measure_refusal`
+    /// `"undetermined"`) with the least tolerance it would hold with. There
+    /// is no default tolerance. A negative one is refused
+    /// (`"negative_tolerance"`). Recorded under `pncad_py::PyMeasureRead::AtMost`.
     #[staticmethod]
-    fn at_most(bound: f64) -> Self {
+    fn at_most(bound: f64, tolerance: f64) -> Self {
         Self(topo::Settle::AtMost {
             bound,
+            tolerance,
             name: PyMeasureRead::AtMost.erased(),
         })
     }
 
-    /// The volume at least `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `pncad_py::PyMeasureRead::AtLeast`.
+    /// The volume at least `bound` (m³), within `tolerance` (m³, zero or
+    /// more): `at_most`'s mirror. Recorded under `pncad_py::PyMeasureRead::AtLeast`.
     #[staticmethod]
-    fn at_least(bound: f64) -> Self {
+    fn at_least(bound: f64, tolerance: f64) -> Self {
         Self(topo::Settle::AtLeast {
             bound,
+            tolerance,
             name: PyMeasureRead::AtLeast.erased(),
         })
     }
 
     /// The volume within `[lo, hi]` (m³): `verdict` is whether it holds.
-    /// Recorded under `pncad_py::PyMeasureRead::Contains`. A `lo` definitely above `hi`
-    /// names no volume and is refused (`measure_refusal`
-    /// `"empty_contains"`).
+    /// Its two ends are its room, each held as `at_least`'s and
+    /// `at_most`'s bound with no tolerance. Recorded under
+    /// `pncad_py::PyMeasureRead::Contains`. A `lo` above `hi` names no volume and is
+    /// refused (`measure_refusal` `"empty_contains"`).
     #[staticmethod]
     fn contains(lo: f64, hi: f64) -> Self {
         Self(topo::Settle::Contains {
@@ -612,10 +724,20 @@ impl Settle {
     fn __repr__(&self) -> String {
         match self.0 {
             topo::Settle::Sign { .. } => "Settle.sign()".to_owned(),
-            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
-            topo::Settle::AtLeast { bound, .. } => {
-                format!("Settle.at_least({})", py_float(bound))
-            }
+            topo::Settle::AtMost {
+                bound, tolerance, ..
+            } => format!(
+                "Settle.at_most({}, {})",
+                py_float(bound),
+                py_float(tolerance)
+            ),
+            topo::Settle::AtLeast {
+                bound, tolerance, ..
+            } => format!(
+                "Settle.at_least({}, {})",
+                py_float(bound),
+                py_float(tolerance)
+            ),
             topo::Settle::Contains { lo, hi, .. } => {
                 format!("Settle.contains({}, {})", py_float(lo), py_float(hi))
             }
@@ -632,8 +754,7 @@ impl Settle {
 /// `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
 /// measured surface met the resolution), `"floor"` (refinement stopped
 /// paying short of the question), `"wall"` (the question's budget ran
-/// out) or `"band"` (the enclosure lies wholly in the predicate's
-/// band). `verdict` is `"outer"`/`"void"` for `Settle.sign()` settled,
+/// out) or `"band"` (no narrower enclosure would read the sign). `verdict` is `"outer"`/`"void"` for `Settle.sign()` settled,
 /// a bool for a relation or containment settled, and `None` otherwise.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
@@ -1026,15 +1147,20 @@ impl Body {
 /// Frozen, constructed only by the binding, and compared by value: two
 /// findings that say the same thing are `==`.
 ///
-/// `variant` is which `ValidationError` arm refused. The other five
+/// `variant` is which `ValidationError` arm refused. The others
 /// are its payload, `None` on an arm that carries none, so `getattr`
 /// never raises and a caller never has to branch on `variant` first:
 ///
 /// * `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-///   carrier outside the certifiable inventory) or `"face_pair"` (a
-///   candidate contact). The two are two different repairs.
-/// * `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-///   `"vertex"`, …); `None` for a pair, whose sides are faces.
+///   carrier outside the certifiable inventory), `"cell_of_pair"` (one
+///   carrier again, read to decide a pair) or `"face_pair"` (a candidate
+///   contact).
+/// * `entity_kind` — the kind of the entity that did not read (`"face"`,
+///   `"edge"`, `"vertex"`, …); `None` for a `"face_pair"`.
+/// * `pair_kinds` — the kinds of the two cells of the pair the census was
+///   deciding, on each arm that names one it could not decide
+///   (`"census_escalated"`, `"census_undecidable"`, and the
+///   `"cell_of_pair"` and `"face_pair"` subjects). The two are unordered.
 /// * `contact_kind` — which coincidence the tier-3′ census found
 ///   (`"vertex_on_face"`, `"edge_edge_cross"`, …). The branch that
 ///   matters: an `"edge_face_pierce"` is interpenetration and cannot
@@ -1051,7 +1177,7 @@ impl Body {
 ///   one is the op's defect, with nothing to withdraw.
 /// * `ring_contact_kind` — how a ring meets its face's own outer loop,
 ///   or another ring of that face (`"vertex_vertex"`, `"vertex_on_edge"`, `"vertex_on_ring_edge"`,
-///   `"edge_along_edge"`, `"edge_edge_point"`, `"circle_circle"`).
+///   `"edge_along_edge"`, `"edge_edge_point"`).
 ///   The word says where the ring has to move: a shared position one
 ///   vertex clears, a shared arc no single move separates, or a
 ///   crossing or touching point no vertex carries.
@@ -1072,16 +1198,23 @@ impl ValidationFinding {
         self.0.variant
     }
 
-    /// What a census refusal is about: `"entity"` or `"face_pair"`.
+    /// What a census refusal is about: `"entity"`, `"cell_of_pair"` or
+    /// `"face_pair"`.
     #[getter]
     fn subject_kind(&self) -> Option<&'static str> {
         self.0.subject_kind
     }
 
-    /// The entity kind of an `"entity"` subject.
+    /// The kind of the one entity that did not read.
     #[getter]
     fn entity_kind(&self) -> Option<&'static str> {
         self.0.entity_kind
+    }
+
+    /// The kinds of the two cells of a pair the census could not decide.
+    #[getter]
+    fn pair_kinds(&self) -> Option<(&'static str, &'static str)> {
+        self.0.pair_kinds
     }
 
     /// Which coincidence the census found.
@@ -1126,11 +1259,14 @@ impl ValidationFinding {
         }
         format!(
             "ValidationFinding(variant='{}', subject_kind={}, \
-             entity_kind={}, contact_kind={}, crossing_side={}, \
+             entity_kind={}, pair_kinds={}, contact_kind={}, crossing_side={}, \
              stale_kind={}, ring_contact_kind={})",
             self.0.variant,
             word(self.0.subject_kind),
             word(self.0.entity_kind),
+            self.0
+                .pair_kinds
+                .map_or_else(|| "None".to_owned(), |(a, b)| format!("('{a}', '{b}')")),
             word(self.0.contact_kind),
             word(self.0.crossing_side),
             word(self.0.stale_kind),
@@ -1617,7 +1753,9 @@ impl Value {
 /// The result of evaluating a document: the per-node result DAG.
 #[pyclass(frozen, module = "pncad")]
 pub(crate) struct Evaluation {
-    pub(crate) inner: d::Evaluation<f64>,
+    /// The run: every node with its result, or, where a `cancel=` or the
+    /// member budget stopped it, how far it got.
+    ran: Result<d::Evaluation<f64>, d::Underway<f64>>,
     /// The evaluated document's parameter bindings, captured at
     /// `evaluate` — `select_where`'s decided atoms state their value
     /// as an `Expr`, which cannot be evaluated without them. Captured
@@ -1660,6 +1798,24 @@ pub(crate) struct Evaluation {
     stop: d::Stop,
 }
 
+/// **What a door reads of a run**: all of it where it finished, and of
+/// one that stopped the nodes the door asked for.
+pub(crate) enum Read<'e> {
+    Whole(&'e d::Evaluation<f64>),
+    Part(Box<d::Evaluation<f64>>),
+}
+
+impl core::ops::Deref for Read<'_> {
+    type Target = d::Evaluation<f64>;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Whole(run) => run,
+            Self::Part(run) => run,
+        }
+    }
+}
+
 impl Evaluation {
     /// **The table a name door reads `name` in, and the name there**: a
     /// node or a variable as itself; one member of a family, `xs[i]`, by
@@ -1678,7 +1834,7 @@ impl Evaluation {
             super::doc::SelectAt::Plain(at) => Ok((at.at(), name)),
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
-                let whole = pncad::select::family_entity(&self.inner, at, &member, &name)
+                let whole = pncad::select::family_entity(&*self.at(py, at)?, at, &member, &name)
                     .ok_or_else(|| {
                         super::readback::readback_err(
                             py,
@@ -1691,12 +1847,95 @@ impl Evaluation {
         }
     }
 
+    /// [`Self::at`], of the read a selection is taken from.
+    fn selected_from(&self, py: Python<'_>, node: &super::doc::SelectAt) -> PyResult<Read<'_>> {
+        let at = match node {
+            super::doc::SelectAt::Plain(at) => at.at(),
+            super::doc::SelectAt::Member(read) => read.member(&self.doc)?.0,
+        };
+        self.at(py, at)
+    }
+
     /// **`at` read as one body**: a selector reads one body, and a
     /// family read whole raises `SelectRefusal` (`reason="family"`),
     /// naming the member read to write, `xs[i]`.
     fn one_body(&self, py: Python<'_>, at: pncad::select::At) -> PyResult<()> {
-        pncad::select::one_body(&self.inner, at)
-            .map_err(|refusal| super::select::select_refusal(py, &refusal, &self.doc, &self.inner))
+        let run = self.at(py, at)?;
+        pncad::select::one_body(&run, at)
+            .map_err(|refusal| super::select::select_refusal(py, &refusal, &self.doc, &*run))
+    }
+
+    /// **The run, where it finished**: what every door asks that reads
+    /// more than one node's result. A run that stopped has no answer to
+    /// give one, so it raises `EvaluationError` `node_not_evaluated`, at
+    /// the first node the run did not reach.
+    pub(crate) fn whole(&self, py: Python<'_>) -> PyResult<&d::Evaluation<f64>> {
+        self.ran
+            .as_ref()
+            .map_err(|run| stopped_err(py, &self.doc, run))
+    }
+
+    /// **The run at `at` and what that reads**: what every door asks that
+    /// reads one node's result, or one variable's. A node the document
+    /// lacks is the door's to say.
+    ///
+    /// Raises `EvaluationError` `node_not_evaluated`, naming the node,
+    /// where the run stopped before it.
+    pub(crate) fn at(&self, py: Python<'_>, at: pncad::select::At) -> PyResult<Read<'_>> {
+        let node = match at {
+            pncad::select::At::Node(node) => Some(node),
+            pncad::select::At::Read(var) => self.doc.operation_of(var),
+        };
+        self.reads(py, node.as_slice())
+    }
+
+    /// [`Self::at`], of every one of `nodes`.
+    pub(crate) fn reads(&self, py: Python<'_>, nodes: &[d::RecipeNodeId]) -> PyResult<Read<'_>> {
+        match &self.ran {
+            Ok(ev) => Ok(Read::Whole(ev)),
+            Err(run) => (run.reads(nodes))
+                .map(|read| Read::Part(Box::new(read.into_evaluation())))
+                .map_err(|(node, owed)| owed_err(py, &self.doc, NodeId(node), owed)),
+        }
+    }
+
+    /// What stands for `node`, a family among it, or its refusal.
+    fn stand(&self, py: Python<'_>, node: NodeId) -> PyResult<d::Stand<'_, f64>> {
+        match &self.ran {
+            Ok(ev) => ev.stand(node.0).map_err(|standing| {
+                standing_raise(py, &self.doc, ev, ev.node_error(node.0), node, standing)
+            }),
+            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
+                (Ok(stand), _) => Ok(stand),
+                (Err(d::NotStanding::Settled(standing)), Ok(read)) => Err(standing_raise(
+                    py,
+                    &self.doc,
+                    &read,
+                    read.node_error(node.0),
+                    node,
+                    standing,
+                )),
+                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
+                    Err(owed_err(py, &self.doc, node, owed))
+                }
+            },
+        }
+    }
+
+    /// The run at every node it settled: what a refusal is spoken off.
+    fn settled(&self) -> Read<'_> {
+        match &self.ran {
+            Ok(ev) => Read::Whole(ev),
+            Err(run) => Read::Part(Box::new(run.reads_settled().into_evaluation())),
+        }
+    }
+
+    /// The document's nodes in the run's order.
+    fn nodes(&self) -> &[d::RecipeNodeId] {
+        match &self.ran {
+            Ok(ev) => &ev.order,
+            Err(run) => run.order(),
+        }
     }
 
     /// The stop the run was evaluated under ([`Self::stop`]).
@@ -1716,20 +1955,49 @@ impl Evaluation {
         Arc::clone(&self.doc)
     }
 
+    /// The product door's answer off the memo: `whole`'s where the run
+    /// finished, `stopped`'s where it did not, which raises where the
+    /// operation that the product reads is owed.
+    pub(crate) fn product<T>(
+        &self,
+        py: Python<'_>,
+        whole: impl FnOnce(
+            &crate::product_memo::ProductMemo,
+            &d::ProfileDoc,
+            &d::Evaluation<f64>,
+        ) -> Result<T, d::ProductError>,
+        stopped: impl FnOnce(
+            &crate::product_memo::ProductMemo,
+            &d::ProfileDoc,
+            &d::Underway<f64>,
+        ) -> Result<Result<T, d::ProductError>, (d::RecipeNodeId, d::Owed)>,
+    ) -> PyResult<Result<T, d::ProductError>> {
+        match &self.ran {
+            Ok(ev) => Ok(whole(&self.product, &self.doc, ev)),
+            Err(run) => stopped(&self.product, &self.doc, run)
+                .map_err(|(node, owed)| owed_err(py, &self.doc, NodeId(node), owed)),
+        }
+    }
+
     /// The (document, evaluation) pair and the memo over it, as the
     /// arguments [`crate::product_memo`]'s doors take.
     pub(crate) fn gathered<T>(
         &self,
+        py: Python<'_>,
         f: impl FnOnce(&crate::product_memo::ProductMemo, &d::ProfileDoc, &d::Evaluation<f64>) -> T,
-    ) -> T {
-        f(&self.product, &self.doc, &self.inner)
+    ) -> PyResult<T> {
+        Ok(f(&self.product, &self.doc, self.whole(py)?))
     }
 
     /// The DI3 pairing gate: `doc` must be the document this
     /// evaluation is of. `Err` carries the two ids the caller's own
     /// refusal arm names.
     pub(crate) fn paired_with(&self, doc: &super::doc::Doc) -> Result<(), d::Mispaired> {
-        crate::product_memo::ProductMemo::paired(&self.inner, doc.inner.id())
+        let of = match &self.ran {
+            Ok(ev) => ev.document,
+            Err(run) => run.document(),
+        };
+        crate::product_memo::ProductMemo::paired(of, doc.inner.id())
     }
 }
 
@@ -1761,7 +2029,7 @@ impl Evaluation {
             }
         };
         let dim = formula.dim();
-        match self.inner.reading_formula(&self.doc, &formula) {
+        match self.settled().reading_formula(&self.doc, &formula) {
             Ok(value) => Ok(Measurement {
                 dimension: measurement_dimension_tag(dim),
                 value,
@@ -1803,44 +2071,43 @@ impl Evaluation {
     /// of anything else (a split's, a measure's), no one value, which
     /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
-        let standing = match self.inner.usable(node.0) {
-            Ok(node_value) => {
-                return Ok(Value::of(node_value, *node));
-            }
-            Err(standing) => standing,
+        let read = match self.stand(py, *node)? {
+            d::Stand::Value(value) => Some(Value::of(value, *node)),
+            d::Stand::Family(family) => Value::family(family, *node),
         };
-        if let Some(family) = self
-            .inner
-            .stand(node.0)
-            .ok()
-            .and_then(d::Stand::family)
-            .and_then(|family| Value::family(family, *node))
-        {
-            return Ok(family);
-        }
-        Err(standing_raise(py, &self.doc, &self.inner, *node, standing))
+        read.ok_or_else(|| {
+            let standing = d::NodeStanding::Members { node: node.0 };
+            eval_err(
+                py,
+                standing.spoken(&self.doc),
+                EvalReason::Standing(standing),
+                *node,
+            )
+        })
     }
 
     /// **Whether this run was CANCELED** — the kernel's
-    /// `EvalOutcome::Canceled`; its other stop, running out of member
+    /// `Halted::Canceled`; its other stop, running out of member
     /// budget, crosses as [`Self::exhausted`].
     ///
     /// `True` means the token passed as [`super::value::evaluate`]'s
     /// `cancel=` was observed set at a yield point, so
     /// [`Self::order`] is still the FULL deterministic order (order is
-    /// data, not schedule) while the results hold the completed
-    /// PREFIX only. Every node past that prefix answers `False` from
+    /// data, not schedule) while the results hold the nodes that had
+    /// SETTLED only. Every other node answers `False` from
     /// [`Self::succeeded`] and raises `node_not_evaluated` from
     /// [`Self::value`] — a canceled run is a PARTIAL ANSWER, never a
     /// failed one, and no node in it is marked failed by the
-    /// cancelation.
+    /// cancelation. A door that reads one node answers for it as `value`
+    /// does; one that asks the whole document (`product`, `run_checks`)
+    /// raises on such a run ([`Self::whole`]).
     ///
     /// `False` without a `cancel=` token is not a claim worth
     /// doubting: `evaluate` mints a fresh token nobody can reach, so
     /// a run with no token cannot be canceled.
     #[getter]
-    fn canceled(&self) -> bool {
-        self.inner.outcome == d::EvalOutcome::Canceled
+    pub(crate) fn canceled(&self) -> bool {
+        (self.ran.as_ref().err()).and_then(d::Underway::halted) == Some(d::Halted::Canceled)
     }
 
     /// **Where this run ran out of its member budget**, `None` where it
@@ -1848,42 +2115,41 @@ impl Evaluation {
     /// the budget, the listing steps the families before it were
     /// charged, and the budget (`evaluate`'s `member_budget=`). Such a
     /// run is a PARTIAL ANSWER as a canceled one is: the results hold
-    /// the prefix before `at`, and `at` and every node after it raise
+    /// every node before `at`, and `at` and every node after it raise
     /// `node_not_evaluated`. Unlike a cancel, the same document at the
     /// same budget runs out at the same family again; the recourse is a
     /// larger `member_budget=` or a smaller count.
     #[getter]
     fn exhausted(&self) -> Option<(super::doc::NodeId, u64, u64)> {
-        match self.inner.outcome {
-            d::EvalOutcome::Exhausted { at, held, budget } => {
+        match self.ran.as_ref().err()?.halted()? {
+            d::Halted::Exhausted { at, held, budget } => {
                 Some((super::doc::NodeId(at), held, budget))
             }
-            d::EvalOutcome::Completed | d::EvalOutcome::Canceled => None,
+            d::Halted::Canceled => None,
         }
     }
 
     /// **The coincidences `node` decided from values** (D10), in
     /// decision order, a `⊔`'s census's rows between its members among
     /// them, each with what the coincidence door decided about it. A
-    /// node with no value raises as [`Self::value`] does; a door the
+    /// family answers its members' rows, whatever they yield; a node
+    /// that did not build raises as [`Self::value`] does; a door the
     /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
-        self.value(py, node)?;
-        let Some(value) = self.inner.value(node.0) else {
-            return Ok(Vec::new());
-        };
+        // The stand, not the value: a family may be no one value, and
+        // its rows are its members'.
+        let rows = self.stand(py, *node)?.coincidences();
+        let ev = self.at(py, node.0.into())?;
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
-            self.inner.parts_as_read().as_ref(),
+            &[(node.0, &**rows)],
+            ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()
@@ -1892,13 +2158,22 @@ impl Evaluation {
     /// Whether the node built: a value, or a family evaluated once per
     /// member (`Evaluation::built`).
     fn succeeded(&self, node: &NodeId) -> bool {
-        self.inner.built(node.0).is_ok()
+        match &self.ran {
+            Ok(ev) => ev.built(node.0).is_ok(),
+            Err(run) => run.stand(node.0).is_ok(),
+        }
+    }
+
+    /// Whether the node is an outline that is only unfinished and that
+    /// nothing reads (`Evaluation::unfinished`).
+    fn unfinished(&self, py: Python<'_>, node: &NodeId) -> PyResult<bool> {
+        Ok(self.at(py, node.0.into())?.unfinished(node.0))
     }
 
     /// The evaluation order: every node the evaluation ran or would
     /// run, the world (`Doc.world`) among them.
     fn order(&self) -> Vec<NodeId> {
-        self.inner.order.iter().copied().map(NodeId).collect()
+        self.nodes().iter().copied().map(NodeId).collect()
     }
 
     /// **Every edge name of `node`'s output body, as of THIS
@@ -1917,22 +2192,32 @@ impl Evaluation {
     /// [`Self::select`] and [`Self::select_where`], which
     /// answer in the same alphabet.
     ///
-    /// Empty when the node has no value, no name table, or no edges.
+    /// Empty when the node has no value, no name table, or no edges;
+    /// a node the run stopped before raises ([`Self::at`]).
     /// The fillet's insert is what refuses an EMPTY selection, so the
     /// emptiness surfaces there rather than here.
     fn all_edges(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_edges(&self.inner, node.at()))
+        names(
+            py,
+            pncad::select::all_edges(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// Every FACE name of `node`'s output, [`Self::all_edges`]'s
     /// sibling — same contract, same alphabet.
     fn all_faces(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_faces(&self.inner, node.at()))
+        names(
+            py,
+            pncad::select::all_faces(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// Every VERTEX name of `node`'s output, same contract.
     fn all_vertices(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_vertices(&self.inner, node.at()))
+        names(
+            py,
+            pncad::select::all_vertices(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// Every BODY name `node`'s evaluation carries, same contract.
@@ -1940,7 +2225,10 @@ impl Evaluation {
     /// split's halves are two reads (`Doc.output(split, 0 | 1)`) with a
     /// row each.
     fn all_bodies(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_bodies(&self.inner, node.at()))
+        names(
+            py,
+            pncad::select::all_bodies(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// **Materialize a STRUCTURAL selection**: every name of `node`'s
@@ -1953,25 +2241,27 @@ impl Evaluation {
     /// happens through this door, never by parsing a name (name text
     /// is an identifier, not a value).
     ///
-    /// Infallible like `select`: empty when `node` has no value, no
-    /// name table, or nothing matches.
+    /// Empty when `node` has no value, no name table, or nothing
+    /// matches; a node the run stopped before raises ([`Self::at`]).
     fn select(
         &self,
         py: Python<'_>,
         node: super::doc::SelectAt,
         selector: &super::select::Selector,
     ) -> PyResult<Vec<String>> {
+        let run = self.selected_from(py, &node)?;
+        let run = &*run;
         let found = match node {
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
-                pncad::select::select_member(&self.inner, at, &member, &selector.0).map_err(
-                    |refusal| super::select::select_refusal(py, &refusal, &self.doc, &self.inner),
-                )?
+                pncad::select::select_member(run, at, &member, &selector.0).map_err(|refusal| {
+                    super::select::select_refusal(py, &refusal, &self.doc, run)
+                })?
             }
             super::doc::SelectAt::Plain(at) => {
                 let at = at.at();
                 self.one_body(py, at)?;
-                pncad::select::select(&self.inner, at, &selector.0)
+                pncad::select::select(run, at, &selector.0)
             }
         };
         names(py, found)
@@ -1992,15 +2282,14 @@ impl Evaluation {
     /// exact atoms are total and cannot refuse, but a DECIDED atom's
     /// in-band margin (`reason="in_band"`), a tied name whose
     /// candidates disagree (`"tied_disagrees"`), an unreadable
-    /// candidate (`"unreadable"`), a distance measured from a face that
-    /// is not planar (`"not_a_plane"`) or that the body does not hold
+    /// candidate (`"unreadable"`), a face whose lean nothing bounds
+    /// (`"lean_unread"`), a distance or a pull read off a face that is
+    /// not planar (`"not_a_plane"`) or that the body does not hold
     /// (`"face_unresolved"`) all refuse rather than silently including or
     /// dropping a candidate. The band this query classifies against is
     /// built before any candidate is read, so an ambient tolerance that
     /// admits none refuses too, under the band constructor's OWN word —
-    /// `reason="empty"` or `"invalid_value"`, never a flat `"band"`,
-    /// because a collapsed band and an overflowed one want opposite
-    /// repairs.
+    /// `reason="invalid_value"`, never a flat `"band"`.
     fn select_where(
         &self,
         py: Python<'_>,
@@ -2010,11 +2299,13 @@ impl Evaluation {
     ) -> PyResult<Vec<String>> {
         let tol = Tol::witness();
         let atoms: Vec<pncad::select::GeomPred> = geom.into_iter().map(|g| g.0).collect();
+        let run = self.selected_from(py, &node)?;
+        let run = &*run;
         let found = match node {
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
                 pncad::select::select_where_member(
-                    &self.inner,
+                    run,
                     at,
                     &member,
                     &selector.0,
@@ -2025,17 +2316,12 @@ impl Evaluation {
             super::doc::SelectAt::Plain(at) => {
                 let at = at.at();
                 self.one_body(py, at)?;
-                pncad::select::select_where(&self.inner, at, &selector.0, &atoms, &self.params, tol)
+                pncad::select::select_where(run, at, &selector.0, &atoms, &self.params, tol)
             }
         };
         match found {
             Ok(found) => names(py, found),
-            Err(refusal) => Err(super::select::select_refusal(
-                py,
-                &refusal,
-                &self.doc,
-                &self.inner,
-            )),
+            Err(refusal) => Err(super::select::select_refusal(py, &refusal, &self.doc, run)),
         }
     }
 
@@ -2065,7 +2351,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::readback::Pose> {
         let (at, name) = self.named_at(py, node, name)?;
-        pncad::select::face_frame(&self.inner, at, &name)
+        pncad::select::face_frame(&*self.at(py, at)?, at, &name)
             .map(super::readback::Pose)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2087,7 +2373,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::readback::Pose> {
         let name = super::doc::name_from_text(name)?;
-        pncad::select::edge_frame(&self.inner, node.at(), &name)
+        pncad::select::edge_frame(&*self.at(py, node.at())?, node.at(), &name)
             .map(super::readback::Pose)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2104,7 +2390,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<(Length, Length, Length)> {
         let name = super::doc::name_from_text(name)?;
-        pncad::select::vertex_position(&self.inner, node.at(), &name)
+        pncad::select::vertex_position(&*self.at(py, node.at())?, node.at(), &name)
             .map(lengths)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2134,7 +2420,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::select::SurfaceKind> {
         let name = super::doc::name_from_text(name)?;
-        pncad::select::face_carrier_kind(&self.inner, node.at(), &name)
+        pncad::select::face_carrier_kind(&*self.at(py, node.at())?, node.at(), &name)
             .map(super::select::surface_kind)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2157,7 +2443,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::readback::Denotation> {
         let (at, name) = self.named_at(py, node, name)?;
-        pncad::select::denotation(&self.inner, at, &name)
+        pncad::select::denotation(&*self.at(py, at)?, at, &name)
             .map(super::readback::Denotation)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2208,7 +2494,7 @@ impl Evaluation {
             // no value this run is read at its one output, if it has one,
             // and answers its standing.
             super::doc::AtArg::Node(node) => match self
-                .inner
+                .settled()
                 .at_var(node.0)
                 .or_else(|| self.doc.read_of_node(node.0))
             {
@@ -2216,7 +2502,12 @@ impl Evaluation {
                 None => {
                     match pncad::select::stranded_at(&self.doc, node.0, &name) {
                         Some(Ok(gone)) => {
-                            return super::resolve::resolution(py, &gone, &self.doc, &self.inner);
+                            return super::resolve::resolution(
+                                py,
+                                &gone,
+                                &self.doc,
+                                &*self.settled(),
+                            );
                         }
                         Some(Err(refusal)) => {
                             return Err(super::select::resolve_refusal(py, &refusal, &self.doc));
@@ -2232,16 +2523,23 @@ impl Evaluation {
                 }
             },
         };
-        let resolution = pncad::select::resolve(
-            pncad::select::RunCtx {
-                doc: &self.doc,
-                eval: &self.inner,
-            },
-            read,
-            &name,
-        )
+        let resolved = match &self.ran {
+            Ok(eval) => {
+                let run = pncad::select::RunCtx {
+                    doc: &self.doc,
+                    eval,
+                };
+                pncad::select::resolve(run, read, &name).map(Ok)
+            }
+            Err(run) => pncad::select::resolve_underway(&self.doc, run, read, &name),
+        }
         .map_err(|refusal| super::select::resolve_refusal(py, &refusal, &self.doc))?;
-        super::resolve::resolution(py, &resolution, &self.doc, &self.inner)
+        match resolved {
+            Ok(resolution) => {
+                super::resolve::resolution(py, &resolution, &self.doc, &*self.settled())
+            }
+            Err(owed) => Ok(super::resolve::unreached(&self.doc, owed)),
+        }
     }
 
     /// **What is under this ray?** — the nearest face hit across
@@ -2281,6 +2579,26 @@ impl Evaluation {
         super::pick::pick_face(py, self, targets, ray)
     }
 
+    /// **The least `work_factor=` at which the answers held here would
+    /// have been given** (the kernel's `Evaluation::work_need`): what to
+    /// open the document at again, since it records no factor. `node`'s
+    /// own where one is named, which raises as [`Self::value`] does where
+    /// the node has no value.
+    ///
+    /// It is of answers alone: a node that refused adds nothing, and says
+    /// on `EvaluationError.capped` whether a larger factor may answer it.
+    /// So the whole's turns on the run's factor and its prior, and a node's
+    /// own on neither, but for an instance's (`NodeValue::need`).
+    #[pyo3(signature = (node=None))]
+    fn needed_work_factor(&self, py: Python<'_>, node: Option<&NodeId>) -> PyResult<u32> {
+        let need = match (node, &self.ran) {
+            (Some(node), _) => self.stand(py, *node)?.need(),
+            (None, Ok(ev)) => ev.work_need(),
+            (None, Err(run)) => run.work_need(),
+        };
+        Ok(need.factor().get())
+    }
+
     /// How many nodes ran their op this evaluation.
     ///
     /// With no `prior=`, this is every node that ran. With one, it is
@@ -2295,14 +2613,18 @@ impl Evaluation {
     /// ran and FAILED is counted here, in `recomputed`: it ran.
     #[getter]
     fn recomputed(&self) -> usize {
-        self.inner.recomputed
+        self.ran
+            .as_ref()
+            .map_or_else(d::Underway::recomputed, |ev| ev.recomputed)
     }
 
     /// How many nodes were served from `evaluate`'s `prior=` memo
     /// without re-running their op — zero when no prior was passed.
     #[getter]
     fn reused(&self) -> usize {
-        self.inner.reused
+        self.ran
+            .as_ref()
+            .map_or_else(d::Underway::reused, |ev| ev.reused)
     }
 
     /// How many REFERENCED documents this evaluation actually crossed
@@ -2315,7 +2637,9 @@ impl Evaluation {
     /// Zero without a resolver — nothing crosses.
     #[getter]
     fn part_evaluations(&self) -> usize {
-        self.inner.part_evaluations
+        self.ran
+            .as_ref()
+            .map_or_else(d::Underway::part_evaluations, |ev| ev.part_evaluations)
     }
 
     /// Export the single body `node` denotes as a STEP (AP214 Part 21)
@@ -2372,13 +2696,26 @@ impl Evaluation {
             originating_system: originating_system.unwrap_or(defaults.originating_system),
             uncertainty_m: uncertainty.map(|u| u.0.meters()).or(defaults.uncertainty_m),
         };
-        pncad::export::step_for_node(&self.inner, node.0, &options, tol)
+        pncad::export::step_for_node(&*self.at(py, node.0.into())?, node.0, &options, tol)
             .map_err(|err| export_err(py, *node, &err, &self.doc))
     }
 
     fn __repr__(&self) -> String {
-        format!("Evaluation({} nodes)", self.inner.order.len())
+        format!("Evaluation({} nodes)", self.nodes().len())
     }
+}
+
+/// `node` of `doc`, which the run asked for it stopped before.
+pub(crate) fn owed_err(py: Python<'_>, doc: &d::ProfileDoc, node: NodeId, owed: d::Owed) -> PyErr {
+    let refusal = d::NotStanding::Owed { node: node.0, owed };
+    eval_err(py, refusal.spoken(doc), EvalReason::Owed(owed), node)
+}
+
+/// **`run`, which stopped, asked for what it did not reach**: raised as
+/// the first node it owes, spoken from `doc`.
+pub(crate) fn stopped_err(py: Python<'_>, doc: &d::ProfileDoc, run: &d::Underway<f64>) -> PyErr {
+    let (node, owed) = run.first_owed();
+    owed_err(py, doc, NodeId(node), owed)
 }
 
 /// Raise `ExportError` with variant `compose_refused` for a read-out
@@ -2623,8 +2960,12 @@ impl StructureNormalization {
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
-    /// `vertex_built`, how far the printed carrier stands off the built one
-    /// on `carrier_built`, how far a control point of the side moved on
+    /// `vertex_built`, how far apart the printed carrier and
+    /// the built edge stand on `carrier_built` (a bound on how far the
+    /// printed one stands off the built, or a distance the built edge is
+    /// proved to run off the printed, whichever is more, so it says no
+    /// direction; the bound may overstate by up to the file's uncertainty,
+    /// or the run's tolerance where that is more), how far a control point of the side moved on
     /// `collapsed_side_made_one`.
     #[getter]
     fn moved_by(&self) -> Option<f64> {
@@ -2893,7 +3234,40 @@ impl ImportReport {
     }
 }
 
-/// Parse a STEP text with the kernel's own importer and adopt its
+/// A STEP file as Python holds it: the bytes read from disk, or the `str`
+/// that `step_string` answers.
+pub(crate) enum StepFileArg {
+    Bytes(pyo3::pybacked::PyBackedBytes),
+    Text(pyo3::pybacked::PyBackedStr),
+}
+
+/// By hand, so that a refusal is in Python's words: a `str` that has no
+/// UTF-8 is Python's own `UnicodeEncodeError`.
+impl<'a, 'py> FromPyObject<'a, 'py> for StepFileArg {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        if obj.is_instance_of::<PyString>() {
+            return Ok(Self::Text(obj.extract()?));
+        }
+        obj.extract().map(Self::Bytes).map_err(|_| {
+            pyo3::exceptions::PyTypeError::new_err(
+                "import_step takes a STEP file as bytes, or its text as a str",
+            )
+        })
+    }
+}
+
+impl AsRef<[u8]> for StepFileArg {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::Text(text) => text.as_bytes(),
+        }
+    }
+}
+
+/// Parse a STEP file with the kernel's own importer and adopt its
 /// solid, answering the whole [`ImportReport`]: the body, the gate's
 /// own certificate of it, and the record of what the adoption changed.
 ///
@@ -2912,13 +3286,16 @@ impl ImportReport {
 /// positive is the importer's own `invalid_eps_override` refusal, not
 /// a check restated here.
 ///
+/// `file` is best passed as bytes, since a STEP file need not be UTF-8.
+///
 /// Its options are a literal naming every field, held to
 /// `ImportOptions` by the surface census's options roster.
 #[pyfunction]
-#[pyo3(signature = (text, *, eps_in = None))]
+#[pyo3(signature = (file, *, eps_in = None))]
+#[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
 pub(crate) fn import_step(
     py: Python<'_>,
-    text: &str,
+    file: StepFileArg,
     eps_in: Option<Length>,
 ) -> PyResult<ImportReport> {
     let tol = Tol::witness();
@@ -2926,7 +3303,7 @@ pub(crate) fn import_step(
     let options = pncad::step_import::ImportOptions {
         eps_in: eps_in.map(|e| e.0.meters()).or(defaults.eps_in),
     };
-    let imported = pncad::step_import::import_step(text, &options, tol);
+    let imported = pncad::step_import::import_step(&file, &options, tol);
     let curve_promotions = imported
         .as_ref()
         .map(pncad::step_import::StepImport::curve_promotions)
@@ -3034,8 +3411,8 @@ pub(crate) fn import_step(
 /// Mint a new one per launch, which is what `evaluate` does when no
 /// `cancel=` is passed.
 ///
-/// What a canceled run ANSWERS is `Evaluation.canceled`, and the
-/// answer is a partial result rather than a raise: see that property.
+/// `evaluate` does not raise on a canceled run: what it hands back says
+/// so itself (`Evaluation.canceled`).
 #[pyclass(frozen, module = "pncad")]
 #[derive(Default)]
 pub(crate) struct CancelToken {
@@ -3165,18 +3542,24 @@ impl CancelToken {
 /// `member_budget` is the run's member budget: the listing steps every
 /// family of the run may take together (one per index value bound while
 /// a family's members are listed). Omitted, the kernel's one default
-/// (`DEFAULT_MEMBER_BUDGET`). A run that runs out returns its prefix
-/// with `Evaluation.exhausted` set.
+/// (`DEFAULT_MEMBER_BUDGET`). A run that runs out returns what it
+/// settled with `Evaluation.exhausted` set.
 ///
-/// `resolver` and `member_budget` are the `EvalOptions` fields this
-/// door takes. The others are not one kind of thing, and the surface
+/// `work_factor` is what the run lets each of the kernel's questions
+/// spend: a whole number, at least 1, times every cap it reaches.
+/// Omitted, 1. A node that reached a cap says so
+/// (`EvaluationError.capped`), and a run at a larger factor asks it
+/// again, whatever `prior` it is handed.
+///
+/// `resolver`, `member_budget` and `work_factor` (the field
+/// `allowance`) are the `EvalOptions` fields this door takes. The others are not one kind of thing, and the surface
 /// census's options roster says which each is: switches the kernel
 /// documents as answer-preserving, and fields that change answers and
 /// are unreachable at this door's scalar rather than harmless. Its
 /// options are a literal naming every field, no `..default()` tail,
 /// which is what holds the door to that roster.
 #[pyfunction]
-#[pyo3(signature = (doc, *, resolver=None, prior=None, cancel=None, member_budget=None))]
+#[pyo3(signature = (doc, *, resolver=None, prior=None, cancel=None, member_budget=None, work_factor=None))]
 pub(crate) fn evaluate(
     py: Python<'_>,
     doc: &super::doc::Doc,
@@ -3184,7 +3567,9 @@ pub(crate) fn evaluate(
     prior: Option<&Evaluation>,
     cancel: Option<&CancelToken>,
     member_budget: Option<u64>,
-) -> Evaluation {
+    work_factor: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Evaluation> {
+    let work_factor = work_factor.map(read_work_factor).transpose()?;
     let tol = Tol::witness();
     let defaults = d::EvalOptions::default();
     let opts = d::EvalOptions {
@@ -3200,18 +3585,51 @@ pub(crate) fn evaluate(
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
+        #[cfg(feature = "test-support")]
+        rehearsal: defaults.rehearsal,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
+        allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
+        remedies: defaults.remedies,
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;
-    let memo = prior.map(|p| &p.inner);
-    let inner = py.detach(|| d::evaluate::<f64>(recipe, memo, &token, &opts, tol));
-    Evaluation {
-        inner,
+    let memo = prior.map(|p| match &p.ran {
+        Ok(ev) => ev as &(dyn d::PriorRun<f64> + Sync),
+        Err(run) => run,
+    });
+    let ran = py.detach(|| d::evaluate::<f64>(recipe, memo.map(|m| m as _), &token, &opts, tol));
+    Ok(Evaluation {
+        ran,
         params: doc.inner.var_env::<f64>(),
         doc: Arc::new(doc.inner.clone()),
         product: crate::product_memo::ProductMemo::default(),
         stop: d::Stop::of(&token, &opts),
+    })
+}
+
+/// `work_factor=`: a whole number from 1 to `u32::MAX`. `TypeError` for
+/// what is no whole number, `bool` included, which Python would read as 0
+/// or 1, and `ValueError` for one out of range.
+fn read_work_factor(given: &Bound<'_, PyAny>) -> PyResult<core::num::NonZeroU32> {
+    use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
+    let wants = |got: &str| {
+        format!(
+            "work_factor must be a whole number from 1 to {}, not {got}",
+            u32::MAX
+        )
+    };
+    let shown = given.repr()?.to_string();
+    if given.is_instance_of::<pyo3::types::PyBool>() {
+        return Err(PyTypeError::new_err(wants(&shown)));
+    }
+    let out_of_range = || PyValueError::new_err(wants(&shown));
+    match given.extract::<u32>() {
+        Ok(factor) => core::num::NonZeroU32::new(factor).ok_or_else(out_of_range),
+        Err(e) if e.is_instance_of::<PyOverflowError>(given.py()) => Err(out_of_range()),
+        Err(e) if e.is_instance_of::<PyTypeError>(given.py()) => {
+            Err(PyTypeError::new_err(wants(&shown)))
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -3381,6 +3799,7 @@ impl Coincidence {
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CancelToken>()?;
     m.add_class::<Evaluation>()?;
+    m.add_class::<ReachedCap>()?;
     m.add_class::<Coincidence>()?;
     m.add_class::<Value>()?;
     m.add_class::<Body>()?;

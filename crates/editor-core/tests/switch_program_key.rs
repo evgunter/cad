@@ -12,10 +12,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{ang, len, len2, scl};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId, StepArg,
-    VarName, eval::ContentKey, evaluate, parse_formula,
+    VarName, eval::ContentKey, parse_formula,
 };
 use geom_core::Tol;
 
@@ -65,7 +66,7 @@ fn respelled(doc: &ProfileDoc, arg: StepArg, expr: Formula) -> ProfileDoc {
     let slots: Vec<SlotId> = doc
         .node(profile(doc))
         .expect("the profile is the first node")
-        .slots()
+        .own_slots()
         .into_iter()
         .filter(|s| matches!(*s, SlotId::Profile { arg: a, .. } if a == arg))
         .collect();

@@ -333,4 +333,104 @@ mod said {
         assert_eq!(graph.around_node(loose).cone_of(elbow), Some(Cone::Space));
         assert_eq!(graph.around_node(copy).cone_of(elbow), Some(Cone::Space));
     }
+
+    /// A labelled tube with a copy in each of four `new_space()`s and one
+    /// in the world, and the first and second space labelled `bay`; then
+    /// the window on it, `width` points wide, its View tab open.
+    fn copies(label: &str, width: f32) -> (Driver, Vec<String>) {
+        use pncad::document::{BodyRead, Doc, DocEdit, Node, Operand, TubeWindow, VarId, stand};
+        use viewer::test_support::{len, try_edited, try_inserted};
+        let tol = pncad::tolerance::witness();
+        let put = |doc: &Doc<_>, node| try_inserted(doc, node, tol).expect("inserts");
+        let tube = Node::Tube {
+            major_radius: len(0.01),
+            window: TubeWindow::Full,
+            minor_radius: len(0.0025),
+        };
+        let called = |doc: &Doc<_>, node, text: &str| {
+            let label = Some(Label::new(text).expect("a label"));
+            let edit = DocEdit::SetLabel { node, label };
+            try_edited(doc, edit, tol).expect("labels").0
+        };
+        let (doc, body) = put(&Doc::empty_derived(label, tol), tube);
+        let mut doc = called(&doc, body, "Tube 1");
+        let mut of = doc.outputs(body)[0];
+        let copy = |doc: &Doc<_>, of, space| {
+            let read = BodyRead::plain(Operand::Var(of));
+            put(
+                doc,
+                Node::place(read, Operand::Var(space), stand().bundle()),
+            )
+        };
+        for n in 0..4 {
+            let (next, space) = put(&doc, Node::Space);
+            let (next, placed) = copy(&next, of, next.outputs(space)[0]);
+            doc = next;
+            if n < 2 {
+                doc = called(&doc, space, "bay");
+            }
+            // The last is a copy of a copy.
+            if n == 2 {
+                of = doc.outputs(placed)[0];
+            }
+        }
+        let doc = copy(&doc, doc.outputs(body)[0], VarId::WORLD).0;
+        let doc = pncad::document::Doc::clone(&editor_core::test_support::assemble_world_copies(
+            doc, tol,
+        ));
+        let graph = (doc.ids().iter())
+            .filter(|&&node| matches!(doc.node(node), Some(Node::Space)))
+            .map(|&node| viewer::nodes::name_of(&doc, node))
+            .collect();
+        let prefs = common::tempdir(label).join("prefs.toml");
+        let mut driver = Driver::start_on(prefs, tol, Some(doc)).expect("the app starts");
+        driver.resize(eframe::egui::vec2(width, 900.0));
+        driver.settle().expect("settles");
+        driver.click("View", 0).expect("the View tab");
+        driver.settle().expect("settles");
+        (driver, graph)
+    }
+
+    /// **The View pane calls a space what the graph does**, and two with
+    /// one label by what stands in them too.
+    #[test]
+    fn the_view_pane_calls_each_space_as_the_graph_does() {
+        let (driver, graph) = copies("spaces-view", 1280.0);
+        assert_eq!(
+            graph,
+            [
+                "bay",
+                "bay",
+                "the space of copy 3 of Tube 1",
+                "the space of the copy of copy 3 of Tube 1",
+            ]
+        );
+        for said in [
+            "bay, the space of copy 1 of Tube 1",
+            "bay, the space of copy 2 of Tube 1",
+            "The space of copy 3 of Tube 1",
+            "The space of the copy of copy 3 of Tube 1",
+        ] {
+            assert!(driver.shows(said), "{said}:\n{}", driver.dump());
+        }
+    }
+
+    /// **In a pane dragged to its least width a space's row is cut, and
+    /// its whole name is on its hover.**
+    #[test]
+    fn a_space_cut_by_a_narrow_pane_is_told_on_hover() {
+        use eframe::egui::{pos2, vec2};
+        let (mut driver, _) = copies("spaces-narrow", 1280.0);
+        let edge = driver.viewport().expect("the view is up").right_center();
+        let (none, primary) = (Modifiers::default(), Button::Primary);
+        driver
+            .drag(edge, edge + vec2(420.0, 0.0), primary, none, 8)
+            .expect("drags the pane narrow");
+        driver.settle().expect("settles");
+        let said = "bay, the space of copy 1 of Tube 1";
+        let row = driver.find(said, 0).expect("its row");
+        let pane = driver.viewport().expect("the view is up").right();
+        driver.rest_at(pos2(pane + 10.0, row.y));
+        assert!(driver.find(said, 1).is_ok(), "{}", driver.dump());
+    }
 }

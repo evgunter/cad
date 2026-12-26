@@ -13,7 +13,7 @@ Filed by `oneround/box-certify-ask` (PR 7272's fix pass), from its review's N6. 
 
 **Finding.** The box reads one region two ways, and they can disagree on a body near the box's edge.
 - **The fold** (`crates/topo/src/session_box.rs` `reach_of`, `past_its_carriers`) reads a face whose carrier is bounded by that carrier's own cover alone. `crates/topo/src/cover.rs` `face_cover_unproven`, about line 426, takes `surface.cover()` and reads the boundary only where the carrier is unbounded.
-- **Certification** (`crates/geom-brep/src/session_box.rs` `edge_in_box`, check 0 of `certify.rs` `run_checks`) reads an edge by its own cover: its carrier's net over its span, hulled with its ends.
+- **Certification** (`crates/geom-brep/src/session_box.rs` `edge_in_box`, check 0 of `certify.rs` `run_checks`) reads a curved edge by its own cover: its carrier's net over its span, hulled with its ends. (A straight edge's is the segment between its ends, whose points are the edge's own, so the finding is about curved ones.)
 
 A spline edge lies on its faces, but its own control net need not lie in the faces' nets. A fitted section curve's net can be looser than the surface's. So take a moved body whose spline face's net stands inside the box while an edge's net pokes past it, and whose points all stand inside:
 - `FinishedBody::moved` and the placing door (the fold) admit it;

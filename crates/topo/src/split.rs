@@ -37,6 +37,7 @@ use crate::euler::{EdgeSubject, EulerOpError};
 use crate::geometry::{CurveKey, PointKey};
 use crate::live::{Arg, link, lookup};
 use crate::provenance::Provenance;
+use crate::wedge_reach::FacePoints;
 
 /// The lever a split of a smooth edge (a tangency or a pair) has where the must-carry rule
 /// over a piece is in band: the piece's length decides its sagitta.
@@ -191,7 +192,7 @@ impl<T: Decide> Body<T> {
     /// The pair's keys are links of the parent's certified description,
     /// so a key that does not resolve is a torn body, not a refusal.
     fn tangent_piece(
-        &self,
+        points: &FacePoints<'_, T>,
         edge: EdgeKey,
         spec: EdgeCurveSpec<T>,
         band: Band,
@@ -199,8 +200,9 @@ impl<T: Decide> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        let body = points.body();
         let surface = |k| {
-            self.get_surface(k).unwrap_or_else(|miss| {
+            body.get_surface(k).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "curve's description", k, miss)
             })
         };
@@ -215,7 +217,11 @@ impl<T: Decide> Body<T> {
                 geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
                     EulerOpError::SplitSmoothEscalated { edge, diag }
                 }
-                geom_brep::MustCarryRung::Span => EulerOpError::SplitSmoothUnspanned { edge, diag },
+                geom_brep::MustCarryRung::Span => EulerOpError::SplitSmoothUnspanned {
+                    edge,
+                    diag,
+                    spent: escalation.ran_out(),
+                },
             }
         };
         let refused = |refusal| match refusal {
@@ -230,16 +236,16 @@ impl<T: Decide> Body<T> {
                 (pair, witness)
             }
             geom_brep::EdgeDescriptionSpec::OnPair { pair, declared } => {
-                let description = self
-                    .reask_on(
-                        pair,
-                        crate::edge_faces(self, edge),
-                        &spec.carrier,
-                        (spec.param_start, spec.param_end),
-                        declared,
-                        band,
-                    )
-                    .map_err(refused)?;
+                let description = Self::reask_on(
+                    points,
+                    pair,
+                    crate::edge_faces(body, edge),
+                    &spec.carrier,
+                    (spec.param_start, spec.param_end),
+                    declared,
+                    band,
+                )
+                .map_err(refused)?;
                 return Ok(EdgeCurveSpec {
                     description,
                     ..spec
@@ -250,14 +256,14 @@ impl<T: Decide> Body<T> {
             // under-determined.
             geom_brep::EdgeDescriptionSpec::Chart { wrap: false, .. } => {
                 return Ok(
-                    match self
-                        .reask_chart_on(
-                            edge,
-                            &spec.carrier,
-                            (spec.param_start, spec.param_end),
-                            band,
-                        )
-                        .map_err(refused)?
+                    match Self::reask_chart_on(
+                        points,
+                        edge,
+                        &spec.carrier,
+                        (spec.param_start, spec.param_end),
+                        band,
+                    )
+                    .map_err(refused)?
                     {
                         Some(description) => EdgeCurveSpec {
                             description,
@@ -278,14 +284,14 @@ impl<T: Decide> Body<T> {
                 surfaces: [(ka, surface(ka)), (kb, surface(kb))],
                 carrier: &spec.carrier,
                 interval: (spec.param_start, spec.param_end),
-                reach: crate::wedge_reach(
-                    self,
-                    crate::edge_faces(self, edge),
-                    &spec.carrier,
-                    (spec.param_start, spec.param_end),
-                    band,
-                )
-                .bounds(),
+                reach: points
+                    .wedge_reach(
+                        crate::edge_faces(body, edge),
+                        &spec.carrier,
+                        (spec.param_start, spec.param_end),
+                        band,
+                    )
+                    .bounds(),
                 witness,
             },
             band,
@@ -366,19 +372,24 @@ impl<T: Decide> Body<T> {
         // ---- Geometry gate (still no mutation): both children must
         // certify against their own endpoints.
         let (spec1, spec2) = curve.split_specs(t);
-        let spec1 = self.tangent_piece(edge, spec1, band)?;
-        let spec2 = self.tangent_piece(edge, spec2, band)?;
+        // The children lie between the parent's two faces, so every
+        // reading of either is levered over one walk of each.
+        let points = FacePoints::of(self);
+        let spec1 = Self::tangent_piece(&points, edge, spec1, band)?;
+        let spec2 = Self::tangent_piece(&points, edge, spec2, band)?;
         let faces = crate::edge_faces(self, edge);
         let origin =
             crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::SplitChild);
         // The first child keeps the parent's key and the second is
-        // minted; both read the parent's stored image and certificate.
+        // minted; both read the parent's stored image, and its locus
+        // certificate, which covers each piece of its interval.
         let child = |subject, spec, start, end| {
-            self.certify_edge_spec(
+            Self::certify_edge_spec(
+                &points,
                 origin,
                 subject,
                 Some(edge),
-                None,
+                &[],
                 spec,
                 start,
                 end,
@@ -641,12 +652,12 @@ mod tests {
                     place: Affine3::identity(),
                 },
             )),
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: FRAC_PI_2,
         };

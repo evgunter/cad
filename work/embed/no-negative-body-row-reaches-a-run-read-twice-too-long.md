@@ -2,8 +2,10 @@
 id: no-negative-body-row-reaches-a-run-read-twice-too-long
 kind: issue
 title: no negative body row goes red when tier 3's kept run is read twice too long, so a far-run reading that certifies too much is caught by no body
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
+pr: 8537
 priority: P2
 cost: H
 ---
@@ -55,3 +57,14 @@ not move with the run, so the pair budget decides it and not the
 lever. The unit was ruled to land without such a body; the unit behind
 `embed/near-run`, which reads the far side through the question's own
 reader, owes it.
+
+## Parked (2026-12-24, tracker clean-up)
+
+On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: it takes out the kept run that this row wants a body to guard. Read this row again when that lands, and close it if nothing is left of it.
+
+## Closed (2026-12-24)
+
+No verdict stands on the run, so no reading of it can certify too much. The
+strip within the band that this row wanted a body for is refused by the
+asks, by name, and the mutant "the asks off, the length still out" turns
+their body rows red.

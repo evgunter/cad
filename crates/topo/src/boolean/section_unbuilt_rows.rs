@@ -32,6 +32,24 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
     let one = |e| vec![(format!("{kind:?}"), SectionUnbuilt::Carry(e))];
     match kind {
         CarryRefusalKind::Unminted => each("Unminted", NoCarrier::VARIANTS, CarryRefusal::Unminted),
+        CarryRefusalKind::OpenArc => [
+            geom_brep::ConicArcError::SpansUnsettled,
+            geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
+                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+            )),
+            geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
+                geom_core::SplineError::KnotRunsNotIncreasing { index: 2 },
+            )),
+        ]
+        .into_iter()
+        .map(|source| {
+            let conic = geom_brep::OpenConic::Hyperbola;
+            (
+                format!("OpenArc({source:?})"),
+                SectionUnbuilt::Carry(CarryRefusal::OpenArc { conic, source }),
+            )
+        })
+        .collect(),
         CarryRefusalKind::NoLane => one(CarryRefusal::NoLane { scalar: "Interval" }),
         CarryRefusalKind::March => one(CarryRefusal::March(geom_brep::SsiError::InvalidMarchTol {
             value: -1.0,
@@ -85,7 +103,7 @@ fn samples(kind: SectionUnbuiltKind) -> Vec<(String, SectionUnbuilt)> {
         SectionUnbuiltKind::Refused => vec![(
             "Refused".to_owned(),
             SectionUnbuilt::Refused(geom_brep::SectionError::DegenerateOperand {
-                what: "a cone's half-angle is not definitely positive",
+                what: "a net's height is poisoned",
             }),
         )],
         SectionUnbuiltKind::Carry => CarryRefusalKind::iter().flat_map(carried).collect(),
@@ -102,8 +120,7 @@ fn every_carry_error_arm_ends_on_its_own_recourse() {
     let diag = geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(5e-9),
         band: geom_core::Band::new(1e-9, 1e-8).expect("a well-formed band"),
-        // UNDECIDED-NAME: the cause every CarryError arm's recourse is read for
-        predicate: Some("ssi_tube_graph"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     };
     let refusal = CarryRefusal::NoLane { scalar: "Interval" };
@@ -114,7 +131,10 @@ fn every_carry_error_arm_ends_on_its_own_recourse() {
                 CarryError::Refused(refusal.clone()),
                 refusal.render(Reading::Build),
             ),
-            CarryErrorKind::Escalated => (CarryError::Escalated(diag), diag.to_string()),
+            CarryErrorKind::Escalated => (
+                CarryError::Escalated(geom_brep::CarryMargin::fixture(diag)),
+                diag.to_string(),
+            ),
             CarryErrorKind::Desync => (
                 CarryError::Desync("a component's tube pads no band"),
                 geom_core::KERNEL_DEFECT_ENDING.to_owned(),
@@ -153,6 +173,50 @@ fn a_refused_carry_renders_as_its_refusal() {
         );
         assert_eq!(held.render(file), refusal.render(file), "{refusal:?}");
         assert_eq!(held.to_string(), refusal.to_string(), "{refusal:?}");
+    }
+}
+
+/// **A cap reached reading a pair's section is never "not yet"**: the germ
+/// pair stands as the kernel's limit and ends on its last resort, whether
+/// the reading ran out or the march did, and every other cause stands "not
+/// yet".
+#[test]
+fn a_cap_reached_under_a_germ_pairs_section_stands_as_the_kernels_limit() {
+    use geom_core::ladder::Refusal;
+    use geom_core::work::{Allowed, Cap, Counted};
+    const CAP: Cap = Cap::new(
+        &Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let out = Allowed::fixed(CAP).ran_out(8);
+    let pair = |why| BooleanError::GermSectionUnbuilt {
+        a_face: crate::FaceKey::default(),
+        a_kind: SurfaceKind::Torus,
+        b_face: crate::FaceKey::default(),
+        b_kind: SurfaceKind::Cylinder,
+        why,
+    };
+    let image = || geom_brep::SsiError::WallImage(geom_brep::WallImageStop::Spent(out));
+    for why in [
+        SectionUnbuilt::Refused(geom_brep::SectionError::Spent(out)),
+        SectionUnbuilt::Carry(CarryRefusal::March(image())),
+        SectionUnbuilt::Carry(CarryRefusal::SideRow(image())),
+    ] {
+        let e = pair(why);
+        assert!(matches!(e.refusal(), Ok(Refusal::Unsettled)), "{e:?}");
+        let text = e.render(Reading::Build);
+        assert!(
+            text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
+                && text.contains("the kernel's bound of 8 cells ran out"),
+            "{text}"
+        );
+    }
+    for (name, why) in SectionUnbuiltKind::iter().flat_map(samples) {
+        let e = pair(why);
+        assert!(matches!(e.refusal(), Ok(Refusal::Limit)), "{name}");
     }
 }
 

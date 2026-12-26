@@ -9,7 +9,7 @@
 use crate::curve_pair::MeetRead;
 use crate::curve_pair::pose::EdgePairPose;
 use crate::curve_pair::walk::PairWalkRead;
-use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use geom::{Curve3, CurveKind};
 use geom_core::{Band, Point3, Vec3};
@@ -66,9 +66,7 @@ pub(super) fn ellipse(c: [f64; 3], axis: [f64; 3], u: [f64; 3], a: f64, b: f64) 
 
 /// Whether an answer has a meeting on both spans' interiors.
 pub(super) fn interiors_meet(m: &Meetings<f64>) -> bool {
-    m.points
-        .iter()
-        .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+    m.points.iter().any(|p| p.inside_both())
 }
 
 /// The distance from `q` to a line or circle carrier, independently of
@@ -182,7 +180,7 @@ fn two_lines_cross_miss_or_are_one() {
         &Span::new(&beside, (0.0, 1.0)),
         band(),
     );
-    assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
     let back = line([3.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let m = meets((&x, (0.0, 2.0)), (&back, (0.0, 2.0))).unwrap();
     assert_eq!(m.shared, Some(Sense::Opposite));
@@ -210,7 +208,7 @@ fn a_line_meets_a_circle_through_its_plane_or_in_it() {
         &Span::new(&c, whole),
         band(),
     );
-    assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
     let chord = line([-2.0, 0.5, 0.0], [1.0, 0.0, 0.0]);
     let m = meets((&chord, (0.0, 4.0)), (&c, whole)).unwrap();
     assert_eq!(m.points.len(), 2, "a chord crosses twice: {m:?}");
@@ -326,6 +324,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                undecided: None,
             },
             &a,
             &b,
@@ -380,9 +379,9 @@ fn a_decided_coplanar_touch_lies_on_both_circles() {
     }
 }
 
-/// **Near-concentric arcs are decided** by the circle pair's arm: a radius
-/// gap in the zero band is one curve, whose overlapping arcs meet; a
-/// definite one is two circles on one centre, which meet nowhere.
+/// **Near-concentric arcs are decided**: a radius gap in the zero band is
+/// one curve, whose overlapping arcs meet; a definite one is two circles
+/// on one centre, which stand apart by it and meet nowhere.
 #[test]
 fn near_concentric_arcs_are_decided() {
     let a = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0);
@@ -404,7 +403,7 @@ fn near_concentric_arcs_are_decided() {
             );
             assert!(interiors_meet(&m), "{gap:e}: the overlap meets");
         } else {
-            assert!(matches!(got, Pose::Concentric), "{gap:e}: {got:?}");
+            assert!(matches!(got, Pose::Apart), "{gap:e}: {got:?}");
             assert!(m.points.is_empty(), "{gap:e}: {m:?}");
         }
     }
@@ -494,9 +493,7 @@ fn two_coplanar_ellipses_cross_where_the_level_changes_sign() {
             let m = got.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
             assert_eq!(m.points.len(), 4, "{what}, {order}: four crossings: {m:?}");
             assert!(
-                m.points
-                    .iter()
-                    .all(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. }))),
+                m.points.iter().all(|p| p.inside_both()),
                 "{what}, {order}: each on both interiors: {m:?}"
             );
             for p in &m.points {
@@ -1267,8 +1264,8 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
             band(),
         );
         assert!(
-            matches!(got, Ok(Pose::Parallel)),
-            "{span:?}: one verdict, parallel: {got:?}"
+            matches!(got, Ok(Pose::Apart)),
+            "{span:?}: one verdict, apart: {got:?}"
         );
         let m = meets((&x, span), (&beside, (1.0, 5.0))).unwrap();
         assert!(m.points.is_empty(), "{span:?}: {m:?}");
@@ -1299,7 +1296,7 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
                     band(),
                 );
                 assert!(
-                    matches!(got, Ok(Pose::Parallel)),
+                    matches!(got, Ok(Pose::Apart)),
                     "tilt {s:e}, {k} pieces, {span:?}: {got:?}"
                 );
             }
@@ -1325,7 +1322,7 @@ fn a_line_and_a_circle_read_whole_or_in_pieces_meet_alike() {
                 let span = (at(i), at(i + 1));
                 let got = pose(&Span::new(&up, span), &Span::new(&c, (0.0, TAU)), band());
                 assert!(
-                    matches!(got, Ok(Pose::Parallel)),
+                    matches!(got, Ok(Pose::Apart)),
                     "tilt {s:e}, {k} pieces, {span:?}: {got:?}"
                 );
             }
@@ -1336,9 +1333,8 @@ fn a_line_and_a_circle_read_whole_or_in_pieces_meet_alike() {
 /// **Two lines end to end at a shallow corner are no one curve.** Two
 /// segments a metre long meeting at the origin at `0.5°`–`2.8°`: their
 /// projections overlap at one point, where their distance is zero, but
-/// each one's far end lies centimetres off the other. `Coincident` claims
-/// one curve over both spans, so the pair is the crossing at the corner,
-/// met at both ends.
+/// each one's far end lies centimetres off the other. The two share no run,
+/// and meet at the corner alone, at both ends.
 #[test]
 fn a_shallow_corner_is_no_one_curve() {
     let x = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -1370,7 +1366,7 @@ fn a_shallow_corner_is_no_one_curve() {
 /// the gap moves `10⁻¹⁰`: parallel, no meeting. Levered by the second
 /// span, the tilt read `10⁻⁸` and escalated. Set `5ε` beside instead, the
 /// gap at the overlap is in the band's gap and the pose escalates; set
-/// `ε/2` beside, it is one line.
+/// `ε/2` beside, the two share a run.
 #[test]
 fn a_near_parallel_pair_is_read_over_its_overlap() {
     let s = 1e-10;
@@ -1384,23 +1380,26 @@ fn a_near_parallel_pair_is_read_over_its_overlap() {
         )
     };
     assert!(
-        matches!(read(20.0 * ZERO), Ok(Pose::Parallel)),
+        matches!(read(20.0 * ZERO), Ok(Pose::Apart)),
         "{:?}",
         read(20.0 * ZERO)
     );
     assert!(read(5.0 * ZERO).is_err(), "{:?}", read(5.0 * ZERO));
     // `ε/2` beside at the first span, the second's far end lies
-    // `9.5·10⁻⁹` off the first line, in the band's gap: one curve over
-    // the overlap is no one curve over both spans, and the pose
-    // escalates. Over `(0, 5)` its far end stays within `ε` of the first
-    // line, and the pair is one curve.
-    assert!(read(0.5 * ZERO).is_err(), "{:?}", read(0.5 * ZERO));
+    // `9.5·10⁻⁹` off the first line, in the band's gap: that is past the
+    // overlap, and the two share a run over it, as they do where the
+    // second ends at 5, still within `ε` of the first line.
+    assert!(
+        matches!(read(0.5 * ZERO), Ok(Pose::Run { .. })),
+        "{:?}",
+        read(0.5 * ZERO)
+    );
     let short = pose(
         &Span::new(&x, (0.0, 1.0)),
         &Span::new(&line([0.0, 0.5 * ZERO, 0.0], [1.0, -s, 0.0]), (0.0, 5.0)),
         band(),
     );
-    assert!(matches!(short, Ok(Pose::Coincident { .. })), "{short:?}");
+    assert!(matches!(short, Ok(Pose::Run { .. })), "{short:?}");
 }
 
 /// **Two segments on one line, two metres apart, meet nowhere**, read
@@ -1488,14 +1487,14 @@ fn a_gap_along_one_line_past_the_band_meets_nowhere() {
         for (which, c) in [("leaning", &leaning), ("within", &within)] {
             let got = read(c, (0.0, 1.0), tb);
             assert!(
-                !matches!(got, Ok(Pose::Apart | Pose::Parallel)),
+                !matches!(got, Ok(Pose::Apart)),
                 "{which} {label}: read apart: {got:?}"
             );
         }
     }
     let one = read(&within, (0.0, 1.0), (0.5, 1.5));
     assert!(
-        matches!(one, Ok(Pose::Coincident { .. })),
+        matches!(one, Ok(Pose::Run { .. })),
         "overlapping within: {one:?}"
     );
     let m = meets((&x, (0.0, 1.0)), (&within, (0.5, 1.5))).unwrap();
@@ -1644,7 +1643,7 @@ fn two_meetings_in_one_stretch_escalate() {
             );
             let second = points
                 .iter()
-                .find(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+                .find(|p| p.inside_both())
                 .unwrap_or_else(|| panic!("{label}: the second meeting: {got:?}"));
             assert!(
                 (second.point - again).norm() <= ZERO,
@@ -1656,6 +1655,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    undecided: None,
                 },
                 &arc.0,
                 &edge.0,
@@ -2291,7 +2291,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
         )
     };
     assert!(
-        !matches!(read(5e-12), Ok(Pose::Apart | Pose::Parallel)),
+        !matches!(read(5e-12), Ok(Pose::Apart)),
         "5e-12: {:?}",
         read(5e-12)
     );
@@ -2309,7 +2309,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
         band,
     );
     assert!(
-        !matches!(got, Ok(Pose::Apart | Pose::Parallel)),
+        !matches!(got, Ok(Pose::Apart)),
         "far by the parameter: {got:?}"
     );
 }
@@ -2680,34 +2680,47 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     }
 }
 
+/// The rim's end of [`keel_wall_and_bores_rim`].
+const RIM_STOP: f64 = 2.214_296_488_955_094_7;
+
+/// A keel's wall, leaned `0.3` rad along the radius of the bore's rim it
+/// passes, and that rim: the wall crosses the rim's plane `1.7·10⁻⁸` past
+/// [`RIM_STOP`] along the rim's tangent there.
+fn keel_wall_and_bores_rim() -> (Curve3<f64>, Curve3<f64>) {
+    let at = Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.0);
+    let centre = Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0);
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let down = Vec3::new(0.0, 0.0, -1.0) * cos + (at - centre).normalize() * sin;
+    let wall = Curve3::line(at - down * 0.75, geom::stated_direction(down));
+    let rim = Curve3::circle(
+        centre,
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(0.037_500_008_874_691_515),
+        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
+    );
+    (wall, rim)
+}
+
 /// **A keel's wall past a bore's rim is cleared by its held end's
-/// floor, with main's answer.** A line down the keel's wall crosses the
+/// floor.** A line down the keel's wall crosses the
 /// plane of the bore's rim at the rim's own end, `2.2143` rad, and just
 /// past it (`a_keel_on_a_bores_ruling`'s near-tangent pose, as `meet` met
-/// it). The polish is held to the spans, so the pair stops at the rim's
+/// it, the wall leaned `0.3` rad along the rim's radius and the rim run
+/// round to half a radian short of its end: neither span's cover then
+/// proves them apart, and the candidate answers). The polish is held to the spans, so the pair stops at the rim's
 /// end, `1.7·10⁻⁸` from the line, past the band's escalation. The gap
 /// there runs along the rim's tangent, so the two-sided floor across both
 /// tangents is nothing; but every pair of the window has the rim's side
 /// on the arc into its span, which runs away from the line, so the floor
 /// read across the line's tangent with the rim's arc a half-line is the
 /// whole gap less the bend (`pose`'s module docs, "A held end's floor"):
-/// no meeting, as main read it on its convergence meter and then by the
-/// run arm. With no floor, the same pair escalates.
+/// no meeting. With no floor, the same pair escalates.
 #[test]
 fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
-    let wall = Curve3::line(
-        Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
-    );
-    let rim = Curve3::circle(
-        Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(0.037_500_008_874_691_515),
-        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
-    );
+    let (wall, rim) = keel_wall_and_bores_rim();
     let (a, b) = (
-        Span::new(&wall, (-1.25, 0.75)),
-        Span::new(&rim, (0.0, 2.214_296_488_955_094_7)),
+        Span::new(&wall, (0.0, 2.0)),
+        Span::new(&rim, (RIM_STOP + 0.5 - TAU, RIM_STOP)),
     );
     let got = meet(&a, &b, band());
     assert!(
@@ -2720,10 +2733,7 @@ fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
     let Some(c) = cs.into_iter().find(|c| c.bound.is_some()) else {
         panic!("a polished candidate")
     };
-    assert_eq!(
-        c.tb, 2.214_296_488_955_094_7,
-        "held at the rim's end: {c:?}"
-    );
+    assert_eq!(c.tb, RIM_STOP, "held at the rim's end: {c:?}");
     let no_floor = super::Candidate {
         bound: c.bound.map(|w| super::WindowBound {
             floor: f64::NEG_INFINITY,
@@ -2828,10 +2838,11 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
     );
 }
 
-/// **A crossing off an arc's span reads no window.** A unit circle's arc
-/// over `(0.2, 0.8)` rad, and a segment square to the circle's plane
-/// through the circle at `1.4` rad, `0.6` rad past the arc's end, about
-/// `0.59` m from it. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
+/// **A crossing off an arc's span reads no window.** The arc of a thin
+/// ellipse, `(1, 0.2)`, from `2.0` rad round to `0.8`, and a segment
+/// through the ellipse at `1.4` rad, `0.6` rad past either end of the arc,
+/// about `0.5` m from it, leaned `0.3` rad off the plane's normal, so that
+/// neither span's cover parts the two. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
 /// clear of the arc by its walk (`Span::clear_by`), so the
 /// window, the region on the spans, holds no pair, and the pose reads
 /// none (`geom::CarrierRead::PieceClearBy`): no meeting. Read
@@ -2840,10 +2851,17 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
 /// turn over that run, is not proved, and the pose refuses.
 #[test]
 fn a_crossing_off_an_arcs_span_reads_no_window() {
-    let arc = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let arc = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0, 0.2);
     let through = arc.eval(1.4);
-    let square = line(through.to_array(), [0.0, 0.0, 1.0]);
-    let (a, b) = (Span::new(&arc, (0.2, 0.8)), Span::new(&square, (-1.0, 1.0)));
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let leaned = line(through.to_array(), [through.x * sin, through.y * sin, cos]);
+    let (on, across) = ((2.0, TAU + 0.8), (-1.0, 1.0));
+    assert!(super::spans_apart_rows::left_by_the_stage(
+        (&arc, on),
+        (&leaned, across),
+        band()
+    ));
+    let (a, b) = (Span::new(&arc, on), Span::new(&leaned, across));
     for (a, b) in [(&a, &b), (&b, &a)] {
         let m = meet(a, b, band()).unwrap();
         assert!(m.points.is_empty(), "no meeting: {m:?}");
@@ -3016,20 +3034,10 @@ fn a_shallow_segment_stopping_short_of_a_circle_is_cleared_by_its_held_ends_floo
 /// one of its two pieces.
 #[test]
 fn a_held_end_whose_span_comes_round_within_the_window_reads_it_two_sided() {
-    let wall = Curve3::line(
-        Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
-    );
-    let rim = Curve3::circle(
-        Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(0.037_500_008_874_691_515),
-        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
-    );
-    let stop = 2.214_296_488_955_094_7;
+    let (wall, rim) = keel_wall_and_bores_rim();
     let (a, b) = (
-        Span::new(&wall, (-1.25, 0.75)),
-        Span::new(&rim, (stop + 1e-6 - TAU, stop)),
+        Span::new(&wall, (0.0, 2.0)),
+        Span::new(&rim, (RIM_STOP + 1e-6 - TAU, RIM_STOP)),
     );
     let got = meet(&a, &b, band());
     assert!(
@@ -3079,7 +3087,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
 /// from the first carrier's point at its parameter to the second's, so
 /// the pair's point is the circle's. Their least distance is `3.42·10⁻⁹`
 /// m (a dense search), inside the escalation band, so the pair escalates
-/// in either order (`PairWalkRead::PairGap`), and any meeting found
+/// in either order (`MeetRead::PairGap`), and any meeting found
 /// lies on both carriers within the band's zero. Read at the line's
 /// point, the pair's gap reads zero from that point to itself, and a
 /// meeting `3.4·10⁻⁹` off the circle is answered.
@@ -3771,4 +3779,311 @@ fn an_ellipse_arc_ending_just_short_of_a_pass_does_not_meet() {
         let got = meets(x, y);
         assert!(matches!(&got, Ok(m) if m.points.is_empty()), "{got:?}");
     }
+}
+
+/// Whether two spans of the `z = 0` plane that [`meet`] refuses stand
+/// apart past the ends `ends` ([`super::apart_past_ends`]), alike in either
+/// order.
+#[track_caller]
+fn stand_apart(a: &Carried, b: &Carried, ends: &[(super::SpanEnd, super::SpanEnd)]) -> bool {
+    let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+    assert!(meet(&a, &b, band()).is_err(), "in band somewhere");
+    past_ends(&a, &b, ends)
+}
+
+/// [`stand_apart`], whatever [`meet`] reads.
+#[track_caller]
+fn past_ends(
+    a: &Span<'_, f64>,
+    b: &Span<'_, f64>,
+    ends: &[(super::SpanEnd, super::SpanEnd)],
+) -> bool {
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
+    let past = super::apart_past_ends(a, b, ends, normal, band());
+    let back = super::apart_past_ends(b, a, &swapped, normal, band());
+    assert_eq!(past, back, "alike in either order");
+    past
+}
+
+/// A circle of the `z = 0` plane about `(0, y)`, and one about the origin.
+fn flat_circle(y: f64, r: f64) -> Curve3<f64> {
+    circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r)
+}
+
+/// The arc from `p` to `q`, both near the top of the unit circle, that
+/// stands `lobe` metres over that circle halfway, less what the two ends
+/// do.
+fn lobed(p: [f64; 2], q: [f64; 2], lobe: f64) -> Carried {
+    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+    let w = dx.hypot(dy);
+    let r = 1.0 / (1.0 + 8.0 * lobe / (w * w));
+    let (mx, my) = (0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1]));
+    let down = (r * r - 0.25 * w * w).sqrt() / w;
+    let (cx, cy) = if dx < 0.0 {
+        (mx - dy * down, my + dx * down)
+    } else {
+        (mx + dy * down, my - dx * down)
+    };
+    let c = circle([cx, cy, 0.0], [0.0, 0.0, 1.0], r);
+    let (along, across) = (c.eval(0.0), c.eval(FRAC_PI_2));
+    let at = |x: [f64; 2]| {
+        let on = |to: Point3<f64>| (x[0] - cx) * (to.x - cx) + (x[1] - cy) * (to.y - cy);
+        on(across).atan2(on(along))
+    };
+    let (s, t) = (at(p), at(q));
+    (c, (s, t))
+}
+
+/// **Two spans stand apart past an end they share**
+/// ([`super::apart_past_ends`]) where the only stretch in band is beside
+/// it. Two arcs from one point that near each other again far from it, in
+/// band there, do not. Two arcs in band of each other along from the
+/// point they share and apart past that do. Neither does where the end is
+/// not named, and a short lune in band from one shared end to the other
+/// does not.
+#[test]
+fn two_spans_stand_apart_past_a_shared_end() {
+    use super::SpanEnd::{Start, Stop};
+    let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
+    let e = band().escalate();
+    let read = |a: &Carried, b: &Carried| {
+        assert!(!stand_apart(a, b, &[]), "no end named");
+        stand_apart(a, b, &[(Start, Start)])
+    };
+
+    // `x²/4 + y² = 1` and the circle of radius 2 whose top stands `rise`
+    // over the ellipse's at `(0, 1)`, both from their lower meeting.
+    for rise in [3e-9_f64, -3e-9] {
+        let c = rise - 1.0;
+        // `4(1 − y²) = 4 − (y − c)²`, the lower root.
+        let y = (-2.0 * c - 4.0 * c.abs()) / 6.0;
+        let x = 2.0 * (1.0 - y * y).sqrt();
+        let own = (ellipse(0.0, 2.0, 1.0), (y.atan2(x / 2.0), 2.0));
+        let round = (flat_circle(c, 2.0), ((y - c).atan2(x), 2.0));
+        assert!(!read(&own, &round), "rise {rise}: the far place");
+    }
+
+    // The ellipse of semi-axes 10 and 1 from the end of its minor axis,
+    // and a circle curving `1e-8` more, in band of it for 0.02 or more.
+    let from = 1.5 * PI;
+    let own = (ellipse(1.0, 10.0, 1.0), (from, from + 0.5));
+    let r = 1.0 / (0.01 + 1e-8);
+    let round = (flat_circle(r, r), (from, from + 0.05));
+    assert!(read(&own, &round), "only beside the shared end");
+
+    // An arc of the unit circle over its chord, its sagitta `s²/2`.
+    let lune = |s: f64| {
+        let round = (flat_circle(0.0, 1.0), (-s, s));
+        let (p, q) = (round.0.eval(-s), round.0.eval(s));
+        let along = q - p;
+        let chord = line([p.x, p.y, p.z], [along.x, along.y, along.z]);
+        (round, (chord, (0.0, (q - p).norm())))
+    };
+    let both = [(Start, Start), (Stop, Stop)];
+    let (round, chord) = lune(1e-3);
+    let (a, b) = (Span::new(&round.0, round.1), Span::new(&chord.0, chord.1));
+    assert!(
+        past_ends(&a, &b, &both),
+        "wider than the band: `meet` answers"
+    );
+    let (round, chord) = lune(1e-4);
+    assert!(
+        !stand_apart(&round, &chord, &both),
+        "one in band throughout"
+    );
+
+    // An ellipse and a circle tangent at the shared end, its curvature a
+    // share `under` less than the ellipse's there: the circle leaves on one
+    // side, `deep` escalations at most, and crosses back a few millimetres
+    // on. No share of the span is past the escalation before that.
+    let crosses_back = |under: f64, deep: f64| {
+        let (own, t) = (ellipse(0.0, 2.0, 1.0), 0.7_f64);
+        let (p, d, dd) = (own.eval(t), own.deriv(t), own.deriv2(t));
+        let speed = d.norm();
+        let r = speed.powi(3) / ((d.x * dd.y - d.y * dd.x) * (1.0 - under));
+        let c = Point3::new(p.x - d.y * r / speed, p.y + d.x * r / speed, 0.0);
+        let round = circle([c.x, c.y, 0.0], [0.0, 0.0, 1.0], r);
+        let read = (0..3000)
+            .map(|k| r - (own.eval(t + 1e-5 * f64::from(k)) - c).norm())
+            .fold(0.0, f64::max);
+        assert!((read / e - deep).abs() < 0.01, "{under}: {:.3}e", read / e);
+        let from = (p.y - c.y).atan2(p.x - c.x);
+        let (own, round) = ((own, (t, t + 0.3)), (round, (from, from + 0.2)));
+        stand_apart(&own, &round, &[(Start, Start)])
+    };
+    assert!(crosses_back(3e-3, 0.62), "less than the band deep");
+    assert!(!crosses_back(3.6e-3, 1.07), "past the band, seen by no cut");
+    assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by a cut");
+}
+
+/// **A span that stops in band of the other is not apart from it**, though
+/// all of it lies beside the end they share. Over the unit circle's arc `b`
+/// stand two arcs, one from each of its ends, that meet at `W`, `lift` over
+/// `b`'s inside: neither leaves the band of `b` by more than `lobe`, or
+/// either does, and `W` is no corner of `b`'s. Nor where one runs under `b`
+/// and so crosses it beside `W`.
+#[test]
+fn a_far_end_in_band_is_no_corners() {
+    use super::SpanEnd::{Start, Stop};
+    let e = band().escalate();
+    let half = 0.01_f64;
+    let b = (flat_circle(0.0, 1.0), (FRAC_PI_2 - half, FRAC_PI_2 + half));
+    let ends = [half, -half].map(|x| [x.sin(), x.cos()]);
+    for lift in [0.3, 0.9] {
+        let w = [0.0, 1.0 + lift * e];
+        for lobe in [0.5, 1.2, 1.9, -1.9] {
+            let a = lobed(ends[0], w, lobe * e);
+            let c = lobed(w, ends[1], 1.9 * e);
+            let far = (a.0.eval(a.1.1) - Point3::new(w[0], w[1], 0.0)).norm();
+            assert!(far < 1e-13, "the fixture ends at W: {far:e}");
+            let near = (a.0.eval(a.1.0) - b.0.eval(b.1.0)).norm();
+            assert!(near < 1e-13, "and starts at `b`'s end: {near:e}");
+            let what = format!("lift {lift}, lobe {lobe}");
+            assert!(!stand_apart(&a, &b, &[(Start, Start)]), "{what}: one");
+            assert!(!stand_apart(&c, &b, &[(Stop, Stop)]), "{what}: the other");
+        }
+    }
+}
+
+/// **A distance past the escalation by the zero band and a sixteenth more
+/// reads apart** ([`super::apart_past_ends`]), and one in the band's gap does
+/// not:
+/// two spans end to end along one steep ellipse, and an arc that nears
+/// another far from the end they share.
+#[test]
+fn a_distance_a_sixth_past_the_escalation_is_apart() {
+    use super::SpanEnd::Start;
+    let e = band().escalate();
+    for (gap, want) in [(2.0, true), (1.2, true), (1.17, true), (0.99, false)] {
+        let steep = flat_ellipse([0.0, 0.0], [1.0, 0.0], 60.0, 1.0);
+        let at = -FRAC_PI_4;
+        let on = at + gap * e / steep.deriv(at).norm();
+        let (a, b) = (
+            Span::new(&steep, (at - 1.0, at)),
+            Span::new(&steep, (on, 0.5)),
+        );
+        assert_eq!(past_ends(&a, &b, &[]), want, "end to end, {gap}e apart");
+
+        // As `two_spans_stand_apart_past_a_shared_end`'s, `gap` under the
+        // ellipse's top.
+        let c = -gap * e - 1.0;
+        let y = (-2.0 * c - 4.0 * c.abs()) / 6.0;
+        let x = 2.0 * (1.0 - y * y).sqrt();
+        let own = flat_ellipse([0.0, 0.0], [1.0, 0.0], 2.0, 1.0);
+        let round = flat_circle(c, 2.0);
+        let (a, b) = (
+            Span::new(&own, (y.atan2(x / 2.0), 2.0)),
+            Span::new(&round, ((y - c).atan2(x), 2.0)),
+        );
+        assert_eq!(
+            past_ends(&a, &b, &[(Start, Start)]),
+            want,
+            "{gap}e at the top"
+        );
+    }
+}
+
+/// **A walk past its budget shows nothing**: two circles about one centre a
+/// fifth past the escalation apart, along a radian of them. A piece clears
+/// there only where it is no longer than `√(8·0.2e)`, some eight thousand to
+/// the radian, though none is found in band.
+#[test]
+fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
+    let gap = 1.2 * band().escalate();
+    let (inner, outer) = (flat_circle(0.0, 1.0), flat_circle(0.0, 1.0 + gap));
+    let read = |run: f64| {
+        let normal = Vec3::new(0.0, 0.0, 1.0);
+        let (a, b) = (
+            Span::new(&inner, (0.0, run)),
+            Span::new(&outer, (0.3 * run, 1.2 * run)),
+        );
+        super::apart_past_ends(&a, &b, &[], normal, band())
+    };
+    assert!(read(0.01), "a hundredth of a radian");
+    assert!(!read(1.0), "a radian");
+}
+
+/// **What the stretch beside a shared end still allows** (the module's
+/// "Nothing crosses inside the end's stretch"): a span that leaves the end,
+/// passes the escalation by less than a cut asks and comes back into the
+/// band on the side it left on is read as the corner's all the way. The
+/// other allowance, a pass over the other span less than the escalation
+/// deep, is `two_spans_stand_apart_past_a_shared_end`'s.
+///
+/// Red where the reading tells the return apart: the row then reads
+/// `false`, and the module says one thing less.
+#[test]
+fn a_return_into_band_from_barely_past_it_is_the_corners() {
+    use super::SpanEnd::Start;
+    let e = band().escalate();
+    // `k·s(s − ¾)² + m·s` over the `x` axis, `m` and `k/16` in escalations.
+    let returns = |deep: f64, m: f64| {
+        let (k, m) = (16.0 * deep * e, m * e);
+        let (a1, a2, a3) = (0.5625 * k + m, -1.5 * k, k);
+        let heights = [0.0, a1 / 3.0, (2.0 * a1 + a2) / 3.0, a1 + a2 + a3];
+        let run = 1e-3;
+        let poles: Vec<_> = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+            .into_iter()
+            .zip(heights)
+            .map(|(x, y)| Point3::new(x * run, y, 0.0))
+            .collect();
+        let knots = geom_core::spline::KnotVector::bezier(3, (0.0, 1.0)).unwrap();
+        let wave = geom::NurbsCurve3::new(knots, poles, vec![1.0; 4]).unwrap();
+        let wave = Curve3::Nurbs(std::sync::Arc::new(wave));
+        let axis = line([0.0; 3], [1.0, 0.0, 0.0]);
+        let (a, b) = (Span::new(&wave, (0.0, 1.0)), Span::new(&axis, (0.0, run)));
+        past_ends(&a, &b, &[(Start, Start)])
+    };
+    // A crest of `1.03e` at `s = ¼`, then `0.15e`, then `1.18e` at the end.
+    assert!(returns(0.98, 0.2), "from barely past it");
+    // `1.3e`, then `0.3e`, then `1.6e`.
+    assert!(!returns(1.2, 0.4), "from where a cut reads clear");
+}
+
+/// **A shared end is read past however long the spans are**: two circles,
+/// and two ellipses, that touch at their bottom and run from there for a
+/// radian or all but `0.0032` of a turn. Two circles whose curvatures
+/// differ by a millionth part by half a micron over a radian, and are
+/// shown apart over it.
+#[test]
+fn spans_near_a_turn_stand_apart_past_their_end() {
+    use super::SpanEnd::Start;
+    let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
+    let circles = [flat_circle(1.0, 1.0), flat_circle(1.1, 1.1)];
+    let ellipses = [ellipse(1.0, 2.0, 1.0), ellipse(1.2, 2.5, 1.2)];
+    let horn = [flat_circle(1.0, 1.0), flat_circle(1.0 + 1e-6, 1.0 + 1e-6)];
+    for (what, pair, turn) in [
+        ("circles", &circles, 1.0),
+        ("circles", &circles, TAU - 0.0032),
+        ("ellipses", &ellipses, 1.0),
+        ("ellipses", &ellipses, TAU - 0.0032),
+        ("a horn", &horn, 1.0),
+    ] {
+        let run = (1.5 * PI, 1.5 * PI + turn);
+        let [a, b] = pair.each_ref().map(|c| Span::new(c, run));
+        let read = past_ends(&a, &b, &[(Start, Start)]);
+        assert!(read, "{what}, {turn} radians");
+    }
+}
+
+/// **A piece reaches as far as the carrier runs on it, not as fast as it
+/// runs elsewhere**: the last `h` of a long ellipse either side of its
+/// slow end, `h = √(2ψ)`, against its chord, as a plane `ψ` off a
+/// cylinder's wall leaves its cut face. The arc runs at 1 to 800 metres a
+/// radian there, and at 3e5 on the ellipse's flanks.
+#[test]
+fn a_long_ellipses_end_stands_apart_from_its_chord() {
+    use super::SpanEnd::{Start, Stop};
+    let psi = 3e-6_f64;
+    let (a, h) = (1.0 / psi.sin(), (2.0 * psi).sqrt());
+    let end = flat_ellipse([0.0, 0.0], [1.0, 0.0], a, 1.0);
+    let [p, q] = [-h, h].map(|t| end.eval(t));
+    let line = Curve3::line(p, geom::stated_direction((q - p).normalize()));
+    let arc = Span::new(&end, (-h, h));
+    let chord = Span::new(&line, (0.0, (q - p).norm()));
+    let with_chord = past_ends(&arc, &chord, &[(Start, Start), (Stop, Stop)]);
+    let [left, right] = [(-h, 0.0), (0.0, h)].map(|run| Span::new(&end, run));
+    let halves = past_ends(&left, &right, &[(Stop, Start)]);
+    assert_eq!((with_chord, halves), (true, true));
 }

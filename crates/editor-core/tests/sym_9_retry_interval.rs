@@ -59,7 +59,8 @@ use std::time::Instant;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -374,7 +375,7 @@ fn sym_9_what_each_retry_recovers() {
         let held = geom_core::sym::profile::take_profile().retry_forms;
         let dt = t0.elapsed();
         let table = split(&shapes);
-        let moved: BTreeMap<&str, ([u64; 2], [u64; 2])> = table
+        let moved: BTreeMap<geom_core::Predicate, ([u64; 2], [u64; 2])> = table
             .iter()
             .filter(|(p, row)| base.get(*p).is_none_or(|b| b != *row))
             .map(|(p, row)| (*p, (*base.get(p).unwrap_or(&[0; 2]), *row)))
@@ -416,9 +417,9 @@ fn sym_9_what_each_retry_recovers() {
 /// ladder retries.
 const LADDER_TERMS: usize = 64;
 
-/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
+/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (4 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1638;
+const LADDER_THEOREMS: u64 = 1593;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -497,6 +498,15 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // `Zero` by the tier, and some of its forms freeze on the way
     // (`frozen` 104 -> 108, measured with the identity on and off); no
     // verdict moves.
+    // Two are the pad's two extrudes of a profile that holds an arc, each
+    // asked whether it leans (`ExtrusionRead::Obliquity`) and proved not
+    // to: main at `9d5bc579cf` reads 1598 without them, the fall from 1638
+    // unnamed and that row's.
+    // Seven are gone where a line × arc pair of the pad's profile is shown
+    // clear before it is asked how the carriers meet (`profile::seg`'s
+    // `line_arc`): the spans that were proved there are not asked, and what
+    // shows the pair clear is an inequality, read and not proved. The leaf
+    // takes as many decisions as before: 1600 -> 1593.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -535,7 +545,7 @@ fn rungs() -> [SymRetry; 2] {
 }
 
 /// Per predicate, the decisions `run` proves that `none` leaves numeric.
-fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<&'static str, u64> {
+fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, u64> {
     assert_eq!(
         run.len(),
         none.len(),
@@ -621,10 +631,12 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 }
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
-const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [
-    (profile::Gate::ArcSpan.key(), 1),
-    (geom_brep::CertifyRead::MappedSource.key(), 4),
-];
+/// It closed a `profile::Gate::ArcSpan` too, which is no longer asked: its line
+/// × arc pair is shown clear first (`profile::seg`'s `line_arc`). Of the twelve
+/// arc spans still asked, ten are proved with no rung and two are numbers with
+/// or without one.
+const PAD_RULE_G_CLOSES: [(geom_core::Predicate, u64); 1] =
+    [(geom_brep::CertifyRead::MappedSource.erased(), 4)];
 
 /// **The bracket's leaf needs no rung.** R2's filleted bracket at
 /// `1e1·ε`, its whole-box leaf replayed with no ladder, with each rung
@@ -671,8 +683,15 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// at both budgets (each touch was decided at `Interval`, outside this
 /// tally, and is now proved `Zero` at `Sym`), and at [`LADDER_TERMS`]
 /// one of its forms freezes on the way (`frozen` 20 -> 21); no verdict
-/// moves.
+/// moves. 86 of `numeric` are the stored extent's reading
+/// (`SessionBoxRead::StoredReach`), one for each edge certified, at every
+/// ε; what else moved since is `work/green/`'s `sym_9` row's.
+/// An extrude's slides add 3 to `symbolic`: each extrude whose profile
+/// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
+/// and a straight one's constant slides prove that it does not. The screens
+/// of the profile's line × arc pairs, read before how the carriers meet
+/// (`profile::seg`'s `line_arc`), add 2 to `symbolic` and 4 to `numeric`.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1437, 2166, 0, 4]),
-    (LADDER_TERMS, [1435, 2168, 0, 21]),
+    (DEFAULT_SYM_MAX_TERMS, [1462, 2272, 0, 4]),
+    (LADDER_TERMS, [1460, 2274, 0, 20]),
 ];

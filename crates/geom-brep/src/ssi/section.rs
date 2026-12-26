@@ -31,16 +31,15 @@
 //!
 //! The SSI's boundary pass calls this on the four sides of a wall's
 //! knot rectangle (`super::boundary`). Limb 3's side arm reads any
-//! stretch of a side through [`SectionReader`]: the same pieces cut to
-//! the stretch ([`Stretch`]), its distance and its refined sign read as
-//! the whole side's are.
+//! stretch of a side through [`SectionReader`]: the same pieces, each cut
+//! to the stretch, and its distance read over them.
 
 use crate::ssi::boundary::BoundaryRead;
 use geom::NurbsCurve3;
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
-use geom_core::interval::max_bound;
+use geom_core::interval::{max_bound, middle_of};
 use geom_core::k_stats::decide;
 use geom_core::spline::compose::{CurveCertData, canonical_composite};
 use geom_core::spline::weight_scale::unit_scale_exact;
@@ -48,7 +47,9 @@ use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
+use super::enclose::{ChartPhi, NurbsBoxes, UvWindow};
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
+use super::march::SettleStop;
 use super::residual::ImplicitForm;
 use crate::dihedral::decide_reported;
 use crate::recourse::{Refused, RefusedArm};
@@ -166,6 +167,36 @@ struct Pieces {
 struct Scale {
     form: ImplicitForm,
     hull: Vec3<Interval>,
+    /// The curve itself in the partner's frame, piece by piece.
+    curve: Vec<Framed>,
+}
+
+/// One Bézier piece of a curve in a partner's frame.
+struct Framed {
+    /// Its parameter interval.
+    knots: (f64, f64),
+    /// The Bernstein coefficients of its three weighted coordinates.
+    coords: [Vec<Interval>; 3],
+    /// The Bernstein coefficients of its weight.
+    weight: Vec<Interval>,
+}
+
+impl Scale {
+    /// The curve's points over `[a, b]` in the partner's frame, enclosed.
+    fn over(&self, a: f64, b: f64) -> Vec3<Interval> {
+        let [x, y, z] = [0, 1, 2].map(|axis| {
+            let cut: Vec<_> = (self.curve.iter())
+                .filter_map(|piece| {
+                    let (lo, hi) = (a.max(piece.knots.0), b.min(piece.knots.1));
+                    let cut = |row: &[Interval]| restrict_segment(row, piece.knots, (lo, hi));
+                    (lo < hi || (lo == hi && a == b))
+                        .then(|| (cut(&piece.coords[axis]), cut(&piece.weight)))
+                })
+                .collect();
+            ratio_hull(cut.iter().map(|(h, w)| (h, w)))
+        });
+        Vec3::new(x, y, z)
+    }
 }
 
 impl Pieces {
@@ -229,7 +260,7 @@ impl Pieces {
         let weights: Vec<f64> =
             unit_scale_exact(weights).map_or_else(|| weights.to_vec(), |(_, scaled)| scaled);
         let data = CurveCertData::new(kv, &weights, &coords).ok()?;
-        let composite = canonical_composite(&data, &form.form().canonical()).ok()?;
+        let composite = canonical_composite(&data, &form.form()).ok()?;
         let pieces: Vec<Piece> = composite
             .num
             .breaks()
@@ -241,11 +272,34 @@ impl Pieces {
             return None;
         }
         let hull = Vec3::new(hull(&coords[0]), hull(&coords[1]), hull(&coords[2]));
+        let refinement = to_beziers(kv)?;
+        let weighted = |row: &[Interval]| -> Vec<Interval> {
+            row.iter()
+                .zip(&weights)
+                .map(|(&c, &w)| Interval::point(w) * c)
+                .collect()
+        };
+        let [x, y, z] = coords.each_ref().map(|c| refinement.refine(&weighted(c)));
+        let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
+        let w = refinement.refine(&w);
+        let breaks: Vec<f64> = refinement.knots().breakpoints().collect();
+        let p = kv.degree();
+        let curve = (breaks.windows(2).enumerate())
+            .map(|(i, pair)| {
+                let cut = |row: &[Interval]| row.get(i * p..=i * p + p).map(<[_]>::to_vec);
+                Some(Framed {
+                    knots: (pair[0], pair[1]),
+                    coords: [cut(&x)?, cut(&y)?, cut(&z)?],
+                    weight: cut(&w)?,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
         Some(Self {
             pieces,
             scale: Some(Scale {
                 form: form.clone(),
                 hull,
+                curve,
             }),
             lift: form.lift(),
         })
@@ -257,6 +311,14 @@ impl Pieces {
         self.scale
             .as_ref()
             .map_or(sup, |s| s.form.ceiling_metres(sup, s.hull))
+    }
+
+    /// [`Pieces::metres`] over the stretch `[a, b]` alone, `|φ| ≤ sup`
+    /// along it, the form's divisor read over the curve's points there.
+    fn metres_over(&self, (a, b): (f64, f64), sup: f64) -> f64 {
+        self.scale
+            .as_ref()
+            .map_or(sup, |s| s.form.ceiling_metres(sup, s.over(a, b)))
     }
 
     /// An upper bound on `‖∇f‖` over the curve, which a slope of a
@@ -297,11 +359,7 @@ impl Pieces {
         // `W` from the same scaled weights as `h`: `φ = h/W` only when
         // both carry the one factor.
         let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
-        let add: Vec<f64> = kv
-            .interior_knots()
-            .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
-            .collect();
-        let refinement = RingRefinement::new(kv, &add).ok()?;
+        let refinement = to_beziers(kv)?;
         let (h, w) = (refinement.refine(&h), refinement.refine(&w));
         let knots = refinement.knots();
         let breaks: Vec<f64> = knots.breakpoints().collect();
@@ -377,6 +435,17 @@ impl Pieces {
     }
 }
 
+/// The refinement that cuts a curve on `kv` into its Bézier pieces: every
+/// interior knot raised to multiplicity `p`.
+fn to_beziers(kv: &geom_core::spline::KnotVector) -> Option<RingRefinement> {
+    let p = kv.degree();
+    let add: Vec<f64> = kv
+        .interior_knots()
+        .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
+        .collect();
+    RingRefinement::new(kv, &add).ok()
+}
+
 /// The hull of the Bernstein ratios `h_i/W_i` of pieces (every weight
 /// positive): an enclosure of `φ = h/W` over them.
 fn ratio_hull<'a>(
@@ -391,6 +460,7 @@ fn ratio_hull<'a>(
 /// How many halvings one read of a side's sign may spend
 /// ([`refined_sign`]): a named resource wall (D9), the size of the cell
 /// budget.
+// work-bound: cap — the section refuses as `SsiError::SideSignBudget`
 pub(crate) const SIDE_SIGN_HALVINGS: usize = 200_000;
 
 /// A side's sign was not resolved within its halvings
@@ -497,55 +567,22 @@ impl SectionReader {
         self.pieces.metres(sup)
     }
 
-    /// Whether `φ` is the plane's distance read by its origin and normal,
-    /// whose slope per metre is a sine, never above 1.
-    pub(crate) fn is_distance(&self) -> bool {
-        self.pieces.scale.is_none()
+    /// [`SectionReader::metres`] over the stretch `[a, b]` alone, where
+    /// `|φ| ≤ sup` along it. The divisor of a curved partner's form is
+    /// read over the points of the stretch, so on a short one this is
+    /// the distance itself, near enough. Over the whole curve's control
+    /// hull it is not: a quarter rim's hull reaches the axis, where half
+    /// of a cone's divisor is gone.
+    pub(crate) fn metres_over(&self, stretch: (f64, f64), sup: f64) -> f64 {
+        self.pieces.metres_over(stretch, sup)
     }
 
-    /// The stretch `[a, b]` of the curve: its pieces cut to it.
-    pub(crate) fn stretch(&self, (a, b): (f64, f64)) -> Stretch {
-        Stretch {
-            pieces: self.pieces.over(a, b),
-            lift: self.pieces.lift,
-        }
-    }
-
-    /// The plane distance `φ` over the stretch `[a, b]` of the curve,
-    /// enclosed.
-    pub(crate) fn over(&self, t: (f64, f64)) -> Interval {
-        self.stretch(t).distance()
-    }
-}
-
-/// A stretch of a curve, as the Bernstein coefficients of `h` and `W`
-/// over its pieces cut to it ([`SectionReader::stretch`]).
-pub(crate) struct Stretch {
-    pieces: Vec<(Vec<Interval>, Vec<Interval>)>,
-    /// The stored partner's `φ` less the one read ([`Pieces`]'s).
-    lift: Interval,
-}
-
-impl Stretch {
-    /// The plane distance `φ` over the stretch, enclosed as
-    /// [`Pieces::distance`] encloses the whole curve's.
-    pub(crate) fn distance(&self) -> Interval {
-        ratio_hull(self.pieces.iter().map(|(hc, wc)| (hc, wc)))
-    }
-
-    /// The sign of `φ` over the stretch, read on its refined hull as
-    /// [`boundary_section`] reads a whole side's, spending `budget`'s
-    /// halvings.
-    ///
-    /// # Errors
-    ///
-    /// As [`refined_sign`].
-    pub(crate) fn sign(&self, budget: &mut usize) -> Result<Option<bool>, SignBudget> {
-        stored_sign(
-            self.pieces.iter().map(|(hc, wc)| (hc, wc)),
-            self.lift,
-            budget,
-        )
+    /// The partner's `φ` over the stretch `[a, b]` of the curve, enclosed
+    /// over its pieces cut to it, as [`Pieces::distance`] encloses the
+    /// whole curve's.
+    pub(crate) fn over(&self, (a, b): (f64, f64)) -> Interval {
+        let pieces = self.pieces.over(a, b);
+        ratio_hull(pieces.iter().map(|(hc, wc)| (hc, wc)))
     }
 }
 
@@ -854,48 +891,127 @@ pub(crate) fn decide_crossing(root: SectionRoot, arm: f64, band: Band) -> Result
     })
 }
 
-/// A root of the partner's `φ` along `curve`, settled: the partner's residual in
-/// metres along the curve ([`ImplicitForm::residual`]) settled to `tol`.
+/// A root of `partner`'s `φ` along `curve`, settled: the iterate of
+/// least `|φ|`, the partner's residual in metres along the curve
+/// ([`crate::implicit_residual`], the kernel's linearized form), stopped
+/// on its own progress below `target`. `None` where the curve does not
+/// evaluate finitely. The caller hands the pair read about an anchor of
+/// their own ([`super::pose::Anchor`]).
 pub(crate) fn settle_implicit_root(
     curve: &NurbsCurve3<f64>,
-    form: &ImplicitForm,
+    partner: &geom::Surface<f64>,
     bracket: (f64, f64),
-    tol: f64,
-) -> Option<f64> {
+    target: f64,
+) -> Option<RootSettle> {
     settle_by(
-        |t| form.residual(curve.eval(t)),
-        |t| form.residual_rate(curve.eval(t), curve.deriv(t)),
+        |t| crate::implicit_residual(partner, curve.eval(t)),
+        |t| crate::implicit_gradient(partner, curve.eval(t)).dot(curve.deriv(t)),
         bracket,
-        tol,
+        target,
     )
 }
 
-/// [`settle_implicit_root`]'s safeguarded Newton on `phi`, its rate `dphi`.
+/// A bracketed root's settle: its parameter of least `|φ|`, that
+/// residual, and what ended it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RootSettle {
+    /// The parameter.
+    pub(crate) t: f64,
+    /// `|φ|` there, in metres.
+    pub(crate) residual: f64,
+    /// What ended the settle.
+    pub(crate) stop: SettleStop,
+}
+
+/// **A settled root `t` placed as finely as the surfaces' numbers read
+/// it**: Newton on the wall's point at `uv(t)` and the partner's form past
+/// an `f64`'s resolution ([`ChartPhi::at_point`]), inside `bracket`, while
+/// each step leaves a smaller `|φ|`. It decides nothing: the point is held
+/// to the settling tolerance after, and the arc that ends there to its
+/// certificate. `t` itself where the wall's numbers are not read so.
+pub(crate) fn place_implicit_root(
+    (wall, curve): (&geom::NurbsSurface<f64>, &NurbsCurve3<f64>),
+    form: &ImplicitForm,
+    bracket: (f64, f64),
+    uv: &impl Fn(f64) -> (f64, f64),
+    t: f64,
+) -> f64 {
+    let boxes = NurbsBoxes::new(wall);
+    // `NaN` where nothing is known: no step from it is inside the bracket,
+    // and none to it is smaller.
+    let mid = middle_of;
+    let phi = |t: f64| {
+        let (u, v) = uv(t);
+        let w = UvWindow::new(u, u, v, v)?;
+        ChartPhi(form).at_point(&boxes, w).map(mid)
+    };
+    let rate = |t: f64| {
+        let g = form.gradient(form.framed_point(curve.eval(t))).map(mid);
+        g.dot(curve.deriv(t))
+    };
+    let Some(mut f) = phi(t) else {
+        return t;
+    };
+    let mut t = t;
+    for _ in 0..SECTION_SETTLE_ITERS {
+        let next = t - f / rate(t);
+        if !(next >= bracket.0 && next <= bracket.1) {
+            return t;
+        }
+        match phi(next) {
+            Some(g) if g.abs() < f.abs() => (t, f) = (next, g),
+            _ => return t,
+        }
+    }
+    t
+}
+
+/// [`settle_implicit_root`]'s safeguarded Newton on `phi`, its rate
+/// `dphi`, keeping the sign change bracketed: it keeps its iterate of
+/// least `|φ|` and stops at `target`, where the bracket no longer
+/// shrinks (its ends adjacent floats: a stall), or at
+/// [`SECTION_SETTLE_ITERS`].
 fn settle_by(
     phi: impl Fn(f64) -> f64,
     dphi: impl Fn(f64) -> f64,
     bracket: (f64, f64),
-    tol: f64,
-) -> Option<f64> {
+    target: f64,
+) -> Option<RootSettle> {
     let (mut lo, mut hi) = bracket;
     let (mut f_lo, f_hi) = (phi(lo), phi(hi));
     if !(f_lo.is_finite() && f_hi.is_finite()) {
-        return Some(f64::NAN);
+        return None;
     }
-    // The end nearer the plane, when an end already settles.
-    for (t, f) in [(lo, f_lo), (hi, f_hi)] {
-        if f.abs() <= tol {
-            return Some(t);
+    let mut best = if f_hi.abs() < f_lo.abs() {
+        RootSettle {
+            t: hi,
+            residual: f_hi.abs(),
+            stop: SettleStop::Cap,
         }
-    }
+    } else {
+        RootSettle {
+            t: lo,
+            residual: f_lo.abs(),
+            stop: SettleStop::Cap,
+        }
+    };
     let mut t = geom::mid_param(lo, hi);
     for _ in 0..SECTION_SETTLE_ITERS {
+        if best.residual <= target {
+            best.stop = SettleStop::Target;
+            return Some(best);
+        }
+        if t <= lo || t >= hi {
+            best.stop = SettleStop::Stall;
+            return Some(best);
+        }
         let f = phi(t);
         if !f.is_finite() {
-            return Some(f64::NAN);
+            return None;
         }
-        if f.abs() <= tol {
-            return Some(t);
+        if f.abs() < best.residual {
+            best.t = t;
+            best.residual = f.abs();
         }
         // Keep the sign change bracketed where there is one.
         if (f < 0.0) == (f_lo < 0.0) {
@@ -912,11 +1028,19 @@ fn settle_by(
             geom::mid_param(lo, hi)
         };
     }
-    (phi(t).abs() <= tol).then_some(t)
+    if best.residual <= target {
+        best.stop = SettleStop::Target;
+    }
+    Some(best)
 }
 
-/// The fixed iteration count of [`settle_by`] (D9): enough bisections
-/// to cut any `f64` bracket to adjacent floats.
+/// The most steps [`settle_by`] and [`place_implicit_root`] take, a fixed
+/// count (D9): enough bisections to cut any `f64` bracket to adjacent
+/// floats. Each ends by itself where it stalls.
+///
+/// The root it had come to is the one that goes on, and can be the end that
+/// is stored.
+// work-bound: construction — the root reached is the one that goes on
 const SECTION_SETTLE_ITERS: usize = 128;
 
 #[cfg(test)]

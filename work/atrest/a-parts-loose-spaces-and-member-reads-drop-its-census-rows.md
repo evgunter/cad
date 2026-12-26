@@ -1,9 +1,10 @@
 ---
 id: a-parts-loose-spaces-and-member-reads-drop-its-census-rows
 kind: issue
-title: A part's loose spaces never cross the seam, and a member read of an instance drops the part's census rows
-status: open
+title: An instance that no ⊔ or product of its host reads drops its part's overlaps and could-not-look findings, and no such finding says which ⊔ of the part it is of
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P1
 cost: M
 refs: [5810, 5325]
@@ -66,3 +67,27 @@ Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT'
 
 - 2026-12-23 — P1, from P3: a design page marks this as *Not yet*, and a
   host gates `Ok` over a part's space that refuses, and says nothing.
+
+- 2026-12-24 (tracker clean-up) — the member-read half is done: `copy_of`
+  (`crates/editor-core/src/eval/wire.rs`) carries its source's `Carry`,
+  records and census rows together. What is left is the first half as
+  restated at D′1.
+
+## Closed (2026-12-24)
+
+Measured first on main at `b3a1eff41`: the half that was left had changed.
+Every `⊔` is censused, in whatever space, and a part's crossed with it
+(`product::assemble_gathers`, PRs 5636 and 8799). An overlap, an unproven
+touch and an in-band pair in a new space were each reported once, in the
+document and in a host of one or two copies.
+
+What still dropped a part's findings was the host's side. An overlap or a
+could-not-look finding was read off the bodies that the host's own gathers
+read, so an instance that no `⊔` and no product reads reported neither.
+They are now read off every value, as the coincidence rows were
+(`checks::at_rest::carried_findings`), and a could-not-look finding
+crosses with the read of its `⊔`. Rows:
+`crates/editor-core/tests/a_space_other_than_the_world_is_checked.rs`.
+
+Copies in a space that no `⊔` joins are compared with nothing, as in the
+world: the census is each `⊔`'s door (DESIGN `[assertions]`).

@@ -15,7 +15,7 @@ use geom::Surface;
 use geom::cover::Site;
 use geom_core::{Band, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
 use sweep::Revolution;
-use topo::{Body, FaceContainment, FaceKey};
+use topo::{Body, FaceContainment, FaceKey, FinishedBody as _};
 
 use crate::common::cap_rims::face_edges;
 
@@ -314,16 +314,21 @@ fn holds<T: geom_brep::ScalarLanes>(
 ) {
     let cover = topo::face_cover(body, face, band()).unwrap();
     let lift = |p: Point3<f64>| p.map(T::from_f64);
-    // A point of the face is read off its `f64` carrier or its edge's, so
-    // it stands a rounding off the face.
-    let round = 1e-12;
+    // A point of the face is read off its `f64` carrier, so it stands a
+    // rounding off the face; or off its edge's, which may stand off the
+    // face's carrier by what the edge certifies.
+    let whole = body.face_surface(face).unwrap().cover().unwrap();
+    let off = |cover: &geom::cover::Cover<T>, p| {
+        let near = cover.nearest_from(&Site::Point(lift(p)));
+        near.structure_ends().unwrap().lo()
+    };
+    let round = 1e-12 + points.iter().map(|&p| off(&whole, p)).fold(0.0, f64::max);
+    assert!(
+        round <= 1e-12 + band().zero(),
+        "{what}: samples {round:e} off"
+    );
     for &p in points {
-        let near = cover
-            .distance_range(&Site::Point(lift(p)))
-            .0
-            .structure_ends()
-            .unwrap()
-            .lo();
+        let near = off(&cover, p);
         assert!(near <= round, "{what}: {p:?} stands {near:e} off the cover");
     }
     for d in directions() {
@@ -372,7 +377,12 @@ fn narrowed(body: &Body<f64>, face: FaceKey) -> f64 {
 /// The poses a body is read in: its own, and turned ones.
 fn poses<T: Real + geom_core::Decide>() -> Vec<(&'static str, Option<RigidMotion<T>>)> {
     let turned = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
-        let axis = UnitVec3::new(axis.map(T::from_f64), "cover_rows_pose", band()).unwrap();
+        let axis = UnitVec3::new(
+            axis.map(T::from_f64),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap();
         RigidMotion::translation(by.map(T::from_f64))
             .unwrap()
             .compose(RigidMotion::rotation(axis, T::from_f64(angle)).unwrap())
@@ -478,11 +488,8 @@ fn cut(op: Cut, operand: Body<f64>, tool: Body<f64>) -> Body<f64> {
 /// **The faces a boolean leaves**: an outline that turns back on itself
 /// (a dome with a coaxial block out of it), a cap whose one rim winds the
 /// turn with no strut, a cap past a circle tilted to the poles, holding
-/// its pole and holding none, and faces holding a ring, on a sphere and
-/// on a torus. Each holds its samples, and those the window reads are
-/// narrower than their carrier. A tilted rim whose cap keeps the ball's
-/// seam as a strut to its pole reads no window: its loop winds nothing,
-/// and its area is not enclosed over the rim's image.
+/// its pole and holding none, and faces holding a ring, on a sphere and on a
+/// torus. Each holds its samples and is narrower than its carrier.
 ///
 /// *Breaks if* the ringed face's window is read off its ring, or a
 /// tilted rim's latitudes are read off its ends alone.
@@ -505,7 +512,12 @@ fn every_cut_face_lies_in_its_cover() {
     let tilted = topo::transform_rigid(
         &brick((-3.0, 3.0), (0.3, 3.0), (-3.0, 3.0)),
         &RigidMotion::rotation(
-            UnitVec3::new(Vec3::unit_x(), "cover_rows_tilt", band()).unwrap(),
+            UnitVec3::new(
+                Vec3::unit_x(),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
             0.4,
         )
         .unwrap(),
@@ -516,7 +528,6 @@ fn every_cut_face_lies_in_its_cover() {
         (
             "a dome less a sector",
             cut(Cut::Subtract, ball_of(0.3, FRAC_PI_2), sector),
-            true,
         ),
         (
             "a ball cut square to its poles",
@@ -525,17 +536,14 @@ fn every_cut_face_lies_in_its_cover() {
                 whole(),
                 brick((-3.0, 3.0), (0.3, 3.0), (-3.0, 3.0)),
             ),
-            true,
         ),
         (
             "a ball cut tilted to its poles, a pole kept",
             cut(Cut::Intersect, whole(), tilted.clone()),
-            false,
         ),
         (
             "a ball cut tilted to its poles, the rest",
             cut(Cut::Subtract, whole(), tilted),
-            false,
         ),
         (
             "a ball cut beside its poles",
@@ -544,7 +552,6 @@ fn every_cut_face_lies_in_its_cover() {
                 whole(),
                 brick((0.3, 3.0), (-3.0, 3.0), (-3.0, 3.0)),
             ),
-            false,
         ),
         (
             "an elbow with a pin's hole in it",
@@ -558,7 +565,6 @@ fn every_cut_face_lies_in_its_cover() {
                 )),
                 brick((2.0, 5.0), (0.3, 0.5), (1.4, 1.8)),
             ),
-            true,
         ),
         (
             "a cap with a pin's hole in it",
@@ -567,11 +573,10 @@ fn every_cut_face_lies_in_its_cover() {
                 ball_of(0.0, FRAC_PI_2),
                 brick((0.2, 0.4), (-3.0, 3.0), (0.1, 0.3)),
             ),
-            true,
         ),
     ];
     let mut rng = test_utils::fuzz::start("every_cut_face_lies_in_its_cover");
-    for (name, home, windowed) in cases {
+    for (name, home) in cases {
         for (pose, at) in poses::<f64>() {
             let body = at.map_or_else(
                 || home.clone(),
@@ -592,11 +597,178 @@ fn every_cut_face_lies_in_its_cover() {
                 holds(&what, &body, face, &points);
                 narrow = narrow.max(narrowed(&body, face));
             }
-            assert_eq!(
-                narrow > 1e-3,
-                windowed,
-                "{name}, {pose}: narrowed by {narrow}"
-            );
+            assert!(narrow > 1e-3, "{name}, {pose}: narrowed by {narrow}");
+        }
+    }
+}
+
+/// **A torus face bounded by a spiric edge**, a ring cut beside its axis,
+/// lies in its cover and is narrower than its carrier.
+///
+/// *Breaks if* a spiric image's side is read off its chord, or the whole
+/// tube is read for it.
+#[test]
+fn a_ring_cut_beside_its_axis_lies_in_its_cover() {
+    let ring = vec![((2.8, 0.0), 1.0), ((3.2, 0.0), 1.0)];
+    let body = cut(
+        Cut::Intersect,
+        built::<f64>(&shape("", ring, None, Fit::Tight)),
+        sweep::test_support::brick::<f64>((0.4, 1.7), (-1.0, 1.0), (1.7, 3.4), Tol::witness()),
+    );
+    let mut rng = test_utils::fuzz::start("a_ring_cut_beside_its_axis_lies_in_its_cover");
+    let faces = curved(&body);
+    assert!(!faces.is_empty(), "no curved face");
+    for face in faces {
+        let what = format!("{face:?}; {}", test_utils::fuzz::replay());
+        let count = test_utils::fuzz::scaled(200).max(200);
+        let points = samples(&body, face, count, &mut rng);
+        assert!(points.len() > 20, "{what}: {} samples", points.len());
+        holds(&what, &body, face, &points);
+        let narrow = narrowed(&body, face);
+        assert!(narrow > 1.0, "{what}: narrowed by {narrow}");
+    }
+}
+
+/// **The ball about the origin poled on `y`, less what lies past the
+/// planes `(tilt, turn, off)`** (`keep` false) or only that. Each plane
+/// stands `off` from the centre, square to the direction `tilt` from the
+/// north pole and `turn` round it; the ball's seam is at the turn
+/// `−π/2`. The boolean's refusal where a cut does not build.
+fn planed<T>(planes: &[((f64, f64, f64), bool)]) -> Result<Body<T>, topo::BooleanError>
+where
+    T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy + geom_brep::ScalarLanes,
+{
+    let tol = Tol::witness();
+    let spun = |axis: Vec3<T>, angle: f64| {
+        let axis = UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band()).unwrap();
+        RigidMotion::rotation(axis, T::from_f64(angle)).unwrap()
+    };
+    let mut body = sweep::test_support::ball_poled_y::<T>(T::one(), Vec3::zero(), tol);
+    for &((tilt, turn, off), keep) in planes {
+        let block = sweep::test_support::brick::<T>((-3.0, 3.0), (off, 3.0), (-3.0, 3.0), tol);
+        let at = spun(Vec3::unit_y(), turn)
+            .compose(spun(Vec3::unit_x(), tilt))
+            .unwrap();
+        let (ball, block) = (
+            sweep::test_support::finished("the ball", body, tol),
+            sweep::test_support::finished(
+                "the block",
+                topo::transform_rigid(&block, &at).unwrap(),
+                tol,
+            ),
+        );
+        let cut = if keep {
+            topo::intersect(&ball, &block, tol)
+        } else {
+            topo::subtract(&ball, &block, tol)
+        }?;
+        body = cut.body().expect("a cut ball").body.clone().into_body();
+    }
+    Ok(body)
+}
+
+/// **A ball cut by a plane at any tilt to its poles lies in its cover**,
+/// each side of the cut, with a pole inside the circle, outside it, and
+/// close beside it, and so does a ball cut twice, at `f64` in every pose and
+/// at `Interval`. Its loop is a circle tilted to the chart, alone or run
+/// with the ball's seam as a strut to a pole. Toward each pole of its chart
+/// the cover stops where the face does.
+///
+/// *Breaks if* a tilted circle's side is read off its chord, or its
+/// latitudes are read off its ends.
+#[test]
+fn a_ball_cut_at_any_tilt_lies_in_its_cover() {
+    let eps = Tol::witness().eps();
+    let near = 1e4 * eps.max(1e-9);
+    // The planes, and whether the ball is cut at `Interval` too: once cut,
+    // it is cut again there at no band as fine as 1e-12.
+    let mut cases = Vec::new();
+    for tilt in [0.4, 1.2, FRAC_PI_2, 2.5] {
+        for (turn, off, boxed) in [(0.0, 0.3, true), (1.0, -0.5, false), (3.0, 0.9, false)] {
+            cases.push((vec![(tilt, turn, off)], boxed));
+        }
+    }
+    // As near a pole as a cut's circle keeps a certified chart image.
+    for (past, boxed) in [(near, true), (-near, false)] {
+        cases.push((vec![(0.7, 1.0, 0.7_f64.cos() + past)], boxed));
+    }
+    cases.push((vec![(1.2, 1.0, 0.5), (2.0, 3.0, 0.4)], eps > 1e-11));
+    cases.push((vec![(0.4, 0.5, 0.2), (0.9, 2.5, 0.3)], false));
+    let mut rng = test_utils::fuzz::start("a_ball_cut_at_any_tilt_lies_in_its_cover");
+    let mut narrower = 0;
+    for (planes, at_interval) in cases {
+        for keep in [true, false] {
+            let cuts: Vec<_> = planes.iter().map(|&plane| (plane, keep)).collect();
+            let name = format!("the ball cut at {planes:?}, kept past {keep}");
+            let home = planed::<f64>(&cuts).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let boxed = at_interval
+                .then(|| planed::<Interval>(&cuts).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+            for (pose, at) in poses::<f64>() {
+                let body = at.map_or_else(
+                    || home.clone(),
+                    |m| topo::transform_rigid(&home, &m).unwrap(),
+                );
+                for face in curved(&body) {
+                    let what = format!("{name}, {pose}, {face:?}; {}", test_utils::fuzz::replay());
+                    let count = test_utils::fuzz::scaled(200).max(200);
+                    let points = samples(&body, face, count, &mut rng);
+                    assert!(points.len() > 16, "{what}: {} samples", points.len());
+                    holds(&what, &body, face, &points);
+                    if let (None, Some(boxed)) = (at, &boxed) {
+                        let some: Vec<_> = points.iter().step_by(5).copied().collect();
+                        holds(&format!("{what}, Interval"), boxed, face, &some);
+                    }
+                    let Ok(Surface::Sphere { frame, .. }) = body.face_surface(face) else {
+                        panic!("{what}: a ball's face")
+                    };
+                    let cover = topo::face_cover(&body, face, band()).unwrap();
+                    let whole = body.face_surface(face).unwrap().cover().unwrap();
+                    for pole in [frame.axis(), -frame.axis()] {
+                        let far = points
+                            .iter()
+                            .map(|&p| (p - Point3::origin()).dot(pole))
+                            .fold(f64::NEG_INFINITY, f64::max);
+                        let (support, carrier) = (cover.support(pole), whole.support(pole));
+                        assert!(
+                            support - far < 2.0 * COARSE,
+                            "{what}: reaches {far} toward {pole:?}, its cover {support}"
+                        );
+                        narrower += usize::from(carrier - support > 0.1);
+                    }
+                }
+            }
+        }
+    }
+    assert!(narrower > 60, "{narrower} faces stop short of a pole");
+}
+
+/// **A thin face reads its window too**: the slab between two parallel
+/// planes across a ball, tilted to its poles, and the crescent between two
+/// planes that turn by a little, down to a thousandth of the radius. Each
+/// lies in its cover, which is narrower than the ball.
+///
+/// *Breaks if* the reading of a loop's side gives up on an area this small
+/// beside its length.
+#[test]
+fn a_thin_face_of_a_ball_reads_its_window() {
+    let mut rng = test_utils::fuzz::start("a_thin_face_of_a_ball_reads_its_window");
+    let (tilt, turn, off) = (1.1, 0.5, 0.3);
+    for thin in [1e-2, 1e-3] {
+        for (name, past) in [
+            ("slab", (tilt, turn, off + thin)),
+            ("crescent", (tilt + thin, turn, off + 0.1 * thin)),
+        ] {
+            let what = format!("a {name} {thin} thin; {}", test_utils::fuzz::replay());
+            let body = planed::<f64>(&[((tilt, turn, off), true), (past, false)])
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let faces = curved(&body);
+            assert!(!faces.is_empty(), "{what}: no curved face");
+            for face in faces {
+                let points = samples(&body, face, 50, &mut rng);
+                holds(&what, &body, face, &points);
+                let narrow = narrowed(&body, face);
+                assert!(narrow > 0.1, "{what}: narrowed by {narrow}");
+            }
         }
     }
 }
@@ -643,7 +815,7 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
                 pole * (1.0 - rho * rho).sqrt(),
                 rho * u.sin(),
             );
-            let off = cover.distance_range(&Site::Point(p)).0;
+            let off = cover.nearest_from(&Site::Point(p));
             assert!(
                 off <= 1e-15,
                 "{p:?}, by the pole, stands {off:e} off the cover"

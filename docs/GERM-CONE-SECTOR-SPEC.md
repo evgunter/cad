@@ -148,7 +148,9 @@ cone pairs were let through.
 ### 1.1 D2: the pierce normal (`face_outward_normal_at`'s cone arm)
 
 **Geometry.** The normal is the implicit gradient folded through the
-face sense, as for the other curved kinds. **The cylinder arm's
+face sense, as for the other curved kinds, taken on the nappe that
+margin 1 below certifies `p` on (`geom_brep::cone_gradient`) and not on
+the one `p`'s own height names. **The cylinder arm's
 certificate cannot be reused.** That arm certifies `p` on the chart by
 `‖∇F‖ − 1`, which is zero exactly on a cylinder, sphere or torus. A
 cone's `F` is a distance (the elevation), so `‖∇F‖ = 1` at **every**
@@ -297,9 +299,9 @@ hyperbola's arcs (§1.3, the open conic).
   `props::face_flux`, built after U7 (Q5). The cylinder and torus read a
   ring there in closed form only when its edges are lines and circles; a
   cone face's rings in these poses are ellipse arcs (T1, R2), and the
-  cone's closed form reads them anyway: its flux and area are the
-  boundary's vector area, summed over every loop, its rings certified
-  holes in the face (`geom_brep::props::cone_face_closed_form`). So ∪
+  cone's reading takes them anyway: its flux and area are read off the
+  boundary, summed over every loop, its rings certified holes in the
+  face (`geom_brep::props::cone_face_contribution`). So ∪
   and cone ∖ other with a ring on a cone face build.
 
 ## 2. The D10 check, per door

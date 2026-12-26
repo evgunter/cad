@@ -137,11 +137,10 @@ use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
     LeafSet, LowerFault, MemberCountFault, Node, NodeErrorKind, ProfileProgram, Reached,
-    RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, VectorSlot, eval, eval_count,
-    spoken_by,
+    RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, eval, eval_count, spoken_by,
 };
 use pncad::quantity::{
-    Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
+    AngleUnit, Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
 };
 
 /// **Which way [`one_figure_length`] rounds**: the unit door's own
@@ -151,8 +150,8 @@ pub use pncad::quantity::Rounding;
 /// **`metres` written in `unit` at one significant figure**, rounded
 /// as `rounding` says, so a default a form inserts reads as a round
 /// number in the unit the person works in (`1 mm`, `0.04 in`). The one
-/// home of that rounding: a blend's size and a pattern row's spacing
-/// are written through it.
+/// home of that rounding, with [`one_figure_angle`] beside it: a blend's
+/// size and a pattern row's spacing are written through it.
 ///
 /// The figure is the exact number of the unit that `metres` is, rounded
 /// at one figure ([`UnitDef::decimal`]). [`Rounding::Up`]
@@ -178,32 +177,53 @@ pub fn one_figure_length(
 /// The length, in metres, [`one_figure_length`] writes; `metres` itself
 /// where that is not finite.
 pub fn one_figure(metres: f64, unit: LengthUnit, rounding: Rounding) -> f64 {
-    let row = unit.def();
-    if !metres.is_finite() {
-        return metres;
+    figure_in(metres, unit.def(), rounding)
+}
+
+/// **`radians` written in `unit` at one significant figure**, as
+/// [`one_figure_length`] writes a length: `2 deg`, `0.01 pi rad`.
+///
+/// # Errors
+///
+/// A value whose figure is not finite (the literal door's refusal).
+pub fn one_figure_angle(
+    radians: f64,
+    unit: AngleUnit,
+    rounding: Rounding,
+) -> Result<Formula, DimensionError> {
+    Formula::written_angle(WrittenAngle::canonical_in(
+        figure_in(radians, unit.def(), rounding),
+        unit,
+    ))
+}
+
+/// The canonical value of `value` at one figure of the unit `row`.
+fn figure_in(value: f64, row: UnitDef, rounding: Rounding) -> f64 {
+    if !value.is_finite() {
+        return value;
     }
     let figure = match rounding {
-        // The least figure whose length is at least `metres`: the one
+        // The least figure whose value is at least `value`: the one
         // below the exact number where that already reads back so.
         Rounding::Up => {
-            let below = row.decimal(metres, 1, Rounding::Down);
-            if row.canonical(&below) >= metres {
+            let below = row.decimal(value, 1, Rounding::Down);
+            if row.canonical(&below) >= value {
                 below
             } else {
-                row.decimal(metres, 1, Rounding::Up)
+                row.decimal(value, 1, Rounding::Up)
             }
         }
-        // The greatest figure whose length is at most `metres`: the one
+        // The greatest figure whose value is at most `value`: the one
         // above the exact number where that already reads back so.
         Rounding::Down => {
-            let above = row.decimal(metres, 1, Rounding::Up);
-            if row.canonical(&above) <= metres {
+            let above = row.decimal(value, 1, Rounding::Up);
+            if row.canonical(&above) <= value {
                 above
             } else {
-                row.decimal(metres, 1, Rounding::Down)
+                row.decimal(value, 1, Rounding::Down)
             }
         }
-        Rounding::Nearest => row.decimal(metres, 1, rounding),
+        Rounding::Nearest => row.decimal(value, 1, rounding),
     };
     row.canonical(&figure)
 }
@@ -921,7 +941,7 @@ pub enum SlotFault {
     /// (an unbound variable, a non-finite result).
     Eval(EvalError),
     /// The node LISTED this slot and then carried no expression for it.
-    /// A broken `Node::slots`/`Node::expr` postcondition, reported
+    /// A broken `Doc::slots`/`Doc::slot` postcondition, reported
     /// rather than skipped; see [`slot_row`].
     NoExpression,
     /// The expression reaches indices whose members cannot be listed,
@@ -1280,7 +1300,7 @@ pub fn slot_rows(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<SlotRow> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };
-    node.slots()
+    doc.slots(id)
         .into_iter()
         .map(|slot| slot_row(doc, id, node, slot))
         .collect()
@@ -1288,8 +1308,8 @@ pub fn slot_rows(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<SlotRow> {
 
 /// One row for a slot the node lists.
 ///
-/// **`Node::slots()` is authoritative**: it is documented as "the
-/// domain of `Node::expr`", so a slot it lists and `expr` denies is a
+/// **`Doc::slots` is authoritative**: it is documented as "the
+/// domain of `Doc::slot`", so a slot it lists and `slot` denies is a
 /// broken postcondition in the node vocabulary, not a slot this panel
 /// should quietly skip. Dropping it silently is what a `filter_map`
 /// here used to do — a fail-loud codebase's panel showing a node with
@@ -1304,7 +1324,7 @@ fn slot_row(
     node: &Node<ProfileProgram>,
     slot: SlotId,
 ) -> SlotRow {
-    let Some(expr) = node.expr(slot).and(doc.slot_expansion(id, slot)) else {
+    let Some(expr) = doc.slot(id, slot).and(doc.slot_expansion(id, slot)) else {
         return SlotRow {
             slot,
             label: node.slot_label(slot),
@@ -1390,13 +1410,7 @@ fn reading(
     expr: &ExprTree<impl LeafSet>,
     dimension: Dimension,
 ) -> Result<Reading, SlotFault> {
-    let at = |env: &VarEnv<f64>| {
-        if dimension == Dimension::Count {
-            eval_count(expr, env).map(SlotValue::Count)
-        } else {
-            eval::<f64>(expr, env).map(SlotValue::Continuous)
-        }
-    };
+    let at = |env: &VarEnv<f64>| evaluated(expr, dimension, env);
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
             return at(doc.nominal_env())
@@ -2242,6 +2256,37 @@ pub fn slot_typed_edit(
     ))
 }
 
+/// **What `slot` of `node` reads, negated, as text typed in its field**:
+/// `90 deg` as `-90 deg`, `sweep` as `-sweep`, `a - b` as `-(a - b)`, and
+/// each back again, so negating twice leaves the slot as it was written.
+/// `None` for a node without the slot.
+#[must_use]
+pub fn negated_text(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Option<String> {
+    let written = doc.slot_expansion(node, slot)?;
+    let text = doc.unparse(&written);
+    let scope = doc.var_scope();
+    let parsed = |text: &str| pncad::document::parse_formula(text, &scope).ok();
+    let rest = text.strip_prefix('-');
+    // A number's minus is its own: `-90 deg` is a value, no formula.
+    if written.literal_value().is_some() {
+        return Some(rest.map_or_else(|| format!("-{text}"), str::to_owned));
+    }
+    // Taken off where what is left, negated, is what was there: `-a + b`
+    // opens with a minus that is not the whole of it.
+    if let Some(rest) = rest
+        && parsed(rest).and_then(|bare| Formula::neg(bare).ok()) == parsed(&text)
+    {
+        return Some(rest.to_owned());
+    }
+    // Bracketed only where the minus would bind to a part of it.
+    let [bare, bracketed] = [format!("-{text}"), format!("-({text})")];
+    Some(if parsed(&bare) == parsed(&bracketed) {
+        bare
+    } else {
+        bracketed
+    })
+}
+
 /// **A bare number typed at a field is the lone `0`** — the rule is the
 /// kernel's own (`Formula::is_zero`, "the lone constant `0`, at any
 /// dimension"; DESIGN `[variables.literals]`, GUI-DESIGN G4): every
@@ -2372,8 +2417,10 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
         .copied()
         .filter(|&var| var != own)
         .filter(|&var| doc.var(var).is_some_and(|held| held.kind() == kind))
-        .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
+        // The value first: a pane asks on every frame, and the definitions
+        // are walked for the few that are equal.
         .filter(|&var| value_of(var).is_some_and(|other| bit_equal(other, value)))
+        .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
         .map(|var| Offered {
             var,
             label: variable_label(doc, var),
@@ -2392,10 +2439,20 @@ pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);
+    evaluated(&expr, dimension, env).ok()
+}
+
+/// **What `expr`, of `dimension`, holds in `env`**: a count is evaluated
+/// exactly, as an integer, and anything else as a continuous value.
+pub(crate) fn evaluated(
+    expr: &ExprTree<impl LeafSet>,
+    dimension: Dimension,
+    env: &VarEnv<f64>,
+) -> Result<SlotValue, EvalError> {
     if dimension == Dimension::Count {
-        eval_count(&expr, env).ok().map(SlotValue::Count)
+        eval_count(expr, env).map(SlotValue::Count)
     } else {
-        eval(&expr, env).ok().map(SlotValue::Continuous)
+        eval(expr, env).map(SlotValue::Continuous)
     }
 }
 
@@ -2417,14 +2474,8 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
     if let Some(name) = doc.var_name(var) {
         return name.to_string();
     }
-    doc.ids()
-        .iter()
-        .find_map(|&node| {
-            let slot = doc
-                .node(node)?
-                .slots()
-                .into_iter()
-                .find(|&slot| doc.slot(node, slot) == Some(var))?;
+    (doc.first_reader(var))
+        .and_then(|(node, slot)| {
             Some(format!(
                 "the {} of {}",
                 doc.node(node)?.slot_label(slot),
@@ -2544,151 +2595,6 @@ pub fn index_count_edit(
     })
 }
 
-/// One ROW OF THE PANEL: either a slot on its own, or the three
-/// components of a 3-vector shown together.
-///
-/// # Why the panel groups at all
-///
-/// A linear pattern's direction is three `SlotId`s and one idea. Shown
-/// as three stacked rows it reads as three unrelated numbers that
-/// happen to sort adjacently; shown as `direction  [x] [y] [z]` it reads
-/// as the vector it is.
-/// The grouping is presentation and nothing else — the underlying
-/// edits are still per-slot `SetParam`s, one per component, and a
-/// gesture on the y field is a gesture on `Origin(Y)`.
-///
-/// # The grouping is the vocabulary's, not this module's
-///
-/// Which slots form a vector is `SlotId::component` (see
-/// `VectorSlot`), so a vector-valued slot added to the node vocabulary
-/// is grouped here without an edit, and one added WITHOUT answering
-/// there fails to compile there. This module decides only the layout.
-///
-/// # A partial family degrades rather than lying
-///
-/// A group is emitted only when all three components are present. A
-/// node listing two of them is a `Node::slots` postcondition break, and
-/// the honest rendering of it is the components it actually has, as
-/// scalars — not a vector with a hole in it, and not a silently dropped
-/// row. This is the same posture `slot_row` takes for a listed slot
-/// with no expression.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SlotGroup {
-    /// A slot that is not a vector component, or one whose family is
-    /// incomplete.
-    Scalar(SlotRow),
-    /// One 3-vector, x/y/z in [`pncad::document::Axis3::ALL`] order.
-    ///
-    /// The rows are BOXED: three of them are three times the size of a
-    /// scalar arm, and a `Vec<SlotGroup>` sized for the widest variant
-    /// would pay that for every scalar slot in the panel. The indirection
-    /// costs one allocation per vector row drawn, which is a per-selection
-    /// cost of at most a handful.
-    Vector {
-        /// Which vector this is.
-        family: VectorSlot,
-        /// The three component rows, x/y/z.
-        rows: Box<[SlotRow; 3]>,
-    },
-}
-
-impl SlotGroup {
-    /// Every row this group shows, in display order — the flattening
-    /// that makes "the groups cover exactly the rows" checkable.
-    pub fn rows(&self) -> Vec<&SlotRow> {
-        match self {
-            Self::Scalar(row) => vec![row],
-            Self::Vector { rows, .. } => rows.iter().collect(),
-        }
-    }
-}
-
-/// Fold a node's slot rows into panel rows.
-///
-/// **Order is the vocabulary's.** A group lands where its FIRST
-/// component appeared in `rows`, and everything else keeps its
-/// position, so the panel's reading order is still `Node::slots`'
-/// deterministic order and grouping never reshuffles a node's
-/// properties. A family whose components are not adjacent in that
-/// order is still grouped — the fact that they are one vector does not
-/// depend on the vocabulary having listed them together.
-///
-/// **Every input row appears in exactly one output group** (the
-/// property the suite pins): the walk consumes each row once, by
-/// position.
-pub fn group_rows(rows: Vec<SlotRow>) -> Vec<SlotGroup> {
-    // Which positions hold each family's components, indexed by
-    // `Axis3::index` — the recipe's own component order, so the row a
-    // panel draws first is the row the document stores first.
-    let mut families: Vec<(VectorSlot, [Option<usize>; 3])> = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        let Some((family, axis)) = row.slot.component() else {
-            continue;
-        };
-        let at = match families.iter().position(|(seen, _)| *seen == family) {
-            Some(at) => at,
-            None => {
-                families.push((family, [None; 3]));
-                families.len() - 1
-            }
-        };
-        // `at` is a position just read from (or just pushed onto) this
-        // very vector, so the miss arm is unreachable; written as a
-        // `if let` rather than an index so that no panicking door
-        // exists here at all.
-        if let Some((_, slots)) = families.get_mut(at) {
-            let slot = &mut slots[axis.index()];
-            // First component wins a repeated axis; a repeat is a
-            // `Node::slots` break, and the extra row falls through to
-            // the scalar arm below rather than displacing the one
-            // already held.
-            if slot.is_none() {
-                *slot = Some(index);
-            }
-        }
-    }
-    // Only COMPLETE families group; the rest of their rows stay
-    // scalars (the degradation rule on `SlotGroup`).
-    let complete: Vec<(VectorSlot, [usize; 3])> = families
-        .into_iter()
-        .filter_map(|(family, slots)| {
-            let [x, y, z] = slots;
-            Some((family, [x?, y?, z?]))
-        })
-        .collect();
-    let mut taken = vec![false; rows.len()];
-    let mut out: Vec<SlotGroup> = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        if taken[index] {
-            continue;
-        }
-        match complete
-            .iter()
-            .find(|(_, positions)| positions.contains(&index))
-        {
-            Some(&(family, positions)) => {
-                for position in positions {
-                    taken[position] = true;
-                }
-                out.push(SlotGroup::Vector {
-                    family,
-                    rows: Box::new(positions.map(|position| rows[position].clone())),
-                });
-            }
-            None => {
-                taken[index] = true;
-                out.push(SlotGroup::Scalar(row.clone()));
-            }
-        }
-    }
-    out
-}
-
-/// The panel rows for one node: [`slot_rows`] folded by [`group_rows`].
-pub fn slot_groups(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<SlotGroup> {
-    group_rows(slot_rows(doc, id))
-}
-
 /// The edit that changes how a slot's literal is WRITTEN, leaving its
 /// canonical value bit-identical.
 ///
@@ -2751,7 +2657,7 @@ pub fn slot_literal(
         .slot_expansion(node, slot)
         .ok_or_else(|| SlotUnitFault::NoExpression {
             node: crate::nodes::Named::of(doc, node),
-            slot,
+            called: slot_called(doc, node, slot),
         })?;
     // A display unit belongs to a LITERAL. An expression's value is
     // computed, so there is no authored notation to change — refused
@@ -2767,9 +2673,11 @@ pub fn slot_literal(
 }
 
 /// What `node`'s row of `slot` is called ([`Node::slot_label`]).
-fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
-    doc.node(node)
-        .map_or_else(|| slot.label(), |held| held.slot_label(slot))
+pub(crate) fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
+    doc.node(node).map_or_else(
+        || slot.label(crate::sketch::ReadAs::Loops),
+        |held| held.slot_label(slot),
+    )
 }
 
 /// Why a display-unit change was refused.
@@ -2779,8 +2687,8 @@ pub enum SlotUnitFault {
     NoExpression {
         /// The node named, as the document held it.
         node: crate::nodes::Named,
-        /// The slot named.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
     },
     /// The slot's expression is computed, so it has no authored
     /// notation to rewrite.
@@ -2802,12 +2710,8 @@ pub enum SlotUnitFault {
 impl core::fmt::Display for SlotUnitFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NoExpression { node, slot } => {
-                write!(
-                    f,
-                    "{node} carries no expression in its {} slot",
-                    slot.label()
-                )
+            Self::NoExpression { node, called } => {
+                write!(f, "{node} carries no expression in its {called} slot")
             }
             Self::NotALiteral { node, called } => write!(
                 f,
@@ -2833,9 +2737,9 @@ impl SlotUnitFault {
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         match self {
-            Self::NoExpression { node, slot } => Self::NoExpression {
+            Self::NoExpression { node, called } => Self::NoExpression {
                 node: node.respoken(doc),
-                slot,
+                called,
             },
             Self::NotALiteral { node, called } => Self::NotALiteral {
                 node: node.respoken(doc),

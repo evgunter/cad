@@ -8,11 +8,12 @@ use crate::fixture;
 
 use std::fmt::Write as _;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    BooleanValue, CancelToken, DocEdit, EvalOptions, EvalOutcome, Evaluation, Formula, Node,
-    ProfileDoc, RecipeNodeId, SlotId, ValuePayload, evaluate,
+    BooleanValue, CancelToken, DocEdit, EvalOptions, Evaluation, Formula, Node, ProfileDoc,
+    RecipeNodeId, SlotId, ValuePayload,
 };
-use editor_core::{NodeStanding, Stand};
+use editor_core::{Halted, NodeStanding, Stand};
 use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step};
 use geom_core::Tol;
 use topo::Body;
@@ -87,6 +88,7 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: pa.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pb) = on_frame(
@@ -101,6 +103,7 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: pb.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (x, y) = if swap { (b, a) } else { (a, b) };
@@ -165,6 +168,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let e0 = run(&doc, None, false);
@@ -178,6 +182,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     assert_ne!(e_old, e_new, "ids are never reused");
@@ -215,6 +220,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         Node::Extrude {
             profile: p.into(),
             distance: bad(),
+            slide: editor_core::straight(),
         },
     );
     let (doc, fb) = insert(
@@ -222,6 +228,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         Node::Extrude {
             profile: p.into(),
             distance: bad(),
+            slide: editor_core::straight(),
         },
     );
     // The second joins the first's space, as an operator's operands
@@ -287,10 +294,13 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
     // Boundary: pre-canceled → empty completed prefix, typed.
     let pre = CancelToken::new();
     pre.cancel();
-    let ev = evaluate::<f64>(&d.doc, None, &pre, &EvalOptions::default(), Tol::witness());
-    assert_eq!(ev.outcome, EvalOutcome::Canceled);
-    assert_eq!(ev.stands().count(), 0);
-    assert_eq!(ev.order.len(), total, "order is data, not schedule");
+    let run_of = |tok: &CancelToken| {
+        editor_core::evaluate::<f64>(&d.doc, None, tok, &EvalOptions::default(), Tol::witness())
+    };
+    let empty = run_of(&pre).expect_err("it is canceled");
+    assert_eq!(empty.halted(), Some(Halted::Canceled));
+    assert_eq!(empty.stands().count(), 0);
+    assert_eq!(empty.order().len(), total, "order is data, not schedule");
 
     // Race: cancel from another thread; retry until we catch a strict
     // mid-run partial (0 < n < total). Every catch must be internally
@@ -305,27 +315,31 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
             std::thread::sleep(std::time::Duration::from_micros(delay_us));
             t2.cancel();
         });
-        let part = evaluate::<f64>(&d.doc, None, &tok, &EvalOptions::default(), Tol::witness());
+        let ran = run_of(&tok);
         h.join().unwrap();
+        let Err(part) = ran else { continue };
         let held = part.stands().count();
-        if part.outcome != EvalOutcome::Canceled || held == 0 {
+        if held == 0 {
             continue;
         }
         caught += 1;
         assert!(held < total, "canceled run reported full completion");
         // The completed prefix must be exactly a prefix of `order`
         // (sequential path evaluates in order).
-        for (i, id) in part.order.iter().enumerate() {
-            let present = !matches!(
-                part.usable(*id),
-                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
-            );
+        for (i, id) in part.order().iter().enumerate() {
+            let present = part.owed(*id).is_none();
             assert_eq!(present, i < held, "non-prefix completion at {i}");
         }
         // Memo safety: resuming from the partial must reproduce the
         // scratch bits exactly, reusing only completed nodes.
-        let resumed = run(&d.doc, Some(&part), false);
-        assert_eq!(resumed.outcome, EvalOutcome::Completed);
+        let resumed = editor_core::evaluate::<f64>(
+            &d.doc,
+            Some(&part),
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
+        )
+        .expect("nothing stops the run");
         assert_eq!(fingerprint(boolean_body(&resumed, d.final_node)), fp);
         assert_eq!(resumed.reused + resumed.recomputed, total);
         if caught >= 3 {
@@ -354,6 +368,7 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // Diamond: two placed copies of base, unioned. The stressor shears
@@ -401,6 +416,7 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: p.into(),
             distance: Formula::div(len(1.0), scl(0.0)).unwrap(),
+            slide: editor_core::straight(),
         },
     );
     // The tool joins the union's space, as an operator's operands
@@ -657,6 +673,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
             Node::Extrude {
                 profile: cp.into(),
                 distance: len(2.0),
+                slide: editor_core::straight(),
             },
         );
         let (doc, pp) = on_frame(
@@ -671,6 +688,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
             Node::Extrude {
                 profile: pp.into(),
                 distance: len(0.125),
+                slide: editor_core::straight(),
             },
         );
         // The pip is CENTERED on its own origin, so a π/2 turn about its
@@ -839,21 +857,19 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     .expect("the pinned resolution is met")
     .volume;
     let vi = match &e2.value(s).unwrap().payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => {
-            topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body.body()),
-                    Tol::witness(),
-                ),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => topo::mass_properties(
+            &topo::test_support::finished(
+                "the measured body",
+                topo::Body::clone(body.body()),
                 Tol::witness(),
-                topo::test_support::pinned_resolution(Tol::witness()),
-            )
-            .expect("the measured body")
-            .met()
-            .expect("the measured body")
-            .volume
-        }
+            ),
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        )
+        .expect("the measured body")
+        .met()
+        .expect("the measured body")
+        .volume_bracket(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     };
     assert!(

@@ -73,6 +73,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
             asked: (lo, hi), ..
         } => (Some(*lo), Some(*hi)),
         R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -86,6 +87,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedIsNotTheAnalyzedAxis { analyzed, .. } => Some(*analyzed),
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -96,7 +98,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         | R::Drive(_) => None,
     };
     let param = match refusal {
-        R::NotAContinuousParam { param } => text(&d::var_text(param)),
+        R::NotAContinuousParam { param } | R::ParamIsDefined { param } => text(&d::var_text(param)),
         R::SeedNotABracket { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
@@ -119,6 +121,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         },
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
         | R::EvaluationOfAnotherDocument(_)
@@ -130,6 +133,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         }
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
@@ -145,6 +149,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         },
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -157,6 +162,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::MoreThanOneAxisVaries { varying } => Some(*varying),
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -497,7 +503,13 @@ fn admit_range(
              build of the document it is asked about",
         ));
     }
-    let request = admitted(py, &doc.inner, field, seed, built.map(|b| &b.inner))?;
+    let request = admitted(
+        py,
+        &doc.inner,
+        field,
+        seed,
+        built.map(|b| b.whole(py)).transpose()?,
+    )?;
     Ok(Admission {
         inner: request.admission,
         axis: Var::of(&doc.inner, request.admission.axis),
@@ -573,10 +585,13 @@ impl NotDecided {
 
     /// Why the side is undecided at its frontier: `"unfinished"` (the
     /// search still had work here when it stopped), `"stalled"`
-    /// (halvings past the proof's last move decided nothing), or the
-    /// driver's own reason for the frontier interval: `"budget"`,
-    /// `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-    /// does not read the field, so no halving settles it), `"parted"`
+    /// (halvings past the proof's last move decided nothing), `"budget"`
+    /// (the search's own bound on halving a side, `max_depth`), or the
+    /// driver's own reason for the frontier interval:
+    /// `"resolution"` (the interval has no midpoint on the `f64` grid,
+    /// so no budget moves it), `"sliver_terminal"`,
+    /// `"reads_no_variable"` (the deciding node does not read the
+    /// field, so no halving settles it), `"parted"`
     /// (the replay's decisions part from the current build's with none
     /// answered the other way), `"flip_crossing"` (a flip at the current
     /// value: never a difference), `"bifurcation"` or `"infeasible"`.
@@ -591,7 +606,7 @@ impl NotDecided {
     fn replays(&self) -> Option<usize> {
         match self.inner.reason() {
             a::Unproven::Unfinished { replays } => Some(*replays),
-            a::Unproven::Stalled { .. } | a::Unproven::Floor(_) => None,
+            a::Unproven::Stalled { .. } | a::Unproven::Depth { .. } | a::Unproven::Floor(_) => None,
         }
     }
 
@@ -601,16 +616,20 @@ impl NotDecided {
     fn width(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.reason() {
             a::Unproven::Stalled { width } => quantity(py, *width, self.dim).map(Some),
-            a::Unproven::Unfinished { .. } | a::Unproven::Floor(_) => Ok(None),
+            a::Unproven::Unfinished { .. } | a::Unproven::Depth { .. } | a::Unproven::Floor(_) => {
+                Ok(None)
+            }
         }
     }
 
-    /// Which bound a `"budget"` ran out of — `"depth"` (the halvings one
-    /// side may take) or `"resolution"` (the `f64` grid) — and `None`
-    /// for another reason.
+    /// Which bound a `"budget"` ran out of, `"depth"` (the halvings one
+    /// side may take), and `None` for another reason.
     #[getter]
     fn budget(&self) -> Option<&'static str> {
         match self.inner.reason() {
+            a::Unproven::Depth { max_depth, .. } => Some(budget_kind_tag(&a::BudgetKind::Depth {
+                max_depth: *max_depth,
+            })),
             a::Unproven::Floor(a::RefusalReason::Budget { kind, .. }) => {
                 Some(budget_kind_tag(kind))
             }
@@ -619,6 +638,7 @@ impl NotDecided {
                 | a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
+                | a::RefusalReason::Resolution(_)
                 | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Infeasible,
             )
@@ -632,15 +652,19 @@ impl NotDecided {
     #[getter]
     fn predicate(&self) -> Option<&'static str> {
         match self.inner.reason() {
-            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => Some(predicate),
+            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => {
+                Some(predicate.name())
+            }
             a::Unproven::Floor(
                 a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
                 | a::RefusalReason::Infeasible
+                | a::RefusalReason::Resolution(_)
                 | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Budget { .. },
             )
+            | a::Unproven::Depth { .. }
             | a::Unproven::Unfinished { .. }
             | a::Unproven::Stalled { .. } => None,
         }
@@ -649,7 +673,7 @@ impl NotDecided {
     /// Whether more replays can change this side's answer: only
     /// `"unfinished"` answers yes. A stall and a floor are where the
     /// schedule stops; a larger `max_depth` can move a `"depth"`
-    /// floor, and more replays cannot.
+    /// budget, and more replays cannot.
     #[getter]
     fn more_time_helps(&self) -> bool {
         self.inner.more_time_helps()

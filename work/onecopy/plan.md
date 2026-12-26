@@ -7,25 +7,30 @@ beside this plan.
 
 Each geometric reading of a carrier has one home, and each walk and
 search in topo reads its one home. A copy is retired by repointing its
-users at the survivor. The track also owes a judgement on what its own
-earlier merges moved.
+users at the survivor.
 
 ## The slate
 
-Wave 1 has no order inside it: no row builds on another's output.
+No P0 or P1 row is left. The P2 rows, those that bear on a boolean's answer
+first:
 
-| item | cost | what decides it |
+| item | cost | what it needs |
 |---|---|---|
-| `the-boolean-holds-another-cells-point-on-a-carrier-by-construction` | E | a union panics on main: state the true premise at each of the eight sites |
-| `boss-unions-body-moved-at-6710-and-is-pinned-unjudged`, `the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged` (with the P2 `the-composed-dies-step-bytes-…`) | E | whether each moved body is right; a wrong one is P0 |
-| the two `main-red-…` rows | M | whether the escalation, and the two flips, are owed |
-| `ks-admitted-floor-rises-above-2` | M | ratified on PR 6625; the code follows |
-| `a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread` | H | measure the spread first, then hold it |
-| `census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm` | M | whether the table's answer carries all that pass 5 reads |
-| `the-canonical-composite-is-spelled-five-times` | M | one home for the form and its polynomial kit |
-| `a-placeholder-bounds-nothing-is-spelled-in-five-region-readers` | M | what an outer loop of placeholders alone bounds: decide once |
+| `a-meeting-over-a-box-decides-no-run-where-a-member-shares-one` | M | `pose` refuses over such a box, as `census::edges_overlap` does by `pose::run_left_open`; measure how many more leaves the drives split |
+| `a-crossing-read-beside-its-root-lies-past-the-band-from-it` | M | its row |
+| `a-slanted-pairs-meeting-at-no-proved-angle-is-not-held` | M | its row |
+| `a-point-held-on-a-carrier-is-placed-without-reading-its-offset` | M | its row |
+| `side-at-infinity-aimed-rays-disagree` | M | its row |
+| `a-coaxial-blend-arm-mints-a-negative-major-torus-predicate-3-passes` | not set | its row |
+| `an-ellipse-with-equal-semi-axes-is-a-second-circle` | M | its row |
+| `one-inf-then-sup-straddle-decision-has-three-hand-spellings` | M | its row |
+| `two-readers-ask-whether-a-ball-is-clear-of-a-faces-trim` | M | its row |
+| `contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them` | M | its row |
+| `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes` | H | its row |
+| `a-fold-and-a-scene-keep-a-working-copy-of-records-beside-the-body` | E | a lane on `editor-core`'s fold |
+| `span-past-by-reads-a-refused-place-as-not-past` | E | ONEHOME's walk-stop fork answered first |
 
-The rows at P2 and below ride free. A cheap one goes with a lane that is
+The rows at P3 and below ride free. A cheap one goes with a lane that is
 already on its ground.
 
 ## Posture

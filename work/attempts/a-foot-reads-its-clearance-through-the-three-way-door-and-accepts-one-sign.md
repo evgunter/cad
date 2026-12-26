@@ -2,8 +2,9 @@
 id: a-foot-reads-its-clearance-through-the-three-way-door-and-accepts-one-sign
 kind: issue
 title: A foot reads its clearance through the three-way door and accepts only Positive
-status: open
+status: closed
 opened: 2026-11-24
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -27,3 +28,12 @@ same crate. Ground is CONIC's and ONECOPY's; filed here because the
 box drive's cost found it. (BOXFINISH orchestrator)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+- 2026-12-24 — **Closed: no longer true** (ATTEMPTS foot lane, by reading).
+  The reading is now `Curve3::read_bound` under `CarrierRead::Clear`, and its
+  Zero is used: with the gap past the band it is the straddle that
+  `Foot::on_carrier` refuses on (`CarrierRead::Straddle`), whose margin is the
+  hull of the two. `PieceClear`'s Zero is likewise `Clearance::Near`'s
+  reading, which `Span::place` quotes. And the door proposed here saves no
+  climb as it stands: `k_stats::decide_positive` classifies the margin whole,
+  as `decide` does, and rejects the sign afterwards.

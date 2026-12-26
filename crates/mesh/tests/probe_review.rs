@@ -31,9 +31,15 @@ fn rational_pie() -> topo::AtRestBody<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    loft_body::<f64>(&sections, &places, 1, Tol::witness())
-        .expect("the rational pie lofts")
-        .body
+    loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the rational pie lofts")
+    .body
 }
 
 /// The five fixtures the Z1 rows drive, and the two deltas they drive

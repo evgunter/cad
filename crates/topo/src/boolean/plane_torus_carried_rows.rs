@@ -8,8 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::join::{
-    StraightError, StraightExtent, face_pair_straight, germ_rides_carried,
-    pair_section_straight_at, site_refusal,
+    StraightError, face_pair_straight, germ_rides_carried, pair_section_straight_at, site_refusal,
 };
 use super::section_table::{SectionTable, Uncarried};
 use super::{BooleanError, HalfGerm, Locus};
@@ -139,7 +138,7 @@ fn the_table_holds_every_pose_through_the_production_path() {
             );
             let door = reader.finish();
             let germ = germ_inside(fa, fb, Vec3::unit_z());
-            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ);
+            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ, band());
             assert!(
                 matches!(rides, Ok(true)),
                 "k = {k}, {label}: a germ inside both faces rides the carried lane, got {rides:?}"
@@ -160,7 +159,7 @@ fn the_table_holds_every_pose_through_the_production_path() {
     );
 }
 
-/// **A plane×torus pair is never framed by its kinds**, at any extent,
+/// **A plane×torus pair is never framed by its kinds**,
 /// closed pose or tilted: its section is the value's, carried.
 #[test]
 fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
@@ -177,16 +176,11 @@ fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), normal, normal.orthonormal_basis().0),
         };
-        for extent in [
-            StraightExtent::Radii,
-            StraightExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 1.0)),
-        ] {
-            let got = pair_section_straight_at(&plane, &torus, extent, b);
-            assert!(
-                matches!(got, Err(StraightError::Desync(_))),
-                "{what}: plane×torus by its kinds, got {got:?}"
-            );
-        }
+        let got = pair_section_straight_at(&plane, &torus, b);
+        assert!(
+            matches!(got, Err(StraightError::Desync(_))),
+            "{what}: plane×torus by its kinds, got {got:?}"
+        );
     }
 }
 
@@ -241,7 +235,7 @@ fn a_tangent_circle_or_no_section_is_refused_on_the_carried_lane() {
             );
             let door = reader.finish();
             let germ = germ_inside(fa, fb, Vec3::unit_x());
-            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ);
+            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ, band());
             assert!(
                 matches!(rides, Ok(true)),
                 "{what}, {label}: a germ inside both faces rides the carried lane, got {rides:?}"

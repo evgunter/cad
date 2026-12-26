@@ -2,7 +2,7 @@
 id: bypiece
 kind: program
 title: BYPIECE — an op over an assembly answers piece by piece, and only for what it made
-status: ready
+status: active
 opened: 2026-12-06
 group: api/assembly
 prefix: bypiece/

@@ -247,6 +247,65 @@ fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
     }
 }
 
+/// **A reach that certifies nothing says whether more cells might.** The
+/// island of the row above, about the gap at which it touches the rim's
+/// arc. A millimetre into the material no cell clears it, whatever the
+/// budget. `100 µm` clear of it more cells would, so the refusal says
+/// which cap ran out, and at a millimetre clear it builds.
+///
+/// `9 µm` into the material is a miss and no rule: no budget certifies it
+/// there either, but the look for a floor ends without one, so it is told
+/// as the cap
+/// (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+#[test]
+fn an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not() {
+    // Pinned red at ε 1e-6, where `9 µm` lies inside the band's escalation
+    // (1e-5) and the look for a floor finds one: the refusal says the floor.
+    // Red there since PR 10835 added the row; the same question as the doc's
+    // row (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "the island a hair off its band at ε 1e-6",
+        &["-0.000009 off", "left: \"the floor\"", "right: \"the cap\""],
+        an_island_a_hair_off_its_band_says_its_stop,
+    );
+}
+
+fn an_island_a_hair_off_its_band_says_its_stop() {
+    use sweep::test_support::keyed;
+    use topo::boolean::BooleanOp;
+    let r = 0.25;
+    let (sealed, floor) = crate::common::cavity::sealed_round_void();
+    let (s, phi) = (0.12, 2.0_f64);
+    let touch = (r - s) * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
+    for (off, said) in [
+        (-1e-3, "the floor"),
+        (-9e-6, "the cap"),
+        (1e-4, "the cap"),
+        (1e-3, "built"),
+    ] {
+        let g = touch + off;
+        let (rho, y) = (1.5 - s - g, 1.0 + s + g);
+        let c = Vec3::new(rho * phi.cos(), y, rho * phi.sin());
+        let ball = ball_poled_z(s, c, tol());
+        let made = keyed::realized(BooleanOp::Union, &sealed, &ball, tol());
+        let rim = made.a_rim(&floor);
+        let body = finished("the void and its island", made.into_body(), tol());
+        let out = fillet_edges(&body, &rim, r, tol()).map_err(|e| e.error);
+        let told = match &out {
+            Ok(_) => "built",
+            Err(BlendError::ReachSpent { out, .. }) => {
+                assert_eq!(out.cap().name(), "blend_reach_cells", "{off} off");
+                "the cap"
+            }
+            Err(BlendError::FaceClearance { bounded: true, .. }) => "the floor",
+            Err(e) => panic!("{off} off: {e:?}"),
+        };
+        assert_eq!(told, said, "{off} off");
+    }
+}
+
 /// The distance from `x` to the polytope `{n_i · p ≤ h_i}` (Dykstra's
 /// alternating projections).
 fn dist_polytope(x: [f64; 3], hs: &[([f64; 3], f64)]) -> f64 {

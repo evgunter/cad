@@ -29,7 +29,7 @@ a curved edge by its cover. So one fact is read two ways (DESIGN
 - where: the face's whole cover, against its boundary.
 
 PR 8935 routes `carrier_agreement`'s range arithmetic through the one
-spelling (`geom_brep::extent::cover_range_from`), and leaves the reading
+spelling (now `geom::cover::Cover::range_along`), and leaves the reading
 itself alone.
 
 **Ask.** Decide whether the chart's honesty question reads the door's

@@ -29,7 +29,7 @@ On a poisoned margin (`MarginDiag::is_invalid`), each ends in the split's lever 
 The sites that mint an invalid margin into these arms:
 - **`chord_join::agreed_section`** (`pc_parallel_gap_disagreement`, `pc_axis_plane_parallel_disagreement`) mints into `SplitJoinError::Escalated`. Two readings of one wall's reach, each sound, serve sections of different classes. That is a straddle.
 - **`rules::wall_graze`** (`wall_bend_order2`, "sectors disagree") mints into `SliverSector`. Each grazed wall's verdict is read over its own face extent, and ledger F11 leaves that arm an open policy question. Sound geometry may make two walls disagree, so this is a possible straddle.
-- **`rules::split_sector_extent`** mints into `SliverSector` when the face extent decides Zero. That is a decided verdict (a collapsed face) reported as poison, not a contradiction. It is already listed on `topo-mints-indeterminates-outside-the-funnel`.
+- **`rules::split_sector_extent`** mints into `SliverSector` when the face extent decides Zero. That is a decided verdict (a collapsed face) reported as poison, not a contradiction. The seal (`the-indeterminate-seal`) needs it gone.
 - **`rules::enters_material` / `wall_graze`** mint into `SliverSector` on `Exits`/`Tangent` after rule (a) read "enters". This is a contradiction if both reads ask the same question of the same data; confirm that before ending it as one.
 
 ENCL left `SliverSector`'s ending as it was on main in PR 4497 for this reason: one `Display` cannot tell these sites apart.
@@ -49,7 +49,7 @@ Carry how the reading stands, as `splitting::containment::Escalation` does (`Mar
 - the defect ending on a decided contradiction;
 - the lever plus the note on poison an input can carry.
 
-This moves mints, so `agreed_section`, `rules:197` and `rules:319` wait on `topo-mints-indeterminates-outside-the-funnel` where that row owns the sites.
+This moves mints, so `agreed_section`, `rules:197` and `rules:319` are shared with `the-indeterminate-seal`, which needs every production hand mint gone before it lands. This row does not wait on it.
 
 ## Built in part (branch `cleave/split-rules-mint-no-invalid`)
 
@@ -134,3 +134,7 @@ This one is rendering-neutral:
 - Moved to HONEWORD (`work/honeword/`) by `git mv`, id and body unchanged: whose charter is split and boolean refusal text, payloads and endings. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## 2026-12-24: `OrderEscalated` is gone (PR 10682)
+
+The split's join orders no crossings, so `OrderEscalated` and its frame and order decisions no longer exist. The rest of this row stands.

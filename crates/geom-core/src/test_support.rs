@@ -1,5 +1,8 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+pub mod members;
+
+use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
     Told,
@@ -31,6 +34,34 @@ fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
     ends.unwrap_or((f64::NAN, f64::NAN))
 }
 
+/// Every cap times `factor`, for a row that states a factor.
+///
+/// # Panics
+///
+/// At a factor of 0, which is no factor.
+#[must_use]
+pub fn work_factor(factor: u32) -> crate::WorkAllowance {
+    assert!(factor > 0, "a work factor is at least 1");
+    crate::WorkAllowance::times(
+        core::num::NonZeroU32::new(factor).unwrap_or(core::num::NonZeroU32::MIN),
+    )
+}
+
+/// **A reached cap that no loop reached**, for a row that reads or prints
+/// a refusal carrying one: `cap` at `factor`, with `spent` of it used. A
+/// loop's own comes out of its [`Descent`](crate::descent::Descent).
+#[must_use]
+pub fn sample_capped_for_a_refusals_text(
+    cap: crate::work::Cap,
+    factor: u32,
+    spent: usize,
+) -> crate::descent::Capped {
+    match crate::descent::Capped::of(work_factor(factor).of(cap).ran_out(spent)) {
+        Some(capped) => capped,
+        None => unreachable!("a call's allowance states a factor"),
+    }
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a
@@ -58,7 +89,7 @@ pub fn upper(margin: MarginDiag) -> f64 {
 ///   rigid-motion claim (fork 274). Squaring the brackets carries the
 ///   squaring's width, which main's raw, unsquared frame did not. The
 ///   width is the build's alone: check 4 reads the stored enclosure and
-///   does not square it again (`geom_brep`'s `orthonormal_chart`).
+///   does not square it again.
 ///   Mutant **F1X** (that squaring, at an `Exact` kind off the
 ///   stated-point path, stores the stated vectors raw) removes it.
 /// - **f64 squaring**: a frame squared at `f64` from stated directions,
@@ -71,7 +102,25 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// The mutants are a patch in PR 7131's body.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
-    tol.eps() <= 1e-12
+    tol.eps() <= least_eps()
+}
+
+/// **The least ε the tree's rows run at**, read from
+/// `.config/least-eps`, the one place it is named (test-utils'
+/// `least_eps` reads the same file). Read here rather than through
+/// test-utils, which this module's normal edge would put in the wheel's
+/// build graph.
+///
+/// # Panics
+///
+/// Where `.config/least-eps` does not hold one number.
+#[must_use]
+#[allow(clippy::panic)]
+fn least_eps() -> f64 {
+    const TEXT: &str = include_str!("../../../.config/least-eps");
+    TEXT.trim()
+        .parse()
+        .unwrap_or_else(|e| panic!(".config/least-eps holds {TEXT:?}, not a number: {e}"))
 }
 
 crate::decisions! {
@@ -143,6 +192,22 @@ pub fn default_k_band(eps: f64) -> Band {
     match Band::new(eps, crate::tolerance::DEFAULT_K * eps) {
         Ok(band) => band,
         Err(e) => panic!("the default-K band at {eps:e}: {e:?}"),
+    }
+}
+
+/// **What a claim on a bound answers** (DESIGN `[verdicts.bound]`),
+/// written out over the two ends of how far inside its bound the value
+/// is, in metres and negative past it; `None` where it is undecided. The
+/// rule the rows of [`decide_bound`](crate::k_stats::decide_bound) and of
+/// its readers are held to.
+#[must_use]
+pub fn claim_on_a_bound((lo, hi): (f64, f64), band: Band) -> Option<Kept> {
+    if lo >= -band.zero() {
+        Some(Kept::Holds)
+    } else if hi <= -band.escalate() {
+        Some(Kept::Fails)
+    } else {
+        None
     }
 }
 
@@ -237,6 +302,15 @@ pub fn admitted<T: Decide>(
     RigidMotion::admitted_for_a_suite(map, band)
 }
 
+/// **[`admitted`] with no band to decide by**: the motion `map` states,
+/// its columns as given, where they are rigid within their own rounding
+/// ([`RigidMotion::check_rigid`]), and `None` where they are not.
+#[must_use]
+pub fn admitted_within_its_rounding(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
+    RigidMotion::check_rigid(map).ok()?;
+    RigidMotion::admitted_for_a_suite(map, Band::least()).ok()
+}
+
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the
 /// arithmetic the retired `restrict_bernstein` ran: the oracle for the
 /// trim bisection's bit-identity row against the door it moved to,
@@ -278,7 +352,7 @@ pub use crate::predicate::fixture_lever;
 /// suites' one spelling of the edge.
 #[must_use]
 pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
-    2.0 * arm / tol.rounding_reach()
+    2.0 * arm / tol.rounding_reach().get()
 }
 
 /// **The reading of a scale twin's margin streams**: one body at two
@@ -530,10 +604,14 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
 }
 
 /// **The belly of a stored first harmonic across a plane, decided
-/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The arithmetic is
+/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
+/// formed here from the stored data alone, and not by the body that both
+/// exact readings share (`exact::ring::harmonic_terms`). The arithmetic is
 /// exact dyadic values ([`crate::exact::Dyadic`]), not the expansions
-/// [`crate::exact::harmonic_belly`] sums, and the terms come from the
-/// stored data alone. The
+/// [`crate::exact::harmonic_belly`] sums; the reading past their range
+/// ([`crate::exact::harmonic_belly_dyadic`]) is made of the same dyadics,
+/// so a defect in their arithmetic is in both, and what checks it is
+/// `Dyadic`'s own rows, against `i128`. The
 /// across-seam direction is `axis × u_ref` crossed exactly, never a
 /// rounded `v_ref`. The curve is `x + u·a·(cos θ − c₀) + (w × u)·b·(sin θ − s₀)`,
 /// so its height over the plane through `o` with normal `n` is
@@ -603,8 +681,8 @@ pub mod stored_belly {
 }
 
 /// **How far a motion's `f64` axes are from their polar factor**, the
-/// rotation [`RigidMotion::rounding`] bounds the distance to, read
-/// independently of that bound: `(‖w − Rẑ‖, ‖u − Rx̂‖)`. The Gram defect
+/// rotation a frame means, the oracle of the mint invariant
+/// (`rigid_motion`'s module docs): `(‖w − Rẑ‖, ‖u − Rx̂‖)`. The Gram defect
 /// `G = MᵀM − I` of the stored columns `M = [u v w]` is read exactly
 /// ([`crate::exact::Expansion`]) and rounded once per entry. Then
 /// `(M − R)eⱼ = R·S·eⱼ` with `S = (I + G)^½ − I`, summed as its series
@@ -614,6 +692,16 @@ pub mod stored_belly {
 /// oracle there.
 #[must_use]
 pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
+    let [u, _, w] = polar_distances(m);
+    (w, u)
+}
+
+/// **How far each of a motion's three `f64` columns is from its polar
+/// factor's**, `[‖u − Rx̂‖, ‖v − Rŷ‖, ‖w − Rẑ‖]`: [`polar_distance`]'s
+/// oracle for all three, `v` the stored column (the frame holds it), not
+/// `w × u`.
+#[must_use]
+pub fn polar_distances(m: &RigidMotion<f64>) -> [f64; 3] {
     use crate::exact::Expansion;
     let columns = [m.u().get(), m.v().get(), m.w().get()];
     let gram = |i: usize, j: usize| {
@@ -641,7 +729,7 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
         core::array::from_fn(|j| g[i][j] / 2.0 - g2[i][j] / 8.0 + g3[i][j] / 16.0)
     });
     let column = |j: usize| (0..3).map(|i| s[i][j].powi(2)).sum::<f64>().sqrt();
-    (column(2), column(0))
+    [column(0), column(1), column(2)]
 }
 
 /// **The exact sign of `x² + y² − 1`**, from an error-free expansion:
@@ -746,9 +834,17 @@ impl crate::solved::Encloses for Stated {
         self.over
     }
 
-    fn length(&self) -> f64 {
-        self.length
+    fn length(&self) -> Option<f64> {
+        Some(self.length)
     }
+}
+
+/// **A reach's metres, for a row to compare**: zero where there is no
+/// other candidate. Production has no such door
+/// ([`Reach`](crate::solved::Reach)).
+#[must_use]
+pub fn metres_of(reach: Option<crate::solved::Reach>) -> f64 {
+    reach.map_or(0.0, crate::solved::Reach::get)
 }
 
 /// **A test's certificate for [`crate::solved::admit_net`]**: a bound a
@@ -823,4 +919,27 @@ impl Placed {
     pub fn point(self, p: crate::Point3<f64>) -> crate::Point3<f64> {
         crate::Point3::origin() + self.vec(p - crate::Point3::origin()) + self.by
     }
+}
+
+/// **Whether a change between any two of `answers` turns a verdict**
+/// ([`crate::k_stats::Answer`]'s second duty): the first verdict two of
+/// them state differently is one name with two signs. The first pair whose
+/// records part instead, and so also any two that state the same.
+#[must_use]
+pub fn first_parting<A: crate::k_stats::Answer>(answers: &[A]) -> Option<(A, A)> {
+    let said = |a: A| {
+        let says = a.says();
+        core::iter::once((None, says.sign))
+            .chain(says.beside.into_iter().flatten().map(|(p, s)| (Some(p), s)))
+            .collect::<Vec<_>>()
+    };
+    let turns = |a: A, b: A| {
+        let (a, b) = (said(a), said(b));
+        let first = a.iter().zip(&b).find(|(x, y)| x != y);
+        first.is_some_and(|(x, y)| x.0 == y.0)
+    };
+    answers.iter().enumerate().find_map(|(i, &a)| {
+        let later = answers[i + 1..].iter();
+        later.copied().find(|&b| !turns(a, b)).map(|b| (a, b))
+    })
 }

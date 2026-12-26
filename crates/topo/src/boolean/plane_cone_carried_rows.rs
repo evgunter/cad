@@ -11,8 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::join::{
-    StraightError, StraightExtent, face_pair_straight, germ_branch, germ_rides_carried,
-    pair_section_straight_at,
+    StraightError, face_pair_straight, germ_branch, germ_rides_carried, pair_section_straight_at,
 };
 use super::section_table::SectionTable;
 use super::{BooleanError, HalfGerm, Locus};
@@ -137,8 +136,13 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             } else {
                 ((&cone_body, cone), (&plane_body, plane))
             };
-            let (table, _) = super::glue::section_door(a, b, &super::Glue::none(), None, band())
-                .expect("the glue door reads the pair");
+            let (table, _) = super::glue::section_door(
+                &crate::face_boxes::Indexed::fresh(a, band()),
+                &crate::face_boxes::Indexed::fresh(b, band()),
+                &super::Glue::none(),
+                None,
+                band(),
+            );
             assert!(
                 matches!(
                     table.held((a, fa), (b, fb)),
@@ -149,7 +153,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let germ = germ_inside(fa, fb, up);
             assert!(
                 matches!(
-                    germ_rides_carried(&table, (a, fa), (b, fb), &germ),
+                    germ_rides_carried(&table, (a, fa), (b, fb), &germ, band()),
                     Ok(true)
                 ),
                 "{what}: a germ inside both faces rides the carried lane"
@@ -184,7 +188,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
     }
 }
 
-/// **A plane × cone pair is never framed by its kinds**, at any extent,
+/// **A plane × cone pair is never framed by its kinds**,
 /// in any pose: its section is the value's, carried.
 #[test]
 fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
@@ -205,17 +209,12 @@ fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
         ),
     ] {
         let plane = plane_at(at, normal);
-        for extent in [
-            StraightExtent::Radii,
-            StraightExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 3.0)),
-        ] {
-            for (x, y) in [(&plane, &cone), (&cone, &plane)] {
-                let got = pair_section_straight_at(x, y, extent.clone(), b);
-                assert!(
-                    matches!(got, Err(StraightError::Desync(_))),
-                    "{what}: plane×cone by its kinds, got {got:?}"
-                );
-            }
+        for (x, y) in [(&plane, &cone), (&cone, &plane)] {
+            let got = pair_section_straight_at(x, y, b);
+            assert!(
+                matches!(got, Err(StraightError::Desync(_))),
+                "{what}: plane×cone by its kinds, got {got:?}"
+            );
         }
     }
 }
@@ -243,7 +242,7 @@ fn cone_placed(at: Placed) -> geom::Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
     geom::Surface::Cone {
         frame: geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     }
 }
 

@@ -96,8 +96,8 @@ pub type ArcShape = profile::ArcForm<TargetShape>;
 /// tags it carries (targets, arc modes, sides, senses, a split's
 /// count). It is the kernel's one value-free form
 /// ([`profile::StepForm`]) over the editor's targets and its traced
-/// heading, so the address a step is bound by and the walk the door
-/// asks ([`step_kernel`]) read the same thing.
+/// heading, so the address a step is bound by and the walk of a
+/// program's shape ([`step_kernel`]) read the same thing.
 pub type StepShape = profile::StepForm<TargetShape, PenStep>;
 
 /// A recorded step, values erased.
@@ -118,9 +118,10 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::Turn(_) => F::Turn,
         ProgramStep::Line(_) => F::Line,
         ProgramStep::LineTo(t) => F::LineTo(target_of_program(t)),
-        ProgramStep::ContinueTo(t) => F::ContinueTo(target_of_program(t)),
         ProgramStep::ArcTo(spec) => F::ArcTo(arc_of_program(spec)),
-        ProgramStep::TangentArcTo(t) => F::TangentArcTo(target_of_program(t)),
+        ProgramStep::EllipseTo {
+            winding, target, ..
+        } => F::EllipseTo(*winding, target_of_program(target)),
         ProgramStep::ArcOnto(t) => F::ArcOnto(target_of_program(t)),
         ProgramStep::Fillet(_) => F::Fillet,
         ProgramStep::FilletArc { spec, .. } => F::FilletArc(arc_of_program(spec)),
@@ -136,20 +137,16 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
 
 /// **How a step found from the pen lowers** ([`pen_run`]): the one map
 /// from a pen step's shape to what `crate::trace` lowers it to, read by
-/// that lowering, by the door's lattice ([`ProfileProgram::lattice`])
-/// and by an editor holding steps back ([`crate::trace::pen_order`]).
+/// that lowering and by the walk of a program's shape
+/// ([`ProfileProgram::structure`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran
     /// onto.
     Heading,
-    /// `line_to` (`wants_director`) or `continue_to` to a trace or a
-    /// coordinate: a `line` along the pen's heading, ending on the
-    /// trace (`onto_trace`) or at the coordinate.
+    /// `line_to` a trace or a coordinate: a `line` along the pen's
+    /// heading, ending on the trace (`onto_trace`) or at the coordinate.
     Leg {
-        /// Whether a director binds the heading (`line_to`), not the
-        /// incoming tangent (`continue_to`).
-        wants_director: bool,
         /// Whether it ends on a trace's crossing.
         onto_trace: bool,
     },
@@ -186,15 +183,10 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
     Some(match shape {
         F::Lowered(PenStep::AlongTrace) => PenRun::Heading,
         F::LineTo(t) if pen(t) => PenRun::Leg {
-            wants_director: true,
-            onto_trace: t == TargetShape::OnTrace,
-        },
-        F::ContinueTo(t) if pen(t) => PenRun::Leg {
-            wants_director: false,
             onto_trace: t == TargetShape::OnTrace,
         },
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,
-        F::TangentArcTo(t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
+        F::EllipseTo(_, t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
         _ => return None,
@@ -239,6 +231,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
         } => A::Center(*winding, target_of_program(target)),
         ProgramArcData::Sweep { side, .. } => A::Sweep(*side),
         ProgramArcData::ArcLen { side, .. } => A::ArcLen(*side),
+        ProgramArcData::End { target } => A::End(target_of_program(target)),
     }
 }
 
@@ -251,6 +244,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(steps) => steps.iter().map(shape_of_program).collect(),
             LoopProgram::Circle { .. } => vec![StepShape::Circle],
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
+            LoopProgram::Ellipse { .. } => vec![StepShape::Ellipse],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
             LoopProgram::Each { body, .. } => body.shape(),
         }

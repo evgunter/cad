@@ -839,11 +839,8 @@ fn delete_splices_by_continuation() {
     session.pump();
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), fillet)
         .into_iter()
-        .find(|name| {
-            matches!(name.path.as_slice(),
-                [RoleSeg::From { of, .. }] if *of.name() == edges[1])
-        })
-        .expect("the fillet carries a second edge of the copy");
+        .find(|name| *name == edges[1])
+        .expect("the fillet passes on a second edge of the copy");
     let chamfer = common::session_insert(
         &mut session,
         SessionOp::AddChamfer {
@@ -1202,14 +1199,12 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
 
 /// **Delete is the inverse two features deep** (PR 6581's review, R2
 /// M2): the bracket `B` and its world copy `C`; `G = fillet(C)`, then
-/// `K = chamfer(G)` on an edge `G` carries from `C`; then `F = fillet(B)`
-/// with its re-point accepted, which rebinds `K`'s edge inside `G`'s
-/// name. Deleting `F` carries that name back too: every row is well,
-/// and the document is the one before `F`.
+/// `K = chamfer(G)` on an edge of `C` that `G` passes on; then `F =
+/// fillet(B)` with its re-point accepted. Deleting `F` hands `C` back to
+/// `B`: every row is well, and the document is the one before `F`.
 ///
-/// *Breaks if* the splice's rebinds stop at selections whose body is a
-/// handed copy, missing names that carry a copy's entity in from deeper
-/// (`resolve::derivation_reads`).
+/// *Breaks if* `F`, or its delete, moves a name that both `F` and `G`
+/// pass on.
 #[test]
 fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
     let tol = Tol::witness();
@@ -1229,11 +1224,8 @@ fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
     session.pump();
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), g)
         .into_iter()
-        .find(|name| {
-            matches!(name.path.as_slice(),
-                [RoleSeg::From { of, .. }] if *of.name() == edges[1])
-        })
-        .expect("G carries a second edge of the copy");
+        .find(|name| *name == edges[1])
+        .expect("G passes on a second edge of the copy");
     let k = common::session_insert(
         &mut session,
         SessionOp::AddChamfer {
@@ -1490,8 +1482,8 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
     session.pump();
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), g)
         .into_iter()
-        .find(|name| matches!(name.path.as_slice(), [RoleSeg::From { .. }]))
-        .expect("a carried edge");
+        .find(|name| edges[1..].contains(name))
+        .expect("an edge that the fillet passes on");
     let k = common::session_insert(
         &mut session,
         SessionOp::AddChamfer {

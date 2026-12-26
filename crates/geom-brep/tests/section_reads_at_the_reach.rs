@@ -224,7 +224,7 @@ fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
     let alpha: f64 = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let axis = tilted(Vec3::unit_y());
     let big_r = 0.25;
@@ -402,7 +402,7 @@ fn stations_listed<T: Decide>(
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0).map(T::from_f64);
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0), v(Vec3::unit_x()), v(Vec3::unit_y())),
-        half_angle: geom::HalfAngle::fixture(T::from_f64((0.5 / station).atan())),
+        slope: geom::ConeSlope::fixture(T::from_f64(0.5 / station)),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -534,7 +534,7 @@ fn a_circle_past_the_window_is_held_to_the_wall_at_its_own_station() {
         let got = at(0.97);
         assert!(
             matches!(&got, Err(SectionError::Escalated(d))
-                if d.predicate.is_some_and(|p| p.starts_with(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()))),
+                if d.predicate.is_some_and(|p| p.name().starts_with(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()))),
             "1.05 off: got {got:?}"
         );
     }
@@ -558,7 +558,7 @@ fn the_swing_reads_both_ends_of_the_window() {
                     stations_listed::<T>(1.0, 0.9, (0.3 * zero, lean + turn), ((0.0, 0.0), 1.0));
                 assert!(
                     matches!(&got, Err(SectionError::Escalated(d))
-                        if d.predicate.is_some_and(|p| p.starts_with(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()))),
+                        if d.predicate.is_some_and(|p| p.name().starts_with(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()))),
                     "lean {lean:e}, turned {turn}: 1.25 zeros at an end, got {got:?}"
                 );
             }
@@ -589,7 +589,7 @@ fn the_swing_is_read_over_the_window_and_the_angles_at_the_far_side() {
         let zero = band().zero();
         let row = |got: &Result<[bool; 2], SectionError>, name: &str| {
             matches!(got, Err(SectionError::Escalated(d))
-                if d.predicate.is_some_and(|p| p.starts_with(name)))
+                if d.predicate.is_some_and(|p| p.name().starts_with(name)))
         };
         let far = (1.0_f64 + 400.0).sqrt() + 0.5;
         for m in SCALES {
@@ -659,7 +659,7 @@ fn a_parallel_pairs_swing_is_read_over_the_window() {
             let got = cylinder_cylinder_section(a, b, &ball(0.0, 21.0), band());
             assert!(
                 matches!(&got, Err(SectionError::Escalated(d))
-                    if d.predicate.is_some_and(|p| p.starts_with(geom_brep::CcDecision::ParallelGap.key()))),
+                    if d.predicate.is_some_and(|p| p.name().starts_with(geom_brep::CcDecision::ParallelGap.key()))),
                 "({label}): a window 21 either way swings the gap, got {got:?}"
             );
         }

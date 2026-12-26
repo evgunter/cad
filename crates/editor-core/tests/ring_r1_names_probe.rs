@@ -10,9 +10,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Evaluation, MeridianEnd, ProfileDoc, ProfileEdgeRef,
-    RecipeNodeId, RoleSeg, band, band_rim, evaluate, meridian_vertex,
+    RecipeNodeId, RoleSeg, band, band_rim, meridian_vertex,
 };
 use fixture::{ang, insert, minted, on_frame, revolve_about, table};
 use geom_core::Tol;

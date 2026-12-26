@@ -357,13 +357,10 @@ pub(crate) enum ArcFilletOutcome<T: Real> {
     /// have already fired, in that order — delegating is the LAST thing
     /// this helper does, exactly as the shipped constructor did.
     LineLine,
-    /// At least one circular leg: the resolved legs (their carriers are
-    /// what the door re-emits the trimmed piece along), the surviving
-    /// candidates and the undecided ones in enumeration order — the two
-    /// lists never both empty.
+    /// At least one circular leg: the surviving candidates and the
+    /// undecided ones in enumeration order — the two lists never both
+    /// empty.
     Arc {
-        /// `[incoming, outgoing]`, resolved at the corner.
-        legs: [Leg<T>; 2],
         /// The corner-side, fitting candidates, in construction order.
         survivors: Vec<ArcFilletCandidate<T>>,
         /// The corner-side candidates whose fit is undecided on a leg
@@ -533,10 +530,8 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
     /// the escalation answers only where no other corner of the pair
     /// builds.
     OverrunUndecided(Escalation),
-    /// The band could not be formed. Not ε alone: this arm carries
-    /// [`Band::linear`]'s two, which need a near-`f64::MAX` ε or a
-    /// subnormal one with a K near 1 — stated with their conditions at
-    /// that constructor, and not restated here.
+    /// The band could not be formed, on the conditions
+    /// [`Band::linear`] states.
     Band(BandError),
 }
 
@@ -776,9 +771,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                 (leg_in.toward_joint(center, sgn) + leg_out.toward_joint(center, sgn)).norm();
             let reach = tol.rounding_reach();
             let arm = geom_core::Lever::<T>::session_box().length();
-            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — arc_fillet_trims:
-            //   an f64 reach in the room's T arithmetic
-            let reach_t = T::from_computed(reach);
+            let reach_t = reach.at::<T>();
             let room = reach_t * chord - (arm + arm);
             if decide(
                 Gate::FilletHalfTurn,
@@ -790,7 +783,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             {
                 half_turn.get_or_insert(ArcTrimRefusal::NearHalfTurn {
                     chord,
-                    reach,
+                    reach: reach.get(),
                     recourse: HalfTurnRecourse::of(
                         &leg_in,
                         &leg_out,
@@ -947,7 +940,6 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     }
     if survivors.is_empty() && !pending.is_empty() {
         return Ok(ArcFilletOutcome::Arc {
-            legs: [leg_in, leg_out],
             survivors,
             undecided: pending,
         });
@@ -996,7 +988,6 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         });
     }
     Ok(ArcFilletOutcome::Arc {
-        legs: [leg_in, leg_out],
         survivors,
         undecided: pending,
     })
@@ -1065,8 +1056,7 @@ pub(crate) struct ArcCarrier<T: Real> {
     pub center: Point2<T>,
     /// Its radius, |corner − center|.
     pub radius: T,
-    /// The leg's sense, as authored (for re-emitting the trimmed piece
-    /// through `arc_to_center`).
+    /// The leg's sense, as authored.
     pub sweep: ArcSweep,
     /// The corner's angular coordinate on the carrier (radians).
     pub corner_angle: T,

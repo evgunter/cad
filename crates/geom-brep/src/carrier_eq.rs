@@ -16,7 +16,7 @@
 //! | sphere | centre, radius | `CarrierEqRead::SphereCenter`, `CarrierEqRead::SphereRadius` |
 //! | cylinder | axis line, radius | `CarrierEqRead::CylAxisParallel` (·arm), `CarrierEqRead::CylAxisOffset`, `CarrierEqRead::CylRadius` |
 //! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `TorusDatum::AxisTilt` (·the larger major radius), `TorusDatum::Centre`, `TorusDatum::MajorRadius`, `TorusDatum::MinorRadius`, `TorusCoincidenceRead::Coincident` |
-//! | cone | apex, axis line, half-angle | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (·arm) |
+//! | cone | apex, axis line, slope | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (the sine of the half-angles' difference, ·arm) |
 //!
 //! The lever arms: an ANGULAR margin (two normalized directions
 //! crossed) is dimensionless, so it is metered at the extent over which
@@ -330,7 +330,7 @@ pub enum CarrierDesc<T: geom_core::Real> {
         /// pipe wall) rather than into it (a toroidal cavity).
         outward: bool,
     },
-    /// A cone, by apex, the unit axis direction, and the half-angle. The
+    /// A cone, by apex, the unit axis direction, and the slope. The
     /// carrier is the DOUBLE cone: a face's chart may place it on either
     /// nappe, so the axis is a LINE and its direction sign carries no
     /// material information. Angular data are metered from the apex,
@@ -340,8 +340,8 @@ pub enum CarrierDesc<T: geom_core::Real> {
         apex: Point3<T>,
         /// The unit axis direction.
         axis: UnitVec3<T>,
-        /// The half-angle between the axis and the generators, radians.
-        half_angle: T,
+        /// The slope of the generators off the axis.
+        slope: geom::ConeSlope<T>,
         /// Whether the face's outward normal points AWAY from the axis
         /// (a spike) rather than toward it (a countersink). The chart
         /// normal points away from the axis on both nappes.
@@ -408,7 +408,8 @@ macro_rules! inventory_named {
 /// ([`CarrierDesc`]): the `Rest` table's inventory. A face on any other
 /// kind (a spline, a fitted surface) has no description to compare
 /// (`carrier_pair::PairUnread::OutsideInventory`), and is not
-/// declarable.
+/// declarable, save beside a spline face where it is one: two of them are
+/// read on their nets ([`crate::one_net`]).
 pub const INVENTORY: [geom::SurfaceKind; 5] = [
     geom::SurfaceKind::Plane,
     geom::SurfaceKind::Sphere,
@@ -593,13 +594,13 @@ fn ladder_reading<T: Decide>(
             CarrierDesc::Cone {
                 apex: p1,
                 axis: a1,
-                half_angle: t1,
+                slope: t1,
                 outward: w1,
             },
             CarrierDesc::Cone {
                 apex: p2,
                 axis: a2,
-                half_angle: t2,
+                slope: t2,
                 outward: w2,
             },
         ) => data_rungs(
@@ -635,7 +636,7 @@ pub fn pair_door_reading<T: Decide>(
     extent: &ConsumedExtent<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
-    pair_door_reading_over(c1, c2, extent, &FacesReach::none(), band)
+    pair_door_reading_over(c1, c2, extent, FacesReach::none, band)
 }
 
 /// [`pair_door_reading`] with two planes' displacement read over the
@@ -653,7 +654,9 @@ pub fn pair_door_reading<T: Decide>(
 /// the consumed extent; DESIGN `[coincidence.door]`). Each face lies in
 /// the ball, so on two planes the faces' reading is that region's, from
 /// above, where the ball's bounds it over the whole ball. The door reads
-/// the faces' geometry itself: no caller hands it a bound.
+/// the faces' geometry itself: no caller hands it a bound. `faces` is
+/// asked, and what its reading decides logged, only for two planes the
+/// ladder has read as one.
 ///
 /// # Errors
 ///
@@ -662,14 +665,14 @@ pub fn pair_door_reading_over<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     extent: &ConsumedExtent<T>,
-    faces: &FacesReach<T>,
+    faces: impl FnOnce() -> FacesReach<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
             let over_faces = match (c1, c2) {
                 (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
-                    faces.sup(&PlaneGap::of(p1, p2, relation))
+                    faces().sup(&PlaneGap::of(p1, p2, relation))
                 }
                 _ => None,
             };
@@ -791,11 +794,11 @@ pub fn cylinder_data_at<T: Decide>(
 }
 
 /// The cone's data: the apexes' separation, and the axis lines'
-/// parallelism and the half-angles' difference, each levered at `arm`,
-/// the reach from the apex.
+/// parallelism and the half-angles' difference, each by its sine
+/// levered at `arm`, the reach from the apex.
 fn cone_data<T: Decide>(
-    (p1, a1, t1): (Point3<T>, Vec3<T>, T),
-    (p2, a2, t2): (Point3<T>, Vec3<T>, T),
+    (p1, a1, t1): (Point3<T>, Vec3<T>, geom::ConeSlope<T>),
+    (p2, a2, t2): (Point3<T>, Vec3<T>, geom::ConeSlope<T>),
     arm: geom_core::Lever<T>,
 ) -> Vec<Datum<T>> {
     vec![
@@ -804,7 +807,10 @@ fn cone_data<T: Decide>(
             CarrierEqRead::ConeAxisParallel,
             Margin::levered(a1.cross(a2).norm(), arm),
         ),
-        (CarrierEqRead::ConeHalfAngle, Margin::levered(t1 - t2, arm)),
+        (
+            CarrierEqRead::ConeHalfAngle,
+            Margin::levered(t1.sine_from(t2), arm),
+        ),
     ]
 }
 
@@ -916,12 +922,12 @@ fn at_consumed_extent<T: geom_core::Real>(
 ///   axis) plus `t` times the reach from `p` or from its foot on the
 ///   first axis, whichever is farther (so it holds from either axis),
 ///   plus the radius difference;
-/// - cone — the apexes' separation plus `t` and the half-angles'
-///   difference, times the reach from either apex, whichever is
-///   farther: a point at distance `s` from one apex has a partner on
-///   the other cone at the same distance from its apex, on the nappe
-///   `t` turns its own to, its generator turned by no more than those
-///   two angles;
+/// - cone — the apexes' separation plus `t` and the sine of the
+///   half-angles' difference, times the reach from either apex,
+///   whichever is farther: `t` turns a point at distance `s` from one
+///   apex to one at that distance from the other, in a meridian of the
+///   other cone, and its foot on that meridian's generator is `s` times
+///   the sine away;
 /// - torus — the pair's coincidence already stands on its own bound
 ///   ([`crate::tori_coincide`]), and reads nothing more here.
 fn coincident_over_extent<T: Decide>(
@@ -1059,20 +1065,21 @@ fn reading<T: Decide>(
             CarrierDesc::Cone {
                 apex: p1,
                 axis: a1,
-                half_angle: t1,
+                slope: t1,
                 ..
             },
             CarrierDesc::Cone {
                 apex: p2,
                 axis: a2,
-                half_angle: t2,
+                slope: t2,
                 ..
             },
         ) => {
             let apart = (p1 - p2).norm();
             let arm = reach.lever_from_either(p1, p2);
             let core = apart
-                + Margin::levered(line_tilt(a1.get(), a2.get()) + (t1 - t2).abs(), arm).value();
+                + Margin::levered(line_tilt(a1.get(), a2.get()) + t1.sine_from(t2).abs(), arm)
+                    .value();
             (CONE_REACH, core)
         }
         _ => return None,
@@ -1174,7 +1181,7 @@ fn data_rungs<T: Decide>(
             unreachable!("every curved kind's ladder reads at least one datum")
         }
         IdentityLadder::Undecided(diag) => Err(CarrierEqError::Undecided {
-            coincidence: CoincidenceMeasure::not_zero(diag),
+            coincidence: CoincidenceMeasure::not_zero(diag.erased()),
             // The alignment this traversal was run under.
             relation: same,
         }),
@@ -1247,7 +1254,7 @@ pub mod fixtures {
         CarrierDesc::Cone {
             apex: Point3::from_array(apex),
             axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
-            half_angle,
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
             outward,
         }
     }
@@ -1492,7 +1499,7 @@ mod tests {
                 ),
             ],
         );
-        match pair_door_reading_over(&a, &b, &extent, &faces, band()) {
+        match pair_door_reading_over(&a, &b, &extent, || faces.clone(), band()) {
             Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                 relation: CarrierRelation::SameOriented,
                 ..
@@ -1509,7 +1516,7 @@ mod tests {
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
         let s2 = sphere([0.6 * e, 0.0, 0.0], 2.0 + 0.6 * e, true);
         assert_eq!(
-            pair_door_reading_over(&s1, &s2, &extent, &faces, band()),
+            pair_door_reading_over(&s1, &s2, &extent, || faces.clone(), band()),
             pair_door_reading(&s1, &s2, &extent, band()),
             "a sphere pair reads the ball"
         );
@@ -1757,9 +1764,10 @@ mod tests {
     /// the farther apex.** Apexes at `(3, 0, 0)` and `(0, 5, 0)` and the
     /// unit ball about the origin: the reach is 4 from the first and 6
     /// from the second, so the arm is 6 in either order, and the
-    /// displacement bound is the apexes' separation plus the half-angles'
-    /// difference over it. Red against the first apex's reach alone (4)
-    /// and against that reach widened by the separation (`4 + √34`).
+    /// displacement bound is the apexes' separation plus the sine
+    /// of the half-angles' difference over it. Red against the first apex's
+    /// reach alone (4) and against that reach widened by the separation (`4 +
+    /// √34`).
     #[test]
     fn two_cones_are_levered_from_the_farther_apex() {
         let ball = unit_ball([0.0, 0.0, 0.0]);
@@ -1772,7 +1780,7 @@ mod tests {
             let arm = consumed_arm(a, b, ball).length();
             assert!((arm - 6.0).abs() < 1e-9, "{arm}");
             let (_, upper) = reading(a, b, ball).expect("two cones");
-            let want = 34.0_f64.sqrt() + 0.01 * 6.0;
+            let want = 34.0_f64.sqrt() + 0.01_f64.sin() * 6.0;
             assert!((upper - want).abs() < 1e-9, "{upper} against {want}");
         }
     }

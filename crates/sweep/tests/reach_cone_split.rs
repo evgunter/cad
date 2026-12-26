@@ -81,7 +81,7 @@ const FRUSTUM_VOLUME: f64 = 7.0 * PI / 12.0;
 /// A cut normal minted the way a caller holding a direction mints one.
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).expect("a cut normal has a length")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a cut normal has a length")
 }
 
 /// The plane through `(0, qy, 0)` with normal `(sin φ, cos φ, 0)`.
@@ -290,17 +290,13 @@ fn cuts_through_a_cap_and_the_apex_region() {
     }
 }
 
-/// The two halves of a frustum cut along an open conic, the upper of
-/// volume `oracle`: each certified enclosure holds its volume, and is no
-/// wider than the pinned resolution admits over the frustum's area, which
-/// is under `8`. Such a half's faces are bounded by a spline, so its
+/// The two halves of a solid cut along an open conic, of the volumes
+/// `wants`: each certified enclosure holds its volume, and is no wider than
+/// the pinned resolution admits over the solid's area, which is under `8`. Such a half's faces are bounded by a spline, so its
 /// volume is an enclosure and not a closed form.
-fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), oracle: f64) {
+fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), wants: (f64, f64)) {
     let tol = Tol::witness();
-    for (side, half, want) in [
-        ("above", above, oracle),
-        ("below", below, FRUSTUM_VOLUME - oracle),
-    ] {
+    for (side, half, want) in [("above", above, wants.0), ("below", below, wants.1)] {
         let half = sweep::test_support::finished(what, half.clone(), tol);
         let m = topo::test_support::pinned_volume(what, &half, tol);
         println!(
@@ -331,19 +327,13 @@ fn cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes() {
             (1.5, 0.2),
         ] {
             let what = format!("{name}, phi {phi}, through y = {qy}");
-            let result = split(
-                &sweep::test_support::finished("the operand", f.body.clone(), Tol::witness()),
-                &plane(phi, qy),
-                Tol::witness(),
-            )
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what}: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
-            let (above, below) = halves(&result, &what);
-            spline_halves_hold(&what, (&above, &below), slice_oracle(f.r, phi, qy));
+            splits_open(
+                &what,
+                (&f.body, FRUSTUM_VOLUME),
+                (Point3::new(0.0, qy, 0.0), phi),
+                geom_core::Affine3::identity(),
+                slice_oracle(f.r, phi, qy),
+            );
         }
     }
 }
@@ -356,24 +346,113 @@ fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
     for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
         for x in [0.3, 0.7] {
             let what = format!("{name}, x = {x}");
-            let cut = SplitPlane {
-                origin: Point3::new(x, 0.0, 0.0),
-                normal: unit(Vec3::unit_x()),
-            };
-            let result = split(
-                &sweep::test_support::finished("the operand", f.body.clone(), Tol::witness()),
-                &cut,
-                Tol::witness(),
-            )
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what}: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
-            let (above, below) = halves(&result, &what);
-            spline_halves_hold(&what, (&above, &below), past_line(f.r, |_| x));
+            splits_open(
+                &what,
+                (&f.body, FRUSTUM_VOLUME),
+                (Point3::new(x, 0.0, 0.0), FRAC_PI_2),
+                geom_core::Affine3::identity(),
+                past_line(f.r, |_| x),
+            );
         }
+    }
+}
+
+/// `body` cut by the plane through `at` of normal `(sin φ, cos φ, 0)`,
+/// both first carried by `pose`: the halves are valid at every tier and
+/// their volumes are `oracle` and the rest of `volume`.
+fn splits_open(
+    what: &str,
+    (body, volume): (&Body<f64>, f64),
+    (at, phi): (Point3<f64>, f64),
+    pose: geom_core::Affine3<f64>,
+    oracle: f64,
+) {
+    let tol = Tol::witness();
+    let rigid = geom_core::test_support::rigid(&pose, tol);
+    let placed = topo::transform_rigid(body, &rigid).unwrap();
+    let normal = pose.transform_vector(Vec3::new(phi.sin(), phi.cos(), 0.0));
+    let cut = SplitPlane {
+        origin: pose.transform_point(at),
+        normal: unit(normal),
+    };
+    let result = split(
+        &sweep::test_support::finished("the operand", placed, tol),
+        &cut,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build)));
+    let (above, below) = halves(&result, what);
+    spline_halves_hold(what, (&above, &below), (oracle, volume - oracle));
+}
+
+/// **An open conic's split holds wherever the body stands**: turned about
+/// an axis askew to all three and moved off the origin.
+#[test]
+fn an_open_conics_split_holds_moved_and_turned() {
+    let pose = geom_core::Affine3::translation(Vec3::new(3.1, -1.7, 2.3))
+        * geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            Vec3::new(0.48, 0.6, 0.64),
+            0.83,
+        );
+    for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
+        for (phi, qy) in [(FRAC_PI_2 - alpha(), 0.5), (1.3, 0.5)] {
+            let what = format!("{name}, phi {phi}, through y = {qy}, moved");
+            let at = Point3::new(0.0, qy, 0.0);
+            let oracle = slice_oracle(f.r, phi, qy);
+            splits_open(&what, (&f.body, FRUSTUM_VOLUME), (at, phi), pose, oracle);
+        }
+        for x in [0.3, 0.7] {
+            let what = format!("{name}, x = {x}, moved");
+            let at = Point3::new(x, 0.0, 0.0);
+            let oracle = past_line(f.r, |_| x);
+            splits_open(
+                &what,
+                (&f.body, FRUSTUM_VOLUME),
+                (at, FRAC_PI_2),
+                pose,
+                oracle,
+            );
+        }
+    }
+}
+
+/// **A plane near a cone's axis splits it**, on a cone whole to its apex:
+/// the hyperbola turns within `d` of the apex and runs down either side.
+#[test]
+fn a_cut_near_a_whole_cones_axis_splits_it() {
+    let cone = revolved(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+    for d in [3e-2, 1e-2, 1e-4] {
+        if d < 1e3 * Tol::witness().eps() {
+            println!("SKIPPED d {d:e}: in reach of the band");
+            continue;
+        }
+        let oracle = past_line(|y| 1.0 - y, |_| d);
+        splits_open(
+            &format!("a whole cone at x = {d:e}"),
+            (&cone, PI / 3.0),
+            (Point3::new(d, 0.0, 0.0), FRAC_PI_2),
+            geom_core::Affine3::identity(),
+            oracle,
+        );
+    }
+}
+
+/// **A tilt near the parabola's splits on its own conic**: an ellipse a
+/// little to one side, a hyperbola a little to the other, neither closing
+/// nor turning inside the frustum.
+#[test]
+fn a_tilt_near_the_parabola_splits() {
+    let f = narrowing();
+    for off in [-1e-3, -1e-5, 1e-5, 1e-3] {
+        let phi = FRAC_PI_2 - alpha() + off;
+        splits_open(
+            &format!("{off:e} past the parabola's tilt"),
+            (&f.body, FRUSTUM_VOLUME),
+            (Point3::new(0.0, 0.5, 0.0), phi),
+            geom_core::Affine3::identity(),
+            slice_oracle(f.r, phi, 0.5),
+        );
     }
 }
 
@@ -396,7 +475,7 @@ fn a_tilt_in_the_parabolas_band_escalates() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneConeType.key()),
+            Some(geom_brep::SectionPoseRead::PlaneConeType.erased()),
             "{k}ε"
         );
     }
@@ -646,7 +725,7 @@ fn steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt() {
                 }
                 Err(ref e)
                     if alpha == 1.3
-                        && test_utils::kernel_limit::at_row(eps, &[1e-12])
+                        && test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()])
                         && format!("{e:?}").contains("KernelLimit") =>
                 {
                     test_utils::vacuity::stood_down(

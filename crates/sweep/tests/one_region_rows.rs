@@ -97,7 +97,7 @@ struct Frame {
 #[derive(Clone, Copy)]
 enum Kind {
     Cylinder { radius: f64 },
-    Cone { half_angle: f64 },
+    Cone { slope: geom::ConeSlope<f64> },
     Sphere { radius: f64 },
     Torus { major: f64, minor: f64 },
 }
@@ -116,16 +116,9 @@ impl Frame {
                     },
                 )
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (
-                    apex,
-                    axis,
-                    u_ref,
-                    Kind::Cone {
-                        half_angle: half_angle.get(),
-                    },
-                )
+                (apex, axis, u_ref, Kind::Cone { slope })
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -173,7 +166,7 @@ impl Frame {
         let s = s + self.shift;
         match self.kind {
             Kind::Cylinder { radius } => (s, radius),
-            Kind::Cone { half_angle } => (s * half_angle.cos(), s * half_angle.sin()),
+            Kind::Cone { slope } => (s * slope.cos(), s * slope.sin()),
             Kind::Sphere { radius } => (-radius * s.cos(), radius * s.sin()),
             Kind::Torus { major, minor } => (minor * s.sin(), major + minor * s.cos()),
         }
@@ -239,7 +232,12 @@ fn circle_arc<T: Scalar>(
         geom_core::Size::fixture(T::from_f64(radius)),
         vc(u_ref),
     );
-    EdgeCurveSpec::arc_of_circle(carrier, T::from_f64(t0), T::from_f64(t1)).expect("an arc")
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        T::from_f64(t0),
+        T::from_f64(t1),
+    )
+    .expect("an arc")
 }
 
 /// The face of `body` on the surface `kind` picks, and its frame turned
@@ -526,9 +524,11 @@ fn a_cone_band_refuses_a_window_beyond_its_rim() {
 /// against the face's outer loop: the honest window over tube angles
 /// `±0.2` raises no region finding, and the misplaced one over
 /// `[0.6, 0.8]`, past the rim at `0.41` and short of the apex at `1.05`,
-/// is refused on the sheet face. (The volume lane reads no ring on a
-/// curved face, so only the region arm's findings are compared.) Red if
-/// tier 3 reads a sheet face's cycles wrongly, or leaves them unread.
+/// is refused on the sheet face. No volume lane reads a ring on a
+/// spindle's sheet, so the honest one's only finding is
+/// `RingOnCurvedFace` on it. Red if tier 3 reads a sheet face's cycles
+/// wrongly, or leaves them unread, or if the volume walk hands a ringed
+/// sheet to a lane that reads one loop.
 #[test]
 fn a_lemon_band_refuses_a_window_beyond_its_rim() {
     let h = 0.4_f64;
@@ -562,6 +562,17 @@ fn a_lemon_band_refuses_a_window_beyond_its_rim() {
         region_findings(&honest),
         [],
         "the window in the face validates"
+    );
+    let honest = topo::validate_geometric(&honest, tol()).expect_err("no volume lane");
+    assert!(
+        matches!(
+            honest.as_slice(),
+            [ValidationError::VolumeUncomputable {
+                source: topo::MassPropsError::RingOnCurvedFace { face: f },
+                ..
+            }] if *f == face
+        ),
+        "the ringed sheet's volume is refused by name: {honest:?}"
     );
     let errors = region_findings(&misplaced);
     assert!(
@@ -1057,8 +1068,9 @@ fn a_torus_window_read_in_band_escalates_with_its_margin_at_the_certified_scalar
 /// so the ring read against the pair passes; each parallel read against
 /// the ring alone lies outside the rectangle, off the face's side, and is
 /// refused. Drop those two readings and the wall draws no finding. The
-/// plug, its outer loop now wound as a ring, is check 6's
-/// (`CurvedSenseInverted`), a different face.
+/// plug, its outer loop now wound as a ring, is by its bit all of the torus
+/// outside it, which is check 6's (`TorusFaceOutsideItsLoops`), a different
+/// face.
 fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
     let at_f64 = donut::<f64>();
     let (face64, frame) = wall(&at_f64, is_torus);
@@ -1090,10 +1102,13 @@ fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
             )),
         "[{scalar}] the wall is refused at the pair's vertices, read against the ring: {errors:?}"
     );
+    // The plug's bit is turned, and with it the torus is claimed twice.
     assert!(
-        elsewhere
-            .iter()
-            .all(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if *f == plug)),
+        elsewhere.iter().all(|e| matches!(
+            e,
+            ValidationError::TorusFaceOutsideItsLoops { face: f }
+            | ValidationError::SeamRegionOvercovered { face: f, times: 2 } if *f == plug
+        )),
         "[{scalar}] nothing else refuses but check 6 on the plug: {errors:?}"
     );
 }

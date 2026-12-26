@@ -2,10 +2,11 @@
 id: a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area
 kind: issue
 title: A sphere face's closed-form flux cancels R·Area against c·A⃗ by h/R, and its area's level difference cancels near a pole, so a thin cap's volume reads wrong and its certified enclosure straddles zero
-status: open
+status: closed
 opened: 2026-10-10
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -78,8 +79,9 @@ passes only because its slack is `1e-15 × 5.2e5`.
 
 ## Not covered by
 
-- **`sphere-rim-level-cosine-cancels-near-a-pole`.** That row is the
-  rim-level DECISION meter's `√(1 − s²)`. This row is the measured flux
+- **`sphere-rim-level-cosine-cancels-near-a-pole`** (merged into
+  `the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller`).
+  That is the rim-level DECISION meter's `√(1 − s²)`, which only tests read now. This row is the measured flux
   and area.
 - **FLUX's `sphere-flux-arm-carries-two-closed-forms-for-one-face-kind`.**
   Its Gauss–Bonnet arm keeps the same `R·Area + c·A⃗` shape, so the flux

@@ -4,7 +4,7 @@ kind: issue
 title: The sampler's own error has three spellings and no shared home: the crate all three reach is geom-core
 status: open
 opened: 2026-09-21
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -74,7 +74,7 @@ absorbs there is a proven certificate escape (+3.07e-16 relative), not
 sampler rounding. TESS-2 (`docs/TESS-2-SPEC.md`) fixes the certificate
 and measures the sampler error over a bilinear census so this row can
 size the allowance from data; the falsifier-side consequence is
-`work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-
+`work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-
 sampler-error.md`.
 
 ## A measured number for the rule, from TESS-2 (2026-09-22)
@@ -86,7 +86,7 @@ against the exact rational truth at the sampler's own argmax,
 `|sampled − truth|` in ulps of the certified figure: median 0.13–0.30,
 p99 1.07–1.47, max 1.39–2.75 across three independent draws (the full
 table and the draws are on
-`work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
+`work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
 The house 64 is 23x to 43x that — the same order as the factor the
 rehearsal site measured by a different route, which is the sharper form
 of this row's point: two independent measurements of the same obligation
@@ -111,3 +111,7 @@ the kernel).
 ## Re-homed from FLUX to SCALAR (2026-10-10)
 
 (FLUX orchestrator) FLUX measured 125.5 budget points against 30 and was cut on its priority seam: FLUX kept the curved closed-form arms. SCALAR collects the scalar doors and the readers over them: the certified-door family, the margin and recourse readers, the unit-direction doors, and the box driver's readings. The id and the body above are unchanged; the move may have set `priority`, `cost` or `status` in the header.
+
+## 2026-12-24, tracker clean-up
+
+P3 to P4. The body calls the `mesh/src/nurbs_cert.rs` site production, but `SAMPLER_ULPS` sits in that file's `#[cfg(test)]` module, so all three sites are test allowances and `test-utils` can be the home.

@@ -17,11 +17,12 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
     RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
-    StableName, evaluate, names::Entry, names::Qualifier, resolve::Diagnosis,
-    resolve::RecipeEditRef, resolve::apply_with_names, resolve::rebind_suggestions,
+    StableName, names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
+    resolve::apply_with_names, resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -41,7 +42,7 @@ fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evalua
     evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
 }
 
-fn block(
+pub(crate) fn block(
     doc: ProfileDoc,
     (x0, x1): (f64, f64),
     (y0, y1): (f64, f64),
@@ -59,6 +60,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -87,7 +89,7 @@ fn twin(doc: ProfileDoc, extrude: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     };
     let mut doc = doc;
     for id in [profile, extrude] {
-        let slots = doc.node(id).expect("held").slots();
+        let slots = doc.node(id).expect("held").own_slots();
         for slot in slots {
             let var = doc.slot(id, slot).expect("a slot reads a variable");
             if doc.var_name(var).is_none() {
@@ -287,6 +289,7 @@ fn tied_name_resolves_ambiguous_with_the_tie_witness() {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -426,15 +429,15 @@ fn a_vanished_join_diagnoses_honestly_with_tombstone() {
         panic!("expected Vanished, got {:?}", f.error);
     };
     assert_eq!(*name, probe);
-    // The union's two runs part where its pruning queries hand on other
-    // candidates (the slid block leaves the other's boxes), before any
-    // choice turns: no flip is on the record, so the diagnosis names
-    // the union's face-pair query where the runs parted, and never a
-    // flip read off decisions about different pairs (N5's first turn).
+    // The union's two runs differ first at a face pair that one glues and
+    // the other does not (the slid block leaves the other's faces): no
+    // sign turns, so the diagnosis names the union's face-pair search,
+    // and never a flip read off decisions about different pairs (N5's
+    // first turn).
     assert!(
         matches!(
             diagnosis,
-            Diagnosis::Parted { node, site, step: 0 }
+            Diagnosis::Parted { node, site, .. }
                 if *node == s.union && site.name == "bool_glue_pairs"
         ),
         "{diagnosis:?}"
@@ -907,7 +910,8 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
-        | RoleSeg::ConventionalVertex(x) => under(x),
+        | RoleSeg::ConventionalVertex(x)
+        | RoleSeg::Copy(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
         RoleSeg::CrossingVertex { edge, sense } => under(edge) || sensed(sense, &under),
@@ -946,6 +950,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Cap(_)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Lateral(_)
@@ -964,7 +969,10 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::LoftWall(_)
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
-        | RoleSeg::LoftSectionVertex(..) => false,
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..) => false,
     })
 }
 
@@ -1054,6 +1062,7 @@ fn suggestions_never_offer_wall_phantoms_and_are_kind_filtered() {
         Node::Extrude {
             profile: bp.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, tr) = fixture::slid(doc, _a, band, [0.0, 0.0, -0.5]);
@@ -1276,7 +1285,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let mentions = |m: RecipeNodeId| {
         table
             .iter()
-            .any(|(name, _)| editor_core::resolve::derivation_nodes(name).contains(&m))
+            .any(|(name, _)| editor_core::test_support::derivation_nodes(name).contains(&m))
     };
     assert!(
         mentions(twin),

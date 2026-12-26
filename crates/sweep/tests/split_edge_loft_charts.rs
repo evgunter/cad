@@ -37,10 +37,16 @@ fn line_prism() -> Body<f64> {
             v(0.0, 2.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[sq(), sq()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[sq(), sq()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the prism builds")
+    .body
+    .into_body()
 }
 
 /// A bulged-profile prism: one profile edge is an arc, so that wall's
@@ -60,10 +66,16 @@ fn bulged_prism() -> Body<f64> {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[bulged(), bulged()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the bulged prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[bulged(), bulged()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the bulged prism builds")
+    .body
+    .into_body()
 }
 
 fn kind(p: &Pcurve<f64>) -> &'static str {
@@ -140,7 +152,7 @@ fn a_split_edges_description_carries_the_parents_image() {
     // (`work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`).
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a split edge's description carries the parent's image",
         &["the fixtures hold an edge described by an iso image: 0"],
         a_split_edges_description_carries_the_parents_image_row,

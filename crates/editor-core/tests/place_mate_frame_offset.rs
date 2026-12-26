@@ -219,7 +219,7 @@ fn a_parameter_drives_a_value_and_the_solved_pose_moves() {
     assert!(
         doc.node(m.placement)
             .expect("the placement")
-            .slots()
+            .own_slots()
             .contains(&SlotId::ValueSlide { constraint: vx.id }),
         "the value's number is the placement's slot"
     );
@@ -232,7 +232,7 @@ fn a_parameter_drives_a_value_and_the_solved_pose_moves() {
             value: FreeValue::Continuous(2.0),
         },
     );
-    let second = editor_core::evaluate::<f64>(
+    let second = editor_core::test_support::evaluate::<f64>(
         &moved,
         Some(&first),
         &editor_core::CancelToken::new(),

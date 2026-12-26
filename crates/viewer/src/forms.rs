@@ -14,9 +14,9 @@
 //! behind the enum beside it. A vocabulary the KERNEL owns is not
 //! mirrored at all: the boolean operations, the path verbs, the arc
 //! modes and the target forms are drawn from the kernel's own `ALL`
-//! and only their words are written here, at an exhaustive match (the
-//! verbs' phrases at `crate::sketch::verb_phrase`, beside the other
-//! words a profile's rows say). What
+//! and only the words of the first are written here, at an exhaustive
+//! match (the profile's are the kernel's too, `profile::Verb::phrase`
+//! and its siblings, which its own refusals say). What
 //! no compiler holds is a DELIBERATELY PARTIAL list, which claims no
 //! completeness and so cannot be held to it (`partial_mirror!`,
 //! `crates/viewer/src/vocab.rs`, holds such a list to the weaker thing
@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, ArcSide, ArcSweep, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, ReadAs, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -72,16 +72,19 @@ impl PatternLayoutChoice {
 }
 
 pub(crate) use crate::combine::boolean_op_label;
-pub(crate) use crate::nodes::split_half_label;
 
 vocabulary! {
     /// The profile editor's add-loop choices: the templates a loop
     /// starts as (`crate::drafts::template_steps`) — one complete-loop
-    /// step, a circle or a rectangle, or a chain of verbs to edit.
+    /// step, a circle, an ellipse or a rectangle, or a chain of verbs to edit.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum ShapeKind {
         /// A circle.
         Circle = "circle",
+        /// A whole ellipse. *Not yet:* beside another loop it draws and
+        /// the profile refuses it, naming the pair
+        /// (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
+        Ellipse = "ellipse",
         /// A centred rectangle.
         Rectangle = "rectangle",
         /// A chain of authoring verbs — the whole PATHS vocabulary.
@@ -90,37 +93,6 @@ vocabulary! {
 
     /// Every template with its label, in the add-loop row's order.
     pub(crate) const ALL;
-}
-
-/// The word the arc-mode picker shows for a mode of the KERNEL's
-/// [`ArcMode`], whose `ALL` the picker offers.
-///
-/// **A match, not a table**, for the reason [`boolean_op_label`] is
-/// one: a mode the vocabulary gains reaches the picker from
-/// `ArcMode::ALL` with no membership edit here, and its word from
-/// this match.
-/// The verbs' phrases are the same kind of match,
-/// `crate::sketch::verb_phrase`: `profile::Verb`'s own `Display` is the
-/// method name, for API readers.
-pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
-    match mode {
-        ArcMode::Radius => "radius",
-        ArcMode::Bulge => "bulge",
-        ArcMode::Via => "via",
-        ArcMode::Center => "centre",
-        ArcMode::Sweep => "sweep",
-        ArcMode::ArcLen => "arc length",
-    }
-}
-
-/// The word a target control shows for a form of the KERNEL's
-/// [`TargetKind`] — [`arc_mode_label`]'s rule, one level down.
-pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
-    match kind {
-        TargetKind::Point => "point",
-        TargetKind::Start => crate::sketch::START_LABEL,
-        TargetKind::StartArriving => "Start, arriving tangent",
-    }
 }
 
 /// What a mode's choice says on hover: what the arc is given by.
@@ -143,8 +115,28 @@ pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
             "By its radius, which way it bends and its length along the curve: where it ends \
              follows."
         }
+        ArcMode::End => {
+            "By where it ends alone: it leaves along the path's direction, and how it bends \
+             follows."
+        }
     }
 }
+
+/// **A mode's choice on hover**: what it means ([`arc_mode_meaning`]), and
+/// in a path, for an arc given by its end alone, what an edit of an earlier
+/// leg does to it: a path's other steps go along with that leg, and this
+/// end is a point of its own.
+pub(crate) fn arc_mode_hover(mode: ArcMode, read: ReadAs) -> String {
+    let meaning = arc_mode_meaning(mode);
+    match (mode, read) {
+        (ArcMode::End, ReadAs::Path) => format!("{meaning}\n{END_STAYS}"),
+        _ => meaning.to_owned(),
+    }
+}
+
+/// See [`arc_mode_hover`].
+const END_STAYS: &str = "Its end stays where it is when an earlier leg moves, so its bend \
+     changes. \"Add bend\" makes one that keeps its radius and its turn.";
 
 /// What a target's choice says on hover: where the step ends.
 pub(crate) fn target_kind_meaning(kind: TargetKind) -> &'static str {
@@ -259,9 +251,23 @@ mod tests {
     #![allow(clippy::expect_used)]
 
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, Step, Target};
+    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, ReadAs, Step, Target};
 
-    use super::{arc_mode_meaning, side_label, winding_label};
+    use super::{arc_mode_hover, arc_mode_meaning, side_label, winding_label};
+
+    /// **A path's arc given by its end alone says that the end stays**, and
+    /// names the button that makes a bend which goes along. No other mode
+    /// says it, and in a profile none does.
+    #[test]
+    fn an_arc_given_by_its_end_says_in_a_path_that_the_end_stays() {
+        for &mode in ArcMode::ALL {
+            let hover = |read| arc_mode_hover(mode, read);
+            assert_eq!(hover(ReadAs::Loops), arc_mode_meaning(mode));
+            let path = hover(ReadAs::Path);
+            let says = path.contains("stays where it is") && path.contains("\"Add bend\"");
+            assert_eq!(says, mode == ArcMode::End, "{mode:?}: {path}");
+        }
+    }
 
     /// Which way the path turns that leaves the origin by `heading`, runs
     /// along `arc` and closes straight: over zero where it turns left.

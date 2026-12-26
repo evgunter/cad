@@ -121,6 +121,7 @@ fn dumbbell(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     // A rigid translation by the document parameter: identity rotation,
     // so every stored direction passes through the interval lane
@@ -164,14 +165,14 @@ const SPREAD: f64 = 0.05;
 /// Two unit blocks whose facing walls stand `0.4 + gap` apart, `gap`
 /// uniform over `±SPREAD`, and one clearance assertion between the two
 /// facing walls per entry of `bounds`, in order.
-fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
+pub(crate) fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let mut r = Recorder::new();
     declare_gap(&mut r);
     facing_in(r, gap_translation(), bounds, false)
 }
 
 /// `gap`, uniform over `±SPREAD`, as [`facing`] declares it.
-fn declare_gap(r: &mut Recorder) {
+pub(crate) fn declare_gap(r: &mut Recorder) {
     r.push(DocEdit::DeclareVar {
         name: name("gap"),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
@@ -187,7 +188,7 @@ fn declare_gap(r: &mut Recorder) {
 }
 
 /// [`facing`]'s translation of the second block: `1 + 0.4 + gap`.
-fn gap_translation() -> Formula {
+pub(crate) fn gap_translation() -> Formula {
     Formula::add(
         len(1.0 + NECK_GAP),
         Formula::named(name("gap"), Dimension::Length),
@@ -252,7 +253,7 @@ fn gap_box(doc: &ProfileDoc, lo: f64, hi: f64) -> ParamBox {
 }
 
 /// A box of `var` alone, `[lo, hi]` as offsets from its nominal.
-fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
+pub(crate) fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
     ParamBox::from_axes(
         [(var, editor_core::analysis::BoxAxis::Varying { lo, hi })]
             .into_iter()
@@ -261,16 +262,16 @@ fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
 }
 
 /// The document and its assertions' ids, in the order they were asked.
-struct Dumbbell {
-    doc: ProfileDoc,
-    assertions: Vec<RecipeNodeId>,
+pub(crate) struct Dumbbell {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) assertions: Vec<RecipeNodeId>,
     /// The two seats as the engine's selections, where the fixture
     /// names them ([`facing`]).
-    walls: Vec<editor_core::clearance::Selection>,
+    pub(crate) walls: Vec<editor_core::clearance::Selection>,
 }
 
 /// Evaluates over a box at the caller's scalar, through the public door.
-fn eval_over<T: editor_core::test_support::AnyEvaluate>(
+pub(crate) fn eval_over<T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     box_: Option<ParamBox>,
 ) -> editor_core::Evaluation<T> {
@@ -916,6 +917,7 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let seat = |r: &Recorder, s: PinSeat| {
         let role = match s {
@@ -1121,7 +1123,7 @@ fn store_body(table: &std::sync::Arc<geom_core::sym::DriveMemo>) {
     };
     let first = store.serve(&doc, &axis_box(idle, (0.1, 0.2)), tol);
     let second = store.serve(&doc, &axis_box(idle, (0.3, 0.4)), tol);
-    let fresh = editor_core::evaluate::<geom_core::Sym<geom_core::Interval>>(
+    let fresh = editor_core::test_support::evaluate::<geom_core::Sym<geom_core::Interval>>(
         &doc,
         None,
         &CancelToken::new(),
@@ -1197,6 +1199,42 @@ fn prior_body() {
         served.recomputed, 1,
         "the assertion alone is decided again: the bodies read no boxed variable"
     );
+}
+
+/// **A document's kept results serve a clearance only at its own box**: the
+/// row above, over one store in place of a prior, at `Interval` (a symbolic
+/// session takes nothing from a store) and over two boxes of one point each,
+/// since that scalar has no value for a wider one. A run at the first box
+/// again is served the first verdict. Red if a kept clearance is held to its
+/// keys alone.
+#[test]
+fn kept_results_serve_a_clearance_only_at_its_own_box() {
+    let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
+    let run = |kept: &editor_core::KeptResults<geom_core::Interval>, at| {
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(axis_box(idle, (at, at)))),
+            ..EvalOptions::default()
+        };
+        editor_core::evaluate_kept(
+            &doc,
+            (kept, editor_core::RunOf::Committed),
+            &CancelToken::new(),
+            &opts,
+            &editor_core::RunWatch::new(),
+            Tol::witness(),
+        )
+        .expect("nothing stops the run")
+    };
+    let (kept, alone) = Default::default();
+    run(&kept, 0.1);
+    let served = run(&kept, 0.3);
+    let fresh = run(&alone, 0.3);
+    assert_eq!(served.recomputed, 1, "the assertion alone");
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict()
+    );
+    assert_eq!(run(&kept, 0.1).recomputed, 0);
 }
 
 /// **A clearance that holds is served across boxes of a variable no
@@ -1275,6 +1313,7 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
         Node::Extrude {
             profile: square.into(),
             distance: Formula::named(name("other"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let (other, gap) = (

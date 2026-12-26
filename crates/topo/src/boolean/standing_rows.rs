@@ -21,7 +21,7 @@ fn diag() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(5e-9),
         band: band(),
-        predicate: Some("t"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     }
 }
@@ -37,7 +37,10 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
         (
             "an escalation",
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
+            BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
+                diag(),
+            ),
             Ok(Refusal::Margin(diag())),
         ),
         (
@@ -177,8 +180,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         face_of: Operand::B,
         why,
     };
+    let out = geom_brep::SpanCap::Halvings.ran_out();
+    let spent = unsettled(geom_brep::roots::Unsettled::Spent(out)).to_string();
+    assert!(spent.contains(&out.to_string()), "the cap is said: {spent}");
     let section = |source| -> BooleanError { crate::JoinError::Section { face, source }.into() };
-    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 14] = [
+    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 15] = [
         (
             "a result no model represents, non-manifold",
             BooleanError::NonManifoldResult {
@@ -232,6 +238,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::Limit),
         ),
         (
+            "a walk out of a cap",
+            unsettled(geom_brep::roots::Unsettled::Spent(out)),
+            Ok(Refusal::Unsettled),
+        ),
+        (
             "a walk past its budget",
             unsettled(geom_brep::roots::Unsettled::Exhausted),
             Ok(Refusal::Unsettled),
@@ -274,12 +285,22 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     assert_eq!(
         BooleanError::TouchesItself {
             operand: op,
-            record: 0,
+            record: Some(0),
             faces,
         }
         .refusal(),
         Ok(Refusal::Limit),
         "an area self-touch inside one shell, not read yet"
+    );
+    assert_eq!(
+        BooleanError::SolidsOverlap {
+            operand: op,
+            solids: [crate::SolidKey::default(); 2],
+            unread: None,
+        }
+        .refusal(),
+        Ok(Refusal::Limit),
+        "a meet that holds one shell with two pieces, not built yet"
     );
     assert_eq!(
         BooleanError::ToolSeatUnread {
@@ -427,7 +448,7 @@ fn refused_exactly(error: geom_brep::CertifyError) -> BooleanError {
 /// kernel's defect.
 #[test]
 fn an_undescribed_edges_ending_blames_what_was_measured() {
-    let ending = |check| uncertified(check).to_string();
+    let ending = |check| uncertified(check).render(geom_brep::recourse::Reading::Build);
     let angle = ending(geom_brep::CertCheck::Transversality);
     assert!(angle.contains("cross at a clearer angle"), "{angle}");
     let bound = ending(geom_brep::CertCheck::TransversalityTube);
@@ -448,22 +469,21 @@ fn an_undescribed_edges_ending_blames_what_was_measured() {
 /// exact.
 #[test]
 fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
-    use geom_brep::{AnalyticRung3Refusal, CertifyError, HullStop};
+    use geom_brep::{AnalyticRung3Refusal, BoundStop, CertifyError};
+    let said = |error: &BooleanError| error.render(geom_brep::recourse::Reading::Build);
     let limit = refused_exactly(CertifyError::AnalyticRung3(
         AnalyticRung3Refusal::KernelLimit {
             operand: geom::SurfaceKind::Torus,
             bound: 3e-6,
             margin: diag().margin,
-            stop: HullStop::Stall,
+            stop: BoundStop::Stall,
             width: 1e-9,
             extent: 1.0,
         },
     ));
     assert!(
-        limit.to_string().contains("stopped lowering the bound")
-            && limit
-                .to_string()
-                .ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+        said(&limit).contains("stopped lowering the bound")
+            && said(&limit).ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
         "{limit}"
     );
     assert_eq!(limit.refusal(), Ok(Refusal::Unsettled));
@@ -473,16 +493,41 @@ fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
         gap: geom_brep::LaneGap::Unwritten,
     });
     assert!(
-        unwritten.to_string().ends_with(geom_core::NOT_YET_ENDING),
+        said(&unwritten).ends_with(geom_core::NOT_YET_ENDING),
         "{unwritten}"
     );
     assert_eq!(unwritten.refusal(), Ok(Refusal::Limit));
     let walk = refused_exactly(CertifyError::Unimplemented);
     assert!(
-        walk.to_string().ends_with(geom_core::KERNEL_DEFECT_ENDING),
+        said(&walk).ends_with(geom_core::KERNEL_DEFECT_ENDING),
         "{walk}"
     );
     assert_eq!(walk.refusal(), Err(geom_core::ladder::Aborts));
+}
+
+/// **The Boolean arms an import's join reaches name the file at the import
+/// door**, by the rule the at-rest gate's findings are held to there
+/// (`test_support_samples::doors::DoorTexts::problems`).
+#[test]
+fn an_imports_join_refusals_name_the_file() {
+    let mut texts = Vec::new();
+    crate::test_support_samples::doors::read(
+        "join",
+        [
+            BooleanError::JoinDesync { what: "w" },
+            BooleanError::EdgeUndescribed {
+                edge: EdgeKey::default(),
+                failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
+                cause: None,
+                fitted: false,
+            },
+        ],
+        &mut texts,
+    );
+    for read in &texts {
+        assert_eq!(read.problems(), Vec::<String>::new());
+        assert!(read.names_the_file(), "{}: {}", read.label, read.file);
+    }
 }
 
 fn in_face(gap: super::slit::EdgeInFaceGap) -> BooleanError {

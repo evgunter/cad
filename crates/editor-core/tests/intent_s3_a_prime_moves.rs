@@ -9,10 +9,11 @@
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EditError, EvalOptions, Evaluation, Formula, Node,
     Operand, OperandSlot, PoseValue, ProfileDoc, RecipeNodeId, SlotId, SlotValue, VarDef, VarId,
-    VarName, evaluate,
+    VarName,
 };
 use geom_core::{Tol, UnitVec3};
 
@@ -48,6 +49,7 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -443,7 +445,9 @@ fn a_lone_zero_is_the_constant_of_its_slots_dimension() {
         doc,
         fixture::revolve_about(profile, (0.0, 0.0), fixture::along_x(), ang(1.0)),
     );
-    let heading = doc.slot(revolve, SlotId::AxisHeading).expect("the heading");
+    let heading = doc
+        .slot(revolve, SlotId::AxisLine(editor_core::LineMove::Spin))
+        .expect("the heading");
     assert!(
         doc.lowers_to_constant(heading),
         "a heading of `0` is a constant"

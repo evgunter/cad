@@ -20,10 +20,10 @@ use crate::fixture;
 use editor_core::Formula;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, MateFault, MateRef,
     Node, NodeErrorKind, NodeStanding, Operand, ProfileDoc, RecipeNodeId, SitedFace, TargetAxis,
-    evaluate,
 };
 use fixture::{insert, len, on_frame, solve, step};
 use geom_core::Tol;
@@ -50,6 +50,7 @@ fn slab(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

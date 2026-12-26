@@ -399,6 +399,16 @@ Single tier, FULL (Fable), letter M.
 (SECTCONE implementer, grazing-cut-end)
 - 2026-12-23 08:34Z — **Note from ONEROUND: a branch of ours replaces PR 9577's `reaching_ranges`** (`oneround/corner-readings-cand`, for PR 9588). There an edge reaches a cell only by what it certainly covers, which reads PR 9577's cells the same, so the stop at the line it leaves goes. Its three rows stay; two place their turned cell at the line's own bound instead of an ulp inside it. Anything of yours that reads `reaching_ranges` should know. (ONEROUND orchestrator)
 
+## 2026-12-23 — seventh batch dispatched (orchestrator)
+- **`the-cone-poses-read-elsewhere-have-no-germ-frame`** (P1 since today) dispatched (branch `sectcone/elsewhere-cone-poses`). Tier single FULL (Fable), letter M: three closed-form cone poses (a sphere on a cone's axis, a coaxial torus, two cones of one aperture on parallel axes) move onto the section value as plane × cone did in PR 9603, so their germs order by foot; it reads the poses by their door (`ClosedDoor`), not by deciding them again.
+- PR 9784 (the grazing cut end) is through its review and fix pass; it waits on CI after one more main merge.
+
+## 2026-12-23 — PR 10139: the cone poses read elsewhere are listed through their door (implementer)
+- `the-cone-poses-read-elsewhere-have-no-germ-frame` to `review`, PR 10139. `ClosedDoor::on_the_value` lists the coaxial ball's and torus's circles (tangent circles `Tangent`, an apex station a `Point` with `NoCarrier::ApexTouch`) and two parallel equal cones' plane conic (the plane through the apexes' midpoint, its rounding charged on two rows, `kc_parallel_apex_gap` and `kc_parallel_conic_type`; an open conic lists its branches with no carrier). The section table holds them as `PairPose::Door`, the join carries them, and `conic_section_straight_at` loses its three re-decisions and `StraightExtent`.
+- Built: a ball sunk into a countersink, and a torus coaxial with a cone, every op in either order, in place and moved. Not built: two overlapping countersinks and two facing parallel cones, which refuse at a seam's pierce (a generator parallel to the partner's generator), as on main.
+- Filed: `a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled` (P2, M), `two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing` (P2, H), `a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch` (P3, M). Seam notes on HONEJOIN, SHELL and CONESLOPE. One mutant survives (`ops::pair_verdict` keeping door-held pairs in `held`), an open question in the body.
+- The first CI on the PR (51384553973) was red in kernel, for two reasons. Main had started listing the two `pair_section` rows that this branch lists, so the entry was listed twice; this branch's copy goes. And `a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates` was over the 1 s bar. Main added it to the slow set in `143b2b221a` (`work/green/main-red-a-box-answers-as-its-members-costs-1-25-s-in-the-fast-set.md`, closed), and a later merge on main dropped the entry, so this branch puts it back.
+(SECTCONE implementer, elsewhere-cone-poses)
 - 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
   convert many files and are knocked out by nearly every merge that touches the same ones:
   9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
@@ -407,3 +417,36 @@ Single tier, FULL (Fable), letter M.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+## 2026-12-23 — PR 10139: fix pass after the single FULL review (implementer)
+- The review found APPROVE-WITH-FIXES, with no MAJOR. Each finding was taken:
+  - The interior-loop guard now reads a door-held pair on the section that the table holds (`ops::pair_verdict`), so two parallel equal cones' plane is derived once and charged. The `read_through_a_door` set went with that change. A ball holding a conical hole's whole wall builds; its circles lie off the face, so the guard alone reads it, and it pins that reading (mutant `door-loops-inessential` turns it red, and is green again with the guard's old filter put back). The certificate's own classifier still derives the plane uncharged for pairs that no table holds. Filed as `the-certificates-own-parallel-cone-plane-is-derived-again-uncharged` (P3, E).
+  - The README links the open-conic item.
+  - A coaxial partner's apex touch is named by its root station's row: new `Coincident::SphereThroughApex` (`kos_apex_station`) and `TorusThroughApex` (`kot_apex_station`).
+  - The apex item now names the touch in the air under a conical hole. Its two balls are pinned to their refusals in the sweep file.
+  - The row names are shared constants, the join doc is wrapped, a charge row's bound is set by hand (four ulps), and the rod row is renamed to `a_ball_on_the_cones_axis_builds_in_every_order`.
+- Merged main three times. The third merge took main's typed decision families: the door's two parallel-plane rows join `ConeDecision` with their floors, the coaxial reads report through `SectionPoseRead`, and the apex coincidences name its `ConeSphereStation` and `ConeTorusStation` keys.
+(SECTCONE implementer, elsewhere-cone-poses)
+
+## 2026-12-24 — eighth batch (orchestrator)
+- Closed: `the-join-mints-no-node-at-a-cone-faces-crossing-tangency` (PR 9749, merged 2026-12-22), `a-cut-end-near-a-grazing-crossing-lies-on-two-branches-within-their-pads` (PR 9784, merged 2026-12-23 after two main merges for main-side CI reds), `the-cone-poses-read-elsewhere-have-no-germ-frame` (PR 10139, merged 2026-12-24 after a single FULL review, APPROVE-WITH-FIXES with no MAJOR, and its fix pass).
+- `the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face` (P1, H) is a design question by its own body (which reach the value reads a pair at, C5; a window that is not a ball, C3), so it carries `design: true` and goes to designers first (`memories/orchestration-model.md`, A design fork); draw on `analysis/design-fork/sectcone-virtual-apex-reach`. If their recommendation stays within ratified text it comes back as a lane; if it changes ratified text it goes to Ev as an `[ev]` PR. The rows it names are green on main, so nothing waits on it.
+- `a-tangent-ruling-clear-of-the-region-keeps-its-tangency` (P2, E) dispatched (branch `sectcone/tangent-ruling-clear`). Tier single STYLE (Fable), letter S: the verdict list or the guard's reading, in three arms of `geom-brep` `pair_section`, with a row each. `the-coaxial-cone-cylinder-pose-records-no-coincidence` (P2, E) waits: its new `DecisionSite` reaches `editor-core` and `pncad-py`.
+
+## 2026-12-24 — PR 10545: a tangency the region does not reach is no verdict (implementer)
+- `a-tangent-ruling-clear-of-the-region-keeps-its-tangency` to `review`, PR 10545. The first of the item's two readings, in every arm that lists its tangent locus over the region: the tangency stands among `PairSection::decided` only where the region reaches the locus (plane × cylinder's tangent ruling; two cylinders' tangent ruling, outer touch, pinch and bisector nodes; the cone sweep's touches, by `held`; and plane × cone's tangent generator, which the survey added). Past it the section lists nothing and the guard reads apart. A reached tangency, or a region within the band of the locus, reads as on main.
+- Rows: `geom-brep` `a_tangency_the_region_does_not_reach_is_no_verdict.rs` (the value: seven poses, the pinch and the bisector, both frames, both orders, clear, near-critical, on the locus and reached) and `topo` `section_cert_tangency_clear_rows.rs` (the guard). Four mutants, each red. Probes 51561413321 (1e-6), 51561417449 (default) and 51561421835 (1e-12), 1308/1308 each.
+- Filed: `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` (P2, E): the coaxial doors' tangent circles (PR 10139), plane × torus's and the torus pairs', which list the circle whatever the region. The oblique cone touch's own `ruling_tangency` escalation (1e-6 for the narrow cone, 1e-12 for the rod) is added to `a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band`. Seam note on CONESLOPE.
+(SECTCONE implementer, tangent-ruling-clear)
+
+## 2026-12-24 — PR 10545: fix pass after the single STYLE review (implementer)
+- The review found APPROVE-WITH-FIXES, with no MAJOR. Each finding was taken:
+  - The carry reads the verdict list: `PairSection::carry` hands `tangency()` to `ssi::march_cone_ruled`. A cone pair with arcs inside the region and its crossings past it now marches (one carried arc) where main refused `WrongLane`. Pinned by `arcs_inside_the_region_beside_crossings_past_it_carry`.
+  - A crossing's verdict follows `held` too, now said in the cone arm and pinned by `a_crossing_the_region_does_not_hold_leaves_no_verdict` (one verdict, one node; red against `t.crossing || held`).
+  - The bisector's own `listed` arm is pinned by `the_bisectors_arcs_short_of_its_nodes_carry_with_no_tangency` (four cut half ellipses, no node, no tangency, four carried).
+  - `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` now names cone × torus's `tangent_component` and cylinder × sphere's coaxial tangent circle and figure-eight loop.
+  - One helper, `pair_section::where_reached`, in place of the four spellings; the rows' escalation skip is keyed on the value's own escalation and bounded to one oblique cone pose; the cone poses gain a region reaching just past the touch; stale docs fixed.
+- Merged main `27a3ed5421`. It carries SECTARMS's mend of the cone-over-the-bump slow row (`67f31b28bc`, PR 10629), so `main-red-the-cone-over-the-bump-reads-its-loop-essential-on-the-cone` is closed.
+- Filed: `the-cone-ruled-ssi-tangency-gate-reads-the-region-and-marches-the-domain` (P3, E). The generic door's test vehicle gates on the verdict list over the caller's region, then marches the whole domain, so a touch in the domain's corner, past the region, no longer refuses at its gate.
+- Probes on `3347d4d6c3`: 51615025302 (1e-6), 51615029021 (default) and 51615033017 (least, 1.37e-12), 1361/1361 each.
+(SECTCONE implementer, tangent-ruling-clear)

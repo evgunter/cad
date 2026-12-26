@@ -182,16 +182,16 @@ use crate::expr::Dimension;
 use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
 use crate::names::{
-    Carry, EntityKind, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite,
-    StableName,
+    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
+    Whose,
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
+    StrutId,
 };
 use crate::part::{PartResolver, ResolveFailure};
 use crate::persist::{PersistError, content_pin};
 use crate::program::{ProfileDoc, ProfileProgram};
-use crate::resolve::derivation_nodes;
 use crate::sentence::{Recourse, Staged};
 use crate::spoken::{SpokenName, SpokenNode, SpokenVar};
 use crate::var::{VarDecl, VarDef, VarId};
@@ -213,6 +213,11 @@ pub type StepMap = BTreeMap<StepId, StepId>;
 /// insert door (`names/README.md`, N1).
 pub type SectionMap = BTreeMap<SectionId, SectionId>;
 
+/// The old-id → new-id correspondence a refactoring establishes
+/// between the two documents' id spaces for the STRUTS of a loft's match,
+/// as [`SectionMap`] is for its sections.
+pub type StrutMap = BTreeMap<StrutId, StrutId>;
+
 /// **The id a name's rewrite could not map** — a node the other
 /// document has no copy of, or a profile step no carried profile holds
 /// (a step a `SetProgram` dropped, which a stranded name still spells).
@@ -224,6 +229,8 @@ pub enum Unmapped {
     Step(StepId),
     /// A loft section id.
     Section(SectionId),
+    /// The id of a strut of a loft's match.
+    Strut(StrutId),
     /// A read ([`crate::RoleSeg::From`]) whose operation the maps do not
     /// carry.
     Read(VarId),
@@ -271,6 +278,11 @@ impl core::fmt::Display for RemapError {
                 "{LACKS} loft section {section}. Recourse: carry the loft that holds it, or \
                  drop the name"
             ),
+            Self::Unmapped(Unmapped::Strut(strut)) => write!(
+                f,
+                "{LACKS} loft strut {strut}. Recourse: carry the loft that holds it, or \
+                 drop the name"
+            ),
             Self::Unmapped(Unmapped::Read(read)) => write!(
                 f,
                 "{LACKS} {}. Recourse: carry the operation that defines it, or drop the name",
@@ -305,6 +317,7 @@ impl SplitError {
             },
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
+            Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -324,6 +337,7 @@ impl SplitError {
             },
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
+            Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -345,6 +359,7 @@ impl InlineError {
             },
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
+            Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
             Unmapped::Read(read) => Self::StrandedPartRead {
                 name,
                 read: part.spoken_var(read),
@@ -442,7 +457,7 @@ fn carry<E>(
     world: VarId,
     edit: impl Fn(EditError) -> E,
     miss: impl Fn(RecipeNodeId, RemapMiss) -> E,
-) -> Result<(NodeMap, StepMap, SectionMap, ReadMap), E> {
+) -> Result<(NodeMap, StepMap, SectionMap, StrutMap, ReadMap), E> {
     let mut node_map = NodeMap::new();
     // Each carried operation's outputs, onto the ones its insert
     // minted at the same ports: what a carried read reads.
@@ -451,11 +466,12 @@ fn carry<E>(
     out_map.insert(VarId::WORLD, world);
     let mut step_map = StepMap::new();
     let mut section_map = SectionMap::new();
+    let mut strut_map = StrutMap::new();
     let mut bundles: Vec<(RecipeNodeId, RecipeNodeId, Vec<crate::mate::Constraint>)> = Vec::new();
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
     let binders = source.binders();
-    let is_space = |id: &RecipeNodeId| matches!(source.node(*id), Some(Node::Space));
+    let is_space = |id: &RecipeNodeId| source.node(*id).is_some_and(Node::is_new_space);
     let olds: Vec<RecipeNodeId> = olds
         .iter()
         .copied()
@@ -482,6 +498,12 @@ fn carry<E>(
                     .and_then(Node::loft_section_ids)
                     .is_some_and(|ids| ids.contains(&Some(section)))
             }),
+            RemapError::Unmapped(Unmapped::Strut(strut)) => later.iter().any(|n| {
+                source
+                    .node(*n)
+                    .and_then(Node::loft_strut_ids)
+                    .is_some_and(|ids| ids.contains(&Some(strut)))
+            }),
         };
         let refuse = |error: RemapMiss| match error {
             RemapMiss::Name { name, missing } if forward(&missing) => {
@@ -504,7 +526,13 @@ fn carry<E>(
             source,
             &bare,
             vars,
-            (&node_map, &step_map, &section_map, &out_map),
+            NameMaps {
+                nodes: &node_map,
+                steps: &step_map,
+                sections: &section_map,
+                struts: &strut_map,
+                reads: &out_map,
+            },
         )
         .map_err(&refuse)?;
         let (mut authored, fresh) = vars.author(&carried, &selects);
@@ -613,6 +641,13 @@ fn carry<E>(
                 _ => None,
             }));
         }
+        // And its match's struts, in the list order the carry keeps.
+        if let (Some(from), Some(to)) = (
+            node.loft_strut_ids(),
+            target.doc().node(new).and_then(Node::loft_strut_ids),
+        ) {
+            strut_map.extend(from.into_iter().flatten().zip(to.into_iter().flatten()));
+        }
         // A family's placement takes its bundle at once where every read
         // in it is carried, since its values are what make its copy a
         // family for the member reads carried after it.
@@ -622,7 +657,13 @@ fn carry<E>(
                 source,
                 target,
                 vars,
-                (&node_map, &step_map, &section_map, &out_map),
+                NameMaps {
+                    nodes: &node_map,
+                    steps: &step_map,
+                    sections: &section_map,
+                    struts: &strut_map,
+                    reads: &out_map,
+                },
                 new,
                 &bundle,
             )
@@ -646,7 +687,13 @@ fn carry<E>(
             source,
             target,
             vars,
-            (&node_map, &step_map, &section_map, &out_map),
+            NameMaps {
+                nodes: &node_map,
+                steps: &step_map,
+                sections: &section_map,
+                struts: &strut_map,
+                reads: &out_map,
+            },
             new,
             &bundle,
         )
@@ -666,7 +713,7 @@ fn carry<E>(
             target.report(row);
         }
     }
-    Ok((node_map, step_map, section_map, out_map))
+    Ok((node_map, step_map, section_map, strut_map, out_map))
 }
 
 /// **The carried output `minted` yielded by the carried binder
@@ -708,7 +755,7 @@ fn carry_bundle(
     source: &ProfileDoc,
     target: &mut Recording<'_, ProfileProgram>,
     vars: &mut VarCarry<'_>,
-    maps: (&NodeMap, &StepMap, &SectionMap, &ReadMap),
+    maps: NameMaps<'_>,
     new: RecipeNodeId,
     bundle: &[crate::mate::Constraint],
 ) -> Result<(), BundleMiss> {
@@ -760,7 +807,13 @@ fn remap_with_selects(
     source: &ProfileDoc,
     node: &Node<ProfileProgram>,
     vars: &VarCarry<'_>,
-    (node_map, step_map, section_map, out_map): (&NodeMap, &StepMap, &SectionMap, &ReadMap),
+    NameMaps {
+        nodes: node_map,
+        steps: step_map,
+        sections: section_map,
+        struts: strut_map,
+        reads: out_map,
+    }: NameMaps<'_>,
 ) -> Result<(Node<ProfileProgram>, BTreeMap<VarId, crate::Operand>), RemapMiss> {
     let rd_output = |slot: crate::OperandSlot, var: VarId| match out_map.get(&var) {
         Some(&carried) => Ok(carried),
@@ -793,16 +846,36 @@ fn remap_with_selects(
     };
     let rd = |slot: crate::OperandSlot, var: VarId| match source.selection(var) {
         Some(select) => rd_output(slot, select.body.read).map(|_| var),
-        None if pose(var) => Ok(var),
+        None if pose(var) || pose2_def(source, var).is_some() => Ok(var),
         None if source.source(var).is_some() => sourced(slot, var),
         None if source.pick(var).is_some() => rd_body(slot, var).map(|_| var),
         None => rd_output(slot, var),
     };
-    let carried = remap_node(node, &rd)?;
-    // A selection's name, remapped — or, where it is a part's name read
-    // in a body that reaches an instance (spelled in ids the source
-    // never minted), carried verbatim: the carried instance's copy
-    // carries it as the source's did.
+    let mut carried = remap_node(node, &rd)?;
+    // A strut's end crosses at the piece the carried profile draws: the
+    // step its insert minted, in the member of the carried index.
+    if let Some(matching) = carried.loft_match_mut() {
+        for (strut, listed) in matching.struts_mut().iter_mut().enumerate() {
+            listed.id = None;
+            for piece in listed.ends.iter_mut().map(crate::LoftStrutEnd::piece_mut) {
+                let member = |&(index, k): &(VarId, u32)| Some((*vars.map.get(&index)?, k));
+                let Some((&step, member)) = step_map
+                    .get(&piece.step)
+                    .zip(piece.member.iter().map(member).collect())
+                else {
+                    return Err(RemapMiss::Strut {
+                        strut,
+                        step: piece.step,
+                    });
+                };
+                piece.step = step;
+                piece.member = member;
+            }
+        }
+    }
+    // A selection's name, remapped — or, where it is a part's name,
+    // carried verbatim: the carried instance's copy carries it as the
+    // source's did.
     // A name's `Member` indices are declared variables the carry has
     // mapped, read beside the outputs.
     let reads_and_indices = vars.with_indices(out_map);
@@ -812,8 +885,9 @@ fn remap_with_selects(
             node_map,
             step_map,
             section_map,
+            strut_map,
             &reads_and_indices,
-            (source, source.reaches_instance(body)),
+            source.read_in(body),
         )
         .map_err(|missing| RemapMiss::Name {
             name: Box::new(n.clone()),
@@ -867,7 +941,42 @@ fn remap_with_selects(
             crate::var::Select::canonical(selection_kind(source, var), names),
         ))
     };
+    // A line crosses as the one an earlier reader carried, or written
+    // again: its piece at the step the carried profile's insert minted,
+    // its numbers re-pointed at the variables the target holds.
+    let relined = |slot, var, line: &crate::Pose2Def| {
+        let formula = |at: crate::LineMove, &scalar: &VarId| {
+            let written = doc_written(source, scalar, at.dimension());
+            mapped(slot, var, written)
+        };
+        let mut line = line.try_map(&mut |at, scalar| formula(at, scalar))?;
+        if let crate::Pose2Def::Along { piece } = &mut line {
+            let gone = RemapMiss::Read {
+                slot,
+                var,
+                output: false,
+            };
+            let member = |&(index, k): &(VarId, u32)| Some((*vars.map.get(&index)?, k));
+            let Some((&step, member)) = step_map
+                .get(&piece.step)
+                .zip(piece.member.iter().map(member).collect())
+            else {
+                return Err(gone);
+            };
+            piece.step = step;
+            piece.member = member;
+        }
+        Ok(crate::Operand::Pose2(Box::new(line)))
+    };
     for (slot, var) in node.operand_rows() {
+        if let Some(line) = pose2_def(source, var) {
+            let operand = match vars.map.get(&var) {
+                Some(&held) => crate::Operand::Var(held),
+                None => relined(slot, var, line)?,
+            };
+            selects.insert(var, operand);
+            continue;
+        }
         if pose(var) {
             // A pose crosses as the one an earlier reader carried, or as
             // its definition, each read in it carried as the read itself
@@ -1000,7 +1109,7 @@ fn name_selections(
                     .collect();
                 pairs.extend(inner.into_iter().rev());
             }
-            _ if source.selection(from).is_some() => {}
+            _ if source.selection(from).is_some() || pose2_def(source, from).is_some() => {}
             // A source or a pick carries what it reads in place: the
             // read under it stands for the one under the minted one.
             _ if source.source(from).is_some() || source.pick(from).is_some() => {
@@ -1226,6 +1335,26 @@ pub enum SplitError {
         name: SpokenName,
         /// The dropped section it spells.
         section: SectionId,
+    },
+    /// A name the split carries spells a strut no loft's match in this
+    /// document lists, as [`Self::NameOnDroppedSection`].
+    NameOnDroppedStrut {
+        /// The name.
+        name: SpokenName,
+        /// The dropped strut it spells.
+        strut: StrutId,
+    },
+    /// **A loft the split carries ends a strut on a piece of a dropped
+    /// step** ([`crate::Maintenance::StrandedStrut`]): the end names
+    /// nothing the part document could be given. Write the match again
+    /// first.
+    LoftOnDroppedStep {
+        /// The loft.
+        node: SpokenNode,
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The step.
+        step: StepId,
     },
     /// A remainder-side BODY name crosses the cut. A document's
     /// product name table deliberately carries no body rows (the
@@ -1593,6 +1722,30 @@ impl crate::Say for SplitError {
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
             ),
+            Self::NameOnDroppedStrut { name, strut } => say!(
+                f,
+                "split: ",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::Strut(*strut),
+                format_args!(
+                    ", which no loft of this \
+                 document lists any more. {}",
+                    Recourse("rebind that name to a live entity (Rebind), then split")
+                )
+            ),
+            Self::LoftOnDroppedStep { node, strut, step } => say!(
+                f,
+                format_args!("split: strut {} of ", geom_core::ordinal(*strut)),
+                by.mention(node),
+                " ends on a piece of ",
+                crate::ByTag::Step(*step),
+                format_args!(
+                    ", which no profile of this \
+                 document draws any more. {}",
+                    Recourse("write the loft's match again (SetLoftSections), then split")
+                )
+            ),
             Self::NameOutsidePartWorld { name } => say!(
                 f,
                 "split: ",
@@ -1888,6 +2041,24 @@ pub enum InlineError {
         /// The dropped section it spells.
         section: SectionId,
     },
+    /// A name the inline carries spells a strut no loft's match in the
+    /// referenced document lists, as [`Self::NameOnDroppedSection`].
+    NameOnDroppedStrut {
+        /// The name.
+        name: SpokenName,
+        /// The dropped strut it spells.
+        strut: StrutId,
+    },
+    /// A loft of the referenced document ends a strut on a piece of a step
+    /// dropped there, as [`SplitError::LoftOnDroppedStep`].
+    LoftOnDroppedStep {
+        /// The loft.
+        node: SpokenNode,
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The step.
+        step: StepId,
+    },
     /// A name to be spliced derives from a node the referenced
     /// document no longer has (an N5-stranded reference) — there is no
     /// node to remap it onto; repair it in the part document first.
@@ -2088,6 +2259,34 @@ impl crate::Say for InlineError {
                     Recourse(STRANDED_IN_THE_PART)
                 )
             ),
+            Self::NameOnDroppedStrut { name, strut } => say!(
+                f,
+                "inline: ",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::Strut(*strut),
+                format_args!(
+                    ", which no loft of the \
+                 referenced document lists any more. {}",
+                    Recourse(STRANDED_IN_THE_PART)
+                )
+            ),
+            Self::LoftOnDroppedStep { node, strut, step } => say!(
+                f,
+                format_args!("inline: strut {} of ", geom_core::ordinal(*strut)),
+                by.mention(node),
+                " ends on a piece of ",
+                crate::ByTag::Step(*step),
+                format_args!(
+                    ", which no profile of the \
+                 referenced document draws any more. {}",
+                    Recourse(
+                        "in the referenced document, write the loft's match again \
+                         (SetLoftSections), point this instance at that version \
+                         (UpdateReference), then inline"
+                    )
+                )
+            ),
             Self::StrandedPartName { name, missing } => say!(
                 f,
                 "inline: ",
@@ -2228,6 +2427,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::ProductRead { .. }
             | EditError::SelectionNameKind { .. }
             | EditError::PoseShape { .. }
+            | EditError::AxisLine { .. }
             | EditError::IndexedRead { .. }
             | EditError::SetMembersOnNonList { .. }
             | EditError::SetLoftSectionsOnNonLoft { .. }
@@ -2236,6 +2436,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SetDrawnOnNonProfile { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
+            | EditError::StrutIdsRefused { .. }
             | EditError::LoftSectionsSpelled { .. }
             | EditError::LoftSectionCount { .. }
             | EditError::OperandUnresolved { .. }
@@ -2365,6 +2566,9 @@ pub struct SplitOutcome {
     /// The cut lofts' section ids → the ids the part document minted
     /// for them.
     pub section_map: SectionMap,
+    /// The ids of its matches' struts, as [`Self::section_map`] is of its
+    /// sections.
+    pub strut_map: StrutMap,
 }
 
 /// What [`inline`] produced: the host with the referenced document's
@@ -2392,6 +2596,9 @@ pub struct InlineOutcome {
     pub step_map: StepMap,
     /// The part's loft section ids → the ids the host minted for them.
     pub section_map: SectionMap,
+    /// The ids of its matches' struts, as [`Self::section_map`] is of its
+    /// sections.
+    pub strut_map: StrutMap,
     /// The placement the instance became: the spliced copies of the
     /// part's world placements, placed into the instance's target under
     /// its bundle.
@@ -2403,9 +2610,8 @@ pub struct InlineOutcome {
 // ---- Name and node remapping ----
 
 /// Rewrites every LOCAL node id in `name` through `map` — the minting
-/// node, embedded operand names, and discriminator partners: exactly
-/// the id set [`derivation_nodes`] reads, because that is the set that
-/// belongs to THIS document's id space. A name an instance's copy
+/// node, embedded operand names, and discriminator partners: the ids
+/// that belong to THIS document's id space. A name an instance's copy
 /// carries is spelled in its part's ids, which this walk cannot tell
 /// from the host's ([`remap_name_keeping`] keeps those). The path is walked by `StableName::rewrite_path`, which
 /// puts it back in canonical form, since a caller's maps need not keep
@@ -2427,89 +2633,86 @@ pub fn remap_name(
     map: &NodeMap,
     steps: &StepMap,
     sections: &SectionMap,
+    struts: &StrutMap,
     reads: &ReadMap,
 ) -> Result<StableName, RemapError> {
-    let (node, path) = remap_derivation(
-        name.kind,
-        name.node,
-        &name.path,
-        (map, steps, sections),
-        reads,
-    )?;
-    Ok(StableName {
-        kind: name.kind,
-        node,
-        path,
-    })
+    remap_outside(
+        name,
+        NameMaps {
+            nodes: map,
+            steps,
+            sections,
+            struts,
+            reads,
+        },
+        &|_| Ok(None),
+    )
 }
 
-/// **[`remap_name`], keeping a part's ids as they are**: a copy
+/// **[`remap_name`], keeping a part's names as they are**: a copy
 /// carries its source's names, so a name read in a copy of an instance
-/// (`parted`) holds its part's node, step and section ids, which `source` never
-/// minted and no map of its holds; those cross verbatim while every
-/// other id still maps.
+/// holds its part's node, step, section and strut ids. Each level that is a
+/// part's where it is read (`read`, in the source) crosses verbatim, the
+/// maps not asked; every other level's ids map.
 ///
 /// # Errors
 ///
-/// The first id the maps lack that `source` minted.
+/// The first id the maps lack of a level the source spells.
 pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
     name: &StableName,
     map: &NodeMap,
     steps: &StepMap,
     sections: &SectionMap,
+    struts: &StrutMap,
     reads: &ReadMap,
-    (source, parted): (&Doc<P>, bool),
+    read: crate::doc::ReadIn<'_, P>,
 ) -> Result<StableName, RemapError> {
-    let mut nodes = std::borrow::Cow::Borrowed(map);
-    let mut kept_steps = std::borrow::Cow::Borrowed(steps);
-    let mut kept_sections = std::borrow::Cow::Borrowed(sections);
-    loop {
-        match remap_name(name, &nodes, &kept_steps, &kept_sections, reads) {
-            Err(RemapError::Unmapped(Unmapped::Node(id)))
-                if parted && !source.has_minted(id) && !nodes.contains_key(&id) =>
-            {
-                nodes.to_mut().insert(id, id);
-            }
-            Err(RemapError::Unmapped(Unmapped::Step(step)))
-                if parted && !source.mint().has_step(step) && !kept_steps.contains_key(&step) =>
-            {
-                kept_steps.to_mut().insert(step, step);
-            }
-            Err(RemapError::Unmapped(Unmapped::Section(section)))
-                if parted
-                    && !source.mint().has_section(section)
-                    && !kept_sections.contains_key(&section) =>
-            {
-                kept_sections.to_mut().insert(section, section);
-            }
-            done => return done,
-        }
+    if read.parts(name) {
+        return Ok(name.clone());
     }
+    remap_outside(
+        name,
+        NameMaps {
+            nodes: map,
+            steps,
+            sections,
+            struts,
+            reads,
+        },
+        &|level| Ok(read.parts_level(level).then(|| level.name.clone())),
+    )
 }
 
-/// The half of [`remap_name`] that a name's KIND is not part of: the
-/// minting node and the role path, rewritten through `map` and
-/// `steps`. The kind is read, never written: the path's canonical form
-/// depends on it (a junction is a vertex's).
+/// The maps a carry rewrites a name's ids through.
+#[derive(Clone, Copy)]
+struct NameMaps<'a> {
+    nodes: &'a NodeMap,
+    steps: &'a StepMap,
+    sections: &'a SectionMap,
+    struts: &'a StrutMap,
+    reads: &'a ReadMap,
+}
+
+/// What a carried level crosses as where the maps are not asked: `None`
+/// where they are.
+type CrossesAs<'a> = &'a dyn Fn(crate::names::Level<'_>) -> Result<Option<StableName>, RemapError>;
+
+/// `name` through `maps`, every level `crosses` answers for as it
+/// answers.
 ///
 /// # Errors
 ///
-/// The first local id the maps lack.
-fn remap_derivation(
-    kind: EntityKind,
-    node: RecipeNodeId,
-    path: &[RoleSeg],
-    (map, steps, sections): (&NodeMap, &StepMap, &SectionMap),
-    reads: &ReadMap,
-) -> Result<(RecipeNodeId, crate::names::RolePath), RemapError> {
-    let to = *map.get(&node).ok_or(Unmapped::Node(node))?;
-    let rewritten = StableName {
-        kind,
-        node,
-        path: path.to_vec(),
-    }
-    .rewrite_path(&mut Remapping(map, steps, sections, reads))?;
-    Ok((to, rewritten.into_path()))
+/// The first id the maps lack of a level they are asked for.
+fn remap_outside(
+    name: &StableName,
+    maps: NameMaps<'_>,
+    crosses: CrossesAs<'_>,
+) -> Result<StableName, RemapError> {
+    let mut remapping = Remapping { maps, crosses };
+    let node = remapping.node(name.node)?;
+    let mut now = name.clone().rewrite_path(&mut remapping)?;
+    now.node = node;
+    Ok(now)
 }
 
 /// **The split re-map as a [`SegRewrite`]**: every carried name is
@@ -2519,17 +2722,25 @@ fn remap_derivation(
 /// like the minting node, is mapped too, and so is every profile
 /// locator's step and every loft section's id, which the other
 /// document re-minted. A kernel-built section's locator has no step
-/// and crosses as it is. The walk over [`RoleSeg`]'s shape is
-/// [`RoleSeg::rewrite`]'s.
-struct Remapping<'a>(&'a NodeMap, &'a StepMap, &'a SectionMap, &'a ReadMap);
+/// and crosses as it is. A level `crosses` answers for is not walked.
+/// The walk over [`RoleSeg`]'s shape is [`RoleSeg::rewrite`]'s.
+struct Remapping<'a> {
+    maps: NameMaps<'a>,
+    crosses: CrossesAs<'a>,
+}
 
 impl Remapping<'_> {
     fn step(&self, step: StepId) -> Result<StepId, RemapError> {
-        Ok(self.1.get(&step).copied().ok_or(Unmapped::Step(step))?)
+        Ok(self
+            .maps
+            .steps
+            .get(&step)
+            .copied()
+            .ok_or(Unmapped::Step(step))?)
     }
 
     fn node(&self, m: RecipeNodeId) -> Result<RecipeNodeId, RemapError> {
-        Ok(self.0.get(&m).copied().ok_or(Unmapped::Node(m))?)
+        Ok(self.maps.nodes.get(&m).copied().ok_or(Unmapped::Node(m))?)
     }
 }
 
@@ -2561,8 +2772,11 @@ impl SegRewrite for Remapping<'_> {
     // [`remap_name`], one level at a time: the minting node is mapped
     // (and an unmapped one refused) before the path is walked, and the
     // walked path is then put under it.
-    fn name(&mut self, n: &StableName) -> Result<Carry, Self::Error> {
-        self.node(n.node)?;
+    fn carried(&mut self, level: crate::names::Level<'_>) -> Result<Carry, Self::Error> {
+        if let Some(crossed) = (self.crosses)(level)? {
+            return Ok(Carry::Replace(crossed));
+        }
+        self.node(level.name.node)?;
         Ok(Carry::Descend)
     }
 
@@ -2576,17 +2790,83 @@ impl SegRewrite for Remapping<'_> {
     }
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
-        Ok(self.2.get(&s).copied().ok_or(Unmapped::Section(s))?)
+        Ok(self
+            .maps
+            .sections
+            .get(&s)
+            .copied()
+            .ok_or(Unmapped::Section(s))?)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(self
+            .maps
+            .struts
+            .get(&s)
+            .copied()
+            .ok_or(Unmapped::Strut(s))?)
     }
 
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
-        Ok(self.3.get(&r).copied().ok_or(Unmapped::Read(r))?)
+        Ok(self.maps.reads.get(&r).copied().ok_or(Unmapped::Read(r))?)
     }
 
     // An index is declared, not an output; the carry maps it beside
     // the reads ([`remap_with_selects`]).
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
-        Ok(self.3.get(&index).copied().ok_or(Unmapped::Read(index))?)
+        Ok(self
+            .maps
+            .reads
+            .get(&index)
+            .copied()
+            .ok_or(Unmapped::Read(index))?)
+    }
+}
+
+/// A name's carried levels, each landed as `lands` says, and every other
+/// level descended, a read of the copy that goes as the one that takes its
+/// place (`reads`).
+struct Landing<'a> {
+    lands: CrossesAs<'a>,
+    reads: &'a ReadMap,
+    /// The instance that goes: a name that holds its mark lands as its
+    /// part's node spells it.
+    gone: crate::names::PlacedPart,
+}
+
+impl SegRewrite for Landing<'_> {
+    type Error = RemapError;
+
+    fn carried(&mut self, level: crate::names::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok((self.lands)(level)?.map_or(Carry::Descend, Carry::Replace))
+    }
+
+    fn descended(
+        &mut self,
+        n: &StableName,
+        walked: StableName,
+    ) -> Result<Option<StableName>, Self::Error> {
+        let walked = self.gone.unmarked(&walked).unwrap_or(walked);
+        Ok((walked != *n).then_some(walked))
+    }
+
+    fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
+        Ok(self.reads.get(&r).copied().unwrap_or(r))
+    }
+
+    /// The levels walked are the host's, whose section ids stay.
+    fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    /// And so do its struts' ids.
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
+    /// And so do its indices.
+    fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
+        Ok(index)
     }
 }
 
@@ -2615,6 +2895,14 @@ enum RemapMiss {
     PayloadRead {
         /// The read.
         var: VarId,
+    },
+    /// A strut of a loft's match that ends on a piece of a step no carried
+    /// profile holds.
+    Strut {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The step.
+        step: StepId,
     },
     /// A name the maps could not carry, and why: the FIRST local id
     /// they lack. The two are not
@@ -2694,19 +2982,22 @@ fn remap_node(
                 _ => Node::Profile(carried),
             }
         }
-        Node::Extrude { profile, distance } => Node::Extrude {
+        Node::Extrude {
+            profile,
+            distance,
+            slide,
+        } => Node::Extrude {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
             distance: *distance,
+            slide: *slide,
         },
         Node::Revolve {
             profile,
-            axis_through,
-            axis_heading,
+            axis,
             angle,
         } => Node::Revolve {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
-            axis_through: *axis_through,
-            axis_heading: *axis_heading,
+            axis: rd(crate::OperandSlot::AxisLine, *axis)?,
             angle: *angle,
         },
         // A tube reads nothing: every field is carried.
@@ -2716,6 +3007,7 @@ fn remap_node(
             first,
             first_id: _,
             then,
+            matching,
             v_degree,
         } => Node::Loft {
             first: rd(crate::OperandSlot::Section(0), *first)?,
@@ -2731,6 +3023,9 @@ fn remap_node(
                         })
                 })
                 .collect::<Result<_, _>>()?,
+            // Its struts' ends are of the document's own steps, which the
+            // caller's maps carry ([`remap_with_selects`]).
+            matching: matching.clone(),
             v_degree: *v_degree,
         },
         Node::Sweep {
@@ -2757,6 +3052,17 @@ fn remap_node(
             thickness: *thickness,
             open: rd(crate::OperandSlot::Open, *open)?,
         },
+        Node::Draft {
+            walls,
+            neutral,
+            pull,
+            angle,
+        } => Node::Draft {
+            walls: rd(crate::OperandSlot::Walls, *walls)?,
+            neutral: neutral.try_map(|neutral| rd(crate::OperandSlot::Neutral, *neutral))?,
+            pull: pull.try_map(|pull| rd(crate::OperandSlot::Pull, *pull))?,
+            angle: *angle,
+        },
         Node::Split { target, tool } => Node::Split {
             target: br(crate::OperandSlot::Target, target)?,
             tool: tool.try_map(|tool| rd(crate::OperandSlot::Tool, *tool))?,
@@ -2767,16 +3073,16 @@ fn remap_node(
         },
         Node::Subtract { from, tool } => Node::Subtract {
             from: br(crate::OperandSlot::From, from)?,
-            tool: tool.try_map_in(crate::operand::Seats::CUTS, &br)?,
+            tool: tool.try_map_reads(crate::operand::Seats::CUTS, &br)?,
         },
         Node::Union { members } => Node::Union {
-            members: members.try_map(&br)?,
+            members: members.try_map_reads(crate::operand::Seats::MEMBERS, &br)?,
         },
         Node::Intersect { members } => Node::Intersect {
-            members: members.try_map(&br)?,
+            members: members.try_map_reads(crate::operand::Seats::MEMBERS, &br)?,
         },
         Node::Assemble { members } => Node::Assemble {
-            members: members.try_map(&br)?,
+            members: members.try_map_reads(crate::operand::Seats::MEMBERS, &br)?,
         },
         Node::Place {
             source,
@@ -2858,10 +3164,10 @@ fn remap_node(
 /// reads, and so is each pose and number that pose is defined over;
 /// the selections and outputs under it cross with their bodies.
 fn node_var_reads(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> BTreeSet<VarId> {
-    let is_pose = |var: VarId| pose_def(doc, var).is_some();
+    let is_pose = |var: VarId| pose_def(doc, var).is_some() || pose2_def(doc, var).is_some();
     // A reader of a defined variable reads what its definition reads.
     let mut through: BTreeSet<VarId> = BTreeSet::new();
-    let mut frontier: Vec<VarId> = node.exprs().into_iter().copied().collect();
+    let mut frontier: Vec<VarId> = node.own_exprs().into_iter().copied().collect();
     frontier.extend(
         node.operand_rows()
             .into_iter()
@@ -3021,6 +3327,9 @@ impl<'s> VarCarry<'s> {
             VarDef::Source(_) => {
                 unreachable!("a source crosses with its reader, minted by the target's insert")
             }
+            VarDef::Pose2(_) => {
+                unreachable!("a line crosses with its reader, minted by the target's insert")
+            }
             VarDef::Pose(_) => {
                 unreachable!("a pose crosses with its reader, minted by the target's insert")
             }
@@ -3044,7 +3353,7 @@ impl<'s> VarCarry<'s> {
         node: &Node<ProfileProgram>,
         selects: &BTreeMap<VarId, crate::Operand>,
     ) -> (AuthoredNode, Carried) {
-        let carried = self.table(node.exprs().into_iter().copied());
+        let carried = self.table(node.own_exprs().into_iter().copied());
         let authored = node.authored_with(
             self.source,
             &mut |var, dim| self.reader(&carried.anonymous, var, dim),
@@ -3310,7 +3619,7 @@ pub fn split(
     let mut space_readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
     for (&id, reads) in &node_spaces {
         for &(_, space) in reads {
-            if matches!(doc.node(space), Some(Node::Space)) {
+            if doc.node(space).is_some_and(Node::is_new_space) {
                 space_readers.entry(space).or_default().push(id);
             }
         }
@@ -3344,10 +3653,8 @@ pub fn split(
     });
     // A placement's space is its target, read off the recipe (D10:
     // spaces are decided from the recipe, never from a value).
-    let evaluation = crate::eval::evaluate::<f64>(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::Stopped::of(evaluation.outcome) {
-        return Err(SplitError::Stopped(stopped));
-    }
+    let evaluation = crate::eval::evaluate::<f64>(doc, None, &stop.cancel, &opts, tol)
+        .map_err(|run| SplitError::Stopped(run.into()))?;
     let poses = crate::mate::SolvedPoses::of(doc, &evaluation);
     let world = |placement: RecipeNodeId| {
         doc.node(placement)
@@ -3385,7 +3692,9 @@ pub fn split(
                     && matches!(doc.node(id), Some(Node::Assemble {
                         members: crate::Bodies::Spelled(reads),
                     }) if reads.len() == copies.len()
-                        && reads.iter().all(|read| !read.read().is_indexed())
+                        && reads.iter().all(|read| {
+                            !read.read().is_indexed() && read.left_out().is_empty()
+                        })
                         && reads.iter().map(|read| read.read().read).collect::<BTreeSet<_>>()
                             == copies)
                     && doc.output(id, 0).is_some_and(|out| doc.is_read(out))
@@ -3396,8 +3705,8 @@ pub fn split(
     // cut world placement mints (its copy's own, or an instance's) as
     // it is, and a name of a body a cut world `Place` copies, which
     // that placement's copy carries verbatim. The copy holds the names its
-    // body minted, those a transform below it carried whole (N1's
-    // `Whole` edge), and a family member's, by the member its `Member`
+    // body minted, those an operation below it passed on
+    // ([`Doc::brings_up`]), and a family member's, by the member its `Member`
     // segment names, which no value decides. A split half's pick is not
     // followed, since which half holds a split's name is the geometry's
     // answer. A name of material no cut world placement places, or two
@@ -3417,13 +3726,9 @@ pub fn split(
         {
             return world(name.node).then_some((name.node, false));
         }
-        let holds = |placed: Option<RecipeNodeId>, body: Option<RecipeNodeId>| -> bool {
-            let at = match (placed, body) {
-                (placed, None) => placed,
-                (Some(node), Some(body)) if node == body => Some(node),
-                (Some(_) | None, Some(_)) => None,
-            };
-            at == Some(name.node)
+        let holds = |source: VarId, body: Option<RecipeNodeId>| -> bool {
+            body.is_none_or(|body| doc.operation_of(source) == Some(body))
+                && doc.brings_up(source, name.node)
         };
         // A name read at a cut placement's own copy is its source's, as
         // the copy carries it: walked from that source.
@@ -3431,10 +3736,7 @@ pub fn split(
             world(p)
                 && matches!(doc.node(p), Some(Node::Place { source, .. })
                 if !source.is_member()
-                    && holds(
-                        doc.operation_of(source.read),
-                        body.filter(|&at| at != p),
-                    ))
+                    && holds(source.read, body.filter(|&at| at != p)))
         });
         match (placing.next(), placing.next()) {
             (Some(placement), None) => Some((placement, true)),
@@ -3902,7 +4204,10 @@ pub fn split(
                 if !cut.contains(&node) {
                     continue;
                 }
-                let outside = derivation_nodes(name)
+                let outside = doc
+                    .read_of(carrier)
+                    .spells(name)
+                    .nodes
                     .into_iter()
                     .filter(|id| !cut.contains(id))
                     .min_by_key(|id| (doc.node(*id).is_none(), *id));
@@ -3925,7 +4230,10 @@ pub fn split(
                 };
                 let outside = match carrier_part(carrier) {
                     Some(instance) => (!cut.contains(&instance)).then_some(instance),
-                    None => derivation_nodes(name)
+                    None => doc
+                        .read_of(carrier)
+                        .spells(name)
+                        .nodes
                         .into_iter()
                         .filter(|id| !cut.contains(id))
                         .min_by_key(|id| (doc.node(*id).is_none(), *id)),
@@ -3948,16 +4256,15 @@ pub fn split(
     // Remainder-side references to cut entities re-anchor through the
     // instance qualifier (module docs); collect them, refusing the
     // inexpressible cases typed.
-    let mut rebinds: BTreeSet<StableName> = BTreeSet::new();
-    let mut classify = |name: &StableName| -> Result<(), SplitError> {
+    let mut rebinds = Vec::new();
+    // Whether the instance's copy carries what `carrier` names.
+    let crosses = |carrier: NameCarrier<'_>| -> Result<bool, SplitError> {
+        let name = carrier.name();
         // A part's ids in the name are no node of either side: a copy
         // carries its source's names, so they cross as they are.
-        let ids: BTreeSet<RecipeNodeId> = derivation_nodes(name)
-            .into_iter()
-            .filter(|&id| doc.has_minted(id))
-            .collect();
+        let ids = doc.read_of(carrier).spells(name).nodes;
         if ids.iter().all(|id| !cut.contains(id)) {
-            return Ok(());
+            return Ok(false);
         }
         if !ids.is_subset(cut) {
             return Err(SplitError::NameStraddlesCut {
@@ -3973,39 +4280,34 @@ pub fn split(
                 name: doc.spoken_name(name),
             });
         }
-        rebinds.insert(name.clone());
-        Ok(())
+        Ok(true)
     };
     // Every name the document holds that is not carried by a cut
     // node: the payload names of the kept nodes, then the store's
-    // keys, which no node carries and which therefore always
-    // classify.
+    // keys, which no node carries and which are therefore always
+    // asked.
     for carrier in doc.name_carriers() {
         // A part's name moves with the instance whose copy carries it,
         // re-attached below where that instance is cut.
         if carrier_part(carrier).is_some() {
             continue;
         }
-        match carrier {
-            NameCarrier::Payload { node, name } => {
-                if cut.contains(&node) {
-                    continue;
-                }
-                classify(name)?;
-            }
+        let kept = match carrier {
+            NameCarrier::Payload { node, .. } => !cut.contains(&node),
             // A remainder selection that crosses is authored afresh on
             // the instance below; any other is classified as a payload
             // name is.
-            NameCarrier::Select { var, name } => {
+            NameCarrier::Select { var, .. } => {
                 let remainder_read = select_readers
                     .get(&var)
                     .is_some_and(|readers| readers.iter().any(|r| !cut.contains(r)));
                 let crossing = crossing_reads.iter().any(|&(_, _, read)| read == var);
-                if remainder_read && !crossing {
-                    classify(name)?;
-                }
+                remainder_read && !crossing
             }
-            NameCarrier::Store { name, .. } => classify(name)?,
+            NameCarrier::Store { .. } => true,
+        };
+        if kept && crosses(carrier)? {
+            rebinds.push(carrier);
         }
     }
     // ---- The part document, as recorded edits from empty ----
@@ -4039,7 +4341,10 @@ pub fn split(
     // that reads it (`VarCarry`).
     let mut vars = VarCarry::new(doc);
     for id in doc.definition_order().into_iter().filter(|id| {
-        moving.contains(id) && pose_def(doc, *id).is_none() && doc.source(*id).is_none()
+        moving.contains(id)
+            && pose_def(doc, *id).is_none()
+            && pose2_def(doc, *id).is_none()
+            && doc.source(*id).is_none()
     }) {
         if let Some(name) = doc.var_name(id) {
             vars.declare(&mut part, id, name.clone())
@@ -4048,7 +4353,7 @@ pub fn split(
     }
     // The cut nodes in document order, each under the id the part's
     // insert door mints for it (D9 — two runs agree byte for byte).
-    let (node_map, step_map, section_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, read_map) = carry(
         doc,
         &in_order,
         &mut part,
@@ -4073,6 +4378,11 @@ pub fn split(
                     var: doc.spoken_var(var),
                     node: doc.spoken(old),
                 }),
+            },
+            RemapMiss::Strut { strut, step } => SplitError::LoftOnDroppedStep {
+                node: doc.spoken(old),
+                strut,
+                step,
             },
             RemapMiss::Name { name, missing } => SplitError::reaches(doc, old, &name, missing),
         },
@@ -4207,8 +4517,9 @@ pub fn split(
                         &node_map,
                         &step_map,
                         &section_map,
+                        &strut_map,
                         &names_map,
-                        (doc, true),
+                        body.map_or_else(|| doc.read_nowhere(), |body| doc.read_at(body)),
                     )
                     .map_err(|missing| SplitError::straddles(doc, name, missing))?,
                     home(name, body).ok_or_else(outside)?.0,
@@ -4314,7 +4625,7 @@ pub fn split(
                 if head.name.node != head.at && part_names_at(head.at).is_some() {
                     cut.contains(&head.at)
                 } else {
-                    derivation_nodes(&head.name).is_subset(cut)
+                    doc.read_at(head.at).spells(&head.name).nodes.is_subset(cut)
                 }
             };
             let (outer, inner) = match (inside(&a), inside(&b)) {
@@ -4512,18 +4823,40 @@ pub fn split(
             &onto,
         )?;
     }
-    let mut moved: BTreeMap<StableName, StableName> = BTreeMap::new();
-    for from in &rebinds {
-        let to = in_part(from, None)?;
+    let mut moved = MovedNames::default();
+    let mut as_it_was: BTreeSet<StableName> = BTreeSet::new();
+    for &carrier in &rebinds {
+        // The cut body that the name came up through, where the read says
+        // one: the instance's copy holds it as that body did, and an
+        // operation kept above the copy marks it ([`crate::names::PlacedPart`]).
+        let site = match carrier {
+            NameCarrier::Store { body, .. } => Some(body),
+            NameCarrier::Select { .. } | NameCarrier::Payload { .. } => rebind_site(doc, carrier),
+        };
+        let crossing = site.and_then(|site| {
+            let way = doc.passing_reads(site).into_iter();
+            way.into_iter().find(|(_, op)| cut.contains(op))
+        });
+        let to = match crossing {
+            Some((read, op)) => in_part(&doc.spelled_below(read, carrier.name()), Some(op))?,
+            None => in_part(carrier.name(), None)?,
+        };
+        let placed = site.and_then(|site| remainder.doc().placed_part(site, &|_| false));
+        let to = match placed {
+            Some((part, true)) if crossing.is_some() => part.marked(NameRef::new(to)),
+            _ => to,
+        };
         // A copy carries its source's names, so a name the instance's
         // copy carries as the cut did needs no repair.
-        if &to != from {
-            moved.insert(from.clone(), to);
+        if &to != carrier.name() {
+            moved.insert(doc, carrier, to);
+        } else {
+            as_it_was.insert(to);
         }
     }
-    for edit in rebinds_at_sites(remainder.doc(), |_, name| moved.get(name).cloned()) {
-        rem_apply(&mut remainder, edit)?;
-    }
+    moved.apply(remainder.doc().clone(), &mut |edit| {
+        rem_apply(&mut remainder, edit)
+    })?;
     // Reverse document order deletes consumers before their inputs, so
     // no delete dangles a live reference — except past a union
     // `SetMembers` pointed forward
@@ -4544,9 +4877,20 @@ pub fn split(
     let Recorded {
         doc: remainder,
         edits: remainder_edits,
-        maintenance: remainder_maintenance,
+        maintenance: mut remainder_maintenance,
         ..
     } = remainder.finish().map_err(rem_refused)?;
+    // The copy carries these as the cut did, the one thing the notice
+    // leaves open.
+    remainder_maintenance.retain(|row| {
+        !matches!(
+            row,
+            Maintenance::Strand { took: crate::edit::Took::IntoPart, name, .. }
+                | Maintenance::StrandedSelection { took: crate::edit::Took::IntoPart, name, .. }
+                | Maintenance::StrandedAppearance { took: crate::edit::Took::IntoPart, name, .. }
+                if as_it_was.contains(name.name())
+        )
+    });
     let Recorded {
         doc: part,
         edits: part_edits,
@@ -4564,6 +4908,7 @@ pub fn split(
         node_map,
         step_map,
         section_map,
+        strut_map,
     })
 }
 
@@ -4712,6 +5057,16 @@ fn rewritten_pose_with<P, E>(
         }
         _ => Ok(doc.written_operand(var)),
     }
+}
+
+/// `var`'s definition, where `doc` holds it as a line of a profile.
+fn pose2_def<P>(doc: &Doc<P>, var: VarId) -> Option<&crate::Pose2Def> {
+    doc.var(var).and_then(|held| held.def().pose2())
+}
+
+/// What a reader of `var` at `dim` reads, as written ([`Doc::written`]).
+fn doc_written<P>(doc: &Doc<P>, var: VarId, dim: Dimension) -> Formula {
+    Formula::from(doc.written(&crate::Expr::var(var, dim)))
 }
 
 /// `var`'s definition, where `doc` holds it as a pose.
@@ -4963,7 +5318,7 @@ pub fn inline(
         if part.source(id).is_some() {
             continue;
         }
-        if pose_def(&part, id).is_some() {
+        if pose_def(&part, id).is_some() || pose2_def(&part, id).is_some() {
             if !read.contains(&id) {
                 return Err(InlineError::UnreadPose {
                     var: part.spoken_var(id),
@@ -4982,7 +5337,7 @@ pub fn inline(
         .into_iter()
         .filter(|&id| id != RecipeNodeId::WORLD)
         .collect();
-    let (node_map, step_map, section_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, read_map) = carry(
         &part,
         &carried,
         &mut current,
@@ -5008,60 +5363,38 @@ pub fn inline(
                     node: part.spoken(old),
                 }),
             },
+            RemapMiss::Strut { strut, step } => InlineError::LoftOnDroppedStep {
+                node: part.spoken(old),
+                strut,
+                step,
+            },
             RemapMiss::Name { name, missing } => InlineError::stranded(&part, &name, missing),
         },
     )?;
     let Some(&spliced) = read_map.get(&product) else {
         unreachable!("the part's live product {product:?} is spliced with its operation")
     };
-    // A name the instance's copy carries is its part's, verbatim: it
-    // lands on the spliced name, every id of the part read through the
-    // maps and every id of the host kept.
-    let mut host_nodes = node_map.clone();
-    for id in doc.ids() {
-        host_nodes.entry(id).or_insert(id);
-    }
-    let mut host_steps = step_map.clone();
-    let mut host_sections = section_map.clone();
-    for id in doc.ids() {
-        match doc.node(id) {
-            Some(Node::Profile(program) | Node::Path(program)) => {
-                for &step in program.ids.iter().flatten() {
-                    host_steps.entry(step).or_insert(step);
-                }
-            }
-            Some(loft @ Node::Loft { .. }) => {
-                for section in loft.loft_section_ids().into_iter().flatten().flatten() {
-                    host_sections.entry(section).or_insert(section);
-                }
-            }
-            _ => {}
-        }
-    }
     // A name's `Member` indices are the part's declared variables, mapped
     // by the carry beside its outputs.
     let names_map = vars.with_indices(&read_map);
-    let mut host_reads = names_map.clone();
-    for var in doc.definition_order() {
-        host_reads.entry(var).or_insert(var);
-    }
-    // A name the part's own copy of an instance carries is that
-    // instance's part's, spelled in ids the part never minted: it
-    // crosses verbatim, as it entered the part.
-    // Only those ids cross as they are: every id the part minted is
-    // still read through the maps, so a part's `⊔` naming another
-    // part's face lands on the spliced `⊔` and read.
-    let parted = part.reaches_instance(product);
-    let to_host = |of: &StableName| -> Result<StableName, InlineError> {
+    // A name the instance's copy carries is its part's, verbatim: it
+    // lands on the spliced name, every id of the part read through the
+    // maps. A level the part's own copy of an instance carries is that
+    // instance's part's: it crosses verbatim, as it entered the part.
+    let in_part = part.read_in(product);
+    let spliced_name = |of: &StableName| {
         remap_name_keeping(
             of,
-            &host_nodes,
-            &host_steps,
-            &host_sections,
-            &host_reads,
-            (&part, parted),
+            &node_map,
+            &step_map,
+            &section_map,
+            &strut_map,
+            &names_map,
+            in_part,
         )
-        .map_err(|missing| InlineError::stranded(&part, of, missing))
+    };
+    let to_host = |of: &StableName| -> Result<StableName, InlineError> {
+        spliced_name(of).map_err(|missing| InlineError::stranded(&part, of, missing))
     };
     // A pick's path lands on the spliced variables.
     let host_path = |of: &[VarId]| -> Vec<VarId> {
@@ -5169,8 +5502,16 @@ pub fn inline(
     // refusal below — never an auto-pick.
     for (at, record) in part.appearance().iter() {
         let name = &at.name;
-        let key = remap_name(name, &node_map, &step_map, &section_map, &names_map)
-            .map_err(|missing| InlineError::stranded(&part, name, missing))?;
+        let key = remap_name_keeping(
+            name,
+            &node_map,
+            &step_map,
+            &section_map,
+            &strut_map,
+            &names_map,
+            part.read_of(NameCarrier::of_key(at)),
+        )
+        .map_err(|missing| InlineError::stranded(&part, name, missing))?;
         let body = read_map.get(&at.at).copied().ok_or_else(|| {
             InlineError::stranded(&part, name, RemapError::Unmapped(Unmapped::Read(at.at)))
         })?;
@@ -5196,50 +5537,12 @@ pub fn inline(
             )?;
         }
     }
-    // Every host name the instance's copy carried lands on its spliced
-    // name: the selections of the copy are authored afresh below; every
-    // other carrier is repaired here, a selection by its body.
-    // A name read in a body that reaches another instance only is that
-    // instance's part's, spelled in ids the splice's maps may also hold:
-    // it is not this instance's, and stays.
-    let reaches_this = |body: VarId| {
-        doc.read_operation(body).is_some_and(|at| {
-            at == instance || crate::doc::strict_ancestors(doc, at).contains(&instance)
-        })
-    };
-    let others_only = |body: VarId| doc.reaches_instance(body) && !reaches_this(body);
-    let mut moved: BTreeMap<StableName, StableName> = BTreeMap::new();
-    for carrier in doc.name_carriers() {
-        let read_in = match carrier {
-            NameCarrier::Select { var, .. } => doc.selection(var).map(|select| select.body.read),
-            NameCarrier::Store { body, .. } => Some(body),
-            NameCarrier::Payload { .. } => None,
-        };
-        if read_in.is_some_and(|body| reads_instance(body) || others_only(body)) {
-            continue;
-        }
-        let from = carrier.name();
-        let to = to_host(from)?;
-        if &to != from {
-            moved.insert(from.clone(), to);
-        }
-    }
-    let sited = rebinds_at_sites(current.doc(), |site, name| match site {
-        // A selection still read in the instance's copy keeps its part's
-        // names.
-        Some(body) if reads_instance(body) => None,
-        _ => moved.get(name).cloned(),
-    });
-    for edit in sited {
-        step(&mut current, edit)?;
-    }
     // The record dissolves (ASM-R2b D-4, and the function docs): every
-    // crossing's part-side reference must land on a spliced local
-    // name, CHECKED.
+    // crossing's part-side reference, a name of its product, must land on
+    // a spliced local name, CHECKED.
     for crossing in &interface.crossings {
         let InterfaceCrossing::Mate { inner, .. } = crossing;
-        remap_name(inner, &node_map, &step_map, &section_map, &names_map)
-            .map_err(|missing| InlineError::stranded(&part, inner, missing))?;
+        to_host(inner)?;
     }
     // A body read of the instance's copy, as the new placement's: the
     // copy whole, or a pick of it by the spliced path.
@@ -5361,6 +5664,106 @@ pub fn inline(
             },
         )?;
     }
+    // What the instance's copy, and each pick of it, is read as now.
+    let reread_as: ReadMap = core::iter::once((copies, placed))
+        .chain(picks.iter().filter_map(|&old| {
+            let of = host_path(&doc.pick(old)?.of);
+            let held = current.doc();
+            held.vars()
+                .keys()
+                .copied()
+                .find(|&var| {
+                    held.pick(var)
+                        .is_some_and(|pick| pick.placement == placed && pick.of == of)
+                })
+                .map(|new| (old, new))
+        }))
+        .collect();
+    // The instance in the part whose names its product holds bare, as it is
+    // spliced.
+    let inner_part = part
+        .placed_part(product, &|_| false)
+        .filter(|&(_, marked)| !marked)
+        .and_then(|(inner, _)| {
+            Some(crate::names::PlacedPart {
+                instance: *node_map.get(&inner.instance)?,
+            })
+        });
+    // A name the host holds, read at `read`: each level that is this
+    // instance's part's lands as above, another instance's is kept, and
+    // the levels around them are the host's own, which read the new
+    // placement's copy where they read the instance's.
+    // Where the read does not say which instance, it is this one where
+    // the body (`reaches`) reaches it and its part minted the name.
+    let landed = |name: &StableName, read: crate::doc::ReadIn<'_, ProfileProgram>, reaches| {
+        let of_this = |read: crate::doc::ReadIn<'_, ProfileProgram>, name: &StableName| match read
+            .whose(name)
+        {
+            Whose::Part(Some(at)) => at == instance,
+            Whose::Part(None) | Whose::Here | Whose::Unknown => {
+                reaches && part.has_minted(name.node)
+            }
+        };
+        let land = |read: crate::doc::ReadIn<'_, ProfileProgram>, name: &StableName| {
+            if of_this(read, name) {
+                spliced_name(name)
+            } else {
+                Ok(name.clone())
+            }
+        };
+        if read.parts(name) {
+            return land(read, name);
+        }
+        let gone = crate::names::PlacedPart { instance };
+        let walked = name.clone().rewrite_path(&mut Landing {
+            lands: &|level| {
+                read.parts_level(level)
+                    .then(|| {
+                        let landed = land(read.within(level), level.name)?;
+                        // A name of a part that this part's product is a
+                        // copy of is marked there by that part's instance.
+                        Ok(match inner_part {
+                            Some(part) if level.at == instance && in_part.parts(level.name) => {
+                                part.marked(NameRef::new(landed))
+                            }
+                            _ => landed,
+                        })
+                    })
+                    .transpose()
+            },
+            reads: &reread_as,
+            gone,
+        })?;
+        Ok(gone.unmarked(&walked).unwrap_or(walked))
+    };
+    // Every host name the instance's copy carried lands on its spliced
+    // name: the selections of the copy are authored afresh above; every
+    // other carrier is repaired here, a selection by its body.
+    let reaches_this = |body: VarId| {
+        doc.read_operation(body).is_some_and(|at| {
+            at == instance || crate::doc::strict_ancestors(doc, at).contains(&instance)
+        })
+    };
+    let mut moved = MovedNames::default();
+    for carrier in doc.name_carriers() {
+        let site = rebind_site(doc, carrier);
+        let body = match carrier {
+            NameCarrier::Store { body, .. } => Some(body),
+            NameCarrier::Select { .. } | NameCarrier::Payload { .. } => site,
+        };
+        if body.is_some_and(reads_instance) {
+            continue;
+        }
+        let from = carrier.name();
+        let read = doc.read_of(carrier);
+        let to = landed(from, read, body.is_none_or(reaches_this))
+            .map_err(|missing| InlineError::stranded(&part, from, missing))?;
+        if &to == from {
+            continue;
+        }
+        moved.insert(doc, carrier, to);
+    }
+    moved.apply(current.doc().clone(), &mut |edit| step(&mut current, edit))?;
     // A host appearance key read in the instance's copy is re-attached
     // in the new placement's: a Rebind keeps a key's read, and the
     // inline takes that read away.
@@ -5400,6 +5803,7 @@ pub fn inline(
         node_map,
         step_map,
         section_map,
+        strut_map,
         placement,
         space,
     })
@@ -5604,13 +6008,7 @@ pub(crate) fn rebinds_at_sites<P: crate::program::ProfilePayload>(
 ) -> Vec<DocEdit<P>> {
     let mut sited: BTreeSet<(Option<VarId>, StableName, StableName)> = BTreeSet::new();
     for carrier in doc.name_carriers() {
-        let site = match carrier {
-            NameCarrier::Select { var, .. } => match doc.selection(var) {
-                Some(select) => Some(select.body.read),
-                None => continue,
-            },
-            NameCarrier::Payload { .. } | NameCarrier::Store { .. } => None,
-        };
+        let site = rebind_site(doc, carrier);
         let from = carrier.name();
         if let Some(now) = to(site, from) {
             sited.insert((site, from.clone(), now));
@@ -5620,6 +6018,73 @@ pub(crate) fn rebinds_at_sites<P: crate::program::ProfilePayload>(
         .into_iter()
         .map(|(body, from, to)| DocEdit::Rebind { body, from, to })
         .collect()
+}
+
+/// **What a refactor moves each name of a document to**, by where the
+/// document holds it.
+#[derive(Default)]
+struct MovedNames {
+    /// By what [`rebind_site`] addresses.
+    sited: BTreeMap<(Option<VarId>, StableName), StableName>,
+    /// The appearance keys', and whether each held a part's name.
+    keys: BTreeMap<crate::appearance::AppearanceKey, (StableName, bool)>,
+}
+
+impl MovedNames {
+    /// The name `carrier` holds in `doc` moves to `to`.
+    fn insert(&mut self, doc: &ProfileDoc, carrier: NameCarrier<'_>, to: StableName) {
+        match carrier {
+            NameCarrier::Store { body, name } => {
+                let key = crate::appearance::AppearanceKey::new(body, name.clone());
+                self.keys
+                    .insert(key, (to, doc.read_of(carrier).parts(name)));
+            }
+            NameCarrier::Select { name, .. } | NameCarrier::Payload { name, .. } => {
+                self.sited
+                    .insert((rebind_site(doc, carrier), name.clone()), to);
+            }
+        }
+    }
+
+    /// **The names moved in `held`**, the refactored document. A key whose
+    /// name is a part's, before or after, is attached afresh in its body:
+    /// an unsited `Rebind` moves no part's name.
+    fn apply<E>(
+        mut self,
+        held: ProfileDoc,
+        apply: &mut dyn FnMut(DocEdit<ProfileProgram>) -> Result<(), E>,
+    ) -> Result<(), E> {
+        for (key, (to, parts)) in self.keys {
+            let Some(record) = held.appearance().get(&key) else {
+                continue;
+            };
+            if parts || held.read_in(key.at).parts(&to) {
+                let onto = crate::appearance::AppearanceKey::new(key.at, to);
+                reattach_appearance(apply, &key, record, &onto)?;
+            } else {
+                self.sited.insert((None, key.name), to);
+            }
+        }
+        for edit in rebinds_at_sites(&held, |site, name| {
+            self.sited.get(&(site, name.clone())).cloned()
+        }) {
+            apply(edit)?;
+        }
+        Ok(())
+    }
+}
+
+/// **The body a repair of `carrier`'s name is addressed by**
+/// ([`DocEdit::Rebind`]): a selection's, or none for a payload site or
+/// an appearance key.
+fn rebind_site<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    carrier: NameCarrier<'_>,
+) -> Option<VarId> {
+    match carrier {
+        NameCarrier::Select { var, .. } => doc.selection(var).map(|select| select.body.read),
+        NameCarrier::Payload { .. } | NameCarrier::Store { .. } => None,
+    }
 }
 
 /// **Flattens an identity placement into its target** (ASSEMBLY A4):
@@ -5665,7 +6130,8 @@ pub fn flatten(
         Some(space)
             if doc
                 .operation_of(space)
-                .is_some_and(|at| matches!(doc.node(at), Some(Node::Space))) =>
+                .and_then(|at| doc.node(at))
+                .is_some_and(Node::is_new_space) =>
         {
             space
         }
@@ -6002,12 +6468,15 @@ fn seat_write(
         _ => None,
     }
     .is_some_and(|var| doc.family_through_sources(var));
+    if matches!(doc.node(node), Some(Node::Subtract { .. })) {
+        return set(value);
+    }
     let Some(members) = crate::continuation::spelled(doc, node) else {
         return set(value);
     };
     if members
         .get(i)
-        .is_none_or(|(stored, _)| stored.is_splice() == family)
+        .is_none_or(|entry| entry.reads.is_splice() == family)
     {
         return set(value);
     }
@@ -6018,11 +6487,11 @@ fn seat_write(
             members
                 .into_iter()
                 .enumerate()
-                .map(|(at, (_, written))| {
+                .map(|(at, held)| {
                     if at == i {
                         crate::Spell::of(entry.clone(), family)
                     } else {
-                        written
+                        held.kept
                     }
                 })
                 .collect(),
@@ -6084,7 +6553,7 @@ fn reattach_appearance<E>(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_keeps_the_kind {
-    use super::{NodeMap, ReadMap, SectionMap, StepMap, remap_name};
+    use super::{NodeMap, ReadMap, SectionMap, StepMap, StrutMap, remap_name};
     use crate::names::{FaceName, NameRef, RoleSeg, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6146,6 +6615,7 @@ mod remap_keeps_the_kind {
                 &map(),
                 &StepMap::new(),
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &mirrored_reads(),
             )
             .expect("the map covers both ids");
@@ -6171,7 +6641,9 @@ mod remap_keeps_the_kind {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod a_miss_two_segments_down_is_not_the_outer_name {
-    use super::{NodeMap, ReadMap, RemapError, SectionMap, StepMap, Unmapped, remap_name};
+    use super::{
+        NodeMap, ReadMap, RemapError, SectionMap, StepMap, StrutMap, Unmapped, remap_name,
+    };
     use crate::names::{NameRef, RoleSeg, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6217,8 +6689,15 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
     #[test]
     fn the_rewrite_reports_the_nested_node() {
         let name = nested(EntityKind::Edge);
-        let missing = remap_name(&name, &map(), &StepMap::new(), &SectionMap::new(), &reads())
-            .expect_err("INNER is unmapped");
+        let missing = remap_name(
+            &name,
+            &map(),
+            &StepMap::new(),
+            &SectionMap::new(),
+            &StrutMap::new(),
+            &reads(),
+        )
+        .expect_err("INNER is unmapped");
         assert_eq!(missing, RemapError::Unmapped(Unmapped::Node(INNER)));
         assert_ne!(
             missing,
@@ -6239,7 +6718,7 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod a_remap_that_reorders_ids_republishes_the_canonical_form {
-    use super::{NodeMap, ReadMap, SectionMap, StepMap, remap_name};
+    use super::{NodeMap, ReadMap, SectionMap, StepMap, StrutMap, remap_name};
     use crate::names::{NameRef, Qualifier, RoleSeg, Sense, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6332,6 +6811,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6363,6 +6843,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6390,6 +6871,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6410,6 +6892,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6425,6 +6908,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6442,7 +6926,9 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_moves_the_step {
-    use super::{NodeMap, ReadMap, RemapError, SectionMap, StepMap, Unmapped, remap_name};
+    use super::{
+        NodeMap, ReadMap, RemapError, SectionMap, StepMap, StrutMap, Unmapped, remap_name,
+    };
     use crate::EntityKind;
     use crate::names::{PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
     use crate::node::{RecipeNodeId, StepId};
@@ -6477,6 +6963,7 @@ mod remap_moves_the_step {
                 &nodes,
                 &steps,
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             )
             .expect("covered"),
@@ -6492,6 +6979,7 @@ mod remap_moves_the_step {
                 &nodes,
                 &steps,
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             )
             .expect("covered"),
@@ -6503,6 +6991,7 @@ mod remap_moves_the_step {
                 &nodes,
                 &steps,
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             ),
             Err(RemapError::Unmapped(Unmapped::Step(StepId::new(0, 8)))),
@@ -6518,7 +7007,7 @@ mod remap_moves_the_step {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_a_run {
-    use super::{NodeMap, ReadMap, SectionMap, StepMap, remap_name};
+    use super::{NodeMap, ReadMap, SectionMap, StepMap, StrutMap, remap_name};
     use crate::names::{NameRef, RoleSeg, RunLine, Sense, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6565,6 +7054,7 @@ mod remap_a_run {
                 &map([(1, 20), (2, 10), (5, 15)]),
                 &StepMap::new(),
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new(),
             ),
             Ok(run(15, [(10, Sense::Leaves), (20, Sense::Enters)])),
@@ -6576,6 +7066,7 @@ mod remap_a_run {
                 &map([(1, 10), (2, 20), (5, 15)]),
                 &StepMap::new(),
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             ),
             Ok(run(15, [(10, Sense::Enters), (20, Sense::Leaves)])),
@@ -6615,20 +7106,19 @@ mod remap_error_reads {
     }
 }
 
-/// **A loft section id crosses on the section map, and one the source
-/// never minted crosses as it is only through a parted carry**
-/// ([`remap_name_keeping`]): a part's own copy of an instance carries
-/// that instance's part's names, spelled in ids the part never minted,
-/// and they cross verbatim; anywhere else such an id misses, typed.
+/// **A part's name crosses a carry whole, and the source's own is
+/// mapped** ([`remap_name_keeping`]), its loft sections too: a part's own
+/// copy of an instance carries that instance's part's names, spelled in
+/// ids that are none of the part's.
 /// Broken by a carry that drops the section arm (a part's loft wall,
 /// read through an instance, would refuse a split as a dropped section)
-/// or by one that keeps an id the source did mint.
+/// or by one that asks the maps of a part's name.
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_keeps_a_parts_section {
-    use super::{NodeMap, ReadMap, RemapError, SectionMap, StepMap, Unmapped, remap_name_keeping};
+    use super::{RemapError, StepMap, StrutMap, Unmapped, remap_name_keeping};
     use crate::EntityKind;
-    use crate::names::{PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
+    use crate::names::{LoftRim, PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
     use crate::node::{RecipeNodeId, SectionId};
 
     fn wall(node: RecipeNodeId, sections: [SectionId; 2]) -> StableName {
@@ -6640,45 +7130,95 @@ mod remap_keeps_a_parts_section {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::LoftWall(
-                sections.into_iter().map(|s| (s, edge.clone())).collect(),
+                sections
+                    .into_iter()
+                    .map(|s| (s, LoftRim::Side(edge.clone())))
+                    .collect(),
             )],
         }
     }
 
-    #[test]
-    fn a_section_the_source_never_minted_crosses_as_it_is_only_when_parted() {
-        let source = crate::ProfileDoc::empty(
-            crate::DocumentId::derive("remap-keeps-a-parts-section"),
-            geom_core::Tol::witness(),
+    /// A document of one space, then an instance of a part: the space's
+    /// id, which a part of the same first edit mints too, and the
+    /// instance's.
+    fn holding_an_instance() -> (crate::ProfileDoc, RecipeNodeId, RecipeNodeId) {
+        let tol = geom_core::Tol::witness();
+        let insert = |doc: &crate::ProfileDoc, node| {
+            let edit = crate::DocEdit::InsertNode {
+                node: Box::new(node),
+                fresh: Vec::new(),
+            };
+            let done = crate::edit::apply(doc, &edit, tol).expect("inserted");
+            let id = done.record.minted.expect("an insert mints its node");
+            (done.doc, id)
+        };
+        let id = crate::DocumentId::derive("remap-keeps-a-parts-names");
+        let (doc, space) = insert(&crate::ProfileDoc::empty(id, tol), crate::Node::Space);
+        let part = crate::DocRef {
+            id: crate::DocumentId::derive("remap-the-part"),
+            pin: crate::persist::content_pin(&doc, tol).expect("a pin"),
+        };
+        let (doc, instance) = insert(
+            &doc,
+            crate::Node::instantiate_part(
+                part,
+                crate::Operand::Var(crate::VarId::WORLD),
+                crate::stand().bundle(),
+            ),
         );
-        let (from, to) = (RecipeNodeId::new(1, 2), RecipeNodeId::new(1, 3));
-        let nodes: NodeMap = [(from, to)].into_iter().collect();
+        (doc, space, instance)
+    }
+
+    /// A part's name crosses whole, its node an id both documents minted
+    /// and in the maps with a section of its own; read as the source's
+    /// own, the same name is mapped, and misses on what the maps lack.
+    /// And so does a level that a name of the source's own carries, its
+    /// node and the read it is carried in from mapped about it.
+    #[test]
+    fn a_parts_name_crosses_whole_and_the_sources_is_mapped() {
+        let (source, own, instance) = holding_an_instance();
+        let to = RecipeNodeId::new(1, 3);
         let (a, b, c) = (
             SectionId::new(4, 40),
             SectionId::new(5, 50),
             SectionId::new(6, 60),
         );
-        let sections: SectionMap = [(a, c)].into_iter().collect();
-        let name = wall(from, [a, b]);
-        let keep = |parted| {
+        let read = |node| source.output(node, 0).expect("it defines one");
+        let now = crate::VarId::new(8, 80);
+        let keep = |name: &StableName, at| {
             remap_name_keeping(
-                &name,
-                &nodes,
+                name,
+                &[(own, to)].into_iter().collect(),
                 &StepMap::new(),
-                &sections,
-                &ReadMap::new(),
-                (&source, parted),
+                &[(a, c)].into_iter().collect(),
+                &StrutMap::new(),
+                &[(read(instance), now), (read(own), now)]
+                    .into_iter()
+                    .collect(),
+                source.read_at(at),
             )
         };
+        let missed = Err(RemapError::Unmapped(Unmapped::Section(b)));
+        let name = wall(own, [a, b]);
+        assert_eq!(keep(&name, instance), Ok(name.clone()), "a part's");
+        assert_eq!(keep(&name, own), missed, "the source's own");
+        let about = |node, read| StableName {
+            kind: EntityKind::Face,
+            node,
+            path: vec![RoleSeg::From {
+                read,
+                of: crate::names::NameRef::new(name.clone()),
+            }],
+        };
         assert_eq!(
-            keep(true).expect("a part's own section crosses"),
-            wall(to, [c, b]),
-            "the mapped id moves, the never-minted one is kept"
+            keep(&about(own, read(instance)), own),
+            Ok(about(to, now)),
+            "a part's, carried"
         );
         assert_eq!(
-            keep(false),
-            Err(RemapError::Unmapped(Unmapped::Section(b))),
-            "outside a parted carry an unmapped section misses on it"
+            keep(&about(own, read(own)), own),
+            missed,
+            "its own, carried"
         );
     }
 }

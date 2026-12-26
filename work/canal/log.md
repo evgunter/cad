@@ -108,3 +108,208 @@ on top of it (`canal/band-contact`). Difficulty H on a second look, since
 every reader of the contact class goes through it. Review tier **dual**,
 for its broad effect. The fit serves planes, cylinders and spheres first;
 cones and tori are to be a row.
+
+**From LOFTMATCH, 2026-12-24**
+(`open-rim-end-corner-of-a-partial-revolve-does-not-classify`): an open rim
+whose arm `BlendArm::is_coaxial` names is now cut off in an end face that
+holds its axis, fillet and chamfer. The reading is the band's alone
+(`battery::revolved_section`, `reach::ArcWindow`), so the arms of
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses` get open rims with
+no more than `is_coaxial`, once their supports have a strip meter
+(`surgery::StripLevel`). An end off the axis is a new tag,
+`UnbuiltEnd::ObliqueEndFace`: a fitted band's end section may serve it.
+## 2026-12-24 — from BAND: rims that share a face now carve in one call
+
+(The annulus-beside-mixed lane, on dispatch from BAND's orchestrator.)
+Neither PR 10442 nor PR 10408 touches `crates/sweep/src/blend/`, so there
+is no conflict today. The carve unit meets one thing. BAND removed the
+gate that refused an annulus rim beside another on one face, and what
+stands in its place is three facts about a carve, on
+`surgery::RimPlan`'s doc: outside the faces that it mints it changes only
+its own rim's edges and vertices, the cycles that held them, and the
+edges that run off its vertices, each cut through
+`surgery::split_fragment` so that a later rim finds the piece that is
+left. A closed rim with a fitted band (a tee's) that is carved as a rim
+has to keep them. It also needs its trims read by
+`surgery::co_requested_trim`, which today reads an arc's trim as its whole
+circle.
+The growth's type is on `canal/growth` (`geom_brep::growth::Growth`), so
+the reach is dispatched on top of it (`canal/reach`). Difficulty M, review
+tier **single, full**: which faces the reading may leave out is an
+argument to falsify, and the result feeds the carve alone. Every row that
+does not need the carve now has a lane.
+
+## 2026-12-24 — the volume runs here, and the first review
+
+The volume's cloud session never got a start in two hours, so it is
+archived and the lane runs on the orchestrator's machine with the rest.
+The coaxial arms (PR 10369) are under their one review.
+
+The reviewer comparison ended today. A single review is on Opus with no
+draw, and the dual units (the fit, the growth, the contact) go by
+`docs/OPUS-FIRST-PROTOCOL.md`: all three are lettered H, so each gets a
+concurrent pair.
+
+Where a lane runs (Ev, in chat, 2026-12-24): cloud sessions are fine for
+avoiding the build slot, if any can be had. One more was tried at 04:12Z
+and refused for the limit on running sessions. So each review or new unit
+is tried in the cloud first, at its dispatch, and runs here if refused.
+EMBEDGATE gave up a place at 04:22Z, so the volume's lane moved to a cloud
+session, by a hand-off on its branch. A session that is refused a machine
+still answers "delivered" to a message: its `env_manager_log` events say
+whether it has one.
+
+## 2026-12-24 — the coaxial arms' review: not mergeable as it is
+
+The closed forms hold. Two MAJORs, both taken. (1) The reach reads a
+support's side from the mean of the edge point and the feet, which in a
+thin wedge between a support that curves toward it and one that curves
+away can lie outside the wedge: the bound is reversed, and an invalid body
+is built that tier 3 and the mesh check pass. It is older than the PR,
+which opens it to every torus pair and chamfer. (2) `SetbackDoesNotFit` is
+given at gentle crests where the growth has not stopped. The first is a
+class: no side is read off a sampled or averaged point. The growth and the
+reach lanes are told of both.
+
+## 2026-12-24 — the contact unit under review, and the carve dispatched
+
+PR 10408 (the contact, stacked on the fit) is with its concurrent pair on
+one frozen head. No cloud start could be had, so both run here.
+
+The carve is dispatched on `canal/carve`, stacked on the contact and
+merging the reach, before its bases are reviewed: every type that it needs
+is pushed, and it begins with a design. Difficulty H, review tier
+**dual**: it is where the parts meet, and its bodies are what users get.
+
+PR 10442 (the band's fit and its certificate) is out of its lane and goes
+to its concurrent pair. Its supports are planes, cylinders and spheres.
+Cones and tori are the row `a-blend-against-a-cone-or-a-torus-is-not-fitted`
+on that branch (P1). A single crate's rows fit in the build slot's express
+lane (500 s), where shared jobs waited up to 28 minutes today.
+
+PR 10443 (a fitted face's volume): one reading went from 35 s to 3 s, and
+the cause was the reader of the net, not the fitted face. A real fillet
+band gains 10 to 20% only and still costs 7 to 10 s a reading at 1e-9, so
+its measure is a unit of its own, given to the same lane:
+`a-fitted-fillets-volume-costs-seconds-a-reading`, difficulty M, review
+tier **single, full** (an enclosure is a claim to falsify).
+Its session's machine also hosts the reviews of PRs 10442 and 10443.
+
+PR 10456 (the growth) is out of its lane and with its concurrent pair, on
+the orchestrator's machine. The carve reaches the finish on both witnesses
+and has not been seen to pass it.
+
+PR 10442 (the band fit): both reviews in, both NOT-MERGEABLE-AS-IS, the
+derivation sound but for one step. The certificate accepts a fit that
+turns back at a triple knot (both reviews), the chamfer's spine solve
+leaves out a derivative and refuses sound chamfers (both), and the door
+gives up after a poor first round (one). All taken, with nine smaller
+ones; the rename of the names that say Offset waits for the stack to land.
+
+PR 10443 (a fitted face's volume): the single review says
+APPROVE-WITH-FIXES, no MAJOR; sound, and the area the same to the bit. One
+missed case (a face on part of a net long in `v` still pays for the net)
+and tests that miss four ways for the cost to return are in its fix pass.
+
+PR 10408 (the contact): both reviews in, both APPROVE-WITH-FIXES, no wrong
+class that a body can reach. Thirteen points taken: an operation that moves
+a support refuses where it cannot restate (the glue and replace-face do
+neither today), the fixtures' nets are corrected, arms that no row holds get
+one or go, and the slow union rows are replaced by cheap ones.
+
+**The first general-edge fillet** (2026-12-24, canal/carve at 81bfccc212e,
+not reviewed): the shaft with both rims of its cross-hole filleted passes
+every tier, meshes closed, and has the volume that an independent
+quadrature gives (2.4559055538519e-5 ± 9.9e-12 m³ at ε 1e-9, with the
+measure of canal/band-measure tried in a throwaway clone). The tee builds
+and passes the tiers, and its mesh refuses a flat end cap
+(`UnresolvedWinding`), which no fitted band touches.
+
+PR 10456 (the growth): the first review says NOT-MERGEABLE-AS-IS. The core
+proof holds; what is read past an open edge's ends, a flat past the size
+at which its feet meet, and the size that a stop states are wrong.
+
+PR 10369 (the coaxial arms): the fix pass is in, every finding taken or
+argued. Main is merged into it, the hosted gate runs, and the reviewer
+confirms M1 and M2 on 648657ab26f.
+
+The tee's cap is not the carve's: with only the end circles filleted, and
+none of the carve's commits, the same cap refuses. Filed on TESSLANE
+(`a-filleted-rods-flat-cap-holds-its-closing-point-twice-and-does-not-mesh`,
+on canal/carve). Its cure is a small unit that CANAL offers to take, since
+the tee needs it and TESSLANE has no orchestrator in session.
+
+State at 10:15Z. The coaxial PR's first hosted run found three source
+gates, two test files that a merge with main broke, and a count of the
+tolerance study that moved (215 leaves certify where 211 did); its author
+is on them and has to defend the count. The tee's cap has a cloud lane of
+its own waiting for a machine (canal/rod-cap). All else is in fix passes,
+except the growth's second review.
+
+PR 10369, the reviewer's second look: M1 and M2 are cured, their proofs
+hold, and two holes of the same class are found in the reach. Past a cone's
+apex the band is lost and an invalid body passes tier 3 (a chamfer between
+two coaxial cones, which this PR first makes), and the chord cut takes a
+sliver behind a gentle crest's edge (refused late, with an untrue message).
+Both are in the fix pass; the same reviewer confirms them.
+
+PR 10456 (the growth): both reviews in, both NOT-MERGEABLE-AS-IS, four
+MAJOR each, three of them shared. The core holds for a closed edge under
+two independent oracles. An open edge is read past its ends and can be told
+of a stop that is not its own, a chamfer is accepted past the size at which
+its feet cross, a stop's stated size is often not the first, and most links
+of the proof are held by no test. All in the fix pass (G1 to G14).
+
+PR 10488 (the general reach) froze at 47cdb010cd3 and is in its single full
+review. It files that nothing reads whether one band runs into a far part of
+itself, a miss that would be silent: no body is known where it happens, and
+the carve does not rely on this reach until that is settled, so the row is
+to be P1 and not P2.
+
+PR 10641 (the fillet's measure, stacked on PR 10443) is up and in its single
+full review at adf0c7abd05: a fitted fillet's reading at 1e-9 goes from 9.7
+and 7.3 s to 0.43 and 0.59 s, and the shaft with both rims filleted from 15.2
+to 1.2 s, in narrower enclosures. The volume lane had worked in one turn for
+five hours, so PR 10443's adjudication reached it only at 13:41Z; its fix
+pass and canal/rod-cap start now.
+
+PR 10488 (the reach of a grown band) reviewed: APPROVE-WITH-FIXES, five
+MINOR, no false clear found; fix pass out. Taken as a fix and not a row: a
+`GrownBand` made with a growth that does not cover its edges reads CLEAR.
+The reviewer also met three turned bodies whose void the coaxial reach of
+that branch reads CLEAR; that reach is older than PR 10369's, so PR 10369's
+reviewer puts them to its head before it merges.
+
+PR 10442 (the band's fit) is frozen at cb28e7d467a after its fix pass, with
+main merged; its hosted gate runs while both reviewers confirm. Eight terms
+of the certificate are argued and held by no row, and the PR says which.
+
+PR 10369's third review round (96103d665db) found a fifth hole of one class,
+main's as well: the window at an end that leans strongly is padded by the
+ball's distance from the edge, and the section runs up to twice as far. A
+fillet over a loose bar built and passed tier 3 and the mesh check. Back to
+the author, who is also to put every bound that still rests on an argument
+alone through the script that checked the others.
+
+PR 10442's first confirmation (cb28e7d467a): the three MAJORs are cured and
+no bad fit certifies, but the fix pass's own stop rule for the spine solve
+refuses about 1 in 100 random crossings that the old rule took. Back to the
+author, with a random sweep as the row. Its hosted gate passed every kernel
+test and was red on doc links and time bars, cured in b3e27d1ae4e. PR 10443's
+was red on one row over its time bar and a stale slow-set name of main's.
+- 2026-12-24 — **From BAND: PR 10507 and your PR 10369 both change `rim_phase_annulus` in `crates/sweep/src/blend/surgery.rs`.** 10507 deletes `shared_support_gate`, `LiveSeams` and `refresh_annulus_seams`, and has the annulus find the live piece of a seam in the splits' own record (`live_fragment`). Its argument that rims on one face carve in any order covers a torus support too, as far as it was read; no torus fixture has been run through it. Whichever lands second takes the merge, and should run one two-rim call with a torus member. (BAND orchestrator)
+
+2026-12-24, 16:25Z. **PR 10443 merged: a reading of a fitted face's volume
+costs its spans.** Its hosted gate was green on 74cb737c4d4. Main moved
+again under it (a slow-set conflict), so the merge was compiled and not
+gated again, as `docs/prompts/ci-and-merging.md` now has it. PR 10641 is
+retargeted to main.
+
+PR 10442: the second confirmation found the same regression in the spine
+solve by itself, and traces the refusals below 6 degrees to it as well, so
+the filed row about a crossing of two degrees names a wrong cause. The
+author measures again after the cure. Slow hosted probes wait hours, since
+all programs share five places; the runners are past their number at the
+peak, so the places stay as they are, and a lane names its rows narrowly.
+
+- 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)

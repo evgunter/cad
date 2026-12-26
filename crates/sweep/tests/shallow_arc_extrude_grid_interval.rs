@@ -19,7 +19,7 @@
 //! `6.25e4` m, spend none of the pcurve certificate's envelope on
 //! `u_ref·u_ref − 1`.
 //!
-//! At 1e-12 the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
+//! At the least ε the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
 //! the arc and its neighbour's crossing is their shared vertex, which
 //! the line's span reads in band at this width, and the segments' ends
 //! settle it. It refuses at the extrude's attachment gate instead
@@ -63,10 +63,7 @@ fn outcome(off: f64, l: f64, b: f64) -> Outcome {
     };
     match extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(l),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(l), ExtrudeSide::Along),
         Tol::witness(),
     ) {
         Ok(t) => match validate_geometric(&t.body, Tol::witness()) {
@@ -81,10 +78,10 @@ fn outcome(off: f64, l: f64, b: f64) -> Outcome {
 fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
     let eps = Tol::witness().eps();
     // (certifies, profile refuses, extrude refuses, geometry refuses)
-    let want: (usize, usize, usize, usize) = match eps {
-        1e-6 => (51, 9, 0, 0),
-        1e-9 => (54, 6, 0, 0),
-        1e-12 => (28, 21, 11, 0),
+    let want: (usize, usize, usize, usize) = match test_utils::eps_row(eps).as_str() {
+        "1e-6" => (51, 9, 0, 0),
+        "1e-9" => (54, 6, 0, 0),
+        "least" => (30, 18, 12, 0),
         _ => return,
     };
     let mut got = (0, 0, 0, 0);

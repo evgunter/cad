@@ -212,8 +212,8 @@ fn parallel_tori_every_class_against_the_trace() {
 #[test]
 fn level_ends_with_the_node_inside_refuse_as_a_tangency() {
     for (h, row) in [
-        (0.0, geom_brep::TorusPairRead::ToriGap.key()),
-        (1.0, geom_brep::TorusPairRead::ToriGap.key()),
+        (0.0, geom_brep::TorusPairRead::ToriGap.erased()),
+        (1.0, geom_brep::TorusPairRead::ToriGap.erased()),
     ] {
         let s = classify(
             &torus(p(0.0, 0.0, 0.0), 2.0, 0.5),
@@ -310,14 +310,19 @@ fn level_slabs_within_the_sheets_sum_of_the_node_do_not_read_none() {
     }
 }
 
+/// Whether `s` refuses tangent on one of `rows`.
+fn on_rows(s: &Section<f64>, rows: &[geom_core::Predicate]) -> bool {
+    matches!(s, Section::Tangent(_)) && rows.contains(&tangent(s))
+}
+
 /// **A level end off true level by `0.9·escalate`, its node `0.8√escalate`
 /// past the edge, refuses on its level row**: the true end's sheets stand
 /// `≈ 0.95√escalate` from the node, inside the triangle, and the neck the
 /// row proves (`√(2r·1.9·escalate) ≈ 1.38√escalate`) does not clear.
 /// Where only the bottom stands near level, the pose's critical gap reads
 /// a critical value in the band first, and the refusal is its
-/// (`TorusPairRead::ToriGap`, or its budget where a tight ε spends the sweep's
-/// cells before any comes to the floor). Three `√escalate` past, the node clears and the
+/// (`TorusPairRead::ToriGap`), or the sweep's cap where a tight ε spends its
+/// cells before any comes to the floor. Three `√escalate` past, the node clears and the
 /// pair classifies, its witnesses on both tori. Mutant: the level ends'
 /// neck halved (the first row refuses on the order row instead, the
 /// second classifies).
@@ -325,11 +330,8 @@ fn level_slabs_within_the_sheets_sum_of_the_node_do_not_read_none() {
 fn a_level_end_off_level_refuses_within_its_neck_and_reads_past_it() {
     let esc = band().escalate();
     let s = esc.sqrt();
-    let top: &[&str] = &[geom_brep::TorusArmRead::ToriTop.key()];
-    let gap: &[&str] = &[
-        geom_brep::TorusPairRead::ToriGap.key(),
-        geom_brep::TorusPairRead::ToriGapBudget.key(),
-    ];
+    let top: &[geom_core::Predicate] = &[geom_brep::TorusArmRead::ToriTop.erased()];
+    let gap: &[geom_core::Predicate] = &[geom_brep::TorusPairRead::ToriGap.erased()];
     for (what, r2, h, rows) in [
         ("both ends", 0.5, 0.9 * esc, top),
         ("the top", 0.25, 0.25 + 0.9 * esc, top),
@@ -337,10 +339,10 @@ fn a_level_end_off_level_refuses_within_its_neck_and_reads_past_it() {
     ] {
         let f = torus(p(0.0, 0.0, 0.0), 2.0, 0.5);
         let near = torus(p(4.0 + 0.8 * s, 0.0, h), 2.0, r2);
-        let refused = tangent(&classify(&f, &near));
+        let refused = classify(&f, &near);
         assert!(
-            rows.contains(&refused),
-            "{what}, within the neck: {refused}"
+            on_rows(&refused, rows) || (rows == gap && matches!(refused, Section::Spent(_))),
+            "{what}, within the neck: {refused:?}"
         );
         let far = torus(p(4.0 + 3.0 * s, 0.0, h), 2.0, r2);
         let out = classify(&f, &far);
@@ -439,7 +441,7 @@ fn the_lilys_pair_either_side_of_its_tangencies() {
     let [stem, arch] = lily(3.9 + 0.008, 0.0);
     assert_eq!(
         tangent(&classify(&stem, &arch)),
-        geom_brep::TorusPairRead::ToriGap.key(),
+        geom_brep::TorusPairRead::ToriGap.erased(),
         "the meridian circles tangent at the fork refuse R-tan"
     );
     let [stem, arch] = lily(3.9, 0.2);
@@ -447,7 +449,7 @@ fn the_lilys_pair_either_side_of_its_tangencies() {
     let [stem, arch] = lily(3.9, 0.112);
     assert_eq!(
         tangent(&classify(&stem, &arch)),
-        geom_brep::TorusPairRead::ToriGap.key(),
+        geom_brep::TorusPairRead::ToriGap.erased(),
         "slabs touching refuse R-tan"
     );
 }
@@ -492,7 +494,8 @@ fn the_lilys_pair_clears_only_on_windows_that_miss_its_loops() {
 /// (`d − |r − r₂| = n ε`). At `30 ε`, exactly parallel or tilted by
 /// `ε / 100` (which the lever over the partner's ball reads parallel), the
 /// pair has one loop; at `3 ε` the critical gap is in the band and both
-/// refuse R-tan on it. Both offsets are in band units, so the rows read
+/// refuse R-tan on it, or on the sweep's cap where a tight ε spends its
+/// cells before any comes to the floor. Both offsets are in band units, so the rows read
 /// alike at every ε. Mutants: the tilt levered by a reach the value does
 /// not hold (the tilted pose refuses on reach), the gap read bare of the
 /// band (the `3 ε` pose answers).
@@ -508,16 +511,24 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
         ),
         ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
     };
+    let gap_rows = [
+        geom_brep::TorusPairRead::ToriGap,
+        geom_brep::TorusPairRead::ToriGapClear,
+        geom_brep::TorusPairRead::ToriGapSmooth,
+        geom_brep::TorusPairRead::ToriGapFloor,
+        geom_brep::TorusPairRead::ToriGapStraddle,
+    ]
+    .map(|r| r.erased());
     for t in [0.0, eps / 100.0] {
         assert_eq!(
             parts(&classify(&f, &partner(30.0, t))).0.len(),
             1,
             "tilted by {t}: one loop"
         );
+        let refused = classify(&f, &partner(3.0, t));
         assert!(
-            tangent(&classify(&f, &partner(3.0, t)))
-                .starts_with(geom_brep::TorusPairRead::ToriGap.key()),
-            "tilted by {t}: the gap in the band"
+            on_rows(&refused, &gap_rows) || matches!(refused, Section::Spent(_)),
+            "tilted by {t}: the gap in the band: {refused:?}"
         );
     }
 }

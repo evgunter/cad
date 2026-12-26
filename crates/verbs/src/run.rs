@@ -8,17 +8,19 @@ use sweep::blend::naming::BlendNaming;
 use sweep::{ExtrudeError, Extruded, RevolveError, Revolved};
 use topo::splitting::SplitNaming;
 use topo::{
-    BooleanError, BooleanNaming, BooleanResult, BooleanResultKind, GlueVerdict, ShellDoorOf,
-    ShellError, ShellNaming, Shelled, SplitError, SplitPart, SplitResult, SweepStrategy, split,
+    BooleanError, BooleanNaming, BooleanResult, BooleanResultKind, DraftDoorOf, DraftError,
+    GlueVerdict, ShellDoorOf, ShellError, ShellNaming, Shelled, SplitError, SplitPart, SplitResult,
+    SweepStrategy, split,
 };
 
-use crate::verb::{Blend, Boolean, Extrude, Members, Revolve, Shell, Split};
+use crate::verb::{Blend, Boolean, Draft, Extrude, Members, Revolve, Shell, Split};
 
 /// **What a one-body verb produced**: the body, the operation's own
 /// record of what it minted, and the coincidences it decided.
 ///
 /// `R` is the door's own record type — the blends' `BlendNaming`, the
-/// boolean's [`BooleanRecord`], the shell's `ShellNaming` — moved across
+/// boolean's [`BooleanRecord`], the shell's `ShellNaming`, the draft's
+/// `topo::Lineage` — moved across
 /// by value and never restated, so a change INSIDE a record reaches this
 /// door with no edit, and a consumer holds its family's record with
 /// nothing to project and no other family to refuse. A record GROWN at
@@ -42,6 +44,19 @@ pub struct VerbOut<T: topo::AtRestPolicy, R> {
     /// The coincidences the operation decided from values, in decision
     /// order and its operands' keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// The least work factor at which the operation would have answered
+    /// ([`geom_core::WorkNeed`]).
+    ///
+    /// **The shell is the one verb that asks a question the factor
+    /// reaches**, the fit of a wall that has no exact offset. Every other
+    /// verb states [`geom_core::WorkNeed::ONE`] where it answers, and one
+    /// that comes to ask such a question joins its need there instead.
+    pub need: geom_core::WorkNeed,
+    /// What the door's gate decided of the cells it made, against the
+    /// result's other solids ([`topo::MadeRead`]): empty where the door's
+    /// gate does not read them. A record of the body cites a row of these
+    /// by its place after [`Self::coincidences`].
+    pub made: topo::MadeRead,
 }
 
 /// **The boolean's record**: the fields of the kernel's `BooleanBody`
@@ -59,6 +74,8 @@ pub struct BooleanRecord<T: Real> {
     /// Per result face, and per discarded face, the operand faces whose
     /// area it holds.
     pub holdings: topo::Holdings,
+    /// The region each discard row of [`Self::naming`] lost.
+    pub lost: topo::LostRegions<T>,
 }
 
 /// **What the split produced**: its two sides, each a body or the
@@ -88,6 +105,9 @@ pub struct SplitOut<T: topo::AtRestPolicy> {
     /// The coincidences the split decided from values (its pinches), in
     /// the operand's keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// What each side's gate decided of the cells the cut made on it, above
+    /// then below ([`topo::SplitResult::made`]).
+    pub made: [topo::MadeRead; 2],
 }
 
 /// **What a two-operand verb produced**: the typed empty success, or a
@@ -155,6 +175,10 @@ pub enum VerbError<T: Real> {
     /// door's), and an unboxed arm would make every `VerbError` that
     /// size.
     Shell(Box<ShellError<T>>),
+    /// The draft door refused, carrying its typed refusal verbatim, its
+    /// numbers at the operand's scalar as the shell's are. Boxed for the
+    /// shell's reason: it nests the face-replacement door's refusal too.
+    Draft(Box<DraftError<T>>),
 }
 
 impl<T: Real> VerbError<T> {
@@ -172,6 +196,7 @@ impl<T: Real> VerbError<T> {
             Self::Revolve(refusal) => write!(f, "{}", read_at(refusal, at)),
             Self::Split(refusal) => write!(f, "{}", read_at(refusal, at)),
             Self::Shell(refusal) => write!(f, "{}", read_at(refusal.as_ref(), at)),
+            Self::Draft(refusal) => write!(f, "{}", read_at(refusal.as_ref(), at)),
         }
     }
 }
@@ -237,7 +262,35 @@ impl<T: DoorScalar> Blend<T> {
             body,
             record: naming,
             coincidences,
+            need: geom_core::WorkNeed::ONE,
+            made: topo::MadeRead::default(),
         })
+    }
+}
+
+impl<T: DoorScalar> Blend<T> {
+    /// **What builds in this blend's place**, on `refused`, the refusal
+    /// [`Self::run`] gave it over `operand`: the op door's own search
+    /// (`sweep::blend::build::what_builds`), its own question because it
+    /// builds blends to answer it. A size stated is a short number of
+    /// `unit`. `stop` is read before each build.
+    pub fn what_builds(
+        &self,
+        operand: &T::Finished,
+        unit: geom_core::quantity::LengthUnit,
+        refused: BlendRefusal,
+        tol: Tol,
+        stop: impl Fn() -> bool,
+    ) -> BlendRefusal {
+        let (Self::Fillet {
+            edges,
+            radius: size,
+        }
+        | Self::Chamfer {
+            edges,
+            distance: size,
+        }) = self;
+        sweep::blend::build::what_builds(operand, edges, (*size, unit), refused, tol, stop)
     }
 }
 
@@ -298,6 +351,14 @@ impl Boolean {
                     coincidences,
                     verdicts,
                     holdings,
+                    lost,
+                    // A pair's crossings are read at the vertices its
+                    // result holds; only an n-ary run's judgements are
+                    // asked at another body's.
+                    dissolved: _,
+                    // Read by the door that ran it, which refuses an
+                    // overlap of two solids that a union joined.
+                    joined: _,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
@@ -306,8 +367,11 @@ impl Boolean {
                         naming,
                         verdicts,
                         holdings,
+                        lost,
                     },
                     coincidences,
+                    need: geom_core::WorkNeed::ONE,
+                    made: topo::MadeRead::default(),
                 })
             }
         };
@@ -329,7 +393,7 @@ pub struct PlacedPairOut<'p, F: topo::FinishedBody> {
 }
 
 impl Members {
-    /// **Run this union or intersect over its members**, in list order,
+    /// **Run this union, intersect or cut over its members**, in list order,
     /// each its body and its rank (`topo::NaryPlaced`).
     ///
     /// The bodies come in borrowed, finished and placed, as at
@@ -377,10 +441,11 @@ impl<T: DoorScalar> Extrude<T> {
         operand: &ValidatedProfile<T>,
         tol: Tol,
     ) -> Result<Extruded<T>, VerbError<T>> {
-        let Self { distance, side } = self;
+        let Self { distance, slide } = self;
         let extrusion = sweep::Extrusion::Distance {
             depth: *distance,
-            side: *side,
+            side: sweep::ExtrudeSide::Along,
+            slide: *slide,
         };
         sweep::extrude(operand, extrusion, tol).map_err(VerbError::Extrude)
     }
@@ -431,12 +496,14 @@ impl<T: DoorScalar> Split<T> {
             below,
             naming,
             coincidences,
+            made,
         } = split(operand, &self.plane, tol).map_err(VerbError::Split)?;
         Ok(SplitOut {
             above,
             below,
             record: naming,
             coincidences,
+            made,
         })
     }
 }
@@ -466,7 +533,8 @@ impl<T: DoorScalar> Shell<T> {
     /// Every check, every refusal and every minted entity is the
     /// door's — this dispatches and re-wraps, and adds no decision of
     /// its own; the tolerance witness travels down unaltered and no
-    /// number is derived from it here.
+    /// number is derived from it here. `allowance` is what the call lets
+    /// a wall's fit spend, and travels down the same way.
     ///
     /// # Errors
     ///
@@ -479,20 +547,64 @@ impl<T: DoorScalar> Shell<T> {
         &self,
         operand: &T::Finished,
         tol: Tol,
+        allowance: geom_core::WorkAllowance,
         door: T::ShellDoor,
     ) -> Result<VerbOut<T, ShellNaming>, VerbError<T>> {
         let Self { thickness, open } = self;
         // Exhaustive destructure, deliberately: a field grown onto
         // `Shelled` breaks this door at compile time instead of
         // silently vanishing in the move.
-        let Shelled { body, naming } = door
-            .open(operand, *thickness, open, tol)
+        let Shelled {
+            body,
+            naming,
+            need,
+            made,
+        } = door
+            .open(operand, *thickness, open, tol, allowance)
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
             body,
             record: naming,
             // The shell's offsets glue nothing a margin decided.
             coincidences: Vec::new(),
+            need,
+            made,
+        })
+    }
+}
+
+impl<T: DoorScalar> Draft<T> {
+    /// **Run this draft against its operand body**, through the certified
+    /// door the caller hands in, as [`Shell::run_shell`] does and for its
+    /// reason: `topo::draft_faces` finishes what it built with a certified
+    /// claim. The one seam that answers the door is
+    /// [`topo::AtRestPolicy::draft_door`].
+    ///
+    /// The record is the door's lineage. A draft mints nothing and every
+    /// cell keeps its key, so there is no birth row in it.
+    ///
+    /// # Errors
+    ///
+    /// [`VerbError::Draft`] carrying the door's [`DraftError`] verbatim
+    /// (`topo::draft_faces` enumerates the cases).
+    pub fn run_draft(
+        &self,
+        operand: &T::Finished,
+        tol: Tol,
+        door: T::DraftDoor,
+    ) -> Result<VerbOut<T, topo::Lineage>, VerbError<T>> {
+        let Self { walls, draft } = self;
+        let drafted = door
+            .draft(operand, walls, *draft, tol)
+            .map_err(|error| VerbError::Draft(Box::new(error)))?;
+        let record = drafted.lineage();
+        Ok(VerbOut {
+            body: drafted.body,
+            record,
+            // A draft turns planes and glues nothing.
+            coincidences: Vec::new(),
+            need: geom_core::WorkNeed::ONE,
+            made: topo::MadeRead::default(),
         })
     }
 }

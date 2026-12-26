@@ -13,9 +13,8 @@
 //! `n_SP·m < 0` ⇒ **m = −n_SP**; symmetrically the below body's
 //! section face carries **m = +n_SP** ([`section_normal`]).
 
-use crate::loop_winding::LoopWindingRead;
 use geom_brep::curve_pair::Span;
-use geom_core::{Decide, Indeterminate, Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use super::PlaneSide;
 use crate::body::Body;
@@ -94,7 +93,8 @@ pub(super) fn chord_u_ref<T: Decide>(
 /// **The section plane's frame**, standing at the world origin: `w` the
 /// normal `n` as the split holds it, and `u` [`chord_u_ref`]'s
 /// direction, the chord's part square to `n` normalized
-/// ([`RigidMotion::squared_about_stated`], `n` kept bit for bit, its
+/// ([`RigidMotion::squared_about_stated`], `n` kept as that door keeps
+/// a held axis, its
 /// stated-point read at an enclosure scalar kept). The split
 /// plane is a point and a decided normal, with no frame of its own to
 /// turn, so the section's frame is derived from its normal and its
@@ -148,12 +148,10 @@ fn whole_conic_principal<T: Real>(
 /// Why a loop's role could not be read.
 #[derive(Debug)]
 pub(super) enum SenseFault {
-    /// The winding has no sign. `Some` where the band decided it: in
-    /// band, or a decided zero, as the gate's rejection of the margin it
-    /// was decided on. `None` where no winding is read: a lone vertex,
-    /// or a loop carrying an edge the winding does not read
-    /// (`crate::loop_winding`).
-    Undecided(Option<Indeterminate>),
+    /// The turn does not read. `None` where there is none to read: a loop
+    /// that encloses nothing, or one carrying an edge the winding does not
+    /// read (`crate::loop_winding`).
+    Undecided(Option<crate::LoopTurnUnread>),
 }
 
 /// A section loop's role about the outward `normal` of the face it
@@ -172,22 +170,13 @@ pub(super) fn loop_sense<T: crate::props::AtRestPolicy>(
     band: geom_core::Band,
 ) -> Result<bool, SenseFault> {
     use crate::loop_winding::LoopWinding;
-    match body.planar_loop_winding_decided(l, normal, band) {
-        LoopWinding::Wound(Ok(decided)) => match decided.sign {
-            geom_core::Sign::Positive => Ok(true),
-            geom_core::Sign::Negative => Ok(false),
-            geom_core::Sign::Zero => Err(SenseFault::Undecided(Some(
-                geom_core::k_stats::gate_rejection(
-                    LoopWindingRead::RingRun,
-                    decided,
-                    band,
-                    geom_core::SizedPass::NonZero,
-                )
-                .erased(),
-            ))),
-        },
-        LoopWinding::Wound(Err(diag)) => Err(SenseFault::Undecided(Some(diag))),
-        LoopWinding::Empty | LoopWinding::Unsupported(_) => Err(SenseFault::Undecided(None)),
+    match body.planar_loop_winding(l, normal, band) {
+        LoopWinding::Wound(turn) => turn
+            .map(|turn| turn == geom_core::NonzeroSign::Positive)
+            .map_err(|unread| SenseFault::Undecided(Some(unread))),
+        LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => {
+            Err(SenseFault::Undecided(None))
+        }
     }
 }
 
@@ -235,9 +224,8 @@ impl<H> From<Torn> for NestFault<H> {
 /// An outline holds no hole of another of the operand's `solids`
 /// ([`may_hold`]).
 ///
-/// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: an
-/// outline edge on a spiric or NURBS carrier, whose contacts nothing
-/// here decides, and a containment or contact reading in the band. A
+/// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: a
+/// containment or contact reading in the band, or one no reader answers. A
 /// clockwise polygon touching the outline around it would land here
 /// too: that is what a chord run outside the face it divides makes, and
 /// the join pairs a face's crossings along the face's own section line
@@ -366,11 +354,11 @@ impl<K> UnplacedHole<K> {
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
 ///   carry only these kinds decides every shared point — at a vertex of
 ///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an ellipse edge**, once more
+/// - **A pair with an edge of any other kind**, an ellipse's once more
 ///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
 ///   reader over the two edges' spans ([`edges_clear`]).
-/// - **A spiric, spline or periodic edge, or an edge with no certified
-///   curve**: nothing decides it, so `false`.
+/// - **An edge with no certified curve**: nothing decides it, so
+///   `false`.
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
@@ -402,7 +390,7 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
         for y in &eb {
             let separated = match (x, y) {
                 (OutlineEdge::Undecided, _) | (_, OutlineEdge::Undecided) => return Ok(false),
-                (OutlineEdge::Read(x), OutlineEdge::Read(y)) if x.elliptic || y.elliptic => {
+                (OutlineEdge::Read(x), OutlineEdge::Read(y)) if !x.checked || !y.checked => {
                     edges_clear(x, y, band)
                 }
                 // Lines and circles: check 9 decided them above.
@@ -416,25 +404,24 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
     Ok(true)
 }
 
-/// One outline edge, as [`outlines_disjoint`] reads it: a line, circle
-/// or ellipse edge by its carrier and parameter window, or a kind
-/// nothing decides.
+/// One outline edge, as [`outlines_disjoint`] reads it: its carrier and
+/// parameter window, or null scaffolding, which nothing decides.
 enum OutlineEdge<T: Real> {
     Read(Edge<T>),
     Undecided,
 }
 
-/// A line, circle or ellipse edge: its carrier, its parameter window,
-/// and whether it is an ellipse, read once where the edge is.
+/// An edge with a carrier: the carrier, its parameter window, and whether
+/// check 9's contact reading decides a pair of its kind (a line or a
+/// circle), read once where the edge is.
 struct Edge<T: Real> {
     carrier: geom::Curve3<T>,
     params: (T, T),
-    elliptic: bool,
+    checked: bool,
 }
 
 /// A cycle's edges in walk order, as [`outlines_disjoint`] reads them:
-/// null scaffolding, or a carrier nothing here decides, reads
-/// [`OutlineEdge::Undecided`]. The walk is the [`CycleLoop`]'s proven
+/// null scaffolding reads [`OutlineEdge::Undecided`]. The walk is the [`CycleLoop`]'s proven
 /// one; an edge's curve is a link ([`crate::live::OPERATORS_KEEP_LINKS`]).
 fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
     lp.edges()
@@ -443,26 +430,20 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
             let Some(curve) = edge.certified() else {
                 return OutlineEdge::Undecided;
             };
-            let elliptic = match *curve.carrier() {
-                geom::Curve3::Line(_) | geom::Curve3::Circle(_) => false,
-                geom::Curve3::Ellipse(_) => true,
-                geom::Curve3::Spiric { .. }
-                | geom::Curve3::Nurbs(_)
-                | geom::Curve3::Periodic(_) => {
-                    return OutlineEdge::Undecided;
-                }
-            };
+            let checked = matches!(
+                curve.carrier(),
+                geom::Curve3::Line(_) | geom::Curve3::Circle(_)
+            );
             OutlineEdge::Read(Edge {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
-                elliptic,
+                checked,
             })
         })
         .collect()
 }
 
-/// **Two edges of loops in one plane, one of them an ellipse, are decided
-/// apart**: the curve-pair meeting reader
+/// **Two edges of loops in one plane are decided apart**: the curve-pair meeting reader
 /// ([`geom_brep::curve_pair::meet`]) over the two spans reads no meeting
 /// and no shared run.
 fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
@@ -479,7 +460,7 @@ fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::B
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_loop_row {
-    use geom_core::{Band, Tol, Vec3};
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **A loop with a spline edge has a role, by its bulge**: the
     /// crescent whose chord triangle is clockwise about `+z`, and which
@@ -498,6 +479,39 @@ mod spline_loop_row {
             );
         }
     }
+
+    /// **Outlines that meet on a spline edge are not disjoint**: a triangle
+    /// across the crescent's rational arc, clear of its two lines, is not
+    /// apart from it, and one between the arc and the lines is. Red where a
+    /// pair with a spline edge is taken as decided by the reading of lines
+    /// and circles.
+    #[test]
+    fn outlines_that_meet_on_a_spline_edge_are_not_disjoint() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for (what, corners, apart) in [
+            (
+                "across the arc",
+                [(1.35, 1.35), (1.6, 1.5), (1.5, 1.6)],
+                false,
+            ),
+            ("inside it", [(1.3, 1.3), (1.33, 1.3), (1.3, 1.33)], true),
+        ] {
+            let (mut body, crescent, _) =
+                crate::merge_faces::winding_arm_tests::spline_crescent(tol);
+            let corners = corners.map(|(x, y)| Point3::new(x, y, 0.0));
+            let (triangle, _, _) =
+                crate::merge_faces::winding_arm_tests::tri_into(&mut body, corners, tol);
+            for (a, b) in [(crescent, triangle), (triangle, crescent)] {
+                let read = super::outlines_disjoint(&body, a, b, Vec3::unit_z(), band);
+                assert!(
+                    matches!(read, Ok(disjoint) if disjoint == apart),
+                    "{what}: {}",
+                    read.is_ok()
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -507,14 +521,13 @@ mod zero_winding_row {
 
     use super::SenseFault;
 
-    /// **A zero winding refuses with the margin it was decided on**: the
-    /// triangle `(0,0) → (2,0) → (1,h)` with `h` inside the band's zero
-    /// threshold winds `Zero` about `+z`, and the refusal carries the
-    /// gate's rejection of that decided margin, so it quotes the margin
-    /// rather than reading as a loop with no winding. A loop with no
-    /// winding is the only `None`.
+    /// **An unread turn refuses with its two edges and their distance**:
+    /// the triangle `(0,0) → (2,0) → (1,h)` with `h` half of ε could be
+    /// turned over by moving its apex, and the refusal says how near its
+    /// edges come rather than reading as a loop with no winding. A loop
+    /// with no winding is the only `None`.
     #[test]
-    fn a_zero_winding_refuses_with_its_margin() {
+    fn an_unread_turn_refuses_with_its_two_edges() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let h = 0.5 * band.zero();
@@ -529,9 +542,10 @@ mod zero_winding_row {
             matches!(
                 read,
                 Err(SenseFault::Undecided(Some(ref d)))
-                    if d.margin.rejected_sign() == Some(Sign::Zero)
+                    if d.gap.margin.rejected_sign() == Some(Sign::Zero)
+                        && matches!(d.why, crate::LoopTurnWhy::Together([a, b]) if a != b)
             ),
-            "a zero winding's refusal quotes its decided margin: {read:?}"
+            "an unread turn's refusal states its two edges: {read:?}"
         );
     }
 }
@@ -614,7 +628,7 @@ mod edge_pair_rows {
                 geom_core::Size::fixture(b),
             )),
             params,
-            elliptic: true,
+            checked: false,
         }
     }
 
@@ -624,7 +638,7 @@ mod edge_pair_rows {
         Edge {
             carrier: Curve3::Line(line),
             params: (0.0, length),
-            elliptic: false,
+            checked: true,
         }
     }
 
@@ -718,7 +732,7 @@ mod far_clear_rows {
     /// - **`placed`.** Among the wrong clears, `placed` counts those whose
     ///   exact belly lies within the band's zero: there the touch is
     ///   dropped by the carrier walk
-    ///   (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
+    ///   (`work/curve/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
     ///   not by the belly.
     fn far_segment_clears(far: f64) -> (usize, usize, usize) {
         let band = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();
@@ -747,7 +761,7 @@ mod far_clear_rows {
                     geom_core::Size::fixture(b),
                 )),
                 params: (0.0, core::f64::consts::TAU),
-                elliptic: true,
+                checked: false,
             };
             let gap = rng.range(-2.0, 2.0) * band.escalate();
             let by = crest + outward * gap;
@@ -757,7 +771,7 @@ mod far_clear_rows {
             let segment = Edge {
                 carrier: Curve3::Line(line),
                 params: (0.0, length),
-                elliptic: false,
+                checked: true,
             };
             if !edges_clear(&segment, &ellipse, band) {
                 continue;

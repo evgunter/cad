@@ -24,7 +24,8 @@
 //! address is completed by two integers and an argument role that the
 //! word does not carry; `station_slide` and `station_spin` name one move
 //! of a loft section's station, completed by the section and the
-//! move's place in the station; and `value_slide` and `value_spin` a
+//! move's place in the station; `strut_fraction` names one end of a strut
+//! of a loft's match, completed by the strut and the section; and `value_slide` and `value_spin` a
 //! value's number, completed by the constraint; `side` names one side of a constraint,
 //! completed by the constraint and the side; a loft's `section`, a
 //! union's or a `⊔`'s `member`, a subtract's `cut`, a measure's `measured` and a clearance
@@ -37,7 +38,7 @@
 //! says which kind of slot it is and the rest of the address is in the
 //! refusal's prose.
 
-use pncad::document::{Axis3, BoundEnd, OperandSlot, SlotId};
+use pncad::document::{BoundEnd, LineMove, OperandSlot, SketchAxis, SlotId};
 
 /// The [`SlotId`] a stable slot word names, or `None` for a word
 /// outside the alphabet.
@@ -47,19 +48,18 @@ use pncad::document::{Axis3, BoundEnd, OperandSlot, SlotId};
 /// here is a slot a caller can read off a refusal and cannot write
 /// back at.
 pub fn slot_from_word(word: &str) -> Option<SlotId> {
-    // The vector family spells its component INTO the word, exactly as
-    // the forward map does — `origin` alone names three slots, and a
-    // caller handing one back must say which.
     let slot = match word {
-        "origin_x" => SlotId::Origin(Axis3::X),
-        "origin_y" => SlotId::Origin(Axis3::Y),
-        "origin_z" => SlotId::Origin(Axis3::Z),
+        "axis_slide_x" => SlotId::AxisLine(LineMove::SlideX),
+        "axis_slide_y" => SlotId::AxisLine(LineMove::SlideY),
+        "axis_spin" => SlotId::AxisLine(LineMove::Spin),
         "distance" => SlotId::Distance,
+        "slide_x" => SlotId::Slide(SketchAxis::X),
+        "slide_y" => SlotId::Slide(SketchAxis::Y),
         "radius" => SlotId::Radius,
         "chamfer_distance" => SlotId::ChamferDistance,
         "shell_thickness" => SlotId::ShellThickness,
+        "draft_angle" => SlotId::DraftAngle,
         "revolve_angle" => SlotId::RevolveAngle,
-        "axis_heading" => SlotId::AxisHeading,
         "tube_major_radius" => SlotId::TubeMajorRadius,
         "tube_minor_radius" => SlotId::TubeMinorRadius,
         "tube_window_start" => SlotId::TubeWindowStart,
@@ -75,6 +75,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "profile" => SlotId::Operand(OperandSlot::Profile),
         "path" => SlotId::Operand(OperandSlot::Path),
         "axis" => SlotId::Operand(OperandSlot::Axis),
+        "axis_line" => SlotId::Operand(OperandSlot::AxisLine),
         "frame" => SlotId::Operand(OperandSlot::Frame),
         "target" => SlotId::Operand(OperandSlot::Target),
         "source" => SlotId::Operand(OperandSlot::Source),
@@ -86,6 +87,9 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "of" => SlotId::Operand(OperandSlot::Of),
         "selection" => SlotId::Operand(OperandSlot::Selection),
         "open" => SlotId::Operand(OperandSlot::Open),
+        "walls" => SlotId::Operand(OperandSlot::Walls),
+        "neutral" => SlotId::Operand(OperandSlot::Neutral),
+        "pull" => SlotId::Operand(OperandSlot::Pull),
         "face" => SlotId::Operand(OperandSlot::Face),
         "body" => SlotId::Operand(OperandSlot::Body),
         "plane" => SlotId::Operand(OperandSlot::Plane),

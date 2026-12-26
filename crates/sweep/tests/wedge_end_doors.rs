@@ -55,15 +55,8 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> Extruded<f64> {
     let profile = Profile::new(sketch_at(z0), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
 }
 
 /// The 6 × 6 × 1 plate with a unit round hole on the z axis; the
@@ -598,8 +591,14 @@ fn an_offset_cap_re_asks_the_shoulder_pair_over_its_new_length() {
         for d in [4.0, 16.0].map(|c| c * (2.0 * tol().eps()).sqrt()) {
             let label = format!("the cap at z = {height:e} moved out by {d:e}");
             let mut body = topo::Body::clone(&wall);
-            topo::replace_faces_offset(&mut body, &[cap_at(&wall, height)], d, tol())
-                .unwrap_or_else(|e| panic!("{label}: the offset builds, got {e:?}"));
+            topo::replace_faces_offset(
+                &mut body,
+                &[cap_at(&wall, height)],
+                d,
+                tol(),
+                geom_core::WorkAllowance::ONE,
+            )
+            .unwrap_or_else(|e| panic!("{label}: the offset builds, got {e:?}"));
             assert_eq!(
                 topo::test_support::validate_completed(&body, tol()),
                 Ok(()),
@@ -1015,7 +1014,7 @@ fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
         tol(),
     );
     assert!(
-        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+        matches!(got, Err(topo::BooleanError::Escalated(..))),
         "the cutter tilted 1e-9: want Escalated, got {got:?}"
     );
 }
@@ -1102,6 +1101,7 @@ fn shell_refuses_a_cusp_or_slit_body_typed() {
                 &finished("the operand", body.clone(), tol()),
                 thickness,
                 tol(),
+                geom_core::WorkAllowance::ONE,
             ) {
                 Err(ShellError::Face { .. }) => {}
                 Err(other) => panic!(
@@ -1144,7 +1144,13 @@ fn offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut() {
         for face in [face_of(edge.he_plus), face_of(edge.he_minus)] {
             for d in [0.05, -0.05] {
                 let mut body: topo::Body<f64> = (*built.body).clone();
-                match topo::replace_faces_offset(&mut body, &[face], d, tol()) {
+                match topo::replace_faces_offset(
+                    &mut body,
+                    &[face],
+                    d,
+                    tol(),
+                    geom_core::WorkAllowance::ONE,
+                ) {
                     Err(topo::ReplaceFaceError::EdgeSection {
                         edge,
                         verdict: topo::SectionVerdict::Tangent,

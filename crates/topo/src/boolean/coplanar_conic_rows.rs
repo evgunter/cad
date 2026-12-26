@@ -113,7 +113,7 @@ pub(in crate::boolean) fn sweep(
         [None, None],
         Tol::witness(),
     )?;
-    Ok(acc.finish().0)
+    acc.finish().map(|(records, _)| records)
 }
 
 /// **The rim in the face's plane records its valence-2 vertex.** No
@@ -173,9 +173,9 @@ fn a_rim_arc_at_an_undecided_offset_refuses_typed() {
     let b_ = band();
     let (b, _) = brick_under(1.0 + 0.5 * (b_.zero() + b_.escalate()));
     match sweep(&a, &b) {
-        Err(BooleanError::Escalated { diag, .. }) => assert_eq!(
+        Err(BooleanError::Escalated(diag)) => assert_eq!(
             diag.predicate,
-            Some(geom_brep::EdgeFacePose::PlaneOffset.key()),
+            Some(geom_brep::EdgeFacePose::PlaneOffset.erased()),
             "the refusal names the offset: {diag:?}"
         ),
         other => panic!("expected the offset's escalation, got {other:?}"),

@@ -120,7 +120,13 @@ fn r2p2_the_apex_window_rows_inner_assertion_short_circuits() {
     ] {
         let faces = cone_faces(&body);
         let mut work = topo::Body::clone(&body);
-        match topo::replace_faces_offset(&mut work, &faces, -0.04, tol) {
+        match topo::replace_faces_offset(
+            &mut work,
+            &faces,
+            -0.04,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Err(ReplaceFaceError::ApexWindow {
                 v_min,
                 v_max,
@@ -171,14 +177,11 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let tol = Tol::witness();
     let body = coned_tube();
     let face = cone_faces(&body)[0];
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = cone_of(&body, face)
-    else {
+    let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
         panic!("the tube's outer wall is a cone");
     };
     let (apex, axis) = (frame.origin(), frame.axis());
-    let cos_a = half_angle.cos();
+    let cos_a = slope.cos();
     let stations: Vec<f64> = corners(&body, face)
         .iter()
         .map(|p| (*p - apex).dot(axis))
@@ -186,7 +189,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let vs: Vec<f64> = stations.iter().map(|h| h / cos_a).collect();
     println!(
         "[r2p5] apex={apex:?} axis={axis:?} cot α={} cos α={cos_a} v at corners {vs:?}",
-        1.0 / half_angle.tan()
+        1.0 / slope.get()
     );
     let nappe = topo::face_nappe(&body, face, band()).expect("the wall has a nappe");
     assert_eq!(
@@ -195,7 +198,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
         "[r2p5] the outer wall is below its apex"
     );
 
-    let cot = 1.0 / half_angle.tan();
+    let cot = 1.0 / slope.get();
     for d in [-1.5, 1.5] {
         let shift = nappe.turn(d) * cot;
         let v_near = vs.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
@@ -203,7 +206,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
         // negation rather than a product by −1.
         let realized = -(v_near + shift);
         let mut work = topo::Body::clone(&body);
-        let got = topo::replace_face_offset(&mut work, face, d, tol);
+        let got = topo::replace_face_offset(&mut work, face, d, tol, geom_core::WorkAllowance::ONE);
         println!("[r2p5] d={d:+}: shift={shift} v_near={v_near} realized={realized} -> {got:?}");
         if d < 0.0 {
             assert!(
@@ -271,6 +274,7 @@ fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: h, .. }) => h,
             Err(e) => panic!(
@@ -303,7 +307,8 @@ fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
         // for to move ONE chart.
         let faces = cone_faces(&body);
         let mut work = topo::Body::clone(&body);
-        let got = topo::replace_faces_offset(&mut work, &faces, -T, tol);
+        let got =
+            topo::replace_faces_offset(&mut work, &faces, -T, tol, geom_core::WorkAllowance::ONE);
         println!("[r2p7] {what}: per-chart door on the same faces -> {got:?}");
     }
 }

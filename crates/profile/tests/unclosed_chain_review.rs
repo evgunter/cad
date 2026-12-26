@@ -5,7 +5,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
 use geom_core::{Arc2, ArcSweep, Point2, Tol};
-use profile::path::prefix::{Prefix, drawable_prefix};
+use profile::path::prefix::{Curved, Prefix, drawable_prefix};
 use profile::path::program::{replay_open_recording, replay_recording};
 use profile::structure::{Piece, PieceRole};
 use profile::{ArcData, ArcSide, ReplayErrorKind, Step, Target, TipState};
@@ -212,7 +212,9 @@ impl Rng {
                     radius,
                     spec: self.arrival(),
                 },
-                5 => Step::TangentArcTo(self.target()),
+                5 => Step::ArcTo(ArcData::End {
+                    target: self.target(),
+                }),
                 _ => Step::Fillet { radius },
             },
             TipState::DirectedPoint => match self.below(12) {
@@ -228,18 +230,9 @@ impl Rng {
                         radius,
                     }
                 }
-                4 => Step::ArcFillet {
-                    spec: ArcData::Radius {
-                        r: self.range(1.0, 4.0),
-                        side: self.side(),
-                    },
-                    radius,
-                },
-                5 => Step::Tangent,
-                6 => Step::Cusp,
-                7 => Step::Line(self.range(0.3, 4.0)),
-                8 => Step::ArcOnto(self.target()),
-                9 => Step::Fillet { radius },
+                4..=7 => Step::Tangent,
+                8 => Step::Cusp,
+                9 => Step::ArcOnto(self.target()),
                 _ => self.heading(),
             },
             TipState::Closed => panic!("closed"),
@@ -313,7 +306,10 @@ fn legs(p: &Prefix) -> Vec<Leg> {
             piece: p.structure.pieces[k],
             from: vertices[k],
             to: vertices[(k + 1) % vertices.len()],
-            arc: arcs[k],
+            arc: arcs[k].map(|curve| match curve {
+                Curved::Arc(arc) => arc,
+                Curved::Ellipse(e) => panic!("no chain here draws an ellipse arc: {e:?}"),
+            }),
         })
         .collect()
 }

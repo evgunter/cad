@@ -2,11 +2,10 @@
 id: the-seg-differential-agrees-with-the-plane-instance
 kind: unit
 title: a differential of profile::seg against the plane instance agrees over profile's rejection rows, pair-contact rows and reach fuzz
-status: parked
+status: open
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms, a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point]
 ---
 
 
@@ -101,5 +100,5 @@ disagreement it finds is a geometry judgement, and the cost and `Sym`
 measurements decide whether unit 6 can land at all.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
-- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/cpair/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
   "First check" 1 is answered: PR 7264 merged, and a caller that knows two ends share a vertex now says so (`Span::joined`), so the holder may say it.

@@ -156,6 +156,7 @@ fn prism(r: &mut Recorder, corners: &[(f64, f64)], height: f64) -> RecipeNodeId 
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(height),
+        slide: editor_core::straight(),
     })
 }
 
@@ -238,11 +239,11 @@ fn the_notch_clearance_records_none_of_the_engines_region_readings() {
     let Ok(v) = ev.usable(n.assertion) else {
         panic!("the clearance node evaluated");
     };
-    let region = |name: &str| {
+    let region = |name: geom_core::Predicate| {
         use geom_core::Decision as _;
-        topo::CellRegionRead::of_key(name).is_some()
-            || topo::ContainRead::of_key(name).is_some()
-            || topo::LoopRead::of_key(name).is_some()
+        topo::CellRegionRead::of(name).is_some()
+            || topo::ContainRead::of(name).is_some()
+            || topo::LoopRead::of(name).is_some()
     };
     let leaked: Vec<_> = v.verdicts.iter().filter(|x| region(x.predicate)).collect();
     assert!(
@@ -628,6 +629,7 @@ fn report_key_tells_two_budgets_apart() {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("depth"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let analyzed = analyzed_box(&r.doc, &AnalysisPolicy::default());
     let starved = drive(
@@ -1373,6 +1375,7 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let p = r.insert(Node::Profile(ProfileProgram {
@@ -1386,6 +1389,7 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0e-3),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(

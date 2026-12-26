@@ -2,8 +2,9 @@
 id: point-in-loop-row-names-name-the-wrong-walk
 kind: issue
 title: the point_in_loop_* K rows are the crate-private corner walk's and the public point_in_loop's arc walk raises point_in_arc_loop_*: the telemetry names read backwards against the function names
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -35,3 +36,7 @@ baseline re-derived per the K-REPORT runbook.
 
 - Re-banded P3 → P4: row names that say the wrong walk: naming hygiene, P4 by `work/README.md` Priority.
 - Moved to CLEAVETAIL (`work/cleavetail/`) by `git mv`, id and body unchanged: the track opened for CLEAVE's P3 and P4 tail: refusal stories, guards that cannot go red, latent soundness and hygiene. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The `point_in_loop_*` row names are gone from the walk. Its decisions are the enum `topo::containment::LoopRead`, whose variants say which walk they belong to (`PolygonSegment`, `PolygonBoundary`, `PolygonSide` against the `Arc*` arms).

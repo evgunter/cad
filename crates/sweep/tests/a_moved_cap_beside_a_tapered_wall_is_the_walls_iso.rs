@@ -65,6 +65,7 @@ fn a_moved_cap_beside_a_tapered_wall_is_the_walls_iso() {
     let mut body = sweep::loft_body::<f64>(
         &[arc_section(1.0), arc_section(0.9), arc_section(0.8)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -79,7 +80,8 @@ fn a_moved_cap_beside_a_tapered_wall_is_the_walls_iso() {
                 if (frame.origin().z - 2.0).abs() < 1e-9)
         })
         .expect("the loft has its top cap");
-    topo::replace_face_offset(&mut body, cap, -0.25, tol()).expect("the top cap moves inward");
+    topo::replace_face_offset(&mut body, cap, -0.25, tol(), geom_core::WorkAllowance::ONE)
+        .expect("the top cap moves inward");
     let (isos, sections) = rims_at(&body, 1.75);
     assert_eq!(
         (isos.len(), sections),

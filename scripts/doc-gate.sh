@@ -41,15 +41,17 @@
 #
 # COVERAGE: EVERY CARGO MANIFEST THE REPOSITORY TRACKS, IN TWO PASSES.
 # `cargo doc --workspace` sees workspace MEMBERS, and the root manifest
-# excludes `benches`, `demos`, `tools` and `interval-transcendentals` —
-# seven more cargo roots (`benches`, `demos/tour`, `demos/wild`,
+# excludes `benches`, `demos`, `font-readers`, `tools` and
+# `interval-transcendentals` — ten more cargo roots (`benches`,
+# `demos/tour`, `demos/wild`, `font-readers/harfrust-0.12.0`,
+# `font-readers/harfrust-0.16.2`, `font-readers/native-check`,
 # `tools/k-lint`, `tools/tess-lint`, `tools/tess-meter`,
 # `interval-transcendentals`) whose prose that pass cannot reach. So the
 # gate runs the workspace pass and then one `--no-deps` pass per
 # manifest the workspace pass did not cover. The two sets are
 # complementary BY CONSTRUCTION: `cargo metadata` answers which
 # manifests `--workspace` just documented, `git ls-files` answers which
-# exist, and every manifest lands in exactly one pass. The seven is not
+# exist, and every manifest lands in exactly one pass. The ten is not
 # load-bearing — the list is derived, and the success line reports the
 # count the run actually saw — but a number written here that disagrees
 # with the run is the drift this gate is about, so it is spelled out
@@ -329,7 +331,7 @@
 # THE SIBLING AXIS, ANSWERED AT THE SAME TIME AND BY MEASUREMENT:
 # `#[cfg(not(debug_assertions))]`. Banked as a cost question — "covering
 # it means a `--release` doc pass" — it is not one, because THAT PASS
-# WOULD READ NOTHING. Measured on the pinned toolchain (1.97.0,
+# WOULD READ NOTHING. Measured on rustc (1.97.0,
 # 2026-09-04): cargo passes no `-C debug-assertions` to rustdoc at all,
 # so `cargo doc --release` skips the `not` half exactly as dev does; and
 # rustdoc IGNORES the flag handed to it directly, where rustc under it

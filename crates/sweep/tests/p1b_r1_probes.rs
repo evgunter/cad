@@ -105,10 +105,7 @@ fn validated(loops: Vec<ProfileLoop<f64>>) -> profile::ValidatedProfile<f64> {
 fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Body<f64> {
     extrude(
         &validated(loops),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the probe profile extrudes")
@@ -288,6 +285,7 @@ fn loft_products_carry_no_scaffold_at_rest() {
     let lofted = loft_body::<f64>(
         &loft_prism_sections(),
         &stacked_at(&PRISM_Z),
+        &sweep::LoftMatch::InOrder,
         PRISM_V_DEGREE,
         Tol::witness(),
     )
@@ -434,7 +432,14 @@ fn offsets_preserve_the_authority_census() {
         "the vessel declares nothing"
     );
     let cap = plane_face_at(&body, 0.4);
-    topo::replace_face_offset(&mut body, cap, 0.05, Tol::witness()).expect("the cap offsets");
+    topo::replace_face_offset(
+        &mut body,
+        cap,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cap offsets");
     assert_eq!(
         authority_census(&body),
         before,
@@ -449,8 +454,14 @@ fn offsets_preserve_the_authority_census() {
     let mut body = tube(0.4, 0.8, 0.6);
     let before = authority_census(&body);
     let wall = cylinder_face_at(&body, 0.4);
-    topo::replace_face_offset(&mut body, wall, 0.05, Tol::witness())
-        .expect("the underived inner wall offsets");
+    topo::replace_face_offset(
+        &mut body,
+        wall,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the underived inner wall offsets");
     assert_eq!(
         authority_census(&body),
         before,

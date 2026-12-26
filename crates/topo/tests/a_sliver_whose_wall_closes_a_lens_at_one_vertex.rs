@@ -15,7 +15,7 @@
 
 use geom_core::{Band, CertifiedBounds, Point3, Tol, Vec3};
 use topo::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell, embedded};
-use topo::test_support::lens::{Posed, every_pose, sliver};
+use topo::test_support::lens::{Pose, Posed, every_pose, sliver};
 use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _};
 
 fn tol() -> Tol {
@@ -37,37 +37,46 @@ fn above<T: AtRestPolicy>(
 /// The CONIC row whose `Interval` width [`the_sections_interval_width`]
 /// pins.
 const CONIC: &str =
-    "work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
+    "work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
 
-/// Whether the pose's split is pinned refusing on the section's
-/// `Interval` width: at `Interval`, in a pose that turns the drum's axis
-/// off `z` (exactly the turned and mirrored poses,
-/// [`topo::test_support::lens::Pose::turns_the_axis`]), at the CI
-/// ladder's `ε = 10⁻¹²` exactly. Everywhere else the row reads the
-/// fixture's [`sliver`], which excuses only the ring path's turn.
-fn pinned<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> bool {
-    interval && p.pose.turns_the_axis() && tol().eps() == 1e-12
+/// The half-width the minted section edge's residual on the drum's wall
+/// reaches at `Interval`, in the poses that turn the drum's axis off `z`
+/// ([`the_sections_interval_width`]).
+fn section_width(pose: Pose) -> Option<f64> {
+    match pose {
+        Pose::Turned => Some(1.178e-12),
+        Pose::Mirrored => Some(2.72e-12),
+        _ => None,
+    }
 }
 
-/// **The pin**: at `ε = 10⁻¹²` the split of a [`pinned`] pose must refuse
-/// on the section's width ([`the_sections_interval_width`]); if it builds
+/// Whether the pose's split is pinned refusing on the section's
+/// `Interval` width: at `Interval`, where that width ([`section_width`])
+/// is past the band's zero. Everywhere else the row reads the fixture's
+/// [`sliver`], which excuses only the ring path's turn.
+fn pinned<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> bool {
+    interval && section_width(p.pose).is_some_and(|width| width > tol().eps())
+}
+
+/// **The pin**: the split of a [`pinned`] pose must refuse on the
+/// section's width ([`the_sections_interval_width`]); if it builds
 /// or refuses any other way, the row reds, naming [`CONIC`].
 fn requires_the_pinned_refusal<T: AtRestPolicy>(p: &Posed<T>) {
     let read = above(&p.drum, p.origin, p.normal).err();
     assert!(
         read.as_deref()
             .is_some_and(|read| the_sections_interval_width(p, read)),
-        "{}: at ε 1e-12 the split is pinned refusing on the section's Interval width \
+        "{}: the split is pinned refusing on the section's Interval width \
          ({CONIC}); the pinned loss is gone or has changed, re-measure the pin: {}",
         p.what,
         read.as_deref().unwrap_or("the split builds")
     );
 }
 
-/// **The section's `Interval` width, pinned at `ε = 10⁻¹²`**: whether
+/// **The section's `Interval` width, pinned where it passes ε**: whether
 /// `read`, the split's refusal in the turned or mirrored pose at
 /// `Interval`, is the minted section edge's carrier residual on the
-/// drum's own wall, its predicate a `carrier_on_surface` one, escalating
+/// drum's own wall, its predicate `CertifyRead::OnSurface1`, escalating
 /// on an enclosure that holds zero (`lo ≤ 0 ≤ hi`, both finite) and is
 /// not a terminal sliver, the kernel's word that the enclosure lies
 /// wholly inside one sliver band, off zero: a residual read off the
@@ -80,23 +89,24 @@ fn requires_the_pinned_refusal<T: AtRestPolicy>(p: &Posed<T>) {
 /// principal frame's width, and the span's ends read off it carry about
 /// ten times more. The turned pose's first refused sample encloses
 /// `±1.178e-12` (sample 6); the mirrored pose's run to `±2.72e-12`
-/// (sample 6), so its refusal starts near `ε = 2.7·10⁻¹²`. At the
-/// ladder's `ε ≥ 10⁻⁹` the same residuals sit inside the band, and the
-/// split refuses later, at its ring path's turn, where the fixture's
+/// (sample 6), so its refusal starts near `ε = 2.7·10⁻¹²`. Where ε is
+/// past a pose's width the same residuals sit inside the band (the
+/// turned pose's at the least ε, both at `ε ≥ 10⁻⁹`), and the split
+/// refuses later, at its ring path's turn, where the fixture's
 /// [`sliver`] excuses it; neither pose builds at `Interval` at any `ε`,
 /// so this pin costs no `Embedded` reading. The width is the construction's ([`CONIC`], traced for
 /// `work/embedcorner/main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed.md`).
-/// [`requires_the_pinned_refusal`] requires this refusal of both poses
-/// at `ε = 10⁻¹²` and reds when either builds or refuses otherwise; the
+/// [`requires_the_pinned_refusal`] requires this refusal of each pose
+/// whose width is past ε and reds when it builds or refuses otherwise; the
 /// row then skips the pose, as the fixture's [`sliver`] skips a refusal.
 ///
 /// **Remove this pin when that row lands** (with [`pinned`],
 /// [`requires_the_pinned_refusal`], [`enclosure`] and [`CONIC`]; the
 /// fixture is untouched): once it narrows the anchor
 /// and the parameter read off it, the turned pose reaches the ring
-/// path's turn; the mirrored one needs the parameter read narrowed too,
+/// path's turn at every ε; the mirrored one needs the parameter read narrowed too,
 /// since it carries a second width past the band on the split plane
-/// `4v1` (`carrier_on_surface_2`, `±1.02e-12` once the wall's narrows).
+/// `4v1` (`CertifyRead::OnSurface2`, `±1.02e-12` once the wall's narrows).
 fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> bool {
     let walls: Vec<_> = p
         .drum
@@ -110,7 +120,7 @@ fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> boo
     read.starts_with(&format!(
         "Join(Euler(DescriptionUncertified {{ edge: Minted, error: Escalated {{ \
          check: SurfaceResidual {{ surface: {wall:?} }}, sample: "
-    )) && read.contains("predicate: Some(\"carrier_on_surface_")
+    )) && read.contains(geom_brep::CertifyRead::OnSurface1.key())
         && read.contains("terminal_sliver: false")
         && enclosure(read)
             .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite() && lo <= 0.0 && 0.0 <= hi)
@@ -145,8 +155,8 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// cap and against the section is embedded, as built, turned, a hundred
 /// units out and mirrored at `f64`, and as built and a hundred units out
 /// at `Interval`, where the turned and mirrored drums refuse the split
-/// itself ([`sliver`]; at `ε = 10⁻¹²` pinned on the section's width,
-/// [`requires_the_pinned_refusal`]). The cap against the section,
+/// itself ([`sliver`]; pinned on the section's width where that is past
+/// ε, [`requires_the_pinned_refusal`]). The cap against the section,
 /// tangent at the vertex they share alone, is refused there at once
 /// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
 ///

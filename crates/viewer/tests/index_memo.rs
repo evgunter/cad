@@ -134,7 +134,7 @@ fn another_length_slot(doc: &ProfileDoc, not: RecipeNodeId) -> Option<Edit> {
             continue;
         }
         let n = doc.node(node)?;
-        for slot in n.slots() {
+        for slot in n.own_slots() {
             let Some(expr) = doc.slot_expansion(node, slot) else {
                 continue;
             };
@@ -169,9 +169,11 @@ fn request_at(session: &DocSession, at: DisplayTolerance) -> IndexRequest {
             at,
             viewer::world::Shown::none(),
         ),
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
         tol: session.tol(),
+        last: viewer::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 
@@ -998,6 +1000,7 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
         Node::Extrude {
             profile: first_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1007,6 +1010,7 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
         Node::Extrude {
             profile: second_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

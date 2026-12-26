@@ -831,8 +831,68 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
         }
         other => panic!("expected NoCornerForFillet, got {other:?}"),
     }
-    // The recourse is the structural tangency, not a wider fillet.
-    assert!(err.to_string().contains(".tangent()"), "recourse: {err}");
+    // The recourse is the structural tangency, not a wider fillet, and it
+    // draws the same arc from the point where the carriers touch.
+    assert!(
+        err.to_string()
+            .contains("leave the fillet out and continue smoothly (`tangent`)"),
+        "recourse: {err}"
+    );
+    Open.at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(2.0, 0.0), Tol::witness())
+        .unwrap()
+        .tangent()
+        .arc_to(
+            Center {
+                c: Point2::new(2.0, 2.0),
+                winding: ArcSweep::Ccw,
+                p: Point2::new(4.0, 2.0),
+            },
+            Tol::witness(),
+        )
+        .expect("the smooth joint draws");
+}
+
+/// The same refusal of a seam's fillet, whose arc touches the first side
+/// at the start: the arc closes there once it arrives tangent.
+#[test]
+fn a_seam_fillet_between_touching_carriers_arrives_tangent_instead() {
+    let tip = || {
+        Open.at(Point2::new(0.0, 0.0))
+            .line_to(Point2::new(2.0, 0.0), Tol::witness())
+            .and_then(|tip| tip.line_to(Point2::new(2.0, 3.0), Tol::witness()))
+            .and_then(|tip| tip.line_to(Point2::new(0.0, 2.0), Tol::witness()))
+            .expect("the legs before the arc")
+    };
+    let about = Point2::new(0.0, 1.0);
+    let err = tip()
+        .arc_fillet(
+            Center {
+                c: about,
+                winding: ArcSweep::Ccw,
+                p: Point2::new(-1.0, 1.0),
+            },
+            0.1,
+            Tol::witness(),
+        )
+        .expect("the arc side")
+        .to(Start, Tol::witness())
+        .expect_err("the arc touches the first side");
+    assert!(
+        err.to_string()
+            .contains("at the seam end at Start, arriving tangent (`arrives_tangent`)"),
+        "{err}"
+    );
+    tip()
+        .arc_to(
+            Center {
+                c: about,
+                winding: ArcSweep::Ccw,
+                p: Start.arrives_tangent(),
+            },
+            Tol::witness(),
+        )
+        .expect("the smooth seam closes");
 }
 
 #[test]
@@ -1316,6 +1376,7 @@ fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
                 let sweep = match s.segment() {
                     profile::Segment::Line => 0,
                     profile::Segment::Arc(arc) => arc.sweep.to_bits(),
+                    profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                 };
                 (v.x.to_bits(), v.y.to_bits(), sweep)
             })

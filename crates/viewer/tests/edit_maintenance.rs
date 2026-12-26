@@ -12,8 +12,10 @@
 //! the status line the frame would compose from that outcome through
 //! `frame::outcome_notices` — the call `app` makes per operation.
 //!
-//! Nothing here evaluates: a report is a statement about the edit, and
-//! the session's inline evaluator runs only inside `pump`.
+//! Nothing here evaluates but
+//! [`an_edit_that_breaks_an_outline_undoes_and_redoes_whole`]: a report
+//! is a statement about the edit, and the session's inline evaluator
+//! runs only inside `pump`.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -87,6 +89,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -388,7 +391,7 @@ fn a_dragged_flip_reports_nothing_at_the_release_or_before() {
 }
 
 /// **The path editor's door moves no name either** when it keeps
-/// every step: `EditProfile` lands its program as one `SetProgram`,
+/// every step: `EditSteps` lands its program as one `SetProgram`,
 /// and a program that keeps every step and still draws every piece
 /// strands nothing, whichever way its numbers turn it.
 #[test]
@@ -405,7 +408,7 @@ fn a_profile_edit_that_flips_the_sense_reports_nothing() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ])];
     let mut session = DocSession::inline(doc, Tol::witness());
-    let op = SessionOp::EditProfile {
+    let op = SessionOp::EditSteps {
         node: profile,
         ids: base.kept_in_place(),
         base,
@@ -434,6 +437,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
     if filleted {
         steps.extend([
             ProgramStep::Line(common::len(1.0)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(common::len(0.5)),
             toward(0.0, 1.0),
             ProgramStep::At(common::len2([2.0, 0.5])),
@@ -472,13 +476,14 @@ fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     };
     let base = viewer::sketch::written_program(&doc, base);
     let mut ids = base.kept_in_place();
-    ids[0].insert(3, None);
-    ids[0].insert(5, None);
+    // The `tangent`, the fillet and its arrival `at`.
+    ids[0].splice(3..3, [None, None]);
+    ids[0].insert(6, None);
     let mut session = DocSession::inline(doc, Tol::witness());
     let counted = session
         .edit_profile_report(profile, &base, vec![corner(true)], ids.clone())
         .expect("the reshaping is legal");
-    let outcome = session.perform(SessionOp::EditProfile {
+    let outcome = session.perform(SessionOp::EditSteps {
         node: profile,
         base,
         loops: vec![corner(true)],
@@ -536,7 +541,7 @@ fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
     let counted = session
         .edit_profile_report(profile, &base, vec![square(), split(3)], ids.clone())
         .expect("the reshaping is legal");
-    let op = SessionOp::EditProfile {
+    let op = SessionOp::EditSteps {
         node: profile,
         base,
         loops: vec![square(), split(3)],
@@ -1171,4 +1176,75 @@ fn the_delete_button_is_never_a_document_behind() {
     check(&other, 0, "opening the bare document");
     perform(&mut other, SessionOp::Open(file));
     check(&other, 1, "an open");
+}
+
+/// **An edit that breaks an outline in its middle undoes and redoes
+/// whole.** The square's right wall is what a shell opens. Its middle
+/// steps are left out and one that cannot follow put in, so the profile
+/// is refused at that step, nothing downstream has a value, and the
+/// shell's face name is stranded. Undo and redo each bring back the same
+/// document, the same status on every row and the same name on the shell.
+///
+/// Red if a step's identity is minted again on the way back, or a row
+/// keeps what it said of the other state.
+#[test]
+fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-broken-middle", Tol::witness());
+    let (doc, profile, extrude) = extruded(&doc, vec![corner(false)]);
+    let right = wall(&doc, extrude, 0, 1);
+    let (doc, carrier) = shell_on(&doc, extrude, right);
+    let Some(Node::Profile(base)) = doc.node(profile) else {
+        panic!("the fixture's profile")
+    };
+    let base = viewer::sketch::written_program(&doc, base);
+    let (mut loops, mut ids) = (base.loops.clone(), base.kept_in_place());
+    let LoopProgram::Chain(steps) = &mut loops[0] else {
+        panic!("a chain")
+    };
+    // `turn by` after `head toward`, with the right wall's two steps gone.
+    steps.splice(2..5, [ProgramStep::Turn(Formula::zero(Dimension::Angle))]);
+    ids[0].splice(2..5, [None]);
+    let mut session = DocSession::inline(doc, Tol::witness());
+    let stood = |session: &mut DocSession| {
+        session.pump();
+        let doc = session.committed_doc().clone();
+        let rows: Vec<String> = (session.node_rows().iter())
+            .map(|row| format!("{:?}", row.status))
+            .collect();
+        let name = format!("{:?}", doc.node(carrier));
+        (doc, rows, name)
+    };
+    let whole = stood(&mut session);
+    let outcome = session.perform(SessionOp::EditSteps {
+        node: profile,
+        base,
+        loops,
+        ids,
+    });
+    assert_eq!(
+        crate::fixture::without_anonymous(&outcome.maintenance).len(),
+        1,
+        "the shell's face is stranded"
+    );
+    let broken = stood(&mut session);
+    let refused = "refused at step 2: \\\"turn by\\\" cannot come after \\\"head toward\\\"";
+    assert!(
+        broken.1.iter().any(|said| said.contains(refused)),
+        "{:#?}",
+        broken.1
+    );
+    assert!(!whole.0.bit_eq(&broken.0) && whole.1 != broken.1);
+    for (op, then) in [
+        (SessionOp::Undo, &whole),
+        (SessionOp::Redo, &broken),
+        (SessionOp::Undo, &whole),
+        (SessionOp::Redo, &broken),
+    ] {
+        let outcome = session.perform(op.clone());
+        assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+        let (doc, rows, name) = stood(&mut session);
+        assert!(doc.bit_eq(&then.0), "{op:?}");
+        assert_eq!(rows, then.1, "{op:?}");
+        assert_eq!(name, then.2, "{op:?}");
+    }
 }

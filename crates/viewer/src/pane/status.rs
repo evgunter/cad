@@ -68,12 +68,53 @@ pub(crate) struct StatusClicks {
 /// beyond that.
 ///
 /// The words are drawn quiet whatever the status: how loud the node
-/// is, is its badge's, read off [`NodeRow::tone`] on the first line.
+/// is, is its badge's, read off [`NodeRow::tone`] on the first line
+/// ([`headline_ui`]).
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
 /// is a link. `loses` answers what a lead's hover says goes with the editor
 /// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
+    ui: &mut egui::Ui,
+    row: &NodeRow,
+    on_screen: &Doc<ProfileProgram>,
+    theme: &Theme,
+    notation: Notation,
+    loses: crate::widgets::Loses<'_>,
+) -> StatusClicks {
+    let _no_way_on = headline_ui(ui, row, theme, notation, None);
+    words_ui(ui, row, on_screen, theme, notation, loses)
+}
+
+/// **A status section's first line**: the node's state, and nothing of
+/// why. Where why is said elsewhere, `at` is where, and a link: answers
+/// whether it was followed.
+fn headline_ui(
+    ui: &mut egui::Ui,
+    row: &NodeRow,
+    theme: &Theme,
+    notation: Notation,
+    at: Option<String>,
+) -> bool {
+    let standing = row.standing.and_then(crate::parts::Standing::badge);
+    if matches!(row.status, RowStatus::Ok) && row.readout.is_none() && standing.is_none() {
+        return false;
+    }
+    Pieces::default().add(ui, ("headline", String::new()), |ui| {
+        crate::widgets::row(ui, |ui| {
+            ui.weak(STATUS_LEAD);
+            verdict(ui, row, theme, notation);
+            if let Some(badge) = standing {
+                ui.label(toned(badge, theme, frame::Tone::Advisory));
+            }
+            at.is_some_and(|at| ui.link(at).clicked())
+        })
+        .inner
+    })
+}
+
+/// **What a status section says under its first line** ([`status_ui`]).
+fn words_ui(
     ui: &mut egui::Ui,
     row: &NodeRow,
     on_screen: &Doc<ProfileProgram>,
@@ -89,19 +130,6 @@ pub(crate) fn status_ui(
     // shifts: what a piece changes moves no link or button in a piece
     // under it.
     let mut pieces = Pieces::default();
-    let standing = row.standing.and_then(crate::parts::Standing::badge);
-    let headline = !matches!(row.status, RowStatus::Ok) || row.readout.is_some();
-    if headline || standing.is_some() {
-        pieces.add(ui, ("headline", String::new()), |ui| {
-            crate::widgets::row(ui, |ui| {
-                ui.weak(STATUS_LEAD);
-                verdict(ui, row, theme, notation);
-                if let Some(badge) = standing {
-                    ui.label(toned(badge, theme, frame::Tone::Advisory));
-                }
-            });
-        });
-    }
     let mut followed = None;
     let mut failed_link = None;
     let mut said = |ui: &mut egui::Ui,
@@ -114,6 +142,15 @@ pub(crate) fn status_ui(
             followed = followed.take().or(link);
         });
     };
+    if let RowStatus::Underway {
+        said: Some(line), ..
+    } = &row.status
+    {
+        said(ui, &mut pieces, ("underway", String::new()), 0, line);
+    }
+    if let RowStatus::Unfinished { line } = &row.status {
+        said(ui, &mut pieces, ("unfinished", String::new()), 0, line);
+    }
     // failure-read: admitted — the one drawer: the failure's words, carried refusals and site, and
     // its badge
     if let RowStatus::Failed {
@@ -294,9 +331,13 @@ fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) 
                 ui.label(held.said(notation));
             }
         }
+        RowStatus::Unevaluated
+        | RowStatus::Underway { .. }
+        | RowStatus::Unfinished { .. }
+        | RowStatus::Poisoned { .. }
         // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
         // and its badge
-        RowStatus::Unevaluated | RowStatus::Poisoned { .. } | RowStatus::Failed { .. } => {
+        | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }
         RowStatus::NoResult => {}
@@ -381,25 +422,39 @@ impl ViewerBehavior<'_> {
     /// **The selected node's status section** ([`status_ui`]), from its
     /// row of the landed run, with the frame's word on each site entry
     /// the picture lights nothing of; and the ops its clicks name.
-    pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
-        // A failed node's row is the frame's, shared with its callout.
-        let Some(mut row) = self
-            .failed_row(node)
-            .cloned()
-            .or_else(|| self.session.node_row(node))
-        else {
+    ///
+    /// `editor` says that the profile editor is drawn on the node under
+    /// it. What the run says of the profile's steps is then said there,
+    /// where the step is ([`Self::steps_said_ui`]), and the section names
+    /// the state and the way there: the rows may be more than fit.
+    pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, editor: bool) {
+        let Some(row) = self.status_row(node) else {
             return;
         };
-        crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
         let unlit = crate::marks::requirement_unlit(self.site, node);
-        let clicks = status_ui(
-            ui,
-            &row,
-            self.session.doc(),
-            &self.theme,
-            *self.notation,
-            &|lead| self.leaving_loses(lead.way()),
-        );
+        let place = editor.then(|| super::profile::steps_said(self.session, node));
+        let read = crate::sketch::steps_of(self.session.committed_doc(), node);
+        if let (Some(place), Some((read, _))) = (place.flatten(), read) {
+            // An outline only unfinished in its loops has none.
+            let at = match (&row.status, place) {
+                (RowStatus::Unfinished { .. }, super::profile::Place::Loops) => {
+                    "with no loops".to_owned()
+                }
+                _ => place.said(read),
+            };
+            self.drafts.show_steps_said |=
+                headline_ui(ui, &row, &self.theme, *self.notation, Some(at));
+        } else {
+            let clicks = status_ui(
+                ui,
+                &row,
+                self.session.doc(),
+                &self.theme,
+                *self.notation,
+                &|lead| self.leaving_loses(lead.way()),
+            );
+            self.status_clicked(clicks);
+        }
         // Under the status that shows the number it is about.
         super::hold::block(ui, ("gap note", node), |ui| {
             if let Some(note) = self.session.gap_note(node) {
@@ -413,6 +468,36 @@ impl ViewerBehavior<'_> {
                 crate::widgets::message_toned(ui, unlit, &self.theme, frame::Tone::Advisory);
             }
         });
+    }
+
+    /// `node`'s row, with the frame's word on each site entry the picture
+    /// lights nothing of. A failed node's is the frame's, shared with its
+    /// callout.
+    fn status_row(&self, node: RecipeNodeId) -> Option<NodeRow> {
+        let mut row = (self.failed_row(node).cloned()).or_else(|| self.session.node_row(node))?;
+        crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
+        Some(row)
+    }
+
+    /// **What the run says of the steps of the profile `node`**, drawn in
+    /// the editor: the words that its status section leaves to it.
+    pub(crate) fn steps_said_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let Some(row) = self.status_row(node) else {
+            return;
+        };
+        let clicks = words_ui(
+            ui,
+            &row,
+            self.session.doc(),
+            &self.theme,
+            *self.notation,
+            &|lead| self.leaving_loses(lead.way()),
+        );
+        self.status_clicked(clicks);
+    }
+
+    /// The ops that a status section's `clicks` name.
+    fn status_clicked(&mut self, clicks: StatusClicks) {
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }
@@ -1249,9 +1334,10 @@ mod tests {
     const HEIGHT: f64 = 0.0125;
 
     fn measure_fixture() -> MeasureFixture {
+        use editor_core::test_support::evaluate;
         use pncad::document::{
             AssertionRelation, CancelToken, Doc, EvalOptions, Formula, MeasurePrimitive, Node,
-            SitedRef, evaluate,
+            SitedRef,
         };
         use pncad::geom_core::Tol;
         use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
@@ -1274,6 +1360,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(HEIGHT),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -1775,7 +1862,7 @@ mod tests {
         let assertion = fixture.row(fixture.holds);
         let driven = SlotRow {
             slot: SlotId::Distance,
-            label: SlotId::Distance.label(),
+            label: SlotId::Distance.label(crate::sketch::ReadAs::Loops),
             dimension: Dimension::Length,
             structural: false,
             driver: SlotDriver::Expression {

@@ -25,15 +25,16 @@
 //!
 //! 1. **Substrate** ([`parse`]): Part 21 tokenization and entity
 //!    resolution. Reals parse with `str::parse::<f64>` — the writer's
-//!    printer round-trips to identical bits, so downstream exact `==`
-//!    comparisons are legitimate on own-corpus files.
+//!    printer round-trips every value but `-0.0` to identical bits, and
+//!    that one to `0.0`, so downstream exact `==` comparisons are
+//!    legitimate on own-corpus files.
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
-//!    built from its ratio vectors by `build_axes`, kept bit for bit
-//!    where the file states it rigid within its rounding, and its move
-//!    reported beyond that ([`NormalizationKind::PlacementReMinted`]); a
-//!    cone placed at its base circle is moved to its apex; a NURBS
+//!    built from its ratio vectors by `build_axes`, which keeps a frame
+//!    that it brings no nearer square as the file states it, and its move
+//!    is reported where it is beyond rounding
+//!    ([`NormalizationKind::PlacementReMinted`]); a cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
 //!    ([`NormalizationKind::OneRecord`]); a relation between two
@@ -55,10 +56,10 @@
 //!    pole or an apex), else, where the description leaves it free along
 //!    one built carrier, at the foot of its printed point on that
 //!    carrier, each interval by the carrier's own inverse; each printed
-//!    carrier is read on its built one over its trim, certified by locus
-//!    where [`on_built`] has an arm for the pair and at its ends and
-//!    middle where it has none. No curve or point the file printed is a cache. Surfaces attach (one
-//!    kernel surface key per surface record: the faces citing one entity
+//!    carrier is certified on its built one over its whole trim, for every
+//!    pair of kinds ([`on_built`]), and a built spline on the printed trim
+//!    it stands for. No curve or point the file printed is a cache.
+//!    Surfaces attach (one kernel surface key per surface record: the faces citing one entity
 //!    share it), `same_sense` lands as [`topo::Face::sense`] honored, not
 //!    healed, and the one built description is **certified** by the
 //!    kernel's own gates at ε; a smooth join the must-carry rule answers
@@ -168,10 +169,10 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! Multi-ring NURBS faces keep refusing typed at the curved-face ring
-//! gate (no NURBS chart inversion — stage-1 recognition territory,
-//! named there), as do spline sub-types the writer never emits
-//! (knots-implied `QUASI_UNIFORM_CURVE` and kin).
+//! A NURBS face with more than one bound refuses typed (a spline chart
+//! has no closed-form inverse to read how a bound winds), as do spline
+//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
+//! and kin).
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -198,8 +199,8 @@
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
-//!   newline at column 72 splices back into one word; CRLF; comments
-//!   inside entity records. `\X2\` control directives stay refused.
+//!   newline at column 72; CRLF; comments inside entity records. A
+//!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
 //!   inch and degree both, never a table of what an inch is — and the
@@ -228,16 +229,18 @@
 //!   half-edge direction; no carrier is ever reversed.
 //!
 //! What the wild states that this reader still refuses is named at
-//! the point of refusal: a curved face carrying a genuine interior
-//! ring, which this reader adopts on no curved chart yet — `topo`
-//! measures one on a cone wall and on a cylinder or torus wall bounded
-//! by rims and rulings, and no other — and edges whose built description does
-//! not certify. Open CASCADE's
-//! seamless periodic band NORMALIZES since
-//! M7-5: cylinder and torus bands take the seam re-mint
-//! ([`NormalizationKind::SeamlessPeriodicBand`]); band shapes on
-//! other charts keep a typed refusal naming that re-mint as the
-//! recourse.
+//! the point of refusal, among them edges whose built description does
+//! not certify.
+//!
+//! **A curved face with several bounds** is read off how each bound winds
+//! its surface's axis: bounds that wind nothing nest, one outer and the
+//! rest its interior rings; two that wind oppositely are the rims of a
+//! seamless band, re-minted with a seam
+//! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
+//! a sphere alone is the rim of a cap. Any of the three may hold interior
+//! rings. On a sphere no bound is outer by the geometry, so a file may state
+//! any of them outer, or none. Bounds that name no one region refuse typed,
+//! as does a spline face with more than one bound.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
@@ -265,13 +268,16 @@ mod recognize;
 mod recognize_curve;
 mod signed_zero;
 mod snap;
+mod stand_off;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
+pub use interpret::{AgreesAt, Rest};
 
 use geom_core::Tol;
 
@@ -413,7 +419,9 @@ pub enum NormalizationKind {
     /// The minted wrap edge is the surface's own meridian
     /// (`geom::pole_form`) at the azimuth of the face's boundary point
     /// nearest the singular point (ties going to the least turn from the
-    /// surface's `u_ref`), so it meets the boundary there first; that
+    /// surface's `u_ref`), so it meets the boundary there first, or at an
+    /// azimuth clear of the face's interior rings where one of them
+    /// spans that one; that
     /// edge is split there for every face sharing it. A wrap tip the
     /// file states (Open CASCADE's full cone and sphere cap) is adopted
     /// as stated, with no record. What the file leaves undecidable, or
@@ -429,25 +437,28 @@ pub enum NormalizationKind {
         /// Where the file put the point.
         found: SingularityFound,
     },
-    /// A **seamless periodic band** (M7-5): a cylinder or torus
-    /// lateral face stated as its two full-period rim bounds with NO
+    /// A **seamless periodic band**: a cylinder, cone, sphere or torus
+    /// face stated as its two full-period rim bounds with NO
     /// seam generator between them (Open CASCADE never splits a
     /// periodic face on export). The kernel's face model has one outer
     /// loop plus rings, and a ring that winds the chart's period is a
     /// loop whose chart walk does not close on its start
     /// (`topo::loop_windings`), so the band cannot adopt as stated. Re-minted as the kernel's
     /// own shape for the same locus:
-    /// ONE single-loop face whose loop walks one rim, the minted seam
-    /// generator (the surface's u_ref ruling for a cylinder, its u_ref
-    /// meridian arc for a torus), the other rim, and the generator
-    /// again reversed — the seam edge used twice, exactly what a
-    /// natively revolved wall carries. Where a rim has no vertex at
-    /// the u_ref azimuth it is split there first, and the split
+    /// ONE face whose outer loop walks one rim, the minted seam
+    /// generator (the surface's ruling or its meridian arc), the other
+    /// rim, and the generator again reversed — the seam edge used
+    /// twice, exactly what a natively revolved wall carries. Interior
+    /// rings the file states stay rings of that face. The generator
+    /// stands at the surface's u_ref azimuth, or, where that does not
+    /// read clear of every ring, at the clearest middle of the gaps
+    /// between them; rings that leave none refuse typed. Where a
+    /// rim has no vertex there it is split first, and the split
     /// propagates to every face sharing that rim. The face's winding
     /// is DERIVED (each rim's chart-u direction against `same_sense`);
-    /// an orientation-inverted cylinder band refuses typed pre-body,
-    /// and a torus band's winding × sense pair selects which of the
-    /// two v-intervals between its rims the face covers.
+    /// an orientation-inverted cylinder, cone or sphere band refuses
+    /// typed pre-body, and a torus band's winding × sense pair selects
+    /// which of the two v-intervals between its rims the face covers.
     SeamlessPeriodicBand,
     /// **A net side the file states one point, made exactly that
     /// point** (`[import]` healing, `[extensibility]`): every control
@@ -593,9 +604,19 @@ pub enum NormalizationKind {
     /// printed one is not reported. Keyed by the `EDGE_CURVE`; its census
     /// pair is empty.
     CarrierBuilt {
-        /// The move (metres): the farthest of the printed carrier's ends,
-        /// quarters and middle from the built carrier, measured as read
-        /// (zero for the same locus under another datum).
+        /// The move (metres): a certified bound on how far any point of
+        /// the printed carrier over the edge stands off the built
+        /// carrier's locus, or, where that is more, a distance that a point
+        /// of the built edge is proved to stand off the printed one (a bulb
+        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// bound, and may be loose**: never by more than the file band's
+        /// zero, which any bound here is within. Two splines on one basis
+        /// are read by their farthest pair of controls, which can stand
+        /// farther apart than the curves do; a pair with another closed form
+        /// at rounding; any other within an eighth of the zero of the
+        /// distance it bounds, so the same locus may read as that and not as
+        /// zero, and within the zero itself where an eighth would take too
+        /// long.
         moved_by: f64,
     },
     /// **A NURBS carrier promoted to an analytic kind** (D7 stage 1,
@@ -956,6 +977,9 @@ impl StepImport {
 /// Imports a Part 21 exchange file (crate docs for subset and
 /// pipeline).
 ///
+/// `file` is the file's bytes, as [`std::fs::read`] gives them. They need
+/// not be UTF-8.
+///
 /// # Errors
 ///
 /// [`StepImportError`] — malformed syntax, dangling references,
@@ -977,7 +1001,16 @@ impl StepImport {
 /// and two faces folded a few ε past the band along a shared edge
 /// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
-    text: &str,
+    file: impl AsRef<[u8]>,
+    options: &ImportOptions,
+    tol: Tol,
+) -> Result<StepImport, StepImportError> {
+    import_bytes(file.as_ref(), options, tol)
+}
+
+/// [`import_step`], compiled once whatever its caller holds the bytes in.
+fn import_bytes(
+    bytes: &[u8],
     options: &ImportOptions,
     tol: Tol,
 ) -> Result<StepImport, StepImportError> {
@@ -986,7 +1019,7 @@ pub fn import_step(
     {
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
-    let file = parse::parse_file(text)?;
+    let file = parse::parse_file(bytes)?;
     let model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.
@@ -1082,7 +1115,25 @@ pub fn import_step(
                             .into_body()
                         }
                         None => {
-                            let (built, joins, held) = assemble::build_one_solid(spec, tol, file)?;
+                            // What a miss offers is said for the file, so
+                            // the solids not built yet are read for theirs.
+                            let built_one = assemble::build_one_solid(spec, tol, file);
+                            let (built, joins, held) = built_one.map_err(|refused| {
+                                let later: std::collections::BTreeSet<usize> = model.instances
+                                    [index + 1..]
+                                    .iter()
+                                    .map(|later| later.solid)
+                                    .filter(|s| *s != instance.solid && !finished.contains_key(s))
+                                    .collect();
+                                let (solids, eps_in) = (&solids, &model.eps_in);
+                                let shells = later.into_iter().flat_map(|s| {
+                                    let shells = solids[s].voids.iter();
+                                    std::iter::once(&solids[s].outer)
+                                        .chain(shells)
+                                        .map(move |shell| (shell, eps_in[s]))
+                                });
+                                build::widened(refused, shells, tol)
+                            })?;
                             normalizations.extend(joins);
                             holders.extend(held);
                             let one =
@@ -1111,6 +1162,7 @@ pub fn import_step(
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
+                        file,
                     }
                 })?;
                 // The A7 record, minted where the instance is: `index`

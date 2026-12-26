@@ -26,6 +26,7 @@ fn two_extrudes() -> (DocSession, RecipeNodeId, RecipeNodeId, VarId, VarId) {
     let extrude = |distance: f64| Node::Extrude {
         profile: profile.into(),
         distance: common::len(distance),
+        slide: pncad::document::straight(),
     };
     let (doc, a) = common::inserted(&doc, extrude(0.008), tol);
     let (doc, b) = common::inserted(&doc, extrude(0.010), tol);
@@ -568,10 +569,8 @@ fn with_defined(session: &mut DocSession) -> VarId {
 
 /// **`range?` on a defined variable, and on an absent one, is refused
 /// by the kernel's admission door in its own words**, and the control
-/// greys with the same value before the click. Both read today as "not
-/// a continuous parameter": the door does not tell a defined variable
-/// from an absent one
-/// (`work/doctail/range-admission-says-a-defined-variable-is-absent`).
+/// greys with the same value before the click. The two are told apart:
+/// a defined variable's refusal names what to certify instead.
 #[test]
 fn range_on_a_defined_or_absent_variable_is_refused_by_the_kernels_admission() {
     let (mut session, _a, _b, w, _k) = two_extrudes();
@@ -583,7 +582,10 @@ fn range_on_a_defined_or_absent_variable_is_refused_by_the_kernels_admission() {
         target: RangeTarget::Variable { var: w },
     });
     assert!(started.refusal.is_none(), "{:?}", started.refusal);
-    for var in [d, absent] {
+    for (var, says) in [
+        (d, "certify the variables that formula reads instead"),
+        (absent, "there is no axis to certify over"),
+    ] {
         let target = RangeTarget::Variable { var };
         let greyed = session.range_refusal(&target).expect("the control greys");
         let refused = session
@@ -599,16 +601,15 @@ fn range_on_a_defined_or_absent_variable_is_refused_by_the_kernels_admission() {
             matches!(
                 &refused,
                 Refusal::Range(refusal)
-                    if matches!(**refusal, pncad::analysis::RangeRefusal::NotAContinuousParam { .. })
+                    if match **refusal {
+                        pncad::analysis::RangeRefusal::ParamIsDefined { .. } => var == d,
+                        pncad::analysis::RangeRefusal::NotAContinuousParam { .. } => var == absent,
+                        _ => false,
+                    }
             ),
             "{refused:?}"
         );
-        assert!(
-            refused
-                .to_string()
-                .contains("there is no axis to certify over"),
-            "{refused}"
-        );
+        assert!(refused.to_string().contains(says), "{refused}");
     }
     assert_eq!(
         session.range().map(|reading| reading.target.clone()),
@@ -690,6 +691,7 @@ fn a_spins_angle_is_offered_only_free_values() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

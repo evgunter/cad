@@ -120,11 +120,11 @@ fn k() -> f64 {
 
 /// The offset row a pose refuses on: the far row while `1.35` bands sit
 /// inside the escalation edge, else the floor's.
-fn offset_row(s: &Section<f64>) -> &'static str {
+fn offset_row(s: &Section<f64>) -> geom_core::Predicate {
     let name = tangent(s);
     assert!(
-        name == geom_brep::TorusPairRead::AxesOffset.key()
-            || name == geom_brep::TorusPairRead::AxesOffsetFloor.key(),
+        name == geom_brep::TorusPairRead::AxesOffset.erased()
+            || name == geom_brep::TorusPairRead::AxesOffsetFloor.erased(),
         "refused on the offset, got {name}"
     );
     name
@@ -154,7 +154,7 @@ fn a_split_pose_refuses_on_the_offset() {
 /// row.
 #[test]
 fn inside_the_band_the_coaxial_reading_serves_across() {
-    let row = geom_brep::TorusPairRead::TubeReach.key();
+    let row = geom_brep::TorusPairRead::TubeReach.erased();
     for side in [1.0, -1.0] {
         let (s, (lo, hi)) = tori(0.4, 0.4, side * (k() + 1.0), band());
         let parallels = (
@@ -172,7 +172,11 @@ fn inside_the_band_the_coaxial_reading_serves_across() {
             assert_eq!(shape(&s).0, 0, "{row}: apart");
         }
         let (s, _) = tori(0.4, 0.4, side * (k() + 0.55), band());
-        assert_eq!(tangent(&s), format!("{row}Floor"), "straddles");
+        assert_eq!(
+            tangent(&s),
+            geom_brep::TorusPairRead::TubeReachFloor.erased(),
+            "straddles"
+        );
         let (s, _) = tori(0.4, 0.4, side * 0.3, band());
         assert_eq!(tangent(&s), row, "tangent");
     }
@@ -190,7 +194,7 @@ fn a_narrow_band_straddles_on_the_offset_floor() {
         let (s, _) = tori(0.95, 0.95, m, narrow);
         assert_eq!(
             tangent(&s),
-            geom_brep::TorusPairRead::AxesOffsetFloor.key(),
+            geom_brep::TorusPairRead::AxesOffsetFloor.erased(),
             "m = {m}: a straddle"
         );
     }
@@ -200,7 +204,7 @@ fn a_narrow_band_straddles_on_the_offset_floor() {
 /// a swing of `0.45` (the tilt reading `0.9` at its lever, which is
 /// twice the swing's), its far row named. A cone against a wall in that
 /// pose is the section value's, which reads no axis pose.
-fn parallel_rows(past: f64) -> [(&'static str, Section<f64>); 1] {
+fn parallel_rows(past: f64) -> [(geom_core::Predicate, Section<f64>); 1] {
     let z = zero();
     let gap = (k() + past) * z;
     let swing = 0.45 * z;
@@ -209,7 +213,7 @@ fn parallel_rows(past: f64) -> [(&'static str, Section<f64>); 1] {
     let e = 2.7 + gap;
     let pin = cylinder(p(e, 0.0, 0.0), tilted(swing / (e + BALL)), 0.2);
     let torus_pin = super::section_cert_rows::classify(&torus(p(0.0, 0.0, 0.0), 2.0, 0.5), &pin);
-    [(geom_brep::TorusArmRead::WallNearOuter.key(), torus_pin)]
+    [(geom_brep::TorusArmRead::WallNearOuter.erased(), torus_pin)]
 }
 
 /// **The parallel rows read on the floor.** `K + 0.35` bands past the
@@ -218,12 +222,16 @@ fn parallel_rows(past: f64) -> [(&'static str, Section<f64>); 1] {
 #[test]
 fn parallel_rows_serve_a_side_on_the_floor() {
     for (row, s) in parallel_rows(0.35) {
-        assert_eq!(tangent(&s), format!("{row}Floor"), "{row}: straddles");
+        assert_eq!(
+            tangent(&s),
+            geom_brep::TorusArmRead::WallNearOuterFloor.erased(),
+            "{row}: straddles"
+        );
     }
     for (row, s) in parallel_rows(0.9) {
         match (row, &s) {
             (row, Section::Components { parts, .. })
-                if row == geom_brep::TorusArmRead::WallNearOuter.key() =>
+                if row == geom_brep::TorusArmRead::WallNearOuter.erased() =>
             {
                 assert!(parts.is_empty(), "{row}: the pin is clear of the tube")
             }
@@ -258,7 +266,7 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
         );
         assert_eq!(
             tangent(&s),
-            geom_brep::RulingRead::Discriminant.key(),
+            geom_brep::RulingRead::Discriminant.erased(),
             "K + {past}"
         );
     }
@@ -274,20 +282,21 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
 /// tilt, so the region holds no component. The ruling sweep decides that
 /// (no ruling near the region meets the second wall within it), or, where
 /// the rulings' meetings, levered by `1/sin` of the tilt, straddle the
-/// region's sphere at every cell, escalates on `geom_brep::RulingRead::Cut` (R-tan). It
+/// region's sphere at every cell, runs out of its cells with some still wide
+/// enough to halve (R-spent, and no tangency). It
 /// never lists a component. Which one depends on the run's band, and is
 /// pinned where measured: at ε = 1e-6 every case decides empty, at 1e-9
-/// the `r = 100` cases escalate and `r = 1000` decides empty, at 1e-12
-/// every case escalates.
+/// the `r = 100` cases run out and `r = 1000` decides empty, at the
+/// least ε every case runs out.
 /// (`sectarms/the-cylinder-pose-levers-a-tilt-from-the-axis-foot-of-the-region`).
 #[test]
 fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
     let z = zero();
-    // `Some(true)`: decided empty; `Some(false)`: escalated on the cut.
+    // `Some(true)`: decided empty; `Some(false)`: out of cells.
     let measured = |r: f64| match z {
         z if (z - 1e-6).abs() < 1e-9 => Some(true),
         z if (z - 1e-9).abs() < 1e-12 => Some(r > 500.0),
-        z if (z - 1e-12).abs() < 1e-15 => Some(false),
+        z if z == test_utils::least_eps() => Some(false),
         _ => None,
     };
     for (r, gap) in [(100.0, 20.0), (100.0, 40.0), (1000.0, 200.0)] {
@@ -300,16 +309,11 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
             band(),
         );
         let empty = matches!(&s, Section::Components { parts, .. } if parts.is_empty());
-        let escalated = matches!(&s, Section::Tangent(name) if [
-            geom_brep::RulingRead::Cut,
-            geom_brep::RulingRead::CutStraddle,
-            geom_brep::RulingRead::Monotone,
-            geom_brep::RulingRead::MonotoneStraddle,
-        ].iter().any(|read| *name == read.key()));
+        let spent = matches!(&s, Section::Spent(out) if out.cap().name() == "ruling_cells");
         let pinned = match measured(r) {
             Some(true) => empty,
-            Some(false) => escalated,
-            None => empty || escalated,
+            Some(false) => spent,
+            None => empty || spent,
         };
         assert!(pinned, "r = {r}, gap = {gap} at ε {z:e}: {s:?}");
     }
@@ -349,7 +353,7 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
     let d = tilted(tilt);
     let cone = Surface::Cone {
         frame: geom::Frame::new(at, d, Vec3::unit_y()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     for rise in [0.5, 0.0] {
         let s = classify(
@@ -372,11 +376,11 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
         // `0.5` m up), inside the ball.
         let apexes = Surface::Cone {
             frame: geom::Frame::new(at + d * rise, d, Vec3::unit_y()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let first = Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_y()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let s = classify(
             &first,

@@ -56,11 +56,11 @@ What the unit makes true:
   whose reading this is). It shares its form with the link's lens reading
   (`link::second_order`) and does not make a second one.
 - Where a rim is a shared crease, tier 3 takes the sign of check 4's
-  closing reading (`geom_brep::contact::end_read`, kept with its end and
-  order as `Tier3Facts::closes`) and does not decide that number again. It
-  is the crease's sign at that order to within ε, as a distance between the
-  faces, and not the sine's derivative at the vertex
-  (`geom_brep::contact::CloseOrder`).
+  closing reading (`geom_brep::contact::end_read`, kept with its end as
+  `Tier3Facts::closes`) and does not decide that number again. It
+  is the crease's sign to within ε, as a distance between the faces, and
+  not the sine's derivative at the vertex, nor the order that they close at
+  (`geom_brep::contact::CreaseCloses`).
 - `injective::pencil` and its one-arc form keep the factors' signs and the
   rest within ε, look the fact up, hold the side they prove to it, and lose
   every rate levered at an extent. With no fact the question refuses,
@@ -107,3 +107,14 @@ relative curvature is about 0.15 to 0.50 per metre at the sector's rims and
 zero along the ruling alone, which is outside the sector at every tilt. The
 same bodies hold a second pair at that vertex whose corners do not overlap,
 which is not this contact.
+
+## Note (EMBEDSMOOTH, 2026-12-25)
+
+A second body with no edge shared, after the crossing rims above, and the
+first between spline walls: a loft of a lune cut by a leaning plane through its
+middle section, through the public API
+(`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`,
+its last note). As the walls are splines, so the fact's reading has to take
+a spline's jet, and `injective` needs a separator between two carriers that
+have no closed form. The quadric midway between them (`injective/quadric.rs`)
+is one, read today across a shared edge alone.

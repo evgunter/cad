@@ -96,7 +96,8 @@ fn eps_rows_export_identical_bytes() {
     // independent — PR 6; the writer adds nothing).
     let exe = std::env::current_exe().unwrap();
     let mut rows = Vec::new();
-    for row in ["1e-6", "1e-9", "1e-12"] {
+    let least = test_utils::least_eps().to_string();
+    for row in ["1e-6", "1e-9", least.as_str()] {
         // Self re-exec: name the probe by MODULE PATH, not by bare fn name.
         // `tests/all.rs` aggregates every suite into one binary, so libtest
         // sees this probe as `<this_module>::print_stl_hashes`. Stripping the leading
@@ -487,8 +488,8 @@ fn degenerate_mesh_is_refused_typed() {
 /// is refused by the writers**: a tetrahedron whose edge `a → b` carries
 /// its midpoint `m`, one face split there and the other closed by the
 /// filler `(a, b, m)`, which has no area. By coordinate every edge
-/// balances, so the read passes it (no area, no winding); its normal is
-/// zero in f64 too, so the writers refuse it typed rather than write a
+/// balances, so the read passes it (no area, no winding); it has no
+/// normal, so the writers refuse it typed rather than write a
 /// zeroed one.
 #[test]
 fn a_collinear_triangle_passes_the_read_and_the_writers_refuse_it() {
@@ -521,6 +522,143 @@ fn a_collinear_triangle_passes_the_read_and_the_writers_refuse_it() {
     let mut out = Vec::new();
     match write_binary(&bounds, &BinaryOptions::default(), &mut out) {
         Err(stl::StlError::DegenerateTriangle { triangle }) => assert_eq!(triangle, [0, 4, 1]),
+        other => panic!("expected DegenerateTriangle, got {other:?}"),
+    }
+}
+
+/// **A mesh with no triangles is refused, and nothing is written**: it
+/// passes the read (every point winds 0 about it), and a file of it would
+/// say `solid` of nothing. Two shapes: the empty body's mesh, which has no
+/// patch, and one whose only patch is empty.
+#[test]
+fn a_mesh_with_no_triangles_is_refused_and_writes_nothing() {
+    let body =
+        topo::test_support::finished("the empty body", topo::Body::<f64>::new(), Tol::witness());
+    let no_patch = tessellate(&body, 1.0, Tol::witness()).expect("nothing to mesh");
+    let mut empty_patch = no_patch.clone();
+    empty_patch.patches.push(mesh::FacePatch {
+        solid: Default::default(),
+        face: Default::default(),
+        triangles: vec![],
+    });
+    for (what, mesh) in [("no patch", no_patch), ("an empty patch", empty_patch)] {
+        let bounds = mesh::read_bounds(&mesh).expect("no point winds wrongly about nothing");
+        let mut out = Vec::new();
+        for refusal in [
+            write_binary(&bounds, &BinaryOptions::default(), &mut out),
+            write_ascii(&bounds, &AsciiOptions::default(), &mut out),
+        ] {
+            assert!(
+                matches!(refusal, Err(stl::StlError::NoTriangles)),
+                "{what}: {refusal:?}"
+            );
+        }
+        assert!(out.is_empty(), "{what}: refused before a byte is written");
+    }
+}
+
+/// **Both writers state one zero.** A tetrahedron whose corner at the
+/// origin holds `-0.0` in one coordinate and, in another, a negative value
+/// that narrows to it (below f32's least subnormal); its axis-aligned
+/// normals hold zeros of either sign too.
+#[test]
+fn no_component_is_written_as_a_negative_zero() {
+    let p = |x: f64, y: f64, z: f64| geom_core::Point3::new(x, y, z);
+    let mesh = mesh::Mesh {
+        positions: vec![
+            p(-0.0, -1e-60, 0.0),
+            p(1.0, -0.0, 0.0),
+            p(0.0, 1.0, -1e-60),
+            p(-1e-60, 0.0, 1.0),
+        ],
+        patches: vec![mesh::FacePatch {
+            solid: Default::default(),
+            face: Default::default(),
+            triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
+        }],
+        boundaries: vec![],
+        chordal: 1.0,
+    };
+    let binary = parse_binary(&binary_of(&mesh));
+    let negative = binary
+        .iter()
+        .flatten()
+        .filter(|c| c.to_bits() == (-0.0f32).to_bits())
+        .count();
+    assert_eq!(negative, 0, "binary: {binary:?}");
+    let text = String::from_utf8(ascii_of(&mesh)).unwrap();
+    assert!(
+        text.split_whitespace().all(|word| word != "-0"),
+        "ascii: {text}"
+    );
+}
+
+/// Four corners of a tetrahedron one millimetre on a side, a kilometre
+/// out along x, where neighbouring f32 values stand 61 µm apart.
+fn far_tetrahedron() -> mesh::Mesh {
+    let p = |x: f64, y: f64, z: f64| geom_core::Point3::new(1000.0 + x, y, z);
+    mesh::Mesh {
+        positions: vec![
+            p(0.0, 0.0, 0.0),
+            p(1e-3, 0.0, 0.0),
+            p(0.2e-3, 1e-3, 0.0),
+            p(0.3e-3, 0.4e-3, 1e-3),
+        ],
+        patches: vec![mesh::FacePatch {
+            solid: Default::default(),
+            face: Default::default(),
+            triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
+        }],
+        boundaries: vec![],
+        chordal: 1.0,
+    }
+}
+
+/// The winding cross product of a facet's own written vertices.
+fn written_cross(facet: &[f32; 12]) -> [f64; 3] {
+    let v = |k: usize| -> [f64; 3] { std::array::from_fn(|i| f64::from(facet[3 * k + i])) };
+    let [a, b, c] = [v(1), v(2), v(3)];
+    let u: [f64; 3] = std::array::from_fn(|i| b[i] - a[i]);
+    let w: [f64; 3] = std::array::from_fn(|i| c[i] - a[i]);
+    [
+        u[1] * w[2] - u[2] * w[1],
+        u[2] * w[0] - u[0] * w[2],
+        u[0] * w[1] - u[1] * w[0],
+    ]
+}
+
+/// **A facet's normal is that of the vertices beside it**, where the
+/// narrowing to f32 moves them: on a small part far out, the f64 mesh's
+/// own normal stands degrees off it.
+#[test]
+fn a_facets_normal_is_that_of_its_written_vertices() {
+    for facet in parse_binary(&binary_of(&far_tetrahedron())) {
+        let cross = written_cross(&facet);
+        let len = cross.iter().map(|c| c * c).sum::<f64>().sqrt();
+        for i in 0..3 {
+            let off = (f64::from(facet[i]) - cross[i] / len).abs();
+            assert!(off < 1e-7, "component {i} is {off:e} off: {facet:?}");
+        }
+    }
+}
+
+/// **A triangle with area in f64 and none in the file is refused**, as one
+/// with none in either is: its corner stands a micrometre from another,
+/// and f32 holds the two as one.
+#[test]
+fn a_triangle_with_no_area_in_the_file_is_refused() {
+    let mut mesh = far_tetrahedron();
+    let near = mesh.positions[0];
+    mesh.positions
+        .push(geom_core::Point3::new(near.x + 1e-6, near.y, near.z));
+    mesh.patches[0].triangles.push([0, 4, 2]);
+    let bounds = mesh::read_bounds(&mesh).expect("two corners at one coordinate are no edge");
+    let refusal = write_binary(&bounds, &BinaryOptions::default(), &mut Vec::new());
+    match refusal {
+        Err(e @ stl::StlError::DegenerateTriangle { triangle }) => {
+            assert_eq!(triangle, [0, 4, 2]);
+            assert!(e.to_string().contains("nearer the origin"), "{e}");
+        }
         other => panic!("expected DegenerateTriangle, got {other:?}"),
     }
 }

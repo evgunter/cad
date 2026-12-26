@@ -1,5 +1,5 @@
 //! **Where a live editor's draft stands with the document** — the one
-//! state machine the profile editor (`crate::drafts::ProfileEdit`) and
+//! state machine the profile editor (`crate::drafts::StepsEdit`) and
 //! the placement editor ([`crate::placement::PlacementEditor`]) hold their draft
 //! in (`crates/viewer/README.md`, *A create gesture commits the node*).
 //! Each change is offered to the document's door; taken, it lands as one
@@ -204,50 +204,6 @@ impl std::fmt::Display for Lost {
     }
 }
 
-/// **Why a door that acts on the profile `said` itself waits** while its
-/// editor holds changes: it would let go of them.
-pub(crate) fn waits_for_the_outline(said: &str) -> String {
-    format!(
-        "{said} has changes pending in the {}: finish them, or discard them, first",
-        Editor::Profile
-    )
-}
-
-/// **A creation that left the selection where it was**, since moving it
-/// would have dropped a draft: what was made is not what the pane shows,
-/// so the line says it was made and what stays open.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Stayed {
-    /// The node made, as the document speaks it.
-    pub made: String,
-    /// The node the draft edits.
-    pub said: String,
-    /// Which editor holds it.
-    pub editor: Editor,
-}
-
-impl Stayed {
-    /// **As the line carries it**. [`crate::frame::Retold::Never`]:
-    /// nothing else says the press did something.
-    pub fn notice(&self) -> crate::frame::Message {
-        crate::frame::Message::new(
-            crate::frame::Subject::Document,
-            self.to_string(),
-            crate::frame::Retold::Never,
-        )
-    }
-}
-
-impl std::fmt::Display for Stayed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{} made; the changes pending in the {} stay open on {}",
-            self.made, self.editor, self.said
-        )
-    }
-}
-
 /// **The live editor a draft is held in**: both drop a draft alike, and
 /// the notice names which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -360,7 +316,7 @@ pub enum DropWhy {
     OtherPlacement,
     /// The editor was opened afresh on the placement it was on.
     Reopened,
-    /// The selection left the profile.
+    /// The selection left the profile or path.
     SelectionLeft,
     /// The profile's program or the placement's bundle moved under it
     /// — an undo or redo, an edit made elsewhere — or another document replaced this one.
@@ -399,7 +355,7 @@ impl std::fmt::Display for Dropped {
             DropWhy::ToolOpened => "a tool was opened",
             DropWhy::OtherPlacement => "the editor was opened on another placement",
             DropWhy::Reopened => "the editor was opened again",
-            DropWhy::SelectionLeft => "the selection left the profile",
+            DropWhy::SelectionLeft => "the selection left what it edits",
             DropWhy::DocumentMoved => "the document changed under them",
             DropWhy::NodeGone => "it is no longer in the document",
             DropWhy::NotLanded => "the change they were made over did not land",

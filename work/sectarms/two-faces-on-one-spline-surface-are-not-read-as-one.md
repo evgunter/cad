@@ -9,30 +9,50 @@ cost: H
 ---
 
 
-The face-pair door (`topo`, `carrier_pair_relation`) has no description of a
-spline, so a pair of spline faces reads `PairUnread::OutsideInventory`.
+Before PR 10428 the face-pair door had no description of a spline, so a pair
+of spline faces read `PairUnread::OutsideInventory` and no two were ever
+glued.
 
-- A union of a loft's two halves refuses in every pose tried, although the
-  halves' walls hold the same net, bit for bit.
-- The merge and tier 3 turn the unread pair into "do not merge"
-  (`merge_faces::pair_continues`: `OutsideInventory => Ok(None)`), so a
-  finished body can hold two adjacent faces of one spline surface, with
-  nothing said.
+## Built
 
-Owed, by `crates/topo/README.md` ("What else tier 3 asks",
-`[topo.one-record.token]`, C4):
+- The door reads two splines (`geom-brep/src/one_net.rs`,
+  `boolean/carrier_pair/verdict.rs`, `spline_pair`): one, no one record, or
+  undecided. The boolean's glue takes the first, so two lofts built apart
+  that share a wall subtract and intersect.
+- The class reading bounds a cell against a spline record by the nets' gap
+  and the cell's certificate (`one_record.rs`, `spline_cells_hold`).
+- Tier 3 and the merge refuse two neighbours that the door leaves undecided
+  (`merge_faces::pair_continues`), in band by the pair's own margin and else
+  as a limit that names the two faces. No boolean brings a body there yet
+  (`work/sectarms/an-undecided-net-pair-has-no-boolean-that-reaches-its-refusal.md`).
 
-1. The door's reading of two spline faces: one, none, undecided. Curves have
-   it (`geom-brep/src/curve_pair/walk.rs`, `one_spline_over`).
-2. The class reading's bound against a spline record: no moved cell is
-   farther from the kept surface than the two surfaces are apart.
-3. An edge between two faces of one spline record restated on that record.
-4. Tier 3 and the merge refuse an undecided pair. Count how many bodies of
-   the corpus are undecided first.
-5. Nets that need a knot inserted or a degree raised to compare.
+## Owed
 
-This alone does not make the union build. The cut loft meets other refusals
-before and after this one, which PR 10300 lists and the lanes behind it take.
-Two walls of a degree-1 loft that lie in one plane are the
-other row, `a-lofts-flat-wall-is-stored-as-a-spline`: neither wall's net
-reaches over the other wall.
+1. **Nets that the reading does not compare yet**: a knot must be inserted,
+   or a degree raised, or the weights differ by one common factor.
+2. **An edge between two faces of one spline record**, restated on that
+   record.
+
+3. **A point inside every face.** Two faces whose boundary points do not
+   part them are asked at a grid inside each
+   (`spline_region::farthest_inside`). A face too narrow for the grid to
+   land in has none, nor has one whose trim is not read (`Trim::of`: loops
+   that wind a closed chart, or rows not stored). Such a pair refuses as
+   undecided where its boundary lies on both surfaces.
+
+## What else stops a cut loft from uniting
+
+- An edge that bounds a glued face, which the crossing stage searches for
+  crossings with the partner's surface (`SplineCrossingUnsettled`,
+  `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1). It stops
+  two lofts built apart that share a wall too, where an edge of one runs
+  inside the other's wall. Where none does, their union builds
+  (`work/sectarms/two-lofts-side-by-side-refuse-an-edge-their-join-makes.md`).
+- The interior-loop guard, on one half's wall against the other half's
+  neighbouring wall, a pair on two surfaces. It stops the halves' difference
+  and intersection (seen at `x = 0.1` on the square barrel of half widths 1,
+  1.25 and 1, with PRs 10300 and 10351 merged in). PRs 10060 and 10298
+  change that guard.
+- Two walls of a degree-1 loft that lie in one plane, where neither net
+  reaches over the other
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).

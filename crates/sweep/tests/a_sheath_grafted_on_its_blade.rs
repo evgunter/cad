@@ -68,59 +68,65 @@ fn blade(
         let vk = v * ca - d * sa;
         sections.push(lens(section(s)));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, u, vk, "sheath_blade", band)
+            RigidMotion::gram_schmidt(p, u, vk, geom_core::test_support::StandIn::Reading, band)
                 .expect("the station's two directions span a plane"),
         ));
     }
-    let lofted = loft_body::<f64>(&sections, &places, 3, tol)
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body;
     topo::test_support::finished("a lens blade", lofted, tol)
 }
 
+/// How many times `recorded` certified an arc rim's image on a wall. The
+/// arc rim's certificate alone asks whether its edge lies in the image's
+/// arc, once at each end of the edge. What a search read of a candidate is
+/// left out: the record keeps none of it where the candidate is clear and no
+/// margin fell in band on the way, so whether it shows turns on ε.
+fn arc_rim_certificates(recorded: &geom_core::k_stats::Recorded) -> usize {
+    use geom_core::k_stats::MarkItem;
+    let mut marks = recorded.marks.iter().peekable();
+    let (mut inside, mut ends) = (0_usize, 0);
+    for (k, verdict) in recorded.verdicts.iter().enumerate() {
+        while let Some(mark) = marks.next_if(|m| m.before <= k) {
+            match mark.item {
+                MarkItem::Named(..) => inside += 1,
+                MarkItem::Closed => inside -= 1,
+                _ => {}
+            }
+        }
+        if inside == 0 && verdict.predicate == geom_brep::IsoImageRead::ArcSpan.erased() {
+            ends += 1;
+        }
+    }
+    assert!(ends % 2 == 0, "a certificate reads both ends: {ends}");
+    ends / 2
+}
+
 /// **Both orders stop where the walls touch on the rim.** Each rim is
 /// each wall's `v = 0` row, recovered as the walls' shared row. On one of
 /// them (rim 1) the walls are tangent at two points symmetric about
-/// `u = ½`, near `u ≈ 0.3024` and `u ≈ 0.6977` (the PR 5959 re-review's
-/// reading off the walls' own derivatives), and the crossing reading
-/// changes sign across each. The rim's certificate reads the whole row's
-/// cover, where zero-free pieces of opposite signs with the walls' first
-/// partials continuous between them hold a tangency, and refuses it
-/// definitely: `NotTransverse` with no sample (`NOT_A_SAMPLE`, the
-/// whole-row reading's verdict, where a sample's would name its index) and
-/// an exact zero. The row runs at `Tol::witness()`, the run's ε, so its
-/// three ε come from the CI matrix's `CAD_TOLERANCE_EPS` rows; it refuses
-/// alike at 1e-9, 1e-6 and 1e-12. A certificate that read the
-/// crossing at its samples alone stepped over both points and passed the
-/// rim; before the shared row, the rim's witness refused at limb 3
-/// (`TubeNotOneArc`).
-/// Before the exact images, limb 2 refused on the fitted image's 9.0e-6 m
-/// miss; before the seam's spline entry, the seam's dihedral arm
-/// (`Escalated { LeverArm(Seam), "dihedral_arm" }`); before the spline
-/// span × spline face arm, `CurvedBooleanUnsupported { operand: B, kind:
-/// Nurbs }`; before the boundary pass, the contact on a wall of B; before
-/// the ring-composite arm, `EdgeCarrierUnsupported` on a tip seam of A
-/// against the cap of B.
+/// `u = ½`, near `u ≈ 0.3024` and `u ≈ 0.6977`, by the walls' own
+/// derivatives, and the crossing reading changes sign across each. The
+/// rim's certificate reads the contact over the whole row, finds the turn
+/// at the first of the two, and refuses definitely (`ContactTurns`). A
+/// certificate that read the crossing at its samples alone would step over
+/// both points and pass the rim.
 ///
-/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
-/// rows: the union reads 56 iso-boundary checks, not 52.
+/// **Each rim's image on each wall is certified by the two readers that
+/// describe the edge, once by each**: the seam's dihedral, which places its
+/// point through the image, and the shared row's certificate, which bounds
+/// the row. The pick between them hands the row over unchecked. So the
+/// record holds two rims by two walls by two readers. Red where a reader
+/// certifies a rim again or takes its image uncertified.
+///
+/// The interior-loop guard certifies each rim on each wall as well, before
+/// it takes the rim as a row handed in, and that is not counted
+/// ([`arc_rim_certificates`]).
+/// [`the_guard_reads_the_walls_with_their_shared_rims_handed_in`] holds
+/// its verdict.
 #[test]
 fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
-    // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the sheath on its blade reads each arc rim's on-row checks once",
-        &[
-            "blade ∪ sheath: each arc rim's on-row checks are read once",
-            "  left: 56\n right: 52",
-        ],
-        a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row,
-    );
-}
-
-/// The row [`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`] runs, under its pin.
-fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
     let tol = Tol::witness();
     let base = [0.170, 0.028, 0.020];
     let (d, v) = (Vec3::unit_x(), Vec3::unit_z());
@@ -137,57 +143,44 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
         ("sheath ∪ blade", &sheath, &leaf),
     ] {
         let (err, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
-        // The result's rims are new edges, so the transverse seam reads
-        // each wall's arc-rim image as the pick shows it, unchecked
-        // (`picked_pcurve_of`), and the shared row's description
-        // certificate is the one check of it: the rim is certified once,
-        // in the reader. That took this count from 100 to 52: the derive
-        // no longer certifies the rim beside the description. Counted
-        // as the iso-boundary checks' `Zero`s, the on-row verdicts that
-        // test saves (78 when it certifies the rim again), so a change to
-        // the union's other checks does not move it. Since PR 6815 the
-        // edge certificate bounds a stated spline image through the same
-        // pcurve door the mint runs, so four of these are that second
-        // derivation; handing the edge's certificate to the mint
-        // (`work/pcert/a-stated-spline-image-is-certified-twice-by-the-edge-certificate-and-the-mint.md`)
-        // brings the count back to 62. Since PR 7440 the interior-loop
-        // guard's section walk (`crossings_section_pairs`) reads every
-        // pair where it stopped at the first refusing one, so the pairs
-        // after this union's first refusal certify their sections too:
-        // 34 more, measured by stopping the walk again (66)
-        // (`work/topo/the-interior-loop-guards-section-walk-reads-every-pair-past-the-first-refusal.md`).
         assert_eq!(
-            read.recorded()
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.key())
-                .filter(|v| v.sign == geom_core::Sign::Zero)
-                .count(),
-            52,
-            "{what}: each arc rim's on-row checks are read once"
+            arc_rim_certificates(read.recorded()),
+            2 * 2 * 2,
+            "{what}: two rims on two walls, certified once by each of two readers"
         );
         let err = err.expect_err(what);
-        assert!(
-            matches!(
-                &err,
-                BooleanError::EdgeUndescribed {
-                    failure: EdgeDescribeFailure::Intersection,
-                    cause: Some(cause),
-                    ..
-                } if matches!(
-                    **cause,
-                    EulerOpError::DescriptionUncertified {
-                        error: geom_brep::CertifyError::NotTransverse {
-                            sample: geom_brep::certify::NOT_A_SAMPLE,
-                            lever: None,
-                            verdict: geom_brep::recourse::Refused::Zero(_),
+        let BooleanError::EdgeUndescribed {
+            failure: EdgeDescribeFailure::Intersection,
+            cause: Some(cause),
+            ..
+        } = &err
+        else {
+            panic!("{what}: at the rim's description: {err:?}");
+        };
+        let EulerOpError::DescriptionUncertified {
+            error:
+                geom_brep::CertifyError::ContactTurns {
+                    turn:
+                        geom_brep::MixedStations::Turn {
+                            from,
+                            to,
+                            sign: true,
                         },
-                        ..
-                    }
-                )
-            ),
-            "{what}: at the rim, where its walls touch: {err:?}"
-        );
+                },
+            ..
+        } = &**cause
+        else {
+            panic!("{what}: the walls' crossing changes sign along the rim: {err:?}");
+        };
+        // The rim is one sub-arc, so the cover's one piece is the whole row.
+        for end in [from, to] {
+            let u = <f64 as geom_core::Real>::integer(end.num)
+                / <f64 as geom_core::Real>::integer(1_u64 << end.depth);
+            assert!(
+                end.piece == 0 && (u - 0.3024).abs() < 0.005,
+                "{what}: where its walls touch: {err:?}"
+            );
+        }
         // The cap read on the way: every spline edge of A, against every
         // plane face of B, through the arm the planar lane reads, crosses
         // nothing inside itself.
@@ -232,18 +225,21 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
 /// pair of blade × sheath, as if the sweep had found no event: each wall
 /// of one body against the wall of the other that shares its rim reads
 /// that rim, the `v = 0` row of both, as a row handed in
-/// (`boolean::spline_known`). On rim 1, where the walls are tangent at
-/// two points, the row's cover reads the crossing changing sign along
-/// it, the same finding the rim's certificate makes, and the pair refuses
-/// as tangent (`ssi_pair_row`). On rim 2 the cover is clear, the section
-/// there is the row, a `Side` region on a side of both charts, and the
-/// pair clears by W1′. The walls that share no rim meet at the lens's
+/// (`boolean::spline_known`). On rim 2 the walls cross at an angle all
+/// along it. On rim 1 they are tangent at two points, and about each they
+/// run on smoothly into one another, which the cover reads as the walls
+/// apart but for the rim (`geom_brep`'s `ssi::apart`). So on both the
+/// section there is the row, a `Side` region on a side of both charts, and
+/// the pair clears by W1′. The union still stops on rim 1, at the
+/// description of its edge
+/// ([`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`]). The walls that share no rim meet at the lens's
 /// tips, corners of both charts handed in as corners
 /// (`boolean::spline_known::corners`, read from the loops' lifts), and
 /// clear; so do the plane caps. Red against no corner handed in (the two
-/// pairs that meet at the tips refuse `ssi_pair_boundary`), against no row handed in
-/// (rim 2 refuses `ssi_pair_boundary`), against the cover's width
-/// dropped (likewise), and against a `Side` region read as a loop (rim 2
+/// pairs that meet at the tips refuse `PairTangency::Boundary`), against no row handed in
+/// (rim 2 refuses `PairTangency::Boundary`), against the cover's width
+/// dropped (likewise), against the walls never read apart (rim 1 refuses
+/// `PairTangency::Row`), and against a `Side` region read as a loop (rim 2
 /// is placed nowhere: R-undec).
 #[test]
 fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
@@ -258,18 +254,14 @@ fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
         tol,
     );
     let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
-    let report = topo::test_support::no_event_section_report(&leaf, &sheath, tol)
+    let report = topo::test_support::no_event_section_report(&leaf, &sheath, &[], tol)
         .expect("the bodies' boxes build");
     let refused: Vec<&str> = report
         .iter()
         .filter(|(_, _, v)| !v.starts_with("Ok("))
         .map(|(_, _, v)| v.as_str())
         .collect();
-    assert_eq!(
-        refused,
-        ["Err(Tangent(\"ssi_pair_row\"))"],
-        "one pair, rim 1's, refuses as tangent along its row: {report:?}"
-    );
+    assert!(refused.is_empty(), "every pair clears: {report:?}");
     let spline = |b: &topo::AtRestBody<f64>, f| {
         b.face_surface(f)
             .is_ok_and(|s| s.kind() == geom::SurfaceKind::Nurbs)

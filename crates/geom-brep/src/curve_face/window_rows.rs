@@ -180,7 +180,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         // on a cone).
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
@@ -251,7 +251,7 @@ fn a_line_by_a_cones_apex_in_band_is_a_window_over_its_spread() {
     let b = band(eps);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(-3.0, 3.0 * eps, 0.0),
@@ -473,7 +473,7 @@ fn a_walk_with_a_window_skips_its_parity_check() {
     assert_eq!(got.roots.len(), 1, "one root decided: {:?}", got.roots);
     assert!((got.roots[0] + FRAC_PI_3).abs() < 1e-9, "{:?}", got.roots);
     assert_eq!(got.refused.len(), 1, "one window: {:?}", got.refused);
-    let (lo, hi) = got.refused[0].0;
+    let (lo, hi) = got.refused[0].window;
     assert!(
         lo <= FRAC_PI_3 && FRAC_PI_3 <= hi,
         "the window {:?} holds π/3",
@@ -528,7 +528,8 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, refused) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+        let (lo, hi) = refused.window;
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",
@@ -548,13 +549,17 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
 /// standard against `conic_oracle::exact` (double-double),
 /// [`super::conic_oracle::settled_outside`]: every true crossing is met,
 /// and every found meeting stands on the surface within `ε` for a true
-/// crossing, the carrier within `ε` of the surface from one to the other.
+/// crossing, the carrier within `ε` of the surface from one to the other;
+/// an end joined to a root holds a meeting or one joined to both ends;
+/// and an end in the band's gap holds a meeting or has one within `Kε`
+/// of its point.
 /// Where along the arc it stands is not judged: a shallow crossing's
 /// number may lie many `ε` of arc from the root it stands for
 /// (`crates/geom-core/README.md`, DL5.2). No found meeting lies inside a
 /// window; the windows are ascending and apart.
 /// Red where the walk drops a refused piece's window (its crossing is then
-/// neither found nor windowed), or a found meeting is kept inside one.
+/// neither found nor windowed), a found meeting is kept inside one, or an
+/// end in the band's gap is answered with no meeting near it.
 #[test]
 fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
     use super::conic_oracle::{exact, settled_outside};
@@ -635,16 +640,10 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 );
             }
             let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
-            settled_outside(
-                &found,
-                &unread,
-                (&truth.roots, |t| truth.distance_at(t)),
-                span,
-                eps,
-            )
-            .unwrap_or_else(|why| {
-                panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})")
-            });
+            let distance = |t| truth.distance_at(t);
+            settled_outside(&found, &unread, (&truth.roots, distance), &c, span, b).unwrap_or_else(
+                |why| panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})"),
+            );
         }
     }
     assert!(windowed > 0, "the fuzz read no window at all");
@@ -652,7 +651,8 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
 
 /// **What the settled standard refuses, and what it lets pass**
 /// ([`super::conic_oracle::settled_outside`]): stated distances along a
-/// unit circle at `ε = 1e-5`, and stated meetings. A meeting a hundred `ε`
+/// carrier at `ε = 1e-5` (no end in the band's gap, so the carrier's
+/// points are not read), and stated meetings. A meeting a hundred `ε`
 /// of arc from its shallow root passes. Refused: one a stretch past the
 /// band from its root, two for one root, one in band where nothing
 /// crosses, and an end's whose run to its root leaves the band; and a
@@ -680,8 +680,12 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     // Two crossings at a slope of 5e-3, so `ε` is 2e-3 of arc.
     let roots = [0.5, 1.5];
     let shallow = |t: f64| 5e-3 * (t - 0.5) * (1.5 - t);
+    let (b, unit) = (
+        band(eps),
+        Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+    );
     let judge = |meetings: &[super::Meeting<f64>], windows: &[(f64, f64)]| {
-        settled_outside(meetings, windows, (&roots, shallow), (0.0, 2.0), eps)
+        settled_outside(meetings, windows, (&roots, shallow), &unit, (0.0, 2.0), b)
     };
     let second = meeting(1.5, Inside);
     judge(&[meeting(0.501, Inside), second], &[]).unwrap();
@@ -716,7 +720,7 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     ] {
         refused(
             what,
-            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), arc, eps),
+            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), &unit, arc, b),
             why,
         );
     }
@@ -731,7 +735,14 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     };
     refused(
         "a run that leaves the band",
-        settled_outside(&[meeting(3.0, joined)], &[], (&[3.0], run), (1.0, 2.5), eps),
+        settled_outside(
+            &[meeting(3.0, joined)],
+            &[],
+            (&[3.0], run),
+            &unit,
+            (1.0, 2.5),
+            b,
+        ),
         "is not joined to it within eps",
     );
 }
@@ -801,6 +812,135 @@ fn a_window_past_an_end_in_band_is_held_to_the_end() {
         super::on_span(&span, (1.1, 1.5), b).is_empty(),
         "a clear gap drops it"
     );
+}
+
+/// **A window astride an end over a box stays at that end**: a root boxed
+/// about the start of an arc and about its stop, its window a few of the
+/// box's widths. Red where the clip chooses the end by the sign of where the
+/// window stands: open over the box, it answers the hull of the two ends,
+/// the whole arc.
+#[test]
+fn a_window_astride_an_end_over_a_box_stays_at_that_end() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    let k = Interval::from_f64;
+    let c = Curve3::circle(
+        Point3::new(k(0.0), k(0.0), k(0.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(k(1.0)),
+        Vec3::unit_x(),
+    );
+    let (t0, t1) = (0.7, 3.0);
+    let span = Span::new(&c, (k(t0), k(t1)));
+    let b = band(1e-9);
+    for h in [1e-6, 1e-3] {
+        for at in [t0, t1] {
+            let root = Interval::from_bounds(at - h, at + h);
+            let window = super::widened(&span, (root, root), b);
+            let pieces = super::on_span(&span, window, b);
+            assert!(!pieces.is_empty(), "±{h:e} about {at}: it meets the arc");
+            for (lo, hi) in pieces {
+                assert!(
+                    lo.lo() >= at - 4.0 * h && hi.hi() <= at + 4.0 * h,
+                    "±{h:e} about {at}: {lo:?} to {hi:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A window of no width stays where it is**: a stretch whose ends are one
+/// number, inside the span, is held as it stands. Red where a window is
+/// told to stand past an end by its width: at `f64` the patch walk's
+/// stretch on a chart's vertical side is one number, and moved to the
+/// span's stop it lost the crossing there in silence
+/// (`work/splice/a-point-on-a-round-lofts-axis-read-outside-it.md`).
+#[test]
+fn a_window_of_no_width_inside_the_span_stays_where_it_is() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let span = Span::new(&c, (0.7, 3.0));
+    for at in [0.75, 1.0, 2.9] {
+        assert_eq!(
+            super::on_span(&span, (at, at), band(1e-9)),
+            vec![(at, at)],
+            "at {at}"
+        );
+    }
+}
+
+/// **A window held to a span keeps every root that it holds on it**, at
+/// each member of a box and over the box: the part of the window on the
+/// span, or the reach of the end it stands past by a gap in band. It lies
+/// inside the span, however short the span is against the reach, and is
+/// wider than the window by one reach at most. Red where a side is clipped
+/// to the span alone, and where the reach is not held to the span.
+#[test]
+fn a_window_held_to_a_span_keeps_what_it_holds_and_stays_inside() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    let mut rng = test_utils::fuzz::start("held-window");
+    for case in 0..test_utils::fuzz::scaled(4000) {
+        let eps = [1e-6, 1e-9, 1e-12][case % 3];
+        let reach = 10.0 * eps * rng.range(1.0, 3.0);
+        // From a tenth of the reach to a turn.
+        let length = reach * 0.1 * (TAU / (reach * 0.1)).powf(rng.unit());
+        let t0 = rng.range(-1.0, 1.0);
+        let t1 = t0 + length;
+        // A window about a place at an end, past it by up to the reach's
+        // tenth, or anywhere.
+        let mid = match rng.below(3) {
+            0 => t0 + reach * rng.range(-1.1, 1.5),
+            1 => t1 + reach * rng.range(-1.5, 1.1),
+            _ => rng.range(t0, t1),
+        };
+        let half = reach * rng.range(1.0, 2.0);
+        let spread = reach * rng.range(0.0, 3.0);
+        let k = Interval::from_f64;
+        let boxed = Interval::from_bounds(mid - spread, mid + spread);
+        let over = super::held_to((k(t0), k(t1)), (boxed - k(half), boxed + k(half)), k(reach));
+        // Rounding of the ends and of the window's own sides.
+        let slack = 8.0 * f64::EPSILON * TAU;
+        for share in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            let at = mid + spread * share;
+            let (lo, hi) = (at - half, at + half);
+            let held = super::held_to((t0, t1), (lo, hi), reach);
+            let said =
+                format!("case {case}: ({lo}, {hi}) on ({t0}, {t1}), reach {reach:e}: {held:?}");
+            assert!(t0 <= held.0 && held.0 < held.1 && held.1 <= t1, "{said}");
+            let (on_lo, on_hi) = if hi <= t0 {
+                (t0, (t0 + reach).min(t1))
+            } else if lo >= t1 {
+                ((t1 - reach).max(t0), t1)
+            } else {
+                (lo.max(t0), hi.min(t1))
+            };
+            assert!(
+                held.0 <= on_lo && on_hi <= held.1,
+                "{said}: it keeps ({on_lo}, {on_hi})"
+            );
+            assert!(
+                on_lo - held.0 <= reach + slack && held.1 - on_hi <= reach + slack,
+                "{said}: no more than a reach over ({on_lo}, {on_hi})"
+            );
+            assert!(
+                over.0.lo() <= held.0
+                    && held.0 <= over.0.hi()
+                    && over.1.lo() <= held.1
+                    && held.1 <= over.1.hi(),
+                "{said}: over the box {over:?}"
+            );
+        }
+        assert!(
+            over.0.hi() - over.0.lo() <= 2.0 * spread + slack
+                && over.1.hi() - over.1.lo() <= 2.0 * spread + slack,
+            "case {case}: no wider over a box than the box: {over:?}"
+        );
+    }
 }
 
 /// **A first harmonic's refused root slack is a window over each root,
@@ -897,13 +1037,14 @@ fn a_meeting_inside_a_window_is_taken_into_it() {
     // Past the window's edge by five zero bands, in the band's gap: the
     // band cannot call it apart from the window.
     let edge = 0.6 + 5e-9;
-    let got = super::cross::finish(
+    let got = super::cross::finish_tracked(
         &span,
         Pose::Apart,
         vec![meeting(0.5), meeting(edge), meeting(0.9)],
         vec![window],
         b,
-    );
+    )
+    .map_err(|(refusal, _)| refusal.rests());
     let Err(r) = got else {
         panic!("a window stands: {got:?}")
     };
@@ -975,7 +1116,7 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     let b = band(1e-12);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let r = 0.5_f64.tan();
     let y = r - 1e-6;
@@ -1016,7 +1157,7 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
 fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let span = (-10.0, 10.0);
     for (eps, tilts) in [(1e-9, &[1e-12][..]), (1e-6, &[1e-12, 1e-10, 1e-8][..])] {
@@ -1081,7 +1222,7 @@ fn every_crossing_answered(
         );
     }
     let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
-    super::conic_oracle::settled_outside(&found, &unread, (roots, distance), span, b.zero())
+    super::conic_oracle::settled_outside(&found, &unread, (roots, &distance), c, span, b)
         .unwrap_or_else(|why| panic!("{label}: {why} (found {found:?}, windows {windows:?})"));
 }
 
@@ -1396,7 +1537,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let b = band(1e-9);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -1504,20 +1645,22 @@ fn each_window_source_holds_what_the_band_cannot_read() {
 }
 
 /// **A span starting just past a graze's reach, by a gap the band cannot
-/// read, is refused** (`reaches`, a gap in band reads in band): the
-/// unit circle's belly `3ε` under `z = 0`, read from `5ε` (the band's
-/// gap) and `ε/2` (its zero band) of arc past the reach the pose answers
-/// on the whole turn. Red where an overlap in either is read `Apart`: the
-/// span is then answered with no meeting.
+/// read, is refused by the arm** (`reaches`, a gap in band reads in band), and
+/// answered clear by the run's own heights ahead of it: the unit circle's
+/// belly `3ε` under `z = 0`, read from `5ε` (the band's gap) and `ε/2` (its
+/// zero band) of arc past the reach the pose answers on the whole turn. The
+/// arc past the reach stands past `Kε` of the plane at its start and climbs
+/// from there, so clear is right. Red where the arm reads an overlap in either
+/// `Apart`, or where the run is answered clear short of `Kε`.
 #[test]
-fn a_span_just_past_a_grazes_reach_is_refused() {
+fn a_span_just_past_a_grazes_reach_is_refused_by_the_arm_and_stands_clear() {
     let eps = 1e-9;
     let b = band(eps);
     let c = hanging(1.0, -3.0 * eps);
     let (window, _) = refused("belly", pose(&Span::new(&c, (0.0, PI)), &plane_z(), b));
     for gap in [5.0 * eps, 0.5 * eps] {
         let span = (window.1 + gap, PI);
-        let got = pose(&Span::new(&c, span), &plane_z(), b);
+        let got = super::pose::arm(&Span::new(&c, span), &plane_z(), b);
         assert!(
             got.is_err(),
             "a reach the band cannot call apart from the span by {gap:e}: {got:?}"
@@ -1528,11 +1671,17 @@ fn a_span_just_past_a_grazes_reach_is_refused() {
                 "the gap's refusal is in band: {got:?}"
             );
         }
+        assert!(c.eval(span.0).z.abs() > b.escalate(), "past the band");
+        let read = cross(&Span::new(&c, span), &plane_z(), b);
         assert!(
-            cross(&Span::new(&c, span), &plane_z(), b).is_err(),
-            "cross refuses it too, by {gap:e}"
+            matches!(&read, Ok(found) if matches!(found.pose, Pose::Apart)),
+            "clear by {gap:e}: {read:?}"
         );
     }
+    let short = (window.1 - 5e-6, PI);
+    assert!(c.eval(short.0).z.abs() < b.escalate(), "in the gap");
+    let read = cross(&Span::new(&c, short), &plane_z(), b);
+    assert!(read.is_err(), "short of the band's edge: {read:?}");
 }
 
 /// **A walk's refused piece holds what the band cannot read, `Kε` of arc

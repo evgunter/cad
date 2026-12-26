@@ -41,11 +41,14 @@ test_utils::gated_to![
 
 use crate::common::oracles::chamfered_cube_volume;
 use geom::Surface;
+#[cfg(feature = "probe")]
 use geom_core::decision::Decision as _;
 use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::{BlendDecision, BlendError};
+#[cfg(feature = "probe")]
+use sweep::blend::BlendDecision;
+use sweep::blend::BlendError;
 use sweep::chamfer::chamfer_edges;
 use sweep::{Extrusion, extrude};
 use test_utils::fuzz;
@@ -61,10 +64,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
         .expect("a convex polygon validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the prism extrudes")
@@ -293,10 +293,7 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
         .expect("a rectangle validates");
     let pad = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the pad extrudes")
@@ -315,20 +312,20 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
     // (carrier_*, witness_*, dihedral_*) — real questions of the
     // carve, not battery rows. The C4 claim is about the BATTERY
     // roster, so restrict to its family.
-    let mut names: Vec<&str> = samples
+    let mut names: Vec<geom_core::Predicate> = samples
         .iter()
         .map(|s| s.predicate)
-        .filter(|n| BlendDecision::of_key(n).is_some())
+        .filter(|&n| BlendDecision::of(n).is_some())
         .collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(
         names,
         vec![
-            sweep::blend::BlendDecision::CarrierFrame.key(),
-            sweep::blend::BlendDecision::CornerIndependence.key(),
-            sweep::blend::BlendDecision::FaceClearance.key(),
-            sweep::blend::BlendDecision::Size.key()
+            sweep::blend::BlendDecision::CarrierFrame.erased(),
+            sweep::blend::BlendDecision::CornerIndependence.erased(),
+            sweep::blend::BlendDecision::FaceClearance.erased(),
+            sweep::blend::BlendDecision::Size.erased()
         ],
         "the chamfer's battery rows: ball facts absent, nothing new minted, \
          and no junction ever asks chain G1 or its arm on an all-corners request"

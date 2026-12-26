@@ -406,30 +406,24 @@ fn verb_spelling(verb: Verb) -> Spelling {
         Verb::Cusp => Bound(&["PathDirectedPoint.cusp"]),
         Verb::Turn => Bound(&["PathDirectedPoint.turn"]),
         Verb::Line => Bound(&["PathDirected.line"]),
-        Verb::LineTo => Bound(&["PathPoint.line_to", "PathDirectedPoint.line_to"]),
-        // The declared point-target continuation reaches the Rust
-        // authoring algebra and, since the seam's declared arrival
-        // landed, the DOCUMENT and PERSISTED vocabularies too. What it
-        // still does not reach is Python: binding a verb there is its
-        // own surface work (the stub, its typing, and the binding
-        // suite), which no unit so far has owned. Recorded here as
-        // ABSENT rather than left to be discovered — which is what this
-        // arm is for, and `the_not_bound_roster_decays` is what stops
-        // the reason outliving the fact.
-        Verb::ContinueTo => Spelling::NotBound {
-            would_be: &["PathDirectedPoint.continue_to"],
-            reason: "the Rust algebra and the document vocabulary both spell it; the Python \
-                     surface is bound by its own units and has not caught up",
-        },
+        Verb::LineTo => Bound(&[
+            "PathPoint.line_to",
+            "PathDirectedPoint.line_to",
+            "PathDirected.line_to",
+        ]),
         Verb::ArcTo => Bound(&[
             "PathPoint.arc_to",
             "PathDirectedPoint.arc_to",
             "PathDirected.arc_to",
         ]),
-        Verb::TangentArcTo => Bound(&["PathDirected.tangent_arc_to"]),
+        Verb::EllipseTo => Bound(&[
+            "PathPoint.ellipse_to",
+            "PathDirectedPoint.ellipse_to",
+            "PathDirected.ellipse_to",
+        ]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
-        Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
-        Verb::FilletArc => Bound(&["PathDirected.fillet_arc", "PathDirectedPoint.fillet_arc"]),
+        Verb::Fillet => Bound(&["PathDirected.fillet"]),
+        Verb::FilletArc => Bound(&["PathDirected.fillet_arc"]),
         Verb::ArcFillet => Bound(&[
             "Open.arc_fillet",
             "PathPoint.arc_fillet",
@@ -452,6 +446,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         // methods, on both surfaces.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
+        Verb::Ellipse => Bound(&["ellipse"]),
         Verb::Rectangle => Bound(&["rectangle"]),
     }
 }
@@ -472,6 +467,7 @@ fn mode_class(mode: ArcMode) -> &'static str {
         ArcMode::Center => "Center",
         ArcMode::Sweep => "Sweep",
         ArcMode::ArcLen => "ArcLen",
+        ArcMode::End => "End",
     }
 }
 
@@ -647,7 +643,11 @@ fn options_doors() -> Vec<Roster> {
         pin: _,
         #[cfg(feature = "test-support")]
             computing_twist: _,
+        #[cfg(feature = "test-support")]
+            rehearsal: _,
         member_budget: _,
+        allowance: _,
+        remedies: _,
     } = &eval;
 
     vec![
@@ -767,7 +767,29 @@ fn options_doors() -> Vec<Roster> {
                                  the computing frame no part of meaning compares both",
                     },
                 ),
+                #[cfg(feature = "test-support")]
+                (
+                    "rehearsal",
+                    Spelling::NotBound {
+                        would_be: &["rehearsal"],
+                        reason: "the schedule a test sets, which no answer turns on: the \
+                                 kernel's rows that draw schedules hold them all to one answer",
+                    },
+                ),
                 ("member_budget", Bound(&["member_budget"])),
+                // The Rust field is the opaque allowance; what a caller
+                // states is its factor, the word the refusal's recourse
+                // says.
+                ("allowance", Bound(&["work_factor"])),
+                (
+                    "remedies",
+                    Spelling::NotBound {
+                        would_be: &["remedies"],
+                        reason: "a refused blend's search for the size that builds, which this \
+                                 door always asks for: its refusals are read, and the search \
+                                 is bounded",
+                    },
+                ),
             ],
         ),
     ]
@@ -1127,8 +1149,8 @@ fn constructed_options_types(code: &str) -> BTreeSet<String> {
 /// for that reason. Two configuration structs in this crate are
 /// deliberately outside it: `ChecksConfig` and `McConfig` cross as
 /// value classes with their own constructors and are named `*Config`.
-/// Their anchor is LIB's row
-/// `checks-config-door-respells-four-kernel-defaults`. A third such
+/// Each constructor reads a knob not given off the kernel's own
+/// `default()`. A third such
 /// struct arriving under a third name is this rule's stated blind
 /// spot rather than a silent one.
 #[test]

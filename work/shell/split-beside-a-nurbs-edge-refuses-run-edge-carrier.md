@@ -9,7 +9,10 @@ cost: M
 ---
 
 Found by `shell/open-conic` (2026-12-23), reading the split's join for the
-plane × cone hyperbola. Read, not run.
+plane × cone hyperbola. Read, not run: a split of such a body by a plane
+stops sooner today, at `Reduce(CurvedEdgeUnsupported)`, the reduction's
+refusal of a curved edge that the plane touches or crosses in a kind it
+does not cut. This refusal stands behind that one.
 
 `crates/topo/src/chord_join.rs` `between_edge_is_section` asks whether the
 one edge between two matched null edges lies in the splitting plane, so

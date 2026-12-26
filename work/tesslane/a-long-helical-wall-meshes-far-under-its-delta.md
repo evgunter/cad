@@ -4,7 +4,7 @@ kind: issue
 title: a six-turn helical sweep's walls mesh 26x under their delta, one cell row per 1.7 mm along a 5.3 m wall
 status: open
 opened: 2026-10-03
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -90,7 +90,7 @@ line 1065: each band's rows from its own `row_bound`), and it grew 4070
 → 6500 cells. What is read off the code, not yet measured per band:
 
 - **Bands.** 224 → 352 is 8 more knot spans times the 16 dyadic reading
-  pieces each forces as a row (`rational-pieces-force-rows`).
+  pieces each forces as a row (`rational-wall-cell-grid-costs-more-than-the-whole-patch-schedule`).
 - **One face-wide metric.** `lattice_metric` (about line 738) is the
   geometric mean of the extreme band aspects, and `band_schedule`'s
   narrow-column raise (`let residual = b.aspect(du) / metric`, about
@@ -107,3 +107,5 @@ be the same mechanism.
 - 2026-11-02 — moved from TESSLATTICE to TESSSIZE by `git mv` when TESSLATTICE merged into TESSSIZE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TESSLATTICE had fallen far under it).
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+- 2026-12-26 — **Re-banded P1** (TESSLANE orchestrator; Ev, in chat: whatever would be likely to cause a perceptible lag in a very common situation is P1 at least). The spring in `projectbox` takes 158 ms at a δ of its diagonal over 1000 and 419 ms at 1/3000 (109k and 303k triangles, release, 4 vCPU), nearly all of it triangles that the surface does not need. Springs and threads are everyday parts, and a longer one costs in proportion.

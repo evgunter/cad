@@ -4,9 +4,9 @@
 //!
 //! The mapping reads each record as the kernel description it is
 //! evidence of, at the file's band ([`crate::interpret`]): every
-//! `axis2_placement_3d` becomes a kernel frame, kept bit for bit where
-//! the file states it rigid within its rounding and built by
-//! `build_axes` from its ratio vectors otherwise (the move reported);
+//! `axis2_placement_3d` becomes a kernel frame, its two directions kept
+//! as the file states them where `build_axes` brings them no nearer
+//! square and built by it otherwise (a move beyond rounding reported);
 //! every elementary surface and conic becomes its kernel twin, a length
 //! a construction takes only positive read as one; control points,
 //! knots and weights are exact. A cone placed at its base circle is
@@ -239,17 +239,16 @@ pub(crate) struct FaceSpec {
     pub(crate) record: u64,
     /// `same_sense`, honored verbatim as [`topo::Face::sense`].
     pub(crate) sense: bool,
-    /// The bounds: outer first (`FACE_OUTER_BOUND`), rings after in
-    /// stored order.
+    /// The bounds, each with its [`BoundRole`]: the outer one, or a
+    /// seamless band's two rims, and then the rings in stored order.
     pub(crate) loops: Vec<LoopSpec>,
-    /// True for a detected SEAMLESS periodic band (M7-5): a
-    /// cylinder/torus face whose two bounds each wrap the chart's full
-    /// u period, with no seam generator between them. Tagged at
-    /// [`Resolver::face`] and consumed at shell level by
-    /// `normalize::band_seam`, which re-mints the face as one
-    /// single-loop face joined by a minted seam generator (and clears
-    /// the tag); a tagged face never reaches assembly.
-    pub(crate) band: bool,
+}
+
+impl FaceSpec {
+    /// The outer bound; `None` for a seamless band, which has none.
+    pub(crate) fn outer(&self) -> Option<&LoopSpec> {
+        self.loops.iter().find(|l| l.role == BoundRole::Outer)
+    }
 }
 
 /// One `FACE_BOUND` / `FACE_OUTER_BOUND` as read: what the file said
@@ -267,11 +266,25 @@ pub(crate) struct BoundSpec {
     pub(crate) vertex_loop: Option<u64>,
 }
 
+/// What a bound is to its face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BoundRole {
+    /// The one bound that holds the face.
+    Outer,
+    /// One of the two bounds of a SEAMLESS periodic band, each wrapping
+    /// the chart's full u period with no seam generator between them. Such
+    /// a face has two and no outer bound; `normalize::band_seam` joins them
+    /// into its outer one by a minted seam, so none reaches assembly.
+    Rim,
+    /// A bound inside the face.
+    Ring,
+}
+
 /// One face bound's edge loop.
 #[derive(Debug)]
 pub(crate) struct LoopSpec {
-    /// True for the `FACE_OUTER_BOUND`.
-    pub(crate) outer: bool,
+    /// What it is to its face.
+    pub(crate) role: BoundRole,
     /// The oriented edge uses, in cycle order.
     pub(crate) uses: Vec<EdgeUse>,
 }
@@ -288,7 +301,7 @@ pub(crate) struct EdgeUse {
 
 /// One `EDGE_CURVE`: vertices, exact carrier, and the derived
 /// carrier-parameter interval.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct EdgeSpec {
     /// Start `VERTEX_POINT` id (the plus half's start).
     pub(crate) start: u64,
@@ -419,22 +432,21 @@ impl<'a> Resolver<'a> {
         let instance = self.instance(from, id)?;
         match instance.records.as_slice() {
             [(kw, args)] if kw == expected => Ok(args),
-            [(kw, _)] => Err(StepImportError::WrongEntityType {
-                id,
-                expected,
-                found: kw.clone(),
-            }),
             records => Err(StepImportError::WrongEntityType {
                 id,
                 expected,
-                found: complex_name(records),
+                found: instance_name(records),
             }),
         }
     }
 }
 
-/// A complex instance's display name: the component keywords joined.
-fn complex_name(records: &[Record]) -> String {
+/// An instance's display name: a simple one's keyword, and a complex
+/// one's component keywords joined.
+fn instance_name(records: &[Record]) -> String {
+    if let [(kw, _)] = records {
+        return kw.clone();
+    }
     let mut out = String::from("complex(");
     for (i, (kw, _)) in records.iter().enumerate() {
         if i > 0 {
@@ -456,20 +468,40 @@ fn as_ref(id: u64, value: &Value, expected: &'static str) -> Result<u64, StepImp
     }
 }
 
-/// `value` as a real (`str::parse::<f64>` — bit-exact against the
-/// writer's printer), with **negative zero normalized to `+0.0`**
+/// `value` as a real (`str::parse::<f64>`, which reads the writer's
+/// printer back exactly), with **negative zero normalized to `+0.0`**
 /// through [`crate::signed_zero`], which carries the argument. This is
-/// the only normalization the numeric path performs.
+/// the only normalization the numeric path performs. A real too large
+/// for an f64 parses to infinity, and refuses here as the record's
+/// ([`in_kernel_units`]).
 fn as_real(id: u64, value: &Value, expected: &'static str) -> Result<f64, StepImportError> {
     match value {
-        Value::Number(raw) => raw
-            .parse::<f64>()
-            .map(signed_zero::fold_signed_zero)
-            .map_err(|_| StepImportError::MalformedReal {
-                id,
-                token: raw.clone(),
-            }),
+        Value::Number(raw) => {
+            let real = raw
+                .parse::<f64>()
+                .map_err(|_| StepImportError::MalformedReal {
+                    id,
+                    token: raw.clone(),
+                })?;
+            in_kernel_units(id, value, signed_zero::fold_signed_zero(real))
+        }
         _ => Err(StepImportError::MalformedRecord { id, expected }),
+    }
+}
+
+/// `read`, what the kernel holds of the number `value` states, where it
+/// is finite: every real of the file passes here as parsed, and a length
+/// or an angle again once its unit has scaled it, so no number read from
+/// the file is an infinity. What is computed from two finite numbers can
+/// still overflow, and is read where it is computed
+/// ([`crate::interpret::Refusal`]).
+fn in_kernel_units(id: u64, value: &Value, read: f64) -> Result<f64, StepImportError> {
+    match value {
+        Value::Number(raw) if !read.is_finite() => Err(StepImportError::MalformedReal {
+            id,
+            token: raw.clone(),
+        }),
+        _ => Ok(read),
     }
 }
 
@@ -517,7 +549,7 @@ impl<'a> Resolver<'a> {
         // The number's decimal times the exact factor, rounded once; the
         // unprefixed case moves no bits at all (the own-corpus identity
         // is untouched).
-        Ok(self.length_scale.apply(raw))
+        in_kernel_units(id, value, self.length_scale.apply(raw))
     }
 
     /// One stated angle into kernel radians. A radian context
@@ -530,7 +562,8 @@ impl<'a> Resolver<'a> {
         value: &Value,
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
-        Ok(self.angle_scale.apply(as_real(id, value, expected)?))
+        let raw = as_real(id, value, expected)?;
+        in_kernel_units(id, value, self.angle_scale.apply(raw))
     }
 
     /// A fresh entity id for minted topology (module docs).
@@ -625,11 +658,13 @@ impl<'a> Resolver<'a> {
     /// `AXIS2_PLACEMENT_3D('', #location, #axis, #ref_direction)` →
     /// the kernel frame `(origin, axis, u_ref)`, built by ISO 10303-42's
     /// `build_axes` from the file's ratio vectors
-    /// ([`geom_core::RigidMotion::from_axis_and_reference`]): the axis
+    /// ([`geom_core::RigidMotion::from_stated_directions`]): the axis
     /// normalized, the reference direction projected perpendicular to it
-    /// and normalized. That is what the fields mean, not a heal, so it
-    /// is applied to every placement. An unset axis is `(0, 0, 1)` and an
-    /// unset reference the first coordinate axis not parallel to the
+    /// and normalized. That is what the fields mean, not a heal, so every
+    /// placement is read so; one that it brings no nearer square keeps its
+    /// fields' bits. So the first import can move a frame by rounding, and
+    /// exporting and importing it again moves nothing. An unset axis is
+    /// `(0, 0, 1)` and an unset reference the first coordinate axis not parallel to the
     /// axis (`first_proj_axis`). Only a degenerate pair refuses: a
     /// reference parallel to its axis states no frame. Where the stated
     /// fields are no rigid frame within their own rounding, the move the
@@ -660,20 +695,11 @@ impl<'a> Resolver<'a> {
             Value::Null => first_proj_axis(axis),
             _ => self.direction(id, as_ref(id, ref_dir, expected)?)?,
         };
-        // A frame the file states rigid within its own rounding is
-        // admitted as the rigid motion it is, bit for bit (the f64 door,
-        // `check_rigid`): `build_axes` would move it by rounding alone.
-        // Any other is built by `build_axes`, its two directions' lengths
-        // read at the least band, as an exact comparison would: a ratio
-        // vector's length is no distance for the file's band to read, so
-        // only a vanishing one (a reference exactly along its axis) is
-        // degenerate, and the move is the build's to report.
-        if let Ok(rigid) =
-            geom_core::RigidMotion::check_rigid(&stated_affine(origin, axis, reference))
-        {
-            return Ok((geom::Frame::of_motion(&rigid), rigid, None));
-        }
-        let built = geom_core::RigidMotion::from_axis_and_reference(
+        // The two directions' lengths are read at the least band, as an
+        // exact comparison would: a ratio vector's length is no distance
+        // for the file's band to read, so only a vanishing one (a reference
+        // exactly along its axis) is degenerate.
+        let built = geom_core::RigidMotion::from_stated_directions(
             origin,
             axis,
             reference,
@@ -736,7 +762,7 @@ impl<'a> Resolver<'a> {
         let [(kw, args)] = instance.records.as_slice() else {
             return Err(StepImportError::UnsupportedEntity {
                 id,
-                keyword: complex_name(&instance.records),
+                keyword: instance_name(&instance.records),
             });
         };
         match kw.as_str() {
@@ -805,9 +831,9 @@ impl<'a> Resolver<'a> {
                         },
                     ));
                 }
-                // Minted before the derivation below divides by its
+                // The file states an angle, and the surface holds its
                 // tangent.
-                let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
+                let slope = geom::ConeSlope::from_half_angle(half_angle).map_err(|refusal| {
                     self.budget()
                         .refused(id, interpret::Refusal::HalfAngle { refusal })
                 })?;
@@ -816,13 +842,13 @@ impl<'a> Resolver<'a> {
                 let apex = if radius == 0.0 {
                     location
                 } else {
-                    location - axis * (radius / half_angle.tan())
+                    location - axis * (radius / slope.get())
                 };
                 // The placement's own frame, moved to the apex: its axes
                 // as adopted, not squared again.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
-                    half_angle,
+                    slope,
                 })
             }
             "SPHERICAL_SURFACE" => {
@@ -1290,6 +1316,17 @@ impl<'a> Resolver<'a> {
         if mults.len() != values.len() {
             return Err(StepImportError::MalformedRecord { id, expected });
         }
+        // The degree is the file's number too, and it is in the budget:
+        // a spline has more control points than its degree, and the
+        // points are records the file holds, so this bounds the budget
+        // by the file's own size.
+        if control_points <= degree {
+            return Err(StepImportError::MalformedRecord {
+                id,
+                expected: "a B-spline with more control points than its degree \
+                           (fewer describe no spline of that degree)",
+            });
+        }
         let budget = control_points.saturating_add(degree).saturating_add(1);
         let mut total: usize = 0;
         for m in mults {
@@ -1336,11 +1373,9 @@ impl<'a> Resolver<'a> {
     /// trim is read against the range it covers ([`Self::edge`]). The
     /// build reads the printed carrier as evidence for the edge's
     /// description, not as its carrier: each edge is built from its
-    /// description and the printed carrier read on it (`build::description_gap`:
-    /// certified by locus where `crate::on_built` has an arm for the pair,
-    /// sampled where it has none), so no build reader chooses its arm by
-    /// the promoted kind, though the certificate's tightness depends on
-    /// the kind pair. Where the build carries the edge on a wall's own column
+    /// description and the printed carrier read on it (`on_built::printed_on`:
+    /// certified by locus for every pair of kinds), so no build reader
+    /// chooses its arm by the promoted kind. Where the build carries the edge on a wall's own column
     /// (`build::column_match`), the body holds that spline, and the
     /// curve's promotion record is dropped from the ledger.
     ///
@@ -1570,60 +1605,13 @@ impl<'a> Resolver<'a> {
             );
         }
 
-        let mut loops: Vec<LoopSpec> = bound_specs
-            .iter()
-            .map(|b| LoopSpec {
-                outer: false,
-                uses: b.uses.clone(),
-            })
-            .collect();
-        // **A ring on a curved face (M7-4).** The kernel's mass
-        // properties measure one on a cone wall and on a cylinder or
-        // torus wall bounded by rims and rulings, and name the rest
-        // (`RingOnCurvedFace`), which makes tier-3 validity refuse
-        // with it. This crate adopts a ring on no curved chart yet,
-        // and promises a body that is tier-valid at rest, so it stops
-        // here, naming the face.
-        //
-        // What can also arrive this way is not a hole: it is Open
-        // CASCADE's SEAMLESS periodic face — a cylinder's lateral
-        // band, or a fillet torus's, stated as its two rim circles
-        // with no seam generator between them. The kernel's own
-        // writer never emits one (it splits a periodic face at its
-        // seam). Since M7-5 the cylinder and torus cases NORMALIZE:
-        // the shape is recognized here (two bounds, each wrapping the
-        // chart's full u period) and tagged through to shell level,
-        // where `normalize::band_seam` re-mints the face as one
-        // single-loop face joined by a minted seam generator at the
-        // surface's own u_ref azimuth — the edge-free sphere's
-        // license, recorded as a `StructureNormalization`. The band
-        // face has no outer bound to infer (its two rims are not
-        // inside one another — `SeamDependent` both ways), so it
-        // returns before the outerness walk; the mint's single loop
-        // is outer by construction.
-        if loops.len() > 1 && !matches!(surface, Surface::Plane { .. }) {
-            if is_periodic_band(&surface, &loops, edges, Some(self.budget().band())) {
-                return Ok(vec![FaceSpec {
-                    id,
-                    record: surface_id,
-                    sense,
-                    loops,
-                    band: true,
-                }]);
-            }
-            // A multi-bound curved face refuses HERE — and since D7
-            // stage-1 recognition (above), a NURBS surface reaches
-            // this gate only AFTER promotion was tried: rings on
-            // promoted PLANES have already left through the
-            // plane-guard on this branch, so what refuses is rings on
-            // genuinely curved patches — promoted cylinders, cones,
-            // spheres and tori included (this crate adopts a ring on no
-            // curved chart yet) — and
-            // rings on NURBS that certified as
-            // no implemented analytic kind. Where the face could ONLY
-            // import by promotion and the recognizer's estimator was
-            // ill-conditioned at ε_in, the refusal is D7's typed
-            // ambiguity instead of this bare topology one.
+        // **Several bounds on a curved face.** Which one is outer is read
+        // off how each winds the surface's period ([`curved_bounds`]).
+        let curved = surface.kind() != geom::SurfaceKind::Plane;
+        let bounds = if bound_specs.len() > 1 && curved {
+            // A spline patch whose bounds only a promotion could read, and
+            // whose promotion the recognizer could not decide at ε_in, is
+            // the recognizer's ambiguity.
             if let Some((kind, margin)) = ill_conditioned {
                 return Err(StepImportError::RecognitionAmbiguous {
                     id,
@@ -1632,32 +1620,83 @@ impl<'a> Resolver<'a> {
                     margin,
                 });
             }
-            return Err(StepImportError::Topology {
-                id,
-                what: "a curved ADVANCED_FACE with more than one bound that is not a \
-                       recognized periodic band — an interior ring on a curved patch \
-                       (a promoted curved kind's, or a NURBS patch's that certified as no \
-                       implemented analytic kind at ε_in — stage-1 recognition \
-                       promotes certified planes, cylinders, cones, spheres and tori, \
-                       and rings on promoted planes import; this reader adopts a ring \
-                       on no curved chart \
-                       yet) or a seamless periodic band on a chart \
-                       the band re-mint does not cover (cylinder and torus bands \
-                       normalize; a cone or sphere zone stated as its two rims \
-                       has no re-mint)",
-            });
+            curved_bounds(&surface, &bound_specs, edges, self.budget().band())
+                .map_err(|what| StepImportError::Topology { id, what })?
+        } else {
+            CurvedBounds::Nested
+        };
+        // A torus's one bound with a seam in it is no ring.
+        if let [only] = bound_specs.as_slice()
+            && curved
+            && (1..only.uses.len())
+                .all(|i| only.uses[..i].iter().all(|u| u.edge != only.uses[i].edge))
+            && chart::outside_the_ring(
+                &surface,
+                sense,
+                &ring_samples(&only.uses, edges)?,
+                self.budget(),
+            )
+        {
+            return Err(chart::OuternessRefusal::RoundTheTorus.refused(id, self.budget()));
         }
-        let outer = self.outer_bound_index(id, &surface, &loops, &bound_specs, edges)?;
-        loops[outer].outer = true;
-        // The outer bound leads (assembly reads `loops[0]` as the
-        // face's outer cycle and the rest as its rings, in order).
-        loops.swap(0, outer);
+        let outer = match bounds {
+            CurvedBounds::Nested => {
+                CurvedBounds::Outer(self.outer_bound_index(id, &surface, &bound_specs, edges)?)
+            }
+            decided => decided,
+        };
+        let role = |i: usize| match outer {
+            CurvedBounds::Outer(at) if i == at => BoundRole::Outer,
+            CurvedBounds::Band(rims) if rims.contains(&i) => BoundRole::Rim,
+            _ => BoundRole::Ring,
+        };
+        // A bound the file states outer is no ring where the bounds' winding
+        // says which is. On a sphere it says no such thing: any bound of a
+        // face there may be stated outer, and which winds is the placement's.
+        if !matches!(
+            (bounds, &surface),
+            (CurvedBounds::Nested, _) | (_, Surface::Sphere { .. })
+        ) {
+            let stated = |ring: bool| {
+                bound_specs
+                    .iter()
+                    .enumerate()
+                    .any(|(i, b)| b.stated_outer && (role(i) == BoundRole::Ring) == ring)
+            };
+            if stated(true) && !stated(false) {
+                let what = match outer {
+                    CurvedBounds::Band(_) => {
+                        "a seamless periodic band whose stated FACE_OUTER_BOUND is an \
+                         interior ring and neither of its rims: the file contradicts itself"
+                    }
+                    _ => {
+                        "a curved ADVANCED_FACE whose stated FACE_OUTER_BOUND is an interior \
+                         ring, beside a bound that goes round the surface's axis: the file \
+                         contradicts itself"
+                    }
+                };
+                return Err(StepImportError::Topology { id, what });
+            }
+        }
+        // The outer bound, or a band's rims, lead.
+        let mut loops: Vec<LoopSpec> = bound_specs
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| LoopSpec {
+                role: role(i),
+                uses: b.uses,
+            })
+            .collect();
+        match outer {
+            CurvedBounds::Band(_) => loops.sort_by_key(|l| l.role == BoundRole::Ring),
+            CurvedBounds::Outer(at) => loops.swap(0, at),
+            CurvedBounds::Nested => {}
+        }
         Ok(vec![FaceSpec {
             id,
             record: surface_id,
             sense,
             loops,
-            band: false,
         }])
     }
 
@@ -1667,7 +1706,6 @@ impl<'a> Resolver<'a> {
         &self,
         id: u64,
         surface: &Surface<f64>,
-        loops: &[LoopSpec],
         bounds: &[BoundSpec],
         edges: &BTreeMap<u64, EdgeSpec>,
     ) -> Result<usize, StepImportError> {
@@ -1680,35 +1718,32 @@ impl<'a> Resolver<'a> {
         // it to be inside of. Stated, because it is a definition and
         // not a measurement. (Several bounds all stated outer on a
         // ONE-bound face is not reachable — the list has one entry.)
-        if loops.len() == 1 {
+        if bounds.len() == 1 {
             return Ok(0);
         }
-        let rings: Vec<Vec<Point3<f64>>> = loops
+        let rings: Vec<Vec<Point3<f64>>> = bounds
             .iter()
-            .map(|lp| self.ring_samples(lp, edges))
+            .map(|b| ring_samples(&b.uses, edges))
             .collect::<Result<_, _>>()?;
         let inferred = chart::infer_outer(surface, &rings, self.budget());
-        // **Several stated outer bounds (M7-4).** A closed periodic
-        // face — a cylinder's lateral band — genuinely has no outer
-        // bound: its two boundary circles are not inside one another,
-        // and the Onshape-lineage writer measured in the wild marks
-        // BOTH `FACE_OUTER_BOUND` for exactly that reason. The file is
-        // not contradicting itself there; it is declining to choose,
-        // in a vocabulary with no way to say so — and on that face it
-        // is right, which is why the inference below answers
-        // `SeamDependent` for both rings.
-        //
-        // So: the geometry breaks the tie when it can, and when it
-        // cannot the file's own bound ORDER does. That second branch
-        // is not a guess about geometry — the kernel's `loops[0]` is
-        // where the face's traversal starts, not a claim that one
-        // circle encloses the other — and it is the same latitude the
-        // single-stated case below already takes when the inference
-        // declines (a NIST washer's cylindrical bands, stated
-        // `FACE_OUTER_BOUND` + `FACE_BOUND`, import through it today).
-        // What still refuses is a file whose geometry names an outer
-        // bound it did NOT state: that is a contradiction, not a
-        // declination.
+        // **On a sphere no bound is outer by the geometry**: each has a disc
+        // on either side, so a file may state any, or none, and which one
+        // the kernel's face leads with is the import's to choose. The one
+        // that holds the rest in the chart leads where one does.
+        if matches!(surface, Surface::Sphere { .. }) {
+            return match inferred {
+                Ok(i) => Ok(i),
+                Err(refusal @ chart::OuternessRefusal::OrientationContradicts) => {
+                    Err(refusal.refused(id, self.budget()))
+                }
+                Err(_) => Ok(stated.first().copied().unwrap_or(0)),
+            };
+        }
+        // **Several stated outer bounds** are no statement of which is
+        // outer (some writers mark every bound so): the geometry says,
+        // and where it cannot, taking one of them would be a guess. A
+        // geometry that names a bound the file did not state outer is a
+        // contradiction.
         if stated.len() > 1 {
             return match inferred {
                 Ok(i) if stated.contains(&i) => Ok(i),
@@ -1718,7 +1753,7 @@ impl<'a> Resolver<'a> {
                            which is the bound its own geometry makes outer — the file \
                            contradicts itself",
                 }),
-                Err(_) => Ok(stated[0]),
+                Err(refusal) => Err(refusal.refused(id, self.budget())),
             };
         }
         match (stated.first().copied(), inferred) {
@@ -1731,46 +1766,14 @@ impl<'a> Resolver<'a> {
                 what: "an ADVANCED_FACE whose stated FACE_OUTER_BOUND is not the bound \
                        its own geometry makes outer — the file contradicts itself",
             }),
-            // A stated outer bound stands even where the inference
-            // cannot answer: the file said it, and refusing there would
-            // narrow the subset the kernel's own writer emits.
-            (Some(s), Err(_)) => Ok(s),
             (None, Ok(i)) => Ok(i),
-            (None, Err(refusal)) => Err(refusal.refused(id, self.budget())),
+            // A stated outer bound stands where the inference cannot
+            // answer: the file said it, and refusing there would narrow the
+            // subset the kernel's own writer emits. One the geometry
+            // decides against is a contradiction as above.
+            (Some(s), Err(refusal)) if !refusal.decided() => Ok(s),
+            (_, Err(refusal)) => Err(refusal.refused(id, self.budget())),
         }
-    }
-
-    /// A bound's 3-D sample polygon, in traversal order: each edge's
-    /// carrier sampled over its own interval, the far endpoint left to
-    /// the next edge (the ring closes on itself).
-    fn ring_samples(
-        &self,
-        lp: &LoopSpec,
-        edges: &BTreeMap<u64, EdgeSpec>,
-    ) -> Result<Vec<Point3<f64>>, StepImportError> {
-        /// Samples per edge. Enough that a full-circle edge's azimuth
-        /// steps stay well inside the chart unwrapper's half-period
-        /// window (τ/16 there), so a wrap is detected as a wrap.
-        const PER_EDGE: usize = 16;
-        let mut out = Vec::with_capacity(lp.uses.len() * PER_EDGE);
-        for use_ in &lp.uses {
-            // The miss is impossible (`bound` inserts every use's
-            // edge), but its surfacing stays a typed refusal — the
-            // conservative choice for an internal invariant.
-            let spec = edges.get(&use_.edge).ok_or(StepImportError::Topology {
-                id: use_.edge,
-                what: "internal: an edge use without a resolved edge",
-            })?;
-            for k in 0..PER_EDGE {
-                #[allow(clippy::cast_precision_loss)]
-                let f = k as f64 / PER_EDGE as f64;
-                // Traversal order: the reversed use walks the interval
-                // backwards, so the polygon is the loop's own cycle.
-                let f = if use_.forward { f } else { 1.0 - f };
-                out.push(spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f));
-            }
-        }
-        Ok(out)
     }
 
     /// **The edge-free closed face** (M7-2 Leg C): a whole sphere
@@ -1787,8 +1790,8 @@ impl<'a> Resolver<'a> {
     /// letter: the locus is adopted whole and only the boundary-graph
     /// tessellation is re-minted, as the kernel's own canonical
     /// splitting of a ball (the census a natively revolved sphere
-    /// carries: 2 faces / 2 edges / 2 vertices, two half-lune faces
-    /// meeting along two pole-to-pole meridians). The mapping is
+    /// carries: 1 face / 1 edge / 2 vertices, a vertex at each pole and
+    /// one wrap edge between them). The mapping is
     /// carried out on the import record as data
     /// ([`crate::StructureNormalization`]) — a reported normalization,
     /// never a silent one. Volume and validity are exact as always.
@@ -1886,7 +1889,7 @@ impl<'a> Resolver<'a> {
             record,
             sense,
             loops: vec![LoopSpec {
-                outer: true,
+                role: BoundRole::Outer,
                 uses: vec![
                     EdgeUse {
                         edge: meridian,
@@ -1898,7 +1901,6 @@ impl<'a> Resolver<'a> {
                     },
                 ],
             }],
-            band: false,
         }];
         self.normalizations
             .borrow_mut()
@@ -1932,7 +1934,7 @@ impl<'a> Resolver<'a> {
             return Err(StepImportError::WrongEntityType {
                 id,
                 expected: "FACE_OUTER_BOUND or FACE_BOUND",
-                found: complex_name(&instance.records),
+                found: instance_name(&instance.records),
             });
         };
         let outer = match kw.as_str() {
@@ -2311,21 +2313,6 @@ fn reverse_face(face: &mut FaceSpec) {
     }
 }
 
-/// Whether a multi-bound curved face is Open CASCADE's SEAMLESS
-/// periodic band (M7-5): a cylinder or torus face with exactly two
-/// bounds, each a closed chain whose chart image wraps the full u
-/// period exactly once, the two in opposite directions (any coherent
-/// band's rims oppose, whichever `same_sense` the face states).
-///
-/// The recognition is chain-agnostic — a rim may be one self-loop
-/// circle (every fixture's shape) or several arcs — because it reads
-/// the CHART, not the chain: each use is sampled along its own
-/// parameter interval through the kernel's chart inverse
-/// ([`chart::uv_of`]) and the loop's total u displacement is
-/// accumulated with unwrapping. Anything that does not read cleanly
-/// (a point off the chart, a step too long to unwrap) is simply not
-/// detected as a band and takes the gate's typed refusal — detection
-/// never guesses.
 /// The boundary-graph census a face's stated bounds contribute — the
 /// identity census a surface promotion records on both sides of its
 /// mapping (the promotion changes the surface DESCRIPTION, never the
@@ -2396,69 +2383,139 @@ fn quasi_uniform_knots(
     })
 }
 
-fn is_periodic_band(
-    surface: &Surface<f64>,
-    loops: &[LoopSpec],
+/// A run of uses' 3-D sample polygon, in traversal order: each edge's
+/// carrier sampled over its own interval, the far endpoint left to the
+/// next edge (the ring closes on itself).
+pub(crate) fn ring_samples(
+    uses: &[EdgeUse],
     edges: &BTreeMap<u64, EdgeSpec>,
-    band: Option<geom_core::Band>,
-) -> bool {
-    if !matches!(surface, Surface::Cylinder { .. } | Surface::Torus { .. }) {
-        return false;
-    }
-    let [a, b] = loops else {
-        return false;
-    };
-    let (Some(wa), Some(wb)) = (
-        loop_u_wrap(surface, a, edges, band),
-        loop_u_wrap(surface, b, edges, band),
-    ) else {
-        return false;
-    };
-    // Full-period wrap, once, each way. The 1e-6 rad slack is a
-    // recognition tolerance on a TOPOLOGICAL count (the wrap number is
-    // an integer multiple of 2π up to sampling arithmetic), not a
-    // geometric budget — nothing minted depends on it.
-    // period: owed — should read its carrier's or chart's period; filed in
-    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
-    let full = |w: f64| (w.abs() - core::f64::consts::TAU).abs() < 1e-6;
-    full(wa) && full(wb) && wa * wb < 0.0
-}
-
-/// The loop's total signed chart-u displacement: each use sampled
-/// along its traversal, mapped through [`chart::uv_of`], adjacent
-/// samples unwrapped across the seam. `None` when any sample misses
-/// the chart or two adjacent samples are more than a quarter period
-/// apart (too sparse to unwrap without guessing).
-fn loop_u_wrap(
-    surface: &Surface<f64>,
-    lp: &LoopSpec,
-    edges: &BTreeMap<u64, EdgeSpec>,
-    band: Option<geom_core::Band>,
-) -> Option<f64> {
-    use core::f64::consts::PI;
-    // 16 divisions per edge put adjacent samples of a full-period
-    // rim ~0.39 rad apart — far inside the unwrap threshold below.
-    const DIVISIONS: usize = 16;
-    let mut total = 0.0;
-    let mut prev: Option<f64> = None;
-    for use_ in &lp.uses {
-        let spec = edges.get(&use_.edge)?;
-        for k in 0..=DIVISIONS {
-            let f = k as f64 / DIVISIONS as f64;
+) -> Result<Vec<Point3<f64>>, StepImportError> {
+    /// Samples per edge. Enough that a full-circle edge's azimuth
+    /// steps stay well inside the chart unwrapper's quarter-period
+    /// window (τ/16 there), so a wrap is detected as a wrap.
+    const PER_EDGE: usize = 16;
+    let mut out = Vec::with_capacity(uses.len() * PER_EDGE);
+    for use_ in uses {
+        // The miss is impossible (`bound` inserts every use's edge), but
+        // its surfacing stays a typed refusal — the conservative choice
+        // for an internal invariant.
+        let spec = edges.get(&use_.edge).ok_or(StepImportError::Topology {
+            id: use_.edge,
+            what: "internal: an edge use without a resolved edge",
+        })?;
+        for k in 0..PER_EDGE {
+            #[allow(clippy::cast_precision_loss)]
+            let f = k as f64 / PER_EDGE as f64;
+            // Traversal order: the reversed use walks the interval
+            // backwards, so the polygon is the loop's own cycle.
             let f = if use_.forward { f } else { 1.0 - f };
-            let t = spec.t0 + (spec.t1 - spec.t0) * f;
-            let u = chart::uv_of(surface, spec.carrier.eval(t), band)?.x;
-            if let Some(p) = prev {
-                let d = geom_core::period::Period::<f64>::angle().near(u - p, 0.0);
-                if d.abs() > PI / 2.0 {
-                    return None;
-                }
-                total += d;
-            }
-            prev = Some(u);
+            out.push(spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f));
         }
     }
-    Some(total)
+    Ok(out)
+}
+
+/// What a curved face's several bounds are to one another
+/// ([`curved_bounds`]).
+#[derive(Clone, Copy)]
+enum CurvedBounds {
+    /// None is known to go round the surface: the outer one holds the
+    /// rest in the chart ([`crate::chart::infer_outer`]), or is the one
+    /// the file states.
+    Nested,
+    /// This one is outer, whatever the containment.
+    Outer(usize),
+    /// A seamless periodic band: these two are its rims, in file order,
+    /// and every other bound is a ring in it.
+    Band([usize; 2]),
+}
+
+/// **How a curved face's bounds stand to one another**, read off how
+/// often each winds the surface's azimuth. A bound is read as its chart
+/// image: an edge walked out and straight back (a wrap edge to a pole or
+/// an apex) winds nothing and is dropped.
+///
+/// - **None winds**: each bounds a region of the chart, and the outer
+///   one holds the others. A bound that is wrap edges alone bounds
+///   nothing, so no ring is inside it or it inside a ring; it carries
+///   the poles the face holds, and is outer.
+/// - **Two wind, opposite ways**: a full turn of the wall stated without
+///   its seam. Its rims are not inside one another
+///   ([`crate::normalize`] mints the seam that makes them one loop).
+/// - **One winds**, on a sphere or a cone: the rim of a cap, whose face
+///   runs to the pole or the apex. A ring's region of the chart cannot
+///   hold a bound that goes all the way round, so the rim is outer.
+///
+/// Any other count bounds no region of the surface, and a bound that
+/// winds a torus's tube has no re-mint: both refuse. A bound that passes
+/// through a pole or an apex, or whose samples are too sparse to unwrap,
+/// reads no winding. Where no other winds it is left to
+/// [`CurvedBounds::Nested`], which refuses it unless the file states one
+/// outer bound; beside one that does, what the two bound is not read, and
+/// the face refuses.
+fn curved_bounds(
+    surface: &Surface<f64>,
+    bounds: &[BoundSpec],
+    edges: &BTreeMap<u64, EdgeSpec>,
+    band: geom_core::Band,
+) -> Result<CurvedBounds, &'static str> {
+    if !geom_brep::is_analytic(surface) {
+        return Err(
+            "a face on a spline surface with more than one bound, the surface \
+                    certifying as no plane, cylinder, cone, sphere or torus at ε_in: which \
+                    bound is outer is not read on a spline's chart",
+        );
+    }
+    let mut slits = Vec::new();
+    let mut winding = Vec::new();
+    let mut unread = false;
+    for (i, bound) in bounds.iter().enumerate() {
+        let kept = geom_brep::chart_image::without_reversals(&bound.uses, |a, b| {
+            a.edge == b.edge && a.forward != b.forward
+        });
+        if kept.is_empty() {
+            slits.push(i);
+            continue;
+        }
+        let read = ring_samples(&kept, edges)
+            .ok()
+            .and_then(|ring| chart::image(surface, &ring, band).ok());
+        match read.map(|image| image.winding) {
+            Some((0, 0)) => {}
+            Some((u, 0)) if u.abs() == 1 => winding.push((i, u)),
+            Some(_) => {
+                return Err(
+                    "a torus face with more than one bound, one of which goes round \
+                            the tube: a band between two tube circles stated without a seam \
+                            has no re-mint (only a band between two circles about the \
+                            surface's axis has one)",
+                );
+            }
+            None => unread = true,
+        }
+    }
+    match (winding.as_slice(), slits.as_slice()) {
+        ([], [slit]) if !unread => Ok(CurvedBounds::Outer(*slit)),
+        ([], _) => Ok(CurvedBounds::Nested),
+        ([(a, ua), (b, ub)], []) if ua * ub < 0 && !unread => Ok(CurvedBounds::Band([*a, *b])),
+        ([(rim, _)], [])
+            if !unread && matches!(surface, Surface::Cone { .. } | Surface::Sphere { .. }) =>
+        {
+            Ok(CurvedBounds::Outer(*rim))
+        }
+        _ if unread => Err(
+            "a curved ADVANCED_FACE with a bound that goes round the surface's axis \
+                  beside one whose own winding is not read (it passes through a pole or an \
+                  apex, or its samples are too sparse to follow): which part of the \
+                  surface the face covers is not decided. Recourse: state the wall with a \
+                  seam edge",
+        ),
+        _ => Err(
+            "a curved ADVANCED_FACE whose bounds go round the surface's axis in a \
+                  way that bounds no one region: one bound goes round it alone on a \
+                  cylinder or a torus, two go round it the same way, or more than two do",
+        ),
+    }
 }
 
 /// How deep a chain of `CONVERSION_BASED_UNIT`s may nest before the
@@ -2487,7 +2544,7 @@ impl Resolver<'_> {
         args: &[Value],
         depth: u32,
     ) -> Result<UnitKind, StepImportError> {
-        let found = || complex_name(records);
+        let found = || instance_name(records);
         if depth >= CONVERSION_DEPTH_LIMIT {
             return Err(StepImportError::UnsupportedUnit {
                 id,
@@ -2593,7 +2650,7 @@ fn check_unit(
             return r.conversion_unit(id, records, args, depth);
         }
         if kw == "SI_UNIT" {
-            let found = || complex_name(records);
+            let found = || instance_name(records);
             let [prefix, name] = args.as_slice() else {
                 return Err(StepImportError::UnsupportedUnit { id, found: found() });
             };
@@ -2610,7 +2667,7 @@ fn check_unit(
     }
     Err(StepImportError::UnsupportedUnit {
         id,
-        found: complex_name(records),
+        found: instance_name(records),
     })
 }
 
@@ -2631,7 +2688,7 @@ fn length_factor(
         // not a unit the subset merely lacks.
         _ => Err(StepImportError::UnsupportedUnit {
             id,
-            found: complex_name(records),
+            found: instance_name(records),
         }),
     }
 }
@@ -2688,7 +2745,7 @@ fn content_roots(r: &Resolver<'_>, file: &StepFile) -> Result<ContentRoots, Step
                     id: cid,
                     expected: "a GEOMETRIC_REPRESENTATION_CONTEXT (the context a solid's \
                                coordinates are stated in)",
-                    found: complex_name(&context.records),
+                    found: instance_name(&context.records),
                 });
             }
             out.reps.insert(id, cid);
@@ -2853,7 +2910,10 @@ fn in_box_displacement(one: &Affine3<f64>, other: &Affine3<f64>) -> f64 {
     for corner in 0..8_u8 {
         let at = |bit: u8| if corner & bit == 0 { -e } else { e };
         let p = Point3::new(at(1), at(2), at(4));
-        farthest = farthest.max((one.transform_point(p) - other.transform_point(p)).norm());
+        farthest = geom_core::interval::max_bound(
+            farthest,
+            (one.transform_point(p) - other.transform_point(p)).norm(),
+        );
     }
     farthest
 }
@@ -3057,7 +3117,7 @@ impl<'a> Resolver<'a> {
         let Some(factor) = length_factor(self, uid, &unit_instance.records)? else {
             return Err(StepImportError::UnsupportedUnit {
                 id: uid,
-                found: complex_name(&unit_instance.records),
+                found: instance_name(&unit_instance.records),
             });
         };
         Ok((as_real(id, value, expected)?, factor, uid))
@@ -3501,7 +3561,7 @@ fn resolve_shape(
                         records => {
                             return Err(StepImportError::UnsupportedEntity {
                                 id: item_id,
-                                keyword: complex_name(records),
+                                keyword: instance_name(records),
                             });
                         }
                     }
@@ -3534,7 +3594,7 @@ fn resolve_shape(
                         records => {
                             return Err(StepImportError::UnsupportedEntity {
                                 id: item_id,
-                                keyword: complex_name(records),
+                                keyword: instance_name(records),
                             });
                         }
                     }
@@ -3677,6 +3737,18 @@ pub(crate) fn resolve(
         });
     }
 
+    // Minted topology is numbered past every id the file states, so the
+    // greatest one leaves room to count: at the top of the format a mint
+    // would land on a stated id or overflow.
+    let greatest = file.data.keys().next_back().copied().unwrap_or(0);
+    if greatest > u64::MAX / 2 {
+        return Err(StepImportError::MalformedRecord {
+            id: greatest,
+            expected: "an entity id below 2^63 (topology the import adds is numbered past \
+                       the greatest id the file states)",
+        });
+    }
+
     // Three passes, in this order by necessity: which contexts govern
     // is a structural question (keywords and reference slots only),
     // its answer says what a coordinate MEANS, and only then does the
@@ -3698,14 +3770,7 @@ pub(crate) fn resolve(
         budget: std::cell::Cell::new(interpret::FileBand::unread()),
         tol,
         // Past every stated id, so minted topology cannot collide.
-        next_id: std::cell::Cell::new(
-            file.data
-                .keys()
-                .next_back()
-                .copied()
-                .unwrap_or(0)
-                .saturating_add(1),
-        ),
+        next_id: std::cell::Cell::new(greatest + 1),
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
         partial_promotions: std::cell::RefCell::new(BTreeMap::new()),
@@ -3815,7 +3880,7 @@ mod part_bands {
     #[test]
     fn a_shared_entity_is_read_again_at_the_next_parts_band() {
         let tol = geom_core::Tol::witness();
-        let file = crate::parse::parse_file(include_str!(
+        let file = crate::parse::parse_file(include_bytes!(
             "../tests/fixtures/freecad/twobody_importexport.step"
         ))
         .unwrap();
