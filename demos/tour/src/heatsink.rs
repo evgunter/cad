@@ -68,7 +68,7 @@
 
 use pncad::analysis::AssertionVerdict;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-use pncad::prelude::AuthoredNode;
+use pncad::prelude::{AuthoredNode, StableName};
 use std::collections::BTreeMap;
 
 use pncad::document::{
@@ -81,8 +81,8 @@ use pncad::document::{
 #[cfg(feature = "probe")]
 use pncad::geom_core::Probe;
 use pncad::select::{
-    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, StableName,
-    select, select_where,
+    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, select,
+    select_where,
 };
 
 use crate::scalar::Scalar;
