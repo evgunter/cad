@@ -6725,7 +6725,7 @@ fn is_used_up<T: Decide>(
     let area = was.norm();
     // An area over the old ring's length is the width that is read.
     let width = |name, twice: T| decide(name, Margin::of(twice / length), band);
-    let gone = geom_core::k_stats::unlogged("F95", || {
+    let gone = geom_core::k_stats::unlogged("F97", || {
         if width(ReplaceFaceRead::FaceWidth, area)? != Sign::Positive {
             return Ok(false);
         }

@@ -305,15 +305,15 @@ pub(crate) trait Move<T: geom_core::Real> {
 }
 
 /// **Runs `ask`, which chooses the lines that are laid again, off the
-/// record** (`docs/predicate-dimension-audit.md` F97). The choice answers
+/// record** (`docs/predicate-dimension-audit.md` F98). The choice answers
 /// nothing: what is laid is read as it is laid, and what is not laid is read
 /// on the moved body, each on the record.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the choice of the cuts to lay again, F97"
+    reason = "reader door, dropped: the choice of the cuts to lay again, F98"
 )]
 fn choosing<R>(ask: impl FnOnce() -> R) -> R {
-    geom_core::k_stats::unlogged("F97", ask)
+    geom_core::k_stats::unlogged("F98", ask)
 }
 
 /// How many times `line` meets `surface` over `run`, where that reads.
