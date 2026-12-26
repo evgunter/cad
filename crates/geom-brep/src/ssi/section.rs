@@ -942,7 +942,9 @@ pub(crate) struct RootSettle {
 /// an `f64`'s resolution ([`ChartPhi::at_point`]), inside `bracket`, while
 /// each step leaves a smaller `|φ|`. It decides nothing: the point is held
 /// to the settling tolerance after, and the arc that ends there to its
-/// certificate. `t` itself where the wall's numbers are not read so.
+/// certificate. `t` itself where the wall's numbers are not read so. The
+/// march's Newton asks for its place in its own target
+/// ([`super::march::settle`]).
 pub(crate) fn place_implicit_root(
     (wall, curve): (&geom::NurbsSurface<f64>, &NurbsCurve3<f64>),
     form: &ImplicitForm,
