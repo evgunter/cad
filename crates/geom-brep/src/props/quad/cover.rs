@@ -538,7 +538,7 @@ mod tests {
         assert!(refused(read(1.1)));
         let even = wall(1.0, 0.0, 1.0);
         let mut weights = even.weights().to_vec();
-        for weight in &mut weights[16..] {
+        for weight in &mut weights[15..] {
             *weight *= 2.0;
         }
         // In one proportion, so the wall closes.

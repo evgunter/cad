@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::{Pcurve, PcurveCache};
+use geom_brep::{ChartAxis, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point2, Point3, Real, Sign, Tol};
 
@@ -233,6 +233,32 @@ fn step(sheet: &Surface<f64>, exit: Point2<f64>, entry: Point2<f64>) -> JointSte
         entry,
         closed: [false; 2],
         free: [false; 2],
+    }
+}
+
+/// **The seam's own jump is no part of the step.** The ring's two sides part
+/// by a weight, within the band, so it closes: a step a hair long across the
+/// seam, where they part the most, is measured as the hair.
+///
+/// *Breaks if* two points on two sides of a seam are measured between.
+#[test]
+fn a_closing_seams_jump_is_not_the_steps_length() {
+    let even = ring();
+    let mut weights = even.weights().to_vec();
+    *weights.last_mut().unwrap() = 1.0 + 1.6 * band().zero();
+    let net = NurbsSurface::new(unit(3), unit(1), even.control().to_vec(), weights).unwrap();
+    assert!(geom_brep::spline_net_closes(&net, ChartAxis::U, band()));
+    let jump = apart(&net, [0.0, 0.5], [1.0, 0.5]);
+    assert!(jump > 0.3 * band().zero(), "the sides part by {jump:e}");
+    let sheet = Surface::Nurbs(Arc::new(net));
+    let d = 1e-3 * band().zero();
+    for (exit, entry) in [(1.0 - d, 1.0 + d), (d, -d)] {
+        let across = JointStep {
+            closed: [true, false],
+            ..step(&sheet, Point2::new(exit, 0.5), Point2::new(entry, 0.5))
+        };
+        let reach = across.reach();
+        assert!(reach < 0.5 * jump, "from {exit:e} to {entry:e}: {reach:e}");
     }
 }
 

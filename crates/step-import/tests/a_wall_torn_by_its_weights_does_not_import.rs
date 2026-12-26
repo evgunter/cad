@@ -55,12 +55,18 @@ fn a_wall_torn_by_its_weights_does_not_import() {
     let read = |w: f64| import_step(&file(w), &ImportOptions::default(), Tol::witness());
     let sound = read(MIDDLE).unwrap_or_else(|e| panic!("the sound barrel: {}", e.render()));
     assert!(matches!(sound, StepImport::Solid { .. }));
-    let imported: Vec<f64> = [3.0, 1.0001]
-        .into_iter()
-        .filter(|factor| read(MIDDLE * factor).is_ok())
+    let answers = [3.0, 1.0001].map(|factor| (factor, read(MIDDLE * factor)));
+    let imported: Vec<f64> = (answers.iter())
+        .filter(|(_, answer)| answer.is_ok())
+        .map(|&(factor, _)| factor)
         .collect();
     assert!(
         imported.is_empty(),
         "torn by a factor {imported:?}, it imports"
     );
+    for (factor, answer) in answers {
+        let said = answer.err().map(|e| e.render()).unwrap_or_default();
+        println!("TORN {factor}: {said}");
+        assert!(said.contains("two sides part along its seam"), "{said}");
+    }
 }
