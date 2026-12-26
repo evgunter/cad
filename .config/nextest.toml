@@ -4841,9 +4841,8 @@ failure-output = "immediate-final"
 #    1.9  s  step-import::all spiric_roundtrip::a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume
 #    6.6  s  sweep::all spiric_rim::a_filleted_plate_cut_beside_its_corner_exports
 #    0.40 s  sweep::all spiric_rim::the_spiric_body_exports_one_spline_per_rim_with_its_bound_stated
-# Two that main's gate timed over its bar (12.1 s and 0.83 s alone, on a
-# runner at 0.79x the median one):
-#   12.1 s  step-import build::tests::a_ball_that_rests_in_a_bend_joins_it
+# One that main's gate timed over its bar, alone, on a runner at 0.79x the
+# median one:
 #    0.83 s step-import::all each_length_is_read_in_its_own_contexts_unit::an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count
 # Its turned twin (11.9 s alone on a box where the two above take 21.4 s and 9.8 s):
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
@@ -5943,7 +5942,6 @@ not (
   (binary_id(sweep::all) & test(=snowman::a_pole_to_pole_cut_of_a_ball_wedge_builds)) |
   (binary_id(step-export) & (test(=spiric::tests::the_bound_holds_the_sampled_distance) | test(=spiric::tests::the_search_stops_at_the_node_cap))) |
   (binary_id(step-import::all) & test(=spiric_roundtrip::a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume)) |
-  (binary_id(step-import) & test(=build::tests::a_ball_that_rests_in_a_bend_joins_it)) |
   (binary_id(step-import::all) & test(=each_length_is_read_in_its_own_contexts_unit::an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count)) |
   (binary_id(sweep::all) & test(=spiric_rim::a_filleted_plate_cut_beside_its_corner_exports)) |
   (binary_id(sweep::all) & test(=split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly)) |
