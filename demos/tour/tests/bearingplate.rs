@@ -4,6 +4,7 @@ mod tests {
     use demo_tour::bearingplate::{MM, SPIGOT_GAP, apart, build, spigot_clears, stop};
     use pncad::geom_core::{RigidMotion, Tol};
     use pncad::topo::Isometry;
+    use pncad::topo::clearance::BoundVerdict;
 
     /// The stop builds, and with it every assertion it makes: the
     /// published hole pattern, the drilled volumes and the fit.
@@ -14,9 +15,9 @@ mod tests {
     }
 
     /// **The fit checks can fail.** A plate 0.2 mm off centre fouls the
-    /// pilot, a dowel fouls neither part once drilled for and a larger
-    /// one fouls both, and the spigot's gap is not certified past its
-    /// size.
+    /// pilot, a dowel larger than its hole fouls both parts, and half as
+    /// much gap again as the spigot has is violated, with a pair of
+    /// points that shows it.
     #[test]
     fn a_plate_off_centre_and_a_tight_gap_are_caught() {
         let tol = Tol::witness();
@@ -37,9 +38,17 @@ mod tests {
             }
         }
 
-        let clears =
-            |gap| spigot_clears(&fit.bracket, &fit.plate, fit.flange.pilot.radius, gap, tol);
-        assert!(clears(0.99 * SPIGOT_GAP), "the gap it has");
-        assert!(!clears(1.01 * SPIGOT_GAP), "a gap it has not");
+        // A definite violation, told from a sweep that gave up.
+        let pilot = fit.flange.pilot.radius;
+        let clears = |gap| spigot_clears(&fit.bracket, &fit.plate, pilot, gap, tol);
+        let held = clears(SPIGOT_GAP);
+        assert!(matches!(held, BoundVerdict::Holds), "its gap: {held:?}");
+        match clears(1.5 * SPIGOT_GAP) {
+            BoundVerdict::Violated(d) => assert!(
+                (SPIGOT_GAP - tol.eps()..1.5 * SPIGOT_GAP).contains(&d),
+                "the pair that shows it is {d:e} m apart"
+            ),
+            other => panic!("a gap it has not: {other:?}"),
+        }
     }
 }

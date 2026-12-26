@@ -14,10 +14,10 @@
 //! holes, the flange's thickness and its half width. The scene writes
 //! only its own choices.
 //!
-//! **The numbers are held to the drawing**: the published motor
-//! pattern ([`NEMA17_PITCH`]) and closed forms over the bracket's
-//! nominal millimetres ([`flange_drilled_away`], [`plate_volume`]),
-//! none of them computed from a reading.
+//! **The numbers are held to the published motor pattern**
+//! ([`NEMA17_PITCH`]) and to closed forms over the file's nominal
+//! millimetres, written out here ([`flange_drilled_away`],
+//! [`plate_volume`]). None is computed from a reading.
 //!
 //! The kernel's bodies are used directly, because a document cannot
 //! hold an imported one
@@ -27,20 +27,25 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, SQRT_2};
+use std::collections::BTreeSet;
 
 use pncad::authoring::{p2, polygon, validated};
+use pncad::geom::Frame;
 use pncad::geom_brep::{CarrierDesc, PlaneDesc};
-use pncad::geom_core::{Band, Point3, RigidMotion, Tol, Vec3};
+use pncad::geom_core::{Band, Bounds as _, Point3, RigidMotion, Tol, Vec3};
 use pncad::prelude::{ConstructedLoop, circle};
 use pncad::profile::SketchPlane;
 use pncad::step_import::{StepImport, import_step};
-use pncad::sweep::{ExtrudeSide, Extrusion, extrude};
-use pncad::topo::clearance::{BoundVerdict, Budgets, ClearanceBound, Side, Sweep, Which};
+use pncad::sweep::ExtrudeSide::{self, Against, Along};
+use pncad::sweep::{Extrusion, extrude};
+use pncad::topo::clearance::{
+    BoundVerdict, Budgets, Candidate, ClearanceBound, Side, Sweep, Which,
+};
 use pncad::topo::face_normal::{face_carrier_desc, face_plane};
-use pncad::topo::query::{all_faces, edges_between};
-use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Isometry};
+use pncad::topo::query::all_faces;
+use pncad::topo::{AtRestBody, BooleanResult, FaceKey, Isometry};
 
-use crate::booleans::{finished, try_intersect, try_subtract, try_union};
+use crate::booleans::{expect_body, finished, try_intersect, try_subtract, try_union, volume};
 use crate::scalar::axis_frame;
 use crate::{SceneBody, TourStop, View};
 
@@ -95,8 +100,8 @@ pub struct Hole {
 #[derive(Debug)]
 pub struct Flange {
     /// On the pilot's axis, in the mounting face. `w` is out of the
-    /// face, away from the bracket, and `u` runs along one side of the
-    /// screw pattern.
+    /// face, away from the bracket, and `u` is up the flange, square to
+    /// the bend that joins it to the foot.
     pub frame: RigidMotion<f64>,
     pub pilot: Hole,
     pub screws: [Hole; 4],
@@ -111,16 +116,20 @@ impl Flange {
     // document, so the scene finds the flange by its shape
     // (`work/export/a-document-cannot-hold-an-imported-body.md`).
     pub fn read(body: &AtRestBody<f64>, tol: Tol) -> Self {
-        // The faces beside `face` that are planes, and those that are
-        // bores: a cylinder whose outward normal is toward its axis.
-        let beside = |face| {
-            all_faces(body)
+        // The faces across `face`'s edges, each once
+        // (`work/topo/a-faces-neighbours-have-no-public-door.md`).
+        let beside = |face| -> BTreeSet<FaceKey> {
+            let halves = body.face(face).expect("a live face").half_edges();
+            halves
                 .into_iter()
-                .filter(move |&g| edges_between(body, face, g).is_some_and(|e| !e.is_empty()))
+                .filter_map(|h| body.face_of_half_edge(body.mate(h)?))
+                .collect()
         };
-        let planes = |face| beside(face).filter_map(|g| face_plane(body, g));
+        let planes = |face| beside(face).into_iter().filter_map(|g| face_plane(body, g));
         let bores = |face| -> Vec<(_, Hole)> {
+            // A bore is a cylinder whose outward normal is toward its axis.
             beside(face)
+                .into_iter()
                 .filter_map(|g| match face_carrier_desc(body, g)? {
                     CarrierDesc::Cylinder {
                         origin,
@@ -158,15 +167,25 @@ impl Flange {
 
         let normal = plane.normal;
         let centre = pilot.at - normal * (pilot.at - plane.origin).dot(normal);
-        let neighbour = screws[1..]
-            .iter()
-            .min_by(|a, b| {
-                let far = |h: &Hole| across(h.at - screws[0].at, normal);
-                far(a).total_cmp(&far(b))
+        // The bend is the one round wall beside the mounting face that is
+        // no bore. Its axis is level, and the flange stands up from it.
+        let up = beside(mount)
+            .into_iter()
+            .find_map(|g| match face_carrier_desc(body, g)? {
+                CarrierDesc::Cylinder {
+                    origin,
+                    axis,
+                    outward: true,
+                    ..
+                } => {
+                    let from_bend = centre - origin;
+                    Some(from_bend - axis.get() * from_bend.dot(axis.get()))
+                }
+                _ => None,
             })
-            .expect("three more screws");
+            .expect("a bend joins the flange to the foot");
         Self {
-            frame: axis_frame(centre, normal, neighbour.at - screws[0].at, tol),
+            frame: axis_frame(centre, normal, up, tol),
             pilot,
             screws,
             thickness: planes(pilot_wall)
@@ -180,36 +199,31 @@ impl Flange {
 
     /// A world point in the mounting face's own coordinates.
     pub fn uv(&self, p: Point3<f64>) -> (f64, f64) {
-        let d = p - self.frame.origin();
-        (d.dot(self.frame.u().get()), d.dot(self.frame.v().get()))
+        Frame::of_motion(&self.frame).in_plane(p)
     }
 
-    /// Where the two dowels go: on the pilot's centre line, midway
-    /// between its rim and the plate's edge.
+    /// Where the two dowels go: level with the pilot's axis, one either
+    /// side, midway between its rim and the plate's edge.
     pub fn dowels(&self) -> [(f64, f64); 2] {
         let out = f64::midpoint(self.pilot.radius, self.half_width);
         [(0.0, out), (0.0, -out)]
     }
 
     /// `loops`, drawn on the mounting face and stood `start` in front
-    /// of it, extruded `depth` further out (negative: back into the
-    /// bracket).
+    /// of it, extruded `depth` out from the bracket (`Along`) or back
+    /// toward it (`Against`).
     fn extruded(
         &self,
         loops: Vec<ConstructedLoop<f64>>,
         start: f64,
+        side: ExtrudeSide,
         depth: f64,
         tol: Tol,
     ) -> AtRestBody<f64> {
         let out = self.frame.w().get() * start;
         let plane = SketchPlane::from_frame(self.frame.translated(out).expect("a finite step"));
         let profile = validated(plane, loops, tol).expect("the section validates");
-        let side = if depth > 0.0 {
-            ExtrudeSide::Along
-        } else {
-            ExtrudeSide::Against
-        };
-        let body = extrude(&profile, Extrusion::straight(depth.abs(), side), tol)
+        let body = extrude(&profile, Extrusion::straight(depth, side), tol)
             .expect("the section extrudes")
             .body;
         finished("our part", body, tol)
@@ -220,7 +234,8 @@ impl Flange {
     pub fn pin(&self, (u, v): (f64, f64), r: f64, tol: Tol) -> AtRestBody<f64> {
         let past = 2.0 * MM;
         let length = PLATE_T + self.thickness + 2.0 * past;
-        self.extruded(vec![disc((u, v), r, tol)], PLATE_T + past, -length, tol)
+        let section = vec![disc((u, v), r, tol)];
+        self.extruded(section, PLATE_T + past, Against, length, tol)
     }
 }
 
@@ -231,14 +246,6 @@ fn across(d: Vec3<f64>, normal: Vec3<f64>) -> f64 {
 
 fn disc((u, v): (f64, f64), r: f64, tol: Tol) -> ConstructedLoop<f64> {
     circle(p2(u, v), r, tol).expect("a round section").into()
-}
-
-fn body_of(what: &str, result: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
-    match result {
-        Ok(BooleanResult::Body(b)) => b.body,
-        Ok(BooleanResult::Empty) => panic!("{what}: nothing is left"),
-        Err(e) => panic!("{what}: {e}"),
-    }
 }
 
 /// The bearing plate, before the dowels are drilled.
@@ -252,29 +259,29 @@ pub fn bearing_plate(flange: &Flange, tol: Tol) -> AtRestBody<f64> {
             .iter()
             .map(|s| disc(flange.uv(s.at), s.radius, tol)),
     );
-    let plate = flange.extruded(section, 0.0, PLATE_T, tol);
+    let plate = flange.extruded(section, 0.0, Along, PLATE_T, tol);
 
     let axis = (0.0, 0.0);
     let spigot = disc(axis, flange.pilot.radius - SPIGOT_GAP, tol);
-    let spigot = flange.extruded(vec![spigot], 0.0, -flange.thickness, tol);
+    let spigot = flange.extruded(vec![spigot], 0.0, Against, flange.thickness, tol);
     let pocket = disc(axis, BEARING_OD / 2.0, tol);
-    let pocket = flange.extruded(vec![pocket], PLATE_T, -BEARING_W, tol);
+    let pocket = flange.extruded(vec![pocket], PLATE_T, Against, BEARING_W, tol);
 
-    let plate = body_of("plate + spigot", try_union(&plate, &spigot, tol));
-    let plate = body_of("bearing pocket", try_subtract(&plate, &pocket, tol));
-    body_of(
+    let plate = expect_body("plate + spigot", try_union(&plate, &spigot, tol));
+    let plate = expect_body("bearing pocket", try_subtract(&plate, &pocket, tol));
+    expect_body(
         "shaft bore",
         try_subtract(&plate, &flange.pin(axis, SHAFT_R, tol), tol),
     )
 }
 
 /// What the two dowel holes take out of the flange (m³): `2πr²t`, the
-/// drawing's flange 3 mm thick.
+/// file's flange 3 mm thick.
 pub fn flange_drilled_away() -> f64 {
     2.0 * PI * DOWEL_R.powi(2) * 3.0 * MM
 }
 
-/// The drilled plate's volume (m³), over the drawing's nominal sizes: a
+/// The drilled plate's volume (m³), over the file's nominal sizes: a
 /// flange 41 mm wide and 3 mm thick, a 32 mm pilot, 3.3 mm screw holes.
 pub fn plate_volume() -> f64 {
     let disc = |r: f64| PI * r * r;
@@ -283,14 +290,6 @@ pub fn plate_volume() -> f64 {
     let spigot = disc(16.0 * MM - SPIGOT_GAP) * 3.0 * MM;
     let behind_the_bearing = PLATE_T + 3.0 * MM - BEARING_W;
     plate + spigot - disc(BEARING_OD / 2.0) * BEARING_W - disc(SHAFT_R) * behind_the_bearing
-}
-
-/// A finished body's volume (m³).
-pub fn volume(body: &AtRestBody<f64>, tol: Tol) -> f64 {
-    pncad::topo::mass_properties(body, tol, crate::printed())
-        .expect("the body measures")
-        .enclosure
-        .volume
 }
 
 /// Whether two parts share no material. Parts that only touch do not.
@@ -314,7 +313,8 @@ fn walls(body: &AtRestBody<f64>, r: f64, tol: Tol) -> Side<'_, f64> {
 }
 
 /// Whether the pilot bore's wall in `bracket` and the spigot's in
-/// `plate` are certified at least `gap` apart.
+/// `plate` are at least `gap` apart: the engine's verdict, a violation
+/// with the distance (m) of a pair of points that shows it.
 // A document asks this as one clearance assertion. Between two bodies
 // it takes the engine's own sweep: windows, budgets and a verifier
 // (`work/clear/two-bodies-outside-a-document-have-no-clearance-door.md`).
@@ -324,26 +324,39 @@ pub fn spigot_clears(
     pilot: f64,
     gap: f64,
     tol: Tol,
-) -> bool {
+) -> BoundVerdict<f64> {
     let band = Band::linear(tol).expect("the run's tolerance forms a band");
-    let (bore, spigot) = (
-        walls(bracket, pilot, tol),
-        walls(plate, pilot - SPIGOT_GAP, tol),
-    );
+    let bore = walls(bracket, pilot, tol);
+    let spigot = walls(plate, pilot - SPIGOT_GAP, tol);
     let sweep = Sweep {
         bound: ClearanceBound::at_least(gap),
         band,
         budgets: Budgets::MIN_SEPARATION,
     };
-    let report = sweep.run(
-        &bore.windows(Which::First).expect("a cylinder has a window"),
-        &spigot
-            .windows(Which::Second)
-            .expect("a cylinder has a window"),
-        false,
-        |_| Err::<(), _>("no witness is asked for".to_owned()),
-    );
-    matches!(report.verdict, BoundVerdict::Holds)
+    // The verifier: the closest of the pair's points on the two walls,
+    // where its distance is decided under the bound.
+    let verify = |pair: Candidate<'_, '_, f64>| {
+        let (ask, carriers) = (pair.ask(), pair.enclosure());
+        let (on_bore, on_spigot) = pair.on_face_stations();
+        let closest = on_bore
+            .iter()
+            .flat_map(|&a| on_spigot.iter().map(move |&b| (a, b)))
+            .map(|(a, b)| carriers.separation(a, b))
+            .filter_map(|d| Some((d, d.ends()?.hi())))
+            .min_by(|(_, a), (_, b)| a.total_cmp(b));
+        let (separation, metres) = closest.ok_or("no point of one of the walls")?;
+        ask.confirms(separation, band).map(|()| metres)
+    };
+    sweep
+        .run(
+            &bore.windows(Which::First).expect("a cylinder has a window"),
+            &spigot
+                .windows(Which::Second)
+                .expect("a cylinder has a window"),
+            false,
+            verify,
+        )
+        .verdict
 }
 
 /// The bracket and the plate as they bolt together, drilled for their
@@ -363,11 +376,11 @@ pub fn build(tol: Tol) -> Fitted {
     let (mut bracket, mut plate) = (bought.clone(), bearing_plate(&flange, tol));
     for at in flange.dowels() {
         let drill = flange.pin(at, DOWEL_R, tol);
-        bracket = body_of(
+        bracket = expect_body(
             "a dowel hole in the bracket",
             try_subtract(&bracket, &drill, tol),
         );
-        plate = body_of(
+        plate = expect_body(
             "a dowel hole in the plate",
             try_subtract(&plate, &drill, tol),
         );
@@ -391,20 +404,16 @@ pub fn stop(tol: Tol) -> TourStop {
         );
     };
 
-    // The pattern as it is published: from any screw, two at the pitch
-    // and one across the diagonal.
-    let mut pitch = 0.0;
-    for s in &flange.screws {
-        let mut far: Vec<f64> = flange
-            .screws
-            .iter()
-            .map(|t| across(t.at - s.at, flange.frame.w().get()))
-            .collect();
-        far.sort_by(f64::total_cmp);
-        for (got, want) in far.iter().zip([0.0, 1.0, 1.0, SQRT_2]) {
-            close("a screw's distance", *got, want * NEMA17_PITCH, 1e-9);
-        }
-        pitch = far[1];
+    // The pattern as it is published: of the six distances between two
+    // screws, four sides of the square and its two diagonals.
+    let screws = &flange.screws;
+    let mut apart_by: Vec<f64> = (0..screws.len())
+        .flat_map(|i| (0..i).map(move |j| (i, j)))
+        .map(|(i, j)| across(screws[i].at - screws[j].at, flange.frame.w().get()))
+        .collect();
+    apart_by.sort_by(f64::total_cmp);
+    for (got, want) in apart_by.iter().zip([1.0, 1.0, 1.0, 1.0, SQRT_2, SQRT_2]) {
+        close("two screws", *got, want * NEMA17_PITCH, 1e-9);
     }
 
     // A cubic micron in volumes of cubic millimetres.
@@ -419,21 +428,34 @@ pub fn stop(tol: Tol) -> TourStop {
     let plate = volume(&fit.plate, tol);
     close("the plate", plate, plate_volume(), cubic_micron);
 
-    // The fit: the parts share no material, neither do the screws and
-    // either part, and the spigot has its gap.
+    // The fit: bracket and plate share no material with each other, nor
+    // with the screws and the dowels, and the spigot has its gap.
     assert!(
         apart(&fit.bracket, &fit.plate, tol),
         "the plate fouls the bracket"
     );
-    for s in &flange.screws {
-        let screw = flange.pin(flange.uv(s.at), M3_R, tol);
+    let screws = flange.screws.map(|s| (flange.uv(s.at), M3_R));
+    for (at, r) in screws
+        .into_iter()
+        .chain(flange.dowels().map(|at| (at, DOWEL_R)))
+    {
+        let pin = flange.pin(at, r, tol);
         assert!(
-            apart(&screw, &fit.bracket, tol) && apart(&screw, &fit.plate, tol),
-            "a screw does not pass"
+            apart(&pin, &fit.bracket, tol) && apart(&pin, &fit.plate, tol),
+            "the pin at {at:?} does not pass"
         );
     }
-    let clears = |gap| spigot_clears(&fit.bracket, &fit.plate, flange.pilot.radius, gap, tol);
-    assert!(clears(0.99 * SPIGOT_GAP), "the spigot binds in the pilot");
+    let gap = spigot_clears(
+        &fit.bracket,
+        &fit.plate,
+        flange.pilot.radius,
+        SPIGOT_GAP,
+        tol,
+    );
+    assert!(
+        matches!(gap, BoundVerdict::Holds),
+        "the spigot is not shown to clear the pilot by {SPIGOT_GAP:e} m: {gap:?}"
+    );
 
     // Exploded: the plate drawn off along the flange's normal.
     let off =
@@ -445,11 +467,11 @@ pub fn stop(tol: Tol) -> TourStop {
     let note = format!(
         "read off the file: a {:.1} mm pilot, four {:.1} mm holes {:.3} mm apart, a flange \
          {:.1} mm thick; the dowel holes took {:.4} mm³ out of it (2πr²t), and the plate is \
-         {:.4} mm³; bracket, plate and screws share no material, and the spigot clears the \
-         pilot by its {:.1} mm",
+         {:.4} mm³; bracket, plate, screws and dowels share no material, and the spigot clears \
+         the pilot by {:.1} mm",
         2.0 * flange.pilot.radius / MM,
         2.0 * flange.screws[0].radius / MM,
-        pitch / MM,
+        apart_by[0] / MM,
         flange.thickness / MM,
         drilled / MM.powi(3),
         plate / MM.powi(3),
