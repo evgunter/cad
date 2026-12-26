@@ -55,76 +55,71 @@ fn integral((a, b): Span, of: impl Fn(f64) -> f64) -> f64 {
         .sum()
 }
 
-/// The half-width and the height that a loft of square sections of
-/// half-widths `radii` at `zs` has at each parameter: the quadratic splines
-/// through its stations, which stand at the chord lengths of its corner
-/// edges, with the inner knots at the means of the inner stations' neighbours.
-fn through(radii: &[f64], zs: &[f64]) -> impl Fn(f64) -> (f64, f64) {
-    let n = zs.len();
-    let mut at = vec![0.0];
-    for k in 1..n {
-        let (dr, dz) = (radii[k] - radii[k - 1], zs[k] - zs[k - 1]);
-        at.push(at[k - 1] + (2.0 * dr * dr + dz * dz).sqrt());
-    }
-    let whole = at[n - 1];
-    at.iter_mut().for_each(|t| *t /= whole);
-    let mut knots = vec![0.0; 3];
-    knots.extend(
-        at[1..n - 1]
-            .windows(2)
-            .map(|pair| 0.5 * (pair[0] + pair[1])),
-    );
-    knots.extend([1.0; 3]);
-    let basis = move |t: f64| -> Vec<f64> {
-        let last = n - 1;
-        let span = (2..=last).rev().find(|&k| knots[k] <= t).unwrap_or(2);
-        let mut row = vec![0.0; n];
-        row[span] = 1.0;
-        for degree in 1..=2 {
-            for i in span - degree..=span {
-                let share = |num: f64, den: f64| if den > 0.0 { num / den } else { 0.0 };
-                let up = share(t - knots[i], knots[i + degree] - knots[i]) * row[i];
-                let next = if i < last { row[i + 1] } else { 0.0 };
-                let (hi, lo) = (knots[i + degree + 1], knots[i + 1]);
-                row[i] = up + share(hi - t, hi - lo) * next;
+/// What a loft of square sections and a block from `x = 1` over `y` and `z`,
+/// past the loft along `x`, share: the integral over `z` of the loft's
+/// section, whose corners are read off its walls' charts, less what is
+/// outside the block.
+fn shared_with(loft: &Solid, y: Span, z: Span) -> f64 {
+    let walls: Vec<_> = loft
+        .faces()
+        .filter_map(|(f, _)| loft.face_surface(f).unwrap().spline_chart())
+        .collect();
+    assert_eq!(walls.len(), 4, "a wall for each side");
+    // A wall's corner at a height, where its first column stands there.
+    let corner = |wall: &geom::NurbsSurface<f64>, height: f64| {
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..50 {
+            let mid = 0.5 * (low + high);
+            if wall.eval(0.0, mid).z < height {
+                low = mid;
+            } else {
+                high = mid;
             }
         }
-        row
+        wall.eval(0.0, low)
     };
-    // Gauss's elimination: each station's row, its radius and its height.
-    let mut rows: Vec<Vec<f64>> = (0..n)
-        .map(|k| [basis(at[k]), vec![radii[k], zs[k]]].concat())
-        .collect();
-    for k in 0..n {
-        let pivot = rows[k][k];
-        rows[k].iter_mut().for_each(|x| *x /= pivot);
-        let taken = rows[k].clone();
-        for (_, row) in rows.iter_mut().enumerate().filter(|&(j, _)| j != k) {
-            let by = row[k];
-            row.iter_mut().zip(&taken).for_each(|(x, t)| *x -= by * t);
-        }
-    }
-    move |t| {
-        let row = basis(t);
-        let sum = |of: usize| (0..n).map(|k| row[k] * rows[k][of]).sum();
-        (sum(n), sum(n + 1))
-    }
-}
-
-/// What the loft [`through`] these stations and a block over `y` in
-/// `(0, 0.9)`, from `x = 1` and from `z = from` up past the loft, share.
-fn bitten_through(radii: &[f64], zs: &[f64], from: f64) -> f64 {
-    const STEPS: u32 = 200_000;
-    let at = through(radii, zs);
-    let step = 1.0 / f64::from(STEPS);
-    (0..STEPS)
+    let steps = 4_000;
+    let slice = (z.1 - z.0) / f64::from(steps);
+    (0..steps)
         .map(|k| {
-            let t = step * f64::from(k);
-            let [low, mid, high] = [t, t + 0.5 * step, t + step].map(&at);
-            let rise = high.1 - low.1.max(from);
-            (mid.0 - 1.0) * 0.9 * rise.max(0.0)
+            let height = z.0 + slice * (f64::from(k) + 0.5);
+            let mut section: Vec<_> = walls.iter().map(|w| corner(w, height)).collect();
+            section.sort_by(|p, q| p.y.atan2(p.x).total_cmp(&q.y.atan2(q.x)));
+            let mut ring: Vec<Span> = section.iter().map(|p| (p.x, p.y)).collect();
+            for inside in [
+                &(|p: Span| p.0 - 1.0) as &dyn Fn(Span) -> f64,
+                &|p| p.1 - y.0,
+                &|p| y.1 - p.1,
+            ] {
+                ring = clipped(&ring, inside);
+            }
+            let next = ring.iter().cycle().skip(1);
+            let twice: f64 = ring
+                .iter()
+                .zip(next)
+                .map(|(p, q)| p.0 * q.1 - q.0 * p.1)
+                .sum();
+            0.5 * twice * slice
         })
         .sum()
+}
+
+/// The part of convex `ring` where `inside` is positive.
+fn clipped(ring: &[Span], inside: &dyn Fn(Span) -> f64) -> Vec<Span> {
+    let next = ring.iter().cycle().skip(1);
+    ring.iter()
+        .zip(next)
+        .flat_map(|(&p, &q)| {
+            let (a, b) = (inside(p), inside(q));
+            let t = a / (a - b);
+            let cut = (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+            [
+                (a >= 0.0).then_some(p),
+                ((a >= 0.0) != (b >= 0.0)).then_some(cut),
+            ]
+        })
+        .flatten()
+        .collect()
 }
 
 /// What the barrel and a block from `x = 1` past the barrel share.
@@ -251,25 +246,51 @@ fn a_rods_side_that_holds_part_of_the_rim() {
 
 #[test]
 fn a_wall_of_five_stations() {
-    let (radii, zs) = ([1.0, 1.2, 1.3, 1.2, 1.0], [0.0, 0.5, 1.0, 1.5, 2.0]);
-    let block = block((1.0, 3.0), (0.0, 0.9), TOP);
-    let shared = bitten_through(&radii, &zs, TOP.0);
-    all_build(
-        "five stations",
-        &loft(radii.map(square), &zs),
-        &block,
-        shared,
+    let tall = loft(
+        [1.0, 1.2, 1.3, 1.2, 1.0].map(square),
+        &[0.0, 0.5, 1.0, 1.5, 2.0],
     );
+    let block = block((1.0, 3.0), (0.0, 0.9), TOP);
+    let shared = shared_with(&tall, (0.0, 0.9), (TOP.0, 2.0));
+    all_build("five stations", &tall, &block, shared);
 }
 
 /// **A block whose floor meets the wall at the wall's inner knot**, half way
 /// up a barrel of four stations.
 #[test]
 fn a_block_whose_floor_stands_at_the_walls_knot() {
-    let (radii, zs) = ([1.0, 1.4, 1.4, 1.0], [0.0, 1.0, 2.0, 3.0]);
+    let tall = loft([1.0, 1.4, 1.4, 1.0].map(square), &[0.0, 1.0, 2.0, 3.0]);
     let block = block((1.0, 3.0), (0.0, 0.9), (1.5, 4.0));
-    let shared = bitten_through(&radii, &zs, 1.5);
-    all_build("the knot", &loft(radii.map(square), &zs), &block, shared);
+    let shared = shared_with(&tall, (0.0, 0.9), (1.5, 3.0));
+    all_build("the knot", &tall, &block, shared);
+}
+
+/// **A wall that flares and turns**, whose single corners leave the rim
+/// farther round than its rows' middles do.
+fn flares_and_turns(sections: [Span; 3], zs: &[f64], y: Span, top: f64) {
+    let turned = |(half, turn): Span| {
+        let (s, c) = turn.to_radians().sin_cos();
+        RawLoop::polygon(
+            [(-half, -half), (half, -half), (half, half), (-half, half)]
+                .map(|(x, y)| Point2::new(x * c - y * s, x * s + y * c)),
+        )
+    };
+    let flared = loft(sections.map(turned), zs);
+    let block = block((1.0, 5.0), y, (-1.0, top));
+    let shared = shared_with(&flared, y, (0.0, top));
+    all_build("flared and turned", &flared, &block, shared);
+}
+
+#[test]
+fn a_loft_that_flares_and_turns() {
+    let sections = [(1.0, 0.0), (2.0, 22.0), (3.0, 45.0)];
+    flares_and_turns(sections, &[0.0, 0.5, 1.0], (-0.3, 0.5), 0.5);
+}
+
+#[test]
+fn a_low_loft_that_flares_and_turns() {
+    let sections = [(1.0, 0.0), (1.8, 22.0), (2.65, 45.0)];
+    flares_and_turns(sections, &[0.0, 0.27, 0.55], (-0.5, 0.5), 0.3);
 }
 
 /// **The union with the block given first is the same**; the common part's
@@ -283,8 +304,8 @@ fn the_block_given_first_builds_the_same() {
     assert!((union - (va + vb - bitten(y, z))).abs() <= bar + pa + pb + 1e-8);
 }
 
-/// **A block whose edge lies along the wall inside it still refuses**, its
-/// place on the wall unread: at `z = 0.5` the wall stands at `x = 1.3`.
+/// **A block whose edge lies along the wall inside it still refuses**, at the
+/// crossing reader and so before its place on the wall is asked: at `z = 0.5` the wall stands at `x = 1.3`.
 #[test]
 fn a_block_whose_edge_lies_inside_the_wall_refuses() {
     let (loft, block) = (barrel(), block((1.3, 3.0), (0.0, 0.9), (0.5, 3.0)));
@@ -300,4 +321,27 @@ fn a_block_whose_edge_lies_inside_the_wall_refuses() {
             "{refused:?}"
         );
     }
+}
+
+/// **A loft that leaves its bottom plane flat refuses a rod set in that
+/// plane at the crossing reader**, before its rim's place on the wall is
+/// asked: within the band of the plane the wall runs a stretch past its end
+/// (`work/sectarms/a-wall-that-grazes-its-end-plane-is-beside-an-edge-within-the-band-of-it.md`).
+#[test]
+fn a_loft_that_leaves_its_foot_flat_refuses_before_the_parting() {
+    // The middle station stands where the walls' second row of control
+    // points falls within some 1e-5 of the foot.
+    let flat = loft(
+        [1.0, 1.5, 2.0].map(square),
+        &[0.0, 0.157_725_447_421_488_2, 1.0],
+    );
+    let below = stacked_at(&[-1.0]).remove(0);
+    let side = |x: f64| (Point2::new(x, 0.0), 1.0);
+    let rod = prism_on(below, vec![side(1.000_03), side(-0.000_03)], 1.0, tol());
+    let rod = finished("the rod", rod, tol());
+    let refused = topo::boolean::union(&flat, &rod, tol()).err();
+    assert!(
+        matches!(refused, Some(BooleanError::SplineCrossingUnsettled { .. })),
+        "{refused:?}"
+    );
 }

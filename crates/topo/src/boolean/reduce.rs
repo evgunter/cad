@@ -2484,7 +2484,7 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             )?;
             match on {
                 super::slit::Placed::On(_) => {}
-                super::slit::Placed::Off => continue,
+                super::slit::Placed::Off | super::slit::Placed::EndOnly => continue,
                 super::slit::Placed::Unread(_) => {
                     unread = true;
                     continue;

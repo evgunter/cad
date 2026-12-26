@@ -41,3 +41,7 @@ The gate at rest had the same gap, and reads such a face now where the edge's
 stored image on it puts the point (`spline_outward_normal_on_image` in
 `crates/topo/src/face_normal.rs`). Whether `bend_across` reads a spline wall
 after that is not known.
+
+Added by the review of PR 11583: a block less a loft that is wider at the rim
+its side is flush with (half-widths 1.4, 1, 1.4 at degree 2, or a frustum's wide
+end) refuses `NoNormal` too.
