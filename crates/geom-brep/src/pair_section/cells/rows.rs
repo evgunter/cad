@@ -1024,9 +1024,9 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
             let walls = TwoWalls {
                 boxes: [NurbsBoxes::new(&a), NurbsBoxes::new(&b)],
                 past,
-                pads: [0.1; 4],
+                pads: (0.1, 0.1),
             };
-            let image = |second, within| walls.image(Box4([over, over, second, over]), within);
+            let image = |second, within| walls.kept(Box4([over, over, second, over]), within);
             assert_eq!(image(over, None).unwrap().is_some(), kept, "gap {gap}");
             assert!(image(beside, None).unwrap().is_none(), "gap {gap}, beside");
         }
@@ -1034,9 +1034,26 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
     let walls = TwoWalls {
         boxes: [NurbsBoxes::new(&level), NurbsBoxes::new(&level)],
         past,
-        pads: [0.1; 4],
+        pads: (0.1, 0.1),
     };
-    let first = |u| walls.image(Box4([u, over, u, over]), None).unwrap();
-    let off = walls.image(Box4([over, over, over, over]), first(beside));
+    let first = |u| walls.kept(Box4([u, over, u, over]), None).unwrap();
+    let off = walls.kept(
+        Box4([over, over, over, over]),
+        first(beside).map(|(_, image)| image),
+    );
     assert!(off.unwrap().is_none(), "a half off what its cell kept");
+    // The second wall's sides follow the first's: from the whole of its
+    // chart, each trim a quarter off an end, four at most, and never what
+    // stands over the first wall's cell.
+    let whole = Box4([over, over, (0.0, 1.0), (0.0, 1.0)]);
+    let (rect, _) = walls.kept(whole, None).unwrap().expect("over itself");
+    for k in [2, 3] {
+        let (lo, hi) = rect.0[k];
+        assert!(lo <= over.0 && over.1 <= hi, "{rect:?} holds the cell");
+        assert!(hi - lo < 0.5, "{rect:?} is trimmed to it");
+    }
+    let halves = walls.halves_of(rect).expect("halves");
+    for half in halves {
+        assert_eq!(half.0[2..], rect.0[2..], "the first wall's sides alone");
+    }
 }

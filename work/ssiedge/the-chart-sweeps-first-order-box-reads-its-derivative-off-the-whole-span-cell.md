@@ -82,7 +82,7 @@ Expect fewer examined cells on single-span walls.
 
 ## A second reader (2026-11-23, the `sectarms/rim-pad-cells` lane)
 
-A rim arc's cells (`pair_section::spline_implicit::cells`) are imaged
+A rim arc's cells (`pair_section::cells`) are imaged
 by `rect_box`, so each cell's image is as wide as its chart extent
 times the span cell's fastest speed, not the speed where it stands. On
 a one-span wall whose `v` speed runs from 0.6 to 3.4, a tube window

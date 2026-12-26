@@ -83,7 +83,7 @@ fn carried(a: &Surface<f64>, b: &Surface<f64>, what: &str) -> CarriedSection<f64
 /// - one curved and leaning along `x`, in two bent arcs;
 /// - one curved the other way, in one loop inside both walls.
 ///
-/// Each is read with either wall first, and the last two also about 60 m
+/// Each is read with either wall first, and also about 60 m
 /// away, where the pair is read about a point of its own. Every point of the
 /// section, bisected on the wall's own iso-lines, reads on its component
 /// and no other, lies within its pad of the carrier (`from_carrier`), and
@@ -137,9 +137,6 @@ fn two_walls_section_is_carried_and_each_point_reads_on_its_own_component() {
         let is_loop = name == "loop";
         let arcs = [false, true].map(|up| xs.iter().map(|&x| point(s, x, up)).collect::<Vec<_>>());
         for (by, first) in [(Vec3::zero(), true), (Vec3::zero(), false), (far, true)] {
-            if by.x > 0.0 && name == "flat" {
-                continue;
-            }
             let what = format!("{name}, moved {by:?}, the wall first {first}");
             let (wall, sheet) = (moved(&w, by), moved(&s.surface(), by));
             let section = if first {
@@ -234,4 +231,165 @@ fn two_branches_that_do_not_part_carry_neither() {
             .all(|m| matches!(m, Some(CarryRefusal::PadsMeet { .. }))),
         "{meets:?}"
     );
+}
+
+/// **Two arcs that near one another and part again are each read to about a
+/// rung of the carrier**, however many times finer than the arcs' length the
+/// rung is. The bulged wall against a sheet that dips toward its top line:
+/// the arcs run at `z − 1 = ±√(δ² + 0.09·x²)`, `2δ` apart at the middle.
+///
+/// Red against: the cuts of the first reading shared between the two walls'
+/// charts, whose cells are read many rungs long.
+#[test]
+fn two_arcs_that_near_one_another_are_read_to_the_rung() {
+    let w = wall(1.0);
+    for near in [1e-2, 3e-3] {
+        let dip = Sheet {
+            c: 1.15 - 0.15 * near * near,
+            by: 0.0,
+            k: -0.15 * 0.09,
+        };
+        for (what, a, b) in [
+            ("the wall first", &w, &dip.surface()),
+            ("the sheet first", &dip.surface(), &w),
+        ] {
+            let section = carried(a, b, what);
+            assert_eq!(section.components().len(), 2, "{what}");
+            for c in section.components() {
+                let tube = c.certificate.as_ref().map(|c| c.limbs().unwrap().tube);
+                let Some(SsiTube::TwoChart { rung, .. }) = tube else {
+                    panic!("{what}: a pair's branch holds a two-chart tube");
+                };
+                assert!(
+                    c.pad < 2.0 * rung,
+                    "{what}, {near:e}: pad {:e}, rung {rung:e}",
+                    c.pad
+                );
+            }
+        }
+    }
+}
+
+/// **Two long walls crossing at a slant to the axes are carried as they
+/// are square to them.** The bulged wall drawn out to 32 m against a level
+/// sheet, two straight arcs 0.18 m apart, both turned an eighth of a turn
+/// about `y`, so no chart axis runs along an axis of the boxes. Either wall
+/// first, each arc's middle reads on its own component, and the pads are the
+/// first reading's, about a rung.
+///
+/// Red against: each wall's chart halved in its turn, which cuts the arc
+/// into pairs of pieces that are not one piece and refuses `PadsMeet`; the
+/// second wall's sides not trimmed.
+#[test]
+fn two_long_walls_crossing_at_a_slant_are_carried() {
+    let slant = |p: geom_core::Point3<f64>| {
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        pt(s * (p.x + p.z), p.y, s * (p.z - p.x))
+    };
+    let bar = |xs: (f64, f64), along: &[(f64, f64)], degree: usize| {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ends = |t: f64| vec![t; degree + 1];
+        let kv = KnotVector::clamped([ends(0.0), ends(1.0)].concat(), degree).unwrap();
+        let control: Vec<_> = [xs.0, xs.1]
+            .into_iter()
+            .flat_map(|x| along.iter().map(move |&(y, z)| slant(pt(x, y, z))))
+            .collect();
+        let weights = vec![1.0; control.len()];
+        Surface::Nurbs(std::sync::Arc::new(
+            NurbsSurface::new(ku, kv, control, weights).unwrap(),
+        ))
+    };
+    let height = 1.15 - 0.15 * 0.0081;
+    let bulged = bar((-16.0, 16.0), &[(1.0, 0.0), (1.3, 1.0), (1.0, 2.0)], 2);
+    let level = bar((-22.4, 22.4), &[(height, -0.3), (height, 2.3)], 1);
+    for (what, a, b) in [
+        ("the bulged wall first", &bulged, &level),
+        ("the level one first", &level, &bulged),
+    ] {
+        let section = carried(a, b, what);
+        assert_eq!(section.components().len(), 2, "{what}");
+        for c in section.components() {
+            let tube = c.certificate.as_ref().map(|c| c.limbs().unwrap().tube);
+            let Some(SsiTube::TwoChart { rung, .. }) = tube else {
+                panic!("{what}: a pair's branch holds a two-chart tube");
+            };
+            assert!(c.pad < 2.0 * rung, "{what}: pad {:e}, rung {rung:e}", c.pad);
+        }
+        let mut owns =
+            [0.91, 1.09].map(|z| match section.site(slant(pt(3.0, height, z)), band()) {
+                Ok(SiteReading::OnArc(foot)) => foot.component,
+                other => panic!("{what}: at z = {z}: {other:?}"),
+            });
+        owns.sort_unstable();
+        assert_eq!(owns, [0, 1], "{what}");
+    }
+}
+
+/// **Two arcs of one section that share their ends carry neither, and the
+/// section says so.** A tube closed on its seam against a sheet domed over
+/// the seam: they meet in one loop, which the seam cuts into two arcs with
+/// two common ends. No halving parts them there, so both refuse `PadsMeet`,
+/// read through the pair's own section.
+///
+/// Red against: the arcs' meeting left out of what they are listed with.
+#[test]
+fn a_loop_across_a_seam_carries_neither_of_its_arcs() {
+    let ring = [
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (0.0, -1.0),
+    ];
+    let ku = [0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0];
+    let line = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let tube = NurbsSurface::new(
+        KnotVector::clamped(ku.to_vec(), 2).unwrap(),
+        line(),
+        ring.iter()
+            .flat_map(|&(x, y)| [pt(x, y, 0.0), pt(x, y, 1.0)])
+            .collect(),
+        vec![1.0; 12],
+    )
+    .unwrap();
+    // `y = −0.98 − x²/2 − (z − ½)²/2` over `x, z − ½ ∈ [−0.4, 0.4]`.
+    let square = [0.08, -0.08, 0.08];
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let at = [-0.4, 0.0, 0.4];
+    let dome = NurbsSurface::new(
+        k(),
+        k(),
+        (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                pt(at[i], -0.98 - square[i] - square[j], 0.5 + at[j])
+            })
+            .collect(),
+        vec![1.0; 9],
+    )
+    .unwrap();
+    let [tube, dome] = [tube, dome].map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
+    for (what, a, b) in [
+        ("the tube first", &tube, &dome),
+        ("the dome first", &dome, &tube),
+    ] {
+        let lane = Some(SsiLane::marched());
+        let section = spline_pair_section(a, b, KnownPair::default(), lane, band())
+            .unwrap_or_else(|e| panic!("{what}: the pair reads whole: {e:?}"));
+        let crate::pair_section::Components::Counted(parts) = section.components() else {
+            panic!("{what}: read whole")
+        };
+        assert_eq!(parts.len(), 2, "{what}: {parts:?}");
+        let got = section.carry(lane, band());
+        assert!(
+            matches!(
+                got,
+                Err(crate::pair_section::CarryError::Refused(
+                    CarryRefusal::PadsMeet { .. }
+                ))
+            ),
+            "{what}: {got:?}"
+        );
+    }
 }

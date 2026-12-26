@@ -17,7 +17,12 @@
 //! two charts together, so a cell is a box of both: every point of the arc
 //! in it is a point of each wall over its own sides of the box. A cell
 //! over which the two walls' images stand farther apart than the band
-//! holds none, and is cleared.
+//! holds none, and is cleared. **The first wall's sides are halved and the
+//! second's follow**: a strip of them whose image stands past the band from
+//! the first wall's is trimmed off ([`TwoWalls::trimmed`]). The arc ties the
+//! two charts together, so halving each on its own would cut the arc into
+//! pairs of pieces that are not one piece, which lie too close to one
+//! another to clear.
 //!
 //! - **The pad** of a cell is the farthest its image stands from the
 //!   carrier, read against the whole carrier, and the arc's the widest
@@ -78,11 +83,10 @@ const SAMPLES: (usize, usize) = (17, 1025);
 const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 
 /// **How many rounds make one cycle of [`apart`]'s halvings**: a cell is
-/// halved along the chart axis it is longer along, so two rounds halve
-/// it along both. The stall is read once a cycle: a round that halves
-/// along the arcs clears nothing, and says nothing. A cell of two walls
-/// has four axes, and the two idle cycles a stall takes halve it along
-/// each.
+/// halved along the chart axis it is longer along (between two walls, of
+/// the first wall's chart), so two rounds halve it along both. The stall is
+/// read once a cycle: a round that halves along the arcs clears nothing,
+/// and says nothing.
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
@@ -154,8 +158,22 @@ pub(super) trait Walls {
     /// a rectangle holding it. Never cleared.
     fn enclosed(&self, rect: Self::Rect, within: Option<Box3>) -> Result<Box3, CarryError>;
 
-    /// [`Self::enclosed`], `None` where the image is cleared.
-    fn image(&self, rect: Self::Rect, within: Option<Box3>) -> Result<Option<Box3>, CarryError>;
+    /// What of `rect` can hold a point of the arc, with its image
+    /// ([`Self::enclosed`]); `None` where the image is cleared.
+    fn kept(
+        &self,
+        rect: Self::Rect,
+        within: Option<Box3>,
+    ) -> Result<Option<Imaged<Self::Rect>>, CarryError>;
+}
+
+/// **The distance past which a cell is cleared**: the band's escalation,
+/// so that no cell a site can stand in is, and no less than twice the
+/// branch's limb-2 bound. That bound holds the carrier within it of its
+/// image on each surface, so the two images stand within twice it of each
+/// other, and a cell holding a point of them is never cleared.
+fn clearing(b: &SsiBranch, band: Band) -> f64 {
+    band.escalate().max(2.0 * b.certificate().hull_sup)
 }
 
 /// One wall against an implicit partner.
@@ -163,11 +181,7 @@ pub(super) struct OneWall<'a> {
     boxes: NurbsBoxes<'a, f64>,
     partner: Bracketed<'a>,
     /// With the partner's lift, the distance from the partner past which a
-    /// cell is cleared: the band's escalation, and no less than twice the
-    /// branch's limb-2 bound. That bound holds the carrier within it of its
-    /// wall image and of the partner both, so the image stands within twice
-    /// it of the partner, and a cell holding a point of the image is never
-    /// cleared.
+    /// cell is cleared ([`clearing`]).
     past: f64,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
@@ -178,12 +192,21 @@ pub(super) struct OneWall<'a> {
 /// the second's, and it is cleared where that is nothing.
 pub(super) struct TwoWalls<'a> {
     boxes: [NurbsBoxes<'a, f64>; 2],
-    /// The distance between the walls past which a cell is cleared, as
-    /// [`OneWall::past`].
+    /// The distance between the walls past which a cell is cleared
+    /// ([`clearing`]).
     past: f64,
-    /// The tube's pads along each coordinate, in its chart's units.
-    pads: [f64; 4],
+    /// The tube's pads along the first wall's `u` and `v`, in chart units.
+    pads: (f64, f64),
 }
+
+/// The share of a side of the second wall's that one trim tries to take
+/// off each of its ends ([`TwoWalls::trimmed`]).
+const TRIM: f64 = 0.25;
+
+/// How many times a side is tried at most, both its ends each time. The
+/// sides a cell starts from are its parent's, already trimmed, so a side
+/// has about one halving to follow.
+const TRIMS: u32 = 4;
 
 impl TwoWalls<'_> {
     /// Wall `i`'s enclosure over its own sides of `rect`, for a reader that
@@ -197,29 +220,49 @@ impl TwoWalls<'_> {
     }
 }
 
+impl TwoWalls<'_> {
+    /// **`rect` with the second wall's sides trimmed to what can stand near
+    /// `first`**, an enclosure of the first wall's image over its own: a
+    /// strip at a side's end whose image stands past [`Self::past`] from
+    /// `first` holds no point of the arc over this cell, and is taken off.
+    fn trimmed(&self, mut rect: Box4, first: Box3) -> Result<Box4, CarryError> {
+        let clear = |b: Box3| first.definitely_disjoint(b.pad(self.past));
+        for k in [2, 3] {
+            for _ in 0..TRIMS {
+                let (lo, hi) = rect.0[k];
+                let strip = TRIM * (hi - lo);
+                let mut cut = |side: (f64, f64), rest: (f64, f64)| {
+                    let mut off = rect;
+                    off.0[k] = side;
+                    // Ends that do not order take nothing off.
+                    let trims =
+                        side.0 < side.1 && rest.0 < rest.1 && clear(self.on(1, off, clear)?);
+                    if trims {
+                        rect.0[k] = rest;
+                    }
+                    Ok::<bool, CarryError>(trims)
+                };
+                let (low, high) = (lo + strip, hi - strip);
+                let at_low = cut((lo, low), (low, hi))?;
+                let from = if at_low { low } else { lo };
+                let at_high = cut((high, hi), (from, high))?;
+                if !(at_low || at_high) {
+                    break;
+                }
+            }
+        }
+        Ok(rect)
+    }
+}
+
 impl Walls for TwoWalls<'_> {
     type Rect = Box4;
 
-    /// Halved across the coordinate it is longest along in pads, the first
-    /// on a tie, at a midpoint strictly inside.
+    /// The first wall's sides halved (the module's `halves_of`).
     fn halves_of(&self, rect: Box4) -> Option<[Box4; 2]> {
-        let cut = |k: usize| {
-            let (lo, hi) = rect.0[k];
-            let mid = geom::mid_param(lo, hi);
-            (lo < mid && mid < hi).then_some((k, mid))
-        };
-        let long = |k: usize| (rect.0[k].1 - rect.0[k].0) / self.pads[k];
-        let (k, mid) = (0..4).filter_map(cut).reduce(|best, next| {
-            if long(next.0) > long(best.0) {
-                next
-            } else {
-                best
-            }
-        })?;
-        let (mut lo, mut hi) = (rect, rect);
-        lo.0[k].1 = mid;
-        hi.0[k].0 = mid;
-        Some([lo, hi])
+        let [u, v, second_u, second_v] = rect.0;
+        let halves = halves_of(UvRect { u, v }, self.pads)?;
+        Some(halves.map(|half| Box4([half.u, half.v, second_u, second_v])))
     }
 
     fn enclosed(&self, rect: Box4, within: Option<Box3>) -> Result<Box3, CarryError> {
@@ -230,15 +273,19 @@ impl Walls for TwoWalls<'_> {
     /// `within` is what the second wall left of the first's image over a
     /// box holding this one, so a cell whose image on the first misses it
     /// holds no point of the arc.
-    fn image(&self, rect: Box4, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
+    fn kept(&self, rect: Box4, within: Option<Box3>) -> Result<Option<Imaged<Box4>>, CarryError> {
         let first = self.on(0, rect, |_| false)?;
         if within.is_some_and(|w| first.definitely_disjoint(w)) {
             return Ok(None);
         }
         let first = within.map_or(first, |w| first.meet_enclosure(w));
         let apart = |b: Box3| first.definitely_disjoint(b.pad(self.past));
+        if apart(self.on(1, rect, apart)?) {
+            return Ok(None);
+        }
+        let rect = self.trimmed(rect, first)?;
         let second = self.on(1, rect, apart)?.pad(self.past);
-        Ok((!first.definitely_disjoint(second)).then(|| first.meet_enclosure(second)))
+        Ok((!first.definitely_disjoint(second)).then(|| (rect, first.meet_enclosure(second))))
     }
 }
 
@@ -298,9 +345,13 @@ impl Walls for OneWall<'_> {
         self.enclosed_unless(rect, within, |_| false)
     }
 
-    fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
+    fn kept(
+        &self,
+        rect: UvRect,
+        within: Option<Box3>,
+    ) -> Result<Option<Imaged<UvRect>>, CarryError> {
         let image = self.enclosed_unless(rect, within, |b| self.clears(b))?;
-        Ok((!self.clears(image)).then_some(image))
+        Ok((!self.clears(image)).then_some((rect, image)))
     }
 }
 
@@ -426,9 +477,7 @@ impl<W: Walls> Reader<W> {
         };
         let mut out = Vec::with_capacity(2);
         for r in cut {
-            if let Some(i) = self.walls.image(r, Some(image))? {
-                out.push((r, i));
-            }
+            out.extend(self.walls.kept(r, Some(image))?);
         }
         Ok(Some(out))
     }
@@ -522,7 +571,7 @@ impl<'a> Enclosure<OneWall<'a>> {
         let walls = OneWall {
             boxes: NurbsBoxes::new(net),
             partner,
-            past: band.escalate().max(2.0 * b.certificate().hull_sup),
+            past: clearing(b, band),
             pads: (pad_u, pad_v),
         };
         let domain = walls.boxes.domain();
@@ -597,8 +646,8 @@ impl<'a> Enclosure<TwoWalls<'a>> {
             ))?;
         let walls = TwoWalls {
             boxes: [NurbsBoxes::new(na), NurbsBoxes::new(nb)],
-            past: band.escalate().max(2.0 * b.certificate().hull_sup),
-            pads: [pad_a.0, pad_a.1, pad_b.0, pad_b.1],
+            past: clearing(b, band),
+            pads: pad_a,
         };
         Self::over(b, carrier, (walls, grid), &windows, rung, [None, None])
     }
@@ -639,10 +688,10 @@ impl<W: Walls> Enclosure<W> {
                 cells.push(reader.cell((whole, image), hint, k, node)?);
                 continue;
             }
-            let Some(image) = reader.walls.image(whole, None)? else {
+            let Some(kept) = reader.walls.kept(whole, None)? else {
                 continue;
             };
-            let mut open = vec![((whole, image), 0u32)];
+            let mut open = vec![(kept, 0u32)];
             while let Some((cell, depth)) = open.pop() {
                 // A cell no wider than `FIRST_CELL_RUNGS` rungs, or one
                 // cut as often as a window is, is read as it stands.
