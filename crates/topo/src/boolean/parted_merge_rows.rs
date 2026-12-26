@@ -10,12 +10,12 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Point3, Tol};
+use geom_core::{Band, Point3, Tol};
 
 use super::overlap::RegionCell;
 use super::{
-    BooleanBody, BooleanOp, BooleanResult, Held, MemberFace, NaryEnd, NaryMember, NaryOp,
-    SweepStrategy, boolean_op_with, nary_boolean,
+    BooleanBody, BooleanOp, BooleanResult, Held, HeldRefusal, Holdings, MemberFace, NaryEnd,
+    NaryMember, NaryOp, NaryStep, SweepStrategy, boolean_op_with, nary_boolean,
 };
 use crate::AtRestBody;
 use crate::body::Body;
@@ -157,37 +157,50 @@ fn holds_what_it_meets<'h>(
     out
 }
 
-/// The same of a pair's result, and of each line a face was parted along:
-/// its row holds the operand faces that lie on both sides of it.
+/// The same of a pair's result, and of each line a face was parted along.
 fn pair_holds(what: &str, out: &BooleanBody<f64>, ops: [&AtRestBody<f64>; 2]) -> usize {
     let faces = holds_what_it_meets(what, &out.body, |f| out.holdings.of(f), &ops);
+    lines_hold(what, out, out.holdings.lost_rows(), &ops);
+    faces.len()
+}
+
+/// Asserts that each line a face was parted along is held by the faces of
+/// `members` that lie beside it, by `held`'s rows, and returns how many lines
+/// there are.
+fn lines_hold(
+    what: &str,
+    out: &BooleanBody<f64>,
+    held: &[Held],
+    members: &[&AtRestBody<f64>],
+) -> usize {
+    let mut lines = 0;
     for (place, row) in out.naming.discards.iter().enumerate() {
         let RegionCell::Line(e) = row.region else {
             continue;
         };
         let lost = out.lost.of(row);
         let (p, q) = lost.body().edge_vertices(e).unwrap();
-        let y = |v| {
-            lost.body()
-                .get_point(lost.body().get_vertex(v).unwrap().point)
-                .unwrap()
-                .y
+        let at = |v| {
+            let point = lost.body().get_vertex(v).unwrap().point;
+            *lost.body().get_point(point).unwrap()
         };
-        assert!((y(p) - y(q)).abs() < 1e-9, "{what}: a groove runs along x");
+        let (p, q) = (at(p), at(q));
+        assert!((p.y - q.y).abs() < 1e-9, "{what}: a groove runs along x");
         let strip = vec![
-            (0.0, y(p) - 0.05),
-            (2.0, y(p) - 0.05),
-            (2.0, y(p) + 0.05),
-            (0.0, y(p) + 0.05),
+            (p.x, p.y - 0.05),
+            (q.x, p.y - 0.05),
+            (q.x, p.y + 0.05),
+            (p.x, p.y + 0.05),
         ];
         assert_eq!(
-            out.holdings.lost_rows()[place],
-            Held::Faces(shares(&strip, &ops)),
+            held[place],
+            Held::Faces(shares(&strip, members)),
             "{what}: the line at y = {}",
-            y(p)
+            p.y
         );
+        lines += 1;
     }
-    faces.len()
+    lines
 }
 
 /// **Each half of the parted top holds the faces it meets**: the half away
@@ -196,19 +209,19 @@ fn pair_holds(what: &str, out: &BooleanBody<f64>, ops: [&AtRestBody<f64>; 2]) ->
 /// box, by one over the block alone, or by a slab in either order.
 #[test]
 fn a_piece_of_a_merged_face_holds_what_it_meets_from_every_first_corner() {
-    halves_hold(|_, _| true);
+    halves_hold(|_, _, _| true);
 }
 
-/// The same from two corners of the bar with a step on both sides, whose
-/// merges keep one step's key and the other's, and from one of the others.
+/// The same of the bar with a step on both sides less a box, from two corners,
+/// whose merges keep one step's key and the other's.
 #[test]
 fn a_piece_of_a_merged_face_holds_what_it_meets() {
-    halves_hold(|steps, first| first == 0 || (steps == 2 && first == 7));
+    halves_hold(|steps, first, how| steps == 2 && [0, 7].contains(&first) && how == "less a box");
 }
 
-/// Asserts it of each bar, by its steps and its first corner, that `asked`
-/// takes.
-fn halves_hold(asked: impl Fn(usize, usize) -> bool) {
+/// Asserts it of each bar and operation that `asked` takes, by the bar's steps
+/// and its first corner.
+fn halves_hold(asked: impl Fn(usize, usize, &str) -> bool) {
     let slab = bar(
         &[(-2.0, -1.0), (6.0, -1.0), (6.0, 1.0), (-2.0, 1.0)],
         (-1.0, 3.0),
@@ -220,28 +233,147 @@ fn halves_hold(asked: impl Fn(usize, usize) -> bool) {
         ("one step, mirrored", 1, mirrored),
         ("two steps", 2, TWO_STEPS.to_vec()),
     ] {
-        for first in (0..profile.len()).filter(|&first| asked(steps, first)) {
+        for first in 0..profile.len() {
             let mut drawn = profile.clone();
             drawn.rotate_left(first);
-            let part = bar(&drawn, (0.0, 2.0));
-            for (how, op, a, b) in [
-                ("less a box", BooleanOp::Subtract, &part, &wide),
+            for (how, op, tool, tool_first) in [
+                ("less a box", BooleanOp::Subtract, &wide, false),
                 (
                     "less a box over the block",
                     BooleanOp::Subtract,
-                    &part,
                     &block,
+                    false,
                 ),
-                ("met with a slab", BooleanOp::Intersect, &part, &slab),
-                ("that a slab meets", BooleanOp::Intersect, &slab, &part),
+                ("met with a slab", BooleanOp::Intersect, &slab, false),
+                ("that a slab meets", BooleanOp::Intersect, &slab, true),
             ] {
-                if name == "one step, mirrored" && how == "less a box over the block" {
+                if !asked(steps, first, how)
+                    || (name == "one step, mirrored" && how == "less a box over the block")
+                {
                     continue;
                 }
+                let part = bar(&drawn, (0.0, 2.0));
+                let (a, b) = match tool_first {
+                    true => (tool, &part),
+                    false => (&part, tool),
+                };
                 let what = format!("{name} from corner {first}, {how}");
                 let out = built(op, a, b);
                 assert_eq!(pair_holds(&what, &out, [a, b]), 2, "{what}: two halves");
             }
+        }
+    }
+}
+
+/// [`ONE_STEP`]'s block with its groove, and no step.
+const NO_STEP: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (1.5, 0.0),
+    (2.0, 1.0),
+    (2.5, 0.0),
+    (4.0, 0.0),
+    (4.0, 1.5),
+    (0.0, 1.5),
+];
+
+/// The box from z = 1 up, over a block with a step on its end.
+fn over_all() -> AtRestBody<f64> {
+    bar(
+        &[(-1.0, 1.0), (5.0, 1.0), (5.0, 2.0), (-1.0, 2.0)],
+        (-1.0, 4.0),
+    )
+}
+
+/// **A line that leaves its face whole is read too**: the step runs across the
+/// groove's end, so the apex ends inside the merged face and divides nothing.
+/// Its row holds the cut, which it runs in, and not the step.
+#[test]
+fn a_line_that_leaves_a_merged_face_whole_holds_what_it_runs_in() {
+    let block = bar(&NO_STEP, (0.0, 2.0));
+    let step = bar(
+        &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)],
+        (2.0, 3.0),
+    );
+    let part = built(BooleanOp::Union, &block, &step).body;
+    let tool = over_all();
+    let out = built(BooleanOp::Subtract, &part, &tool);
+    let ops = [&part, &tool];
+    let top = holds_what_it_meets("the top", &out.body, |f| out.holdings.of(f), &ops);
+    assert!(
+        matches!(&top[..], [(_, held)] if held.len() == 2),
+        "one face, of the step and the cut: {top:?}"
+    );
+    let lines = lines_hold("the top", &out, out.holdings.lost_rows(), &ops);
+    assert_eq!(lines, 1, "the apex");
+}
+
+/// **A line is held by the faces that it runs in or along, and not by one
+/// that it meets at an end**, at a fold too: the last tool cuts the groove
+/// under a top that an earlier one trimmed and merged with a step across the
+/// groove's end.
+#[test]
+fn a_line_is_not_held_by_a_face_that_it_meets_at_an_end() {
+    // Drawn in `(z, x)`, along y.
+    let mut part = Body::<f64>::new();
+    let ell = [
+        (0.0, 0.0),
+        (1.5, 0.0),
+        (1.5, 2.0),
+        (1.0, 2.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ];
+    let at = |z, x, y| Point3::new(x, y, z);
+    prism_ops(
+        &mut part,
+        &ell,
+        (0.0, 4.0),
+        at,
+        FaceGeometry::Certified,
+        tol(),
+    );
+    describe_as_intersections(&mut part, tol());
+    let part = finished("the part", part, tol());
+    let groove = bar(&[(1.0, -1.0), (3.0, -1.0), (2.0, 1.0)], (-1.0, 2.0));
+    let members = [&part, &over_all(), &groove];
+    let last = folded("a fold", members);
+    let lines = lines_hold("a fold", &last.body, last.holdings.lost_rows(), &members);
+    assert_eq!(lines, 1, "the apex");
+}
+
+/// **A half that could not be read says nothing of the other**: the slab's top
+/// holds the step's by a substitution row, and the half away from the step
+/// does not meet it. That is a contradiction only where no other face can
+/// hold the slab's top, and a half that refused can.
+#[test]
+fn a_half_that_refuses_leaves_the_other_as_it_was() {
+    let part = bar(&ONE_STEP, (0.0, 2.0));
+    let slab = bar(
+        &[(-2.0, -1.0), (6.0, -1.0), (6.0, 1.0), (-2.0, 1.0)],
+        (-1.0, 3.0),
+    );
+    let mut out = built(BooleanOp::Intersect, &part, &slab);
+    assert!(!out.naming.substituted.is_empty(), "the tops are one plane");
+    let halves: Vec<FaceKey> = (out.body.faces())
+        .filter_map(|(f, _)| on_one(&out.body, f).map(|_| f))
+        .collect();
+    assert_eq!(halves.len(), 2);
+    let band = Band::linear(tol()).unwrap();
+    for &refused in &halves {
+        let refusal = HeldRefusal::NotUnder {
+            member_face: (0, refused),
+        };
+        let whole = out.naming.parted.clone();
+        out.naming.parted.refuse(refused, refusal.clone());
+        let ops: [&Body<f64>; 2] = [&part, &slab];
+        let read = Holdings::read_records(BooleanOp::Intersect, &out.naming, &out.body, ops, band);
+        out.naming.parted = whole;
+        for (f, held) in out.holdings.faces() {
+            let expected = match f == refused {
+                true => &Held::Refused(refusal.clone()),
+                false => held,
+            };
+            assert_eq!(read.of(f), Some(expected), "{refused:?} refused: {f:?}");
         }
     }
 }
@@ -265,6 +397,17 @@ fn folds_over_a_parted_merge_hold_alike_in_either_order_of_their_tools() {
     );
 }
 
+/// The last step of the fold that cuts the first member by the others.
+fn folded(what: &str, members: [&AtRestBody<f64>; 3]) -> NaryStep<f64> {
+    let ranked: Vec<NaryMember<'_, f64>> = (0..)
+        .zip(members)
+        .map(|(rank, body)| NaryMember { body, rank })
+        .collect();
+    let mut run = nary_boolean(NaryOp::Subtract, &ranked, SweepStrategy::Realized, tol());
+    assert!(matches!(run.end, NaryEnd::Built), "{what}: {:?}", run.end);
+    run.steps.pop().unwrap()
+}
+
 fn folds_hold(boxes: &[(f64, f64)], tools: &[(f64, f64)]) {
     let part = bar(&ONE_STEP, (0.0, 2.0));
     for &y in boxes {
@@ -281,13 +424,7 @@ fn folds_hold(boxes: &[(f64, f64)], tools: &[(f64, f64)]) {
             );
             for members in [[&part, &wide, &small], [&part, &small, &wide]] {
                 let what = format!("a box over {y:?} and a tool over {inner:?}");
-                let ranked: Vec<NaryMember<'_, f64>> = (0..)
-                    .zip(members)
-                    .map(|(rank, body)| NaryMember { body, rank })
-                    .collect();
-                let run = nary_boolean(NaryOp::Subtract, &ranked, SweepStrategy::Realized, tol());
-                assert!(matches!(run.end, NaryEnd::Built), "{what}: {:?}", run.end);
-                let last = run.steps.last().unwrap();
+                let last = folded(&what, members);
                 let held = |f| last.holdings.of(f);
                 holds_what_it_meets(&what, &last.body.body, held, &members);
             }

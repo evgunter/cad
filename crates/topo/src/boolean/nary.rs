@@ -1111,7 +1111,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// that is one member face, and otherwise those of them the region in
 /// question meets in area ([`region_meeting`]): the finished face's own, or a
 /// discarded face's ([`super::LostRegion`]). A line a face was parted
-/// along holds no area, and is held by every one of them it touches.
+/// along holds no area, and is held by every one of them it runs in or along.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
 /// face read through it.
 ///
@@ -1260,7 +1260,7 @@ fn lift<T: Decide + crate::AtRestPolicy>(
                 Ok(c) => {
                     let how = match row.region {
                         RegionCell::Face(_) => RegionMeets::Area,
-                        RegionCell::Line(_) => RegionMeets::Points,
+                        RegionCell::Line(_) => RegionMeets::Edges,
                     };
                     read(c, (step.lost.of(row).region(), how))
                 }

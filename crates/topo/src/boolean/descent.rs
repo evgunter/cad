@@ -12,9 +12,11 @@
 //! the line and the parting does not know the faces that the merge glued.
 //!
 //! So where a merged face was parted, the finished pieces are read against
-//! the group's operand faces, by area, and so is each line against them, by
-//! touch ([`PartedRegions::read`]). It is read once, where the naming and the
-//! body are final, and every reader takes the answer from here.
+//! the group's operand faces, by area ([`PartedRegions::read`]). A line that
+//! the face was parted along holds no area, and belongs to the operand faces
+//! that it runs in or along. A face that it meets at a point alone lost
+//! nothing of it. All of it is read once, where the naming and the body are
+//! final, and every reader takes the answer from here.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,32 +40,47 @@ pub struct FaceSource {
 /// What one region holds of the operand faces it may hold.
 #[derive(Clone, Debug)]
 struct RegionRead {
-    /// Every operand face of the group.
-    among: BTreeSet<FaceSource>,
-    /// Those the region meets, or why one could not be read.
+    /// Every operand face that the merged face was made of.
+    group: BTreeSet<FaceSource>,
+    /// Those the region holds, or why one could not be read.
     held: Result<BTreeSet<FaceSource>, HeldRefusal>,
 }
 
-/// **What the pieces of each merged face that was parted hold**, and what
-/// each line it was parted along touches (module docs).
-#[derive(Clone, Debug, Default)]
-pub struct PartedRegions {
-    /// Each `(piece, face a parting divided it off)`, result keys.
-    divided: Vec<(FaceKey, FaceKey)>,
-    /// Finished face → what it holds.
-    faces: BTreeMap<FaceKey, RegionRead>,
-    /// A line's discard row, by its place in [`BooleanNaming::discards`]
-    /// → what it touches.
-    lines: BTreeMap<usize, RegionRead>,
+/// **What the pieces of each merged face that was parted hold**, and each
+/// line it was parted along (module docs). Its default is of a body that
+/// nothing parted.
+#[derive(Clone, Debug)]
+pub struct PartedRegions(Regions);
+
+#[derive(Clone, Debug)]
+enum Regions {
+    /// The partings that a boolean made, before it leaves the door: each
+    /// `(piece, face a parting divided it off)`, result keys. What a face
+    /// holds has no answer yet.
+    Unread(Vec<(FaceKey, FaceKey)>),
+    /// What was read.
+    Read {
+        /// Finished face → what it holds.
+        faces: BTreeMap<FaceKey, RegionRead>,
+        /// A line's discard row, by its place in
+        /// [`BooleanNaming::discards`] → what holds it.
+        lines: BTreeMap<usize, RegionRead>,
+    },
+}
+
+impl Default for PartedRegions {
+    fn default() -> Self {
+        Self(Regions::Read {
+            faces: BTreeMap::new(),
+            lines: BTreeMap::new(),
+        })
+    }
 }
 
 impl PartedRegions {
-    /// The partings' divisions, nothing read yet.
+    /// The partings' divisions, not read yet.
     pub(super) fn of_divisions(divided: Vec<(FaceKey, FaceKey)>) -> Self {
-        Self {
-            divided,
-            ..Self::default()
-        }
+        Self(Regions::Unread(divided))
     }
 
     /// **Reads the pieces and lines of every merged face that was parted**
@@ -80,7 +97,9 @@ impl PartedRegions {
         lost: &LostRegions<T>,
         band: Band,
     ) -> Self {
-        let divided = naming.parted.divided.clone();
+        let Regions::Unread(divided) = &naming.parted.0 else {
+            return naming.parted.clone();
+        };
         let descent = FaceDescent::of(naming);
         let member = |s: FaceSource| {
             CarrierRegion::new(
@@ -89,9 +108,9 @@ impl PartedRegions {
                 op.holds_turned(s.operand),
             )
         };
-        let read = |among: &BTreeSet<FaceSource>, region: CarrierRegion<'_, T>, how| {
+        let read = |group: &BTreeSet<FaceSource>, region: CarrierRegion<'_, T>, how| {
             let mut held = BTreeSet::new();
-            for &source in among {
+            for &source in group {
                 match region_meeting(region, member(source), band).and_then(|met| met.at_least(how))
                 {
                     Ok(true) => {
@@ -106,8 +125,8 @@ impl PartedRegions {
                     }
                 }
             }
-            match among.first() {
-                // Each region is part of the group's, so it meets one of them.
+            match group.first() {
+                // Each region is part of the group's, so one of them holds it.
                 Some(first) if held.is_empty() => Err(HeldRefusal::NotUnder {
                     member_face: first.member_face(),
                 }),
@@ -115,38 +134,53 @@ impl PartedRegions {
             }
         };
         let (mut faces, mut lines) = (BTreeMap::new(), BTreeMap::new());
-        for group in descent.parted_groups() {
-            let among: BTreeSet<FaceSource> = group.iter().map(|&f| descent.source(f)).collect();
-            if among.len() < 2 {
+        for joined in descent.parted_groups(divided) {
+            let group: BTreeSet<FaceSource> = joined.iter().map(|&f| descent.source(f)).collect();
+            if group.len() < 2 {
                 continue;
             }
-            for &f in group.iter().filter(|&&f| body.get_face(f).is_some()) {
-                let held = read(&among, CarrierRegion::face(body, f), RegionMeets::Area);
-                let among = among.clone();
-                faces.insert(f, RegionRead { among, held });
+            for &f in joined.iter().filter(|&&f| body.get_face(f).is_some()) {
+                let held = read(&group, CarrierRegion::face(body, f), RegionMeets::Area);
+                let group = group.clone();
+                faces.insert(f, RegionRead { group, held });
             }
             for (place, row) in naming.discards.iter().enumerate() {
                 if !matches!(row.region, RegionCell::Line(_))
-                    || !group
+                    || !joined
                         .iter()
                         .any(|&f| descent.clone_key(f) == (row.operand, row.face))
                 {
                     continue;
                 }
-                let held = read(&among, lost.of(row).region(), RegionMeets::Points);
-                let among = among.clone();
-                lines.insert(place, RegionRead { among, held });
+                let held = read(&group, lost.of(row).region(), RegionMeets::Edges);
+                let group = group.clone();
+                lines.insert(place, RegionRead { group, held });
             }
         }
-        Self {
-            divided,
-            faces,
-            lines,
+        Self(Regions::Read { faces, lines })
+    }
+
+    /// What piece `f` holds, refused: a test's fixture for a reading that
+    /// gave no verdict.
+    #[cfg(test)]
+    pub(super) fn refuse(&mut self, f: FaceKey, refusal: HeldRefusal) {
+        match &mut self.0 {
+            Regions::Unread(_) => unread(),
+            Regions::Read { faces, .. } => {
+                let read = faces.get_mut(&f).unwrap_or_else(|| {
+                    unreachable!("{f:?} is no piece of a merged face that was parted")
+                });
+                read.held = Err(refusal);
+            }
         }
     }
 
     /// Each operand-B face it names as `face` reads it.
     pub(super) fn rekey_b(&mut self, face: impl Fn(FaceKey) -> FaceKey) {
+        let (faces, lines) = match &mut self.0 {
+            Regions::Unread(_) => unread(),
+            Regions::Read { faces, lines } => (faces, lines),
+        };
         let source = |s: FaceSource| FaceSource {
             root: match s.operand {
                 Operand::A => s.root,
@@ -155,8 +189,8 @@ impl PartedRegions {
             ..s
         };
         let all = |set: &BTreeSet<FaceSource>| set.iter().map(|&s| source(s)).collect();
-        for read in self.faces.values_mut().chain(self.lines.values_mut()) {
-            read.among = all(&read.among);
+        for read in faces.values_mut().chain(lines.values_mut()) {
+            read.group = all(&read.group);
             read.held = match &read.held {
                 Ok(held) => Ok(all(held)),
                 Err(refusal) => Err(refusal.with_member_face(|(place, f)| match place {
@@ -166,6 +200,15 @@ impl PartedRegions {
             };
         }
     }
+}
+
+/// What asks of a parting what nothing has read.
+#[track_caller]
+fn unread() -> ! {
+    unreachable!(
+        "what a boolean's faces hold is asked before its partings are read, which the door does \
+         once the naming and the body are final"
+    )
 }
 
 impl FaceSource {
@@ -209,10 +252,11 @@ impl<'n> FaceDescent<'n> {
     ///
     /// # Panics
     ///
-    /// As [`BooleanNaming::operand_of`].
+    /// As [`BooleanNaming::operand_of`], and for the naming of a boolean
+    /// that has not left the door, whose partings are not read.
     #[track_caller]
     pub fn held(&self, f: FaceKey) -> Result<BTreeSet<FaceSource>, HeldRefusal> {
-        match self.naming.parted.faces.get(&f) {
+        match self.regions().0.get(&f) {
             Some(read) => read.held.clone(),
             None => Ok(self.whole(f)),
         }
@@ -223,25 +267,36 @@ impl<'n> FaceDescent<'n> {
     /// all of the group's, each on `f`'s carrier.
     #[track_caller]
     pub(super) fn among(&self, f: FaceKey) -> BTreeSet<FaceSource> {
-        match self.naming.parted.faces.get(&f) {
-            Some(read) => read.among.clone(),
+        match self.regions().0.get(&f) {
+            Some(read) => read.group.clone(),
             None => self.whole(f),
         }
     }
 
-    /// The operand faces that the region of discard row `row` held.
+    /// The operand faces that the region of discard row `row` held; of a
+    /// line, those that it runs in or along.
     ///
     /// # Errors
     ///
-    /// Where the region is a line in a merged face, and whether it touches
-    /// one of the group's faces could not be read.
+    /// Where the region is a line in a merged face, and whether it runs in
+    /// or along one of the group's faces could not be read.
+    #[track_caller]
     pub(super) fn lost(&self, row: usize) -> Result<BTreeSet<FaceSource>, HeldRefusal> {
-        match self.naming.parted.lines.get(&row) {
+        match self.regions().1.get(&row) {
             Some(read) => read.held.clone(),
             None => {
                 let d = &self.naming.discards[row];
                 Ok(BTreeSet::from([self.clone_source(d.operand, d.face)]))
             }
+        }
+    }
+
+    /// What was read of the partings, by finished face and by discard row.
+    #[track_caller]
+    fn regions(&self) -> (&BTreeMap<FaceKey, RegionRead>, &BTreeMap<usize, RegionRead>) {
+        match &self.naming.parted.0 {
+            Regions::Unread(_) => unread(),
+            Regions::Read { faces, lines } => (faces, lines),
         }
     }
 
@@ -256,9 +311,9 @@ impl<'n> FaceDescent<'n> {
     }
 
     /// The faces that merges and partings join to one another, in result
-    /// keys, of each set that a parting divided.
-    fn parted_groups(&self) -> Vec<BTreeSet<FaceKey>> {
-        let divided = &self.naming.parted.divided;
+    /// keys, of each set that a parting divided or drew a line in: `divided`
+    /// is each `(piece, face it was divided off)`.
+    fn parted_groups(&self, divided: &[(FaceKey, FaceKey)]) -> Vec<BTreeSet<FaceKey>> {
         let mut beside: BTreeMap<FaceKey, Vec<FaceKey>> = BTreeMap::new();
         let merged = self
             .merged

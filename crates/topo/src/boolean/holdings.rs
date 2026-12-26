@@ -5,21 +5,23 @@
 //! say ([`Held`]); the same for the region each discarded face lost
 //! ([`BooleanNaming::discards`](super::BooleanNaming::discards)), and for
 //! the region of each dropped face a containment fallback could not
-//! divide ([`BooleanNaming::uncut`](super::BooleanNaming::uncut)). A
-//! member face is the member's place and the face in that member's keys
-//! ([`MemberFace`]); the pair boolean's two members are its operands, A
-//! at place 0 and B at place 1.
+//! divide ([`BooleanNaming::uncut`](super::BooleanNaming::uncut)). A line
+//! that a face was parted along holds no area: it is held by the member
+//! faces that it runs in or along, and not by one that it only meets at an
+//! end. A member face is the member's place and the face in that member's
+//! keys ([`MemberFace`]); the pair boolean's two members are its operands,
+//! A at place 0 and B at place 1.
 //!
 //! **The pair door** reads them from its records once its naming is
 //! final ([`Holdings::of_records`]), at the one place a boolean result
 //! leaves the door: a face holds the operand faces that it is made of and
-//! meets in area ([`FaceDescent::held`]); and a kept face holds the face of each dropped fragment a
-//! [`SubstitutedFace`](super::SubstitutedFace) row, or the dropped face
-//! an [`UncutFace`](super::UncutFace) row, says it holds. That last read
-//! is checked against the geometry: the dropped face must lie on the
-//! kept face's carrier, and meet its region in area
-//! ([`super::region_meeting`]). Where the kept face is the only face the result
-//! holds of its operand face, a row whose dropped face fails either
+//! meets in area ([`FaceDescent::held`]); and a kept face holds the face
+//! of each dropped fragment a [`SubstitutedFace`](super::SubstitutedFace)
+//! row, or the dropped face an [`UncutFace`](super::UncutFace) row, says
+//! it holds. That last read is checked against the geometry: the dropped
+//! face must lie on the kept face's carrier, and meet its region in area
+//! ([`super::region_meeting`]). Where the kept face is the only face the
+//! result holds of its operand face, a row whose dropped face fails either
 //! check contradicts the geometry it records, and the face refuses
 //! ([`HeldRefusal::NotUnder`]) rather than name a face lying elsewhere;
 //! where the result holds that operand face as several faces (cut
@@ -34,8 +36,9 @@
 //! what that face holds, and each reading is the geometric truth, so the
 //! holdings do not depend on member order. The lift reads no carrier:
 //! each step's pair door has checked its own rows, so a member face an
-//! accumulation face holds lies under it, and under every piece of it. Which pieces a fold makes
-//! does, and so where an in-band reading can refuse.
+//! accumulation face holds lies under it, and under every piece of it.
+//! Which pieces a fold makes does, and so where an in-band reading can
+//! refuse.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -221,7 +224,7 @@ impl Holdings {
         self.faces.iter().map(|(&f, h)| (f, h))
     }
 
-    /// What the region discard row `row` lost held.
+    /// What the region discard row `row` lost held (module docs).
     #[must_use]
     pub fn lost(&self, row: usize) -> Option<&Held> {
         self.lost.get(row)
