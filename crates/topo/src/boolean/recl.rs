@@ -1754,7 +1754,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         )
         .map_err(|_| BooleanError::ClassificationInvariant {
             what: "a solid's line cone holds no face",
-        })?;
+        })?
+        .of_several(holding[slot].is_some());
         cones.push((cone, from));
     }
     // A representative on the other solid's face `oi`, inside it:
@@ -2000,7 +2001,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             reach.projected(),
         )
         .map_err(unreached)?;
-        match cone.reads_tied_departed(at, &given, (&departed, &abstained), band) {
+        match cone.reads_tied(at, &given, (&departed, &abstained), band) {
             Ok(Material::On(k)) if abstained.contains(&k) => Err(abstained_on(k, None)),
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
@@ -2518,7 +2519,7 @@ mod tests {
             .expect("every ray has an extent");
         let cone = crate::link::Cone::gathered(o, fans.into_iter().map(|(_, f)| f), [])
             .expect("a line cone");
-        cone.reads_tied(
+        cone.material_tied(
             crate::link::point_ray(o, o + Vec3::new(t, 0.0, -1.0) * 40.0),
             &[],
             band,
@@ -2667,7 +2668,7 @@ mod tests {
             let cone = line_cone_of(&wedge);
             for (q, want) in probes {
                 assert_eq!(
-                    cone.reads_tied(crate::link::point_ray(Point3::origin(), q), &[], band)
+                    cone.material_tied(crate::link::point_ray(Point3::origin(), q), &[], band)
                         .ok(),
                     Some(want),
                     "{label}: {q:?}"
@@ -2691,7 +2692,7 @@ mod tests {
         let tilt = 1e3 * band.escalate();
         let bound = Vec3::new(1.0, -tilt, 1.0).normalize();
         assert_eq!(
-            cone.reads_tied(
+            cone.material_tied(
                 crate::link::point_ray(Point3::origin(), Point3::origin() + bound),
                 &[],
                 band
@@ -2703,7 +2704,7 @@ mod tests {
         let mid = (band.zero() + band.escalate()) / 2.0;
         let short = Point3::origin() + bound * (mid / (tilt * bound.x));
         let unread = cone
-            .reads_tied(crate::link::point_ray(Point3::origin(), short), &[], band)
+            .material_tied(crate::link::point_ray(Point3::origin(), short), &[], band)
             .expect_err("the same tilt on an edge whose far end stands in band");
         assert!(
             matches!(unread, crate::link::Unread::Side { sector: 0, .. }),
@@ -2721,7 +2722,7 @@ mod tests {
             "the margin {margin:e} lies in the band"
         );
         assert_eq!(
-            cone.reads_tied(
+            cone.material_tied(
                 crate::link::point_ray(Point3::origin(), Point3::new(0.0, 0.0, 1.0)),
                 &[],
                 band
@@ -2751,7 +2752,7 @@ mod tests {
         let turned = [d.cos(), -d.sin(), 0.0];
         let cone = line_cone_of(&wedge_about_z(sliver, turned, 1.0));
         let unread = cone
-            .reads_tied(
+            .material_tied(
                 crate::link::point_ray(Point3::origin(), Point3::new(-1.0, 0.0, 0.7)),
                 &[],
                 band,
@@ -3171,7 +3172,7 @@ mod tests {
         .unwrap();
         let cone = crate::link::Cone::gathered(o, fans.into_iter().map(|(_, f)| f), []).unwrap();
         let q = Point3::new(-0.5008053050815183, -0.4874724522590562, 0.3905195472673006);
-        match cone.reads_tied(crate::link::point_ray(o, q), &[], band) {
+        match cone.material_tied(crate::link::point_ray(o, q), &[], band) {
             Ok(m) => assert_eq!(m, crate::link::Material::Out),
             Err(unread) => assert!(
                 matches!(unread, crate::link::Unread::ReferenceInBand),
@@ -3250,7 +3251,7 @@ mod tests {
         )
         .expect("a line cone");
         assert_eq!(
-            line.reads_tied(crate::link::point_ray(o, w), &[], band)
+            line.material_tied(crate::link::point_ray(o, w), &[], band)
                 .ok(),
             Some(Material::In),
             "about the line, w lies between the two faces holding it"
@@ -3259,7 +3260,7 @@ mod tests {
             .expect("a vertex cone");
         assert_eq!(
             vertex
-                .reads_tied(crate::link::point_ray(o, w), &[], band)
+                .material_tied(crate::link::point_ray(o, w), &[], band)
                 .ok(),
             Some(Material::Out),
             "from the apex, w leaves the pyramid"
@@ -3612,8 +3613,14 @@ mod tests {
         };
         let mid = (band.zero() + band.escalate()) / 2.0;
         let arms = [
-            (mid, "an in-band arm"),
-            (0.5 * band.zero(), "a zero-band arm"),
+            (mid, "an in-band arm", LinkRead::Material.erased()),
+            // The band reads the wedge zero, which is an answer of its own
+            // and no reading of the flank: its refusal is the wedge's.
+            (
+                0.5 * band.zero(),
+                "a zero-band arm",
+                LinkRead::Wedge.erased(),
+            ),
         ];
 
         // Planar flanks: two unit prisms side by side on the plane x = 1.
@@ -3650,7 +3657,7 @@ mod tests {
             .any(|p| (p.a, p.b) == (fa, fb) && p.class() == GlueClass::Tangent),
             "the glue door glues the planar flanks under no Tangent"
         );
-        for (arm, label) in arms {
+        for (arm, label, asked) in arms {
             for (class, read) in [
                 (None, DeclarationRead::Moot),
                 (
@@ -3677,9 +3684,9 @@ mod tests {
                     "{label}: the margin the funnel read rides the payload"
                 );
                 assert!(
-                    log.escalations
-                        .iter()
-                        .any(|e| e.source.predicate == Some(LinkRead::Wedge.erased())),
+                    log.escalations.iter().any(|e| {
+                        e.source.margin == diag.margin && e.source.predicate == Some(asked)
+                    }),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
@@ -3729,7 +3736,7 @@ mod tests {
             glued.pairs.is_empty(),
             "no pair is glued over faces with no cover: {glued:?}"
         );
-        for (arm, label) in arms {
+        for (arm, label, _) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
             let Some((decision, _)) = err.escalated() else {
                 panic!("{label}: an escalation: {err:?}");

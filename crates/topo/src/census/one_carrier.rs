@@ -29,7 +29,7 @@
 //! as undecided, whether it stopped on a margin or on a limit.
 
 use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, step};
-use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
+use geom_core::{Band, Point3, Sign};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad;
@@ -160,22 +160,15 @@ fn parted_by_boundaries(loops: [usize; 2], earlier: &Earlier<'_, Report>) -> boo
 /// spline edge whose meetings are not read, say). Nothing is shown then, and
 /// a leaf that certified would claim that every member is glued.
 ///
-/// An escalation, and not [`geom_core::k_stats::unanswered`]'s verdict. That
-/// one is for a question whose caller then refuses. Here the pair is glued
-/// all the same, so a witness and a leaf that both said "unanswered" would
-/// hold one record, and the leaf would certify over a member whose boxes miss.
+/// An escalation, since the pair is glued all the same
+/// ([`AttemptEnd::on_no_margin`]).
 fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report> {
     let stopped = earlier.any(|end, _| *end == AttemptEnd::Unsettled);
     if !stopped || earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
         return clear(Report::Nothing);
     }
     Ended {
-        ending: AttemptEnd::Undecided(Indeterminate {
-            margin: MarginDiag::INVALID,
-            band,
-            predicate: None,
-            terminal_sliver: false,
-        }),
+        ending: AttemptEnd::on_no_margin(band),
         report: Report::Nothing,
     }
 }

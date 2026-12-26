@@ -70,7 +70,7 @@ fn read<T: Decide>(
 ) -> (Option<Material>, usize) {
     let o = Point3::origin();
     let bracket = Bracket::open();
-    let got = cone(corners, first).reads_tied(super::point_ray(o, o + at(q)), &[], band());
+    let got = cone(corners, first).material_tied(super::point_ray(o, o + at(q)), &[], band());
     (got.ok(), bracket.finish().escalations.len())
 }
 
@@ -201,7 +201,11 @@ fn a_reference_beside_a_straight_corner_is_drawn_across_its_face() {
             (v(1.0, 0.0, 0.0), Material::In),
         ] {
             let at = super::point_ray(Point3::origin(), Point3::origin() + q);
-            assert_eq!(cone.reads_tied(at, &[], band()).ok(), Some(want), "{q:?}");
+            assert_eq!(
+                cone.material_tied(at, &[], band()).ok(),
+                Some(want),
+                "{q:?}"
+            );
         }
     }
 }

@@ -734,7 +734,8 @@ pub(crate) fn cone_classes<T: Decide>(
             .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
         touched.map(|(_, normal, _)| normal.vec()),
     )
-    .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
+    .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?
+    .of_several(partners.len() + usize::from(touched.is_some()) > 1);
     let disc = cone.inside(0);
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {
@@ -757,10 +758,10 @@ pub(crate) fn cone_classes<T: Decide>(
         // `bounds` holds end edges alone (`BoolSector::end_edge`), each of
         // which has a reach; a bound with none refuses by name.
         let q = crate::link::Dir::of_bound(dir, reach).map_err(|why| invariant(why.what()))?;
-        let class = match cone.reads_tied(q, &given, band) {
-            Ok(crate::link::Material::In) => SideCode::In,
-            Ok(crate::link::Material::Out) => SideCode::Out,
-            Ok(crate::link::Material::On(_) | crate::link::Material::Boundary) => SideCode::On,
+        let class = match cone.side_tied(q, &given, band) {
+            Ok(Sign::Negative) => SideCode::In,
+            Ok(Sign::Positive) => SideCode::Out,
+            Ok(Sign::Zero) => SideCode::On,
             Err(unread) => {
                 return Ok(Err(EdgeInBand {
                     edge: he,

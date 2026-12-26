@@ -1765,6 +1765,25 @@ pub enum AttemptEnd {
     Unread,
 }
 
+impl AttemptEnd {
+    /// **Undecided on no margin**: the ending of a question that no attempt
+    /// is left for and none of whose attempts left a margin, where a narrower
+    /// box may decide it, or its caller builds on without an answer. It
+    /// leaves an escalation, so no leaf certifies on the question.
+    /// [`unanswered`] is the other ending, for a question whose caller then
+    /// refuses: it is a verdict, which a leaf and its witness may share over
+    /// a member that answers.
+    #[must_use]
+    pub const fn on_no_margin(band: Band) -> Self {
+        Self::Undecided(Indeterminate {
+            margin: MarginDiag::INVALID,
+            band,
+            predicate: None,
+            terminal_sliver: false,
+        })
+    }
+}
+
 impl From<Indeterminate> for AttemptEnd {
     fn from(source: Indeterminate) -> Self {
         Self::Undecided(source)
