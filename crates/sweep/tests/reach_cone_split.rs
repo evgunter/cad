@@ -297,22 +297,27 @@ fn cuts_through_a_cap_and_the_apex_region() {
 /// a half's faces are bounded by a spline, so its volume is an enclosure
 /// and not a closed form.
 fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), wants: (f64, f64)) {
-    let tol = Tol::witness();
     for (side, half, want) in [("above", above, wants.0), ("below", below, wants.1)] {
-        let half = sweep::test_support::finished(what, half.clone(), tol);
-        let m = topo::test_support::pinned_volume(what, &half, tol);
-        println!(
-            "[measured] {what}, {side}: {} ± {:e} against {want}",
-            m.volume, m.volume_pad
-        );
-        assert!(
-            (m.volume - want).abs() <= m.volume_pad + 1e-10
-                && m.volume_pad <= crate::common::differential::resolution_pad(tol, 10.0),
-            "{what}, {side}: {} ± {:e} against {want}",
-            m.volume,
-            m.volume_pad
-        );
+        spline_half_holds(&format!("{what}, {side}"), half, want);
     }
+}
+
+/// One half of [`spline_halves_hold`].
+fn spline_half_holds(what: &str, half: &Body<f64>, want: f64) {
+    let tol = Tol::witness();
+    let half = sweep::test_support::finished(what, half.clone(), tol);
+    let m = topo::test_support::pinned_volume(what, &half, tol);
+    println!(
+        "[measured] {what}: {} ± {:e} against {want}",
+        m.volume, m.volume_pad
+    );
+    assert!(
+        (m.volume - want).abs() <= m.volume_pad + 1e-10
+            && m.volume_pad <= crate::common::differential::resolution_pad(tol, 10.0),
+        "{what}: {} ± {:e} against {want}",
+        m.volume,
+        m.volume_pad
+    );
 }
 
 /// Past the ellipse: a plane parallel to a generator cuts a parabola and
@@ -551,8 +556,7 @@ fn a_turned_pockets_corner_on_the_arc_parts_two_chords() {
             let result = split(&placed, &cut, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             let (above, below) = halves(&result, &what);
             let before = if side > 0.0 { below } else { above };
-            let got = vol(&before);
-            assert!((got - want).abs() < 1e-8, "{what}: {got} against {want}");
+            spline_half_holds(&what, &before, want);
         }
     }
 }
