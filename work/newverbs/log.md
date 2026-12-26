@@ -537,3 +537,12 @@ Nothing dispatched.
   `3d8265854c`, letter H: every tapped hole, die and bolt end is cut by
   what it proves of a square plane and a screw's wall). The draw follows on
   `analysis/opus-first/newverbs-1224`.
+- 2026-12-26 — **Threads in a document are reviewed** (PR 10708,
+  APPROVE-WITH-FIXES, no MAJOR) and in their fix pass. The finding of a
+  class: the coincidence walk took every `Lateral` name for an extrude's
+  wall, on a comment that said nothing else mints one, and the screw does
+  now. **A new operation that reuses a role has to visit every reader that
+  infers the operation from the role.** Another: a refusal's way through,
+  written for one kind of operand, was false for the second kind that
+  joined.
+- 2026-12-26 — The line unit (PR 10761, `9c37cf35e9`) is in its one review.
