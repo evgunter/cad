@@ -8,7 +8,9 @@ it: `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts.md`.
 
 1. **U1** `a-profile-point-argument-holds-one-point2-variable` (H): representation only, so two steps may share a named point. It stacks on REPEAT's `repeat/start` (PR 11400).
 2. **U3** `a-profile-point-reads-an-earlier-pieces-centre-or-vertex` (H): on U1.
-3. **U4** `a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading` (H): on U3.
+3. **U4a** `a-director-holds-one-direction2-written-as-an-angle-or-a-ray` (H): on U1, and on REPEAT's retirement of the old fillet verbs. It can run beside U3.
+4. **U4b** `a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading` (H): on U3 and U4a.
+5. `a-profile-program-refers-to-its-entry-and-its-own-copy` (H, design): with two designers. Its build follows U4b and REPEAT's five tip states.
 
 U2 (PR 9756) and U7 (PR 10323) have landed.
 
@@ -16,6 +18,6 @@ Off this slate, waiting on U3 and U4: U5 on pydoor, and U6 on vseam.
 
 ## Exit shape
 
-Every unit merged. The umbrella row closes with the last of U1–U7, the
+Every unit merged. The umbrella row closes with the last of them, the
 two consumer halves included. No exit criteria are set, so no walk is
 owed.

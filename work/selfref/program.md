@@ -18,7 +18,7 @@ centre was written twice. The umbrella row,
 `a-profile-cannot-refer-to-its-own-earlier-parts`, holds the ruling and
 the cut section that is every unit's spec.
 
-The chain is U1 → U3 → U4. U2 and U7 have landed.
+The chain is U1 → U3 → U4b, with U4a beside U3. U2 and U7 have landed.
 Two consumer halves wait on U3 and U4 on other programs: U5 on pydoor,
 and U6 on vseam.
 
