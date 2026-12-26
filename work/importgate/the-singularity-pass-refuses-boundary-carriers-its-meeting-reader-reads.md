@@ -84,3 +84,10 @@ Witnesses: `crates/step-import/tests/conic_cut_cones_read_back.rs` (a hex
 nut, a hex bolt, a pencil's point, and cones and frusta cut in a hyperbola,
 a parabola and an ellipse, with a seam to the apex and without), and
 `a_pole_inside_an_edge` in `normalize/singularity.rs`.
+
+What is left of its second sentence ("whose boundary's winding ... cannot
+state") has two other causes, each with a row: a hyperbola's edge that a
+second Boolean cuts again is written on its whole curve and read back over
+all of it (`a-result-with-a-marched-edge-does-not-re-import-from-our-own-step`),
+and at the least ε a cut within tens of nanometres of the apex
+(`a-cone-cut-within-tens-of-nanometres-of-its-apex-refuses-to-read-back-at-the-least-eps`).
