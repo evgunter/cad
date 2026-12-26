@@ -837,6 +837,75 @@ fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
     }
 }
 
+/// **A leg back over [`bow`]'s arc from a corner that stands off it**, by
+/// `off` along the arc's outward normal, and turned by `turn` toward that
+/// normal from the way back along the arc; a line closes the loop. A curved
+/// leg bends with the arc, half as much, and its carrier holds the corner.
+fn from_a_corner_off(leg: Leg, off: f64, turn: f64, length: f64) -> ProfileLoop<f64> {
+    let host = bow(false);
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let speed = (host.semi_u * sin).hypot(host.semi_v * cos);
+    let bend = speed.powi(3) / (host.semi_u * host.semi_v);
+    let back = Vec2::new(host.semi_u * sin, -host.semi_v * cos) * (1.0 / speed);
+    let out = Vec2::new(-back.y, back.x);
+    let joint = at(host, 0.7) + out * off;
+    let along = back * turn.cos() + out * turn.sin();
+    let radius = 2.0 * bend;
+    let centre = joint + Vec2::new(along.y, -along.x) * radius;
+    let sweep = -length / radius;
+    let (segment, end) = match leg {
+        Leg::Line => (Segment::Line, joint + along * length),
+        Leg::Circle => {
+            let arc = Arc2 {
+                centre,
+                radius,
+                sweep,
+            };
+            (Segment::Arc(arc), arc.landing(joint))
+        }
+        Leg::Ellipse => {
+            let arc = Ellipse2 {
+                centre,
+                principal: UnitVec2::chord(joint - centre).0,
+                semi_u: radius,
+                semi_v: 1.01 * radius,
+                sweep,
+            };
+            (Segment::Ellipse(arc), arc.landing(joint))
+        }
+    };
+    RawLoop::new([
+        (at(host, -0.1), Segment::Ellipse(host)),
+        (joint, segment),
+        (end, Segment::Line),
+    ])
+}
+
+/// **A crossing past a corner's band is the loop's own, though the corner
+/// stands off the arc.** A stored corner may miss its arc by up to ε. A leg
+/// back from one 0.9ε inside the arc, tangent to it, crosses it on the way
+/// out, and one from 0.9ε outside, turned in, crosses it on the way in, each
+/// well past the corner's band. From the other side, neither meets the arc
+/// again, and those loops validate, but that a box at the finest band may
+/// leave one undecided.
+#[test]
+fn a_crossing_past_a_corner_off_its_arc_does_not_validate() {
+    let eps = Tol::witness().eps();
+    let shallow = 30.0 * eps.sqrt();
+    for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+        for (turn, length, off) in [(0.0, 0.8, -0.9 * eps), (-shallow, shallow, 0.9 * eps)] {
+            for (off, crosses) in [(off, true), (-off, false)] {
+                for (lane, got) in numeric_lanes(&[from_a_corner_off(leg, off, turn, length)]) {
+                    let what = format!("{leg:?}, {off:e} off, turned {turn:e}, {lane}: {got:?}");
+                    let unsettled = lane == "Interval"
+                        && matches!(got, Err(ProfileError::MeetingUndecided { .. }));
+                    assert!(got.is_err() == crosses || unsettled, "{what}");
+                }
+            }
+        }
+    }
+}
+
 /// **Where a line comes back over a shallow hollow, the reader names one
 /// meeting for the vertex and the crossing, and how they meet was not
 /// read**: a meeting at a shared vertex is excused only where it took in
