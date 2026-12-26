@@ -46,3 +46,11 @@ Settle whether the bracket-equality spelling is sound at each site: either requi
 (as `section_bounds` and `chart_region` do), or argue at the site why a mismatch inside the
 bracket cannot move what the lane certifies. Sweep for the shape (`lo() == … lo()` beside
 `hi() == … hi()` with no `lo() == hi()`), not the symbol.
+
+## Read 2026-12-26 (nothing run)
+
+Question: do both sites still compare brackets without asking for a point? Yes, in a new spelling, so the row's sweep for `lo() == … lo()` misses them.
+- `ProjectedEdgeQ::of_image`'s torus arm (`crates/geom-brep/src/props/quad/projected_edge.rs`) refuses only where `major.ends()` is `None` or differs from `own.ends()`.
+- `spiric_wall_edge`'s `same` closure (`crates/topo/src/props/quad_lane.rs`) is `a.ends().is_some() && a.ends() == b.ends()`, on four radius pairs.
+- `Interval::ends` answers for any certified bracket, a wide one included. Sweep for `.ends() ==` and `.ends() !=` instead.
+- For a projected image, `chart_at` (`crates/geom-brep/src/pcurve_cache/projected.rs`) sets the image's `major` from the surface's own `ring.major_radius()`. So an image minted there on that face's surface names the chart's datum, and a mismatch inside one bracket would need an image from another surface. Whether a caller can bring one was not traced, nor was the spiric image's mint.

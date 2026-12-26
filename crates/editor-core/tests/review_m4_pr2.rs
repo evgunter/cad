@@ -18,18 +18,6 @@ use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step}
 use geom_core::Tol;
 use topo::Body;
 
-fn run(
-    doc: &editor_core::ProfileDoc,
-    prior: Option<&Evaluation<f64>>,
-    parallel: bool,
-) -> Evaluation<f64> {
-    let opts = EvalOptions {
-        parallel,
-        ..EvalOptions::default()
-    };
-    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
-}
-
 fn fingerprint(b: &Body<f64>) -> String {
     let mut s = String::new();
     let m = topo::mass_properties(
@@ -130,9 +118,9 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
 fn operand_swap_never_reuses_the_prior_subtract() {
     let (d1, s1) = subtract_doc(false);
     let (d2, s2) = subtract_doc(true);
-    let e1 = run(&d1, None, false);
-    let e2_scratch = run(&d2, None, false);
-    let e2 = run(&d2, Some(&e1), false);
+    let e1 = fixture::run_after(&d1, None, &fixture::parallel(false));
+    let e2_scratch = fixture::run_after(&d2, None, &fixture::parallel(false));
+    let e2 = fixture::run_after(&d2, Some(&e1), &fixture::parallel(false));
     assert_ne!(
         e1.value(s1).expect("A-B evaluates").content_key,
         e2_scratch.value(s2).expect("B-A evaluates").content_key,
@@ -171,7 +159,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
             slide: editor_core::straight(),
         },
     );
-    let e0 = run(&doc, None, false);
+    let e0 = fixture::run_after(&doc, None, &fixture::parallel(false));
     let fp_old = fingerprint(match &e0.value(e_old).unwrap().payload {
         ValuePayload::Body(b) => b.body(),
         other => panic!("expected body, got {}", other.kind_name()),
@@ -186,7 +174,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
         },
     );
     assert_ne!(e_old, e_new, "ids are never reused");
-    let e1 = run(&doc, Some(&e0), false);
+    let e1 = fixture::run_after(&doc, Some(&e0), &fixture::parallel(false));
     // The new node has no prior entry at its id: it must RECOMPUTE
     // (reuse would require an id-collision) — and the result must be
     // bit-identical anyway (D9 determinism).
@@ -248,7 +236,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         ))),
     );
     for parallel in [false, true] {
-        let ev = run(&doc, None, parallel);
+        let ev = fixture::run_after(&doc, None, &fixture::parallel(parallel));
         for id in [fa, fb] {
             assert!(
                 matches!(ev.usable(id), Err(NodeStanding::Failed { .. })),
@@ -287,7 +275,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
 #[test]
 fn canceled_partials_are_typed_and_never_pollute_the_memo() {
     let d = die();
-    let scratch = run(&d.doc, None, false);
+    let scratch = fixture::run_after(&d.doc, None, &fixture::parallel(false));
     let fp = fingerprint(boolean_body(&scratch, d.final_node));
     let total = scratch.order.len();
 
@@ -510,7 +498,7 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
 #[test]
 fn four_way_schedule_memo_identity_on_rich_doc() {
     let (doc, _ids) = rich_doc();
-    let seq = run(&doc, None, false);
+    let seq = fixture::run_after(&doc, None, &fixture::parallel(false));
     // The rich doc must actually be rich: union, split, family, and
     // revolve all Ok; exactly the bad extrude Failed and its subtract
     // Poisoned.
@@ -530,9 +518,9 @@ fn four_way_schedule_memo_identity_on_rich_doc() {
         seq.usable(_ids[10]),
         Err(NodeStanding::Poisoned { .. })
     ));
-    let par = run(&doc, None, true);
-    let seq_memo = run(&doc, Some(&seq), false);
-    let par_memo = run(&doc, Some(&seq), true);
+    let par = fixture::run_after(&doc, None, &fixture::parallel(true));
+    let seq_memo = fixture::run_after(&doc, Some(&seq), &fixture::parallel(false));
+    let par_memo = fixture::run_after(&doc, Some(&seq), &fixture::parallel(true));
     let d0 = eval_digest(&seq);
     assert_eq!(d0, eval_digest(&par), "seq vs par scratch");
     assert_eq!(d0, eval_digest(&seq_memo), "seq scratch vs seq memo");
@@ -562,7 +550,7 @@ fn revolve_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
 
 fn revolve_volume(angle: f64) -> Result<f64, String> {
     let (doc, rev) = revolve_doc(angle);
-    let ev = run(&doc, None, false);
+    let ev = fixture::run_after(&doc, None, &fixture::parallel(false));
     if let Some(e) = crate::fixture::own_failure(&ev, rev) {
         return Err(format!("{:?}", e.kind));
     }
@@ -590,7 +578,7 @@ fn revolve_volume(angle: f64) -> Result<f64, String> {
 /// The class the revolve at `angle` refuses with, when it refuses.
 fn revolve_refusal(angle: f64) -> Option<editor_core::NodeErrorClass> {
     let (doc, rev) = revolve_doc(angle);
-    run(&doc, None, false)
+    fixture::run_after(&doc, None, &fixture::parallel(false))
         .node_error(rev)
         .map(|e| e.kind.class())
 }
@@ -724,7 +712,10 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
     let v_exact = topo::mass_properties(
         &topo::test_support::finished(
             "the measured body",
-            topo::Body::clone(boolean_body(&run(&d_exact, None, false), s_exact)),
+            topo::Body::clone(boolean_body(
+                &fixture::run_after(&d_exact, None, &fixture::parallel(false)),
+                s_exact,
+            )),
             Tol::witness(),
         ),
         Tol::witness(),
@@ -737,7 +728,10 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
     let v_rot = topo::mass_properties(
         &topo::test_support::finished(
             "the measured body",
-            topo::Body::clone(boolean_body(&run(&d_rot, None, false), s_rot)),
+            topo::Body::clone(boolean_body(
+                &fixture::run_after(&d_rot, None, &fixture::parallel(false)),
+                s_rot,
+            )),
             Tol::witness(),
         ),
         Tol::witness(),
@@ -846,7 +840,10 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     let vf = topo::mass_properties(
         &topo::test_support::finished(
             "the measured body",
-            topo::Body::clone(boolean_body(&run(&doc, None, false), s)),
+            topo::Body::clone(boolean_body(
+                &fixture::run_after(&doc, None, &fixture::parallel(false)),
+                s,
+            )),
             Tol::witness(),
         ),
         Tol::witness(),
@@ -908,7 +905,7 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
 #[test]
 fn edit_back_restores_bit_identical_bodies() {
     let d = die();
-    let e0 = run(&d.doc, None, false);
+    let e0 = fixture::run_after(&d.doc, None, &fixture::parallel(false));
     let fp0 = fingerprint(boolean_body(&e0, d.final_node));
 
     // Deepen the +z pip's master.
@@ -919,7 +916,7 @@ fn edit_back_restores_bit_identical_bodies() {
         fresh: Vec::new(),
     };
     let (moved, _) = step(d.doc.clone(), depth(0.1875));
-    let e1 = run(&moved, Some(&e0), false);
+    let e1 = fixture::run_after(&moved, Some(&e0), &fixture::parallel(false));
     assert_ne!(
         fingerprint(boolean_body(&e1, d.final_node)),
         fp0,
@@ -928,7 +925,7 @@ fn edit_back_restores_bit_identical_bodies() {
 
     // Edit BACK to the original value.
     let (back, _) = step(moved, depth(crate::fixture::DEPTH));
-    let e2 = run(&back, Some(&e1), false);
+    let e2 = fixture::run_after(&back, Some(&e1), &fixture::parallel(false));
     assert_eq!(
         fingerprint(boolean_body(&e2, d.final_node)),
         fp0,
