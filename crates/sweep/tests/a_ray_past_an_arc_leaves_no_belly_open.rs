@@ -20,7 +20,7 @@ type Boxed = Sym<Interval>;
 
 /// The rod about `y` from the cap at `0` down to `deep`, united with a quarter
 /// of the unit ball on the cap: the questions left open.
-fn left_open(deep: Boxed) -> Vec<Option<geom_core::Predicate>> {
+fn left_open(deep: Boxed) -> Vec<geom_core::Predicate> {
     let tol = Tol::witness();
     let k = Boxed::from_f64;
     let turned = |what: &str, outline: Vec<(Boxed, Boxed, f64)>, turn| {
