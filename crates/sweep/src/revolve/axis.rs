@@ -1025,8 +1025,9 @@ pub(super) fn classify_segment<T: Decide, E: EllipseArm<T>>(
 /// and two readings each inside the band do not put the wall past it. An
 /// ellipse turned by φ about its centre moves by at most
 /// `φ·|semi_u − semi_v|`, its support function's steepest slope, so a
-/// nearly round arc may stand well askew. Both directions read zero of no
-/// validated arc, whose semi-axes the profile decided apart.
+/// nearly round arc may stand well askew. The arc's named direction is
+/// asked first, and an arc whose semi-axes differ by less than the band's
+/// zero reads zero in both: it is on either wall to within that zero.
 ///
 /// # Errors
 ///

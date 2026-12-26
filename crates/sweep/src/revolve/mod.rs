@@ -1705,7 +1705,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         for rung in [
