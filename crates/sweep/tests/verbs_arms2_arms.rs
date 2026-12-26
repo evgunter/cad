@@ -275,9 +275,7 @@ impl Row {
             (b, center)
         } else {
             let sheet = Ruling {
-                tau: geom_core::UnitVec3::checked(
-                    self.tau.expect("a ruled row carries its ruling"),
-                ),
+                tau: geom_core::UnitVec3::along(self.tau.expect("a ruled row carries its ruling")),
                 rim: self.rim,
                 lever: 1.0,
             };

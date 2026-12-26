@@ -94,7 +94,7 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
     let [x, y, z] = q.map(T::from_f64);
     let q = Point3::new(x, y, z);
     let [x, y, z] = d.map(T::from_f64);
-    let d = UnitVec3::squared(Vec3::new(x, y, z));
+    let d = UnitVec3::along(Vec3::new(x, y, z));
     let sel = SolidFaces::of_body(body).expect("the faces select");
     let text = |f: RayFault<PointInSolidError>| {
         let kind = match f {
@@ -156,7 +156,7 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
 /// Every crossing and mark of a ray, and every place that waits on it.
 fn explain(body: &Body<f64>, (q, d): ([f64; 3], [f64; 3]), band: Band) -> String {
     let q = Point3::new(q[0], q[1], q[2]);
-    let d = UnitVec3::squared(Vec3::new(d[0], d[1], d[2]));
+    let d = UnitVec3::along(Vec3::new(d[0], d[1], d[2]));
     let sel = SolidFaces::of_body(body).expect("the faces select");
     let geos: Vec<_> = sel
         .faces()
