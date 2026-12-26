@@ -45,7 +45,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
 use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
-use crate::program::LoopProgram;
+use crate::program::LoopEntry;
 use crate::var::{VarId, VarKind};
 
 /// The document's mint: the chain the next minting edit extends and
@@ -225,7 +225,7 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
         /// The profile.
         node: RecipeNodeId,
         /// The new loops.
-        loops: Vec<LoopProgram<S>>,
+        loops: Vec<LoopEntry<S>>,
         /// The kept ids.
         ids: &'a [Vec<Option<StepId>>],
     },
@@ -346,7 +346,7 @@ impl<'a> MintingEdit<'a, crate::program::ProfileProgram> {
     /// The `SetProgram` of `loops` on `node`.
     fn set_program(
         node: RecipeNodeId,
-        loops: &[LoopProgram],
+        loops: &[LoopEntry],
         ids: &'a [Vec<Option<StepId>>],
     ) -> Self {
         Self::SetProgram {
@@ -830,7 +830,7 @@ impl Mint {
     pub(crate) fn set_program(
         &mut self,
         node: RecipeNodeId,
-        loops: &[LoopProgram],
+        loops: &[LoopEntry],
         shape: &[Vec<Option<StepId>>],
     ) -> Vec<Vec<StepId>> {
         let flat: Vec<Option<StepId>> = shape.iter().flatten().copied().collect();
@@ -1177,7 +1177,7 @@ mod tests {
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap();
         let steps = square.authored_steps();
         let node = Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         });
@@ -1185,7 +1185,7 @@ mod tests {
         let id = m.insert(&node);
         let ids = flat(m.steps_of_insert(&new(steps)));
         let hex: String = m.chain().iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(ids.len(), 5, "at, three corners, the close");
+        assert_eq!(ids.len(), 5, "the start, three corners, the close");
         assert_eq!(
             (
                 crate::FullId(id.0).to_string(),
@@ -1202,10 +1202,10 @@ mod tests {
         );
     }
 
-    const PIN_NODE: &str = "1:5477de21201adbb2";
-    const PIN_FIRST: &str = "2:3e43cddf2fab65c3";
-    const PIN_LAST: &str = "6:3bf5529b4bc59ddb";
-    const PIN_CHAIN: &str = "3bf5529b4bc59ddb606975d29e455c523039e6fb80bd22d4f640ee472e351c5f";
+    const PIN_NODE: &str = "1:6d4a823c71e3c902";
+    const PIN_FIRST: &str = "2:d2c06da492f1ce1f";
+    const PIN_LAST: &str = "6:71121e4a45855d73";
+    const PIN_CHAIN: &str = "71121e4a45855d739720852564fe6fb6089f23d28e38108b52e7a943e84601f7";
 
     const LEN: VarKind = VarKind::Length;
 

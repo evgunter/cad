@@ -116,7 +116,11 @@ fn a_pivots_face_that_is_owed_stays_as_read_and_offers_no_corner() {
 #[test]
 fn a_pivots_rim_that_is_owed_keeps_the_way_its_face_looks() {
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.06, 0.08, 0.01).expect("a circle")],
+        loops: vec![
+            LoopProgram::circle(0.06, 0.08, 0.01)
+                .expect("a circle")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
