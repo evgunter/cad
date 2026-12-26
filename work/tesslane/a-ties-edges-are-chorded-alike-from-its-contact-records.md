@@ -4,7 +4,7 @@ kind: issue
 title: the two edges of a tie are chorded independently, so a face holding both reads its sides from where two chains fall
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P1
 cost: H
 refs: [8836, tessellate-takes-the-finished-body]
 ---
@@ -44,3 +44,9 @@ refuses with `Triangulation`. Both at a chord tolerance of 0.01. Less the
 belly, whose edge has a wall alike on each side, it meshes. Whether the
 planar lane should read such a ring's orientation at all is this row's too:
 the ring encloses nothing, and what it reads there is the two chains' rounding.
+
+P1 from here: `[mesh.ties]` marks this *Not yet*, and an everyday cut now
+reaches it. The volumes and both refusals are pinned in
+`crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`
+(`a_block_less_a_loft_that_reaches_its_face`), which asks for a closed mesh
+once these mesh.

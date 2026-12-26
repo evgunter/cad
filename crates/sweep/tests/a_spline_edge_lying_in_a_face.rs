@@ -156,6 +156,11 @@ fn a_block_and_two_waists_part_alike_in_either_order() {
 /// to its rim at degree 2. The belly's edge parted off lies along the ring,
 /// so along the boundary of the walls beside it, and is not asked whether
 /// it lies in one. Red where it is (`EdgeInFace`, `SplineFace`).
+///
+/// The belly's rest meshes. The other two refuse typed, *not yet* meshed:
+/// the slit's two edges are chorded apart
+/// (`work/tesslane/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
+/// Where one meshes, hold it closed as the belly's.
 #[test]
 fn a_block_less_a_loft_that_reaches_its_face() {
     let x = (-3.0, 1.4);
@@ -177,14 +182,26 @@ fn a_block_less_a_loft_that_reaches_its_face() {
         &lofted(&[1.0, 1.4], 1),
         Tol::witness(),
     );
-    holds(what, &built(what, rest), 1, 4.4 * 24.0 - frustum);
+    let rest = built(what, rest);
+    holds(what, &rest, 1, 4.4 * 24.0 - frustum);
+    let mesh = mesh::tessellate(&rest, 0.01, Tol::witness()).map(|_| ());
+    assert!(
+        matches!(mesh, Err(mesh::TessellateError::TrimLoopOrientation { .. })),
+        "{what}: {mesh:?}"
+    );
     let what = "the block less the flare";
     let rest = topo::subtract(
         &block(x, y, (-1.0, 4.0)),
         &lofted(&[1.0, 1.1, 1.4], 2),
         Tol::witness(),
     );
-    holds(what, &built(what, rest), 1, 4.4 * 30.0 - flare());
+    let rest = built(what, rest);
+    holds(what, &rest, 1, 4.4 * 30.0 - flare());
+    let mesh = mesh::tessellate(&rest, 0.01, Tol::witness()).map(|_| ());
+    assert!(
+        matches!(mesh, Err(mesh::TessellateError::Triangulation { .. })),
+        "{what}: {mesh:?}"
+    );
 }
 
 /// The volume of the degree-2 loft of half-widths 1, 1.1 and 1.4 at
