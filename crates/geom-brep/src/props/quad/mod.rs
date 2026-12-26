@@ -89,8 +89,9 @@ pub use patch::nurbs_patch_face;
 pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
-    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TorusMemberQ, TrimEdgeQ, UnplacedFaceQ,
-    rotational_cut_face_rounds, rotational_material_sign, torus_cover_by_count, torus_region_cover,
+    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TorusClaimQ, TorusMemberQ, TrimEdgeQ,
+    UnplacedFaceQ, rotational_cut_face_rounds, rotational_material_sign, torus_cover_by_count,
+    torus_region_cover,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use rotational::{LaneWork, lane_work_by};

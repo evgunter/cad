@@ -3000,7 +3000,7 @@ fn require_holes_wound_against(
 }
 
 mod torus_cover;
-pub use torus_cover::{TorusMemberQ, torus_cover_by_count, torus_region_cover};
+pub use torus_cover::{TorusClaimQ, TorusMemberQ, torus_cover_by_count, torus_region_cover};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

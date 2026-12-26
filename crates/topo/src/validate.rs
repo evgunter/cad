@@ -10126,7 +10126,7 @@ pub(crate) fn tier3_local_checks_marked<
     // names the pole.
     let mut sides_unread: Vec<(FaceKey, crate::CurvedSideWhy)> = Vec::new();
     for region in &mut regions {
-        entered.keep(region.take_entered());
+        entered.keep(region);
         if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
             match cover {
                 Ok(cover) => errors.extend(census_finding(face, *cover)),
@@ -17578,9 +17578,10 @@ mod tests {
     }
 
     /// **A seam region's refused census is check 7's to report**, as the
-    /// refusal the mass-property doors give, where nothing else is wrong. No
-    /// body is known whose lane refuses a loop that the closed form reads,
-    /// so the refusal is handed over here by the door check 6 hands it by.
+    /// refusal the mass-property doors give, where nothing else is wrong. The
+    /// census reads a face by what measures it, so a body whose census
+    /// refuses is refused by the measure too, and the refusal is handed over
+    /// here by the door check 6 hands it by.
     #[test]
     fn a_refused_census_is_reported_where_nothing_else_is() {
         use geom_brep::props::PropsError;

@@ -18,22 +18,46 @@ use geom_core::{Band, Decide, Interval, Real, Sign};
 pub struct TorusMemberQ<'f> {
     /// Its sense bit.
     pub sense: bool,
-    /// The face as the lane entered it.
-    pub face: &'f EnteredFaceQ,
+    /// What its area is read from.
+    pub face: TorusClaimQ<'f>,
     /// The member across each of its edges, loop by loop in the order the
     /// face holds them, by its place among the members; `None` where the
     /// edge leads off the region.
     pub across: Vec<Vec<Option<usize>>>,
 }
 
-/// One member before its rounds: its chains on the chart's lift, and its
+/// **What a face's area is read from** ([`torus_region_cover`]).
+pub enum TorusClaimQ<'f> {
+    /// The face as the lane entered it, read round by round.
+    Entered(&'f EnteredFaceQ),
+    /// A face whose closed form reads.
+    Measured {
+        /// Its area under its bit, enclosed.
+        area: Interval,
+        /// Each loop's edges' lengths from above, in the order the face holds
+        /// them.
+        lengths: Vec<Vec<f64>>,
+    },
+}
+
+/// One member before its rounds: what its area is read from, and its
 /// boundary's edges.
 struct Member<'f> {
-    face: &'f EnteredFaceQ,
-    turns: Vec<[i64; 2]>,
-    lifts: Vec<LoopLift>,
-    connectors: Vec<[Interval; 2]>,
+    sense: bool,
+    area: Area<'f>,
     edges: Vec<Edge>,
+}
+
+/// What a member's area is read from: its closed form's own, or the lane's
+/// chains on the chart's lift.
+enum Area<'f> {
+    Measured(Interval),
+    Chains {
+        face: &'f EnteredFaceQ,
+        turns: Vec<[i64; 2]>,
+        lifts: Vec<LoopLift>,
+        connectors: Vec<[Interval; 2]>,
+    },
 }
 
 /// An edge of a member: the member across it, and its length from above.
@@ -123,6 +147,12 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 ///   [`SeamCover::Unresolved`], and a sound body whose faces leave such a
 ///   gap is refused for it.
 ///
+/// **Which reader gives the area.** Where the closed form reads a face, its
+/// area is the claim: it is what the face's volume is measured by, and over a
+/// box it closes the face's loops by its symbols, where the lane has their
+/// chart images alone and may not close them. So no region is refused for a
+/// face that is measured. The lane's reading is for the rest.
+///
 /// Like the sphere's it reads areas, so faces that overlap and still claim
 /// no more than the whole between them pass.
 ///
@@ -134,10 +164,11 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 ///
 /// # Errors
 ///
-/// [`PropsError::QuadratureUnsupported`] for a face on another chart, and
+/// [`PropsError::QuadratureUnsupported`] for a face entered on another chart, and
 /// for one whose `across` is not edge for edge its own; the lane's refusals
 /// of a loop's windings; a predicate's refusal that is no reading in band.
 pub fn torus_region_cover<T: Decide>(
+    radii: (Interval, Interval),
     members: &[TorusMemberQ<'_>],
     band: Band,
 ) -> Result<SeamCover, PropsError> {
@@ -146,79 +177,99 @@ pub fn torus_region_cover<T: Decide>(
         .iter()
         .flat_map(|m| m.across.iter().flatten())
         .any(Option::is_none);
-    let Some(TorusMemberQ { sense, face, .. }) = members.first() else {
+    if members.is_empty() {
         return Err(PropsError::DegenerateFace);
-    };
+    }
     if let Some(cover) = torus_cover_by_count(&senses, bounded) {
         return Ok(cover);
     }
-    let RotationalChartQ::Torus { major, minor, .. } = face.face.0.chart else {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a torus's cover census asked of a face on another chart",
-        });
-    };
-    let radii = (major, minor);
     let read: Vec<Member<'_>> = members
         .iter()
-        .map(|TorusMemberQ { face, across, .. }| {
-            let (turns, counts) = loop_windings::<T>(&face.face.0, &face.entries, band)?;
-            let (lifts, connectors) =
-                torus_chains(&face.face.0, (&face.entries, &counts), band, radii)?;
-            let (own, beside) = (face.entries.iter().flatten(), across.iter().flatten());
-            if own.clone().count() != beside.clone().count() {
+        .map(|TorusMemberQ { sense, face, across }| {
+            let (area, own): (_, Vec<f64>) = match face {
+                TorusClaimQ::Measured { area, lengths } => (
+                    Area::Measured(*area),
+                    lengths.iter().flatten().copied().collect(),
+                ),
+                TorusClaimQ::Entered(face) => {
+                    if !matches!(face.face.0.chart, RotationalChartQ::Torus { .. }) {
+                        return Err(PropsError::QuadratureUnsupported {
+                            what: "a torus's cover census asked of a face on another chart",
+                        });
+                    }
+                    let (turns, counts) = loop_windings::<T>(&face.face.0, &face.entries, band)?;
+                    let (lifts, connectors) =
+                        torus_chains(&face.face.0, (&face.entries, &counts), band, radii)?;
+                    let chains = Area::Chains {
+                        face,
+                        turns,
+                        lifts,
+                        connectors,
+                    };
+                    let own = face.entries.iter().flatten().map(|e| e.length);
+                    (chains, own.collect())
+                }
+            };
+            let beside: Vec<Option<usize>> = across.iter().flatten().copied().collect();
+            if own.len() != beside.len() {
                 return Err(PropsError::QuadratureUnsupported {
                     what: "a torus's cover census over a face whose neighbours are not its edges'",
                 });
             }
             Ok(Member {
-                face,
-                turns,
-                lifts,
-                connectors,
-                edges: beside.copied().zip(own.map(|e| pt(e.length))).collect(),
+                sense: *sense,
+                area,
+                edges: beside.into_iter().zip(own.into_iter().map(pt)).collect(),
             })
         })
         .collect::<Result<_, PropsError>>()?;
     let cost = |round: usize| -> usize {
         read.iter()
-            .map(|m| face_cost(&m.face.face.0, &m.face.entries, &[], round))
+            .map(|m| match &m.area {
+                Area::Measured(_) => 0,
+                Area::Chains { face, .. } => face_cost(&face.face.0, &face.entries, &[], round),
+            })
             .sum()
     };
-    let [_, whole] = torus_whole(major, minor);
+    let [_, whole] = torus_whole(radii.0, radii.1);
     let mut run = Run::enter(SIDE_ROUNDS, &cost);
     let mut round = run.first();
     loop {
         let mut removable = 0.0_f64;
-        let forms: Vec<[Interval; 2]> = read
-            .iter()
-            .map(|m| {
-                torus_loops(
-                    &m.face.face.0,
-                    (&m.face.entries, &m.turns),
-                    (&m.lifts, &m.connectors),
-                    radii,
-                    round,
-                    &mut removable,
-                )
-                .iter()
-                .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]])
-            })
-            .collect();
-        // The run's end is the forms' as they stand; the claims are read off
-        // each area in `told`.
-        let [flux, area] = forms
-            .iter()
-            .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]]);
-        let bounds = FaceCutBounds {
-            flux,
-            area: area.abs_enclosure(),
+        // Each member's area under its bit, and the run's end as the areas
+        // stand; the claims are read off each in `told`.
+        let mut bounds = FaceCutBounds {
+            flux: Interval::zero(),
+            area: Interval::zero(),
         };
+        let mut areas: Vec<(Interval, &[Edge])> = Vec::with_capacity(read.len());
+        for m in &read {
+            let area = match &m.area {
+                Area::Measured(area) => *area,
+                Area::Chains {
+                    face,
+                    turns,
+                    lifts,
+                    connectors,
+                } => {
+                    let [flux, area] = torus_loops(
+                        &face.face.0,
+                        (&face.entries, turns),
+                        (lifts, connectors),
+                        radii,
+                        round,
+                        &mut removable,
+                    )
+                    .iter()
+                    .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]]);
+                    bounds.flux = bounds.flux + flux;
+                    if m.sense { area } else { -area }
+                }
+            };
+            bounds.area = bounds.area + area.abs_enclosure();
+            areas.push((area, m.edges.as_slice()));
+        }
         let stop = run.stop(round, bounds, removable);
-        let areas: Vec<(Interval, &[Edge])> = forms
-            .iter()
-            .zip(&read)
-            .map(|(&[_, area], m)| (if *sense { area } else { -area }, m.edges.as_slice()))
-            .collect();
         // question-mark: not-a-search — a reading in band is open, and the next round's; what is
         // refused here is none that a narrower enclosure answers.
         match told(&areas, whole, band)? {
