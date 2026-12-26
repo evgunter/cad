@@ -488,3 +488,61 @@ fn reach_random() {
     }
     eprintln!("{n} reaches");
 }
+
+/// A band's arc, clear of the poles: how far its points stand from its wall
+/// where both verdicts read zero, and what the whole classification says.
+#[test]
+fn both_verdicts_at_once_on_a_band() {
+    let eps = band().zero();
+    for (a, c) in [(1.0, 10.0), (10.0, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+        for ti in [-0.95, 0.95] {
+            let mut top = (0.0, 0.0);
+            for t1 in [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.3, 1.4, 1.5] {
+                // Closed by its chord: r at the ends a·cos t1.
+                let (r, z) = (a * f64::cos(t1), c * f64::sin(t1));
+                let ds = vec![Draw::L((0.5 * r, -z)), Draw::E((r, -z), 2.0 * t1), Draw::L((r, z)), Draw::L((0.5 * r, z))];
+                let pose = Pose { at: (0.0, 0.0), spin: 0.0, mirror: false };
+                let Ok(vp) = Profile::new(SketchPlane::xy(), vec![draw(&ds, a, c, &pose, 0)]).validate(tol()) else { continue };
+                let phi = ti * eps / a.max(c);
+                let axis = RevolveAxis { origin: Point2::new(0.95 * eps, 0.0), dir: Vec2::new(phi.sin(), phi.cos()) };
+                let Ok(g) = Classified::of(&vp, axis, Revolution::Partial(1.0), tol()) else { continue };
+                let (seg, wall) = g.loops[0].iter().zip(&g.classes[0].walls).find(|(s, _)| matches!(s.kind.get(), SweptKind::Ellipse(_))).unwrap();
+                let surf = surfaces::wall_surface(wall.kind().unwrap(), seg, &g.frame);
+                let Surface::Spheroid { frame, .. } = &surf else { panic!() };
+                let (w, u, o) = (frame.axis(), frame.u_ref(), frame.origin());
+                for i in 0..=400 {
+                    let t = t1 * (f64::from(i) / 200.0 - 1.0);
+                    let d = Vec3::new(a * t.cos() - o.x, c * t.sin() - o.y, 0.0);
+                    let (rr, zz) = (d.dot(u), d.dot(w));
+                    let f = (rr / a).powi(2) + (zz / c).powi(2) - 1.0;
+                    let gr = 2.0 * ((rr / a / a).powi(2) + (zz / c / c).powi(2)).sqrt();
+                    if (f / gr).abs() / eps > top.0 { top = ((f / gr).abs() / eps, t1); }
+                }
+            }
+            eprintln!("band ({a},{c}) tilt {ti}: worst {:.3} eps, at half anomaly {}", top.0, top.1);
+        }
+    }
+}
+
+/// A band of a spheroid clear of its equator, drawn on either side of the
+/// axis: its arc's own least and greatest radii are its ends', and not the
+/// whole ellipse's. (Mutant `lo.min(rc − by)` with no membership: red here,
+/// green on the PR's own rows.)
+#[test]
+fn a_band_clear_of_the_equator_revolves_on_its_own_side() {
+    let (a, c) = (1.0, 1.5);
+    let on = |t: f64| (a * t.cos(), c * t.sin());
+    let ds = vec![Draw::L((0.0, on(0.3).1)), Draw::E(on(0.3), 0.9), Draw::L((0.0, on(1.2).1))];
+    let ds: Vec<Draw> = vec![ds[0], Draw::E(on(0.3), 0.9), Draw::L(on(1.2)), Draw::L((0.0, on(1.2).1))];
+    for mirror in [false, true] {
+        for name in 0..4 {
+            let pose = Pose { at: (0.0, 0.0), spin: 0.0, mirror };
+            let vp = Profile::new(SketchPlane::xy(), vec![draw(&ds, a, c, &pose, name)]).validate(tol()).unwrap();
+            let up = RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
+            for turn in [Revolution::Full, Revolution::Partial(1.0)] {
+                let got = Classified::of(&vp, up, turn, tol());
+                assert!(got.is_ok(), "mirror {mirror} name {name}: {:?}", got.err());
+            }
+        }
+    }
+}
