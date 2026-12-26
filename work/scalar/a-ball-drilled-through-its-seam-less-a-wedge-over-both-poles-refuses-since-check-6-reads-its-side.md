@@ -60,3 +60,19 @@ off the loop without it.
 
 The first row of the table builds in every op, with the second row's volumes but
 for the hole's own share.
+
+## Read 2026-12-26 (nothing run)
+
+Where the refusal is made: `face_side` (`crates/topo/src/spline_trim.rs`)
+answers `BothPoles` for any face whose loops pass both poles and that has
+exactly one area loop. `passes_both_poles` keeps one flag a pole, so nothing
+there counts how often a pole is passed, nor asks whether an edge is on both
+sides of the face. With two loops or more the side is read and then held to
+`one_outline`. That fits the table: a hole off the seam is likely a loop of
+its own, and a hole on the seam is joined to the outline by the seam's two
+edges. So dropping the edges that the face has on both sides has to come
+before `face_side` counts its loops, and it then likely leaves two loops here.
+`chart_side`, which calls `face_side`, is the last of three readings in
+check 6's curved arm (`crates/topo/src/validate.rs`): it runs only where
+neither the flattened loops nor the flux lane gave a side. So a loop passing
+each pole once is likely sided by those, and a fix in either would do too.

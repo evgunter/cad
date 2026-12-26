@@ -1346,10 +1346,10 @@ pub(crate) fn joint_arm<T: Real>(
 }
 
 /// A vertex's distance from an azimuth chart's axis — cylinder `r`,
-/// sphere `r·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
-/// the vertex, but computed from the vertex point rather than from a
-/// stored latitude. `None` on a plane or a spline chart, which has no
-/// axis.
+/// sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone
+/// `|v·sin α|`, each at the vertex, but computed from the vertex point
+/// rather than from a stored latitude. `None` on a plane or a spline
+/// chart, which has no axis.
 fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point3<T>) -> Option<T> {
     let off_axis = |origin: geom_core::Point3<T>, axis: geom_core::UnitVec3<T>| {
         geom::Line { origin, dir: axis }.distance(vertex)
@@ -1357,6 +1357,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
+        | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
             let (center, axis) = (frame.origin(), frame.axis_unit());
@@ -2600,6 +2601,30 @@ pub(super) fn joint_has_room<T: Decide>(
         decide(PcurveJointRead::JointRoom, Margin::of(quarter_chord), ends),
         Ok(Sign::Positive)
     )
+}
+
+#[cfg(test)]
+mod axis_distance_rows {
+    use super::{DescribedChart, axis_distance};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A spheroid's vertex stands its parallel's radius off the axis**,
+    /// which is the chart's `|∂S/∂u|` there, and not its equator's.
+    #[test]
+    fn a_spheroids_vertex_stands_its_parallels_radius_off_the_axis() {
+        let s: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
+        };
+        for v in [0.0, 0.8, -1.4] {
+            let got = axis_distance(DescribedChart::of(&s), s.eval(0.6, v));
+            let want = s.deriv_u(0.6, v).norm();
+            assert!(
+                got.is_some_and(|d| (d - want).abs() < 1e-14),
+                "at {v}: {got:?}, {want}"
+            );
+        }
+    }
 }
 
 /// **The turn's reach, between its two edges' reaches**: the rows that

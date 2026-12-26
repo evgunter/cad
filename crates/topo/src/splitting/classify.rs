@@ -110,6 +110,7 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
         | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Nurbs => true,
         geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Approx => false,

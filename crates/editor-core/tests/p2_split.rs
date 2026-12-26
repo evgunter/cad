@@ -772,7 +772,7 @@ fn i5_a_mate_placed_instance_over_any_part_inlines() {
     let shifted = crate::fixture::assemble_world_copies(shifted);
     // The shifted part's product is a `⊔` minted after its own edits,
     // so the host names its faces anew in the new version
-    // (`work/intent/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
+    // (`work/refs/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
     let shifted_bottom = in_world_of(&shifted, base_bottom(&p, shifted_base));
     let mut shifted_store = store.clone();
     let shifted_ref = shifted_store.insert(shifted, Tol::witness());

@@ -82,6 +82,7 @@ test_utils::f6_variants! {
     const TESSELLATE_ERROR: TessellateError = [
         InvalidChordalTolerance,
         UnsupportedNurbsFace,
+        UnsupportedSurface,
         UnsupportedCurve,
         DomainUnread,
         MissingEntity,
@@ -123,6 +124,7 @@ const TESSELLATE_ERROR_FIELDS: &[&str] = &[
     "note:",
     "edge:",
     "what:",
+    "kind:",
     "count:",
     "bound:",
     "requested:",
@@ -160,6 +162,13 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 note: "a C⁰-creased direction",
             },
             vec!["NURBS face", "C⁰-creased direction"],
+        ),
+        (
+            TessellateError::UnsupportedSurface {
+                face,
+                kind: geom::SurfaceKind::Spheroid,
+            },
+            vec!["spheroid face", "no mesh yet", geom_core::NOT_YET_ENDING],
         ),
         (
             TessellateError::UnsupportedCurve {

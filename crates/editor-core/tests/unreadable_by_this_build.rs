@@ -59,7 +59,7 @@ fn small() -> String {
 /// Splits a save into its header line and its body as a JSON value,
 /// so a mutation lands on the STRUCTURE and not on a byte offset.
 fn split(text: &str) -> (String, serde_json::Value) {
-    let (id_line, body) = text.split_once('\n').unwrap();
+    let (id_line, body) = crate::wire::header_and_body(text);
     (
         format!("{id_line}\n"),
         serde_json::from_str(body).expect("a save's body is JSON"),
