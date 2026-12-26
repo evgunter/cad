@@ -7,26 +7,15 @@
 
 use crate::fixture;
 
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, appearance::Attr, appearance::Rgba8,
+    CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId,
+    Resolution, RoleSeg, RunCtx, StableName, appearance::Attr, appearance::Rgba8,
     resolve::Diagnosis, witness::BifurcationKind, witness::BranchCertification,
     witness::BranchMarginEvidence, witness::Implicated, witness::WitnessAge,
     witness::WitnessBifurcation, witness::WitnessDatum,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
-
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
 
 fn block(
     doc: ProfileDoc,
@@ -148,7 +137,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     let b_read = crate::fixture::out(&t.doc, t.b);
     // Delete B: cap(b) strands, and its read goes with the node.
     let (doc, _) = step(t.doc.clone(), DocEdit::DeleteNode { id: t.b });
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(matches!(
         crate::fixture::resolve_at_mint(RunCtx { doc: &doc, eval: &ev }, &cap(t.b)),
         Resolution::Failed(f) if matches!(f.error, editor_core::ResolveError::NodeGone { .. })
@@ -174,7 +163,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     );
     assert!(doc.appearance_of(b_read, &cap(t.b)).is_none());
     assert!(doc.appearance_of(c_read, &cap(t.c)).is_some());
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(ev.appearance.is_lossless(), "{:?}", ev.appearance.losses);
     assert!(matches!(
         crate::fixture::resolve_at_mint(
@@ -451,7 +440,7 @@ fn rewitness_bulk_validates_shape_and_carries_certification_as_data() {
 fn witness_change_moves_the_content_key_and_reproduces_bits() {
     let doc = ProfileDoc::empty_derived("m4_pr4_edits", Tol::witness());
     let (doc, profile, extrude) = block(doc, (0.0, 1.0), (0.0, 1.0));
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     let (doc2, _) = step(
         doc.clone(),
         DocEdit::ReWitness {
@@ -459,7 +448,7 @@ fn witness_change_moves_the_content_key_and_reproduces_bits() {
             witness: datum(1, b"w"),
         },
     );
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     // W5 purity: the witness is a content-key input, so its cone
     // recomputes (profile + extrude — nothing is silently reused
     // against a changed input)...

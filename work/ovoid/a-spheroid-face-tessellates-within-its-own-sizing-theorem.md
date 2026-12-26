@@ -2,7 +2,7 @@
 id: a-spheroid-face-tessellates-within-its-own-sizing-theorem
 kind: unit
 title: A spheroid face tessellates on the sphere's chart and pole fans, sized by its own pinned worst-triangle theorem
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: M

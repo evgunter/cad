@@ -6,9 +6,9 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: X
-points: 38
+points: 41
 refs: [the-rectangle-and-circle-templates-reopen-as-paths]
-blocked_on: [a-profile-point-argument-holds-one-point2-variable, a-profile-point-reads-an-earlier-pieces-centre-or-vertex, a-director-holds-one-direction2-written-as-an-angle-or-a-ray, a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading, a-profile-program-refers-to-its-entry-and-its-own-copy, python-writes-a-shared-point-and-reads-a-pieces-centre-vertex-and-heading, the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value]
+blocked_on: [a-profile-point-argument-holds-one-point2-variable, a-profile-point-reads-an-earlier-pieces-centre-or-vertex, a-director-holds-one-direction2-written-as-an-angle-or-a-ray, a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading, a-profile-program-refers-to-its-entry-and-its-own-copy, a-point-or-direction-family-is-read-at-an-index-key, python-writes-a-shared-point-and-reads-a-pieces-centre-vertex-and-heading, the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value]
 ---
 
 Filed by the VSEAM orchestrator from Ev's comment on `[ev]` PR 6143

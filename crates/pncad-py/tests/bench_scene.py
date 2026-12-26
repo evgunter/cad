@@ -69,8 +69,6 @@ from pncad import (
     SegTag,
     Selector,
     MateSense,
-    VarDecl,
-    VarName,
     content_pin,
     evaluate,
     m,
@@ -338,16 +336,12 @@ def layout(store, post_ref, shelf_ref, posts="members"):
     # The pattern's master is placed into a space of its own: no part
     # of the product, only the copies placed into the world are.
     post_i = doc.insert(Node.instantiate_part(post_ref, doc.new_space()))
-    doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(PATTERN_COUNT)))
-    family = doc.insert(
-        Node.linear_pattern(
-            VarName("k"),
-            post_i,
-            doc.space(post_i),
-            [("y", Formula.length_in(PATTERN_SPACING, m))],
-        )
+    family = doc.linear_pattern(
+        PATTERN_COUNT,
+        post_i,
+        doc.space(post_i),
+        [("y", Formula.length_in(PATTERN_SPACING, m))],
     )
-    doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
     shelf_i = doc.insert(Node.instantiate_part(shelf_ref, doc.world))
     doc.set_constraints(
         shelf_i,
