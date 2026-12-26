@@ -2839,11 +2839,13 @@ fn on_the_section<T: Decide>(face: FaceKey, off: T, band: Band) -> Result<(), Jo
 }
 
 /// **How far `p` stands from the curve that two surfaces meet in**, in
-/// metres: from the line their tangent planes at `p`'s feet meet in, which
-/// the curve leaves by the surfaces' bend over that distance squared, over
-/// the sine they cross at. `None` where a foot is not read, or where the
-/// two are parallel and meet in no line. A dual's tangent is dropped: the
-/// distance says whose a miss is, and no value is read off it.
+/// metres: its distance from the line that their tangent planes at `p`'s
+/// feet meet in. That line stands for the curve here because `p` is within
+/// the band's reach of both: over so short a way the curve leaves the line
+/// by the surfaces' bend times that way squared, over the sine they cross
+/// at. `None` where a foot is not read, or where the two are parallel and
+/// meet in no line. A dual's tangent is dropped: the distance says whose a
+/// miss is, and no value is read off it.
 fn off_the_section<T: Decide + crate::props::AtRestPolicy>(
     pair: &[geom::Surface<T>; 2],
     p: Point3<T>,
