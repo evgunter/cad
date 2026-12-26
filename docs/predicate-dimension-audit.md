@@ -251,14 +251,15 @@ retired (`bool_sector_*` / `split_sector_*`, unified to `sector_*` by
 # above says which, and they are subtractions, not sites.
 # `decide_positive` / `decide_negative` / `decide_nonzero` / `decide_magnitude` are `decide`
 # with the caller's sign requirement folded in, `decide_past` is it
-# asked whether a length lies past the band and not for its sign, and `decide_reported` is
+# asked whether a length lies past the band and not for its sign, `decide_apart`
+# is it asked whether a lower bound does, and `decide_reported` is
 # `decide` keeping the verdict for the refusal's words, so their sites
 # are rows of this table like any other; `gate_measured` is deliberately
 # absent — it classifies no margin and has no comparand to dimension.
 # The `_reported` doors and `check_unlogged` (the F18–F25 door, the
 # one-margin case of `unlogged`, F41's) are the same decisions keeping
 # their verdict or leaving the log.
-grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_past|decide_past_between|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
+grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_apart|decide_past|decide_past_between|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
   crates/geom-brep/src crates/topo/src
 # behavioural half — what the committed baseline emitted
 zcat docs/k-report-data/m7-eps-1e-9.csv.gz | tail -n +2 | cut -d, -f2 | sort -u
@@ -865,8 +866,10 @@ which is what actually moves the number.
 | boolean/edge_join.rs (`joined_spec`) | EdgeJoinRead::FarShortOfATurn | the arc left from the joined edge's far parameter to a whole turn on, metered at the least speed over that arc (`carrier_speed::speed_inf_between`), less how far another candidate for that parameter could lie | m | OK |
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::prove_one_sided`), against no band, so its unit is the carrier's own |
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
-| curve_pair/kind.rs (`Parting::read`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
+| curve_pair/pose.rs (`same_way`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
+| curve_pair/parted.rs (`RunsBeside::parted`), curve_pair/pose.rs (`coplanar_circles`) | EdgePairPose::Parted | `d − e`, metres: a lower bound on how far a conic stands off the other at the end proposed for its arc about a touch (for two circles, the farthest that it gets), less the band's escalation, proved on its sign (`k_stats::proved`); not proved, the meeting is undecided | – | OK |
 | curve_pair/polish.rs (`Along::beside`, read by a meeting's spread) | PolishRead::Placed | `g² − K·ρ·g − 2·G·K`, `g` the sine between two curves at a pair, `K·ρ` what they turn over the box about it and `G·K` its gap against their curvature; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive places the closest pair within `√2·σ_w·g` over it, zero or Negative places none and refuses, and undecided escalates | – | OK |
+| curve_pair/walk.rs (`own_meeting`) | PolishRead::Closed | `√2·K·off²/g`, how far one step from a meeting's pair can stand from a member's own, `K` the two curves' summed curvature, `off` how far the member's can lie and `g` the sine between them: Zero takes the step's place, in band it escalates, and past the band no place is given | m | OK |
 | curve_pair/pose.rs (`spread_held`; read by a coplanar touch, a touch of the other's plane and the walk's undecided meetings) | EdgePairPose::TouchSpread | how far apart two readings of one meeting's point can lie along its carriers: Zero keeps it, in band it escalates, and past the band it refuses; with no such bound at all the refusal is `PolishRead::Placed`'s | m | OK |
 | curve_pair/walk.rs (`curvature_near`) | PairWalkRead::SpeedNear | `(v/2)² − A·reach`, half the speed at a parameter less what it can change by over the parameters `2·reach/v` either side, times that half: metres squared per unit of parameter squared; a proof's inequality read by its sign alone (`k_stats::proved`), so no lever: definite Positive bounds the curvature there, and the smaller of this bound and the least speed's stands; with neither, the whole carrier's bound | – | OK |
 | curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether it is past the span (`curve_pair_span_within`), Zero no, Positive yes; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; `DoorRead::Unanswered` where the question is refused on a walk that cannot run; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
@@ -3727,15 +3730,10 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::Sealed::dropped_under("F81")`.**
 
-- **F82** (added with `k_stats::Sealed`) `geom-brep/src/locus.rs`
-  `carriers_crossed`: whether a pair that the tangent lane reads no locus for
-  crosses, by the closed form's own rows of the pair.
-
-  **Kind: answer.** Only a definite crossing is said, which every member then
-  has. Any other reading answers that there is no locus, the same as for a
-  pair with no closed form.
-
-  **Carried as `k_stats::Sealed::dropped_under("F82")`.**
+- **F82** (added with `k_stats::Sealed`; retired with its site)
+  `carriers_crossed` read the tangent lane's rows a second time, off the
+  record, for whether the carriers cross. The lane's one reading now says so
+  in its refusal (`TangentLocusError::Unsupported`, `crossed`).
 
 - **F83** (added with `k_stats::Sealed`) runs that no kernel answer comes from:
   the evaluation's `f64` runs beside a box (`editor-core/src/eval/mod.rs`),

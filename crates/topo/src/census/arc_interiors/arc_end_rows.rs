@@ -1400,10 +1400,12 @@ fn an_edge_runs_with_itself() {
 
 /// **A point in a touch's arc on one curve alone says nothing of how far an edge
 /// on the other runs in it**: a circle and a flat ellipse, `0.75ε` apart about a
-/// point near the ellipse's tip, which is past the end of the arc on the circle.
-/// They part by `295ε` ahead of it, and end where they come back together. Red
-/// where the point is not asked to be in the arc on both: the way out of it then
-/// goes nearly all round the circle, and the two read as together all along.
+/// point near the ellipse's tip. Ahead of it the ellipse runs `297ε` inside the
+/// circle, and they end where they come back together. The point is in the arc
+/// on both, and the ellipse leaves it on the circle's left. With the circle's
+/// arc cut short of the point nothing is said: red where the point is not asked
+/// to be in the arc on both, since the way out of it then goes nearly all round
+/// the circle, and the two read as together all along.
 #[test]
 fn a_point_in_an_arc_on_one_curve_alone_leaves_the_run_unread() {
     let eps = Tol::witness().eps();
@@ -1429,11 +1431,17 @@ fn a_point_in_an_arc_on_one_curve_alone_leaves_the_run_unread() {
     let touch_arc::About::Touch(parting) = touch_arc::about(&x, &y, band()) else {
         panic!("a touch about the point");
     };
-    let inside = [(&parting, &x), (&parting.swapped(), &y)]
-        .map(|(of, on)| of.inside_first_by(on.at, on.curve.period()) > 0.0);
-    assert_eq!(inside, [false, true], "in the arc on the ellipse alone");
-    let said = touch_arc::beside(&parting, [&x, &y], [true; 2], up, band());
-    assert_eq!(said, Err(None));
+    let read = |parting: &geom_brep::curve_pair::Parting<f64>| {
+        let inside = [(parting, &x), (&parting.swapped(), &y)]
+            .map(|(of, on)| of.inside_first_by(on.at, on.curve.period()) > 0.0);
+        let said = touch_arc::beside(parting, [&x, &y], [true; 2], up, band());
+        (inside, said)
+    };
+    let left = Leave::Beside(NonzeroSign::Positive);
+    assert_eq!(read(&parting), ([true, true], Ok(left)));
+    let mut short = parting;
+    short.ends[1].0 = x.at - 1.0 / r;
+    assert_eq!(read(&short), ([false, true], Err(None)), "cut short");
 }
 
 /// **Straight corners at every fifteen degrees are read, and right**: one bound

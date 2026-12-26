@@ -7580,13 +7580,14 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::held`);
+    ///   metric` (one `Margin::held`), and so would a `DistanceFloor` and
+    ///   the `decide_apart` that takes it;
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
     ///   (`Distance::facing`);
     /// - nothing reads a bare sign: no `sign_within`, no
-    ///   `definitely_positive(` (`validate`'s unnamed door), no
+    ///   `shown_apart(` (`validate`'s door for a lower bound), no
     ///   `enclosure_probe(` (an instrument nothing may branch on), no
     ///   `is_sign_negative`, `is_sign_positive`, `signum`, `copysign`,
     ///   `select_le_zero`, `partial_cmp` or `total_cmp`, and no
@@ -7738,6 +7739,8 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             ".pairing(",
@@ -7747,7 +7750,7 @@ mod tests {
                 stray.extend(outside(child, needle, &[]));
             }
         }
-        for needle in ["Margin::", "decide("] {
+        for needle in ["Margin::", "decide(", "decide_apart(", "DistanceFloor"] {
             stray.extend(outside(module, needle, &[&metric]));
         }
         for needle in ["gradient_alignment(", "normals_alignment(", ".pairing("] {
@@ -7755,7 +7758,7 @@ mod tests {
         }
         for needle in [
             "sign_within",
-            "definitely_positive(",
+            "shown_apart(",
             "enclosure_probe(",
             "classify_dihedral",
             "is_sign_negative",
@@ -7843,12 +7846,14 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             "sign_within",
             "sign_over",
             "metric::",
-            "definitely_positive(",
+            "shown_apart(",
             "enclosure_probe(",
             "classify_dihedral",
             "signum",
