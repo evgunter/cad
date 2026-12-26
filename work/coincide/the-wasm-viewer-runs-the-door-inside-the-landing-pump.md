@@ -44,3 +44,25 @@ its own.
 The table is from main `0561d22df`. On `4e28e7d0e` only the last row was run
 again, as one script that opens the united part and settles: 15.9 s in all,
 almost all of it one core's work.
+
+
+## Read 2026-12-26 (nothing run)
+
+By reading, the landing now draws before its door runs. In
+`DocSession::pump` (`crates/viewer/src/session.rs`) the door is polled
+first and asked after (`ask_the_door`, which submits), so a landing's
+request waits for the next `pump`, and `InlineProver::poll` runs it there.
+The app pumps once a frame, and asks for a repaint 250 ms on while
+`proving()`. The checks are a seam of their own before it (`settle_checks`),
+and the door's job comes from their answer.
+
+So "polls it right after landing the evaluation", and the title's "same
+pump", look out of date, and the row's done-when is likely met as worded.
+What remains is the other half: on wasm the later frame that polls the door
+still runs the whole of it on the page's thread (`prover` in `app.rs` is
+still `InlineProver` there), so the page draws the body and then stops for
+the door's length. The inline seam holds no cancel token, so an edit cannot
+cut it short.
+
+Next step: restate the done-when as "no frame waits for the whole door", or
+close the row on the wording it has.

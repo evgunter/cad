@@ -137,7 +137,7 @@ lists the crate until its number arms are done (TOLD's
 
 ## Read 2026-12-26 (nothing run)
 
-How many of the 42 "production" lines are production: 24. 14 sit in files declared as modules under `#[cfg(test)]`, several through `#[path = "..."]` (`curved_lane_spline_rows.rs`, `offer_rows.rs`, `section_cert_rows.rs`, `section_cert_axis_pose_rows.rs`, `pierce_rows.rs`, `one_record_rows.rs`, `cone_pair_search.rs`, `iso.rs` or its like, `tier3_tests.rs`). Four were in `link/cone_fuzz.rs`, which is no longer there.
+How many of the 42 "production" lines are production: 24. 14 sit in files declared as modules under `#[cfg(test)]`, several through `#[path = "..."]` (`curved_lane_spline_rows.rs`, `offer_rows.rs`, `section_cert_rows.rs`, `section_cert_axis_pose_rows.rs`, `pierce_rows.rs`, `one_record_rows.rs`, `cone_pair_search.rs`, `iso.rs`, `tier3_tests.rs`). Four were in `link/cone_fuzz.rs`, which is no longer there (a `boolean/cone_fuzz.rs` is).
 
 The rest, by file: `shell.rs` 10, `replace_face.rs` 7, `session_box.rs` 3, `props.rs` 2, `contain.rs` 1, `euler.rs` 1. I checked each file's module declaration, and did not open each line.
 

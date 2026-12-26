@@ -131,11 +131,11 @@ One "not checked" of class 1: `Tube::new` (`geom` `cover.rs`) takes `major`
 as an argument, and its comment gives the zero's meaning ("no spine (a
 sphere): its core circle is its centre"). It already turns the read into a
 variant, `Hub::Centre` or `Hub::Core`, so a caller that says which it is
-would remove the read. Its callers were not traced.
+would remove the read. `Cover::sphere` is such a caller: it passes
+`T::zero()` to `Cover::torus`. `Cover::patch`, `tube` and `torus` pass on
+the major radius they are given; whether that can be zero was not traced.
 
-Non-test callers that the classes above do not name, by a search:
-`topo` `solid_contain.rs` (`ray.start()`, class 1's ray), `geom-core`
-`period.rs` (`x - lo` and `x - hi`, class 2's domain end, now what
-`spline_known::corners` reads as `period::domain_end`), `geom-brep`
+Non-test callers that this row does not name, by a search:
+`topo` `solid_contain.rs` (`ray.start()`, class 1's ray), `geom-brep`
 `chart_cover.rs` (two), `contact.rs` (`a - b`), and `certify.rs`
 (`param_end - param_start`, an empty span).

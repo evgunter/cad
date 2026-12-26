@@ -92,3 +92,19 @@ The orchestrator ruled (option C) by `[verdicts]`. The circle × torus door now 
 ## Title (2026-12-24, tracker clean-up)
 
 The title said that the margin reads the floor. It reads the ceiling since 2026-11-09, so nothing unsound is left. What stands is L above: a bound read over each piece, for the root answers the ceiling refuses.
+
+## Read 2026-12-26 (nothing run)
+
+The bound this row calls L looks built, by the unit that moved the door
+onto the conic's distance. `circle_torus::torus_method` now sends a circle
+to `ellipse_torus::torus_walk`, which calls `conic_distance::walk`. On a
+torus that walk steps the quartic but converts it to metres piece by piece:
+its `Fourth::Everywhere` carries
+`per_metre: Some(&|m, w| distance.step_per_metre(radii, m, w))`, read at
+the piece's middle `m` and half-width `w`, not over the whole shell. The
+frame's own `f_per_metre_hi` is 1 with no `residual_reach`, so
+`f_per_metre_surface` and the shell's ceiling are gone from this door.
+
+Next step: re-run the 2026-11-09 near-graze family on the door as it
+stands, to see whether the refused `Miss` and root answers came back. If
+they did, the row likely closes.

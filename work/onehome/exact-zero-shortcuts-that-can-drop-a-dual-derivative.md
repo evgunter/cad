@@ -73,9 +73,12 @@ value, so the question at each is whether the taken branch keeps the tangent):
   (`crates/geom/src/curves.rs`) still return the origin, `reach` and `at`
   where the start's value is zero. The tangent of the start is lost.
   `Ray::new` starts at `T::zero()`, which has none; only `Ray::starting`
-  can bring one. Its production callers are `ray_crossings`
-  (`crates/topo/src/solid_contain.rs`) and two sites in
-  `crates/topo/src/side_reader.rs`.
+  can bring one. The starts read: `aimed_ray`
+  (`crates/topo/src/side_reader.rs`) passes `ball.radius() * -2`, not zero
+  for a ball of any size, and `ray_crossings`
+  (`crates/topo/src/solid_contain.rs`) passes on its caller's, which at its
+  one production call in that file is `T::zero()`. So no start of value
+  zero with a tangent was found at those; the ray's three look latent.
 - `Tube::new` (`crates/geom/src/cover.rs`) now picks a label, `Hub::Centre`
   or `Hub::Core`, and keeps `major` in the tube. The tangent is dropped
   where `Tube::hub` answers `Around::Point`, not in the constructor.

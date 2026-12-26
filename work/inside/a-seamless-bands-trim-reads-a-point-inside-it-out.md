@@ -48,7 +48,9 @@ The trim placement of a point inside a seamless band reads `In`, or refuses. A r
   that reaches the bottom rim first `In`.
 - `test_support_fixtures::seamless_drum` builds the same shape of wall with
   its rims wound opposite ways, and says so in its doc.
-- `test_support_fixtures::seamless_band_on_cone` has the same `mef` steps as
-  `seamless_band`; its rims' axes (`cone_rim`) were not read.
+- `test_support_fixtures::seamless_band_on_cone` has the same `mef` steps, and
+  its `cone_rim` states each circle about `-normal`, so its two rims run
+  opposite ways. `full_rim` takes the same `normal` and uses it for the plane
+  alone, not the circle.
 - Next step: place the row's witness on `seamless_drum`'s wall. `In` there
   would make this row a mis-wound fixture and not a soundness class.

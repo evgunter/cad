@@ -43,7 +43,7 @@ sweep's PR.
 
 ## Read 2026-12-26 (nothing run)
 
-How many `Told::given` sites there are now, outside `told.rs` and tests: few, because crates route through helpers. They are `authored_length`, `authored_angle` and `authored_ratio` (`crates/profile/src/path.rs`), `length` (`crates/sweep/src/blend/mod.rs`), `SizeRole::tell` (`crates/geom-core/src/size.rs`), two in `crates/geom/src/surfaces/cone_slope.rs`, and two lines in `crates/geom-core/src/predicate.rs` (not opened).
+How many `Told::given` sites there are now, outside `told.rs` and tests: few, because crates route through helpers. They are `authored_length`, `authored_angle` and `authored_ratio` (`crates/profile/src/path.rs`), `length` (`crates/sweep/src/blend/mod.rs`), `SizeRole::tell` (`crates/geom-core/src/size.rs`), two in `crates/geom/src/surfaces/cone_slope.rs`, and two in `crates/geom-core/src/predicate.rs`, which use `Told::given_reading` for ε_in, so a gate would have to name that constructor as well.
 
 What that means for the candidates: a gate over `Told::given` whose argument is not a parameter of the enclosing function would pass the helpers, since each one's argument is its own parameter. It would have to follow the helpers' callers. `SizeRole` moves the choice to a value the caller passes, and does not check it either.
 

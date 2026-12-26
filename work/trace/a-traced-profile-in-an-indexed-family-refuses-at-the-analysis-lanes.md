@@ -45,4 +45,6 @@ nominal evaluation (`nominal_ev`) is built wherever `doc_reads_a_trace` holds
 at such a lane, so it holds this family, member by member.
 What is missing is a `Results` over that evaluation seen from one member, as
 the lane's own results are by `overlay.at(&bound)`. So a second evaluation
-of the member is likely not needed. Not looked at: how the overlay is typed.
+of the member is likely not needed: `Overlay` (`eval/members.rs`) is generic
+over the scalar, so one over the nominal results can be built the same way and
+its view at the member handed to the closure in place of `None`.

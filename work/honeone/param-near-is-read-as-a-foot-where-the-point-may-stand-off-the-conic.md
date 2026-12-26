@@ -29,4 +29,13 @@ the point on the carrier. Sites read against it:
 - Reads worst against the contract: `shell.rs` `strictly_inside`, whose doc
   says where the corner *projects* onto the stretch. It is right on a line
   or a circle; whether a band's seam can be an ellipse was not traced.
-The next step is the callers of those five.
+Callers of two, read after:
+- `point_param` has two in `reduce.rs`. `split_other_at_point` reads a
+  circle through `Curve3::on_carrier` and refuses a point off it, but sends
+  every other carrier, an ellipse included, straight to `point_param` with
+  no reading of its own. The other caller asks after `FaceContainment::OnEdge`,
+  so its point is on the edge within the band, and only there.
+- `half_plane` in `overlap.rs` is also asked at a point read on the edge
+  (`edge_corners`), within the band and no nearer.
+So the first place a point off an ellipse would go unread is
+`split_other_at_point`. The other three's callers are still to read.

@@ -62,3 +62,20 @@ refuses `RingPairNestingUndecided` at `validate`:
 pins it. A disc nested in the triangle is still refused definitely,
 from the disc's own vertex. Lifting the refusal for such a loop turns
 that row's second half from an undecided refusal into a pass.
+
+## Read 2026-12-26 (nothing run)
+
+- The refusal is no longer where the row points. `containment.rs` has no
+  `loop_points` and no "whole-turn scaffold circle" text. A loop is built by
+  `containment::carrier_loop`, where a circle goes through `ConicArc::of`, and
+  the refusals left for a conic are `WoundPastPeriod` (as `CorruptLoop`) and
+  an escalated span.
+- The planar case of 2026-12-17 has moved.
+  `check_9_reads_a_whole_turn_disc_ring_against_another_ring` now asserts that
+  the disc beside the triangle "is read as its circle and passes".
+- For the box, `solid_contain.rs` has a row that asks boxed points of
+  `seamless_drum`, whose caps are each one whole-turn circle:
+  `a_boxed_query_of_a_drum_answers_as_its_points`. The drum's radius and height
+  go in as fixed values there; a boxed radius was not looked for.
+- So the row is likely answered. Next step: a cap with a boxed radius asked
+  through `point_in_solid`; close the row if it answers.

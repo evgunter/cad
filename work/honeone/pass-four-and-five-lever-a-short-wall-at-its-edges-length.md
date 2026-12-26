@@ -59,3 +59,13 @@ answered, the conservative course is arm 2's: read a wall by the wedge
 reading only where it runs at least the edge's length, and otherwise
 fall to the touch analysis (`touch_reading`) or refuse in band. Pin the
 bodies above.
+
+## Read 2026-12-26 (nothing run)
+
+Are the two passes still unguarded? Yes. `edge_in_face_sides` reads each wall at `Lever::unsourced(w.arm)`, the edge's length, and asks `strictly_inside`, with no question about how far the wall runs. `ee_overlap_sides` goes to `line_wedges` the same way. `wedges_answer_alone` is asked in arm 2's touch reading only.
+
+How far each could take arm 2's course:
+- **Pass 4 can.** `edge_in_face_sides` has `body` and `geo`, already ends in `touch_reading` where the sides do not decide, and is only reached for edges whose walls are not curved. Asking `wedges_answer_alone` with the edge and the face before its first reading is a local change.
+- **Pass 5 needs more.** `ee_overlap_sides` and `ee_wedges` take no `Geo`, are bounded by `T: Decide` alone where `wedges_answer_alone` needs `ScalarLanes`, and have no touch analysis to fall to: their readings end as an overlap, disjoint, or `CoincidentWedgesOverlapUndecided`. So its conservative course is the undecided finding, unless arm 2's coincident-edge reading is brought in.
+
+Passes over a curved face no longer go through this lever for the walls: `wall_beside` levers at the lesser run of the wall and the face. `strictly_inside` is still asked before it there.

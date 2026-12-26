@@ -24,9 +24,10 @@ counted. `plane` can ask it, and drop the sense, as it does for a flip.
 ## Read 2026-12-26 (nothing run)
 
 Still so: `coincide::plane` returns the pose itself as soon as
-`plane.role.is_some()`. It has two callers, and both lose the proof:
-`on_its_tool` (a crossing vertex or section edge on its tool) and the
-section-face arm of `walk`.
+`plane.role.is_some()`. Four places read it, and all take that answer:
+`on_its_tool` (a crossing vertex or section edge on its tool), the
+section-face and mirror arms of `walk`, and `constructions` for a row's
+`NamedCell::Tool`. One change in `plane` reaches all four.
 
 `stated::pose_at` answers both shapes the row names: a `Flag` read through
 `PoseRole::Plane` is its face's construction, and a `Cut` read through that

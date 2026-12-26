@@ -45,11 +45,12 @@ The refusal lives on PYDOOR's ground (`crates/pncad/src/workspace.rs`); the row 
 
 Is the index the only thing in the way? No, the refusal is made twice
 (`crates/pncad/src/workspace.rs`): `save_at_path` refuses where the index
-gives the path to another id, and the landing below it refuses again where
+gives the path to another id, and `replaced`, asked as the save lands, refuses again where
 the file's own header names another id. So dropping the old document from the
 index does not by itself let the save land; replacing needs a yes that
 reaches both.
 
-`Replaces`, which the save already takes, does not carry one: its
-`Replaces::Head` is a head expected of the *same* document, and is compared
-only after the header's id has matched.
+`Replaces`, which the save already takes, does not carry one. Its
+`Replaces::Overwrite` is about which head of the *same* document is written
+over, and `Workspace::replaced` refuses another id in the file's header
+whichever `Replaces` it is given.

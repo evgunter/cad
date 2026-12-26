@@ -39,4 +39,7 @@ stay in topo. What the rest still reads from topo is
 `crate::validate::decide`, `crate::cover::piece_reach_bounds` (the levers
 in `ray_crossings`, `ray_crossings_to` and `arc_reach`) and
 `crate::face_normal::surface_outward_normal` (`crossing`). Those are what
-a move has to settle first, besides rule 1's question.
+a move has to settle first, besides rule 1's question. On that question:
+outside `trace.rs` and its tests, the crossing doors' callers found by grep
+are in `crates/editor-core/src/trace.rs` (`ray_crossings_to`,
+`circle_crossings_to`, `plane_misses`), and none is in the boolean.
