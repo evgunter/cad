@@ -206,7 +206,7 @@ fn placements() -> Vec<Placement> {
 fn half_disc() -> LoopProgram<Formula> {
     let p = |x: f64, y: f64| [len(x), len(y)];
     LoopProgram::Chain(vec![
-        ProgramStep::At(p(0.0, -PIP_R)),
+        ProgramStep::Start(p(0.0, -PIP_R)),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(p(0.0, PIP_R)),
             b: scl(1.0),

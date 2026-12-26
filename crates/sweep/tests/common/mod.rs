@@ -371,7 +371,7 @@ pub mod departure_floor;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use profile::{Open, Profile, SketchPlane, Start};
+use profile::{Profile, SketchPlane, Start, start};
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{ProfileLoop, Section};
@@ -522,7 +522,7 @@ pub fn three_arc(centre: Point2<f64>, radius: f64, first: f64) -> ProfileLoop<f6
 /// the join refuses when another solid's wall lies on that line.
 pub fn rounded(w: f64, h: f64, r: f64) -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)

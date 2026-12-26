@@ -527,7 +527,7 @@ fn stadium(within: f64) -> Fixture {
     let (doc, wide) = var(doc, "D", 2.0, within);
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(long.clone()),
         ProgramStep::Tangent,
@@ -744,7 +744,7 @@ fn steps<T: Real>(sides: &[Side<T>], written: Written) -> Vec<Step<T>> {
     let flat = |p: Point3<T>| Point2::new(p.x, p.y);
     let n = sides.len();
     let first = &sides[1];
-    let mut out = vec![Step::At(flat(first.start))];
+    let mut out = vec![Step::Start(flat(first.start))];
     for i in 0..n {
         let side = &sides[(1 + i) % n];
         assert_eq!(side.joint, LoopJointKind::Tangent);

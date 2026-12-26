@@ -1363,7 +1363,7 @@ mod tests {
             .collect();
         steps.insert(
             0,
-            crate::ProgramStep::At(crate::test_support::len2(square[0])),
+            crate::ProgramStep::Start(crate::test_support::len2(square[0])),
         );
         let profile = crate::Node::Profile(crate::ProfileProgram {
             loops: vec![crate::LoopProgram::Chain(steps)],

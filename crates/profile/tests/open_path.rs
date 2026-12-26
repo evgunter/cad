@@ -14,8 +14,8 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::test_support::{every_state, prefix};
 use profile::{
-    Bulge, End, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
-    Step, TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording,
+    Bulge, End, JointKind, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start, Step,
+    TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording, start,
 };
 
 fn tol() -> Tol {
@@ -100,7 +100,7 @@ fn pinned(built: Result<OpenPath<f64>, PathError<f64>>) -> PlanarChain<f64> {
 
 fn line_only() -> Result<OpenPath<f64>, PathError<f64>> {
     let t = tol();
-    Open.at(Point2::new(1.0, 1.0))
+    start(Point2::new(1.0, 1.0))
         .angle(FRAC_PI_2, t)?
         .line(3.0, t)?
         .end(t)
@@ -128,7 +128,7 @@ fn a_line_only_path_is_one_leg_with_no_joint() {
 fn an_arc_only_path_is_one_arc_leg_with_its_carrier() {
     let t = tol();
     let c = pinned(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .arc_to(
                 Bulge {
                     p: Point2::new(2.0, 0.0),
@@ -151,7 +151,7 @@ fn an_arc_only_path_is_one_arc_leg_with_its_carrier() {
 fn a_tangent_chain_of_lines_and_arcs_declares_each_joint() {
     let t = tol();
     let c = pinned(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
             .map(|tip| tip.tangent())
@@ -189,7 +189,7 @@ fn a_tangent_chain_of_lines_and_arcs_declares_each_joint() {
 fn an_authored_turn_is_a_corner() {
     let t = tol();
     let c = pinned(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
             .and_then(|tip| tip.turn(FRAC_PI_2, t))
@@ -212,7 +212,7 @@ fn an_authored_turn_is_a_corner() {
 fn a_zero_fit_fillet_leaves_the_leg_end_tangent() {
     let t = tol();
     let c = pinned(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
             .and_then(|tip| tip.tangent().fillet(1.0, t))
@@ -236,7 +236,7 @@ fn a_zero_fit_fillet_leaves_the_leg_end_tangent() {
 fn a_cusp_is_its_own_joint_kind() {
     let t = tol();
     let c = pinned(
-        Open.at(Point2::new(0.0, 4.0))
+        start(Point2::new(0.0, 4.0))
             .angle(-FRAC_PI_2, t)
             .and_then(|tip| tip.line(2.0, t))
             .and_then(|tip| tip.turn(FRAC_PI_2, t))
@@ -272,7 +272,7 @@ fn a_cusp_is_its_own_joint_kind() {
 fn a_filleted_corner_lowers_to_its_runs_and_arc() {
     let t = tol();
     let c = pinned(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
             .and_then(|tip| tip.tangent().fillet(0.5, t))
@@ -293,8 +293,7 @@ fn a_filleted_corner_lowers_to_its_runs_and_arc() {
 /// a point the program may stop at, or not.
 fn fillet_prefix() -> Vec<Step<f64>> {
     let t = tol();
-    let tip = Open
-        .at(Point2::new(0.0, 0.0))
+    let tip = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|tip| tip.line(2.0, t))
         .and_then(|tip| tip.tangent().fillet(0.5, t))
@@ -307,7 +306,7 @@ fn fillet_prefix() -> Vec<Step<f64>> {
 #[test]
 fn a_path_ends_only_at_a_leg_end() {
     let program = fillet_prefix();
-    // [at, angle, line, tangent, fillet, toward, to]: stopping after
+    // [start, angle, line, tangent, fillet, toward, to]: stopping after
     // `fillet` leaves its line arrival side open, after `toward` its
     // anchor unbound; stopping after `angle` or `tangent` leaves a
     // direction with no leg.
@@ -403,8 +402,7 @@ fn a_record_that_is_not_the_programs_refuses_the_guided_path() {
 #[test]
 fn a_closed_program_is_not_a_path_and_an_open_one_is_not_a_loop() {
     let t = tol();
-    let square = Open
-        .at(Point2::new(0.0, 0.0))
+    let square = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|tip| tip.line(1.0, t))
         .and_then(|tip| tip.turn(FRAC_PI_2, t))
@@ -460,8 +458,7 @@ fn holds(x: Interval, v: f64) -> bool {
 #[test]
 fn an_interval_lane_replays_the_f64_path_under_its_record() {
     let t = tol();
-    let mixed = Open
-        .at(Point2::new(0.0, 0.0))
+    let mixed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|tip| tip.line(2.0, t))
         .and_then(|tip| tip.tangent().fillet(0.5, t))

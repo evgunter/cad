@@ -17,8 +17,8 @@ use common::tol;
 use geom_core::{Point2, Tol};
 use profile::path::program::replay_drawn;
 use profile::{
-    ArcData, CornerReason, CornerWindow, Deferral, Gate, Open, PathError, PathErrorKind,
-    ReplayError, ReplayErrorKind, Start, Step, Target, replay,
+    ArcData, CornerReason, CornerWindow, Deferral, Gate, PathError, PathErrorKind, ReplayError,
+    ReplayErrorKind, Start, Step, Target, replay, start,
 };
 
 const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
@@ -37,7 +37,7 @@ fn p(x: f64, y: f64) -> Point2<f64> {
 /// its levers are both anchors and the radius.
 fn outrun() -> Vec<Step<f64>> {
     vec![
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(1.0),
         Step::Tangent,
@@ -124,8 +124,7 @@ fn a_fillet_refused_at_its_arrival_is_filed_against_its_own_step() {
 
     // The typed surface the replay drives raises the same refusal.
     let t = Tol::witness();
-    let typed = Open
-        .at(p(0.0, 0.0))
+    let typed = start(p(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.line(1.0, t))
         .and_then(|x| x.tangent().fillet(5.0, t))
@@ -147,7 +146,7 @@ fn flattened() -> Vec<Step<f64>> {
     let theta = 1e-3;
     let radius = 0.5 * tol().eps() / theta;
     vec![
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Fillet { radius },
         Step::At(p(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin())),
@@ -186,8 +185,7 @@ fn a_fillet_its_stored_form_cannot_hold_is_filed_against_its_own_step_at_the_clo
 
     let t = tol();
     let theta = 1e-3;
-    let typed = Open
-        .at(p(0.0, 0.0))
+    let typed = start(p(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.fillet(0.5 * t.eps() / theta, t))
         .and_then(|x| x.at(p(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin()), t))
@@ -241,7 +239,7 @@ fn a_corner_behind_the_arrival_anchor_is_the_arrivals_refusal() {
 #[test]
 fn an_arc_leg_on_an_open_fillet_is_the_legs_refusal() {
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
         Step::Tangent,
@@ -263,7 +261,7 @@ fn an_arc_leg_on_an_open_fillet_is_the_legs_refusal() {
 #[test]
 fn the_second_of_two_fillets_is_named_when_it_refuses() {
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
         Step::Tangent,
@@ -289,7 +287,7 @@ fn the_second_of_two_fillets_is_named_when_it_refuses() {
 #[test]
 fn a_seam_fillet_refused_by_the_close_says_the_close() {
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
         Step::LineTo(Target::Point(p(4.0, 4.0))),
@@ -313,7 +311,7 @@ fn a_seam_fillet_refused_by_the_close_says_the_close() {
 #[test]
 fn a_cusp_just_after_a_resolution_is_not_the_fillets() {
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
         Step::Tangent,
@@ -352,7 +350,7 @@ fn a_junction_read_at_a_fillets_run_in_is_not_the_fillets() {
     let corner = p(10.0 + along * delta.cos(), along * delta.sin());
     let anchor = p(corner.x - 5.0 * delta.sin(), corner.y + 5.0 * delta.cos());
     let steps = [
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(10.0),
         Step::Turn(delta),

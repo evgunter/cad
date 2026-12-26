@@ -254,7 +254,7 @@ fn ring(r: &mut Recorder, (inner, outer): (f64, f64), (lo, hi): (f64, f64)) -> R
     revolved(
         r,
         vec![
-            ProgramStep::At(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo])),
             to(outer, lo),
             to(outer, hi),
             to(inner, hi),

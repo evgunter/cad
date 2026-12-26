@@ -26,7 +26,7 @@
 //! let scl = |s: f64| Formula::scalar(s).expect("a finite number");
 //! // Up from (0, -1/4) until the line leaves the traced face, then
 //! // along the trace, to x = 1, and home.
-//! let footprint = Chain::at(len(0.0), len(-0.25))
+//! let footprint = Chain::start(len(0.0), len(-0.25))
 //!     .toward(scl(0.0), scl(1.0))
 //!     .line_to(ProgramTarget::OnTrace {
 //!         face: 0,
@@ -123,9 +123,9 @@ pub struct Chain {
 impl Chain {
     /// A chain starting at `(x, y)`.
     #[must_use]
-    pub fn at(x: Formula, y: Formula) -> Self {
+    pub fn start(x: Formula, y: Formula) -> Self {
         Self {
-            steps: vec![ProgramStep::At([x, y])],
+            steps: vec![ProgramStep::Start([x, y])],
         }
     }
 

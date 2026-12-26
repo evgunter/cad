@@ -42,7 +42,7 @@ use core::f64::consts::PI;
 use pncad::authoring::{p2, v3, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point2, RigidMotion, Tol, Vec2};
-use pncad::prelude::{EdgeTurn, Open, Start, fillet_edges, query};
+use pncad::prelude::{EdgeTurn, Start, fillet_edges, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanResult, EdgeKey};
@@ -72,7 +72,7 @@ const SLACK: f64 = 1e-12;
 
 /// A semicircle about `(0, y)` of radius `r`, closed along the axis.
 fn semicircle(r: f64, y: f64, tol: Tol) -> ConstructedLoop<f64> {
-    Open.at(Point2::new(0.0, y - r))
+    start(Point2::new(0.0, y - r))
         .arc_to(
             Center {
                 c: Point2::new(0.0, y),

@@ -46,7 +46,7 @@
 use crate::common::rounded_rect;
 use geom_core::{Arc2, Point2, Real, Tol};
 use profile::{
-    Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, lift_checked,
+    Fidelity, LiftOutcome, ProfileLoop, RawLoop, Segment, Start, lift_checked, start,
     test_support::bulge_loop,
 };
 
@@ -377,8 +377,7 @@ fn r2_the_lattice_square_is_the_retired_polygon_sugars_table() {
         Point2::new(1.0, 1.0),
         Point2::new(0.0, 1.0),
     ];
-    let authored: ProfileLoop<f64> = Open
-        .at(pts[0])
+    let authored: ProfileLoop<f64> = start(pts[0])
         .line_to(pts[1], tol)
         .unwrap()
         .line_to(pts[2], tol)

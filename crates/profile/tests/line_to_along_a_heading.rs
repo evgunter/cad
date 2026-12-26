@@ -10,7 +10,7 @@ use core::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use profile::path::program::{Pen, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
-use profile::{ArcSide, Open, PartialPath, PathError, PathErrorKind, Start, Sweep};
+use profile::{ArcSide, PartialPath, PathError, PathErrorKind, Start, Sweep, start};
 
 test_utils::gated_to![
     "crates/profile/src/path.rs",
@@ -50,7 +50,7 @@ fn outcome(leg: LegEnd) -> Result<(u64, u64), PathErrorKind> {
 
 /// East of the origin, one metre long.
 fn east_leg() -> PartialPath<f64, HasPos<WithIncoming>, NoAng> {
-    Open.at(p(0.0, 0.0)).line_to(p(1.0, 0.0), tol()).unwrap()
+    start(p(0.0, 0.0)).line_to(p(1.0, 0.0), tol()).unwrap()
 }
 
 /// **The target is on the bound ray, or the leg refuses**, from the entry
@@ -60,7 +60,7 @@ fn east_leg() -> PartialPath<f64, HasPos<WithIncoming>, NoAng> {
 fn a_target_is_checked_against_a_written_heading() {
     let (eps, k) = (tol().eps(), tol().k());
     let from_the_entry = |q| {
-        Open.at(p(1.0, 0.0))
+        start(p(1.0, 0.0))
             .angle(FRAC_PI_2, tol())
             .unwrap()
             .line_to(q, tol())
@@ -198,7 +198,7 @@ fn a_cusp_leaves_to_a_point_off_an_arc_only() {
 #[test]
 fn a_bound_arrival_runs_on_to_the_point() {
     let arrival = || {
-        Open.at(p(0.0, 0.0))
+        start(p(0.0, 0.0))
             .toward(1.0, 0.0, tol())
             .unwrap()
             .fillet(0.5, tol())
@@ -225,8 +225,7 @@ fn a_bound_arrival_runs_on_to_the_point() {
         Err(PathErrorKind::NonpositiveLeg)
     );
     // The entry stands on the arrival's line, so the leg closes.
-    let onto_the_start = Open
-        .at(p(0.0, 0.0))
+    let onto_the_start = start(p(0.0, 0.0))
         .toward(1.0, 0.0, tol())
         .unwrap()
         .line(4.0, tol())
@@ -254,7 +253,7 @@ fn a_directed_leg_closes_at_the_start() {
     // From the entry heading `first`, round to (0, 1), on the y axis, or
     // to (-1, 0), on the x axis.
     let round = |first: (f64, f64), to: Point2<f64>| {
-        Open.at(p(0.0, 0.0))
+        start(p(0.0, 0.0))
             .toward(first.0, first.1, tol())
             .unwrap()
             .line(1.0, tol())
@@ -296,7 +295,7 @@ fn a_directed_leg_closes_at_the_start() {
         .loop_;
     assert!(lp.constructed_joints().contains(&0));
 
-    let bare = || Open.at(p(0.0, 0.0)).angle(0.3, tol()).unwrap();
+    let bare = || start(p(0.0, 0.0)).angle(0.3, tol()).unwrap();
     for (what, got) in [
         ("Start", bare().line_to(Start, tol())),
         ("arriving", bare().line_to(Start.arrives_tangent(), tol())),
@@ -307,8 +306,7 @@ fn a_directed_leg_closes_at_the_start() {
             "{what}: nothing is drawn"
         );
     }
-    let said = Open
-        .at(p(0.0, 0.0))
+    let said = start(p(0.0, 0.0))
         .line_to(Start, tol())
         .expect_err("from the entry itself")
         .to_string();
@@ -324,7 +322,7 @@ fn a_directed_leg_closes_at_the_start() {
 fn a_close_that_misses_the_start_moves_the_leg() {
     let (south, east) = ((0.0, -1.0), (1.0, 0.0));
     let round = |to: Point2<f64>| {
-        Open.at(p(0.0, 0.0))
+        start(p(0.0, 0.0))
             .toward(east.0, east.1, tol())
             .unwrap()
             .line(1.0, tol())
@@ -399,8 +397,7 @@ fn a_seam_is_read_over_the_directed_close() {
         (3.0 * k * eps, None),
     ] {
         let len = margin / turn.sin();
-        let closed = Open
-            .at(p(0.0, 0.0))
+        let closed = start(p(0.0, 0.0))
             .toward(1.0, 0.0, tol())
             .unwrap()
             .line(1.0, tol())

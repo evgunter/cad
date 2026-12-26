@@ -27,7 +27,7 @@ use std::f64::consts::FRAC_PI_2;
 use sweep::ExtrudeSide;
 
 use geom_core::{Point2, Point3, Tol, Vec2};
-use profile::{ClosedLoop, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start};
+use profile::{ClosedLoop, Profile, ProfileLoop, RawLoop, SketchPlane, Start, start};
 use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{AtRestBody, Body, BooleanError, EdgeKey, FaceKey, union, validate_closed};
@@ -39,7 +39,7 @@ use crate::common::stations::{construction_state, cut_stations, joined, station_
 /// straight continuation to `(2, 0)`: five vertices, four corners, and
 /// segments 0 and 1 declared to share one carrier.
 fn subdivided_square(t: Tol) -> ClosedLoop<f64> {
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -224,8 +224,7 @@ fn a_stationed_prism_is_construction_state_until_joined() {
 /// with both stations cut back into both rims of the run's wall: each
 /// cap rim along the bottom side is three collinear edges.
 fn twice_stationed_prism(t: Tol) -> Body<f64> {
-    let lp: ProfileLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -309,8 +308,7 @@ fn a_rim_joined_twice_reads_through_both_joins() {
 #[test]
 fn revolved_continuation_builds_one_wall_per_run_and_unions_as_built() {
     let t = Tol::witness();
-    let lp: ProfileLoop<f64> = Open
-        .at(Point2::new(1.0, 0.0))
+    let lp: ProfileLoop<f64> = start(Point2::new(1.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)

@@ -68,7 +68,7 @@
 
 use pncad::authoring::polygon;
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
-use pncad::prelude::{Bulge, Open, Start, Via};
+use pncad::prelude::{Bulge, Start, Via, start};
 use pncad::profile::SketchPlane;
 use pncad::profile::{ConstructedLoop, ConstructedSegment};
 use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry};
@@ -92,8 +92,7 @@ fn chain(s: f64, tol: Tol) -> Section<ConstructedLoop<f64>> {
     // the apex at x = 2 + 0.125, y = 0.5 — and bulge_from_via returns
     // 0.25 back from it.
     let p = |x: f64, y: f64| Point2::new(x * s, y * s);
-    let loop_ = Open
-        .at(p(0.0, 0.0))
+    let loop_ = start(p(0.0, 0.0))
         .line_to(p(2.0, 0.0), tol)
         .and_then(|t| {
             t.arc_to(
@@ -194,8 +193,7 @@ pub fn narration(tol: Tol) {
     // borrowed from a closed arc-and-chord loop authored only to read
     // its first segment back, and converted by hand (`segment_curve`).
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(3.0, 3.0));
-    let lp: ConstructedLoop<f64> = Open
-        .at(a)
+    let lp: ConstructedLoop<f64> = start(a)
         .arc_to(Bulge { p: b, b: 0.4 }, tol)
         .and_then(|t| t.line_to(Start, tol))
         .expect("the arc-and-chord loop authors")

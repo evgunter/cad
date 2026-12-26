@@ -432,7 +432,7 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
         };
         let mut program: ProfileNode = Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::Start([len(0.0), len(0.0)]),
                 ProgramStep::ArcFilletArc {
                     spec,
                     radius: len(0.5),

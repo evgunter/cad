@@ -199,7 +199,7 @@ fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
 /// revolve axis.
 pub fn half_disc_program() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -PIP_R])),
+        ProgramStep::Start(len2([0.0, -PIP_R])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, PIP_R])),
             b: scl(1.0),

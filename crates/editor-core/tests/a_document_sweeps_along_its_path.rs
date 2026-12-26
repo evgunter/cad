@@ -182,7 +182,7 @@ fn swept(
     steps: Vec<ProgramStep<editor_core::Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let mut chain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);

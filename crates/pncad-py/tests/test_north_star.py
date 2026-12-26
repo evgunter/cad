@@ -72,6 +72,7 @@ from pncad import (
     mm,
     rad,
     rectangle,
+    start,
 )
 
 from placing import against as joined
@@ -470,7 +471,7 @@ class TestSoapdish(unittest.TestCase):
         low = (self.RIM + self.SLOT / 2) * mm
         high = (self.WIDTH - self.RIM - self.SLOT / 2) * mm
         return (
-            Open.at((right, low))
+            start((right, low))
             .line_to((right, high))
             .tangent()
             .arc_to(End((left, high)))
@@ -776,7 +777,7 @@ class TestBracket(unittest.TestCase):
     @staticmethod
     def outline():
         return (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((3 * m, 0 * m))
             .line_to((3 * m, 1 * m))
             .toward(-1.0, 0.0)  # west, exactly
@@ -865,7 +866,7 @@ class TestVase(unittest.TestCase):
 
     def test_vase_matches_the_derived_closed_form(self):
         outline = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((1.2 * m, 0 * m))
             .line_to((1.2 * m, 0.3 * m))
             .arc_to(Via((1.3 * m, 0.8 * m), (0.5 * m, 2.0 * m)))
@@ -899,7 +900,7 @@ class TestSheave(unittest.TestCase):
     surface cannot express.)"""
 
     def test_sheave_matches_the_scene_oracle(self):
-        tip = Open.at((0.4 * m, 0 * m))
+        tip = start((0.4 * m, 0 * m))
         for x, y in [(0.9, 0.0), (0.9, 0.25), (1.6, 0.25), (1.6, 0.0),
                      (2.0, 0.0), (2.1, 0.2)]:
             tip = tip.line_to((x * m, y * m))
@@ -937,7 +938,7 @@ class TestBossplate(unittest.TestCase):
     def test_bossplate_matches_the_scene_oracle(self):
         doc = Doc()
         plate_outline = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((4 * m, 0 * m))
             .line_to((4 * m, 4 * m))
             .line_to((0 * m, 4 * m))
@@ -979,7 +980,7 @@ class TestSnowman(unittest.TestCase):
 
     def ball(self, doc, axis, r, y):
         semicircle = (
-            Open.at((0 * m, (y - r) * m))
+            start((0 * m, (y - r) * m))
             .arc_to(Center(c=(0 * m, y * m), winding=ArcSweep.Ccw, p=(0 * m, (y + r) * m)))
             .line_to(Start)
         )
@@ -1427,7 +1428,7 @@ def loop_of(points):
     """A closed polygonal loop through `points`, in metres — the
     Python spelling of the Rust façade's `authoring::polygon` door,
     said one leg at a time because the lattice is what Python binds."""
-    chain = Open.at((points[0][0] * m, points[0][1] * m))
+    chain = start((points[0][0] * m, points[0][1] * m))
     for x, y in points[1:]:
         chain = chain.line_to((x * m, y * m))
     return chain.line_to(Start)
@@ -1789,7 +1790,7 @@ class DieScene:
         LIB-DIETOOL executed the natural chart and retired it here
         too."""
         half = (
-            Open.at((0 * m, -self.PIP_R * m))
+            start((0 * m, -self.PIP_R * m))
             .arc_to(Bulge((0 * m, self.PIP_R * m), 1.0))
             .line_to(Start)
         )
@@ -2118,7 +2119,7 @@ class TestRocker(unittest.TestCase):
 
     def outline(self):
         return (
-            Open.at((5.05 * m, -1.6 * m))
+            start((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(self.BLEND, Center(self.BOSS_C, ArcSweep.Ccw, (8.5 * m, 0 * m)))
             .tangent().arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
@@ -2148,7 +2149,7 @@ class TestRocker(unittest.TestCase):
         x1 = kx + self.KEY_SLOT
         lo, hi = ky - self.KEY_W, ky + self.KEY_W
         return (
-            Open.at((x0 * m, hi * m))
+            start((x0 * m, hi * m))
             .arc_to(Center((kx * m, ky * m), ArcSweep.Ccw, (x0 * m, lo * m)))
             .line_to((x1 * m, lo * m))
             .line_to((x1 * m, hi * m))
@@ -2445,7 +2446,7 @@ class TestSDuct(unittest.TestCase):
             Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))])
         )
         s = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .angle(0 * deg)
             .arc_to(End((r * m, r * m)))
             .tangent()
@@ -2530,7 +2531,7 @@ class TestKlein(unittest.TestCase):
             return (xy[0] * m, xy[1] * m)
 
         return (
-            Open.at((md["ri"] * m, self.ZTOP * m))
+            start((md["ri"] * m, self.ZTOP * m))
             .toward(0.0, -1.0)
             .fillet((self.RF + half) * m)
             .toward(md["dir"][0], md["dir"][1])
@@ -2570,7 +2571,7 @@ class TestKlein(unittest.TestCase):
         the bottle's axis on a 90 degree one bending right, each of
         radius RLOOP. `legs` is how many of the two to draw."""
         r = self.RLOOP
-        over = Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((-r * m, r * m)))
+        over = start((0 * m, 0 * m)).angle(0 * deg).arc_to(End((-r * m, r * m)))
         return over.end() if legs == 1 else over.tangent().arc_to(End((-2 * r * m, 0 * m))).end()
 
     def loop(self, doc, legs=2):
@@ -2672,7 +2673,7 @@ class TestBudfillet(unittest.TestCase):
 
     def sharp(self, doc):
         meridian = (
-            Open.at((self.BORE * m, 0 * m))
+            start((self.BORE * m, 0 * m))
             .line_to((self.GLOBE * m, 0 * m))
             .arc_to(
                 Center(
@@ -3010,7 +3011,7 @@ class TestTeapot(unittest.TestCase):
         belly are ONE arc about a centre ON the axis, which makes the
         wall a sphere zone."""
         return (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((self.R_FOOT * m, 0 * m))
             .line_to((self.R_FOOT * m, self.Y_FOOT * m))
             .arc_to(
@@ -3029,7 +3030,7 @@ class TestTeapot(unittest.TestCase):
         annulus, vent bore — ANNULAR, which is what makes its latitude
         rims closed edges."""
         return (
-            Open.at((self.R_VENT * m, self.LID_BASE * m))
+            start((self.R_VENT * m, self.LID_BASE * m))
             .line_to((self.R_FLANGE * m, self.LID_BASE * m))
             .line_to((self.R_NECK * m, self.Y_FLANGE * m))
             .arc_to(
@@ -3657,7 +3658,7 @@ class TestTorusvessel(unittest.TestCase):
         the axis, upper shoulder, neck, mouth disc — then the sealed
         hollow, which is `Node.shell` with nothing designated open."""
         meridian = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((self.R_FOOT * m, 0 * m))
             .line_to((self.R_FOOT * m, self.Y_FOOT * m))
             .line_to((self.R_BAND * m, self.Y_FOOT * m))
@@ -3745,7 +3746,7 @@ class TestTwopeg(unittest.TestCase):
         combined with it."""
         x, y, _ = self.PLATE
         outline = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((x * m, 0 * m))
             .line_to((x * m, y * m))
             .line_to((0 * m, y * m))
@@ -3859,7 +3860,7 @@ class TestClevis(unittest.TestCase):
         foot = doc.insert(Node.extrude(foot, 1 * m))
         r, pin = self.EAR_R, self.PIN_Y
         ear = (
-            Open.at((-r * m, foot_h * m))
+            start((-r * m, foot_h * m))
             .line_to((r * m, foot_h * m))
             .line_to((r * m, pin * m))
             .tangent()
@@ -4829,7 +4830,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         keyed on and NO spelling refusal — the same `.at().toward()`
         pair completes the arrival whatever the departure rode."""
         loop = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .toward(1.0, 0.0)
             .fillet(0.5 * m)
             .at((3 * m, 3 * m))

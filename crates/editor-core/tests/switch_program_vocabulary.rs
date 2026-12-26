@@ -218,7 +218,8 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
 /// same-mode sweep says nothing about a step whose two specs differ.
 fn chain_steps() -> Vec<ProgramStep<Formula>> {
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::At(len2([0.5, 0.25])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -326,7 +327,7 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
 fn traced_steps() -> Vec<ProgramStep<Formula>> {
     use editor_core::{TraceCrossing, TracePassage, TraceSense};
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::LineTo(ProgramTarget::OnTrace {
             face: 0,
@@ -480,7 +481,8 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         ProgramStep::LineTo(target)
         | ProgramStep::EllipseTo { target, .. }
         | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
-        ProgramStep::At(_)
+        ProgramStep::Start(_)
+        | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
         | ProgramStep::Tangent
@@ -709,7 +711,8 @@ fn every_target_form_is_a_document_program() {
             .filter_map(|s| s.target())
             .map(profile::Target::kind)
             .collect(),
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
@@ -802,7 +805,8 @@ fn every_arc_mode_is_a_document_program() {
         // Named rather than swept into a trailing arm: which verbs
         // carry an arc spec is what this clause assumes, so a verb
         // that gains one is adjudicated here.
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
@@ -1383,8 +1387,8 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         _ => (None, None),
     };
     match (step, arg) {
-        (S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
-        (S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
@@ -1664,7 +1668,8 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Left",
     "Right",
     // `ProgramTarget`. (`Angle` above is a step verb and a dimension
-    // both; `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
+    // both, and `Start` here a step verb and a target;
+    // `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
     // this is a set of TOKENS, not a table keyed by vocabulary.)
     "Point",
     "Start",

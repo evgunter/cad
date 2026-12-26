@@ -243,7 +243,9 @@ pub enum ProgramTarget<S = crate::VarId> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProgramStep<S = crate::VarId> {
-    /// `.at(p)`.
+    /// `start(p)`: the chain's first step.
+    Start([S; 2]),
+    /// `.at(p)`: a fillet's arrival anchor.
     At([S; 2]),
     /// `.angle(θ)` (radians).
     Angle(S),
@@ -1406,9 +1408,9 @@ pub enum ProgramRefusal {
     },
     /// The steps walk the lattice, and the replay refuses their order
     /// at every value (`profile::OrderFault`): an arc leg off a
-    /// fillet's open arrival, a far-end anchor with none open, a seam
-    /// fillet over an arc first side, a chain closed by its first leg,
-    /// a `circle_split` count outside `2..=u32::MAX`.
+    /// fillet's open arrival, a seam fillet over an arc first side, a
+    /// chain closed by its first leg, a `circle_split` count outside
+    /// `2..=u32::MAX`.
     Order {
         /// The loop.
         loop_: u32,
@@ -2173,7 +2175,7 @@ macro_rules! step_roles {
         use ProgramStep as P;
         use StepArg as A;
         match $step {
-            P::At([x, y]) | P::FarEndTo([x, y]) => {
+            P::Start([x, y]) | P::At([x, y]) | P::FarEndTo([x, y]) => {
                 $out.push((A::PointX, x));
                 $out.push((A::PointY, y));
             }
@@ -2645,6 +2647,7 @@ where
     R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
 {
     Ok(match s {
+        ProgramStep::Start(p) => Step::Start(res_point(p, res)?),
         ProgramStep::At(p) => Step::At(res_point(p, res)?),
         ProgramStep::Angle(e) => Step::Angle(res(e)?),
         ProgramStep::Toward { dx, dy } => Step::Toward {
@@ -4326,7 +4329,9 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
 ) -> bool {
     use ProgramStep as P;
     match (a, b) {
-        (P::At(x), P::At(y)) | (P::FarEndTo(x), P::FarEndTo(y)) => pair_bit_eq(x, y),
+        (P::Start(x), P::Start(y)) | (P::At(x), P::At(y)) | (P::FarEndTo(x), P::FarEndTo(y)) => {
+            pair_bit_eq(x, y)
+        }
         (P::Angle(x), P::Angle(y))
         | (P::Turn(x), P::Turn(y))
         | (P::Line(x), P::Line(y))
@@ -4393,7 +4398,8 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             },
         ) => spec_bit_eq(sa, sb) && ra.bit_eq(rb) && spec_bit_eq(s2a, s2b),
         (
-            P::At(_)
+            P::Start(_)
+            | P::At(_)
             | P::Angle(_)
             | P::Toward { .. }
             | P::Tangent
@@ -4619,6 +4625,7 @@ impl<S> ProgramStep<S> {
     ) -> Result<ProgramStep<S2>, E> {
         use crate::node::map_array;
         Ok(match self {
+            ProgramStep::Start(p) => ProgramStep::Start(map_array(p, f)?),
             ProgramStep::At(p) => ProgramStep::At(map_array(p, f)?),
             ProgramStep::Angle(a) => ProgramStep::Angle(f(a)?),
             ProgramStep::Toward { dx, dy } => ProgramStep::Toward {
@@ -5246,7 +5253,7 @@ fn spec_lit(spec: &profile::ArcData<f64>) -> Result<ProgramArcData<Formula>, Rec
 }
 
 impl LoopProgram<Formula> {
-    /// A polygon over EXPRESSION corners: `At(p0)`, `LineTo(p1)`, …,
+    /// A polygon over EXPRESSION corners: `Start(p0)`, `LineTo(p1)`, …,
     /// `LineTo(Start)` — the VQ5 expansion of the polygon builder, at
     /// arbitrary points, so a document whose corners are driven by
     /// document parameters reaches the builder rather than spelling
@@ -5262,7 +5269,7 @@ impl LoopProgram<Formula> {
         let mut steps = Vec::new();
         for (i, p) in points.into_iter().enumerate() {
             steps.push(if i == 0 {
-                ProgramStep::At(p)
+                ProgramStep::Start(p)
             } else {
                 ProgramStep::LineTo(ProgramTarget::Point(p))
             });
@@ -5375,6 +5382,7 @@ impl LoopProgram<Formula> {
         let mut out = Vec::with_capacity(steps.len());
         for step in steps {
             out.push(match step {
+                Step::Start(p) => ProgramStep::Start(pt_lit(p)?),
                 Step::At(p) => ProgramStep::At(pt_lit(p)?),
                 Step::Angle(theta) => ProgramStep::Angle(ang_lit(*theta)?),
                 Step::Toward { dx, dy } => ProgramStep::Toward {

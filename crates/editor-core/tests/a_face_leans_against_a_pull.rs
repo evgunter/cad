@@ -363,7 +363,7 @@ fn a_pull_is_the_way_its_face_faces() {
 fn keyhole(half: f64, below: f64) -> LoopProgram<Formula> {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     LoopProgram::Chain(vec![
-        ProgramStep::At(pt(-half, -below)),
+        ProgramStep::Start(pt(-half, -below)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(half, -below))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
@@ -724,7 +724,7 @@ fn the_bounds_hold_the_marched_run() {
         doc(),
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(pt(1.0, 0.0)),
+                ProgramStep::Start(pt(1.0, 0.0)),
                 line(3.0, 0.0),
                 // A cylinder, a torus bulging, a cone, a torus hollow and
                 // a sphere about the axis.
@@ -920,7 +920,7 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
     let past = 0.1 * Tol::witness().get().eps.sqrt();
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(3.0, -0.75)),
+        ProgramStep::Start(pt(3.0, -0.75)),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(3.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -1086,7 +1086,7 @@ fn a_long_strip_is_read_to_its_ends() {
         })
     };
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, half)),
+        ProgramStep::Start(pt(0.0, half)),
         round(half / 2.0, -half),
         ProgramStep::LineTo(ProgramTarget::Point(pt(long, -half))),
         round(long - half / 2.0, half),
@@ -1119,7 +1119,7 @@ fn a_long_strip_is_read_to_its_ends() {
 fn a_ball_runs_its_radius() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let quarter = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, 0.0)),
+        ProgramStep::Start(pt(0.0, 0.0)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
@@ -1140,7 +1140,7 @@ fn a_ball_runs_its_radius() {
     }
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, -1.0)),
+        ProgramStep::Start(pt(0.0, -1.0)),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -1262,7 +1262,7 @@ fn a_tubes_overrun_is_read_to_second_order_along_its_axis() {
     for (past, leans_back) in [(0.5 * eps.sqrt(), false), (10.0 * eps.sqrt(), true)] {
         let from = pt(2.0 + past.cos(), -past.sin());
         let bull = LoopProgram::Chain(vec![
-            ProgramStep::At(pt(1.0, -past.sin())),
+            ProgramStep::Start(pt(1.0, -past.sin())),
             ProgramStep::LineTo(ProgramTarget::Point(from)),
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c: pt(2.0, 0.0),

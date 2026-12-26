@@ -22,7 +22,7 @@ use geom_core::{Interval, Tol};
 /// a line one long tangent out of it: the path ends at (4, 3).
 fn bent_steps() -> Vec<ProgramStep<editor_core::Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,
@@ -248,11 +248,11 @@ fn a_path_chain_that_closes_is_held_and_refused_when_evaluated() {
 #[test]
 fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
     let director = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     let fillet = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,

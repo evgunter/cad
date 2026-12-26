@@ -153,8 +153,7 @@ impl Rng {
                         radius,
                     }
                 }
-                1 => self.heading(),
-                _ => Step::At(self.point()),
+                _ => Step::Start(self.point()),
             },
             TipState::Open => match self.below(5) {
                 0 => Step::CloseTo,
@@ -610,6 +609,7 @@ fn review_a_reason_to_stop_is_true_and_stays() {
 #[test]
 fn review_an_anchor_at_its_fillets_end_stops_nothing() {
     use core::f64::consts::FRAC_PI_2;
+    let start = |x, y| Step::Start(Point2::new(x, y));
     let at = |x, y| Step::At(Point2::new(x, y));
     let mut taken = 0;
     for past in [
@@ -617,7 +617,7 @@ fn review_an_anchor_at_its_fillets_end_stops_nothing() {
     ] {
         for heading_first in [false, true] {
             let mut steps = vec![
-                at(0.0, 0.0),
+                start(0.0, 0.0),
                 Step::Angle(0.0),
                 Step::Fillet { radius: 1.0 },
                 at(4.0, 1.0 + past),

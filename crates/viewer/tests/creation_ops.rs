@@ -752,7 +752,7 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
             },
             traced: Vec::new(),
             chains: vec![
-                pncad::trace::Chain::at(scl(0.0), scl(0.0))
+                pncad::trace::Chain::start(scl(0.0), scl(0.0))
                     .line_to(pncad::document::ProgramTarget::Point([
                         len(0.002),
                         len(0.0),

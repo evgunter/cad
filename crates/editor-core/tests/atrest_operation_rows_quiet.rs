@@ -896,7 +896,7 @@ fn every_refusing_finding_has_a_holding_gap(doc: &ProfileDoc, what: &str) {
 fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(crate::fixture::len2([0.0, -r])),
+        ProgramStep::Start(crate::fixture::len2([0.0, -r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(crate::fixture::len2([0.0, r])),
             b: crate::fixture::scl(1.0),

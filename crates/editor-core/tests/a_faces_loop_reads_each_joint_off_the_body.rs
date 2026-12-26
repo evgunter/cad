@@ -147,7 +147,7 @@ fn a_stadium() -> Fixture {
     let (doc, long) = var(doc, "L", 2.0);
     let (doc, wide) = var(doc, "D", 2.0);
     let chain = LoopProgram::Chain(vec![
-        S::At([len(0.0), len(0.0)]),
+        S::Start([len(0.0), len(0.0)]),
         S::Angle(ang(0.0)),
         S::Line(long.clone()),
         S::Tangent,
@@ -176,7 +176,7 @@ fn a_lune() -> Fixture {
     use editor_core::{ProgramStep as S, ProgramTarget};
     use std::f64::consts::FRAC_PI_2;
     let chain = LoopProgram::Chain(vec![
-        S::At([len(0.0), len(4.0)]),
+        S::Start([len(0.0), len(4.0)]),
         S::Angle(ang(-FRAC_PI_2)),
         S::Line(len(2.0)),
         S::Turn(ang(FRAC_PI_2)),

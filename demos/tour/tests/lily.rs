@@ -7,7 +7,7 @@ mod review_probes {
     use pncad::authoring::p2;
     use pncad::geom_core::Tol;
     use pncad::geom_core::{Point3, Vec3};
-    use pncad::prelude::Open;
+    use pncad::prelude::start;
     use pncad::profile::{ArcSweep, Center};
     use pncad::sweep::WedgeFrames;
     use pncad::topo::Body;
@@ -514,8 +514,7 @@ mod review_probes {
         let tangent_alpha = (top / r_top).atan();
         let drop = neck_drop(globe, top, ARCH_R, tangent_alpha);
         let out = p2::<f64>(0.0, 0.0);
-        let refusal = Open
-            .at(out)
+        let refusal = start(out)
             .line_to(p2(ARCH_R, 0.0), tol)
             .expect("throat disk")
             .line_to(p2(r_top, drop), tol)

@@ -31,7 +31,7 @@ use pncad::sweep::ExtrudeSide;
 
 use pncad::authoring::{p2, p3, polygon, v3, validated};
 use pncad::geom_core::Tol;
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane, ValidatedProfile};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::splitting::{SplitPart, split};
@@ -89,9 +89,9 @@ fn c_outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         winding,
         p,
     };
-    let (start, outer_end) = (at(ro, C_GAP), at(ro, -C_GAP));
+    let (outer_start, outer_end) = (at(ro, C_GAP), at(ro, -C_GAP));
     let (inner_start, inner_end) = (at(ri, -C_GAP), at(ri, C_GAP));
-    Open.at(start)
+    start(outer_start)
         .arc_to(about(ArcSweep::Ccw, outer_end), tol)
         .expect("the C's outer arc")
         .line_to(inner_start, tol)
@@ -120,8 +120,7 @@ fn glyph_c<S: Scalar>(tol: Tol) -> Glyph<S> {
 /// and 0.1, the stems running tangent into it: 2 · 0.03 +
 /// (π/2)(0.2² − 0.1²).
 fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
-    let outline = Open
-        .at(p2::<S>(-0.2, 0.25))
+    let outline = start(p2::<S>(-0.2, 0.25))
         .line_to(p2(-0.2, -0.05), tol)
         .expect("the U's outer left flank")
         .tangent()

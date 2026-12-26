@@ -799,7 +799,7 @@ mod tests {
             doc,
             Node::Profile(crate::ProfileProgram {
                 loops: vec![crate::LoopProgram::Chain(vec![
-                    ProgramStep::At([foot, len(lo)]),
+                    ProgramStep::Start([foot, len(lo)]),
                     to(out_foot, lo),
                     to(out_top, hi),
                     to(top, hi),

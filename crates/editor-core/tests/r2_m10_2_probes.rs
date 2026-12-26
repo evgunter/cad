@@ -232,7 +232,7 @@ fn sphere(
     cz: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(-r)]),
+        ProgramStep::Start([len(0.0), len(-r)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(r)]),
             b: scl(1.0),

@@ -1582,7 +1582,7 @@ fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
         let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([x, y])));
         let profile = run.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(fixture::len2([r0, y0])),
+                ProgramStep::Start(fixture::len2([r0, y0])),
                 to(r1, y0),
                 to(r1, y1),
                 to(r0, y1),

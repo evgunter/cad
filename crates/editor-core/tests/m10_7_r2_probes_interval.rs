@@ -102,7 +102,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     // The L, with a PARAMETRIC fillet at its inner corner — the arc.
     let pt = |x: Formula, y: Formula| ProgramTarget::Point([x, y]);
     let bracket_loop = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(pt(plen("arm"), len(0.0))),
         ProgramStep::LineTo(pt(plen("arm"), len(1.0e-3))),
         ProgramStep::Toward {
@@ -444,7 +444,7 @@ fn collinear_walls() -> ProfileDoc {
     let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             // The DECLARED straight continuation: `LineTo` at a zero-turn
             // junction is refused by the profile door (`JunctionTurnWithinTolerance`
             // — an undeclared zero-turn joint), so the split vertex is

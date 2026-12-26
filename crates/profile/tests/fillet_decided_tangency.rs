@@ -14,7 +14,7 @@
 //! half turn.
 
 use geom_core::{Interval, Point2};
-use profile::{ArcCarrierScalar, ArcSweep, Center, Open, PathError, Start};
+use profile::{ArcCarrierScalar, ArcSweep, Center, Open, PathError, Start, start};
 
 use crate::common::tol;
 
@@ -54,7 +54,7 @@ fn circle_circle<T: ArcCarrierScalar>(delta: f64) -> Result<(), PathError<T>> {
 fn line_circle<T: ArcCarrierScalar>(delta: f64) -> Result<(), PathError<T>> {
     let w = tol();
     let (s, c) = (0.5, 30f64.to_radians().cos());
-    Open.at(pt::<T>(0.5 + delta, -0.5))
+    start(pt::<T>(0.5 + delta, -0.5))
         .toward(T::zero(), T::one(), w)?
         .fillet_arc(
             T::from_f64(0.25),

@@ -158,7 +158,7 @@ fn a_stored_line_off_a_leg_end_loads_and_refuses_at_that_step() {
             ids: Vec::new(),
             on: None,
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::Start([len(0.0), len(0.0)]),
                 ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(1.0)),

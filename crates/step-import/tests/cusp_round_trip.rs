@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol};
-use profile::{End, Open, Profile, SketchPlane, Start};
+use profile::{End, Profile, SketchPlane, Start, start};
 use step_import::{ImportOptions, StepImport, import_step};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
@@ -19,8 +19,7 @@ use sweep::{Extrusion, extrude};
 /// `(0,2) r 2`, `.cusp()` at the kiss, extruded by 1.
 fn cusp_lune() -> topo::Body<f64> {
     let tol = Tol::witness();
-    let lune = Open
-        .at(Point2::new(0.0, 4.0))
+    let lune = start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)

@@ -85,7 +85,7 @@ fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
     let to = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
     let program = ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(-1.0), len(-1.0)]),
+            ProgramStep::Start([len(-1.0), len(-1.0)]),
             to(len(1.0), len(-1.0)),
             to(x(0.0), len(1.0)),
             ProgramStep::LineTo(ProgramTarget::Start),

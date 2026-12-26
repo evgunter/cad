@@ -518,7 +518,7 @@ mod tests {
         let start = ProgramStep::LineTo(ProgramTarget::Start);
         Node::Profile(crate::ProfileProgram {
             loops: vec![crate::LoopProgram::Chain(vec![
-                ProgramStep::At(len2(a)),
+                ProgramStep::Start(len2(a)),
                 to(b),
                 to(c),
                 start,

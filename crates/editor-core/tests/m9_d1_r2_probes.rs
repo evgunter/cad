@@ -47,7 +47,7 @@ fn revolve_programs(loops: Vec<LoopProgram<Formula>>, angle: f64) -> (ProfileDoc
 
 fn semicircle(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -r])),
+        ProgramStep::Start(len2([0.0, -r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, r])),
             b: fixture::scl(1.0),
@@ -84,7 +84,7 @@ fn negative_angle_wedge_of_an_all_on_axis_loop_names_both_poles() {
 #[test]
 fn partial_revolve_with_hole_and_axis_run_names_totally_both_signs() {
     let hole = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.7, -0.3])),
+        ProgramStep::Start(len2([0.7, -0.3])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.3, -0.3]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.3, 0.3]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.7, 0.3]))),

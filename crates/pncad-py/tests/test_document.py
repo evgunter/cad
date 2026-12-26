@@ -26,7 +26,7 @@ from pncad import (
     NamePat,
     LoftMatch,
     Node,
-    Open,
+    start,
     Pose2Def,
     StationMove,
     VarName,
@@ -1152,7 +1152,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
     @staticmethod
     def square(doc, x0=0.0, side=1.0):
         chain = (
-            Open.at((x0 * m, 0 * m))
+            start((x0 * m, 0 * m))
             .line_to(((x0 + side) * m, 0 * m))
             .line_to(((x0 + side) * m, side * m))
             .line_to((x0 * m, side * m))
@@ -1197,7 +1197,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         # `unbuilt_end`.
         doc = Doc()
         chain = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((2 * m, 0 * m))
             .line_to((2 * m, 1 * m))
             .line_to((1 * m, 1 * m))
@@ -1309,7 +1309,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         # so `profile_program_refused` cannot be inserted.
         with self.assertRaises(pncad.PathError):
             (
-                Open.at((0 * m, 0 * m))
+                start((0 * m, 0 * m))
                 .line_to((1 * m, 0 * m))
                 .toward(0.0, 1.0)
                 .fillet(50 * m)
@@ -1370,7 +1370,7 @@ class TestTheWholeProgramEdit(unittest.TestCase):
     def chain(points):
         """A closed polygon through `points`, and the handle of each of
         its steps as its verb returned it."""
-        path = Open.at((points[0][0] * m, points[0][1] * m))
+        path = start((points[0][0] * m, points[0][1] * m))
         steps = [path.step]
         for x, y in points[1:]:
             path = path.line_to((x * m, y * m))
@@ -1491,9 +1491,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
     list."""
 
     def setUp(self):
-        start = Open.at((0 * m, 0 * m)).toward(1, 0)
-        self.bind = start.step
-        opened = start.fillet(0.5 * m)
+        entry = start((0 * m, 0 * m)).toward(1, 0)
+        self.bind = entry.step
+        opened = entry.fillet(0.5 * m)
         self.fillet = opened.step
         far = opened.toward(0, 1).to((2 * m, 2 * m))
         self.far = far.step

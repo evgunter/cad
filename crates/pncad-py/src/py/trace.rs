@@ -86,7 +86,7 @@ impl TraceTarget {
 }
 
 /// **A chain written step by step** (`pncad::trace::Chain`): start it
-/// with `Chain.at`; each method answers the chain with one more step.
+/// with `Chain.start`; each method answers the chain with one more step.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Chain(pub(crate) t::Chain);
@@ -112,8 +112,8 @@ impl Chain {
 impl Chain {
     /// A chain starting at `(x, y)`.
     #[staticmethod]
-    fn at(py: Python<'_>, x: SlotArg, y: SlotArg) -> PyResult<Self> {
-        Ok(Self(t::Chain::at(
+    fn start(py: Python<'_>, x: SlotArg, y: SlotArg) -> PyResult<Self> {
+        Ok(Self(t::Chain::start(
             at(py, d::StepArg::PointX, &x)?,
             at(py, d::StepArg::PointY, &y)?,
         )))

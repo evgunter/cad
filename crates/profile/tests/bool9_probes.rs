@@ -9,15 +9,15 @@
 
 use geom_core::{Point2, Real, Tol};
 use profile::{
-    ArcData, ConstructedLoop, End, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Start, Step,
-    Target, lift_checked, test_support::bulge_loop,
+    ArcData, ConstructedLoop, End, Fidelity, LiftOutcome, ProfileLoop, RawLoop, Start, Step,
+    Target, lift_checked, start, test_support::bulge_loop,
 };
 
 /// The stadium: two straight sides and two semicircular ends, every
 /// joint constructed tangent, authored through the lattice.
 fn stadium_constructed() -> ConstructedLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)

@@ -20,8 +20,8 @@ use geom_core::{
     Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
 };
 use profile::{
-    ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,
-    SketchPlane, Start, Stride, ValidatedProfile, test_support::bulge_loop,
+    ConstructedLoop, ConstructedProfile, ConstructedSegment, Profile, SegmentKind, SketchPlane,
+    Start, Stride, ValidatedProfile, start, test_support::bulge_loop,
 };
 
 type Lane = Sym<Interval>;
@@ -88,8 +88,7 @@ fn proved_zero(x: Lane) -> bool {
 fn a_stated_side_holds_the_length_it_was_given() {
     in_session(|| {
         let (first, more) = (param("first", 1.5), param("more", 0.5));
-        let lp = Open
-            .at(Point2::new(param("x0", 0.25), lit(0.0)))
+        let lp = start(Point2::new(param("x0", 0.25), lit(0.0)))
             .toward(lit(3.0), lit(4.0), tol())
             .unwrap()
             .line(first, tol())
@@ -173,8 +172,7 @@ fn a_stride_reaches_its_end_as_a_form() {
         let rect = profile::rectangle(Point2::new(param("cx", 1.0), z), w, lit(1.0), tol())
             .unwrap()
             .loop_;
-        let sloped = Open
-            .at(Point2::new(param("x0", 0.25), z))
+        let sloped = start(Point2::new(param("x0", 0.25), z))
             .toward(lit(3.0), lit(4.0), tol())
             .unwrap()
             .line(param("len", 1.5), tol())
@@ -216,8 +214,7 @@ fn a_stride_reaches_its_end_as_a_form() {
 fn a_stride_handed_to_validation_is_kept() {
     in_session(|| {
         let t = param("t", 1.5);
-        let lp = Open
-            .at(Point2::new(lit(0.0), lit(0.0)))
+        let lp = start(Point2::new(lit(0.0), lit(0.0)))
             .toward(lit(1.0), lit(0.0), tol())
             .unwrap()
             .line(lit(2.0), tol())

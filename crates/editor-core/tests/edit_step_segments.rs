@@ -1195,7 +1195,7 @@ enum Claim {
 }
 
 /// The claim, read off the step and its position in the program.
-fn claim(j: usize, step: &Step<f64>) -> Claim {
+fn claim(step: &Step<f64>) -> Claim {
     let of_target = |t: &Target<f64>| match t {
         Target::Point(p) => Claim::EndsAt(*p),
         Target::Start | Target::StartArriving => Claim::Closes,
@@ -1205,9 +1205,9 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         None => Claim::Unread,
     };
     match step {
-        // Only the ENTRY `at` seeds; a later one binds an arrival anchor,
-        // and the pieces a corner it resolves fills are the fillet's.
-        Step::At(p) if j == 0 => Claim::Seeds(*p),
+        // `start` seeds; an `at` binds an arrival anchor, and the pieces
+        // a corner it resolves fills are the fillet's.
+        Step::Start(p) => Claim::Seeds(*p),
         Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
@@ -1294,7 +1294,7 @@ fn assert_attribution(
             });
             verts[(seg(e) + 1) % n].0
         };
-        match claim(j, step) {
+        match claim(step) {
             Claim::Seeds(p) => {
                 tally.seeds += 1;
                 assert!(
@@ -1598,7 +1598,7 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
         panic!("the kernel's profile node is a program");
     };
     let r = records(&kdoc, kernel);
-    // Each kernel loop is `at`, its legs and the closing leg, kernel
+    // Each kernel loop is `start`, its legs and the closing leg, kernel
     // step `i ≥ 1` drawing kernel segment `i − 1`.
     for (k, n) in [(0, 6), (1, 5)] {
         let spans: Vec<(usize, usize)> = (r.structure.replay[k].spans())
@@ -1612,7 +1612,7 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
             "kernel loop {k} is the {n}-step polygon the map below is written over"
         );
     }
-    // The written program: one loop of four steps (a triangle's `at`,
+    // The written program: one loop of four steps (a triangle's `start`,
     // two legs and the closing leg).
     let (wdoc, written) = on_frame(
         ProfileDoc::empty_derived("written-map-written", tol()),
@@ -1855,7 +1855,7 @@ fn arc_prism(
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Vec<Formula>) {
     let mut exprs = Vec::new();
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: fixture::scl(1.0),
             dy: fixture::scl(0.0),
@@ -2094,7 +2094,7 @@ fn a_step_with_several_radii_answers_each_of_them() {
     };
     let fillet = len(0.5);
     let fused = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Line(len(1.0)),
         ProgramStep::ArcFilletArc {
             spec: spec(),
@@ -2154,7 +2154,7 @@ fn span(r: &Records, step: usize) -> profile::StepSpan {
 fn a_fillets_radius_reaches_its_arcs_wall() {
     let radius = len(0.5);
     let filleted = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::Toward {
@@ -2263,7 +2263,7 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
     let h = 2.0_f64.sqrt();
     let radius = len(0.5);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 2.0])),
+        ProgramStep::Start(len2([0.0, 2.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
         ProgramStep::Toward {
             dx: fixture::scl(2.0),
@@ -2534,7 +2534,7 @@ fn rotated_arc_prism(
     let r2 = len(0.25);
     let pt = |x: f64, y: f64| [len(x), len(y * s)];
     let steps = vec![
-        ProgramStep::At(pt(2.0, 2.0)),
+        ProgramStep::Start(pt(2.0, 2.0)),
         ProgramStep::Toward {
             dx: fixture::scl(1.0),
             dy: fixture::scl(0.0),
@@ -2762,7 +2762,7 @@ fn every_attached_radius_was_keyed_first() {
 /// it.
 fn keyed_but_never_attached() -> ProfileDoc {
     let program = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([2.0, -1.0])),
+        ProgramStep::Start(len2([2.0, -1.0])),
         ProgramStep::Toward {
             dx: fixture::scl(0.0),
             dy: fixture::scl(1.0),
@@ -2817,7 +2817,7 @@ fn keyed_but_never_attached() -> ProfileDoc {
 fn a_fillet_cannot_be_a_loops_closing_corner() {
     let head = |closer: ProgramStep<Formula>| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 3.0]))),
             ProgramStep::Toward {
@@ -2880,7 +2880,7 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
     };
     let radius = len(0.5);
     let fused = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Line(len(1.0)),
         ProgramStep::ArcFillet {
             spec: bulge(),
@@ -2894,7 +2894,7 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
          multi-radius filter does not reach it"
     );
     let three = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Line(len(1.0)),
         ProgramStep::ArcFilletArc {
             spec: bulge(),
@@ -2926,7 +2926,7 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
 fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
     let radius = len(0.2);
     let program = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::ArcFillet {
             spec: ProgramArcData::Bulge {
                 target: ProgramTarget::Point([len(3.0), len(0.0)]),
@@ -3031,7 +3031,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
     let side = profile::ArcSide::Left;
     let (carrier, fillet, carrier2) = (len(2.0), len(0.25), len(3.0));
     let program = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(fixture::ang(0.0)),
         ProgramStep::Line(len(4.0)),
         ProgramStep::Tangent,
@@ -3139,7 +3139,7 @@ fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
     let pt = |x: f64, y: f64| [len(x), len(y * s)];
     let radius = len(0.5);
     let steps = vec![
-        ProgramStep::At(pt(2.0, 2.0)),
+        ProgramStep::Start(pt(2.0, 2.0)),
         ProgramStep::Toward {
             dx: fixture::scl(1.0),
             dy: fixture::scl(0.0),
@@ -3241,7 +3241,7 @@ fn a_reversed_via_closes_fillet_arc_reaches_its_wall() {
     let h = 2.0_f64.sqrt();
     let radius = len(0.5);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, 2.0)),
+        ProgramStep::Start(pt(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0))),
         ProgramStep::Toward {
             dx: fixture::scl(2.0 * s),
@@ -3311,7 +3311,7 @@ fn an_exact_fit_closing_fillet_arc_reaches_its_wall() {
     let radius = len(0.5);
     let tp = (2.0_f64.sqrt() * 4.0 / 3.0, 2.0 / 3.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([tp.0, tp.1])),
+        ProgramStep::Start(len2([tp.0, tp.1])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
         ProgramStep::Toward {
             dx: fixture::scl(2.0),
@@ -3374,7 +3374,7 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
     let fillet = len(0.25);
     let carrier = len(3.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(fixture::ang(0.0)),
         ProgramStep::Line(len(4.0)),
         ProgramStep::Tangent,

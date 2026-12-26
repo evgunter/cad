@@ -55,11 +55,11 @@
 //! ```
 //! use geom_core::Tol;
 //! use geom_core::Point2;
-//! use profile::{ArcSweep, Center, Open, Start};
+//! use profile::{ArcSweep, Center, Start, start};
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let tol = Tol::witness();
 //! let p = Point2::new;
-//! let quarter = Open.at(p(0.0, 2.0))
+//! let quarter = start(p(0.0, 2.0))
 //!     .line_to(p(0.0, 0.0), tol)?
 //!     .toward(1.0_f64, 0.0, tol)?
 //!     .fillet_arc(0.5, Center { c: p(0.0, 0.0), winding: ArcSweep::Ccw, p: Start }, tol)?;
@@ -79,11 +79,11 @@
 //! ```
 //! use geom_core::Point2;
 //! use geom_core::Tol;
-//! use profile::{ArcSide, ArcSweep, Center, Open, Radius, Start};
+//! use profile::{ArcSide, ArcSweep, Center, Radius, Start, start};
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let tol = Tol::witness();
 //! let p = Point2::new;
-//! let boss = Open.at(p(5.05, -1.6))
+//! let boss = start(p(5.05, -1.6))
 //!     .toward(2.1_f64, 0.8, tol)?
 //!     // Onto the boss circle, blended.
 //!     .fillet_arc(0.5, Center { c: p(7.0, 0.0), winding: ArcSweep::Ccw, p: p(8.5, 0.0) }, tol)?
@@ -109,11 +109,11 @@
 //! use geom_core::Tol;
 //! use core::f64::consts::FRAC_PI_2;
 //! use geom_core::Point2;
-//! use profile::{ArcSide, Open, Start, Sweep};
+//! use profile::{ArcSide, Start, Sweep, start};
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let tol = Tol::witness();
 //! let p = Point2::new;
-//! let hook = Open.at(p(0.0, 0.0))
+//! let hook = start(p(0.0, 0.0))
 //!     .toward(1.0_f64, 0.0, tol)?
 //!     .arc_to(Sweep { r: 1.0, side: ArcSide::Left, angle: FRAC_PI_2 }, tol)?
 //!     .tangent()
@@ -1649,7 +1649,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<Plain>, NoAng> {
         // A Plain point carries no incoming tangent, so there is no
         // junction to check here — the directed-point flavor runs it in
         // `leg_end_arc_open`. What a Plain tip CAN be is the entry
-        // (`Open.at(p)`), whose departure direction is bound now.
+        // (`start(p)`), whose departure direction is bound now.
         if self.core.start_ang.is_none() {
             self.core.start_ang = Some(start);
         }

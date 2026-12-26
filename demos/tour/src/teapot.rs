@@ -530,7 +530,7 @@ fn arc_to(cx: f64, cy: f64, winding: ArcSweep, x: f64, y: f64) -> ProgramStep<Fo
 /// document spelling of this shape.
 fn vessel_meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(lpt(0.0, 0.0)),
+        ProgramStep::Start(lpt(0.0, 0.0)),
         line_to(R_FOOT, 0.0),
         line_to(R_FOOT, Y_FOOT),
         arc_to(0.0, Y_BELLY_C, ArcSweep::Ccw, R_NECK, Y_MOUTH),
@@ -573,7 +573,7 @@ fn mouth_segment(program: &LoopProgram<Formula>) -> u32 {
 /// exactly zero (3-4-5 twice again).
 fn torus_belly_meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(lpt(0.0, 0.0)),
+        ProgramStep::Start(lpt(0.0, 0.0)),
         line_to(R_FOOT, 0.0),
         line_to(R_FOOT, Y_FOOT),
         arc_to(7.0 / 64.0, 5.0 / 64.0, ArcSweep::Cw, R_NECK, Y_MOUTH),
@@ -598,7 +598,7 @@ fn torus_belly_meridian() -> LoopProgram<Formula> {
 /// `(12, 46)` is `(12, 5)` from the centre and `(5, 53)` is `(5, 12)`.
 fn lid_meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(lpt(0.0, LID_BASE)),
+        ProgramStep::Start(lpt(0.0, LID_BASE)),
         line_to(R_FLANGE, LID_BASE),
         line_to(R_NECK, Y_FLANGE),
         arc_to(0.0, DOME_C, ArcSweep::Ccw, R_KNOB, Y_KNOB),

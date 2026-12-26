@@ -7708,7 +7708,7 @@ mod written_loops_tests {
     fn square(x: f64) -> Vec<Step<f64>> {
         let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
         vec![
-            Step::At(Point2::new(x, 0.0)),
+            Step::Start(Point2::new(x, 0.0)),
             to(x + 1.0, 0.0),
             to(x + 1.0, 1.0),
             to(x, 1.0),

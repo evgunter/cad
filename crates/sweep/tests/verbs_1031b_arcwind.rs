@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
-use profile::{Open, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{Profile, ProfileLoop, SketchPlane, Start, start};
 use sweep::test_support::finished;
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{Body, FaceKey, Surface};
@@ -41,7 +41,7 @@ fn revolved(lp: ProfileLoop<f64>, tol: Tol) -> Body<f64> {
 /// `demos/tour/tests/verbs_teapot.rs::teapot_pot`.
 fn teapot_pot(tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0 / 64.0, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(3.0 / 64.0, 1.0 / 64.0), tol)

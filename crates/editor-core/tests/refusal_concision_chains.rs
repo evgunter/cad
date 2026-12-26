@@ -899,7 +899,7 @@ mod kernel {
             ArcCenterNotEquidistant, DegenerateArcCenter,
             NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
             DegenerateEllipseChord, ClosesWithNothingDrawn, ArcMissesAuthoredPoint,
-            ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
+            ArcMissBelowSceneResolution,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
         ];
     }
@@ -5698,7 +5698,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 authored: None,
             },
         ),
-        ("FarEndAnchorWithoutFillet", P::FarEndAnchorWithoutFillet),
         (
             "Escalated",
             P::Escalated {

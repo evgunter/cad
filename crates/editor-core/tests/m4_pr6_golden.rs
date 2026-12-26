@@ -93,7 +93,7 @@ fn golden() -> ProfileDoc {
     // bulge — the same 0.25 the retired form stored on vertex 1.
     let mut d = desc(vec![]);
     d.loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([2.0, 1.0])),
@@ -135,7 +135,7 @@ fn golden() -> ProfileDoc {
     // bracket's own program form; the arc bulge is now the tangent-arc
     // derivation, the W1 ulp class).
     let bracket = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]))),
@@ -165,7 +165,7 @@ fn golden() -> ProfileDoc {
     // v4: the constructed fillet authors as the chain fillet form
     // (exact `toward` directors — G1/VQ4).
     let fillet_loop = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::Toward {

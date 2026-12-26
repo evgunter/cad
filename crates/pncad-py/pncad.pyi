@@ -14,7 +14,7 @@ two cannot drift.
 Refusals are typed: every exception below carries its payload as
 ATTRIBUTES, never as prose to be parsed.
 
-Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
+Profile authoring is the PATHS lattice (`start`, `Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
 `circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
@@ -1681,14 +1681,10 @@ _Tangent: TypeAlias = Sweep | ArcLen
 _DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
 class Open:
-    """The entry: nothing bound. A token, not a value you construct."""
+    """The entry of a chain whose first side is an arc that a fillet
+    trims, which names the chain's first point itself. Every other
+    chain begins with `start(p)`. A token, not a value you construct."""
 
-    @staticmethod
-    def at(p: tuple[Length, Length]) -> PathPoint: ...
-    @staticmethod
-    def angle(theta: Angle) -> PathAngle: ...
-    @staticmethod
-    def toward(dx: float, dy: float) -> PathAngle: ...
     @staticmethod
     def arc_fillet(spec: Center[_Pt], radius: Length) -> PathOpen: ...
     @overload
@@ -1988,6 +1984,11 @@ class PathDirected:
 
 Start: Final[StartToken]
 
+def start(p: tuple[Length, Length]) -> PathPoint:
+    """Starts a chain at `p`, its first vertex. Its first direction
+    follows it (`.angle`, `.toward`), or is the one a self-aiming leg
+    leaves along."""
+
 def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
     """The whole circle as one step. Written in `Length`s it is drawn
     here, and a refusal is raised here. With a `Var` or a `Formula`
@@ -2064,14 +2065,14 @@ class TraceTarget:
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 
 class Chain:
-    """A chain written step by step: start it with `Chain.at`; each
+    """A chain written step by step: start it with `Chain.start`; each
     method answers the chain with one more step. The document holds the
     steps as they are written, and checks them at `evaluate`: a step
     that cannot follow the one before it refuses there, and a chain
     that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
-    def at(x: _LengthArg, y: _LengthArg) -> Chain:
+    def start(x: _LengthArg, y: _LengthArg) -> Chain:
         """A chain starting at `(x, y)`."""
 
     def angle(self, theta: _AngleArg) -> Chain:

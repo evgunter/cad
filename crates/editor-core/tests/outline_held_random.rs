@@ -110,7 +110,10 @@ fn arc(r: &mut Rng) -> ArcData<f64> {
 fn any_recorded(r: &mut Rng) -> Step<f64> {
     let radius = r.range(0.1, 1.0);
     match r.below(20) {
-        0 => Step::At(point(r)),
+        0 => match r.below(2) {
+            0 => Step::Start(point(r)),
+            _ => Step::At(point(r)),
+        },
         1 => Step::Angle((r.below(8) as f64) * core::f64::consts::FRAC_PI_4),
         2 => Step::Toward {
             dx: r.below(3) as f64 - 1.0,
@@ -584,8 +587,8 @@ fn short(path: bool, steps: &[Step<f64>]) -> Option<Box<Short>> {
     }
 }
 
-/// The steps a chain is ended with: each that closes first, then points
-/// all round, near and far.
+/// The steps a chain is ended with: each that closes first, `start` for
+/// a chain of no steps, then points all round, near and far.
 fn ends(path: bool) -> Vec<Step<f64>> {
     let mut ends = Vec::new();
     if !path {
@@ -602,7 +605,12 @@ fn ends(path: bool) -> Vec<Step<f64>> {
             Step::ArcOnto(Target::StartArriving),
         ]);
     }
-    ends.extend([Step::Line(1.5), Step::Line(20.0), Step::Tangent]);
+    ends.extend([
+        Step::Start(Point2::new(0.0, 0.0)),
+        Step::Line(1.5),
+        Step::Line(20.0),
+        Step::Tangent,
+    ]);
     for side in [ArcSide::Left, ArcSide::Right] {
         for r in [0.7, 6.0, 40.0] {
             ends.push(Step::ArcTo(ArcData::Sweep {
@@ -825,11 +833,11 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
 #[test]
 fn each_state_is_said_of_a_written_outline() {
     let to = |x, y| written(Step::LineTo(Target::Point(Point2::new(x, y))));
-    let at = |x, y| written(Step::At(Point2::new(x, y)));
+    let start = |x, y| written(Step::Start(Point2::new(x, y)));
     let home = || written(Step::LineTo(Target::Start));
     let square = || {
         vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(2.0, 0.0),
             to(2.0, 2.0),
             to(0.0, 2.0),
@@ -850,7 +858,7 @@ fn each_state_is_said_of_a_written_outline() {
         ..shape
     };
     let bowtie = vec![
-        at(0.0, 0.0),
+        start(0.0, 0.0),
         to(2.0, 2.0),
         to(2.0, 0.0),
         to(0.0, 2.0),
@@ -860,7 +868,7 @@ fn each_state_is_said_of_a_written_outline() {
     // from a direction bound along it, or off it.
     let quarter = |heading, spec| {
         vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             written(Step::Angle(heading)),
             written(Step::ArcTo(spec)),
             to(0.0, 1.0),
@@ -894,11 +902,15 @@ fn each_state_is_said_of_a_written_outline() {
         (
             State::OutOfOrder,
             shape,
-            vec![at(0.0, 0.0), written(Step::Line(1.0))],
+            vec![start(0.0, 0.0), written(Step::Line(1.0))],
         ),
-        (State::Geometry, shape, vec![at(0.0, 0.0), to(0.0, 0.0)]),
+        (State::Geometry, shape, vec![start(0.0, 0.0), to(0.0, 0.0)]),
         (State::Beside, crossing, open()),
-        (State::FromThePen, shape, vec![at(0.0, 0.0), from_the_pen]),
+        (
+            State::FromThePen,
+            shape,
+            vec![start(0.0, 0.0), from_the_pen],
+        ),
     ]
     .into_iter()
     .chain(along)

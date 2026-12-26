@@ -19,7 +19,7 @@ errors, from geometry" register, around `docs/PATHS-DESIGN.md:903-940`)
 enumerates the `PathError` arms the §2a/§2c surface can raise —
 `NonpositiveCircleRadius`, `ZeroDirection`, `ArcViaCollinear`,
 `DegenerateArcChord`, `DegenerateArcSpec`, `ArcCenterNotEquidistant`,
-`DegenerateArcCenter`, `FarEndAnchorWithoutFillet`,
+`DegenerateArcCenter`, `FarEndAnchorWithoutFillet` (since deleted),
 `CircleSplitCount`, the two `ArcContinue*`, the two `SeamArrival*` —
 and names neither of the two arms that refuse a length the FORMAT
 lost:

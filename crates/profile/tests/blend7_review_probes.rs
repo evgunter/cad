@@ -24,7 +24,7 @@
 
 use geom_core::{Notation, Point2, Tell, Tol};
 use profile::path::CornerReason;
-use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start};
+use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start, start};
 
 const PI: f64 = core::f64::consts::PI;
 const FRAC_PI_2: f64 = core::f64::consts::FRAC_PI_2;
@@ -328,20 +328,17 @@ fn p2c_line_arc_enclosing_refuses_typed() {
     let ca = Point2::new(c.x - r_arc * PI.cos(), c.y - r_arc * PI.sin());
     let head = Point2::new(c.x - 1.8f64 * 1.0, c.y); // line from the west
     let next = on_circle(ca, r_arc, PI + 1.0 * 2.9);
-    let closed = Open
-        .at(head)
-        .toward(1.0, 0.0, Tol::witness())
-        .and_then(|b| {
-            b.fillet_arc(
-                2.5,
-                Center {
-                    c: ca,
-                    winding: ArcSweep::Ccw,
-                    p: next,
-                },
-                Tol::witness(),
-            )
-        });
+    let closed = start(head).toward(1.0, 0.0, Tol::witness()).and_then(|b| {
+        b.fillet_arc(
+            2.5,
+            Center {
+                c: ca,
+                winding: ArcSweep::Ccw,
+                p: next,
+            },
+            Tol::witness(),
+        )
+    });
     match closed {
         Ok(b) => {
             // Decode: which tangency did the door serve, and does it

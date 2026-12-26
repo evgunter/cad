@@ -1185,7 +1185,7 @@ mod tests {
         let id = m.insert(&node);
         let ids = flat(m.steps_of_insert(&new(steps)));
         let hex: String = m.chain().iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(ids.len(), 5, "at, three corners, the close");
+        assert_eq!(ids.len(), 5, "the start, three corners, the close");
         assert_eq!(
             (
                 crate::FullId(id.0).to_string(),
@@ -1202,10 +1202,10 @@ mod tests {
         );
     }
 
-    const PIN_NODE: &str = "1:5477de21201adbb2";
-    const PIN_FIRST: &str = "2:3e43cddf2fab65c3";
-    const PIN_LAST: &str = "6:3bf5529b4bc59ddb";
-    const PIN_CHAIN: &str = "3bf5529b4bc59ddb606975d29e455c523039e6fb80bd22d4f640ee472e351c5f";
+    const PIN_NODE: &str = "1:c67f77618ce49a49";
+    const PIN_FIRST: &str = "2:2dcc657493d3e54c";
+    const PIN_LAST: &str = "6:84f1b13d8fcc7c95";
+    const PIN_CHAIN: &str = "84f1b13d8fcc7c95f718b1a826504097af3780cdb682990220480666c845a970";
 
     const LEN: VarKind = VarKind::Length;
 

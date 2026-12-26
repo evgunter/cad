@@ -113,8 +113,8 @@ pub enum TraceStepFault {
         /// How many faces it traces.
         traced: usize,
     },
-    /// The pen has no position here: the entry, or a direction bound
-    /// first.
+    /// The pen has no position here: the entry, or a fillet's arrival
+    /// whose anchor is not bound.
     NoPen,
     /// The piece has no heading to run along: a straight piece to a
     /// crossing runs along the direction bound before it.
@@ -185,7 +185,7 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoPen => {
                 f.write_str("the pen has no position here")?;
-                "start the chain at a point before it runs to a trace"
+                "start the chain at a point, or anchor the fillet's side at one, before a piece runs to a trace"
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
@@ -335,6 +335,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
             .chain(spec_target(spec2))
             .collect(),
         ProgramStep::AlongTrace { .. }
+        | ProgramStep::Start(_)
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }

@@ -172,6 +172,7 @@ from pncad import (
     run_checks,
     solve_document,
     split,
+    start,
     subject_body,
     update_references,
     ValidationError,
@@ -179,7 +180,7 @@ from pncad import (
 )
 
 outline = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((80 * mm, 0 * mm))
     .line_to((80 * mm, 40 * mm))
     .line_to((0 * mm, 40 * mm))
@@ -188,7 +189,7 @@ outline = (
 rectangle_vertices: int = outline.vertex_count
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))
     .toward(0.0, 1.0)
     .fillet(6 * mm)
@@ -197,10 +198,10 @@ rounded = (
     .line_to(Start)
 )
 
-# The angle-first entry, the incoming tangent, and the arc modes.
+# The incoming tangent, and the arc modes.
 walked = (
-    Open.angle(0 * deg)
-    .at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
+    .angle(0 * deg)
     .line(20 * mm)
     .turn(90 * deg)
     .line(10 * mm)
@@ -217,7 +218,7 @@ walked = (
 
 # A bound direction takes a straight leg to a point, and to the start.
 (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .angle(0 * deg)
     .line_to((20 * mm, 0 * mm))
     .turn(90 * deg)
@@ -483,36 +484,36 @@ lens_vertices: int = lens.vertex_count
 # The seam's declared tangent arrival closes like bare `Start`, on
 # every closer that takes it.
 declared_d: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(90 * deg)
     .line(2 * m)
     .arc_to(Bulge((0 * m, -2 * m), 1.0))
     .line_to(Start.arrives_tangent())
 )
 declared_bulge: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((1 * m, 0 * m))
     .arc_to(Bulge(Start.arrives_tangent(), 1.0))
 )
 declared_via: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((1 * m, 0 * m))
     .arc_to(Via((1 * m, 1 * m), Start.arrives_tangent()))
 )
 declared_center: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((1 * m, 0 * m))
     .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, Start.arrives_tangent()))
 )
 declared_via_arrival: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .toward(1.0, 0.0)
     .line(2 * m)
     .toward(-1.0, 1.0)
     .fillet_arc(0.2 * m, Via((0 * m, 4 * m), Start.arrives_tangent()))
 )
 onto_landed: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
     .arc_onto((3 * m, 2 * m))
     .toward(0.0, 1.0)
@@ -521,26 +522,26 @@ onto_landed: ClosedLoop = (
     .line_to(Start)
 )
 onto_sharp_seam: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
     .arc_onto(Start)
     .angle(90 * deg)
 )
 onto_declared: ClosedLoop = (
-    Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m)).arc_onto(Start.arrives_tangent())
+    start((0 * m, 0 * m)).line_to((1 * m, 0 * m)).arc_onto(Start.arrives_tangent())
 )
 declared_stadium: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(0 * deg)
     .line(2 * m)
     .tangent()
     .arc_to(End(Start.arrives_tangent()))
 )
 ended: PathDirectedPoint = (
-    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+    start((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
 )
 aimed: PathDirectedPoint = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(0 * deg)
     .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, (1 * m, 1 * m)))
     .tangent()
@@ -552,10 +553,10 @@ aimed_declared: ClosedLoop = aimed.tangent().arc_to(
 )
 ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
 ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
-_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+_directed = start((0 * m, 0 * m)).angle(0 * deg)
 rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
 rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
-_leg_end = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m))
+_leg_end = start((0 * m, 0 * m)).line_to((1 * m, 0 * m))
 continued: PathDirectedPoint = _leg_end.tangent().line(1 * m)
 continued_to: PathDirectedPoint = _leg_end.tangent().line_to((2 * m, 0 * m))
 rounded_ray: PathOpen = _leg_end.tangent().fillet(0.1 * m)
@@ -784,7 +785,7 @@ pocket_tool: NodeId = doc.insert(Node.extrude(boss_profile, -0.1 * m))
 on_the_face_level: NodeId = doc.draw_on_face(
     upright,
     cap_name,
-    [Chain.at(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
+    [Chain.start(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
     orient=Orientation.identity(),
     traced=[(upright, cap_name)],
 )

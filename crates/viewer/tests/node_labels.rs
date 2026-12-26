@@ -640,7 +640,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             }),
             traced: vec![pick(wall)],
             chains: vec![
-                pncad::trace::Chain::at(len(0.0), len(-0.005))
+                pncad::trace::Chain::start(len(0.0), len(-0.005))
                     .toward(
                         Formula::scalar(0.0).expect("finite"),
                         Formula::scalar(1.0).expect("finite"),
@@ -912,7 +912,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddPath {
             chain: common::shape(&[
-                pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
+                pncad::profile::Step::Start(pncad::geom_core::Point2::origin()),
                 pncad::profile::Step::LineTo(pncad::profile::Target::Point(
                     pncad::geom_core::Point2::new(0.03, 0.0),
                 )),

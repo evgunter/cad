@@ -47,7 +47,7 @@ fn half_disc(doc: ProfileDoc, a0: f64, am: f64, a1: f64) -> (ProfileDoc, RecipeN
         len2([p.x, p.y])
     };
     let steps: Vec<ProgramStep<Formula>> = vec![
-        ProgramStep::At(pt(a0)),
+        ProgramStep::Start(pt(a0)),
         ProgramStep::ArcTo(ProgramArcData::Via {
             q: pt(am),
             target: ProgramTarget::Point(pt(a1)),

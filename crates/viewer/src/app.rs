@@ -10414,7 +10414,11 @@ mod properties_pane_tests {
                     .steps_edit
                     .as_mut()
                     .expect("the editor holds the profile");
-                edit.set_step(&landed, (0, 0), pncad::profile::Step::At(p(0.016, 0.006)));
+                edit.set_step(
+                    &landed,
+                    (0, 0),
+                    pncad::profile::Step::Start(p(0.016, 0.006)),
+                );
                 edit.set_step(&landed, (0, 1), to(0.044, 0.006));
                 edit.set_step(&landed, (0, 2), to(0.044, 0.034));
                 edit.set_step(&landed, (0, 3), to(0.016, 0.034));
@@ -10450,7 +10454,7 @@ mod properties_pane_tests {
                 edit.remove_loop(1);
                 edit.add_loop(
                     vec![
-                        pncad::profile::Step::At(p(0.020, 0.015)),
+                        pncad::profile::Step::Start(p(0.020, 0.015)),
                         pncad::profile::Step::LineTo(pt(0.040, 0.015)),
                         pncad::profile::Step::Tangent,
                         pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
@@ -23553,7 +23557,7 @@ mod properties_pane_tests {
             let (session, _, on) = cylinder(0.0);
             let [wall, cap] = wall_and_cap(&session, on, HEIGHT);
             let point = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
-            let chain = pncad::trace::Chain::at(len(-0.2), len(-0.2)).then_steps([
+            let chain = pncad::trace::Chain::start(len(-0.2), len(-0.2)).then_steps([
                 point(0.0, 0.0),
                 ProgramStep::ArcTo(ProgramArcData::Center {
                     c: [len(RADIUS), len(0.0)],
@@ -23621,7 +23625,7 @@ mod properties_pane_tests {
                 .as_mut()
                 .expect("the creation opened the editor");
             assert_eq!(edit.node, profile, "on the traced profile");
-            edit.set_step(session.doc(), (0, 0), Step::At(Point2::new(0.0, BACK)));
+            edit.set_step(session.doc(), (0, 0), Step::Start(Point2::new(0.0, BACK)));
             edit.set_step(session.doc(), (0, 4), Step::Line(REACH));
             edit.edit_row(
                 0,
@@ -24670,7 +24674,7 @@ mod properties_pane_tests {
                 .expect("held")
                 .step_at(driven.app.session.doc(), (0, step))
             {
-                Step::At(p) | Step::LineTo(Target::Point(p)) => p,
+                Step::Start(p) | Step::LineTo(Target::Point(p)) => p,
                 other => panic!("{other:?}"),
             }
         }
@@ -26434,13 +26438,13 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(profile()))]);
             let painted = driven.quiet();
             let before = held_step(&driven, 0);
-            let Step::At(start) = before else {
+            let Step::Start(start) = before else {
                 panic!("the outline opens with its anchor: {before:?}")
             };
             // A field's head is painted as its own run.
             let at = nth(&painted, any_x, 0);
             drag(&mut driven, at, 6, |driven| {
-                let Step::At(moved) = held_step(driven, 0) else {
+                let Step::Start(moved) = held_step(driven, 0) else {
                     panic!("still the anchor")
                 };
                 assert!(
@@ -26453,7 +26457,7 @@ mod properties_pane_tests {
                     .door_loops(driven.app.session.doc(), driven.app.session.tol())
                     .expect("the edit door's loops");
                 assert!(
-                    matches!(held.loops[0][0], Step::At(p) if p.x == moved.x),
+                    matches!(held.loops[0][0], Step::Start(p) if p.x == moved.x),
                     "what the viewport previews is the moved anchor"
                 );
                 assert!(
@@ -28681,7 +28685,7 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
@@ -28732,7 +28736,7 @@ mod properties_pane_tests {
         };
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::Angle(Formula::literal(0.5, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.02)])),
@@ -28968,27 +28972,22 @@ mod properties_pane_tests {
         use pncad::geom_core::{Point2, Tol};
         use pncad::profile::{SketchPlane, Step, Target};
         let p = |x: f64, y: f64| Point2::new(x, y);
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::At(p(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.006 },
-            ]
-        };
-        let mut rounded: Vec<Step<f64>> = [
-            side(0.03, 0.0, 0.0),
-            side(0.06, 0.02, FRAC_PI_2),
-            side(0.03, 0.04, PI),
-            side(0.0, 0.02, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut rounded = crate::test_support::filleted_sides(
+            0.006,
+            &[
+                (0.03, 0.0, 0.0),
+                (0.06, 0.02, FRAC_PI_2),
+                (0.03, 0.04, PI),
+                (0.0, 0.02, -FRAC_PI_2),
+            ],
+        );
         rounded.push(Step::CloseTo);
         let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
             ("rounded square", rounded),
             (
                 "far end",
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::Fillet { radius: 0.01 },
                     Step::Toward { dx: 0.0, dy: 1.0 },
@@ -29122,22 +29121,16 @@ mod properties_pane_tests {
     #[test]
     fn a_rounded_outline_is_drawn_while_its_rows_are_added() {
         use core::f64::consts::{FRAC_PI_2, PI};
-        use pncad::geom_core::Point2;
         use pncad::profile::Step;
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::At(Point2::new(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.006 },
-            ]
-        };
-        let mut steps: Vec<Step<f64>> = [
-            side(0.03, 0.0, 0.0),
-            side(0.06, 0.02, FRAC_PI_2),
-            side(0.03, 0.04, PI),
-            side(0.0, 0.02, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut steps = crate::test_support::filleted_sides(
+            0.006,
+            &[
+                (0.03, 0.0, 0.0),
+                (0.06, 0.02, FRAC_PI_2),
+                (0.03, 0.04, PI),
+                (0.0, 0.02, -FRAC_PI_2),
+            ],
+        );
         steps.push(Step::CloseTo);
         let program =
             crate::sketch::path_program(&steps, pncad::geom_core::Notation::CANONICAL, &|_, _| {
@@ -29186,9 +29179,11 @@ mod properties_pane_tests {
                 last_side(rows).is_none(),
                 "{rows} rows: an empty picture says why"
             );
-            // Each `at` row written is numbered at the point it binds.
+            // Each row that binds a point is numbered at it.
             for (row, written) in steps[..rows].iter().enumerate() {
-                let Step::At(point) = written else { continue };
+                let (Step::Start(point) | Step::At(point)) = written else {
+                    continue;
+                };
                 let place = window_pos_of(&driven, [point.x, point.y, 0.0]);
                 let numbered = painted.iter().any(|(run, rect)| {
                     rect.center().distance(place) < 40.0
@@ -29230,7 +29225,7 @@ mod properties_pane_tests {
         let up = Target::Point(p(0.04, 0.04));
         let arced = |spec: ArcData<f64>| {
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 lt(0.04, 0.0),
                 Step::ArcTo(spec),
                 lt(0.0, 0.04),
@@ -29240,7 +29235,7 @@ mod properties_pane_tests {
         // The forms a heading and a radius settle, from a bound angle.
         let directed = |spec: ArcData<f64>| {
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::ArcTo(spec),
                 Step::LineTo(Target::Start),
@@ -29274,7 +29269,7 @@ mod properties_pane_tests {
             (
                 "far end",
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::Fillet { radius: 0.01 },
                     Step::Toward { dx: 0.0, dy: 1.0 },
@@ -30596,7 +30591,7 @@ mod properties_pane_tests {
             let (radius, z) = (0.005, 0.01);
             let half = crate::sketch::path_program(
                 &[
-                    Step::At(Point2::from_array([-radius, 0.0])),
+                    Step::Start(Point2::from_array([-radius, 0.0])),
                     Step::LineTo(Target::Point(Point2::from_array([radius, 0.0]))),
                     Step::ArcTo(ArcData::Via {
                         q: Point2::from_array([0.0, radius]),
@@ -30900,7 +30895,7 @@ mod properties_pane_tests {
                 use pncad::profile::{ArcData, Step, Target};
                 let p = pncad::geom_core::Point2::new;
                 let steps = vec![
-                    Step::At(p(0.0, -0.01)),
+                    Step::Start(p(0.0, -0.01)),
                     Step::ArcTo(ArcData::Via {
                         q: p(0.01, 0.0),
                         target: Target::Point(p(0.0, 0.01)),
@@ -31867,18 +31862,18 @@ mod properties_pane_tests {
 
             /// A `w` by `h` rectangle with corners rounded at `r`.
             fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
-                use core::f64::consts::FRAC_PI_2;
+                use core::f64::consts::{FRAC_PI_2, PI};
                 use pncad::profile::Step;
                 let (x, y) = (w / 2.0, h / 2.0);
-                let sides = [(0.0, -y), (x, 0.0), (0.0, y), (-x, 0.0)];
-                let mut steps: Vec<Step<f64>> = Vec::new();
-                for (turn, (x, y)) in (0..4).zip(sides) {
-                    steps.extend([
-                        Step::At(pncad::geom_core::Point2::new(x, y)),
-                        Step::Angle(FRAC_PI_2 * f64::from(turn)),
-                        Step::Fillet { radius: r },
-                    ]);
-                }
+                let mut steps = crate::test_support::filleted_sides(
+                    r,
+                    &[
+                        (0.0, -y, 0.0),
+                        (x, 0.0, FRAC_PI_2),
+                        (0.0, y, PI),
+                        (-x, 0.0, 3.0 * FRAC_PI_2),
+                    ],
+                );
                 steps.push(Step::CloseTo);
                 crate::sketch::path_program(
                     &steps,

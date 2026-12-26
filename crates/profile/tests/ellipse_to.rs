@@ -18,8 +18,8 @@ use geom_core::{ArcSweep, Decide, Interval, Point2, Real, Sym, Tol, Vec2};
 use profile::lift::{LiftOutcome, lift_checked};
 use profile::{
     ArcData, Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, DirectionBoundBy,
-    Open, PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
-    SketchPlane, Start, Step, Stretched, Target, replay,
+    PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
+    SketchPlane, Start, Step, Stretched, Target, replay, start,
 };
 
 fn tol() -> Tol {
@@ -67,7 +67,7 @@ fn unbuilt_pair(lp: &ConstructedLoop<f64>, what: &str) {
 /// The refusal of an ellipse leg `spec` from the tip at (2, 0), the
 /// second point of its chain.
 fn refused(spec: Stretched<f64, Point2<f64>>) -> PathError<f64> {
-    Open.at(p(2.0, -1.0))
+    start(p(2.0, -1.0))
         .line_to(p(2.0, 0.0), tol())
         .expect("the first leg")
         .ellipse_to(spec, tol())
@@ -98,8 +98,7 @@ fn the_leg_stores_the_stretched_circle() {
             ArcSweep::Cw
         };
         let (a, b) = (on(c, axes, from), on(c, axes, from + sweep));
-        let lp = Open
-            .at(a)
+        let lp = start(a)
             .ellipse_to(oval(c, axes, winding, b), tol())
             .and_then(|tip| tip.line_to(Start, tol()))
             .unwrap_or_else(|e| panic!("from {from} by {sweep}: {e}"))
@@ -136,8 +135,7 @@ fn a_squeeze_across_is_a_stretch_along() {
             winding: ArcSweep::Ccw,
             p: b,
         };
-        let lp = Open
-            .at(a)
+        let lp = start(a)
             .ellipse_to(spec, tol())
             .unwrap()
             .line_to(Start, tol())
@@ -164,8 +162,7 @@ fn holds_the_f64_leg<T: Decide + RawEnds>() {
     let pt = |q: Point2<f64>| Point2::new(l(q.x), l(q.y));
     let (c, a, b) = (p(0.5, -0.25), p(2.5, -0.25), p(0.5, 0.75));
     let draw = |c: Point2<f64>| oval(c, (2.0, 1.0), ArcSweep::Ccw, b);
-    let at_f64 = Open
-        .at(a)
+    let at_f64 = start(a)
         .ellipse_to(draw(c), tol())
         .unwrap()
         .line_to(Start, tol())
@@ -178,8 +175,7 @@ fn holds_the_f64_leg<T: Decide + RawEnds>() {
         winding: ArcSweep::Ccw,
         p: pt(b),
     };
-    let lane = Open
-        .at(pt(a))
+    let lane = start(pt(a))
         .ellipse_to(spec, tol())
         .unwrap_or_else(|e| panic!("the lane draws the leg: {e}"))
         .line_to(Start, tol())
@@ -218,8 +214,7 @@ fn every_lane_draws_the_leg() {
 /// centre and end ride `h`.
 fn a_declared_head_draws<T: Decide>(h: T) {
     let l = T::from_f64;
-    let lp = Open
-        .at(Point2::new(l(2.0), l(0.0)))
+    let lp = start(Point2::new(l(2.0), l(0.0)))
         .toward(l(0.0), l(1.0), tol())
         .and_then(|t| t.line(h, tol()))
         .and_then(|t| {
@@ -272,15 +267,13 @@ fn a_boxed_factor_draws_one_leg() {
         };
         // The pole's tangent is the stretch's own direction at every
         // factor, so a bound one checks over the box.
-        let bound = Open
-            .at(Point2::new(l(0.0), l(1.0)))
+        let bound = start(Point2::new(l(0.0), l(1.0)))
             .toward(l(1.0), l(0.0), tol())
             .unwrap_or_else(|e| panic!("the box binds: {e}"));
         if let Err(e) = bound.ellipse_to(spec, tol()) {
             panic!("the box checks: {e}");
         }
-        let lp = Open
-            .at(Point2::new(l(0.0), l(1.0)))
+        let lp = start(Point2::new(l(0.0), l(1.0)))
             .ellipse_to(spec, tol())
             .unwrap_or_else(|e| panic!("the box draws: {e}"))
             .line_to(Start, tol())
@@ -415,7 +408,7 @@ fn a_flat_leg_is_read_as_a_circles_is() {
     // off its chord.
     let t = tol().eps().sqrt();
     let from = || {
-        Open.at(p(3.0, 0.0))
+        start(p(3.0, 0.0))
             .line_to(p(2.0, 0.0), tol())
             .expect("the first leg")
     };
@@ -467,8 +460,7 @@ fn a_slender_ellipse_holds_its_end_either_way_round() {
             ("its start off the flat side", p(0.0, 1.0 + off), sharp),
             ("its end off the sharp end", flat, p(1000.0 + off, 0.0)),
         ] {
-            let got = Open
-                .at(from)
+            let got = start(from)
                 .ellipse_to(oval(O, (1000.0, 1.0), winding, to), tol())
                 .map(|_| ())
                 .map_err(|e| e.kind());
@@ -478,9 +470,7 @@ fn a_slender_ellipse_holds_its_end_either_way_round() {
                 "{what}, {winding:?}"
             );
         }
-        let true_end = Open
-            .at(sharp)
-            .ellipse_to(oval(O, (1000.0, 1.0), winding, flat), tol());
+        let true_end = start(sharp).ellipse_to(oval(O, (1000.0, 1.0), winding, flat), tol());
         assert!(true_end.is_ok(), "{winding:?}");
     }
 }
@@ -502,8 +492,7 @@ fn the_end_is_read_in_metres_at_either_axis() {
             } else {
                 p(0.0, -1.0 - off)
             };
-            Open.at(p(0.0, 1.0))
-                .ellipse_to(oval(O, axes, ArcSweep::Cw, end), tol())
+            start(p(0.0, 1.0)).ellipse_to(oval(O, axes, ArcSweep::Cw, end), tol())
         };
         let far = draw(100.0 * eps).err().map(|e| e.kind());
         assert_eq!(
@@ -522,7 +511,7 @@ fn a_stretch_near_one_is_read_by_its_semi_axes() {
     let eps = tol().eps();
     let draw = |apart: f64| {
         let end = p(0.0, 1.0);
-        Open.at(p(1.0 + apart, 0.0))
+        start(p(1.0 + apart, 0.0))
             .ellipse_to(oval(O, (1.0 + apart, 1.0), ArcSweep::Ccw, end), tol())
     };
     assert!(draw(100.0 * eps).is_ok());
@@ -535,12 +524,12 @@ fn a_stretch_near_one_is_read_by_its_semi_axes() {
 /// and offers no form that does not exist.
 #[test]
 fn one_leg_draws_no_whole_ellipse() {
-    let start = p(2.0, 0.0);
+    let from = p(2.0, 0.0);
     let seen = [
-        Open.at(start)
+        start(from)
             .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Ccw, Start), tol())
             .err(),
-        Open.at(start)
+        start(from)
             .ellipse_to(
                 oval(O, (2.0, 1.0), ArcSweep::Ccw, Start.arrives_tangent()),
                 tol(),
@@ -558,7 +547,7 @@ fn one_leg_draws_no_whole_ellipse() {
         assert!(!says.contains("circle"), "{says}");
     }
     let one = [
-        Step::At(start),
+        Step::Start(from),
         Step::EllipseTo {
             c: O,
             along: Vec2::new(1.0, 0.0),
@@ -580,7 +569,7 @@ fn wall() -> profile::PartialPath<
     profile::path::HasPos<profile::path::WithIncoming>,
     profile::path::NoAng,
 > {
-    Open.at(p(2.0, 0.0))
+    start(p(2.0, 0.0))
         .line_to(p(2.0, 5.0), tol())
         .expect("the wall")
 }
@@ -691,7 +680,7 @@ fn a_joint_is_smooth_or_a_corner_beside_a_short_wall() {
         for (turn, smooth) in [(0.5, true), (0.95, true), (11.0, false), (300.0, false)] {
             let tilt = turn * eps / arm;
             let from = || {
-                Open.at(p(2.0, 5.0 - wall))
+                start(p(2.0, 5.0 - wall))
                     .line_to(p(2.0, 5.0), tol())
                     .expect("the wall")
             };
@@ -728,12 +717,12 @@ fn a_joint_is_smooth_or_a_corner_beside_a_short_wall() {
 #[test]
 fn the_way_out_of_each_departure_draws() {
     let up = |t: f64| {
-        Open.at(p(2.0, 5.0))
+        start(p(2.0, 5.0))
             .angle(PI / 2.0 + t, tol())
             .expect("the entry's direction")
     };
     let corner = |t: f64| {
-        Open.at(p(0.0, 5.0))
+        start(p(0.0, 5.0))
             .line_to(p(2.0, 5.0), tol())
             .expect("the floor")
             .turn(PI / 2.0 + t, tol())
@@ -793,11 +782,11 @@ fn the_way_out_of_each_departure_draws() {
             what,
         );
     }
-    let floor = || Open.at(p(0.0, 5.0)).line_to(p(2.0, 5.0), tol());
+    let floor = || start(p(0.0, 5.0)).line_to(p(2.0, 5.0), tol());
     for spec in [askew, back] {
         says(up(0.0).ellipse_to(spec, tol()), "leave the direction out");
         draws(
-            Open.at(p(2.0, 5.0)).ellipse_to(spec, tol()),
+            start(p(2.0, 5.0)).ellipse_to(spec, tol()),
             "the entry's direction left out",
         );
         says(
@@ -815,8 +804,7 @@ fn the_way_out_of_each_departure_draws() {
 /// lies back over itself.
 #[test]
 fn a_cusp_off_an_ellipse_leaves_on_a_line() {
-    let lp = Open
-        .at(p(0.0, 1.0))
+    let lp = start(p(0.0, 1.0))
         .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Cw, p(2.0, 0.0)), tol())
         .expect("the arc")
         .cusp()
@@ -840,17 +828,15 @@ fn each_joint_reads_the_arm_at_its_own_end() {
     let (side, top) = (p(2.0, 5.0), p(0.0, 6.0));
     let quarter = |down: bool| {
         if down {
-            Open.at(top)
-                .ellipse_to(oval(c, axes, ArcSweep::Cw, side), tol())
+            start(top).ellipse_to(oval(c, axes, ArcSweep::Cw, side), tol())
         } else {
-            Open.at(side)
-                .ellipse_to(oval(c, axes, ArcSweep::Ccw, top), tol())
+            start(side).ellipse_to(oval(c, axes, ArcSweep::Ccw, top), tol())
         }
         .expect("the quarter")
     };
     let into = |from: Point2<f64>, at: Point2<f64>, winding, end: Point2<f64>| {
         lever(
-            Open.at(from)
+            start(from)
                 .line_to(at, tol())
                 .expect("the leg before")
                 .ellipse_to(oval(c, axes, winding, end), tol())
@@ -934,8 +920,7 @@ fn an_ellipse_is_one_from_every_point_and_either_name() {
             // From near each vertex and between, to a point well round.
             for from in [0.3, 1.0, PI / 2.0, 2.6] {
                 let on = |t: f64| p(thin * t.cos(), long * t.sin());
-                let got = Open
-                    .at(on(from))
+                let got = start(on(from))
                     .ellipse_to(spec(on(from + 2.0)), tol())
                     .map(|_| ())
                     .map_err(|e| e.kind());
@@ -954,7 +939,7 @@ fn an_ellipse_is_one_from_every_point_and_either_name() {
         winding: ArcSweep::Ccw,
         p: p(-1.0, 0.0),
     };
-    assert!(Open.at(p(1.0, 0.0)).ellipse_to(thin, tol()).is_ok());
+    assert!(start(p(1.0, 0.0)).ellipse_to(thin, tol()).is_ok());
 }
 
 /// The distance from `q` to the ellipse `(a, b)` about the origin, by a
@@ -1001,9 +986,8 @@ fn an_accepted_end_is_within_the_band() {
                 for off in [-2.0, 0.5, 0.95, 1.05, 3.0, 30.0, 300.0] {
                     let end = q + dir.normalize() * (off * eps);
                     let from = p(-a, 0.0);
-                    let Ok(tip) = Open
-                        .at(from)
-                        .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, end), tol())
+                    let Ok(tip) =
+                        start(from).ellipse_to(oval(O, (a, b), ArcSweep::Ccw, end), tol())
                     else {
                         continue;
                     };
@@ -1039,8 +1023,7 @@ fn a_refused_end_is_told_no_more_than_its_distance() {
         ((2.0, 1.0), p(3.0, 0.0)),
         ((2.0, 1.0), p(0.0, 1.01)),
     ] {
-        let got = Open
-            .at(p(0.0, axes.1))
+        let got = start(p(0.0, axes.1))
             .ellipse_to(oval(O, axes, ArcSweep::Cw, end), tol())
             .expect_err("off the ellipse");
         let PathError::StretchEndOffEllipse { ref off, .. } = got else {
@@ -1072,8 +1055,7 @@ fn an_accepted_end_is_accepted_by_validation() {
             for off in [-0.9, 0.9] {
                 let end = on(O, (a, b), t) + n * (off * eps);
                 let from = p(0.0, -b);
-                let drawn = Open
-                    .at(from)
+                let drawn = start(from)
                     .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, end), tol())
                     .and_then(|t| t.line_to(Start, tol()));
                 let Ok(lp) = drawn else { continue };
@@ -1108,8 +1090,7 @@ fn a_stretch_direction_is_read_by_its_ratio() {
             winding: ArcSweep::Ccw,
             p: Point2::new(-u.y, u.x),
         };
-        let lp = Open
-            .at(Point2::new(2.0 * u.x, 2.0 * u.y))
+        let lp = start(Point2::new(2.0 * u.x, 2.0 * u.y))
             .ellipse_to(spec, tol())
             .and_then(|t| t.line_to(Start, tol()))
             .expect("a quarter of the ellipse, and its chord");
@@ -1167,7 +1148,7 @@ fn a_start_off_its_ellipse_is_no_lift() {
 #[test]
 fn a_written_direction_is_checked() {
     let entry = |dx: f64, dy: f64| {
-        Open.at(p(2.0, 5.0))
+        start(p(2.0, 5.0))
             .toward(dx, dy, tol())
             .and_then(|t| t.ellipse_to(head(), tol()))
             .map(|_| ())
@@ -1178,7 +1159,7 @@ fn a_written_direction_is_checked() {
     assert_eq!(entry(0.0, -1.0), Err(PathErrorKind::JunctionCusp));
     // From the floor at (2, 5), a right angle up into the head.
     let floor = || {
-        Open.at(p(0.0, 5.0))
+        start(p(0.0, 5.0))
             .line_to(p(2.0, 5.0), tol())
             .expect("the floor")
     };
@@ -1207,9 +1188,9 @@ fn the_order_refusals_stand_from_a_bound_direction() {
         target,
     };
     let up = Step::Toward { dx: 0.0, dy: 1.0 };
-    let whole = [Step::At(p(2.0, 0.0)), up, spec(Target::Start)];
+    let whole = [Step::Start(p(2.0, 0.0)), up, spec(Target::Start)];
     let arrival = [
-        Step::At(p(-3.0, -3.0)),
+        Step::Start(p(-3.0, -3.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Fillet { radius: 0.5 },
         Step::At(p(2.0, 0.0)),
@@ -1237,7 +1218,7 @@ fn the_order_refusals_stand_from_a_bound_direction() {
 #[test]
 fn an_open_fillet_takes_no_ellipse() {
     let steps = [
-        Step::At(O),
+        Step::Start(O),
         Step::LineTo(Target::Point(p(4.0, 0.0))),
         Step::Tangent,
         Step::Fillet { radius: 0.5 },
@@ -1266,8 +1247,7 @@ fn an_open_fillet_takes_no_ellipse() {
 #[test]
 fn a_half_ellipse_with_its_chord() {
     for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
-        let lp = Open
-            .at(p(2.0, 0.0))
+        let lp = start(p(2.0, 0.0))
             .ellipse_to(oval(O, (2.0, 1.0), winding, p(-2.0, 0.0)), tol())
             .and_then(|tip| tip.line_to(Start, tol()))
             .unwrap_or_else(|e| panic!("{winding:?}: {e}"));
@@ -1281,7 +1261,7 @@ fn a_half_ellipse_with_its_chord() {
 #[test]
 fn an_ellipse_in_two_halves() {
     let first = || {
-        Open.at(p(2.0, 0.0))
+        start(p(2.0, 0.0))
             .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Ccw, p(-2.0, 0.0)), tol())
             .expect("the first half")
     };
@@ -1302,8 +1282,7 @@ fn an_ellipse_in_two_halves() {
 #[test]
 fn a_two_to_one_head_draws_either_way() {
     let (c, axes) = (p(0.0, 5.0), (2.0, 1.0));
-    let from_the_pole = Open
-        .at(p(0.0, 6.0))
+    let from_the_pole = start(p(0.0, 6.0))
         .ellipse_to(oval(c, axes, ArcSweep::Cw, p(2.0, 5.0)), tol())
         .expect("the head")
         .tangent()
@@ -1314,8 +1293,7 @@ fn a_two_to_one_head_draws_either_way() {
     assert_eq!(from_the_pole.loop_.constructed_joints(), [1]);
     unbuilt_pair(&from_the_pole.loop_, "the head from its pole");
 
-    let seamed_there = Open
-        .at(p(2.0, 5.0))
+    let seamed_there = start(p(2.0, 5.0))
         .ellipse_to(oval(c, axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
         .and_then(|t| t.line_to(O, tol()))
         .and_then(|t| t.line_to(p(2.0, 0.0), tol()))
@@ -1332,8 +1310,7 @@ fn a_slot_with_elliptic_ends() {
     let axes = (2.0, 1.0);
     let (low, high) = (O, p(0.0, 5.0));
     let ends = |c, end| oval(c, axes, ArcSweep::Ccw, end);
-    let at_a_corner = Open
-        .at(p(-2.0, 0.0))
+    let at_a_corner = start(p(-2.0, 0.0))
         .ellipse_to(ends(low, p(2.0, 0.0)), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
@@ -1341,8 +1318,7 @@ fn a_slot_with_elliptic_ends() {
         .unwrap_or_else(|e| panic!("at a corner: {e}"));
     assert_eq!(at_a_corner.loop_.constructed_joints(), [0, 1, 2, 3]);
     unbuilt_pair(&at_a_corner.loop_, "the slot");
-    let on_a_wall = Open
-        .at(p(2.0, 2.0))
+    let on_a_wall = start(p(2.0, 2.0))
         .line_to(p(2.0, 5.0), tol())
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
         .and_then(|t| t.tangent().line(5.0, tol()))
@@ -1360,8 +1336,7 @@ fn a_slot_with_elliptic_ends() {
 fn a_hollow_vessel_with_two_heads() {
     let (low, high) = (O, p(0.0, 5.0));
     let (outer, inner) = ((2.0, 1.0), (1.8, 0.9));
-    let lp = Open
-        .at(p(0.0, -1.0))
+    let lp = start(p(0.0, -1.0))
         .ellipse_to(oval(low, outer, ArcSweep::Ccw, p(2.0, 0.0)), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| {
@@ -1386,8 +1361,7 @@ fn a_hollow_vessel_with_two_heads() {
 #[test]
 fn a_vessel_with_two_heads() {
     let axes = (2.0, 1.0);
-    let lp = Open
-        .at(p(2.0, 5.0))
+    let lp = start(p(2.0, 5.0))
         .ellipse_to(oval(p(0.0, 5.0), axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
         .and_then(|t| t.line_to(p(0.0, -1.0), tol()))
         .and_then(|t| t.ellipse_to(oval(O, axes, ArcSweep::Ccw, p(2.0, 0.0)), tol()))
@@ -1416,16 +1390,14 @@ fn the_buds_meridian_draws_both_ways() {
         winding,
         p: end,
     };
-    let up = Open
-        .at(O)
+    let up = start(O)
         .line_to(disk, tol())
         .and_then(|t| t.ellipse_to(belly(ArcSweep::Ccw, pucker), tol()))
         .and_then(|t| t.line_to(tip, tol()))
         .and_then(|t| t.line_to(p(0.0, tip.y), tol()))
         .and_then(|t| t.line_to(Start, tol()))
         .unwrap_or_else(|e| panic!("from the disk: {e}"));
-    let down = Open
-        .at(p(0.0, tip.y))
+    let down = start(p(0.0, tip.y))
         .line_to(tip, tol())
         .and_then(|t| t.line_to(pucker, tol()))
         .and_then(|t| t.ellipse_to(belly(ArcSweep::Cw, disk), tol()))
@@ -1444,8 +1416,7 @@ fn the_buds_meridian_draws_both_ways() {
 /// leaves any leg: the run in, the arc and the arrival follow it.
 #[test]
 fn a_ray_fillet_leaves_an_ellipse_arc() {
-    let lp = Open
-        .at(p(0.0, 1.0))
+    let lp = start(p(0.0, 1.0))
         .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Cw, p(2.0, 0.0)), tol())
         .expect("the arc")
         .tangent()
@@ -1473,7 +1444,7 @@ fn a_ray_fillet_leaves_an_ellipse_arc() {
 #[test]
 fn a_tangent_close_on_an_ellipse_is_two_carriers() {
     let steps = [
-        Step::At(p(2.0, 0.0)),
+        Step::Start(p(2.0, 0.0)),
         Step::EllipseTo {
             c: O,
             along: Vec2::new(1.0, 0.0),
@@ -1527,13 +1498,11 @@ fn lifted(lp: &ConstructedLoop<f64>) -> Vec<Step<f64>> {
 fn an_ellipse_arc_lifts_to_the_verb() {
     let axes = (2.0, 1.0);
     let c = p(0.0, 5.0);
-    let sharp = Open
-        .at(p(2.0, 0.0))
+    let sharp = start(p(2.0, 0.0))
         .ellipse_to(oval(O, axes, ArcSweep::Cw, p(-2.0, 0.0)), tol())
         .and_then(|t| t.line_to(Start, tol()))
         .unwrap();
-    let left = Open
-        .at(p(0.0, 6.0))
+    let left = start(p(0.0, 6.0))
         .ellipse_to(oval(c, axes, ArcSweep::Cw, p(2.0, 5.0)), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.line_to(O, tol()))
@@ -1604,7 +1573,7 @@ fn a_whole_ellipse_in_two_halves_lifts_as_the_two() {
         LiftOutcome::Lifted { program, .. } => assert!(matches!(
             program.as_slice(),
             [
-                Step::At(_),
+                Step::Start(_),
                 Step::EllipseTo { .. },
                 Step::Tangent,
                 Step::EllipseTo {
@@ -1622,8 +1591,7 @@ fn a_whole_ellipse_in_two_halves_lifts_as_the_two() {
 #[test]
 fn the_near_circle_recourse_draws() {
     let near = oval(O, (2.0, 2.0), ArcSweep::Ccw, p(0.0, 2.0));
-    let got = Open
-        .at(p(2.0, 0.0))
+    let got = start(p(2.0, 0.0))
         .ellipse_to(near, tol())
         .expect_err("a circle");
     assert_eq!(got.kind(), PathErrorKind::StretchNearCircle);
@@ -1632,7 +1600,7 @@ fn the_near_circle_recourse_draws() {
         c, winding, p: end, ..
     } = near;
     let arc = Center { c, winding, p: end };
-    assert!(Open.at(p(2.0, 0.0)).arc_to(arc, tol()).is_ok());
+    assert!(start(p(2.0, 0.0)).arc_to(arc, tol()).is_ok());
 }
 
 /// **A loop far from the origin lifts, drawn either way round**: what
@@ -1659,8 +1627,7 @@ fn a_far_ellipse_lifts_either_way_round() {
                     winding: ArcSweep::Ccw,
                     p: at(from + 2.0),
                 };
-                let Ok(lp) = Open
-                    .at(at(from))
+                let Ok(lp) = start(at(from))
                     .ellipse_to(spec, tol())
                     .and_then(|t| t.line_to(Start, tol()))
                 else {

@@ -3246,7 +3246,7 @@ pub(crate) fn traced_template(
         .map_or(sketch::NOTHING_DRAWN, |side| sketch::SCALED_SHARE * side);
     (
         vec![
-            Step::At(Point2::origin()),
+            Step::Start(Point2::origin()),
             Step::Toward { dx: 0.0, dy: 1.0 },
             Step::Line(crate::props::one_figure(
                 leg,
@@ -4517,8 +4517,8 @@ mod tests {
         let moved_to = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
         let same_step = |a: Step<f64>, b: Step<f64>| {
             sketch::authors_same_loops(
-                &[vec![Step::At(Point2::origin()), a]],
-                &[vec![Step::At(Point2::origin()), b]],
+                &[vec![Step::Start(Point2::origin()), a]],
+                &[vec![Step::Start(Point2::origin()), b]],
             )
         };
         let edit = drafts.steps_edit(&before, profile).expect("held");
@@ -4590,7 +4590,7 @@ mod tests {
         let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
         let node = Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([zero(), zero()]),
+                ProgramStep::Start([zero(), zero()]),
                 ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
                 ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
                 ProgramStep::LineTo(ProgramTarget::Start),
@@ -5062,7 +5062,7 @@ mod tests {
     #[test]
     fn an_arc_mode_keeps_the_step_and_a_split_count_does_not() {
         let (doc, mut drafts, profile) = held_path(vec![
-            Step::At(Point2::new(-0.01, 0.0)),
+            Step::Start(Point2::new(-0.01, 0.0)),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Point(Point2::new(0.01, 0.0)),
                 b: 1.0,

@@ -25,7 +25,7 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, Open, PathError, ProfileError,
-    SketchPlane, Start,
+    SketchPlane, Start, start,
 };
 
 /// The fillet radius every corner here is rounded with.
@@ -53,7 +53,7 @@ fn sagitta(radius: f64, theta: f64) -> f64 {
 
 fn line_line(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -69,8 +69,8 @@ fn line_arc_centre(theta: f64) -> Point2<f64> {
 
 fn line_arc(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let c = line_arc_centre(theta);
-    let start = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
-    Open.at(start)
+    let from = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
+    start(from)
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
@@ -137,7 +137,7 @@ fn two_fillets_with_a_leg_of(
     // trims leave, so both fit margins are gap / 2.
     let mid = rot(4.0, radius + gap * 0.5);
     let far = rot(3.0, height);
-    Open.at(rot(0.0, 0.0))
+    start(rot(0.0, 0.0))
         .angle(phi, tol())?
         .fillet(radius, tol())?
         .at(mid, tol())?
@@ -157,7 +157,7 @@ fn two_fillets_with_a_leg_of(
 /// the entry vertex.
 fn seam_fillet(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let (s, c) = theta.sin_cos();
-    Open.at(Point2::new(1.0, 0.0))
+    start(Point2::new(1.0, 0.0))
         .angle(0.0, tol())?
         .line(3.0, tol())?
         .line_to(Point2::new(4.0, 3.0), tol())?
@@ -431,7 +431,7 @@ fn scaled_line_line(
     scale: f64,
 ) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(scale * (4.0 + 3.0 * theta.cos()), scale * 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?

@@ -13,8 +13,8 @@ use geom_core::{Dual64, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Sym
 use profile::path::program::{Pen, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
 use profile::{
-    ArcCarrierScalar, AtX, AtY, CoordinateAxis, CoordinateMissed, Gate, Open, PartialPath,
-    PathError, Step,
+    ArcCarrierScalar, AtX, AtY, CoordinateAxis, CoordinateMissed, Gate, PartialPath, PathError,
+    Step, start,
 };
 
 test_utils::gated_to![
@@ -48,7 +48,7 @@ type LegEnd<T> = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T
 fn leg<T: ArcCarrierScalar>(axis: CoordinateAxis, from: (T, T), way: (T, T), at: T) -> LegEnd<T> {
     let (x, y) = laid(axis, from.0, from.1);
     let (dx, dy) = laid(axis, way.0, way.1);
-    let tip = Open.at(Point2::new(x, y)).toward(dx, dy, tol())?;
+    let tip = start(Point2::new(x, y)).toward(dx, dy, tol())?;
     match axis {
         CoordinateAxis::X => tip.line_to(AtX(at), tol()),
         CoordinateAxis::Y => tip.line_to(AtY(at), tol()),
@@ -84,8 +84,7 @@ fn the_end_keeps_the_written_coordinate() {
             // The same extent as a length: where the stride alone lands.
             let len = (at - from.0) * way.0.hypot(way.1) / way.0;
             let ((x, y), (dx, dy)) = (laid(axis, from.0, from.1), laid(axis, way.0, way.1));
-            let by_length = Open
-                .at(Point2::new(x, y))
+            let by_length = start(Point2::new(x, y))
                 .toward(dx, dy, tol())
                 .unwrap()
                 .line(len, tol());
@@ -106,8 +105,7 @@ fn the_next_leg_leaves_from_the_written_coordinate() {
     let (y1, slope) = (1.0e-3, 5.0e-7_f64.max(2.0 * tol().k() * tol().eps()));
     for up in [74.0, 501.37, 740.0] {
         let rise = slope;
-        let first = Open
-            .at(Point2::new(0.0, 0.0))
+        let first = start(Point2::new(0.0, 0.0))
             .toward(0.6, 0.8, tol())
             .unwrap()
             .line(up, tol())
@@ -262,7 +260,7 @@ fn a_leg_that_starts_on_its_coordinate_is_refused() {
 #[test]
 fn a_leg_to_a_coordinate_is_the_lengths_leg() {
     let east = || {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(1.0, 0.0), tol())
             .unwrap()
     };

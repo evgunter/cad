@@ -183,7 +183,7 @@ fn slot(scope: &BTreeMap<VarName, Dimension>) -> Result<LoopProgram<Formula>, Pa
     let right = formula("pitch * scalar(k + 1)")?;
     let low = formula("rim + slot_width / 2")?;
     let high = formula("width - rim - slot_width / 2")?;
-    Ok(Chain::at(right.clone(), low.clone())
+    Ok(Chain::start(right.clone(), low.clone())
         .line_to(ProgramTarget::Point([right, high.clone()]))
         .tangent()
         .arc_about(

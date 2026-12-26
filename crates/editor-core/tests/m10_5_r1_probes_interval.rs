@@ -418,7 +418,7 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 0.5]))),

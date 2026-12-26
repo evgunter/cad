@@ -281,7 +281,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddProfile { loops: vec![] },
         SessionOp::AddPath {
-            chain: common::shape(&[pncad::profile::Step::At(pncad::geom_core::Point2::origin())]),
+            chain: common::shape(&[pncad::profile::Step::Start(
+                pncad::geom_core::Point2::origin(),
+            )]),
         },
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,

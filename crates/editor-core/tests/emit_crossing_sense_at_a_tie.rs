@@ -224,7 +224,7 @@ fn extruded(
             ProgramStep::ArcTo(ProgramArcData::Bulge { target, b })
         }
     });
-    let chain = core::iter::once(ProgramStep::At(at(0))).chain(sides);
+    let chain = core::iter::once(ProgramStep::Start(at(0))).chain(sides);
     let profile = ProfileProgram {
         loops: vec![LoopProgram::Chain(chain.collect())],
         ids: Vec::new(),

@@ -17,13 +17,13 @@
 use editor_core::{Formula, ProgramArcData};
 use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget};
 use geom_core::{Point2, Tol};
-use profile::{End, Open, Start};
+use profile::{End, Start, start};
 use std::f64::consts::FRAC_PI_2;
 
 /// Ev's D-shape, whose closing leg declares BOTH facts.
 fn d_shape() -> Vec<profile::Step<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -47,7 +47,7 @@ fn d_shape() -> Vec<profile::Step<f64>> {
 /// The stadium, whose closing cap declares the G1 arrival.
 fn stadium() -> Vec<profile::Step<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)

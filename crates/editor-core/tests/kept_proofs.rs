@@ -1034,7 +1034,7 @@ fn ring(r: &mut crate::corpus::Recorder, inner: f64, outer: f64) -> crate::corpu
     let two = |[x, y]: [f64; 2]| [len(x), len(y)];
     let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
     let steps = vec![
-        ProgramStep::At(two([inner, 0.0])),
+        ProgramStep::Start(two([inner, 0.0])),
         to([outer, 0.0]),
         to([outer, 1.0]),
         to([inner, 1.0]),
@@ -1193,7 +1193,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
         DrawnOn, DrawnPiece, LoopProgram, PieceRole, ProfileProgram, pose2::Pose2Def,
     };
     let drawn = |points: &[[f64; 2]], frame: VarId| {
-        let mut steps = vec![editor_core::ProgramStep::At(fixture::len2(points[0]))];
+        let mut steps = vec![editor_core::ProgramStep::Start(fixture::len2(points[0]))];
         steps.extend(points[1..].iter().map(|&to| {
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(fixture::len2(to)))
         }));
@@ -1833,7 +1833,7 @@ mod review_10773_b {
         let drawn = |points: &[[f64; 2]]| {
             let steps = (points.iter().enumerate())
                 .map(|(k, &p)| match k {
-                    0 => ProgramStep::At(len2(p)),
+                    0 => ProgramStep::Start(len2(p)),
                     _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
                 })
                 .chain([ProgramStep::LineTo(ProgramTarget::Start)])

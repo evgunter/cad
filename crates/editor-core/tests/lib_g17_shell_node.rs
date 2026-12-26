@@ -804,7 +804,7 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(fixture::len2([0.25, 0.0])),
+        ProgramStep::Start(fixture::len2([0.25, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.375]))),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.25, 0.375]))),

@@ -18,7 +18,7 @@ from pncad import (
     EvaluationError,
     Formula,
     Node,
-    Open,
+    start,
     PersistError,
     Pose2Def,
     Start,
@@ -37,7 +37,7 @@ TURN = Formula.angle_in(360, deg)
 def half_disc(at, to):
     """The half disc on the segment `at`..`to`, and its steps in order:
     the straight side is the second, the arc the third."""
-    opened = Open.at((at[0] * m, at[1] * m))
+    opened = start((at[0] * m, at[1] * m))
     side = opened.line_to((to[0] * m, to[1] * m))
     closed = side.arc_to(Bulge(Start, 1.0))
     return closed, [opened.step, side.step, closed.step]
