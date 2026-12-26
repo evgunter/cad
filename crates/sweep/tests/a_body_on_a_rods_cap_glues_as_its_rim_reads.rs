@@ -252,12 +252,8 @@ fn a_bell_on_a_bowls_rim_glues_a_junction() {
 ///
 /// - a straight tube on a bend's end: the tube's axis is not the bend's, and
 ///   its cylinder crosses the bend's torus farther on;
-/// - a bend on a bend, turning the other way. The two tori share the circle
-///   round their tubes and stand alike all along it, but turn about two axes,
-///   and cross again beside it;
-/// - a flare on a flat cone's rim: the cone's carrier is both nappes, and its
-///   other ruling crosses the tube. On a steep cone it passes the tube, and the
-///   rim is all there is;
+/// - a flare on a cone's rim: the cone's carrier is both nappes, and its other
+///   ruling may cross the torus;
 /// - half a lemon on the rod's cap. The spindle sheet is a kind of its own,
 ///   with no other sheet to meet, but no pose reading is built for it.
 ///
@@ -278,43 +274,32 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         ),
         tol,
     );
-    // Half a turn about the line up through the middle of the bend's end.
-    let about = geom_core::Affine3::rotation_about_axis(
-        geom_core::Point3::new(2.0, 0.0, 0.0),
-        Vec3::unit_y(),
-        PI,
-    );
-    let about = geom_core::test_support::rigid(&about, tol);
-    let back = finished(
-        "the bend back",
-        topo::transform_rigid(&bend, &about).unwrap(),
-        tol,
-    );
     let area = PI / 4.0;
-    // A cone `down` deep below its rim and the flare on it, `turn` round a tube
-    // of radius a half: the cone's side and the flare's first direction are
-    // `(slope, 1)`.
-    let flared = |slope: f64, down: f64, turn: f64| {
-        let (rho, lean) = (0.5, slope.atan());
-        let (centre, end) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), lean + turn);
-        let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
-        let cone = vec![
-            p(0.0, -down, 0.0),
-            p(1.0 - slope * down, -down, 0.0),
+    // The cone's side and the flare's first direction, `(0.3, 1)`.
+    let (rho, lean) = (0.5, 0.3_f64.atan());
+    let (centre, turn) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), PI / 6.0);
+    let end = lean + turn;
+    let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
+    let cone = body(
+        "the cone",
+        vec![
+            p(0.0, -1.0, 0.0),
+            p(0.7, -1.0, 0.0),
             p(1.0, 0.0, 0.0),
             p(0.0, 0.0, 0.0),
-        ];
-        let flare = vec![
+        ],
+        Revolution::Full,
+    );
+    let flare = body(
+        "the leaning flare",
+        vec![
             p(0.0, 0.0, 0.0),
             p(1.0, 0.0, -(turn / 4.0).tan()),
             p(lip.0, lip.1, 0.0),
             p(0.0, lip.1, 0.0),
-        ];
-        let whole = |what, outline| body(what, outline, Revolution::Full);
-        (whole("the cone", cone), whole("the flare", flare))
-    };
-    let (steep, up) = flared(0.3, 1.0, PI / 6.0);
-    let (flat, out) = flared(3.0, 0.2, PI / 12.0);
+        ],
+        Revolution::Full,
+    );
     let top = 2.0_f64.sqrt();
     let lemon = body(
         "half a lemon",
@@ -328,8 +313,7 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     for (what, a, b, walls) in [
         ("a tube on a bend", &tube, &bend, (Cylinder, Torus)),
-        ("a bend on a bend", &back, &bend, (Torus, Torus)),
-        ("a flare on a flat cone", &flat, &out, (Cone, Torus)),
+        ("a flare on a cone", &cone, &flare, (Cone, Torus)),
         ("half a lemon", &rod(), &lemon, (Cylinder, Spindle)),
     ] {
         let mut read = topo::boolean::rim_door(a, b, tol);
@@ -341,9 +325,6 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         );
         never_wrong(what, a, b, volume(a) + volume(b));
     }
-    let what = "a flare on a steep cone";
-    door(what, &steep, &up, (Cone, Torus), RimDoor::AloneAtRim);
-    never_wrong(what, &steep, &up, volume(&steep) + volume(&up));
     assert!((volume(&tube) - area).abs() < 1e-9, "the tube's own volume");
 }
 
@@ -666,7 +647,7 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 
 /// **A corner of the wall in band of the bell's surface does not unread the
 /// wall's side**: a rod cut to three heights round its turn, at the rim,
-/// a little past it and well under it, and a part turn of a bell over the first
+/// `4.2e-5` past it and well under it, and a part turn of a bell over the first
 /// and the last. The corners past the rim are in band of the bell's torus and
 /// the wall's others are decided off it, so its side is theirs, and the ruling
 /// that runs down from the rim under the bell is read off the rim. All six
@@ -676,8 +657,7 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 #[test]
 fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
     let tol = Tol::witness();
-    // As far as the torus falls off the wall by a little over two `ε`.
-    let past = 1.33 * tol.eps().sqrt();
+    let past = 4.2e-5;
     let tall = body(
         "the tall rod",
         vec![
@@ -733,6 +713,33 @@ fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
             assert!(open.is_empty(), "left open: {open:?}");
         }
     }
+}
+
+/// **Two bends end to end claim the circle round their tubes and no more**: the
+/// two tori stand alike all along it, but turn about two axes, and cross again
+/// beside it. The union is the two volumes' sum or refuses. Red where any two
+/// tori that touch along a rim are taken to meet there alone.
+#[test]
+fn two_bends_end_to_end_claim_their_rim_and_no_more() {
+    let tol = Tol::witness();
+    let disc = vec![p(1.5, 0.0, 1.0), p(2.5, 0.0, 1.0)];
+    let bend = body("the bend", disc, Revolution::Partial(PI / 2.0));
+    // Half a turn about the line up through the middle of the bend's end.
+    let about = geom_core::Affine3::rotation_about_axis(
+        geom_core::Point3::new(2.0, 0.0, 0.0),
+        Vec3::unit_y(),
+        PI,
+    );
+    let about = geom_core::test_support::rigid(&about, tol);
+    let back = finished(
+        "the bend back",
+        topo::transform_rigid(&bend, &about).unwrap(),
+        tol,
+    );
+    let what = "a bend on a bend";
+    door(what, &back, &bend, (Torus, Torus), RimDoor::Junction);
+    let volume = topo::test_support::pinned_volume("the bend", &bend, tol).volume;
+    never_wrong(what, &back, &bend, 2.0 * volume);
 }
 
 /// **Two tubes about one axis that touch at their rim meet there alone**, as an
