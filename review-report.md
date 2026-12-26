@@ -33,12 +33,13 @@ corner.
 - **How often** (zigzags of legs from microns to metres): at 1e-9, 4 of 2,858 answers
   here and 0 of 2,654 on main; at 1e-6, 10 of 1,558 against 4 of 1,461; at 1.37e-12,
   2 of 1,432 against 0 of 1,340.
+  Hills of a few zeros beside a line, at 1e-9: 2 of 140 against 0 of 156.
 - The body names this hole ("Pieces that pass within the band, unread") and says that
   no draw shows it. Draws show it. It names no tracker row for it.
 - No box that I drew certifies such a pose: none of these splines closes at all.
 - **A lead, not a cure**: cutting at the knot only once a piece's reach is within 64
   escalations keeps all 92 rows that I ran green, this one included. It removes 4 of
-  8 such readings in my draws. It loses 65 answers and gains 22 of about 5,100.
+  8 such readings in my draws. It loses 83 right answers and gains 22, of about 4,700.
 
 ### MINOR 1. Half of the refusals at small legs are spared by one line
 
@@ -52,7 +53,7 @@ carrier may be run evenly by its own arc length. It turns 71 refusals into answe
 ### MINOR 2. The cost is larger than the body says for corners that nearly touch
 
 **DEMONSTRATED**, each answer lost judged right against the exact truth, but the
-four marked:
+three marked:
 
 | draws, ε | readings | main answers | refused here | of those, main answers both orders | gained |
 |---|---|---|---|---|---|
@@ -126,7 +127,7 @@ that leave a joint. Second: eight rows. Finer cut: the wild row and the abutting
 spans.
 
 **Boxes against members**, 23 or 21 members a box: 1,197 closed of 5,223 (clusters,
-half of them creased, 1e-9), and 127, 80 and 100 closed of mixed draws at 1e-9, 1e-6
+creased splines among them, 1e-9), and 127, 80 and 100 closed of mixed draws at 1e-9, 1e-6
 and 1.37e-12: no member refuses or answers otherwise. Of boxes about a corner of a
 plain polyline none closes at the three ε, here or on main (main at 1e-9 alone).
 
@@ -134,8 +135,8 @@ plain polyline none closes at the three ε, here or on main (main at 1e-9 alone)
 
 - **`walk.rs:944-948`** (sure). A place that repeats is skipped after `at` has read
   both its places, and the two records are thrown away, where every other way out
-  supersedes them. In the common case all three ways give one place, so each stop
-  reads its places three times.
+  supersedes them. A stop whose pair strays reads its places three times, though the
+  three ways often give one place.
 - **`walk.rs:928`, `read_polished`** (likely, matters most). Three `&dyn Fn` ways, a
   list of places read, `first`, an `unreachable!` and two ways of superseding, to say
   "try three places". The ways could be data.
