@@ -1606,6 +1606,35 @@ fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
     }
 }
 
+/// **Whether `a` and `x` lie along one line in the numbers that store
+/// them**: whether two parallel vectors round to the pair. Each number is
+/// opened to the floats either side of it, which holds every real that
+/// rounds to it, and the pair lies along one line where the enclosure of
+/// each component of `a × x` holds zero. So a multiple of `a` rounded once
+/// a component is always found, and so is one of the vector that `a` was
+/// normalized from.
+///
+/// Read at a scalar whose value is one number a component. Elsewhere it is
+/// `false`: an enclosure carries its own rounding, and the residual's
+/// decision reads it.
+fn along_as_stored<T: SpanLocate>(a: Vec3<T>, x: Vec3<T>) -> bool {
+    let open = |v: Vec3<T>| {
+        let open = |x: T| {
+            let x = x.point_value().filter(|x| x.is_finite())?;
+            Some(crate::Interval::from_bounds(x.next_down(), x.next_up()))
+        };
+        Some(Vec3::new(open(v.x)?, open(v.y)?, open(v.z)?))
+    };
+    let (Some(a), Some(x)) = (open(a), open(x)) else {
+        return false;
+    };
+    let c = a.cross(x);
+    [c.x, c.y, c.z].into_iter().all(|c| {
+        c.unasked_ends()
+            .is_some_and(|(lo, hi)| lo <= 0.0 && 0.0 <= hi)
+    })
+}
+
 /// The columns `[u, v, w]` of [`RigidMotion::squared_about`] of `w`
 /// squared, at any scalar: the plain squaring, the one formula both of
 /// the centered form's evaluations run ([`Real::square_frame`]).
@@ -2052,17 +2081,24 @@ impl<T: Decide> RigidMotion<T> {
     /// The Gram–Schmidt residual of `raw` against the kept witness
     /// `kept`, decided — the one spelling of the second authored
     /// axis, shared by every mint that has one.
+    ///
+    /// The residual of a `raw` that lies along `kept` in its stored numbers
+    /// ([`along_as_stored`]) is zero, and is decided as zero: computed, it
+    /// is `raw`'s own rounding, which the least band reads as a direction.
     fn residual(
         kept: UnitVec3<T>,
         raw: Vec3<T>,
         site: impl Names,
         band: Band,
     ) -> Result<UnitVec3<T>, OrthonormalizeError> {
-        UnitVec3::new(square_part(kept.get(), raw), site, band).map_err(|error| {
-            OrthonormalizeError {
-                axis: OrthoAxis::V,
-                error,
-            }
+        let part = if along_as_stored(kept.get(), raw) {
+            Vec3::zero()
+        } else {
+            square_part(kept.get(), raw)
+        };
+        UnitVec3::new(part, site, band).map_err(|error| OrthonormalizeError {
+            axis: OrthoAxis::V,
+            error,
         })
     }
 
@@ -6054,9 +6090,9 @@ mod mint_rows {
     }
 
     /// **Whatever a decided mint admits at the least band is a rotation**:
-    /// a pair parallel in intent that its own rounding lets through is not
-    /// stored as a seam along the axis. Red with the seam squared as
-    /// `u − a(a·u)`, which admits `(1, 1, 1)` against itself with `u = −w`.
+    /// a reference a few roundings off its axis is not stored as a seam
+    /// along it. Red with the seam squared as `u − a(a·u)`, whose part keeps
+    /// a component along the axis of the reference's own rounding.
     #[test]
     fn what_the_least_band_admits_is_a_rotation() {
         let least = Band::least();
@@ -6076,8 +6112,9 @@ mod mint_rows {
         ] {
             let axis = Vec3::new(a[0], a[1], a[2]);
             for k in [1.0, 2.0, 3.0] {
-                if let Ok(m) = RigidMotion::from_axis_and_reference(o, axis, axis * k, SITE, least)
-                {
+                let square = axis.cross(Vec3::new(0.3, 0.9, -0.2));
+                let seam = axis * k + square * 1e-15;
+                if let Ok(m) = RigidMotion::from_axis_and_reference(o, axis, seam, SITE, least) {
                     seen += 1;
                     let cos = m.u().get().dot(m.w().get()).abs();
                     assert!(cos < 1e-15, "{a:?} × {k}: u·w = {cos:e}");
@@ -6423,6 +6460,82 @@ mod mint_rows {
         println!("held axes: worst {worst:.2}u");
     }
 
+    /// **A reference along its axis states no frame, whatever multiple of
+    /// it is stored**: over drawn unit axes, each multiple refuses the
+    /// reference at the least band, at every mint that decides one, and at
+    /// an enclosure of the same numbers. Red with the computed residual
+    /// decided as it is, which admits most of them by the reference's own
+    /// rounding.
+    #[test]
+    fn a_reference_along_its_axis_is_refused_at_the_least_band() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::reference_along_its_axis");
+        let (o, band) = (Point3::origin(), Band::least());
+        let site = SITE;
+        for i in 0..fuzz::scaled(500) {
+            let raw = vec(&mut rng, 1.0);
+            let aim = UnitVec3::squared(raw);
+            let axis = aim.get();
+            for k in [1.0, -1.0, 2.0, 3.0, 4.0, 0.1, core::f64::consts::PI] {
+                let along = |axis: Vec3<f64>| {
+                    let seam = axis * k;
+                    let lift = |v: Vec3<f64>| v.map(crate::Interval::from_f64);
+                    let io = Point3::origin();
+                    [
+                        RigidMotion::from_axis_and_reference(o, axis, seam, site, band).err(),
+                        RigidMotion::from_stated_directions(o, axis, seam, site, band).err(),
+                        RigidMotion::gram_schmidt(o, axis, seam, site, band).err(),
+                        RigidMotion::from_aim_and_reference(o, aim, seam, site, band).err(),
+                        RigidMotion::from_axis_and_reference(
+                            io,
+                            lift(axis),
+                            lift(seam),
+                            site,
+                            band,
+                        )
+                        .err(),
+                    ]
+                };
+                for (pair, said) in [("unit", along(axis)), ("raw", along(raw))] {
+                    for (door, e) in said.into_iter().enumerate() {
+                        assert!(
+                            matches!(e, Some(ref e) if e.axis == OrthoAxis::V),
+                            "draw {i}, {pair} axis {axis:?} times {k}, door {door}: {e:?}; {}",
+                            fuzz::replay()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A reference off its axis by more than the stored numbers' rounding
+    /// is admitted**: turned off a drawn axis by `2⁻⁴⁸` and up it states a
+    /// frame, and off a world axis by any part the format holds beside it.
+    /// Red with the numbers opened by sixteen of their spacings.
+    #[test]
+    fn a_reference_just_off_its_axis_states_a_frame() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::reference_just_off_its_axis");
+        let (o, band) = (Point3::origin(), Band::least());
+        let site = SITE;
+        for i in 0..fuzz::scaled(5_000) {
+            let axis = UnitVec3::squared(vec(&mut rng, 1.0)).get();
+            let square = UnitVec3::squared(axis.cross(vec(&mut rng, 1.0))).get();
+            let off = 2f64.powi(-48 + (i % 40) as i32);
+            let seam = axis + square * off;
+            let read = RigidMotion::from_axis_and_reference(o, axis, seam, site, band);
+            assert!(
+                read.is_ok(),
+                "draw {i}: {axis:?} and {seam:?}, {off:e} apart: {read:?}; {}",
+                fuzz::replay()
+            );
+        }
+        for part in [1e-17, 1e-100, 1e-150] {
+            let seam = Vec3::new(1.0, part, 0.0);
+            let read = RigidMotion::from_axis_and_reference(o, Vec3::unit_x(), seam, site, band);
+            assert!(read.is_ok(), "{part:e} off x: {read:?}");
+        }
+    }
+
     /// A frame squared from drawn directions, or its two directions as a
     /// ten-digit file prints them, or as drawn, by `class`.
     fn stated_pair(d: &mut fuzz::Rng, class: usize) -> (Vec3<f64>, Vec3<f64>) {
@@ -6512,7 +6625,8 @@ mod mint_rows {
     /// **Two stated directions refuse where their squaring does, on the
     /// same axis**: a zero direction, a reference along its axis either way
     /// round, exactly and to its rounding, and one off it by a rounding; and
-    /// a pair that names a frame is read by both. Red with a pair that has
+    /// a pair that names a frame is read by both, one a few roundings off
+    /// its axis too. Red with a pair that has
     /// no correction to measure stored as stated.
     #[test]
     fn a_stated_pair_that_names_no_frame_refuses_as_its_squaring_does() {
@@ -6530,6 +6644,8 @@ mod mint_rows {
             (axis, axis * -3.0),
             (axis, axis * 0.7),
             (axis, off),
+            (axis, axis + axis.cross(Vec3::unit_x()) * 1e-15),
+            (axis, axis * -3.0 + axis.cross(Vec3::unit_y()) * 1e-14),
             (axis.normalize(), axis.normalize()),
             (Vec3::new(f64::NAN, 0.0, 1.0), Vec3::unit_x()),
             (Vec3::unit_z(), Vec3::new(f64::INFINITY, 0.0, 0.0)),
@@ -6553,7 +6669,7 @@ mod mint_rows {
                 _ => panic!("{w:?}, {u:?}: squared {squared:?}, stated {stated:?}"),
             }
         }
-        assert!(refused >= 8 && read >= 4, "{refused} refused, {read} read");
+        assert!(refused >= 12 && read >= 4, "{refused} refused, {read} read");
     }
 
     /// Whether two vectors hold the same bits, component by component.

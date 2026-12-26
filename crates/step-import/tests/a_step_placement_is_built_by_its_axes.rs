@@ -178,3 +178,46 @@ fn a_placement_whose_reference_lies_along_its_axis_refuses() {
         );
     }
 }
+
+/// **So does one whose axis is tilted**: the reference is a multiple of an
+/// axis off every world axis, each number rounded where it is printed, and
+/// the pair states no frame. Red where the reference's part square to its
+/// axis is computed from the printed numbers and any nonzero one is a
+/// direction: that is the numbers' own rounding, and the cylinder imports
+/// with a seam that the file never stated.
+#[test]
+fn a_placement_whose_reference_lies_along_a_tilted_axis_refuses() {
+    let text = placed(&exported(), 0.0, 0.0);
+    let line = |id: &str| text.lines().find(|l| l.starts_with(id)).unwrap().to_owned();
+    let (axis, reference) = (line("#9005"), line("#9006"));
+    let third = 1.0 / 3.0_f64.sqrt();
+    for [x, y, z] in [
+        [third, third, third],
+        [1.0, 1.0, 1.0],
+        [0.6, 0.0, 0.8],
+        [0.1, 0.2, 0.3],
+        [
+            0.267_261_241_912_424_4,
+            0.534_522_483_824_848_8,
+            -0.801_783_725_737_273_2,
+        ],
+    ] {
+        for k in [1.0, -1.0, 2.0, 3.0, 0.1, core::f64::consts::PI] {
+            let direction = |id: &str, k: f64| {
+                let [x, y, z] = [x * k, y * k, z * k];
+                format!("{id} = DIRECTION('',({x:.17e},{y:.17e},{z:.17e}));")
+            };
+            let parallel = text
+                .replace(&axis, &direction("#9005", 1.0))
+                .replace(&reference, &direction("#9006", k));
+            let read = import_step(&parallel, &ImportOptions::default(), tol());
+            assert!(
+                matches!(
+                    read,
+                    Err(step_import::StepImportError::MalformedRecord { id: 9003, .. })
+                ),
+                "({x}, {y}, {z}) and {k} times it: {read:?}"
+            );
+        }
+    }
+}
