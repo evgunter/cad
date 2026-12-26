@@ -5802,12 +5802,14 @@ fn end_residual<N: geom_core::decision::Names, T: geom_core::Certifies>(
     max_residual: &mut T,
 ) -> Result<crate::Recorded<T>, CertifyError> {
     *max_residual = max_residual.max(residual.abs());
-    let decided = residual_verdict(
+    let sought = residual_verdict(
         check,
         sample,
-        decide_reported(name, Margin::of(residual), band).map_err(N::erase),
+        geom_core::k_stats::decide_keeping_proof(name, Margin::of(residual), band)
+            .map_err(N::erase),
+        |sought| sought.decided(),
     )?;
-    Ok(crate::Recorded::of(residual, &decided))
+    Ok(crate::Recorded::of(residual, sought))
 }
 
 fn check_residual<N: geom_core::decision::Names, T: Decide>(
@@ -5836,6 +5838,7 @@ fn decide_residual<N: geom_core::decision::Names, T: Decide>(
         check,
         sample,
         decide_reported(name, residual, band).map_err(N::erase),
+        |decided| decided,
     )
     .map(drop)
 }
@@ -5843,22 +5846,25 @@ fn decide_residual<N: geom_core::decision::Names, T: Decide>(
 /// [`decide_residual`]'s verdict on a residual already decided: `Zero`
 /// passes, with its decision, a sign is the residual exceeded, and an
 /// undecided one escalates.
-fn residual_verdict(
+///
+/// `read` is the decision, or one that holds it, which `decided` reads.
+fn residual_verdict<D: Copy>(
     check: CertCheck,
     sample: u32,
-    decided: Result<Decided, geom_core::Indeterminate>,
-) -> Result<Decided, CertifyError> {
-    match decided {
-        Ok(
-            decided @ Decided {
+    read: Result<D, geom_core::Indeterminate>,
+    decided: impl FnOnce(D) -> Decided,
+) -> Result<D, CertifyError> {
+    match read {
+        Ok(read) => match decided(read) {
+            Decided {
                 sign: Sign::Zero, ..
-            },
-        ) => Ok(decided),
-        Ok(Decided { margin, .. }) => Err(CertifyError::ResidualExceeded {
-            check: crate::pcurve_cache::general(check),
-            sample,
-            margin,
-        }),
+            } => Ok(read),
+            Decided { margin, .. } => Err(CertifyError::ResidualExceeded {
+                check: crate::pcurve_cache::general(check),
+                sample,
+                margin,
+            }),
+        },
         Err(cause) => Err(CertifyError::Escalated {
             check: crate::pcurve_cache::general(check),
             sample,
@@ -7603,6 +7609,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             touch
                 .decide(CertifyRead::TangentGapHullSup, band)
                 .map_err(Escalation::erased),
+            |decided| decided,
         )?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each

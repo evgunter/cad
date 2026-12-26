@@ -2060,6 +2060,7 @@ impl Answer for bool {
 pub trait Value {}
 impl<T: Real> Value for T {}
 impl Value for MarginDiag {}
+impl Value for ProofSought {}
 impl Value for () {}
 impl<A: Value, B: Value> Value for (A, B) {}
 impl<A: Value, B: Value, C: Value> Value for (A, B, C) {}
@@ -2791,9 +2792,19 @@ pub fn decide_measured<T: Decide, N: Names>(
     measured: impl FnOnce() -> T,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
+    decide_measured_against(name, within, measured, band.into())
+}
+
+/// [`decide_measured`]'s body, against what its caller asks.
+fn decide_measured_against<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    against: Against,
+) -> Result<Decided, N::Escalation> {
     classify_as(
         name.predicate(),
-        || within.measured_within(measured, band.into()),
+        || within.measured_within(measured, against),
         |source| source,
     )
     .map_err(|e| name.escalation(e, Mint(())))
@@ -3040,6 +3051,68 @@ pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **A decision whose caller keeps the proof of its zero**: every attempt
+/// that might prove it was made, the symbolic tier's at a wider ring among
+/// them ([`Asks::KeptProof`](crate::sym::Asks::KeptProof)). Made by the two
+/// doors that ask so ([`decide_keeping_proof`],
+/// [`decide_measured_keeping_proof`]) and nowhere else, so what keeps or
+/// answers otherwise for a proof can take this and be sure that one was
+/// sought. Any other decision's [`MarginDiag::proven`] is to be told and
+/// recorded: over a narrow box its number may be a zero, and the dearest
+/// attempt is then not made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProofSought(Decided);
+
+impl ProofSought {
+    /// The decision.
+    #[must_use]
+    pub const fn decided(self) -> Decided {
+        self.0
+    }
+
+    /// Whether the margin was proved zero.
+    #[must_use]
+    pub const fn proven(self) -> bool {
+        self.0.margin.proven()
+    }
+}
+
+/// **[`decide_reported`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same classification, record and answer.
+///
+/// # Errors
+///
+/// As [`decide`].
+pub fn decide_keeping_proof<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    classify_quoting(
+        name.predicate(),
+        margin,
+        Against::keeping_proof(band),
+        |source| source,
+    )
+    .map(ProofSought)
+    .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **[`decide_measured`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same decision, record and answer.
+///
+/// # Errors
+///
+/// As [`decide_measured`].
+pub fn decide_measured_keeping_proof<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    decide_measured_against(name, within, measured, Against::keeping_proof(band)).map(ProofSought)
 }
 
 /// The classify seam's **finding lane** — [`decide`] for a shipped

@@ -13,7 +13,8 @@
 //! which a dual holds as [`geom_core::Uncertified`]. The derive path,
 //! generic over every deciding scalar, holds none.
 
-use geom_core::{Band, Certifies, Decided, Real, Sign, Witness};
+use geom_core::k_stats::ProofSought;
+use geom_core::{Band, Certifies, Real, Sign, Witness};
 
 /// **How a residual's zero was decided**, which is what a composed read
 /// may count it as ([`Recorded::count`]).
@@ -50,13 +51,16 @@ pub struct Recorded<T> {
 
 impl<T: Certifies> Recorded<T> {
     /// `value`, decided zero by `decided`: [`DecidedBy::Identity`] where
-    /// the symbolic tier proved it, else by the scalar's witness kind.
+    /// the symbolic tier proved it, else by the scalar's witness kind. A
+    /// record counts for less where its zero is proved, so it takes a decision
+    /// that sought the proof ([`ProofSought`]).
     ///
     /// A decision other than zero is no residual's pass, and handing one
     /// in is a caller's bug: it is refused here, by name, rather than
     /// recorded as a pass.
     #[must_use]
-    pub fn of(value: T, decided: &Decided) -> Self {
+    pub fn of(value: T, sought: ProofSought) -> Self {
+        let decided = sought.decided();
         if decided.sign != Sign::Zero {
             unreachable!(
                 "Recorded::of: a record holds a residual decided zero, and this one was decided \
@@ -64,7 +68,7 @@ impl<T: Certifies> Recorded<T> {
                 decided.sign
             );
         }
-        let by = if decided.margin.proven() {
+        let by = if sought.proven() {
             DecidedBy::Identity
         } else {
             match T::WITNESS {

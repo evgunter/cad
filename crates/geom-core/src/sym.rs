@@ -2237,7 +2237,9 @@ impl SymRules {
 pub struct SymRetry {
     /// **The WIDER RING one retry runs at**, in bits — `None` for no
     /// ring retry. The attempt runs last, asks only what the narrower bound
-    /// stopped, and under fewer terms (type docs). The FIRST attempt's bound is
+    /// stopped, and under fewer terms (type docs). It is made where its answer
+    /// can be used: the number leaves the decision open, or the caller keeps
+    /// the proof ([`Asks::KeptProof`]). The FIRST attempt's bound is
     /// [`rational::COEFF_BITS`] and this never moves it: the readings
     /// that set that constant stand, and this ladder adds attempts
     /// rather than widening the one everything else is measured at.
@@ -5310,11 +5312,11 @@ mod rung {
 /// ([`Beside::ZeroWithIt`]): that real is zero with the node, and its
 /// bound need not reach 0. One computed from such a margin
 /// ([`Beside::Nothing`]) discharges nothing.
-fn discharge_checked(id: SymId, beside: Beside) -> Option<(Rung, u8)> {
+fn discharge_checked(id: SymId, beside: Beside, path: Path) -> Option<(Rung, u8)> {
     if matches!(beside, Beside::Nothing) {
         return None;
     }
-    let (rung, attempt) = discharge_in(id, Path::Decision)?;
+    let (rung, attempt) = discharge_in(id, path)?;
     let exact = SESSION.with(|s| {
         s.borrow()
             .as_ref()
@@ -5347,6 +5349,11 @@ enum Path {
     /// rung, the registered-identity door last, and the retry ladder
     /// into the first attempt's silence.
     Decision,
+    /// Whether the tier proves a zero that the margin's number has already
+    /// decided and whose proof the caller does not keep: as
+    /// [`Path::Decision`], but for the ring's attempt, the ladder's dearest.
+    /// The proof would be told and change nothing.
+    Mark,
     /// Whether the tier's own algebra proves the margin zero, for the
     /// test instrument that checks it against a definite numeric sign
     /// (`sym::contradiction`, test-only): every attempt, and no door, because a
@@ -5354,6 +5361,17 @@ enum Path {
     /// event.
     #[cfg(feature = "sym-revalue-testing")]
     Algebra,
+}
+
+impl Path {
+    /// Whether the registered-identity door is asked.
+    const fn asks_the_door(self) -> bool {
+        match self {
+            Self::Decision | Self::Mark => true,
+            #[cfg(feature = "sym-revalue-testing")]
+            Self::Algebra => false,
+        }
+    }
 }
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
@@ -5529,6 +5547,9 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
         return Some((rung, 0));
     }
     for (attempt, rules, bits) in sess.retry.attempts(sess.rules) {
+        if path == Path::Mark && bits > rational::COEFF_BITS {
+            continue;
+        }
         // **The GROWTH GUARD** (`SymRetry::max_forms`), checked BEFORE
         // the attempt is walked: an attempt whose memos are at the cap
         // is not offered again to this node, and the decision stays
@@ -5610,7 +5631,7 @@ fn rungs(
     }
     // THE DOOR, asked last and only where there is a registration to
     // ask about ([`Sym::register_equal`]).
-    if path == Path::Decision
+    if path.asks_the_door()
         && rules.registered
         && rules.early
         && !sess.node.registry.is_empty()
@@ -6338,8 +6359,14 @@ pub(crate) enum Beside {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// A value of the construction: asked wherever its number reads no
-    /// definite sign, a `Zero` included, which it may prove.
+    /// definite sign, a `Zero` included, which it may prove. The ring's
+    /// attempt is made only where the number is open, since the decision of a
+    /// zero stands without its proof ([`SymRetry::bits`]).
     Value,
+    /// A value whose caller keeps the proof of its zero
+    /// ([`crate::k_stats::ProofSought`]): asked as a [`Asks::Value`] is, and
+    /// the ring's attempt made for a `Zero` too.
+    KeptProof,
     /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
     /// A value whose zero is taken as its number reads it: asked where the
@@ -6411,7 +6438,7 @@ impl<T: Decide> Sym<T> {
         let stands = match (&numeric, asks) {
             (Err(_), _) => false,
             (Ok(_), Asks::HullBound | Asks::ZeroAsRead | Asks::Pick) => true,
-            (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
+            (Ok(decided), Asks::Value | Asks::KeptProof) => decided.sign != Sign::Zero,
         };
         if stands || asks == Asks::HullBound {
             // A bound is read by the first-order enclosure at most, and a
@@ -6447,7 +6474,12 @@ impl<T: Decide> Sym<T> {
         let answered = if domain_violation || refuted || asks == Asks::Pick {
             None
         } else {
-            discharge_checked(self.node(), self.beside())
+            let path = if numeric.is_ok() && asks == Asks::Value {
+                Path::Mark
+            } else {
+                Path::Decision
+            };
+            discharge_checked(self.node(), self.beside(), path)
         };
         count_decision(answered.is_some());
         if answered.is_some() {

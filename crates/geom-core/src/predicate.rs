@@ -509,6 +509,11 @@ enum Asked {
     /// [`crate::Sym`] alone, which asks a pick no identity test
     /// ([`crate::sym::Asks::Pick`]).
     Pick,
+    /// Its sign, by a caller that keeps the proof of a zero
+    /// ([`crate::k_stats::ProofSought`]): read as its sign is, and a zero
+    /// that the number decides is put to every attempt that might prove it.
+    /// It differs from [`Asked::Sign`] at [`crate::Sym`] alone.
+    KeptProof,
 }
 
 impl From<Band> for Against {
@@ -549,6 +554,21 @@ impl Against {
         }
     }
 
+    /// The margin's sign, by a caller that keeps the proof of a zero
+    /// ([`decide_keeping_proof`](crate::k_stats::decide_keeping_proof)'s and
+    /// [`decide_measured_keeping_proof`](crate::k_stats::decide_measured_keeping_proof)'s).
+    pub(crate) const fn keeping_proof(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::KeptProof,
+        }
+    }
+
+    /// Whether the caller keeps the proof of a zero.
+    pub(crate) fn keeps_the_proof(self) -> bool {
+        self.asked == Asked::KeptProof
+    }
+
     /// Whether this asks for a pick's side.
     pub(crate) fn asks_a_pick(self) -> bool {
         self.asked == Asked::Pick
@@ -569,7 +589,7 @@ impl Against {
     /// open, answers what this asks** with [`Sign::Zero`].
     pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
         match self.asked {
-            Asked::Sign | Asked::Pick => false,
+            Asked::Sign | Asked::Pick | Asked::KeptProof => false,
             Asked::Claim => lo >= -self.band.zero,
             Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
         }
@@ -3501,6 +3521,13 @@ impl MarginDiag {
     /// decision was taken; `false` where it was decided numerically, was
     /// not decided Zero, or was left for a reader to discharge
     /// ([`crate::sym::deferred::discharge`]).
+    ///
+    /// **`false` may mean that no more was asked**: where the number is
+    /// already a zero, the ring's attempt is made only for a caller that
+    /// keeps the proof. So this is to be told and recorded. What is kept or
+    /// answered otherwise for a proof takes a
+    /// [`ProofSought`](crate::k_stats::ProofSought), or a narrow box, whose
+    /// number is a zero, would hold less than the wide one it was split from.
     #[must_use]
     pub const fn proven(self) -> bool {
         matches!(self.zero(), Some(Zero::Proven))
