@@ -27,3 +27,13 @@ Read off the code, and not driven.
 The Properties pane holds the row under a resting pointer (`crates/viewer/src/pane/hold.rs`), but that
 hold is written for one pane: its state has one key, and it reads what that pane edits. The Checks window
 would draw each finding as a block of a hold of its own, so the hold first has to be given a key.
+
+## Read 2026-12-26 (nothing run)
+
+- The hold's state is one egui id, `HOLD = "properties_hold"`, read by `id()`
+  in `pane/hold.rs` with no argument, so a second pane drawn in the same frame
+  would share it. `reserved` and `block` take no key either.
+- What `settle` compares is `&Edited` (`tools::Edited`), what the Properties
+  pane edits. The Checks window would need a value of its own for "the same set
+  of rows". `judge`, the second press of a double click, belongs to the same
+  state.

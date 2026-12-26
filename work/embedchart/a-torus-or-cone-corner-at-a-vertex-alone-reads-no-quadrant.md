@@ -128,3 +128,13 @@ pair shares alone it is `Structural` in every cell. No body was found that
 reaches it. `curves_corner` takes two harmonic chart curves, and a cut's row on
 a spline is not one, so reading it wants the enclosures that `beside_a_line`'s
 rows are read by, on both legs.
+
+## Read 2026-12-26 (nothing run)
+
+The 2026-12-23 "Still `Structural`" list against current main
+(`crates/topo/src/injective.rs`): `line_quadrant_chart` admits a plane, a
+cylinder, a cone, a torus and a spline, and no sphere, so a sphere's corner is
+still unread here even with a line. `curves_corner` still asks `quadrant_chart`,
+a plane or a cylinder, and filters both legs to harmonic chart curves.
+`beside_a_line` does not take a spiric's wall image, so a parallel against one
+is still unread. So the list stands, item for item, for those three.

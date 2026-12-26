@@ -36,3 +36,13 @@ apart (`spaces::name_of`). A sentence could carry a space as a mention of
 its own, beside `Mentioned::Node` and `Mentioned::Var`
 (`crates/editor-core/src/spoken/sentence.rs`), so each surface spells it
 as it does a node. `Mentioned` is matched in about 25 places.
+
+## Read 2026-12-26 (nothing run)
+
+- Half of the cure is in the viewer already. `nodes::called` says an
+  unlabelled `new_space()` node by `spaces::name_of`, so a mention of one,
+  written over a document, is told apart from the others.
+- What still reads alike there is a space with a label (`spelled` gives the
+  label alone), and "the space of" a construction, whose node `called` says by
+  its label or its kind. `SpokenSpace`'s `say` (`spoken.rs`) writes both as a
+  plain node mention, so the viewer cannot see that a space was meant.

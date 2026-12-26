@@ -42,3 +42,22 @@ stand at 30° or 50° and whose top is 0.011 under the face: 0.02 to 0.04 clear,
 and refused. With its sides along the axes it builds. Main built the turned
 ones before `a-rounded-rim-builds-over-a-hole-beside-a-turn`, whose cut kept
 the reach from being read there.
+
+## Read 2026-12-26 (nothing run)
+
+What the code already has for either cure. `reach::metered` hands `face_bound`
+an `extra` clearing read per cell (positive: the cell holds no point to meter).
+`strip_face` fills it only with `off_replaced`, the regions other chains'
+bands take, so nothing there tells a cell that the face's own trim misses it.
+A read of the cell against the face's boundary would go in that hook with no
+change to the walk.
+
+A flat face of **another** solid piece already has such a read: `face_beside`
+first asks `beside::no_deeper`, which cuts the face's own corners by the
+reach's flat bounds, and falls to the cells only where that does not certify.
+`strip_face`, for a face of the band's own piece, never calls it. It answers
+"touches at most to the zero width", where this meter wants definitely clear,
+it needs a straight outer cycle (its hull test, by the part read), and its
+`by_edges` arm asks the other solid for a point, so it is a pattern to adapt
+and not a call to add. It would cover the turned square holes' flat walls
+here, and not round ones.

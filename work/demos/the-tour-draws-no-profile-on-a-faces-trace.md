@@ -38,3 +38,8 @@ Rows already here say where the door refuses (tangent, bulge and via
 arcs; spline faces; indexed families). A scene that meets one of them
 gap-comments the site and cites the row; that is a finding, not a
 reason to pick a different scene.
+
+## Read 2026-12-26 (nothing run)
+
+Two sentences checked. A search of `demos/` for `drawn_profile`, `onto_trace` and `pncad::trace` still finds nothing. But `crates/pncad/tests/all.rs` is no longer the only caller outside the crate: the viewer calls it too, `Chain::of_steps(..).onto_trace(..)` in `crates/viewer/src/sketch.rs`, and `chain_loops` and `sketch_trace` in `crates/viewer/src/session.rs`.
+So a worked use of the door exists to copy from, and what is missing is the scene alone.
