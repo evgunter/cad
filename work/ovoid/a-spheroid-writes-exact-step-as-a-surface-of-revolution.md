@@ -2,10 +2,11 @@
 id: a-spheroid-writes-exact-step-as-a-surface-of-revolution
 kind: unit
 title: A spheroid face writes exact STEP: SURFACE_OF_REVOLUTION over its half meridian
-status: review
+status: closed
 branch: ovoid/spheroid-step
 pr: 11607
 opened: 2026-11-22
+closed: 2026-12-26
 priority: P0
 cost: E
 parent: an-ovoid-cannot-be-authored
