@@ -2,11 +2,10 @@
 id: the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex
 kind: issue
 title: At a pinned corner whose wall's normal turns with the approach (an apex), the contact reader reads no crossing arm, so the corner's rims are unread
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -62,3 +61,16 @@ it over each piece (`crossing_arm`'s own doc), and a cone's ruling already close
 (`Closes::Apex`, `end_read` in `contact.rs`). So two questions can be parted: a chart's arm per piece, which
 would likely give the pieces off the vertex theirs, and the arm of the end piece, which is the design question. The
 row on a cone's ruling that this one cites was closed on 2026-12-23 (PR 9695).
+
+## 2026-12-26: dispatched as a build, no longer a design question
+
+C7's two lengths (PR 11142) ask for one piece past the band to one side,
+and for a bound within eps to the other over every piece. No arm has to be
+chosen for the piece at the apex: it need not be decided to cross, only to
+lean the other way by no more than eps. So what may be missing is the arm
+of the pieces off the vertex, read per piece, and a bound on the end
+piece's lean. This is the orchestrator's reading and nothing was run; the
+lane checks it first. Over PR 10403 the rows pinned through three sections
+and through a cubic solve still refuse with the refusal at rest applied
+(probe 51955160386). Branch `embedsmooth/apex-arm`, stacked on PR 10403.
+Tier: single, full, since it admits creases that were unread.

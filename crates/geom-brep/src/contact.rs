@@ -75,7 +75,11 @@
 //! a touch at the reach's bounds as a station's is, each folded with the
 //! analytic faces' arms over the piece ([`ContactArms`], [`AlongFaces`]).
 //! A cone's arm along a ruling is a factor of the margin, exact, so toward
-//! an apex the margin closes as it does where its sine does.
+//! an apex the margin closes as it does where its sine does. A spline wall
+//! that narrows to a point at a row's end bounds no arm there, so a row's
+//! crossing falls back to the arm over each piece's own stretch
+//! ([`Factor::arm`]), and its lean is read clear of the factor that vanishes
+//! at the point ([`clear_of_corners`]).
 //!
 //! **The crossing, the touch and a row's distance from its plane are
 //! bounds over their piece** (a hull of coefficients over a
@@ -755,7 +759,8 @@ impl<T: Real> Facing<T> {
 /// where the way the faces meet changes is told from ([`change`]).
 #[derive(Clone, Debug)]
 struct Directions<T> {
-    /// The first cut's sine, signed as the piece's.
+    /// The first cut's sine, signed as the piece's, with any factor that
+    /// vanishes at a corner still in it.
     sine: Bern<T>,
     /// The derivative along the edge the normals are formed with.
     tangent: BVec<T>,
