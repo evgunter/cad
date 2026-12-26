@@ -103,7 +103,7 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces, point_in_solid_of,
 };
-use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, Reading, Route, Rungs, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
 geom_core::decisions! {
@@ -155,7 +155,7 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
-/// off its first decisive witness ([`crate::stands::ladder`]).
+/// off its first decisive witness on `rungs` ([`crate::stands::ladder`]).
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
 /// boundary. Each caller says at its call what proves it, or what refuses
@@ -187,6 +187,7 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
+    rungs: Rungs,
     (other, other_operand): (&Indexed<'_, T>, Operand),
     band: Band,
     tol: Tol,
@@ -205,7 +206,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
-        match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+        match ladder(body, faces, (rungs, Route::Dropped), band, probe).map_err(Unsided::Refused)? {
             Reading::Side(side) => Ok(Said(Some(side))),
             Reading::Undecided(t) if t.kept.is_empty() => Ok(Said(None)),
             Reading::Undecided(t) => Err(Unsided::Undecided(t)),
@@ -324,7 +325,7 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     // boundaries were found to have no crossing. `setopfinish` asks of a
     // component that met none of those the join cut, and a loop that crosses
     // it inside a face refuses the operation after (module docs).
-    let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
+    let t = match complex_side(body, faces, Rungs::All, (other, operand.other()), band, tol)? {
         Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
         Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),
         Against::NoSide => return on_verdict((shell, operand), faces, other, coincident),

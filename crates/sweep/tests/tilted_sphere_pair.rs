@@ -297,12 +297,18 @@ fn a_plane_tilted_against_the_balls_chart_builds_under_every_boolean() {
 /// form.** The `y`-poled ball(0.3) at `(0.5, 0.5, 1)` has its seam great
 /// circle in the plane `z = 1`, so every section segment runs along a
 /// seam edge of the ball, and both section loops' regions are the ball's
-/// two hemispheres, whose every corner and edge lies on the cube's top
-/// face. The join reads each one's side by a point inside it (`topo`'s
-/// witness ladder, its curved rung), so every op builds: `∪` the cube
+/// two hemispheres, every witness of which lies on the cube's top face
+/// (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+/// The join reads their sides at the seam instead, each hemisphere
+/// leaving the top face to its own side at first order
+/// (`boolean::join`'s `seam_germ_side`), so every op builds: `∪` the cube
 /// and the upper half-ball, `∩` the lower half-ball, `∖` the cube less
 /// it, each at its closed form and placing a lattice about the pip as
-/// the analytic region does.
+/// the analytic region does. The row shows that the role read no
+/// longer blocks; it does not hold the seam read's sign, for it builds
+/// right with the read's tangent flipped too (the wells of
+/// `a_ring_on_a_sphere_face` and the die slab of `m5_pr9c_sphere_doors`
+/// do).
 #[test]
 fn a_pip_with_its_seam_in_the_cubes_top_builds_at_its_closed_form() {
     use crate::common::membership::{ball as round, cuboid, holds};

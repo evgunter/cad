@@ -16,7 +16,7 @@
 //! strut by the run's order (`boolean::insert`'s `strut_facing`). Where
 //! the plane holds the whole wrap edge, the ball's face is cut into two
 //! hemispheres whose every edge lies on the plane, and the join reads
-//! their sides by a point inside each. Each op,
+//! their sides at the seam (`boolean::join`'s `seam_germ_side`). Each op,
 //! either way round, holds its closed form, passes tiers 3 and 3′ and
 //! places a lattice of points as the analytic region does.
 //!

@@ -192,7 +192,7 @@ use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
-use crate::stands::Strict;
+use crate::stands::{Rungs, Strict};
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
@@ -5442,6 +5442,13 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// **A loop whose regions no witness reads** reads its regions' germs
 /// at its seam instead ([`seam_germ_side`]), where a limit met nothing:
 /// a region face narrower than the band holds no point off it.
+///
+/// **A point inside a curved region face is asked last**, where the seam
+/// read neither loop. The seam reads a region where the join cut it; a
+/// point of its inside may lie past a section loop that the join left
+/// uncut (the premise below), so it never goes ahead of the seam, and
+/// where it puts both loops on one side it has found such a loop, or read
+/// nothing, and the loops stay undecided.
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
@@ -5460,16 +5467,18 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     // region's face is not among those, and where the guard did not exclude
     // one the operation refuses after the join, whatever is read here
     // ([`super::shell_witness`], "On the crossings path").
-    let read = |l: LoopKey| -> Result<Against, BooleanError> {
+    let read = |l: LoopKey, rungs: Rungs| -> Result<Against, BooleanError> {
         complex_side(
             body,
             &region_faces(body, face, l)?,
+            rungs,
             (other_pristine, side.other()),
             band,
             tol,
         )
     };
-    let (mut o, mut r) = (read(outer)?, read(ring)?);
+    let below = Rungs::BelowCurved;
+    let (mut o, mut r) = (read(outer, below)?, read(ring, below)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
     let undecided = |x: &Against| match x {
@@ -5493,6 +5502,17 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
                     SideCode::On => continue,
                 };
             }
+        }
+    }
+    if undecided(&o) && undecided(&r) {
+        let inside = |l: LoopKey| match read(l, Rungs::CurvedAlone)? {
+            Against::Off(side) => Ok(Some(side)),
+            Against::NoSide | Against::Undecided(_) => Ok::<_, BooleanError>(None),
+        };
+        let (in_outer, in_ring) = (inside(outer)?, inside(ring)?);
+        if in_outer != in_ring {
+            o = in_outer.map_or(o, Against::Off);
+            r = in_ring.map_or(r, Against::Off);
         }
     }
     loop_roles(face, (outer, o), (ring, r))

@@ -272,12 +272,25 @@ impl Cell {
     }
 }
 
-/// The cells of the complex `faces` in ladder order (module docs), and
-/// the reader of each cell's witness: none for a cell already read.
+/// Which rungs of the ladder a reader climbs (module docs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rungs {
+    /// Every rung.
+    All,
+    /// The first three, with no point inside a curved face: for a reader
+    /// that has another reading to try ahead of the fourth.
+    BelowCurved,
+    /// The fourth alone, by that reader, where nothing else answered.
+    CurvedAlone,
+}
+
+/// The cells of the complex `faces` on `rungs` in ladder order (module
+/// docs), and the reader of each cell's witness: none for a cell already read.
 #[allow(clippy::type_complexity)]
 fn cells<'a, T: crate::props::AtRestPolicy>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
+    rungs: Rungs,
     band: Band,
 ) -> Result<
     (
@@ -318,6 +331,11 @@ fn cells<'a, T: crate::props::AtRestPolicy>(
         .chain(halves.iter().map(|&he| Cell::Edge(he)))
         .chain(faces.iter().map(|&f| Cell::Face(f)))
         .chain(faces.iter().map(|&f| Cell::Curved(f)))
+        .filter(|cell| match rungs {
+            Rungs::All => true,
+            Rungs::BelowCurved => !matches!(cell, Cell::Curved(_)),
+            Rungs::CurvedAlone => matches!(cell, Cell::Curved(_)),
+        })
         .collect();
     Ok((cells, witness))
 }
@@ -374,7 +392,7 @@ pub(crate) enum Route {
 }
 
 /// **The witness ladder** over the cell complex `faces` of `body`
-/// (module docs): each witness is handed to `probe`, and the first
+/// (module docs), climbed over `rungs`: each witness is handed to `probe`, and the first
 /// decisive one is the reading. It is the ladder
 /// ([`climb_evidence`]) whose answer is a side, and which a refusal that
 /// propagates aborts ([`Rung::Aborts`]). One decisive witness names
@@ -407,11 +425,11 @@ pub(crate) enum Route {
 pub(crate) fn ladder<T: crate::props::AtRestPolicy, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
-    route: Route,
+    (rungs, route): (Rungs, Route),
     band: Band,
     probe: impl FnMut(Point3<T>) -> Result<Witness<S>, E>,
 ) -> Result<Reading<S>, E> {
-    let (cells, witness) = cells(body, faces, band).map_err(E::from)?;
+    let (cells, witness) = cells(body, faces, rungs, band).map_err(E::from)?;
     climb_cells(cells, witness, route, probe)
 }
 
@@ -522,7 +540,7 @@ pub(crate) fn ladder_agreeing<T: crate::props::AtRestPolicy, S, E: From<LadderRe
     mut probe: impl FnMut(Point3<T>) -> Result<Witness<S>, E>,
     agree: impl Fn(&S, &S) -> bool,
 ) -> Result<Agreed<S>, E> {
-    let (cells, mut witness) = cells(body, faces, band).map_err(E::from)?;
+    let (cells, mut witness) = cells(body, faces, Rungs::All, band).map_err(E::from)?;
     // One rung at a time, in ascending dimension (module docs). A rung
     // whose witnesses place decisively answers, and the next is never
     // read: every one of a rung's witnesses is read (`climb_agreeing`
@@ -1119,7 +1137,13 @@ pub(crate) fn witness_insides<T: Decide + crate::props::AtRestPolicy>(
     let sel = &reads[i].sel;
     let probe = |q| insides_at(i, reads, may_enclose, q, band, tol);
     // Not one question: its caller's record holds each reading.
-    match ladder(sel.body(), sel.faces(), Route::Kept, band, probe) {
+    match ladder(
+        sel.body(),
+        sel.faces(),
+        (Rungs::All, Route::Kept),
+        band,
+        probe,
+    ) {
         Ok(Reading::Side(inside)) => Insides::Read(inside),
         Ok(Reading::Undecided(t)) => t.kept.refusal().map_or(Insides::Touching, Insides::Refused),
         Err(e) => Insides::Refused(e),
@@ -1420,7 +1444,7 @@ mod rung_three_rows {
         // Every vertex and edge middle stands on the probed surface.
         let read = |route: Route, faces: &[FaceKey]| {
             let log = geom_core::k_stats::Bracket::open();
-            let read = ladder(&body, faces, route, band, |q: Point3<f64>| {
+            let read = ladder(&body, faces, (Rungs::All, route), band, |q: Point3<f64>| {
                 let on = [0.0, 0.25, 0.5].contains(&q.z);
                 Ok::<_, PointInSolidError>(if on { Witness::On } else { Witness::Side(()) })
             });
@@ -1441,12 +1465,13 @@ mod rung_three_rows {
     }
 
     /// **A curved face offers a point of its own inside**: a sphere's cap
-    /// below a rim, from one a millimetre deep to all but one, and a spline
-    /// top. The point is on the face's carrier and past the band from its
+    /// below a rim, from one a millimetre deep to all but one, a low wall of
+    /// a cylinder, and a spline top. The point is on the face's carrier and past the band from its
     /// edges, by closed form.
     ///
     /// Red where the tangent into the face is turned, on the small caps: no
-    /// step out of the rim comes back into one.
+    /// step out of the rim comes back into one; and where a candidate is
+    /// taken unasked, on the low wall.
     #[test]
     fn a_curved_face_offers_a_point_of_its_own_inside() {
         let tol = Tol::witness();
@@ -1464,6 +1489,24 @@ mod rung_three_rows {
             assert!((r - 1.0).abs() < 1e-12, "z = {z}: off the sphere, {r}");
             assert!(q.z < z - band.escalate(), "z = {z}: {q:?} is not below");
         }
+        // A wall ten times as long as it is high: a step as long as the
+        // wall runs out past its other rim.
+        let mut body = Body::<f64>::new();
+        let sense = geom_brep::FaceSense::ALONG;
+        let (wall, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (1.0, 2.0),
+            (0.0, 0.1),
+            sense,
+            tol,
+        );
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        let q = offered(&body, wall);
+        let (r, u) = (q.x.hypot(q.y), q.y.atan2(q.x));
+        assert!((r - 1.0).abs() < 1e-12, "off the cylinder, {r}");
+        let (low, high) = (band.escalate(), 0.1 - band.escalate());
+        assert!(low < q.z && q.z < high && 1.0 < u && u < 2.0, "{q:?}");
         let net = crate::test_support_fixtures::dome();
         let (body, top) = crate::test_support_fixtures::cube_topped_at(net.clone(), tol);
         let q = offered(&body, top);
@@ -1498,16 +1541,22 @@ mod rung_three_rows {
         let read = |flat_says: fn() -> Witness<char>, round_says: fn() -> Witness<char>| {
             let log = geom_core::k_stats::Bracket::open();
             let mut round = 0;
-            let read = ladder(&body, &[cap, flat], Route::Dropped, band, |q| {
-                Ok::<_, PointInSolidError>(if on_rim(q) {
-                    Witness::On
-                } else if (q.z - 0.3).abs() < 1e-9 {
-                    flat_says()
-                } else {
-                    round += 1;
-                    round_says()
-                })
-            });
+            let read = ladder(
+                &body,
+                &[cap, flat],
+                (Rungs::All, Route::Dropped),
+                band,
+                |q| {
+                    Ok::<_, PointInSolidError>(if on_rim(q) {
+                        Witness::On
+                    } else if (q.z - 0.3).abs() < 1e-9 {
+                        flat_says()
+                    } else {
+                        round += 1;
+                        round_says()
+                    })
+                },
+            );
             let unread = log.finish().marks.iter().any(|mark| {
                 matches!(
                     mark.item,
