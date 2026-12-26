@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -306,10 +306,6 @@ test_utils::f6_variants! {
 fn node_standing_display_names_its_content_and_no_door() {
     let node = RecipeNodeId::new(0, tagged(6));
     let cases = [
-        (
-            NodeStanding::NotEvaluated { node },
-            vec!["node 000000000006", "no result", "canceled", "re-evaluate"],
-        ),
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
@@ -469,6 +465,7 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         SelectRefusal::InBand { .. }
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
+        | SelectRefusal::LeanUnread { .. }
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
         | SelectRefusal::NotALength { .. }
@@ -493,6 +490,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "InBand",
             "TiedDisagrees",
             "Unreadable",
+            "LeanUnread",
             "NotAPlane",
             "FaceUnresolved",
             "NotALength",
@@ -553,6 +551,13 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: InterrogateError::WholeBody,
             },
             vec!["the end cap", "node 000000000007", "whole body"],
+        ),
+        (
+            SelectRefusal::LeanUnread {
+                name: Box::new(face_name()),
+                error: editor_core::LeanUnread::Kind(geom::SurfaceKind::Nurbs),
+            },
+            vec!["the end cap", "node 000000000007", "leans is not bounded"],
         ),
         (
             SelectRefusal::NotAPlane {

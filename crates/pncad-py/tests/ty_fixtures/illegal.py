@@ -15,6 +15,7 @@ from pncad import (
     monte_carlo,
     sample_offset,
     ArcSide,
+    ArcSweep,
     ChecksConfig,
     Severity,
     Bulge,
@@ -52,6 +53,7 @@ from pncad import (
     SegTag,
     Selector,
     Start,
+    Stretched,
     Piece,
     SurfaceKind,
     TubeWindow,
@@ -160,6 +162,13 @@ Node.chamfer(solid, Formula.length_in(1, m), [solid])  # ty: error
 Node.shell(solid, 1.0, [])  # ty: error
 Node.shell(solid, Formula.length_in(0.01, m), [solid])  # ty: error
 
+# A draft's angle is an angle, its walls are names, and its pull is a
+# pose, not a triple.
+level = PoseDef.plane(solid, "a face")
+Node.draft(solid, [], level, level, 1.0)  # ty: error
+Node.draft(solid, [solid], level, level, 1 * rad)  # ty: error
+Node.draft(solid, [], level, (0.0, 0.0, 1.0), 1 * rad)  # ty: error
+
 # A tube's radii are `Formula`s, its window is a `TubeWindow` and never a
 # pair of raw angles, and the hollow kind's WALL IS REQUIRED — the
 # three ways a caller reaches for the shape this vocabulary refuses to
@@ -193,6 +202,11 @@ GeomPred.plane_distance("a face", ">", Formula.length_in(1, m))  # ty: error
 # The face is opaque name TEXT, never the `NodeId` of a body.
 GeomPred.plane_distance(solid, Cmp.Approx, Formula.length_in(1, m))  # ty: error
 
+# A lean is the vocabulary's value, not its spelling or a comparison.
+GeomPred.face_lean("a face", "Against")  # ty: error
+GeomPred.face_lean("a face", Cmp.Less)  # ty: error
+GeomPred.face_lean("a face", [Cmp.Less])  # ty: error
+
 # A selector unions NAME patterns; a segment pattern is not one, and
 # `tag`/`group`/`side` take their own vocabularies.
 Selector.of(SegPat.any())  # ty: error
@@ -213,6 +227,11 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
 Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+
+# An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
+# and no fillet takes one.
+_ellipse = Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * mm, 5 * mm))
+Open.at((10 * mm, 0 * mm)).arc_to(_ellipse)  # ty: error
 
 # `Bulge` is chord-relative, so it is not an ARRIVAL mode: an arrival
 # has no chord yet.

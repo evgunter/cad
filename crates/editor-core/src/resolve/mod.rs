@@ -76,11 +76,13 @@ pub use pick::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
+pub(crate) use vdiff::record_in;
 pub use vdiff::{
     Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
-    NodeVerdicts, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
-    SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
-    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
+    NodeVerdicts, PairTurn, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta,
+    SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
+    VerdictVector, VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts,
+    verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -90,7 +92,7 @@ use geom_core::{Decide, Sign};
 use crate::appearance::{AppearanceLoss, AppearanceLossCause, AppearanceMap};
 use crate::diff::NodeChange;
 use crate::doc::Doc;
-use crate::eval::{Evaluation, NodeStanding};
+use crate::eval::{Evaluation, NodeStanding, Owed, Underway};
 use crate::names::{
     EntityKey, EntityKind, EntityRef, Entry, Qualifier, RoleSeg, Sense, StableName,
     fragment_tail_start, name_free_seg,
@@ -456,7 +458,8 @@ pub enum Diagnosis {
     },
     /// At a node on the name's derivation path, the two runs part where
     /// one pruning query handed on different candidates (or one marked
-    /// test answered otherwise), and no rung that names a cause found
+    /// test answered otherwise, or one search's candidate stands in one
+    /// run alone, [`vdiff::FirstTurn::Stood`]), and no rung that names a cause found
     /// one ([`vdiff::Parting::Mark`]). The log proves where the runs
     /// parted, not a turn: everything the node decided after `step` is
     /// about other candidates.
@@ -827,6 +830,11 @@ impl crate::spoken::Say for Diagnosis {
                     geom_core::k_stats::SiteKind::Query => {
                         write!(f, "the search for {} found other candidates", site.words)?;
                     }
+                    geom_core::k_stats::SiteKind::Search => write!(
+                        f,
+                        "the search for {} comes to another answer at one candidate",
+                        site.words
+                    )?,
                     geom_core::k_stats::SiteKind::Test => {
                         write!(f, "the test whether {} answered otherwise", site.words)?;
                     }
@@ -1264,6 +1272,39 @@ pub fn resolve<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Result<Resolution, ResolveRefusal> {
     resolve_impl(new, NoPrior, at, name)
+}
+
+/// **[`resolve`] in a run that has not finished**: the same verdict
+/// wherever what it is read off has settled.
+///
+/// A name whose read or whose minting node the document no longer holds
+/// is said to be gone whatever the run reached, since no run could answer
+/// it. Any other is read in the table at `at`, and one that is not there
+/// is told vanished by the node that minted it: where the run owes either
+/// node, the answer is that node, and why.
+///
+/// # Errors
+///
+/// [`resolve`]'s.
+pub fn resolve_underway<T: topo::AtRestPolicy + Decide>(
+    doc: &Doc<ProfileProgram>,
+    run: &Underway<T>,
+    at: crate::VarId,
+    name: &StableName,
+) -> Result<Result<Resolution, (RecipeNodeId, Owed)>, ResolveRefusal> {
+    let minted = crate::names::resolves_as(name);
+    let gone = ResolveError::node_gone(minted, doc, doc.read_in(at)).is_some();
+    if !gone && doc.var(at).is_some() && doc.holds_body(at) {
+        let owed = [run.read_port(at).map(|(node, _)| node), Some(minted.node)]
+            .into_iter()
+            .flatten()
+            .find_map(|node| Some((node, run.owed(node)?)));
+        if let Some(owed) = owed {
+            return Ok(Err(owed));
+        }
+    }
+    let eval = run.settled_alone();
+    resolve(RunCtx { doc, eval: &eval }, at, name).map(Ok)
 }
 
 /// [`resolve`] with the last-good run as diagnosis context: `Vanished`

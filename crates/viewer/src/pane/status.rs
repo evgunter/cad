@@ -1326,9 +1326,10 @@ mod tests {
     const HEIGHT: f64 = 0.0125;
 
     fn measure_fixture() -> MeasureFixture {
+        use editor_core::test_support::evaluate;
         use pncad::document::{
             AssertionRelation, CancelToken, Doc, EvalOptions, Formula, MeasurePrimitive, Node,
-            SitedRef, evaluate,
+            SitedRef,
         };
         use pncad::geom_core::Tol;
         use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};

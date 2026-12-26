@@ -70,7 +70,7 @@
 
 use std::cell::OnceCell;
 
-use geom::NurbsSurface;
+use geom::{NurbsSurface, Surface};
 use geom_core::{Band, Point3, SupSpeed};
 
 use super::boundary::{BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, Crossing};
@@ -83,11 +83,11 @@ use super::four::{
     face_roots_outside, row_cover,
 };
 use super::handle::{Banked, foot, passed};
-use super::march::{MarchContext, MarchTol, Readout};
+use super::march::{MarchContext, MarchTol, Settle, SettleStop};
 use super::system::{Chart, LocalSystem, ParametricPairR4};
 use super::{
-    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_NEWTON_ITERS,
-    SSI_SPLINE_NOISE_ULPS, SsiBranch, SsiDomain, SsiError, SsiOutcome, finite_net,
+    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SsiBranch, SsiDomain, SsiError,
+    SsiOutcome, finite_net,
 };
 use crate::Pcurve;
 use geom_core::linalg::svd::Svd;
@@ -296,7 +296,7 @@ impl<'a> Section<'a> {
     /// # Errors
     ///
     /// [`SsiError::OperandNotFinite`], [`SsiError::DomainUnusable`],
-    /// [`SsiError::ChartSpeed`] and [`SsiError::SettlingUnresolvable`].
+    /// and [`SsiError::ChartSpeed`].
     pub fn of(
         s1: &'a NurbsSurface<f64>,
         s2: &'a NurbsSurface<f64>,
@@ -368,22 +368,12 @@ impl<'a> Section<'a> {
         let (sa, sb) = (a.speeds(), b.speeds());
         let speeds = [sa.u.get(), sa.v.get(), sb.u.get(), sb.v.get()];
         let r = Box4::of_charts(s1, s2);
-        let rect = |k: usize| super::exhaust::UvRect {
-            u: r.0[k],
-            v: r.0[k + 1],
-        };
-        let reach = match (net_box(s1), net_box(s2)) {
-            (Some(p), Some(q)) => p.hull(q),
-            _ => {
-                return Err(SsiError::WrongLane {
-                    expected: "two NURBS surfaces with control points",
-                });
-            }
-        };
-        let readout = Readout::spatial(reach, None, SSI_SPLINE_NOISE_ULPS)
-            .or_chart(rect(0), sa.max(), SSI_SPLINE_NOISE_ULPS)
-            .or_chart(rect(2), sb.max(), SSI_SPLINE_NOISE_ULPS);
-        let tol = MarchTol::from_band(band, readout)?;
+        if net_box(s1).is_none() || net_box(s2).is_none() {
+            return Err(SsiError::WrongLane {
+                expected: "two NURBS surfaces with control points",
+            });
+        }
+        let tol = MarchTol::of(band);
         let ctx = MarchContext::<4> {
             domain: r.0.map(|(lo, hi)| [lo, hi]),
             extent: domain.extent,
@@ -391,10 +381,7 @@ impl<'a> Section<'a> {
             max_steps: SSI_MAX_STEPS,
             spent: Default::default(),
         };
-        let sys = ParametricPairR4 {
-            a: Chart::Nurbs(s1),
-            b: Chart::Nurbs(s2),
-        };
+        let sys = ParametricPairR4::new(Chart::Nurbs(s1), Chart::Nurbs(s2));
         Ok(Self {
             lane: PairLane {
                 a,
@@ -410,6 +397,66 @@ impl<'a> Section<'a> {
             rows: Vec::new(),
             corners: Vec::new(),
         })
+    }
+}
+
+impl Section<'_> {
+    /// The section with each fitted carrier put on the world's grid about
+    /// `anchor`, the point its door read the pair about (`pose`, the
+    /// write-back rule).
+    pub(crate) fn on_grid(mut self, anchor: super::pose::Anchor) -> Self {
+        self.lane.sys.grid = anchor;
+        self
+    }
+
+    /// **The branch through `seed` of `s1` and `s2`, read about the
+    /// pair's own point** (`pose`): where the anchor of the two nets is
+    /// not the world's, the nets are re-posed exactly about it, each chart
+    /// minted afresh from its re-posed net, the section read there at the
+    /// re-posed seed ([`Section::branch_at`]), and the branch written back
+    /// exactly; otherwise the section of the nets as they stand, its
+    /// charts had from `chart_1` and `chart_2` ([`Section::of_charted`]).
+    /// The seed only chooses the branch, so its re-posing need not be
+    /// exact. The inner result is the reading's: [`Section::branch_at`]'s
+    /// refusal.
+    ///
+    /// # Errors
+    ///
+    /// [`Section::of_charted`]'s.
+    pub fn branch_about<'s>(
+        (s1, chart_1): (
+            &'s NurbsSurface<f64>,
+            impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
+        ),
+        (s2, chart_2): (
+            &'s NurbsSurface<f64>,
+            impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
+        ),
+        domain: SsiDomain,
+        band: Band,
+        seed: Point3<f64>,
+    ) -> Result<Result<SsiBranch, SsiError>, SsiError> {
+        let anchor = super::pose::Anchor::of_net(&[s1, s2], None);
+        if anchor.is_world() {
+            let mut section = Section::of_charted((s1, chart_1), (s2, chart_2), domain, band)?;
+            return Ok(section.branch_at(seed).cloned());
+        }
+        let (p1, p2) = (anchor.wall(s1), anchor.wall(s2));
+        let domain = SsiDomain {
+            center: anchor.about(domain.center),
+            ..domain
+        };
+        let mut section = Section::of_charted(
+            (&p1, ChartedNurbs::mint),
+            (&p2, ChartedNurbs::mint),
+            domain,
+            band,
+        )?
+        .on_grid(anchor);
+        Ok(section.branch_at(anchor.about(seed)).and_then(|b| {
+            let world = [s1, s2].map(|s| Surface::Nurbs(std::sync::Arc::new(s.clone())));
+            anchor.branch_written_back(b.clone(), world)
+        }))
     }
 }
 
@@ -577,23 +624,24 @@ impl<'a> PairLane<'a> {
     }
 
     /// **The crossing at a handed-in corner** where a branch starts:
-    /// the corner state itself, which must lie on the section within the
-    /// march's settling tolerance.
+    /// the corner state itself, kept where its residual is within ε and
+    /// otherwise refused on the band's arm for it.
     fn corner_crossing(&self, at: [f64; 4], corner: ChartCorner) -> Result<Crossing, SsiError> {
         let side = ChartSide {
             fixed: ChartAxis::U,
             end: corner.u,
         };
-        let tol = self.ctx.tol.settling();
-        if self
-            .sys
-            .residual(&at)
-            .iter()
-            .any(|v| v.is_nan() || v.abs() > tol)
-        {
+        let tol = self.ctx.tol;
+        let residual = super::march::worst(&self.sys.residual(&at));
+        if let Err(unsettled) = tol.keep(Settle {
+            state: at,
+            residual,
+            stop: SettleStop::Given,
+        }) {
             return Err(SsiError::EndNotOnLocus {
                 side,
                 bracket: (at[1], at[1]),
+                unsettled,
             });
         }
         Ok(Crossing {
@@ -612,8 +660,8 @@ impl<'a> PairLane<'a> {
     /// inside `q`, which holds exactly one solution.
     fn settle_crossing(&self, q: Box4, k: usize, high: bool) -> Result<Crossing, SsiError> {
         let free: Vec<usize> = (0..4).filter(|&i| i != k).collect();
-        let mut x = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
-        let tol = self.ctx.tol.settling();
+        let x = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
+        let tol = self.ctx.tol;
         let chart = if k < 2 {
             BoundaryChart::First
         } else {
@@ -628,43 +676,43 @@ impl<'a> PairLane<'a> {
             end: if high { ChartEnd::High } else { ChartEnd::Low },
         };
         let along = k ^ 1;
-        let refuse = || SsiError::EndNotOnLocus {
-            side,
-            bracket: q.0[along],
-        };
-        let mut settled = false;
-        for _ in 0..SSI_NEWTON_ITERS {
-            let f = self.sys.residual(&x);
-            if f.iter().any(|v| v.is_nan()) {
-                return Err(refuse());
-            }
-            if f.iter().all(|v| v.abs() <= tol) {
-                settled = true;
-                break;
-            }
-            let j = self.sys.jacobian(&x);
-            let m: [[f64; 3]; 3] =
-                core::array::from_fn(|r| core::array::from_fn(|c| j[r][free[c]]));
-            let svd = Svd::<3, 3>::new(m);
-            let dx = svd.solve_min_norm(&f.map(|v| -v));
-            for (c, &i) in free.iter().enumerate() {
-                x[i] += dx[c];
-            }
-        }
+        // Newton on the free coordinates, through the march's settle.
+        let worst = |x: &[f64; 4]| super::march::worst(&self.sys.residual(x));
+        let settled = super::march::settle_with(
+            |x| self.sys.residual(x),
+            |x, f| {
+                let j = self.sys.jacobian(x);
+                let m: [[f64; 3]; 3] =
+                    core::array::from_fn(|r| core::array::from_fn(|c| j[r][free[c]]));
+                let step = Svd::<3, 3>::new(m).solve_min_norm(&f.map(|v| -v));
+                let mut dx = [0.0; 4];
+                for (c, &i) in free.iter().enumerate() {
+                    dx[i] = step[c];
+                }
+                dx
+            },
+            x,
+            tol,
+        );
+        let (best, stop) = (settled.state, settled.stop);
         // `q` holds the one solution, and its sides can be as thin as a
         // coordinate the two charts share exactly: the settled state is
         // read in it, and must still settle there.
+        let mut x = best;
         for (c, (lo, hi)) in x.iter_mut().zip(q.0) {
             *c = c.clamp(lo, hi);
         }
-        if !settled
-            || self
-                .sys
-                .residual(&x)
-                .iter()
-                .any(|v| v.abs().is_nan() || v.abs() > tol)
-        {
-            return Err(refuse());
+        let kept = tol.keep(Settle {
+            state: x,
+            residual: worst(&x),
+            stop,
+        });
+        if let Err(unsettled) = kept {
+            return Err(SsiError::EndNotOnLocus {
+                side,
+                bracket: q.0[along],
+                unsettled,
+            });
         }
         Ok(Crossing {
             at: BoundaryPoint {
@@ -865,13 +913,15 @@ const WITNESS_HALVINGS: u32 = 48;
 /// through the fitted middle state, inside the limb-3 tube box that
 /// holds it, and that enclosure's half-widths summed. Limb 3 proves the
 /// section in the box one arc, the branch's, so the root is a point of
-/// the branch, its image on the first wall in the enclosure. The slice
+/// the branch, its image on the first wall in the enclosure, its centre
+/// put on the world's grid about `grid` ([`Box3::centre_and_reach_on`]). The slice
 /// is held at each coordinate in turn and halved about the middle state
 /// from the box's own extent until one isolates a root. `None` where the
 /// certificate is not a two-chart tube or no slice isolates one.
 pub(crate) fn branch_witness(
     (a, b): (&NurbsSurface<f64>, &NurbsSurface<f64>),
     branch: &SsiBranch,
+    grid: super::pose::Anchor,
 ) -> Option<(Point3<f64>, f64)> {
     let (Some(pa), Some(pb), super::SsiTube::TwoChart { pad_a, pad_b, .. }) = (
         &branch.pcurve_a,
@@ -905,7 +955,7 @@ pub(crate) fn branch_witness(
             let [(u0, u1), (v0, v1), ..] = root.0;
             let s = super::enclose::NurbsBoxes::new(a)
                 .rect_box(super::enclose::UvWindow::new(u0, u1, v0, v1)?);
-            return s.centre_and_reach();
+            return s.centre_and_reach_on(grid);
         }
         half = half.map(|h| 0.5 * h);
     }
@@ -1113,7 +1163,9 @@ mod tests {
             y: Interval::from_bounds(-2.0, -2.0 + 4e-9),
             z: Interval::from_bounds(0.5, 0.5 + 1e-9),
         };
-        let (q, pad) = s.centre_and_reach().expect("a finite enclosure");
+        let (q, pad) = s
+            .centre_and_reach_on(super::super::pose::Anchor::WORLD)
+            .expect("a finite enclosure");
         let corners = [s.x.lo(), s.x.hi()].into_iter().flat_map(|x| {
             [s.y.lo(), s.y.hi()]
                 .into_iter()

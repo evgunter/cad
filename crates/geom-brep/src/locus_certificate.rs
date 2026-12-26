@@ -32,10 +32,13 @@
 //! state it ([`Curve3::reversed`]); a clamped piece of a spline, or a
 //! loop's opening, is another one, and reads nothing.
 //!
-//! **Only a proof makes one.** Its fields are private, and each
-//! constructor runs the limbs on the curve it then holds: the edge door's
+//! **Only a proof makes one**: a certificate stands only beside the curve
+//! that its proof is about. Its fields are private, and a constructor
+//! either runs the limbs on the curve it then holds, as the edge door's
 //! ([`LocusCertificate::of_edge`]) and a search's
-//! ([`LocusCertificate::searched`]).
+//! ([`LocusCertificate::searched`]) do, or moves a proof and its whole
+//! support by a translation that rounds none of their numbers
+//! ([`LocusCertificate::chart_proof_moved`]).
 //!
 //! **The agreement pin.** In every test build — this crate's, and every
 //! dependent's, whose dev-dependencies turn on this crate's
@@ -70,14 +73,15 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
+use crate::ssi::pose::Anchor;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
-/// they were proved over, the surface pair and the band. Its fields are
-/// private and every constructor runs the limbs itself, on the curve it
-/// then holds, so a certificate beside a curve it does not certify is
-/// unrepresentable: what a reader may take from one is what
-/// [`Self::covers`] answers of the reader's own curve. Cheap to clone: the
-/// proof is shared.
+/// they were proved over, the surface pair and the band. It stands only
+/// beside the curve that its proof is about: its fields are private, and a
+/// constructor either runs the limbs on the curve it then holds, or moves a
+/// proof and its whole support by a translation that rounds none of their
+/// numbers. What a reader may take from one is what [`Self::covers`]
+/// answers of the reader's own curve. Cheap to clone: the proof is shared.
 #[derive(Clone, Debug)]
 pub struct LocusCertificate<T: Real>(Arc<Proof<T>>);
 
@@ -466,6 +470,54 @@ impl LocusCertificate<f64> {
             band,
             Some(Search { limbs, region }),
             recorded,
+        ))
+    }
+
+    /// **A chart search's proof moved from `anchor` to the world with its
+    /// whole support** (`ssi::pose`), by a translation that rounds none of
+    /// its numbers: the carrier moved, between `world`, the pair that was
+    /// proved as it stands in the world, and the span, the band, the limbs
+    /// and the recorded decisions as they are. A door hands its own operands,
+    /// or the plane at the pivot it read; a reader's own pair is
+    /// [`Self::covers`]' to compare.
+    ///
+    /// The limbs read the curve and the surfaces by their differences from
+    /// each other, and a translation that rounds none of the numbers either
+    /// is stated by leaves every difference as it was, so what they proved
+    /// of the support they read is true of this one.
+    ///
+    /// `None` where a number rounds or the pair is not `world`'s
+    /// ([`Anchor::curve_moved`], [`Anchor::moves_onto`]), and for any other
+    /// proof: an ℝ³ search's holds a box that stands in the world too, and
+    /// an edge door's was never read about an anchor.
+    pub(crate) fn chart_proof_moved(
+        &self,
+        anchor: Anchor,
+        world: [Surface<f64>; 2],
+    ) -> Option<Self> {
+        let Proof {
+            carrier,
+            span,
+            pair: [a, b],
+            band,
+            search: Some(search @ Search { region: None, .. }),
+            recorded,
+            ..
+        } = &*self.0
+        else {
+            return None;
+        };
+        if !(anchor.moves_onto(a, &world[0]) && anchor.moves_onto(b, &world[1])) {
+            return None;
+        }
+        let carrier = anchor.curve_moved(carrier)?;
+        Some(Self::of(
+            carrier,
+            *span,
+            world,
+            *band,
+            Some(*search),
+            recorded.clone(),
         ))
     }
 

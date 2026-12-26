@@ -12,6 +12,11 @@
 //!   member. Red if it is read under such a bound: the `Subtract` refuses at
 //!   `SectionSiteRead::SiteFootAlong`.
 //!
+//! - A disc standing on another of its radius, turned about their axis:
+//!   the union. Red if a re-chart drops the row of an edge it restates at
+//!   the box scalar alone: the faces the rows went from are minted again
+//!   later, and the two records part.
+//!
 //! The blocks are off centre. Centred, the middles of their long edges
 //! meet at the nominal alone, and the union's record parts on whether they
 //! are one point
@@ -25,15 +30,17 @@ use std::sync::Arc;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::SymbolicDials;
 use editor_core::eval::NodeValue;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Coord, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    Node, ProfileDoc, RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName, evaluate,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarDecl,
+    VarName,
 };
 use geom_core::k_stats::Role;
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
 use crate::blocks::{block, block_on};
-use crate::fixture::{insert, step, value_slot};
+use crate::fixture::{in_world_by, insert, len, step, turned_to, value_slot};
 
 /// A node's record: each decision's name, sign and role, in order.
 fn record<T: Decide + topo::AtRestPolicy>(
@@ -139,4 +146,53 @@ fn a_dies_pip_subtracts_over_a_box_on_its_slide() {
     let die = crate::corpus::die_pips::document_sliding_its_pip("slide");
     let pip = die.result.expect("the die's pip");
     certifies_over_its_slide(&die.doc, "slide", &[(pip, "pip")], 1e-3);
+}
+
+/// Two discs of one radius on one axis, the second standing on the first
+/// with its seams off the first's, turned by `spun`. The placement writes
+/// all six coordinates, so the turn is the only one with a variable.
+#[test]
+fn a_disc_standing_on_another_unions_over_a_box_on_its_turn() {
+    let disc = |doc: ProfileDoc, phase: f64| {
+        let (doc, profile) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::circle_split(0.0, 0.0, 1.0, 2, phase).unwrap()],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+        )
+    };
+    let doc = ProfileDoc::empty_derived("a-disc-on-a-disc", Tol::witness());
+    let (doc, a) = disc(doc, 0.0);
+    let (doc, b) = disc(doc, 0.7);
+    let name = || VarName::from_static("spun");
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name(),
+            def: VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Angle,
+                value: 0.0,
+                display_unit: UnitSym::canonical_for(Dimension::Angle),
+                distribution: None,
+            }),
+        },
+    );
+    let placed = |doc, disc: RecipeNodeId, spin: Formula, up: f64| {
+        let at = turned_to([0.0, 0.0, up], &[(TargetAxis::Z, spin)]);
+        in_world_by(doc, disc, at)
+    };
+    let (doc, a) = placed(doc, a, Formula::zero(Dimension::Angle), 0.0);
+    let (doc, b) = placed(doc, b, Formula::named(name(), Dimension::Angle), 1.0);
+    let members = Bodies::spelled(vec![a.into(), b.into()]);
+    let (doc, union) = insert(doc, Node::Union { members });
+    certifies_over_its_slide(&doc, "spun", &[(union, "union of the discs")], 1e-6);
 }

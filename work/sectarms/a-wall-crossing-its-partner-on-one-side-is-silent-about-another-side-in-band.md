@@ -3,7 +3,7 @@ id: a-wall-crossing-its-partner-on-one-side-is-silent-about-another-side-in-band
 kind: issue
 title: a NURBS wall that meets its partner elsewhere says nothing of a side or corner that comes within the escalation band of it: the section reaches or lists its other components
 status: open
-priority: P2
+priority: P1
 cost: M
 opened: 2026-12-22
 ---
@@ -90,9 +90,40 @@ Not measured: a sheet body, a touch listed beside a side in band, and a
 trimmed face whose op builds at rest (the trimmed poses above stop
 elsewhere at every gap, so they show no wrong body and no right one).
 
+## A whole side in band, on a fixture and on solids
+
+On main 20bdca1c89. A wall whose side `v = 0` lies in band along its whole
+length, `k` ε off the partner, and which crosses the partner higher up: the
+section lists the arc and says nothing of the side. The fixture is
+`rim_off_rows.rs`'s arched wall, at ε 1e-9, 1e-6 and 1e-12:
+
+- the plane at ±1.01, ±3 and ±9.9 ε, and the leaning wall at the negative ones;
+- the cone at ±1.01 and ±3 ε, and the leaning wall at the negative ones. At ±9.9 ε, and on the torus at all of these, it
+  refuses on another reading (`Pinched`).
+
+On solids' own faces, at ε 1e-9: a square loft's wall beside a box face at
++1.01, +3, +9.9 and −3 ε, and a round loft's off a cone or a torus at ±1.01
+and ±3 ε.
+
+**No solid tried reached a result with it.** Both unions, both intersections
+and both differences at each of those poses all refuse, on the reading of the
+rim's vertex in band (`VertexOnFace`, `VertexOnCurvedFace`) or of the
+containment. Not run on main: leaning round lofts off the torus, and off the
+cone at −1.01 and −3 ε.
+
+PR 10279 (closed, not merged; branch `sectarms/rim-row-distance`) refuses
+where the wall leaves such a side **outward** (`sides::none_undecided`, asked
+of the sides `BoundaryPass::undecided` names; on the plane at +1.01, +3 and
++9.9 ε). It stays silent where the side is just **inside** the partner, about
+a corner in band, and about a side in band along part of its length.
+
 ## Next
 
-Nothing wrong is known to come of it, so this stays P2. If a reader above
-is found to answer wrongly, tell a side's approach (`φ` growing inward
-from a stretch in band that holds no root) from the points in band beside
-a crossing, and escalate on the first where the face reaches the side.
+The section answers without a word where it has not decided, so this is P1,
+though no wrong body is known to come of it. A cure tells a side's approach
+(`φ` growing inward from a stretch in band that holds no root) from the points
+in band beside a crossing, and escalates on the first where the face reaches
+the side. Where the side lies within ε of a cone or torus instead,
+`the-boundary-pass-reads-a-sides-distance-from-a-cone-or-torus-many-times-too-far`
+has to be cured with it: read the rim, and still answer where the wall's
+second crossing stands just past ε of it, or refuse there on purpose.

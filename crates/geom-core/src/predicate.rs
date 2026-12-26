@@ -1466,8 +1466,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// Door: an oriented/certified **measure over the lever that
     /// scales it down to a length** — computes `measure / lever`. The
     /// dimensional argument: an area (m²) over the boundary length or
-    /// lever that scales it — a ring run's Newell area over its
-    /// perimeter (`2A/P`, the run's mean width), a chart-orientation
+    /// lever that scales it — a ring run's area in a curved face's chart
+    /// over its perimeter (`2A/P`, the run's mean width), a chart-orientation
     /// area `a×b·n̂` over its radius, a crossing determinant over its
     /// straddle height — is the point
     /// displacement the measure subtends at that lever. Exactly zero
@@ -3784,6 +3784,17 @@ impl Indeterminate {
         self.margin.edge_reach(self.band)
     }
 
+    /// **Whether some value the reading holds may lie in the band's zero**.
+    /// A point margin the classifier left undecided lies past it, as does an
+    /// enclosure with both its ends on one side of it, whether or not it
+    /// reaches the escalation. A poisoned reading holds nothing, and may be
+    /// zero.
+    #[must_use]
+    pub fn may_be_zero(&self) -> bool {
+        let nearest = self.margin.magnitudes().map(|(near, _)| near);
+        nearest.is_none_or(|near| near <= self.band.zero)
+    }
+
     /// **Whether the reading lies in the band**: a point margin the
     /// classifier left undecided, or an enclosure wholly inside one sliver
     /// band. One straddling the band's edge is not, nor is a poisoned
@@ -4291,17 +4302,18 @@ pub trait Decide: SpanLocate {
     /// is the identity's, so the ordinary decision
     /// ([`Decide::sign_within`]) reads the numeric channel first and
     /// asks the identity's normal form only where that channel does not
-    /// decide. The free variable is an indeterminate of its own with no
-    /// bracket (a [`crate::Sym::param`] minted outside a session reads
-    /// the same), so no decision read can certify a sign over it: it
-    /// reaches the zero test and nothing else.
+    /// decide. **Past its number, a zero the identity test proves is the
+    /// one answer**: the number bounds the margin's real and the node is
+    /// another real, so no enclosure of the node is met with the number,
+    /// which could leave 0 alone where neither is 0. That holds of the
+    /// margin as this returns it; a value computed from it is read by its
+    /// number alone, as the node's zero is no zero of it.
     ///
     /// The identity is a claim about the margin, so it is minted only
     /// where both are formed: one site, limb 2's and the touch's bracket
     /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
     /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
-    /// scalar it returns is free; its number is the bound, not its node's
-    /// value.
+    /// scalar it returns is free.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,

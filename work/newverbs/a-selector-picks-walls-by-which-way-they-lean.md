@@ -2,12 +2,14 @@
 id: a-selector-picks-walls-by-which-way-they-lean
 kind: unit
 title: A geometric selector picks the faces whose normal leans against a pull direction (DRAFT-DESIGN DR3)
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 parent: a-mould-draft-cannot-be-applied
 branch: newverbs/lean-selector
+closed: 2026-12-23
+pr: 10206
 ---
 
 DR3 of `docs/DRAFT-DESIGN.md`: an arm of `GeomPred`

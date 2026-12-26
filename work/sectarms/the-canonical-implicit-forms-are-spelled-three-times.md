@@ -64,6 +64,8 @@ constant term against `implicit_residual`, but nothing ties either to
 
 `hull` calls `canonical_patch_composite`, and both it and
 `canonical_composite` read the forms from `geom_core::canonical_form`.
-`ssi/residual.rs`'s value is still its own, and
-`work/onecopy/the-canonical-composite-is-spelled-five-times.md` has it.
 The interim knots stand as this row says.
+
+`ssi/residual.rs`'s value and gradient read them too, in the same row's
+second PR. What is left of this row is `frame_hessian`, which no other site
+spells, the two spellings of `ImplicitChartR2`, and the interim knots.

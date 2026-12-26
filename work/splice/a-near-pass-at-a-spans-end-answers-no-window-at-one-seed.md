@@ -1,7 +1,7 @@
 ---
 id: a-near-pass-at-a-spans-end-answers-no-window-at-one-seed
 kind: issue
-title: The ring composite's window fuzz fails at three seeds: a near pass within the zero band near a span's end is in no window
+title: The ring composite's window fuzz fails at four seeds: a near pass within the zero band near a span's end is in no window
 status: open
 opened: 2026-12-23
 priority: P2
@@ -48,3 +48,11 @@ Reproduced on main `2bb9fd29fc` at ε = 1e-12 (https://github.com/evgunter/cad/a
 On main `b377fe3537b` at ε = 1e-12, `CAD_FUZZ_SEED=0x1181cd9585cc6986 CAD_FUZZ_EFFORT=1`, near the span's end again, with the offset on the other side:
 
     case 8 eps 1e-6 offset 4.0463462730826546e-7: t 0.9999833333333333 within the zero band is in no window ([], [])
+
+## A fourth seed (2026-12-24)
+
+Found by SECT's `sect/span-speeds-held` lane, and alike without its change,
+at `e69555605f`: `CAD_FUZZ_SEED=0xa94e5ce42496213a CAD_FUZZ_EFFORT=1`, near
+the span's end:
+
+    case 0 eps 1e-6 offset 2.3623483615178387e-7: t 0.9992166666666666 within the zero band is in no window ([], [])

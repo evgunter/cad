@@ -140,7 +140,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Err(SectionError::Escalated(diag)) => {
                     return Err(TorusPoseRefusal::Undecided {
                         question: TorusQuestion::Symmetry,
-                        diag: *diag,
+                        diag: diag.reading(),
                     });
                 }
                 // The closed form classified the pose; a spiric or a

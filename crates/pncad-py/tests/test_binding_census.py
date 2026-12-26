@@ -1447,6 +1447,9 @@ BOUND_AS = {
     # A reference read at a node the document no longer holds: the
     # verdict `Evaluation.resolve` answers when its `at` names one.
     "stranded_at": "Evaluation.resolve",
+    "resolve_underway": "Evaluation.resolve",
+    # The product of a run that stopped: the bound door is handed either.
+    "product_underway": "product",
     # The verdict's three PAYLOADS, curated so the arms cross. The
     # carrier-projection rule places them: `Resolution` projects a
     # discriminant (`resolution_status_tag`), so its payloads project
@@ -1999,10 +2002,10 @@ FAMILIES: dict[str, str] = {
 #:   which holds names and never keys.
 #: - *Selector plumbing the audit already ruled on.* `TagPat` and
 #:   `Side` are Rust constructor plumbing covered by `SegPat.tag` /
-#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet` and
-#:   `SurfaceKindSet` cross as
-#:   `kind | list[kind]` arguments to `GeomPred.curve_kind` and
-#:   `GeomPred.surface_kind`. That is the "deliberately NOT bound,
+#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet`,
+#:   `SurfaceKindSet` and `LeanSet` cross as
+#:   `kind | list[kind]` arguments to `GeomPred.curve_kind`,
+#:   `GeomPred.surface_kind` and `GeomPred.face_lean`. That is the "deliberately NOT bound,
 #:   stated" clause of the audit's G13 row, restated here so the
 #:   census does not re-open it.
 #: - *Refusal payloads flattened to a tag.* Python's exceptions carry
@@ -2487,10 +2490,9 @@ FAMILIES: dict[str, str] = {
 #: general form of the thing B-EXPR-READ found by splitting on
 #: audit reach and B-FORMAT found by not needing to.
 #:
-#: `EvalOutcome` therefore stays `different-shape` and is the ONE
-#: roster entry this family re-cut in place rather than moved: see
-#: its entry, which now records a shape it did not have when the
-#: disposition was written.
+#: Rust has since split the answer into two types, `Evaluation` and
+#: `Underway`; Python keeps the one class, which says of itself that it
+#: stopped (`different-shape`: see `Underway`'s entry).
 #:
 #: The audit-reach check ran first, as it now does on every family,
 #: and came back NEGATIVE in the strongest available form:
@@ -2806,25 +2808,23 @@ NOT_BOUND = {
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "EvalOptions": SHAPE,
-    # A two-variant enum flattened to the boolean that answers it:
-    # `Evaluation.canceled`, bound at LIB-B-CANCEL.
-    #
-    # RE-CUT rather than moved, and the re-cut is the point. This
-    # disposition was written when Python's `evaluate` minted a token
-    # nobody could reach, so the outcome of a Python evaluation was a
-    # CONSTANT — `Completed`, on every run, unconditionally. A
-    # constant needs no accessor, so `different-shape` was true
-    # vacuously: there was no Python shape, and none was owed.
-    # B-CANCEL's `cancel=` made the second variant reachable and the
-    # entry therefore owed a real shape, which is the general hazard
-    # this file should be read for — a disposition can be honest about
-    # a surface and stop being honest when a NEIGHBOURING door opens,
-    # with nothing mechanical to say so. Nothing here fails when that
-    # happens; only reading the entry beside the door does.
-    "EvalOutcome": SHAPE,
+    # The run that stopped, and its words. Rust hands back one of two
+    # types, and Python one class: `Evaluation.canceled` and
+    # `Evaluation.exhausted` are `Halted`'s two arms, and a method that
+    # reads a node the run owes raises `node_not_evaluated`, which is
+    # `Owed`'s one arm and, with a standing's own, `NotStanding`'s.
+    "Underway": SHAPE,
+    "Halted": SHAPE,
+    "Owed": SHAPE,
+    "NotStanding": SHAPE,
+    # What `evaluate`'s `prior=` takes: here, an `Evaluation` of either
+    # kind.
+    "PriorRun": SHAPE,
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
+    "LeanSet": SHAPE,
+    "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
     # `continue_to`'s target trait, absorbed into the verb exactly as
     # `LineTarget` and `TangentArcTarget` are — and the verb itself is
@@ -3193,6 +3193,10 @@ NOT_BOUND = {
     # so their payload does not cross either.
     "LeveredTurn": INTERIOR,
     "TurnLever": INTERIOR,
+    # `PathError::DepartureOffDirection`'s, on the same footing: it
+    # crosses as `departure_off_direction` and its sentence, whose way
+    # out says what bound the direction.
+    "DirectionBoundBy": INTERIOR,
     "ContentBits": INTERIOR,
     # `BlendError::ConvexitySignFlip`'s payload, and part of the
     # run-out's odd edge (`OddEdge`).
@@ -3265,7 +3269,7 @@ NOT_BOUND = {
     # Python hands one out, and no bound door takes one. Read this
     # entry beside a Python picker if one is ever written: that is the
     # neighbouring door whose opening would make this disposition stop
-    # being honest, in exactly the shape `EvalOutcome`'s entry records.
+    # being honest, as `Evaluation.canceled` opened a canceled run's.
     "Member": INTERIOR,
     # One placing node on a `Member`'s chain: interior with it.
     "Placing": INTERIOR,
@@ -3851,10 +3855,6 @@ NOT_BOUND = {
     # the id is gone from `FAMILIES` with it. `CancelToken` is a
     # top-level name in `pncad.pyi` at that exact spelling and needed
     # no `BOUND_AS`; it was the family's only entry and it left alone.
-    # What it did NOT leave alone is `EvalOutcome`, three screens up,
-    # whose `different-shape` was vacuous until this door opened — the
-    # paragraph above says why a charter naming a door's ARGUMENT
-    # undercounts by whatever that door ANSWERS with.
     # B-FORMAT IS GONE FROM THIS ROSTER, closed at LIB-B-FORMAT, and
     # the id is gone from `FAMILIES` with it. All three of its names
     # left and nothing else moved with them — the paragraph above says
@@ -3901,8 +3901,7 @@ NOT_BOUND = {
     # look exactly like the `f64` names beside them. That is why the
     # disposition is argued here rather than inferred.
     #
-    # WHAT WOULD MAKE THIS ROW STOP BEING HONEST, in `EvalOutcome`'s
-    # shape: a Python surface that HOLDS a certified evaluation — a
+    # WHAT WOULD MAKE THIS ROW STOP BEING HONEST: a Python surface that HOLDS a certified evaluation — a
     # box, a leaf, a report. On that day these are doors a caller can
     # reach and every one of them owes a spelling or a `gap:`.
     #
@@ -3931,6 +3930,7 @@ NOT_BOUND = {
     "CellBudget": SHAPE,
     "NearPart": SHAPE,
     "StrangerPart": SHAPE,
+    "TangentReading": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -4121,6 +4121,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::InBand": "SelectRefusal.reason",
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
+    "SelectRefusal::LeanUnread": "SelectRefusal.reason",
     "SelectRefusal::NotAPlane": "SelectRefusal.reason",
     "SelectRefusal::FaceUnresolved": "SelectRefusal.reason",
     "SelectRefusal::NotALength": "SelectRefusal.reason",
@@ -4188,6 +4189,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::RingWoundWithFace": "ValidationFinding.variant",
+    "ValidationError::LoopsNotShownApart": "ValidationFinding.variant",
+    "ValidationError::LoopPlaceUnread": "ValidationFinding.variant",
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
@@ -4287,7 +4291,6 @@ MEMBERS_BOUND_AS = {
     "Evaluation::prior_refused": "Evaluation.reused",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
-    "Evaluation::outcome": "Evaluation.canceled",
     # The maintenance travels with the document handed back, so it is
     # read off that `Doc` rather than off the outcome
     # (`crates/pncad-py/src/py/refactor.rs`).

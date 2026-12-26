@@ -658,7 +658,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -669,7 +669,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -684,6 +684,37 @@ where
                 tol,
                 env.allowance,
             )
+        }
+        Node::Draft {
+            walls,
+            neutral,
+            pull,
+            angle: _,
+        } => {
+            let results = &seat_view(O::Walls)?;
+            let walls = select(doc, results, O::Walls, *walls, env.lane.params)?;
+            let b = band(tol)?;
+            let stand = read_stand(results, walls.at)?;
+            let body_reach = |about| copy_reach(stand, walls.at, about, b);
+            // A turn of either read swings a wall about its pivot line,
+            // and the wall reaches up to twice as far from that line as
+            // from the datum: the turn twice over.
+            let neutral_view = reads.view(O::Neutral);
+            let plane = pose::eval_posed(
+                doc,
+                &neutral_view,
+                O::Neutral,
+                *neutral,
+                env.lane.params,
+                tol,
+            )?;
+            let plane_pose = plane.clone().in_its_space(b)?;
+            let to_plane = |about| body_reach(about).map(|r| r + distance_from(&plane_pose, about));
+            carries_datums(doc, &neutral_view, *neutral, to_plane, true, tol)?;
+            let pull_view = reads.view(O::Pull);
+            let along = pose::eval_posed(doc, &pull_view, O::Pull, *pull, env.lane.params, tol)?;
+            carries_datums(doc, &pull_view, *pull, body_reach, true, tol)?;
+            wire_draft(id, &walls, (plane, along), results, vals, tol)
         }
         Node::Split { target, tool } => {
             let each = project_each(&[(O::Target, target.read)])?;
@@ -895,7 +926,7 @@ where
 /// **A reader carrying what reaches `reach(o)` from each datum's origin
 /// `o` through the datums `read` reads** (`[placement.datums]`): each
 /// datum's chart decided where the reader uses its turn
-/// ([`pose::datum_charts`]), twice over for a reader that `reflects`,
+/// ([`pose::datum_charts`]), twice over for a reader that turns by it `twice`,
 /// over the reader's reach about that datum's origin, as a profile drawn
 /// on the datum is. A reach not in hand is the reader's body's, carried
 /// through the turn.
@@ -908,7 +939,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     results: &View<'_, T>,
     read: crate::pose::RoleRead<crate::VarId>,
     reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
-    reflects: bool,
+    twice: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
     use crate::mate::LeverRefusal;
@@ -924,7 +955,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     };
     let b = band(tol)?;
     charts.into_iter().try_for_each(|chart| {
-        let chart = if reflects { chart.doubled() } else { chart };
+        let chart = if twice { chart.doubled() } else { chart };
         chart.carries(reach, b, tol)
     })
 }
@@ -1656,6 +1687,15 @@ pub(super) fn read_body<T: topo::AtRestPolicy + Decide>(
     }
 }
 
+/// **What an operation reading a body refuses `value`, `input`'s, with**
+/// where it is none, for a reader outside the evaluation.
+pub(crate) fn no_body<T: topo::AtRestPolicy + Decide>(
+    value: &super::NodeValue<T>,
+    input: RecipeNodeId,
+) -> NodeErrorKind {
+    wrong_operand(value, input, super::family::BODY)
+}
+
 /// **Whether `input` reads ∅** ([`ValuePayload::is_empty`]), which a
 /// seat that reads ∅ by its algebra answers before it reads a body;
 /// a value that is no body refuses as [`value_as`] refuses it.
@@ -2217,13 +2257,14 @@ impl ProfileRefused {
 }
 
 /// How far from the profile's origin its written loops reach, bounded
-/// above (each point's `|x| + |y|`): every vertex, every arc's carrier
-/// whole, and a cut loop's anchor.
+/// above (each point's `|x| + |y|`): every vertex, every arc's and
+/// ellipse arc's carrier whole, and a cut loop's anchor.
 fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
     let point = |p: geom_core::Point2<f64>| p.x.abs() + p.y.abs();
-    let of = |vertices: &[geom_core::Point2<f64>], arcs: Vec<Option<geom_core::Arc2<f64>>>| {
+    let of = |vertices: &[geom_core::Point2<f64>],
+              curves: Vec<Option<profile::path::prefix::Curved>>| {
         (vertices.iter().map(|&p| point(p)))
-            .chain((arcs.into_iter().flatten()).map(|arc| point(arc.centre) + arc.radius.abs()))
+            .chain((curves.into_iter().flatten()).map(|c| point(c.centre()) + c.reach().abs()))
             .fold(0.0, f64::max)
     };
     let reach = |lp: &super::WrittenLoop| match lp {
@@ -2490,6 +2531,9 @@ fn written_forms(
         match program {
             L::Circle { .. } => sweep::LoopForm::Circle,
             L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
+            // A section with an ellipse refuses before its vertices are
+            // counted, so no sentence reads its form.
+            L::Ellipse { .. } => sweep::LoopForm::Unsaid,
             L::Rectangle { .. } => sweep::LoopForm::Rectangle,
             L::Chain(_) => sweep::LoopForm::Path,
             L::Each { body, .. } => form(body),
@@ -2844,6 +2888,28 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
                 NodeErrorKind::Shell(Box::new(crate::verbs::shell::fold_shell_error_at(error)))
             }
         },
+        verbs::VerbError::Draft(_) => unreachable!(
+            "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
+        ),
+    }
+}
+
+/// **The unit a size stated for `slot` of `node` is a short number in**:
+/// the length unit the refusal is told in ([`super::failure_notation`]).
+/// Where nothing was written in one (an expression, in a node with no
+/// other length) the refusal is told in the reader's working unit, which
+/// no evaluation knows: the metre then, whose three figures are three
+/// figures of the millimetre and the centimetre too.
+fn size_unit(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+) -> quantity::LengthUnit {
+    match super::failure_notation(doc, node, Some((node, slot))).length {
+        None => quantity::M,
+        Some(unit) => unit.as_length().unwrap_or_else(|| {
+            unreachable!("`failure_notation` chose {unit:?} among the length units")
+        }),
     }
 }
 
@@ -2862,7 +2928,8 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// through, so a blend that did not happen reads as a failed node.
 /// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
 /// carries what builds in the request's place too
-/// ([`verbs::Blend::what_builds`]).
+/// ([`verbs::Blend::what_builds`]), a size being a short number of the
+/// unit the refusal is told in ([`size_unit`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2880,7 +2947,11 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (results, remedies): (&View<'_, T>, Option<&super::CancelToken>),
+    (doc, results, remedies): (
+        &crate::doc::Doc<ProfileProgram>,
+        &View<'_, T>,
+        Option<&super::CancelToken>,
+    ),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2904,9 +2975,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = blend
         .run(&body, tol)
         .map_err(|refusal| match (refusal, remedies) {
-            (verbs::VerbError::Blend(refused), Some(cancel)) => verbs::VerbError::Blend(
-                blend.what_builds(&body, refused, tol, || cancel.is_canceled()),
-            ),
+            (verbs::VerbError::Blend(refused), Some(cancel)) => {
+                verbs::VerbError::Blend(blend.what_builds(
+                    &body,
+                    size_unit(doc, id, verb.slots.size_slot),
+                    refused,
+                    tol,
+                    || cancel.is_canceled(),
+                ))
+            }
             (refusal, _) => refusal,
         })
         .map_err(|refusal| match refusal {
@@ -3014,6 +3091,106 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
             Arc::new(body),
+            operand.frame().clone(),
+        )),
+        table,
+    )
+    .holding(
+        super::Citing::Own,
+        vec![crate::coincide::CitedInput::Read(target_read)],
+    ))
+}
+
+/// **The draft's lowering**: the walls, the neutral plane and the pull
+/// read into the operand's frame, the verb run through the seat's draft
+/// door, and the operand's names handed on (DR5: a draft makes no cell).
+///
+/// # Refusals
+///
+/// The walls are resolved before this runs ([`select`]). A failure of the
+/// op is [`NodeErrorKind::Draft`], each cell it cites read in the
+/// operand's table; an empty selection is one, the kernel's own. An
+/// operand record the carry refuses is [`NodeErrorKind::ContactCarry`],
+/// and a scalar that cannot form the door's call refuses
+/// [`NodeErrorKind::DraftLaneUnsupported`]. The operand is taken as
+/// [`wire_shell`] takes it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
+fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+    id: RecipeNodeId,
+    walls: &Selected<topo::FaceKey>,
+    (neutral, pull): (pose::Posed<T>, pose::Posed<T>),
+    results: &View<'_, T>,
+    vals: &SlotValues<T>,
+    tol: Tol,
+) -> OpResult<T> {
+    let (target_read, target) = (walls.read, walls.at);
+    // It computes in its operand's frame, its plane and pull read into it.
+    let operand = read_body(results, target)?;
+    let body = operand
+        .holding()
+        .finished(tol)
+        .map_err(NodeErrorKind::unfinished(target))?;
+    let b = band(tol)?;
+    let neutral = neutral.read_into(operand.frame(), b)?;
+    let PoseValue::Plane { normal, offset } = neutral else {
+        unreachable!(
+            "the door admits a plane alone at a draft's neutral plane, not {}",
+            neutral.kind()
+        )
+    };
+    let pull = pull.read_into(operand.frame(), b)?;
+    let Some(along) = pull.heading() else {
+        unreachable!(
+            "the door admits a direction or an axis at a draft's pull, not {}",
+            pull.kind()
+        )
+    };
+    let table = read_table(value_as(results, target, super::family::BODY)?);
+    // The order the walls were picked in means nothing to a draft, so the
+    // kernel reads them in key order, whose first refusal is one refusal.
+    let mut faces: Vec<topo::FaceKey> = walls.ents.iter().map(|&(_, face)| face).collect();
+    faces.sort_unstable();
+    let built = verbs::Draft {
+        walls: faces,
+        draft: topo::Draft {
+            pull: along,
+            neutral: topo::NeutralPlane {
+                origin: PoseValue::plane_foot(normal, offset),
+                normal,
+            },
+            angle: slot_angle(vals, crate::verbs::draft::DRAFT_SLOTS.size_slot),
+        },
+    };
+    let door = <T as topo::AtRestPolicy>::draft_door()
+        .ok_or(NodeErrorKind::DraftLaneUnsupported { scalar: T::NAME })?;
+    let out = built
+        .run_draft(&body, tol, door)
+        .map_err(|refusal| match refusal {
+            verbs::VerbError::Draft(error) => match *error {
+                topo::DraftError::Carry { refusal } => NodeErrorKind::ContactCarry { refusal },
+                error => {
+                    let cited = error.site().into_iter().map(|key| topo::SiteEntry {
+                        side: (),
+                        key,
+                        point: None,
+                    });
+                    let site = super::site::read(cited.collect(), |()| {
+                        super::site::Side::of_input(target_read, 0, &table, &body)
+                    });
+                    NodeErrorKind::Draft {
+                        error: Box::new(crate::verbs::draft::fold_draft_error_at(error)),
+                        site: super::Site::of(site),
+                    }
+                }
+            },
+            other => verb_refused(other),
+        })?;
+    let table = names::name_copy(id, &table, &[&out.body]).map_err(NodeErrorKind::Naming)?;
+    Ok(OpOut::plain(
+        ValuePayload::Body(super::Framed::in_frame(
+            Arc::new(out.body),
             operand.frame().clone(),
         )),
         table,
@@ -6783,9 +6960,12 @@ fn path_legs<T: Decide>(
             }
         }
         match leg.segment {
-            profile::ConstructedSegment::Line { .. } => legs.push(sweep::PathLeg::Line {
-                length: leg.length(),
+            profile::ConstructedSegment::Line { stride } => legs.push(sweep::PathLeg::Line {
+                length: stride.length(),
             }),
+            profile::ConstructedSegment::Ellipse { .. } => {
+                return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
+            }
             profile::ConstructedSegment::Arc { arc, .. } => {
                 // The start tangent is the chord's direction turned back
                 // by half the sweep; the centre's offset to its left is

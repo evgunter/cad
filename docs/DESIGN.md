@@ -779,7 +779,8 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-and a ball a fraction of ε off the circle it shares with a bend
+and a ball or a sloped flare a fraction of ε off the circle it shares
+with a bend
 (`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
 refuse.
 
@@ -848,14 +849,20 @@ tiers".
   back along is left out first: an edge that it runs both ways, or two
   edges that the operation holds as one place. A loop with nothing left
   encloses nothing, and any order it needs is the record's. *Today's
-  means* is the reading of a shell's role ([coincidence.booleans]): off a
-  ray in the face's surface aimed at one of the loop's edges, and where
-  no ray reads, off the certified sign of its area, widened by what such
-  a movement can change as a claim on a volume is ([tolerance.measure]).
-  Where neither reads, the reading refuses, naming two edges that the
-  movement could bring together. It does not ask how thin the loop is:
-  the finished body's pairs are asked that ([topology.census]). *Not
-  yet:* the turn is read off the loop's mean width
+  means* is the certified sign of its area, where that is more than such a
+  movement can change; and where it is not, a point that the loop winds
+  round and that every edge of it stands ε or farther from, searched for
+  from its edges. Of a loop that does not cross itself, such a point
+  exists just where no such movement reverses the turn. Where neither
+  reads, the reading refuses and says why: two edges that such a movement
+  could bring together, no point found clear of the edges, or a loop that
+  crosses itself. It does not ask how thin the loop is: the finished
+  body's pairs are asked that ([topology.census]). *Not yet:* the search
+  misses such a point in some thin loops, which are then refused
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
+  on a curved face's chart the turn is read off the loop's mean width;
+  `certify_section_area` and the sweep's `loop_turn` keep copies of the
+  sum; and check 6 passes a loop whose turn is not read
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
@@ -871,7 +878,9 @@ promises, and holds the tier before it.
      ([tolerance.residuals]), and descriptions are **prefer-intrinsic**
      ([edges]).
    - The **material wedge** at every edge is in (0, 2π), but for an end
-     (below).
+     (below): **an edge's two faces part**, past the band, on the side
+     where the material puts them. Whether their surfaces cross there or
+     touch is another question ([edges]), which no body has to answer.
    - **The side is settled, once for every reader**, on which the faces
      and edges meeting at an edge or vertex lie of one another. First
      order settles it wherever they leave along different directions.
@@ -897,7 +906,8 @@ promises, and holds the tier before it.
      yet:* two cycles that meet where neither has a vertex pass tier 3 on
      a spiric, spline or periodic edge
      (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-     and on any edge off the plane
+     and on any edge off the plane, on a spline chart only on a face the
+     region arm exempts (`crates/topo/src/one_region.rs` lists them)
      (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
@@ -1066,6 +1076,15 @@ changes their cells, never re-derived at the gate.
   joinable vertices. Merging **never fuses two vertices into one**; the
   record carry rests on it. What member order may decide within one
   n-ary operator is [operations.operators]'s.
+- **An edge ends where the way its two faces meet changes.** Along one
+  edge they meet as a convex crease, a concave crease or a tangency.
+  Where that changes along a curve that they share, and the faces are
+  tangent there and lie flat, the point is a vertex of the body and no
+  join removes it. Where they do not lie flat, no body is built. A
+  change is between two decided readings. A stretch where the reading is
+  undecided ([edges]) gives no place for a vertex, so it ends no edge by
+  itself. *Not yet:* no door places the vertex, and such an edge refuses
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds
@@ -1121,14 +1140,19 @@ The type is `EdgeDescription<T>`
   transversality margin, and a construction never classifies its own
   joins by measurement. A witness requires transversality along the
   locus, or, at a tangency of order k, the k-jet's margin at order k+1,
-  transverse to the locus. A locus certifiable as neither fails loudly,
-  at construction exactly as at import, and so does one that reads
-  definitely transverse at some stations and definitely smooth at
+  transverse to the locus. A witness certifiable as neither fails
+  loudly, at construction exactly as at import. So does any locus that
+  reads definitely transverse at some stations and definitely smooth at
   others, unless the smooth ones lie beside an end toward which its
-  faces close (`crates/geom-brep/README.md`, C7).
+  faces close (`crates/geom-brep/README.md`, C7). A door that makes a
+  locus whose faces change how they meet ends an edge at the change
+  ([topology.conventions]).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. Where a
+  order k), and the description keeps no second record of it. An
+  operation that needs the answer reads it, and refuses where it is
+  undecided. A curve known in advance is certified, and a body is valid
+  ([topology.tiers]), with it undecided. Where a
   face is a fit, it is read from what the face describes
   (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
   and `OnPair` are still variants of their own
@@ -1362,13 +1386,15 @@ suits the slot. How variables are stored is
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
     is the boundary as it is at each evaluation.
-  - A **`Path`** is a planar open chain of line and arc legs whose
-    numbers, like a profile's, are read only against each other, written
-    in the PATHS steps with no closing step. A path sweep is the exact
+  - A **`Path`** is a planar open chain of line, arc and ellipse arc
+    legs whose numbers, like a profile's, are read only against each
+    other, written in the PATHS steps with no closing step. A path sweep is the exact
     solid the section sweeps, carried rigidly along the path without
     turning about it: a line leg is an extrude, an arc leg a revolve,
     and a corner is an arc of radius zero. So a section that reaches
-    across a corner's axis does not build. The path's start frame stands
+    across a corner's axis does not build. *Not yet*: a sweep along an
+    ellipse arc leg refuses (`PathSweepRefusal::EllipseLeg`;
+    `work/pydoor/a-path-sweep-refuses-an-ellipse-arc-leg.md`). The path's start frame stands
     on the profile: its start at the profile's origin, its start tangent
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
@@ -1502,7 +1528,7 @@ lists them).
 
 **Bodies and operators.** `[operations.operators]` A body variable is
 defined by exactly one construction, one-input operation (a fillet, a
-shell, a split, a mirror), operator over bodies or placement, or as a
+shell, a draft, a split, a mirror), operator over bodies or placement, or as a
 read of one of these. The four operators differ only in what they do
 where two operands' material meets:
 
@@ -2308,7 +2334,7 @@ detail is its own README's or its crate docs' to say.
 | `geom` | Analytic and NURBS types, their evaluators, and the readings of one carrier ([one-way.readings]) |
 | `geom-brep` | The B-rep geometry layer: edge descriptions and certified caches ([edges]), pcurves, SSI and the carrier-pair tables, mass properties, offset surfaces |
 | `profile` | 2-D sketch profiles: the PATHS authoring algebra, the program it records, and its validation |
-| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell |
+| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell, draft |
 | `sweep` | Solids from profiles (extrude, revolve, loft, sweep, tube) and the blend family (fillets, chamfers) |
 | `verbs` | The kernel's verb vocabulary as data: one payload type per run door. A layer guard keeps serde and recipe types out |
 | `mesh` / `stl` | Certified tessellation with source-`Face`/`Edge` back-references; STL export |
@@ -2365,12 +2391,14 @@ otherwise.
   other's triangle, never a difference of two ray parameters. Crossings
   the band does not order are a tie: one face where they all name one,
   and a refusal listing them otherwise. Nothing else decides a pick.
-- **Cancelation**: a run stops by a `CancelToken`, read between nodes,
-  levels and family members, or by exhausting its member budget. Either
-  way it returns the completed prefix as a typed outcome, and a family
-  stopped part-way holds no result. The budget counts index values as
-  families are listed, before anything is built, and no document caps a
-  family. *Not yet:* progress reporting, and yield points inside one
+- **Cancelation**: a run can be stopped, and one that stopped is never
+  taken for an evaluation of the document. It stops by a `CancelToken`,
+  read between nodes, levels and family members, or by exhausting its
+  member budget. Either way it returns the run in progress, a type of its
+  own (`Underway`), in which each node is settled or says why it is owed,
+  and a family stopped part-way holds no result. The budget counts index
+  values as families are listed, before anything is built, and no document
+  caps a family. *Not yet:* progress reporting, and yield points inside one
   long operation
   (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one

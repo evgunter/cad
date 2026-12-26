@@ -28,6 +28,7 @@
 //! extremes and roots, posed by the placement's own rule. Every band,
 //! sign, meter and refusal is the caller's.
 
+use geom_core::canonical_form::{Constants, FormTerm};
 use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
@@ -350,33 +351,34 @@ fn major_mul<T: Real>(f: [T; 5], g: [T; 5]) -> [T; 5] {
     })
 }
 
-/// The product of two trigonometric polynomials by their cosine and sine
-/// coefficients, truncated at degree four (the factors' degrees sum to at
-/// most four).
-#[allow(clippy::type_complexity)]
-fn trig_product<T: Real>(
-    a: &([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]),
-    b: &([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]),
-) -> ([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]) {
+/// **The product of two trigonometric polynomials**, each by its
+/// harmonics' coefficients `(cos, sin)` from the constant up, added into
+/// `out`, zero to begin with. `cos a·cos b = ½(cos(a − b) + cos(a + b))` and its
+/// three siblings give harmonics `k` and `m` the harmonics `k + m` and
+/// `|k − m|`. A pair whose sum is past `out` is not read, so `out` holds
+/// the whole product where it is as long as the factors together less one,
+/// or where what is past it is zero.
+///
+/// The two products a harmonic takes from a pair are joined before they
+/// enter its sum: on a curve that lies on a surface its form's harmonics
+/// cancel, and joined they cancel at the pair's size and not the sum's.
+pub fn trig_product<T: Real>(a: &[(T, T)], b: &[(T, T)], out: &mut [(T, T)]) {
     let half = T::from_f64(0.5);
-    let (mut cos, mut sin) = ([T::zero(); MAX_DEGREE + 1], [T::zero(); MAX_DEGREE + 1]);
-    for k in 0..=MAX_DEGREE {
-        for m in 0..=MAX_DEGREE - k {
-            let (ck, sk, cm, sm) = (a.0[k], a.1[k], b.0[m], b.1[m]);
-            let (cc, ss) = (ck * cm * half, sk * sm * half);
-            let (cs, sc) = (ck * sm * half, sk * cm * half);
+    for (k, &(ck, sk)) in a.iter().enumerate() {
+        for (m, &(cm, sm)) in b.iter().enumerate().take(out.len().saturating_sub(k)) {
             let (sum, diff) = (k + m, k.abs_diff(m));
-            cos[sum] = cos[sum] + cc - ss;
-            cos[diff] = cos[diff] + cc + ss;
-            sin[sum] = sin[sum] + cs + sc;
+            out[sum].0 = out[sum].0 + (ck * cm - sk * sm) * half;
+            out[sum].1 = out[sum].1 + (sk * cm + ck * sm) * half;
+            out[diff].0 = out[diff].0 + (ck * cm + sk * sm) * half;
+            // sin(−d) = −sin d: the difference's sine turns with its order.
+            let turned = (sk * cm - ck * sm) * half;
             match m.cmp(&k) {
-                core::cmp::Ordering::Greater => sin[diff] = sin[diff] + cs - sc,
-                core::cmp::Ordering::Less => sin[diff] = sin[diff] + sc - cs,
+                core::cmp::Ordering::Greater => out[diff].1 = out[diff].1 - turned,
+                core::cmp::Ordering::Less => out[diff].1 = out[diff].1 + turned,
                 core::cmp::Ordering::Equal => {}
             }
         }
     }
-    (cos, sin)
 }
 
 /// **The one polynomial along a conic** ([module docs](self)):
@@ -403,6 +405,38 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for ConicPoly<T> {
 impl<T: Real> core::fmt::Debug for ConicPoly<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ConicPoly").finish_non_exhaustive()
+    }
+}
+
+/// A polynomial along a conic, its coefficients carried with their
+/// rounding: a form over it encloses the form's value along the conic in
+/// that bound. Operands about two placements refuse
+/// ([`ConicPoly::one_placement`]).
+impl<T: Real> FormTerm<Rounded<T>> for ConicPoly<T> {
+    fn plus(&self, other: &Self) -> Self {
+        self.sum(other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.difference(other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        self.product(other)
+    }
+
+    fn squared(&self) -> Self {
+        self.square()
+    }
+
+    fn scaled(&self, c: Rounded<T>) -> Self {
+        ConicPoly::times(*self, c)
+    }
+}
+
+impl<T: Real> Constants<Rounded<T>> for ConicPoly<T> {
+    fn raised(&self, c: Rounded<T>) -> Self {
+        ConicPoly::plus(*self, c)
     }
 }
 
@@ -778,46 +812,52 @@ impl<T: Real> ConicPoly<T> {
     /// `σ = sin θ − k_s`. A whole-turn statement: about an anchor its
     /// constant gathers terms of the semi-axes' size, so it is read only
     /// for bounds over the turn, each charged [`Self::noise`].
-    fn harmonics(&self) -> ([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]) {
-        type H<X> = ([X; MAX_DEGREE + 1], [X; MAX_DEGREE + 1]);
+    fn harmonics(&self) -> [(T, T); MAX_DEGREE + 1] {
+        type H<X> = [(X, X); MAX_DEGREE + 1];
         let (kc, ks) = match self.held {
             Held::Centre => (T::zero(), T::zero()),
             Held::Arc { phase } => phase,
         };
         let z = T::zero();
-        let one: H<T> = ([T::one(), z, z, z, z], [z; 5]);
-        let kappa: H<T> = ([T::zero() - kc, T::one(), z, z, z], [z; 5]);
-        let sigma: H<T> = ([T::zero() - ks, z, z, z, z], [z, T::one(), z, z, z]);
+        let none: H<T> = [(z, z); MAX_DEGREE + 1];
+        let product = |a: &[(T, T)], b: &[(T, T)]| {
+            let mut out = none;
+            trig_product(a, b, &mut out);
+            out
+        };
+        let mut one = none;
+        one[0].0 = T::one();
+        let kappa = [(z - kc, z), (T::one(), z)];
+        let sigma = [(z - ks, z), (z, T::one())];
         let d = usize::from(self.degree);
         let mut kp = [one; MAX_DEGREE + 1];
         let mut sp = [one; MAX_DEGREE + 1];
         for i in 1..=d {
-            kp[i] = trig_product(&kp[i - 1], &kappa);
-            sp[i] = trig_product(&sp[i - 1], &sigma);
+            kp[i] = product(&kp[i - 1], &kappa);
+            sp[i] = product(&sp[i - 1], &sigma);
         }
-        monomials(self.degree).fold(([z; 5], [z; 5]), |(mut cos, mut sin), (i, j)| {
-            let (mc, ms) = trig_product(&kp[i], &sp[j]);
+        monomials(self.degree).fold(none, |mut sum, (i, j)| {
             let c = self.c[i][j].value;
-            for k in 0..=MAX_DEGREE {
-                cos[k] = cos[k] + c * mc[k];
-                sin[k] = sin[k] + c * ms[k];
+            for ((cos, sin), (mc, ms)) in sum.iter_mut().zip(product(&kp[i], &sp[j])) {
+                *cos = *cos + c * mc;
+                *sin = *sin + c * ms;
             }
-            (cos, sin)
+            sum
         })
     }
 
     /// The harmonics' amplitudes `Aₖ = |(cos[k], sin[k])|`, `k ≥ 1`, and
     /// the constant.
     pub(super) fn amplitudes(&self) -> (T, [T; MAX_DEGREE + 1]) {
-        let (cos, sin) = self.harmonics();
+        let harmonics = self.harmonics();
         let amp = core::array::from_fn(|k| {
             if k == 0 {
                 T::zero()
             } else {
-                (cos[k].powi(2) + sin[k].powi(2)).sqrt()
+                (harmonics[k].0.powi(2) + harmonics[k].1.powi(2)).sqrt()
             }
         });
-        (cos[0], amp)
+        (harmonics[0].0, amp)
     }
 
     /// **The `(lo, hi)` of the exact `F` over the whole turn**: the

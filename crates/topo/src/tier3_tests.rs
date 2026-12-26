@@ -920,7 +920,7 @@ fn check_1_names_a_face_charts_crease() {
 ///
 /// The read is asked of the carrier directly: tier 3 calls it on every
 /// certified edge carrier (check 1's carrier loop in `validate.rs`), and
-/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_refuses` reads
+/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_is_cut_there` reads
 /// the finding through `finish` on a whole body.
 #[test]
 fn check_1_names_an_edge_carriers_crease() {
@@ -1571,6 +1571,40 @@ fn a_stored_arc_past_a_turn_restated_is_a_kernel_bug() {
     });
 }
 
+/// **A re-chart certifies an edge it keeps as the kernel's, and one it
+/// gives a curve as the caller's** (`[failure]`): through the public
+/// door, the stored arc past a full turn panics where its listing keeps
+/// it, and is refused typed where its listing brings the same arc.
+#[test]
+fn a_rechart_reads_a_kept_arc_past_a_turn_as_the_kernels() {
+    use crate::construction::Redescription;
+    let tol = Tol::witness();
+    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
+    let chart = body.get_face(split.face).unwrap().surface;
+    let on_chart = geom_brep::EdgeDescriptionSpec::chart(chart);
+    let brought = body
+        .proven_edge(split.edge)
+        .certified()
+        .unwrap()
+        .restated_as(on_chart.clone());
+    let taken = [(split.edge, Redescription::TakesCurve(brought))];
+    let got = body.set_face_surfaces_describing(Vec::new(), &taken, tol);
+    assert!(
+        matches!(
+            got,
+            Err(crate::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::StatedInterval { .. },
+                ..
+            })
+        ),
+        "a curve the caller brings is the caller's: {got:?}"
+    );
+    let kept = [(split.edge, Redescription::KeepsCurve(on_chart))];
+    panics_as_a_kernel_bug_at(KernelSite::RechartKept, || {
+        let _ = body.set_face_surfaces_describing(Vec::new(), &kept, tol);
+    });
+}
+
 /// **A smooth seam its surfaces determine restates its stored carrier**
 /// (`[failure]`): the pillow's faces re-charted as the unit cylinder and
 /// the unit sphere about the arc's centre, tangent along its circle, so
@@ -1649,7 +1683,7 @@ fn a_drafted_chord_refused_its_span_is_typed() {
         param_start: 1.0,
         param_end: 0.0,
     };
-    let refusal = body
+    let refusal = crate::wedge_reach::Describing::of(&mut body)
         .describe_intersection(
             KernelSite::SeamIntersection,
             split.edge,
@@ -2124,14 +2158,14 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 /// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
 /// of `A ∖ B`, two equal cylinders with meeting axes, the walls are tangent
 /// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
-/// node and closes at both ends, at order one; the other ellipse's is split
+/// node and closes at both ends; the other ellipse's is split
 /// midway, so of its two arcs one closes at its start alone and one at its
 /// end. The rim closes at neither, and the seam, no crease, has no ends
 /// read. Red if an end is not kept, is kept of an edge that does not close
 /// there, or is taken for the other.
 #[test]
 fn tier_3_keeps_the_ends_a_crease_closes_at() {
-    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    use geom_brep::contact::CreaseCloses;
     let tol = Tol::witness();
     let r = 1.0;
     let body = crate::node_lens::node_lens(r, core::f64::consts::FRAC_PI_2, 0.0);
@@ -2148,14 +2182,14 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             body.edge(key).unwrap().certified().unwrap().carrier(),
             geom::Curve3::Ellipse(_)
         );
-        let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
+        let end = |he| ellipse && at_node(he);
         let want = CreaseCloses {
             start: end(edge.he_plus),
             end: end(edge.he_minus),
         };
         let crease = matches!(facts.class(key), Some(crate::EdgeClass::Crease(_)));
         assert_eq!(facts.closes(key), crease.then_some(want), "{key:?}");
-        closing.push((want.start.is_some(), want.end.is_some()));
+        closing.push((want.start, want.end));
     }
     closing.sort_unstable();
     assert_eq!(
@@ -2212,7 +2246,7 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
         for (edge, _) in body.edges() {
             let closes = kept.facts().closes(edge);
             assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
-            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+            one_ended += usize::from(closes.is_some_and(|c| c.start != c.end));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
     }

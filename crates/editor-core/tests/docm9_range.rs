@@ -21,10 +21,11 @@ use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
-    StableName, VarName, evaluate,
+    StableName, VarName,
 };
 
 use fixture::{Recorder, len, scl, tol};
@@ -379,7 +380,7 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -460,7 +461,7 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(

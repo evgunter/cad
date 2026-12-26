@@ -124,7 +124,11 @@ where
     pub(crate) fn settle(&self, start: [f64; N]) -> Result<[f64; N], SsiError> {
         let mode = StepperMode::Realized;
         let x = newton_refine(self.sys, start, self.ctx.tol)
-            .ok_or(SsiError::SeedRefinementFailed { mode: mode.name() })?;
+            .map_err(|unsettled| SsiError::SeedRefinementFailed {
+                mode: mode.name(),
+                unsettled,
+            })?
+            .state;
         if !self.exit.holds_domain(&x, &self.ctx) {
             return Err(SsiError::SeedOffDomain {
                 mode: mode.name(),
@@ -333,7 +337,7 @@ impl<T: Copy> Banked<T> {
         let mut arcs: Vec<Vec<[f64; N]>> = Vec::new();
         let mut waiting: Vec<[f64; N]> = Vec::new();
         for state in seeds {
-            let landed = newton_refine(ends.sys, state, ends.ctx.tol).unwrap_or(state);
+            let landed = newton_refine(ends.sys, state, ends.ctx.tol).map_or(state, |s| s.state);
             if held(self, &landed) {
                 continue;
             }
@@ -347,6 +351,8 @@ impl<T: Copy> Banked<T> {
                 ends.band,
             ) {
                 Ok(t) => t,
+                // No branch here, which reads nothing as a fact: the
+                // accounting decides whether that was a miss.
                 Err(SsiError::SeedRefinementFailed { .. } | SsiError::SeedOffDomain { .. }) => {
                     continue;
                 }

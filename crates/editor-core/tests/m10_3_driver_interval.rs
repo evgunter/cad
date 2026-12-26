@@ -62,10 +62,11 @@ use editor_core::drive::{
     BudgetKind, DEFAULT_MAX_DEPTH, Deciding, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
     RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
-    expr::ParamValue, resolve::RunStatus,
+    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, expr::ParamValue,
+    resolve::RunStatus,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Sym, Tol};
@@ -1143,7 +1144,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         .flat_map(|e| e.turns())
         .filter_map(|t| match t {
             Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            Turn::Structure(_) => None,
+            Turn::Pair { .. } | Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -1322,7 +1323,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             .turns()
             .map(|t| match t {
                 Turn::Verdict { flip, .. } => (flip.predicate, flip.from, flip.to),
-                Turn::Structure(_) => panic!("a structure turn: {t:?}"),
+                Turn::Pair { .. } | Turn::Structure(_) => panic!("no verdict's turn: {t:?}"),
             })
             .collect();
         assert_eq!(

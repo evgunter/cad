@@ -22,7 +22,7 @@ use crate::body::Body;
 use crate::containment::placement_sized;
 use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
-use crate::live::{AreaLoops, CycleLoop, proven};
+use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing, proven};
 use crate::region::RegionRefusal;
 use crate::validate::decide;
 use crate::{Escalation, LoopDecision, Uncrossable};
@@ -59,6 +59,8 @@ geom_core::decisions! {
         ArcSpan,
         /// A conic span's two readings disagree.
         ArcStraddle,
+        /// A conic edge winds past a whole turn.
+        ArcWound,
         /// The point is an end of a spiric edge.
         SpiricEnd,
         /// The point is clear of a piece of a spiric edge.
@@ -316,8 +318,9 @@ pub enum ContainError {
     RayExhausted(LoopKey),
     /// The face the caller passed does not resolve in this body.
     StaleFace(FaceKey),
-    /// A loop of the face is a lone vertex: it bounds no region a
-    /// point could be placed against. Its standing is the crate's one
+    /// A loop of the face has no extent (a single point, or a self-loop
+    /// whose curve has not arrived): it bounds no region a point could be
+    /// placed against. Its standing is the crate's one
     /// lone-loop standing (`live::LONE_LOOP_REFUSAL`).
     EmptyLoop(LoopKey),
     /// The in-plane walk refused a loop
@@ -470,8 +473,8 @@ impl ContainError {
             }
             Self::EmptyLoop(lp) => write!(
                 f,
-                "contfp: loop {lp} of the face is a lone vertex, which bounds no region \
-                 to place a point against"
+                "contfp: loop {lp} of the face is a single point or not drawn yet, so \
+                 it bounds no region to place a point against"
             ),
             Self::LoopUnreadable(lp) => write!(
                 f,
@@ -580,11 +583,11 @@ pub(crate) fn loop_placement<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<FaceContainment, ContainError> {
-    let cycle = body.cycle_loop(r#loop).map_err(|miss| match miss {
-        crate::live::NoCycle::Stale | crate::live::NoCycle::Torn => {
-            ContainError::LoopUnreadable(r#loop)
+    let cycle = body.area_cycle(r#loop).map_err(|miss| match miss {
+        crate::live::NoArea::Torn => ContainError::LoopUnreadable(r#loop),
+        crate::live::NoArea::Point | crate::live::NoArea::Undescribed => {
+            ContainError::EmptyLoop(r#loop)
         }
-        crate::live::NoCycle::Lone(_) => ContainError::EmptyLoop(r#loop),
     })?;
     let read = match cycles_pre_pass(&[cycle], &[], q, band)? {
         PrePass::On(on, _) => return Ok(on),
@@ -769,7 +772,7 @@ pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
 /// hit shadow a ring vertex, fixed here with its red-then-green row
 /// below) — then edge interiors over all loops, each edge on the row
 /// its carrier has: a `Line` is the distance to its closed segment
-/// ([`crate::ray_walk::on_segment`]), a circle or an ellipse is asked its
+/// ([`crate::ray_walk::on_segment_margin`]), a circle or an ellipse is asked its
 /// own conic and trim, and a spiric or a spline is read piece by piece
 /// on its own carrier — all through
 /// [`crate::containment::LoopEdge::contact`], the one
@@ -790,28 +793,32 @@ fn boundary_pre_pass<T: geom::StoresFoot>(
     q: Point3<T>,
     band: Band,
 ) -> Result<PrePass<T>, ContainError> {
-    let cycles: Vec<CycleLoop<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
-    cycles_pre_pass(&cycles, loops.lone_rings(), q, band)
+    let cycles: Vec<AreaCycle<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
+    cycles_pre_pass(&cycles, loops.point_rings(), q, band)
 }
 
-/// [`boundary_pre_pass`] over `cycles` and the lone-vertex rings `lone`,
+/// [`boundary_pre_pass`] over `cycles` and the point rings `points`,
 /// whatever face they bound: a face's whole boundary, or one loop of it
 /// ([`loop_placement`]).
 fn cycles_pre_pass<T: geom::StoresFoot>(
-    cycles: &[CycleLoop<'_, T>],
-    lone: &[crate::live::LoneRing<T>],
+    cycles: &[AreaCycle<'_, T>],
+    points: &[PointRing<T>],
     q: Point3<T>,
     band: Band,
 ) -> Result<PrePass<T>, ContainError> {
     let vertices = cycles
         .iter()
-        .flat_map(|&lp| loop_cycle_points(lp))
+        .flat_map(|&lp| loop_cycle_points(lp.cycle_loop()))
         .map(|(v, _, p)| (v, p))
-        .chain(lone.iter().map(|lone| (lone.vertex, lone.point)));
+        .chain(
+            points
+                .iter()
+                .flat_map(|ring| ring.vertices.iter().map(|&v| (v, ring.point))),
+        );
     for (v, p) in vertices {
         // question-mark: which — the answer names which vertex holds the point.
-        if let Some(margin) = one_vertex_at(q, p, band)
-            .map_err(|diag| ContainError::on(LoopDecision::Boundary, diag))?
+        if let Some(margin) = one_vertex_at(ContainRead::Vertex, q, p, band)
+            .map_err(|why| ContainError::on(LoopDecision::Boundary, why.erased()))?
         {
             return Ok(PrePass::On(FaceContainment::OnVertex(v), margin));
         }
@@ -1533,19 +1540,18 @@ fn loop_cycle_points<T: Decide>(
         .collect()
 }
 
-/// **Whether two points are one vertex** (`ContainRead::Vertex`, the
-/// distance between them): the margin that decided them one, `None`
+/// **Whether two points are one vertex** (the distance between them,
+/// under the caller's `name`): the margin that decided them one, `None`
 /// decided apart, the escalation when the band cannot say. A distance
 /// has no negative side: a magnitude.
-pub(crate) fn one_vertex_at<T: Decide>(
+pub(crate) fn one_vertex_at<N: geom_core::Names, T: Decide>(
+    name: N,
     p: Point3<T>,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<MarginDiag>, Indeterminate> {
+) -> Result<Option<MarginDiag>, N::Escalation> {
     let distance = geom_core::Margin::norm3(p - q);
-    let (magnitude, margin) =
-        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band)
-            .map_err(geom_core::decision::Escalation::erased)?;
+    let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(name, distance, band)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero).then_some(margin))
 }
 
@@ -2042,7 +2048,9 @@ mod tests {
             for (lp, _) in f.area_loops().expect("an outline").cycles() {
                 loops += 1;
                 assert!(
-                    loop_circle(lp, band).expect("the box walks").is_none(),
+                    loop_circle(lp.cycle_loop(), band)
+                        .expect("the box walks")
+                        .is_none(),
                     "a straight-edged loop bounds no disc"
                 );
             }

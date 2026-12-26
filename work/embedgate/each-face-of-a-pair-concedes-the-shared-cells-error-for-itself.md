@@ -21,6 +21,23 @@ What limits it is that the two faces' readings are mostly images of one stored p
 
 Read off the code, and not measured.
 
+## Measured
+
+On the gate at 71ef6e7f8d (2026-12-24), over every pair the plane separators part (`read_apart`), the offsets of the two faces' zeros off the separator, read by value. The spread is how far the lower face's zero may lie past the upper one's, which is what lets the faces overlap.
+
+| ε | Fast sets of topo and sweep | Largest spread where a zero is read by value (a corner, or a side on a banded edge) | Pairs past ε |
+|---|---|---|---|
+| 1e-9 | 9,187 | 0.992 ε | none |
+| 1e-6 | 9,187 | 0.707 ε | none |
+| 1e-12 | 9,187 | 0.900 ε | none |
+| 1e-9 | 1,133 slow tests, picked by name | 0.636 ε | none |
+
+So holding the two as one spread within ε changes no pair and no body there.
+
+**Taken as the distance between the two corners in space**, and not across the separator, three tests pass ε. `near_tangent_pierce_poses::the_band_edge_runs_escalate_on_the_measured_value` and `…::a_section_edge_read_in_band_of_its_face_refuses_typed` stand at 1.0000006 ε, being posed at the band's edge, and the row `cut_corner_rows::a_corner_slid_and_lifted_each_within_eps_is_parted` at 1.08 ε on purpose. A distance would refuse all three, and the spread refuses none. (A fourth test, `two_lumps_touching_from_inside_a_slit_past_its_end_build_in_every_op`, holds a pair read at two different vertices, so its distance says nothing.)
+
+**A side on a shared edge is not read by value**: it is zero because the plane is built through that edge (`On::holds`). Its value was read here all the same. It passes ε in four fast tests at 1e-12, in enclosures widened by coordinates far from the origin, and in one slow test at 1e-9, where the side's line is read on past the edge's end (0.9 ε at the end itself). So the one spread has to be asked of the zeros that are read by value, and not of these.
+
 ## Next
 
-Measure first. With the two faces' residuals held as one spread within ε, the largest distance between their two images of the shared cell, count the cells and the bodies that change at three ε. If none does, it is a tightening and is made. If some do, it is a question for Ev, with the numbers.
+Hold the two faces' zeros at one spread within ε, across the separator, where both are read by value. It is a tightening that changes no body counted.

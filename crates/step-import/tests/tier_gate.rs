@@ -223,35 +223,13 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
-    // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
-    // Its cylinder × sphere section, at its own ε_in: pinned red at every
-    // band on the section edge `#170`'s end foot (see
-    // `TAIL_TURBINE_END_FOOT_OFF`), which is read before `#217`'s ends.
-    (
-        TAIL_TURBINE,
-        "1e-9",
-        "file",
-        Refused(TAIL_TURBINE_END_FOOT_OFF),
-    ),
-    (
-        TAIL_TURBINE,
-        "1e-6",
-        "file",
-        Refused(TAIL_TURBINE_END_FOOT_OFF),
-    ),
-    (
-        TAIL_TURBINE,
-        "least",
-        "file",
-        Refused(TAIL_TURBINE_END_FOOT_OFF),
-    ),
+const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
     // twins refuse at interpretation — the file is read no finer than
-    // the run, and the rim the build makes lies in that band of the
-    // printed one (~2.2e-6 m) without reading one with it; at the default
+    // the run, and the rim's plane stands 2.2e-6 m inside the sphere's
+    // pole, where that band cannot tell a circle from a touch; at the default
     // and fine bands both certify with the exact closed-form volume
     // (`cert1_r1_import_probes.rs` holds the value), the split twin
     // with its ordinary vertex joined, so with the no-split census.
@@ -395,6 +373,21 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     // map residual escalates at the at-rest gate
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
+    // -- the gripper trigger's section edges ---------------------------
+    // At ambient 1e-6 the march of `#351`'s section cannot tell whether it
+    // has left the ball that ends at the edge itself (the row the custom
+    // shaft names below).
+    (GRIPPER_TRIGGER, "1e-9", "file", Refused(ENDS_AT_ONE_POINT)),
+    (GRIPPER_TRIGGER, "1e-6", "file", Refused(MARCH_EXIT_IN_BAND)),
+    (GRIPPER_TRIGGER, "least", "file", Refused(ENDS_AT_ONE_POINT)),
+    // -- the custom shaft's 0.1 mm hole --------------------------------
+    // At ambient 1e-6 the hole is a hundred bands across, and its loop
+    // runs within the band along the boundary of the ball its section is
+    // swept in
+    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
+    (CUSTOM_SHAFT, "1e-9", "file", Pass(1, 1, 15, 33, 22)),
+    (CUSTOM_SHAFT, "1e-6", "file", Refused(SECTION_IN_BAND)),
+    (CUSTOM_SHAFT, "least", "file", Pass(1, 1, 15, 33, 22)),
     (HOLE_GRAZING_THE_POLE, "1e-9", "file", Pass(1, 1, 2, 4, 4)),
     (
         HOLE_GRAZING_THE_POLE,
@@ -405,32 +398,28 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     (HOLE_GRAZING_THE_POLE, "least", "file", Pass(1, 1, 2, 4, 4)),
 ];
 
+const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
+/// An edge whose surfaces' section escalates at the band it is read at.
+const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
+const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
+/// The gripper's edge `#422`, between two planes 5e-8 m apart
+/// (`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
+const ENDS_AT_ONE_POINT: &str =
+    "entity #422: a LINE edge whose end projects at or before its start";
+const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
 const CYL_DECLINED_LOOSE_IN_BAND: &str =
     "(step_import::Reading::EdgeOnDescription), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
-pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
-/// TAIL_TURBINE's refusal at every band, pinned red at main's reading:
-/// its two records of one cylinder are one, and the cylinder × sphere
-/// section edge `#170`'s end has no foot on the built marched loop that
-/// the file's band reads as on the point (`build.rs`, `spline_end_param`,
-/// which reads the foot's distance since ONEROUND's PR 9446). It refused
-/// before that on `#217`'s ends at the default and fine bands
-/// (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`)
-/// and on `#170`'s certificate at 1e-6; whether `#170`'s end really stands
-/// off its carrier is `work/oneround/tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance.md`.
-const TAIL_TURBINE_END_FOOT_OFF: &str =
-    "entity #170: a built spline carrier whose end does not project onto it";
 pub(crate) const NEARPOLAR_SPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_split.step";
 const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step";
 /// The nearpolar twins' coarse-band reason: at ambient 1e-6 the file is
-/// read no finer than the run, and the rim the build makes from its plane
-/// and its sphere lies within that band of the printed rim without
-/// reading one with it.
+/// read no finer than the run, and the rim's plane stands within that band
+/// of touching the sphere at its pole, so their section is undecided.
 const NEARPOLAR_RIM_IN_BAND: &str =
-    "(step_import::Reading::EdgeOnDescription) lies in the band the file is read at";
+    "(step_import::Reading::EdgeSection) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
@@ -512,11 +501,11 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/band/band_d180.stp",
-        Refused("ORIENTATION-INVERTED cylinder band"),
+        Refused("ORIENTATION-INVERTED periodic band face"),
     ),
     (
         "tests/fixtures/band/band_d_invcyl.stp",
-        Refused("ORIENTATION-INVERTED cylinder band"),
+        Refused("ORIENTATION-INVERTED periodic band face"),
     ),
     ("tests/fixtures/band/ftc11_uref_off.stp", EpsSensitive),
     ("tests/fixtures/band/washer180.stp", Pass(1, 1, 3, 3, 2)),
@@ -843,15 +832,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     // -- tests/fixtures/wrap-tip-review/ (PR 7774's review witnesses,
     // `wrap_tip_review_witnesses.rs`): a cap cut from a ball on a tilted
-    // chart, refused on a NaN distance
-    // (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`);
-    // a cone walking two struts to its apex, refused `internal:`
+    // chart; a cone walking two struts to its apex, refused `internal:`
     // (`work/importgate/a-two-strut-cone-apex-reports-an-internal-message-a-file-reaches.md`);
     // and a hole a micrometre from a pole, each pole a wrap tip, which
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("(step_import::Reading::BuiltSense) is not a finite number"),
+        Pass(1, 1, 2, 4, 4),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
@@ -951,7 +938,10 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/occ-oss/cq_red_cube_blue_cylinder.step",
         Pass(2, 2, 9, 15, 10),
     ),
-    (TAIL_TURBINE, EpsSensitive),
+    (
+        "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp",
+        Pass(1, 1, 20, 54, 36),
+    ),
     (
         // **Two halves of this refusal are now retired.** M8
         // instancing took the placement half (dm1's seven occurrences
@@ -1007,18 +997,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
         Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
     ),
-    (
-        "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("entity #351:"),
-    ),
+    (GRIPPER_TRIGGER, EpsSensitive),
     (
         "tests/fixtures/wild/zoo/cube.step",
         Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
     ),
-    (
-        "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step",
-        Refused("a curved ADVANCED_FACE with more than one bound"),
-    ),
+    (CUSTOM_SHAFT, EpsSensitive),
     (
         "tests/fixtures/wild/cad_to_dagmc/extrude_rectangle.stp",
         Refused("an assembly placement no component's placement chain reaches"),

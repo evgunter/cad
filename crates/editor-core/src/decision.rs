@@ -45,6 +45,14 @@ const SIZED: EndingKind = EndingKind::Sized(COINCIDENCE_RECOURSE);
 /// parameter): the coincidence lever alone.
 const LEVER: EndingKind = EndingKind::Lever(COINCIDENCE_RECOURSE);
 
+/// A lean that its two bounds do not settle: no size of the user's, and
+/// no box to subdivide. What helps is to leave the face to the user.
+const LOOSE_LEAN: EndingKind = EndingKind::Lever(
+    "the bounds on how far this face runs sideways are loose here, so its lean may well not be in \
+     doubt; put a surface kind ahead of the lean, which leaves this face out of the answer, or name \
+     the face by itself",
+);
+
 /// Declares [`Decision`] from one table, so each decision's name and
 /// kind are written once, side by side, and [`Decision::ALL`] holds
 /// every variant by construction.
@@ -93,6 +101,11 @@ decisions! {
     /// A distance from a plane against a stated value: a length the user
     /// wrote.
     SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;
+    /// How far a face runs sideways leaning one way: a distance in the
+    /// result.
+    SelFaceLean => crate::pose::SelectionRead::FaceLean, SIZED;
+    /// The same distance, its two bounds deciding apart.
+    SelFaceLeanStraddle => crate::pose::SelectionRead::FaceLeanStraddle, LOOSE_LEAN;
 }
 
 impl Decision {

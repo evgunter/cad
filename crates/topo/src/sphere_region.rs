@@ -193,6 +193,8 @@ geom_core::decisions! {
         ArcSpan,
         /// A circle span's two readings disagree.
         ArcStraddle,
+        /// A circle edge winds past a whole turn.
+        ArcWound,
         /// The point is an end of a spline edge.
         SplineEnd,
         /// The point is clear of a piece of a spline edge.
@@ -246,9 +248,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 
 /// `face`'s region on its own sphere, or `None` when an edge of it is
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
-/// of which lies on a sphere — or has no certified carrier and is no
-/// placeholder ([`crate::null::is_placeholder`]). A placeholder bounds
-/// nothing and is left out ([`region::boundary`]). A spline is read on
+/// of which lies on a sphere — or is a gap in the boundary
+/// ([`region::boundary`]). A spline is read on
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
@@ -257,7 +258,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// # Errors
 ///
 /// [`PointInSolidError::CorruptFace`] for a key that does not resolve, a
-/// surface that is not a sphere, or an outer loop with no cycle.
+/// surface that is not a sphere; a face with no outline as
+/// [`region::boundary`] refuses it.
 ///
 /// # Panics
 ///
@@ -430,9 +432,8 @@ impl<T: Decide> SphereFaceRegion<T> {
     }
 
     /// A lower bound on the distance from `m` to every arc but the `k`th:
-    /// the least of the arcs' distances from `m`, a circle's closed-form
-    /// ([`geom::Curve3::distance_within`]), a spline's its cover's nearest
-    /// ([`crate::cover::arc_cover`]). A spline with no cover over its span
+    /// the least of the arcs' distances from `m`
+    /// ([`crate::cover::arc_nearest`]). An arc with no cover over its span
     /// leaves no room.
     fn clearance(&self, k: usize, m: Point3<T>) -> T {
         let mut least: Option<T> = None;
@@ -441,23 +442,8 @@ impl<T: Decide> SphereFaceRegion<T> {
                 continue;
             }
             let span = (arc.t0, arc.t1);
-            let gap = match arc.carrier {
-                geom::Curve3::Circle(_) => {
-                    let Some(gap) = arc.carrier.distance_within(m, span) else {
-                        unreachable!(
-                            "a circle's arc distance is closed-form \
-                             (geom::Curve3::distance_within): a circle whose azimuth read no \
-                             parameter"
-                        )
-                    };
-                    gap
-                }
-                // cover-reader: prunes — a spline arc's cover's nearest distance from the aim's foot bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
-                _ => crate::cover::arc_cover(&arc.carrier, span).map_or_else(
-                    |_| T::zero(),
-                    |cover| cover.nearest_from(&geom::cover::Site::Point(m)),
-                ),
-            };
+            // cover-reader: prunes — the arc's nearest distance from the aim's foot, a spline's off its cover, bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
+            let gap = crate::cover::arc_nearest(&arc.carrier, span, m).unwrap_or_else(T::zero);
             least = Some(least.map_or(gap, |l| l.min(gap)));
         }
         // A face of one arc: nothing else to keep off.

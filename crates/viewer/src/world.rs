@@ -6,8 +6,8 @@
 //! that has a value reads it as a body** ([`Picture::of`]), at a
 //! material seat (`crate::seatclass`): as an operator's operand
 //! (`∪ − ∩ ⊔`), as a one-input operation's input (through the
-//! selection a fillet, a chamfer or a shell reads, or the body a split
-//! or a mirror reads), or as a placement's source, wherever the copy
+//! selection a fillet, a chamfer, a shell or a draft reads, or the body
+//! a split or a mirror reads), or as a placement's source, wherever the copy
 //! lands. A read of one member of a family, or of one half of a split,
 //! takes over that body alone. A mate, a selection, a measure and an
 //! assertion read no body as a body, so none of them hides one. A `⊔`
@@ -38,10 +38,13 @@ use pncad::document::{
 };
 
 use crate::seatclass::{self, SeatClass};
+use crate::spaces::Stands;
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
 /// the body index the node's value holds them at (a family's members in
-/// index order, a split's halves by `SplitHalf::output_body`).
+/// index order, a split's halves by `SplitHalf::output_body`, and of a
+/// split of each member of a family, each member's halves in turn:
+/// [`half_body`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Covers {
     /// Every body of the value but these.
@@ -111,43 +114,122 @@ impl Drawn {
     }
 }
 
+/// **What one read of a body shows**: the operation defining it, which of
+/// its bodies, and, for a read of one piece of a copy, that piece. The
+/// one answer to "which body is this read", down sources and picks, which
+/// the picture, the lists ([`crate::lists`]) and what an operation takes
+/// over all ask.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadBody {
+    /// The operation defining the body.
+    pub node: RecipeNodeId,
+    /// Which of its bodies.
+    pub covers: Covers,
+    /// The piece of `node`'s copy read, where the read is a pick. The
+    /// picture draws the copy as one body, so `covers` does not say it.
+    pub piece: Option<pncad::document::Pick>,
+}
+
 /// **What `var`, read as a body by `reader` with the indices `at`,
-/// takes**: the operation defining it and which of its bodies. A read
-/// of a split's port takes that half; an indexed read (`xs[i]`) the
-/// members its indices name, over every member of `reader`
-/// ([`members_read`]); a plain read the whole value. A selection takes
-/// the body it is read in; a pick of a piece of a copy takes the copy,
-/// which is drawn as one body. `None` for a variable that is no body's.
+/// shows** ([`ReadBody`]). A read of a split's port shows that half; an
+/// indexed read (`xs[i]`) the members its indices name, over every member
+/// of `reader` ([`members_read`]); a plain read the whole value. A
+/// selection shows the body it is read in. `None` for a variable that is
+/// no body's.
+pub(crate) fn shown_by(
+    doc: &Doc<ProfileProgram>,
+    reader: RecipeNodeId,
+    var: VarId,
+    at: &[VarId],
+) -> Option<ReadBody> {
+    match doc.var(var)?.def() {
+        VarDef::Output { node, port } => {
+            let members = || match at {
+                [] => None,
+                at => members_read(doc, reader, *node, at),
+            };
+            let covers = if matches!(doc.node(*node)?, Node::Split { .. }) {
+                let half = |member| half_body(member, *port);
+                match members().or_else(|| every_member(doc, *node)) {
+                    Some(members) => Covers::Only(members.into_iter().map(half).collect()),
+                    None => Covers::all(),
+                }
+            } else {
+                members().map_or_else(Covers::all, |members| {
+                    Covers::Only(members.into_iter().collect())
+                })
+            };
+            Some(ReadBody {
+                node: *node,
+                covers,
+                piece: None,
+            })
+        }
+        VarDef::Select(select) => shown_by(doc, reader, select.body.read, &select.body.at),
+        VarDef::Pick(pick) => Some(ReadBody {
+            piece: Some(pick.clone()),
+            ..shown_by(doc, reader, pick.placement, &[])?
+        }),
+        // A source is read as the body it reads, a member by the source's
+        // own indices where the reader's are none; a chain that repeats
+        // (which no door admits) reaches nothing, so the walk ends.
+        VarDef::Source(body) if doc.source_root(var).is_some() => {
+            let at = if at.is_empty() { &body.at[..] } else { at };
+            shown_by(doc, reader, body.read, at)
+        }
+        _ => None,
+    }
+}
+
+/// **The body index of the half at `port` of a split's member `member`**,
+/// member 0 for a split evaluated once: the member's two halves in turn.
+pub fn half_body(member: u32, port: u8) -> u32 {
+    member * 2 + u32::from(port)
+}
+
+/// **Which member's half `body` of a split is, and its port**: the inverse
+/// of [`half_body`].
+pub fn half_at(body: u32) -> (u32, u8) {
+    (body / 2, u8::from(body % 2 == 1))
+}
+
+/// **The port that body `body` of `node` is read by**: for a split its
+/// half ([`half_at`]).
+fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Option<u8> {
+    let split = matches!(doc.node(node), Some(Node::Split { .. }));
+    if split {
+        Some(half_at(body).1)
+    } else {
+        u8::try_from(body).ok()
+    }
+}
+
+/// Whether `covers`, of a split's bodies, covers a half at `port`.
+pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
+    match covers {
+        Covers::Only(bodies) => bodies.iter().any(|&body| half_at(body).1 == port),
+        Covers::AllBut(_) => true,
+    }
+}
+
+/// Every member of `node` by its place, the one of a node evaluated once;
+/// `None` where a count does not evaluate.
+fn every_member(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<Vec<u32>> {
+    if doc.node_reach(node).chain()?.is_empty() {
+        return Some(vec![0]);
+    }
+    let count = u32::try_from(doc.members(node)?.len()).ok()?;
+    Some((0..count).collect())
+}
+
+/// [`shown_by`], as the bodies the picture draws.
 fn taken_by(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     var: VarId,
     at: &[VarId],
 ) -> Option<(RecipeNodeId, Covers)> {
-    match doc.var(var)?.def() {
-        VarDef::Output { node, port } => {
-            let covers = if matches!(doc.node(*node)?, Node::Split { .. }) {
-                Covers::Only(BTreeSet::from([u32::from(*port)]))
-            } else if at.is_empty() {
-                Covers::all()
-            } else {
-                members_read(doc, reader, *node, at).map_or_else(Covers::all, |members| {
-                    Covers::Only(members.into_iter().collect())
-                })
-            };
-            Some((*node, covers))
-        }
-        VarDef::Select(select) => taken_by(doc, reader, select.body.read, &select.body.at),
-        VarDef::Pick(pick) => taken_by(doc, reader, pick.placement, &[]),
-        // A source is read as the body it reads, a member by the source's
-        // own indices where the reader's are none; a chain that repeats
-        // (which no door admits) reaches nothing, so the walk ends.
-        VarDef::Source(body) if doc.source_root(var).is_some() => {
-            let at = if at.is_empty() { &body.at[..] } else { at };
-            taken_by(doc, reader, body.read, at)
-        }
-        _ => None,
-    }
+    shown_by(doc, reader, var, at).map(|shown| (shown.node, shown.covers))
 }
 
 /// **The members of the family `family` an indexed read by `reader`
@@ -193,35 +275,62 @@ pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec
     Some(members.map(|member| member.at.clone()).collect())
 }
 
-/// **How many bodies `node` builds**, read off the recipe: a split's
-/// two halves, a family's members ([`Doc::members`]), one body
-/// otherwise. `None` where a count does not evaluate, which refuses the
-/// node at evaluation.
+/// **How many bodies `node` builds**, read off the recipe: a family's
+/// members ([`Doc::members`]), one body otherwise, and a split's two halves
+/// of each. `None` where a count does not evaluate, which refuses the node
+/// at evaluation.
 pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
-    if matches!(doc.node(node)?, Node::Split { .. }) {
-        return Some(2);
-    }
-    if doc.node_reach(node).chain()?.is_empty() {
-        return Some(1);
-    }
-    u32::try_from(doc.members(node)?.len()).ok()
+    let members = u32::try_from(every_member(doc, node)?.len()).ok()?;
+    let split = matches!(doc.node(node)?, Node::Split { .. });
+    Some(if split { members * 2 } else { members })
 }
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
 /// it takes ([`taken_by`]), in field order.
 pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
+    reads(doc, id, |_| true)
+        .into_iter()
+        .map(|read| (read.node, read.covers))
+        .collect()
+}
+
+/// **What the value of `id` is made of**, one step down: the entries of a
+/// `⊔`, the body a copy copies, a feature's input, each operand of a union
+/// or an intersection, and the body a subtract cuts. A tool is read and is
+/// not in the result. The one step of every walk that asks what a list or
+/// the product holds ([`crate::lists`]).
+pub fn made_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    use pncad::document::OperandSlot;
+    reads(doc, id, |seat| {
+        !matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
+    })
+}
+
+/// The bodies `id` reads at the seats that `of` admits.
+fn reads(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+    of: impl Fn(pncad::document::OperandSlot) -> bool,
+) -> Vec<ReadBody> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };
+    if let Node::Assemble { members } = node {
+        return members
+            .entries()
+            .iter()
+            .filter_map(|entry| crate::lists::shows(doc, id, entry))
+            .collect();
+    }
     node.operand_rows()
         .into_iter()
-        .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material)
+        .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material && of(seat))
         .filter_map(|(seat, var)| {
             let at = node
                 .body_read(seat)
                 .map(|read| read.at.clone())
                 .unwrap_or_default();
-            taken_by(doc, id, var, &at)
+            shown_by(doc, id, var, &at)
         })
         .collect()
 }
@@ -1381,26 +1490,31 @@ pub fn seat_read(
     node: RecipeNodeId,
     body: Option<u32>,
 ) -> (RecipeNodeId, Option<u8>) {
-    let port = body.and_then(|b| u8::try_from(b).ok());
+    let port = body.and_then(|body| port_of_body(doc, node, body));
     (node, port.filter(|_| names_a_port(doc, node)))
 }
 
 /// **Whether something reads a body of `node` along a seen path**: a
 /// copy of one of its bodies ([`Doc::placements_of`]; a pick's copy of
-/// one piece is none), a `⊔` operand reading one whole, or the product
-/// slot — the readers a gesture's takeover re-points
-/// (`crate::session`'s `Takeover`).
+/// one piece is none), or a list that shows one, a `⊔`'s or the product's,
+/// through a source or a pick as well as itself. An entry reading a member
+/// alone shows that member and not the family, so it is passed over.
 pub fn is_seen(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    let outputs = doc.outputs(node);
-    let assembled = doc.ids().into_iter().any(|id| {
-        matches!(doc.node(id), Some(assemble @ Node::Assemble { .. })
-        if assemble.body_reads().iter().any(|(_, read)| {
-            outputs.contains(&read.read) && !read.is_indexed()
-        }))
-    });
+    let shows = |list, entry: &crate::lists::Stored| {
+        !entry.read().is_indexed()
+            && crate::lists::shows(doc, list, entry).is_some_and(|shown| shown.node == node)
+    };
+    let listed = || {
+        doc.ids().into_iter().any(|id| {
+            matches!(doc.node(id), Some(Node::Assemble { members })
+                if members.entries().iter().any(|entry| shows(id, entry)))
+        })
+    };
     !doc.placements_of(node).is_empty()
-        || assembled
-        || product_reads(doc).iter().any(|var| outputs.contains(var))
+        || listed()
+        || crate::lists::of_the_product(doc)
+            .iter()
+            .any(|entry| shows(RecipeNodeId::WORLD, &entry.reads))
 }
 
 /// **The member a pick on body `body` of `node` reaches**: the node the
@@ -1413,9 +1527,11 @@ pub fn seat_member(
     body: u32,
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
+    let split = matches!(doc.node(family), Some(Node::Split { .. }));
+    let place = if split { half_at(body).0 } else { body };
     let at = members_of(doc, family)?
         .into_iter()
-        .nth(usize::try_from(body).ok()?)?;
+        .nth(usize::try_from(place).ok()?)?;
     Some((family, at))
 }
 
@@ -1479,24 +1595,15 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
     }
 }
 
-/// **The bodies the product reads** (D10 `[operations]`): the
-/// operands of the `⊔` the product slot reads, in order, or the one
-/// body it reads; empty where it reads nothing or a body that is gone.
-/// The pieces of the same reading, one `⊔` deep — [`Picture::product`]
-/// is the whole of it, every `⊔` as its pieces.
+/// **The variables the product reads** (D10 `[operations]`), one per
+/// entry of its list ([`crate::lists::of_the_product`]), in order: which bodies
+/// it is made of, for a question. A member read answers its family, so
+/// nothing writes the product back from this.
 pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
-    let Some(var) = doc.product() else {
-        return Vec::new();
-    };
-    match doc.operation_of(var).and_then(|at| doc.node(at)) {
-        None => Vec::new(),
-        Some(Node::Assemble { members }) => members
-            .rows()
-            .into_iter()
-            .map(|(_, read)| read.read)
-            .collect(),
-        Some(_) => vec![var],
-    }
+    crate::lists::of_the_product(doc)
+        .iter()
+        .map(|entry| entry.var())
+        .collect()
 }
 
 /// **Whether `node` has a body to add to the product**: it draws one
@@ -1535,7 +1642,10 @@ pub fn body_read(
         .collect();
     let port = match (ports.as_slice(), body) {
         ([one], _) => *one,
-        (several, Some(body)) => *several.iter().find(|&&port| u32::from(port) == body)?,
+        (several, Some(body)) => {
+            let of_body = port_of_body(doc, node, body)?;
+            *several.iter().find(|&&port| port == of_body)?
+        }
         (_, None) => return None,
     };
     doc.output(node, port)?;
@@ -1647,26 +1757,6 @@ pub fn world_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<VarId
     }
     doc.output(node, 0)
         .filter(|&copy| doc.space_of(copy) == Some(VarId::WORLD))
-}
-
-/// **The product with `copy` in it**: what it reads, then `copy`, as
-/// the bodies a [`crate::session::SessionOp::SetProduct`] says.
-pub fn product_with(doc: &Doc<ProfileProgram>, copy: VarId) -> Vec<Operand> {
-    product_reads(doc)
-        .into_iter()
-        .filter(|&read| read != copy)
-        .chain([copy])
-        .map(Operand::Var)
-        .collect()
-}
-
-/// **The product with `copy` taken out**: what it reads, less `copy`.
-pub fn product_without(doc: &Doc<ProfileProgram>, copy: VarId) -> Vec<Operand> {
-    product_reads(doc)
-        .into_iter()
-        .filter(|&read| read != copy)
-        .map(Operand::Var)
-        .collect()
 }
 
 /// **Where the picture shows the space `space`** — the ONE walk of
@@ -1798,7 +1888,7 @@ pub fn drawn_space(
             spaces: spaces
                 .iter()
                 .flatten()
-                .map(|&space| doc.spoken_space(space))
+                .map(|&space| Stands::at(doc, space))
                 .collect(),
         })),
     }
@@ -1823,7 +1913,7 @@ pub struct InSpaces {
     pub node: crate::nodes::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
-    pub spaces: Vec<pncad::document::SpokenSpace>,
+    pub spaces: Vec<Stands>,
 }
 
 impl InSpaces {
@@ -1836,7 +1926,7 @@ impl InSpaces {
             spaces: self
                 .spaces
                 .iter()
-                .map(|space| doc.spoken_space(space.id()))
+                .map(|space| Stands::at(doc, space.id()))
                 .collect(),
         }
     }
@@ -1844,17 +1934,7 @@ impl InSpaces {
 
 impl core::fmt::Display for InSpaces {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let said: Vec<String> = self
-            .spaces
-            .iter()
-            .map(|space| {
-                crate::nodes::said(
-                    // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
-                    // by the document that raised it
-                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
-                )
-            })
-            .collect();
+        let said: Vec<String> = self.spaces.iter().map(ToString::to_string).collect();
         let spaces = crate::nodes::listed(&said);
         write!(
             f,

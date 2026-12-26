@@ -215,7 +215,7 @@ number that would cover a label is left out, but the lit step's never is.
   remove the step, and insert it where it goes. A move past a step that
   is already refused cannot be judged, so it is offered.
 - **A choice that the document could not hold is greyed, with why**: a
-  circle or a rectangle on a row of a loop that has other steps, since
+  circle, an ellipse or a rectangle on a row of a loop that has other steps, since
   each is a whole loop; and another verb, another arc form or the start
   as the end, where the step would no longer have an argument that an
   expression drives. A number written over the expression first frees
@@ -482,7 +482,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -532,6 +532,7 @@ changes the rule above.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
+| `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
@@ -707,10 +708,55 @@ compile until its empty value is written there.
 
 `LandedRun` is the same rule for one run: the evaluation, the document
 that it answers, and all that was gathered from the pair. As one value
-they cannot come from two runs. What is certified later settles into it
+they cannot come from two runs. What is answered later settles into it
 by its generation, and an answer for a run since replaced is dropped. It
 keeps the gathered body, so that the display fit need not gather it
 again.
+
+**The picture lands when it is worked out, and its checks follow it.** A
+picture reads the evaluation and nothing of the checks, so a run lands
+and is drawn, and its product is gathered and checked at rest by a worker
+of its own (`evalseam::CheckService`), beside the run that comes next.
+The next landing stops that job. While landings come faster than their
+checks, as in a drag beside an overlap, no checks are finished, and the
+last landing's are. Until they are in, the report reads every check
+pending, as it reads the coincidence door that follows them, and a reader
+of the product says nothing of it (`DocSession::checking`) or, where it
+cannot do without, gathers for itself.
+
+**A worker takes the newest request the moment it is free**
+(`evalseam`'s `Coalescing`). The window puts requests and never starts
+one, so a move that comes while a run is busy costs that run and none
+after it.
+
+**What is drawn is one value** (`app::drawn::Drawn`): the index that the
+picture is made of, the run that it is of, and what that run's checks
+said. The picture, its marks, the placement preview, the badges and the
+words of the Checks window all read it, so they are of one run however
+far the landed one is ahead. What acts and what is picked reads the
+landed run, and only while that is the run drawn. It keeps one earlier
+evaluation alive while its picture is up, and those whose index is still
+being built, at most two.
+
+- An index that a newer run overtakes is drawn where it is newer than the
+  picture, so a drag whose runs land faster than their indexes are built
+  draws at the pace of the index. It answers no pick: the cache holds an
+  index only of the landed run.
+- An undo, a redo or a gesture given up goes back to a document there
+  was. An index of a run asked for before that is no step on the way
+  (`DocSession::forward_from`), and is not drawn.
+- What the checks said of the run before stands until the new run's are
+  in: the badges, and the Checks window's rows, whose acts stand in their
+  place and cannot be pressed, with a line that says they are of the
+  picture before.
+- The checks badge counts what the window lists, so the two are taken
+  together, as soon as the checks are in. Where the coincidence door is
+  still out by then, the badge says that more is pending only once that
+  has taken long; it says so at once where nothing is found and it
+  counted something before.
+- **A mark of work under way comes once the work has taken long**, today
+  a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
+  "pending" from then on, and no sooner.
 
 Three things are not in it, since each is about something else:
 
@@ -1167,8 +1213,8 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
-- **A new profile's loops** come from templates: a circle and a
-  rectangle are whole, and a path starts as one row with no verb. Such a
+- **A new profile's loops** come from templates: a circle, an
+  ellipse and a rectangle are whole, and a path starts as one row with no verb. Such a
   row is the editor's alone, and never in the document.
 - **A datum** is a frame whichever button made it, and is drawn and
   picked at one size on the screen. It is placed as a copy is, in the
@@ -1409,12 +1455,31 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
   yet*: a sentence with no document at hand says the placement's kind
   (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
-**A space with neither name nor label is said by what stands in it**: a
-construction's by its construction ("the space of Extrude 1"), and one
-that an added part was given by the first body placed into it ("the
-space of pin 1"). One that nothing is left in is "Space". Two that would
-read alike are numbered in the document's order, as copies are: "space 2
-of pin", "Space 2" (`spaces::name_of`).
+**Two spaces that differ are said differently, and a space is said as
+the graph says it**, in every line, list and fault of the viewer's own.
+Today's means (`spaces::name_of`):
+
+- **A space that a person named is said by that name**, as they typed it:
+  its label, or, with none, its variable's name.
+- **Any other is said by what stands in it**: a construction's by its
+  construction ("the space of Extrude 1"), and one that an added part was
+  given by the first body placed into it ("the space of copy 2 of pin").
+  One that nothing is left in is "Space". Those that would read alike are
+  numbered in the document's order, as copies are: "space 2 of pin",
+  "Space 2".
+- **A person's name that another space reads as is told further**, by
+  what stands in the space: "bay, the space of copy 1 of pin". Capitals,
+  and blanks at either end, tell nothing apart. The graph still says
+  "bay", for a label and for a variable's name alike, because a node is
+  named by its own name alone (GUI-DESIGN G4), and the body is there
+  under the same name.
+
+*Not yet*: a refusal of the kernel's names its spaces in the kernel's
+words, and two with one label read alike there
+(`work/ux/a-kernel-refusal-names-two-spaces-alike.md`). And labels that
+themselves say "the space of ..." can still make two spaces read alike,
+once both are told further
+(`work/ux/two-spaces-told-further-can-be-made-to-read-alike.md`).
 
 ### The placement editor commits a placement's whole bundle
 
@@ -1497,10 +1562,27 @@ when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
   lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, and a family of which one
-  member was read stays, less that member, beside the result. *Not yet*
+  bodies were all read gives way to the result, however it spells them,
+  and a family of which one member was read stays, less that member,
+  beside the result. Every other entry stays as it was written. *Not yet*
   for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
+  the list stays as it is, and no member that was not read is dropped.
+  - **The result takes the place of the first operand that the product
+    shows**, the body cut counted first; where the product shows none, of
+    the first operand that any list shows. The other operands' entries go,
+    since their material is in the result or is only the tool. So the
+    result is in the product once, and no press takes material out of the
+    product without showing the result there. The product shows what its
+    value holds, through a feature of a list as well.
+  - **A list that is itself an operand gives up the others that it shows**,
+    and only where nothing else reads it. Where something does, the press
+    is refused and names the reader, which would lose the body too.
+  - **An operation on each member** puts each result in its own member's
+    place. A list that shows none of the members it leaves alone, the
+    tool's entry included. A mirror's images are bodies beside the
+    family's, and take no place. *Not yet* for a split, whose halves are
+    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1534,6 +1616,9 @@ adding a feature and deleting it leaves the document as it was. The
 button says what goes and which names it strands.
 
 ### The product
+
+**A press that adds or removes one body leaves the rest of the list as it
+was written** (`src/lists.rs`).
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in

@@ -19,7 +19,7 @@ use pncad::document::{
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
     VarId, VarName, slot_admits,
 };
-use pncad::geom_core::{Point2, Tol};
+use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
 use pncad::quantity::UnitDef;
 use pncad::topo::BooleanOp;
@@ -1563,6 +1563,7 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Fillet { .. } => Some(SlotId::Radius),
         Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
         Node::Shell { .. } => Some(SlotId::ShellThickness),
+        Node::Draft { .. } => Some(SlotId::DraftAngle),
         Node::Sweep { .. } => Some(SlotId::Heading),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.
@@ -2956,10 +2957,12 @@ pub(crate) struct TemplateRoom<'d> {
 /// grid is a round number of the author's unit, so the centre reads as
 /// a number the author would type. A circle takes the last circle's
 /// radius where that fits there, else the largest round radius that
-/// does; a rectangle is half the outline's width and height, scaled
+/// does; an ellipse is a circle's size along the sketch's x and half as
+/// much across it; a rectangle is half the outline's width and height, scaled
 /// down to fit. A size too small for the grid is the largest round
 /// number that fits. With nothing drawn, a circle of diameter
-/// [`sketch::NOTHING_DRAWN`] or a square of that side on the origin.
+/// [`sketch::NOTHING_DRAWN`], an ellipse that long and half as wide, or a
+/// square of that side on the origin.
 ///
 /// **A new loop never crosses one drawn**: with no room inside the
 /// outline, `None`, which the editor says rather than add a loop that
@@ -2986,11 +2989,18 @@ pub(crate) fn template_steps(
                     centre: Point2::origin(),
                     radius: 0.5 * sketch::NOTHING_DRAWN,
                 }],
-                _ => vec![Step::Rectangle {
+                ShapeKind::Ellipse => vec![Step::Ellipse {
+                    centre: Point2::origin(),
+                    along: Vec2::new(1.0, 0.0),
+                    a: 0.5 * sketch::NOTHING_DRAWN,
+                    b: 0.25 * sketch::NOTHING_DRAWN,
+                }],
+                ShapeKind::Rectangle => vec![Step::Rectangle {
                     centre: Point2::origin(),
                     width: sketch::NOTHING_DRAWN,
                     height: sketch::NOTHING_DRAWN,
                 }],
+                ShapeKind::Path => unreachable!("a path has returned"),
             },
             false,
         ));
@@ -3006,13 +3016,21 @@ pub(crate) fn template_steps(
     let spot = Point2::new(counted(spot.x), counted(spot.y));
     // What fits at the spot, a round number of `step` where one does.
     let within = |room_for: f64| round_within(room_for, step, metres).map(counted);
+    // The reach of a round loop at the spot, and whether it is `wanted`:
+    // that where there is half as much room again, else what fits so.
+    let reach = |wanted: f64| {
+        if clear >= 1.5 * wanted {
+            Some((wanted, true))
+        } else {
+            within(clear / 1.5).map(|less| (less, false))
+        }
+    };
     match kind {
         ShapeKind::Circle => {
             let wanted = room
                 .like
                 .unwrap_or_else(|| counted(round_down(0.25 * w.min(h), step)));
-            let fits = clear >= 1.5 * wanted;
-            let radius = if fits { wanted } else { within(clear / 1.5)? };
+            let (radius, fits) = reach(wanted)?;
             Some((
                 vec![Step::Circle {
                     centre: spot,
@@ -3021,7 +3039,21 @@ pub(crate) fn template_steps(
                 fits && room.like.is_some(),
             ))
         }
-        _ => {
+        ShapeKind::Ellipse => {
+            let wanted = counted(round_down(0.25 * w.min(h), step));
+            let (a, _) = reach(wanted)?;
+            Some((
+                vec![Step::Ellipse {
+                    centre: spot,
+                    along: Vec2::new(1.0, 0.0),
+                    a,
+                    b: counted(0.5 * a),
+                }],
+                false,
+            ))
+        }
+        ShapeKind::Path => unreachable!("a path has returned"),
+        ShapeKind::Rectangle => {
             let (width, height) = (round_down(0.5 * w, step), round_down(0.5 * h, step));
             let half_diagonal = 0.5 * length_of(width, height);
             let scale = (clear / (1.5 * half_diagonal)).min(1.0);
@@ -3400,9 +3432,10 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
+    use editor_core::test_support::evaluate;
     use pncad::document::{
         CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
-        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg, evaluate,
+        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg,
     };
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -3871,6 +3904,44 @@ mod tests {
                     "{like:?}: {value} is round in mm"
                 );
             }
+        }
+    }
+
+    /// **An ellipse added starts as one that validates**, drawn whole,
+    /// and beside a drawn loop it stands inside the outline, clear of
+    /// the hole.
+    #[test]
+    fn an_added_ellipse_is_whole_and_inside_the_outline() {
+        let placed = |drawn: &[Vec<[f64; 2]>]| {
+            let room = super::TemplateRoom {
+                drawn,
+                like: Some(0.0025),
+                unit: pncad::quantity::MM.def(),
+            };
+            super::template_steps(ShapeKind::Ellipse, room).expect("room for one")
+        };
+        let (steps, took) = placed(&[]);
+        assert!(!took, "no radius was taken");
+        let preview = sketch::preview(sketch::profile_plane(), &[steps], Tol::witness(), 1.0e-4)
+            .expect("one ellipse previews");
+        assert!(preview.loops[0].end.is_whole(), "drawn whole");
+        assert!(preview.invalid.is_none(), "{:?}", preview.invalid);
+
+        let drawn = [
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_rect(0.0, 0.0, 0.03, 0.02),
+        ];
+        let (steps, _) = placed(&drawn);
+        let [Step::Ellipse { centre, a, b, .. }] = steps[..] else {
+            panic!("one ellipse: {steps:?}");
+        };
+        assert!(a > b && b > 0.0, "{a} by {b}");
+        for lp in &drawn {
+            let clear = rev_dist(lp, centre.to_array());
+            assert!(
+                a < clear,
+                "{a} about {centre:?} reaches a loop {clear} away"
+            );
         }
     }
 

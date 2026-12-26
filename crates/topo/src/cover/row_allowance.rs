@@ -30,14 +30,21 @@ impl<T: Real> RowAllowance<T> {
         Self(width.at())
     }
 
+    /// None: the face where its stored rows put it, and no strip beside
+    /// it. Only the cover's own code can ask for a window so narrow, since
+    /// one holds no point of the face that a row sits off its carrier by.
+    pub(super) fn as_stored() -> Self {
+        Self(T::zero())
+    }
+
     /// The allowance, in metres.
     pub(super) fn metres(self) -> T {
         self.0
     }
 
-    /// No allowance: the rows' hull as it stands, for a row that reads
-    /// the hull the slack is added to.
-    #[cfg(test)]
+    /// No allowance: the rows' hull as it stands, where the edges' images
+    /// are and no superset of the face. A reader takes the widened window
+    /// beside it for that.
     pub(crate) fn none() -> Self {
         Self(T::zero())
     }

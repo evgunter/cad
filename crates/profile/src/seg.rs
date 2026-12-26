@@ -30,7 +30,7 @@
 use crate::gate::{Escalation, Gate, check_unlogged};
 use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
-use geom_core::one_line::on_one_line_2d;
+use geom_core::one_line::{OnOneLine, on_one_line_2d};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
 use geom_core::{
     Arc2, ArcSweep, Band, Circles2, Decide, Decided, Ellipse2, Expression, InfSpeed, Line2, Margin,
@@ -445,8 +445,9 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
                 check_ellipse(ellipse, a, a, Range::FullTurn, band)?;
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
-            // No door constructs an ellipse arc yet: this arm trusts one,
-            // as the arc's does.
+            // `ellipse` writes one from an axis end of its own ellipse
+            // through ΔE = 2π, and reads that end back
+            // (`path::ellipse::whole`): this arm trusts it.
             Consistency::ByConstruction => {
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
@@ -1410,7 +1411,7 @@ fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
 /// its check, so nothing is read there.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+    reason = "reader door, dropped (ledger row F24): read on the witness lane alone, so no box has a record to part from; a poisoned straightness reading is refused by the carrier's checks after it"
 )]
 pub(crate) fn read_back_arc<T: Decide>(
     built: &crate::BuiltArc<T>,
@@ -1473,20 +1474,9 @@ pub(crate) fn read_back_arc<T: Decide>(
         )?;
     }
     if let Some(sense) = built.sense {
-        // The stored arc's length, signed by the authored sense. Both the
-        // authored arc and the other one on the carrier span the chord,
-        // so each reads at least the chord's length: the authored one
-        // Positive, the other Negative.
-        let signed =
-            Margin::metered(arc.sweep * sense.sign::<T>(), InfSpeed::new(arc.radius)).value();
-        let reading = match check_unlogged(ArcRead::Branch.gate(), signed, band, "F24") {
-            Ok(Sign::Positive) => Reading::Passed,
-            Ok(Sign::Zero | Sign::Negative) => Reading::Off(signed),
-            Err(source) => return Err(ReadBackIssue::Escalated(source)),
-        };
         read_back(
             ArcRead::Branch,
-            reading,
+            branch_reading(arc.sweep, sense, arc.radius, band)?,
             || reach(a).max(reach(b)),
             || carrier().max(reach(a)).max(reach(b)),
             LANDING_ULPS,
@@ -1494,6 +1484,84 @@ pub(crate) fn read_back_arc<T: Decide>(
         )?;
     }
     Ok(())
+}
+
+/// **The path door's read-back of a constructed ellipse arc** from `a`
+/// to `b`, on the witness lane, as [`read_back_arc`] reads a `Center`
+/// arc: the start on its carrier ([`Ellipse2::off_carrier`]), the
+/// landing on `b`, and the branch against the authored winding.
+///
+/// `b` is on the carrier only to the door's own decision, so the landing
+/// is read against `b`'s foot on it, which is where the door ends the
+/// arc.
+///
+/// The branch's length is the sweep at the greater semi-axis, which no
+/// arc between the two ends exceeds: both arcs on the carrier span the
+/// chord, so neither reads shorter than it. Every read rounds in the
+/// unstretched frame, and the stretch turns that back into metres at no
+/// more than the greater semi-axis, which stands where an arc's radius
+/// does.
+pub(crate) fn read_back_ellipse<T: Decide>(
+    built: &crate::BuiltEllipse<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    band: Band,
+) -> Result<(), ReadBackIssue<T>> {
+    if T::WITNESS == geom_core::Witness::Exact {
+        return Ok(());
+    }
+    let ellipse = built.ellipse;
+    let carrier = || ellipse.semi_max().max(reach(ellipse.centre));
+    let ends = || reach(a).max(reach(b));
+    read_back(
+        ArcRead::Start,
+        Reading::Difference(ellipse.off_carrier(a)),
+        || reach(a),
+        || carrier().max(reach(a)),
+        READ_BACK_RIM_ULPS,
+        band,
+    )?;
+    let onto = ellipse.on_phase(ellipse.phase_at(b));
+    read_back(
+        ArcRead::Landing,
+        Reading::Difference(ellipse.landing(a).distance(onto)),
+        ends,
+        || carrier().max(ends()),
+        LANDING_ULPS,
+        band,
+    )?;
+    let reading = branch_reading(ellipse.sweep, built.turn, ellipse.semi_max(), band)?;
+    read_back(
+        ArcRead::Branch,
+        reading,
+        ends,
+        || carrier().max(ends()),
+        LANDING_ULPS,
+        band,
+    )
+}
+
+/// **The branch read** ([`ArcRead::Branch`]): the stored arc's length,
+/// `sweep` at `speed` metres a radian, signed by the authored `sense`.
+/// Both the authored arc and the other one on the carrier span the
+/// chord, so each reads at least the chord's length: the authored one
+/// Positive, the other Negative.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F24): a stored arc's branch read back once off the log; an undecided read hands its escalation to the door that built the arc, which refuses on it"
+)]
+fn branch_reading<T: Decide>(
+    sweep: T,
+    sense: ArcSweep,
+    speed: T,
+    band: Band,
+) -> Result<Reading<T>, ReadBackIssue<T>> {
+    let signed = Margin::metered(sweep * sense.sign::<T>(), InfSpeed::new(speed)).value();
+    match check_unlogged(ArcRead::Branch.gate(), signed, band, "F24") {
+        Ok(Sign::Positive) => Ok(Reading::Passed),
+        Ok(Sign::Zero | Sign::Negative) => Ok(Reading::Off(signed)),
+        Err(source) => Err(ReadBackIssue::Escalated(source)),
+    }
 }
 
 /// The rounding the door's two rim reads (`‖p − centre‖ − r`, the start
@@ -1560,7 +1628,7 @@ enum Reading<T> {
 /// sign.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+    reason = "reader door, dropped (ledger row F24): read on the witness lane alone, so no box has a record to part from; a poisoned straightness reading is refused by the carrier's checks after it"
 )]
 fn read_back<T: Decide>(
     read: ArcRead,
@@ -1911,6 +1979,14 @@ pub(crate) fn arc_lever<T: Real>(radius: T, chord: T) -> T {
     radius.min(chord)
 }
 
+/// **An ellipse arc leg's lever arm at its end `p`**, on a chord of
+/// length `chord`: its speed there, bounded by the chord as an arc's
+/// radius is ([`Seg::arm`] states why). The path door's junctions and
+/// validation's read it here.
+pub(crate) fn ellipse_lever<T: Real>(ellipse: Ellipse2<T>, p: Point2<T>, chord: T) -> T {
+    arc_lever(ellipse.conjugate(ellipse.phase_at(p)).norm(), chord)
+}
+
 impl<T: Real> Seg<T> {
     /// **The segment as the span `(0, 1)` of a planar line**: from `a`
     /// along the chord `b − a`, so [`Line2::at`] at a parameter is the
@@ -1968,11 +2044,10 @@ impl<T: Real> Seg<T> {
                 ArcSpan::FullTurn => g.arc.radius,
             },
             SegKind::Ellipse(g) => {
-                let reach = g.ellipse.conjugate(g.ellipse.phase_at(p)).norm();
                 if g.full_turn {
-                    reach
+                    g.ellipse.conjugate(g.ellipse.phase_at(p)).norm()
                 } else {
-                    arc_lever(reach, self.len)
+                    ellipse_lever(g.ellipse, p, self.len)
                 }
             }
         }
@@ -2360,6 +2435,23 @@ fn joint(
     }
 }
 
+/// **Two straight spans on one line, with the rounding their reading
+/// carries**: [`on_one_line_2d`] of `other` along `host`'s axis, and the
+/// charge [`gaps_apart`] and the collinear arm read it past
+/// ([`geom_core::rounding_charge`] of the three ends' distances from
+/// `host`'s start). This crate accepts coordinates past the session box
+/// (`lib.rs`, "Nothing in this crate rejects geometry outside the
+/// documented model size range"), so the admission floor, which holds a
+/// reading between in-box points, does not hold these; the charge does,
+/// at the spans' own lengths, wherever they lie.
+fn on_one_line_charged<T: Decide>(host: &Seg<T>, other: &Seg<T>) -> (OnOneLine<T>, T) {
+    let (a0, a1, b0, b1) = (host.a, host.b, other.a, other.b);
+    let along = on_one_line_2d(host.unit, (a0, a1), (b0, b1));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let noise = geom_core::rounding_charge((a1 - a0).norm() + (b0 - a0).norm() + (b1 - a0).norm());
+    (along, noise)
+}
+
 /// Whether two straight segments' projections lie apart past the band
 /// on either one's axis (the **`Gate::SegmentGap`** predicate, [`line_line`]):
 /// on `s1`'s axis first, then on `s2`'s where `s1`'s did not decide.
@@ -2368,15 +2460,15 @@ fn joint(
 /// (`topo::validate`'s `gaps_apart`) is.
 fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> bool {
     let apart = |a: &Seg<T>, b: &Seg<T>| {
-        let along = on_one_line_2d(a.unit, (a.a, a.b), (b.a, b.b), T::zero());
-        decide(Gate::SegmentGap, Margin::of(along.apart()), band) == Ok(Sign::Positive)
+        let (along, noise) = on_one_line_charged(a, b);
+        decide(Gate::SegmentGap, Margin::of(along.apart() - noise), band) == Ok(Sign::Positive)
     };
     apart(s1, s2) || apart(s2, s1)
 }
 
 /// Whether two straight segments that share a stored vertex, an end of
 /// each, can meet only within the band of it: `other` read along
-/// `host`'s axis ([`geom_core::one_line`]), on the
+/// `host`'s axis ([`on_one_line_charged`]), on the
 /// **`collinear_overlap`** predicate, where the overlap's upper bound
 /// (`extent + noise`) reads no more than Zero.
 ///
@@ -2402,11 +2494,11 @@ fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> bool {
 /// ring's edges with its outer loop's, and a vertex the two loops share
 /// is its arm 1's contact before any edge pair is read.
 fn touches_only_near_the_shared_end<T: Decide>(host: &Seg<T>, other: &Seg<T>, band: Band) -> bool {
-    let along = on_one_line_2d(host.unit, (host.a, host.b), (other.a, other.b), T::zero());
+    let (along, noise) = on_one_line_charged(host, other);
     matches!(
         decide(
             Gate::CollinearOverlap,
-            Margin::of(along.overlap().upper_end()),
+            Margin::of(along.extent() + noise),
             band
         ),
         Ok(Sign::Zero | Sign::Negative)
@@ -2415,7 +2507,7 @@ fn touches_only_near_the_shared_end<T: Decide>(host: &Seg<T>, other: &Seg<T>, ba
 
 /// The collinear arm of [`line_line`]: `other` read along `host`'s axis,
 /// through the one reading of two spans on one line
-/// ([`geom_core::one_line`]), on the **`collinear_overlap`** predicate —
+/// ([`on_one_line_charged`]), on the **`collinear_overlap`** predicate —
 /// margin: the overlap's signed length (meters; positive = overlap, Zero
 /// = endpoint touch, negative = disjoint), decided past its charge both
 /// ways. An overlap where even its lower bound is definitely positive;
@@ -2430,10 +2522,10 @@ fn collinear_overlap<T: Decide>(
     shared: Option<Point2<T>>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
-    let along = on_one_line_2d(host.unit, (host.a, host.b), (other.a, other.b), T::zero());
+    let (along, noise) = on_one_line_charged(host, other);
     let lower = decide_reported(
         Gate::CollinearOverlap,
-        Margin::of(along.overlap().lower_end()),
+        Margin::of(along.extent() - noise),
         band,
     )?;
     if lower.sign == Sign::Positive {
@@ -2441,7 +2533,7 @@ fn collinear_overlap<T: Decide>(
     }
     let upper = decide_reported(
         Gate::CollinearOverlap,
-        Margin::of(along.overlap().upper_end()),
+        Margin::of(along.extent() + noise),
         band,
     )?;
     Ok(match (lower.sign, upper.sign) {
@@ -2468,11 +2560,15 @@ fn collinear_overlap<T: Decide>(
 }
 
 /// Line/line contacts, read as check 9 reads two straight edges
-/// (`topo::validate`'s `lines_meet`), so the two doors give one answer.
+/// (`topo::validate`'s `lines_meet`), in the same order on the same
+/// predicates. Check 9 reads points the session box bounds and decides
+/// its gap plainly; this crate bounds none, so its gap and its collinear
+/// arm are read past their rounding ([`on_one_line_charged`]), where
+/// check 9 reads them as they stand.
 ///
 /// - First the **`Gate::SegmentGap`** predicate ([`gaps_apart`]): the gap
 ///   between the two spans' projections on either one's axis, past its
-///   rounding ([`geom_core::one_line`]; meters, positive = apart). Spans
+///   rounding ([`on_one_line_charged`]; meters, positive = apart). Spans
 ///   apart along either axis past the band hold every pair of points
 ///   apart by as much, so the pair has no contact whatever its sides
 ///   would read. The four points are the loop's stored vertices
@@ -3689,7 +3785,7 @@ mod pair_contact_tests {
             let tc = (s2.a - s1.a).dot(s1.unit);
             let td = (s2.b - s1.a).dot(s1.unit);
             let (lo, hi) = (tc.min(td).max(0.0), tc.max(td).min(s1.len));
-            let along = on_one_line_2d(s1.unit, (s1.a, s1.b), (s2.a, s2.b), 0.0);
+            let (along, noise) = on_one_line_charged(&s1, &s2);
             let replay = test_utils::fuzz::replay;
             assert_eq!(along.lo().to_bits(), lo.to_bits(), "lo — {}", replay());
             let slack = if along.hi().to_bits() == hi.to_bits() {
@@ -3708,7 +3804,7 @@ mod pair_contact_tests {
                 (end - s1.len).abs()
             };
             let margin = hi - lo;
-            let reach = along.noise + slack;
+            let reach = noise + slack;
             let edges = [band.zero(), band.escalate()];
             if edges.iter().any(|&e| (margin.abs() - e).abs() <= reach) {
                 continue;
@@ -3720,13 +3816,7 @@ mod pair_contact_tests {
                 Ok(PairOutcome::Contacts(_)) => Ok(Sign::Zero),
                 Err(_) => Err(()),
             };
-            assert_eq!(
-                new,
-                old,
-                "margin {margin}, noise {} — {}",
-                along.noise,
-                replay()
-            );
+            assert_eq!(new, old, "margin {margin}, noise {noise} — {}", replay());
         }
     }
 
@@ -3990,7 +4080,7 @@ mod pair_contact_tests {
         let end = (-85837.30740873661, 327155.61704938876);
         let s1 = line::<f64>((-32077.30740873661, 142835.61704938876), end, band);
         let s2 = line::<f64>((-86069.63265372172, 327087.8555196004), end, band);
-        let along = on_one_line_2d(s1.unit, (s1.a, s1.b), (s2.a, s2.b), 0.0);
+        let (along, _) = on_one_line_charged(&s1, &s2);
         assert_eq!(
             decide(Gate::CollinearOverlap, Margin::of(along.extent()), band),
             Ok(Sign::Zero),

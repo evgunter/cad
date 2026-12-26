@@ -87,7 +87,7 @@ pub fn upper(margin: MarginDiag) -> f64 {
 ///   rigid-motion claim (fork 274). Squaring the brackets carries the
 ///   squaring's width, which main's raw, unsquared frame did not. The
 ///   width is the build's alone: check 4 reads the stored enclosure and
-///   does not square it again (`geom_brep`'s `orthonormal_chart`).
+///   does not square it again.
 ///   Mutant **F1X** (that squaring, at an `Exact` kind off the
 ///   stated-point path, stores the stated vectors raw) removes it.
 /// - **f64 squaring**: a frame squared at `f64` from stated directions,
@@ -593,10 +593,14 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
 }
 
 /// **The belly of a stored first harmonic across a plane, decided
-/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The arithmetic is
+/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
+/// formed here from the stored data alone, and not by the body that both
+/// exact readings share (`exact::ring::harmonic_terms`). The arithmetic is
 /// exact dyadic values ([`crate::exact::Dyadic`]), not the expansions
-/// [`crate::exact::harmonic_belly`] sums, and the terms come from the
-/// stored data alone. The
+/// [`crate::exact::harmonic_belly`] sums; the reading past their range
+/// ([`crate::exact::harmonic_belly_dyadic`]) is made of the same dyadics,
+/// so a defect in their arithmetic is in both, and what checks it is
+/// `Dyadic`'s own rows, against `i128`. The
 /// across-seam direction is `axis × u_ref` crossed exactly, never a
 /// rounded `v_ref`. The curve is `x + u·a·(cos θ − c₀) + (w × u)·b·(sin θ − s₀)`,
 /// so its height over the plane through `o` with normal `n` is
@@ -666,8 +670,8 @@ pub mod stored_belly {
 }
 
 /// **How far a motion's `f64` axes are from their polar factor**, the
-/// rotation [`RigidMotion::rounding`] bounds the distance to, read
-/// independently of that bound: `(‖w − Rẑ‖, ‖u − Rx̂‖)`. The Gram defect
+/// rotation a frame means, the oracle of the mint invariant
+/// (`rigid_motion`'s module docs): `(‖w − Rẑ‖, ‖u − Rx̂‖)`. The Gram defect
 /// `G = MᵀM − I` of the stored columns `M = [u v w]` is read exactly
 /// ([`crate::exact::Expansion`]) and rounded once per entry. Then
 /// `(M − R)eⱼ = R·S·eⱼ` with `S = (I + G)^½ − I`, summed as its series
@@ -677,6 +681,16 @@ pub mod stored_belly {
 /// oracle there.
 #[must_use]
 pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
+    let [u, _, w] = polar_distances(m);
+    (w, u)
+}
+
+/// **How far each of a motion's three `f64` columns is from its polar
+/// factor's**, `[‖u − Rx̂‖, ‖v − Rŷ‖, ‖w − Rẑ‖]`: [`polar_distance`]'s
+/// oracle for all three, `v` the stored column (the frame holds it), not
+/// `w × u`.
+#[must_use]
+pub fn polar_distances(m: &RigidMotion<f64>) -> [f64; 3] {
     use crate::exact::Expansion;
     let columns = [m.u().get(), m.v().get(), m.w().get()];
     let gram = |i: usize, j: usize| {
@@ -704,7 +718,7 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
         core::array::from_fn(|j| g[i][j] / 2.0 - g2[i][j] / 8.0 + g3[i][j] / 16.0)
     });
     let column = |j: usize| (0..3).map(|i| s[i][j].powi(2)).sum::<f64>().sqrt();
-    (column(2), column(0))
+    [column(0), column(1), column(2)]
 }
 
 /// **The exact sign of `x² + y² − 1`**, from an error-free expansion:

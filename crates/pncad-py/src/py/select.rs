@@ -452,6 +452,33 @@ impl Cmp {
     }
 }
 
+/// How a face leans against `GeomPred.face_lean`'s pull, by the normal
+/// pointing out of the material: every face it reads is exactly one of
+/// these.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(
+    missing_docs,
+    reason = "each variant mirrors the documented `editor_core::Lean` variant of the same name"
+)]
+pub(crate) enum Lean {
+    With,
+    Against,
+    Parallel,
+    Both,
+}
+
+impl Lean {
+    fn to_kernel(self) -> s::Lean {
+        match self {
+            Self::With => s::Lean::With,
+            Self::Against => s::Lean::Against,
+            Self::Parallel => s::Lean::Parallel,
+            Self::Both => s::Lean::Both,
+        }
+    }
+}
+
 /// A set-of-kinds argument: one kind, or a list of them. Mirrors the
 /// Rust pair `CurveKindSet::just` / `CurveKindSet::of` as one door —
 /// the SET semantics is the kernel's (an empty list matches nothing).
@@ -486,6 +513,25 @@ impl SurfaceKinds {
         match self {
             Self::One(k) => s::SurfaceKindSet::just(k.to_kernel()),
             Self::Many(ks) => s::SurfaceKindSet::of(ks.iter().map(|k| k.to_kernel())),
+        }
+    }
+}
+
+/// A set-of-leans argument: one lean, or a list of them, as
+/// [`CurveKinds`] takes kinds.
+#[derive(FromPyObject)]
+pub(crate) enum Leans {
+    /// The set of one lean.
+    One(Lean),
+    /// The set of exactly these leans.
+    Many(Vec<Lean>),
+}
+
+impl Leans {
+    fn to_kernel(&self) -> s::LeanSet {
+        match self {
+            Self::One(k) => s::LeanSet::just(k.to_kernel()),
+            Self::Many(ks) => s::LeanSet::of(ks.iter().map(|k| k.to_kernel())),
         }
     }
 }
@@ -643,8 +689,9 @@ impl Selector {
 /// The atoms split EXACT/DECIDED, and the split is the whole design
 /// (module docs above): `curve_kind` / `surface_kind` /
 /// `adjacent_kinds` read the carrier's enum tag — total, no funnel,
-/// cannot refuse. `plane_distance` is a real length comparison — a
-/// `k_stats` funnel site whose in-band candidates refuse typed.
+/// cannot refuse. `plane_distance` and `face_lean` are real length
+/// comparisons — `k_stats` funnel sites whose in-band candidates refuse
+/// typed.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct GeomPred(pub(crate) s::GeomPred);
@@ -704,6 +751,25 @@ impl GeomPred {
             face,
             cmp: cmp.to_kernel(),
             value: value.0.clone(),
+        }))
+    }
+
+    /// DECIDED: how the face leans against a pull direction is one of
+    /// these leans. The pull is the way `pull` faces: the outward normal
+    /// of one of the selected body's own planar faces, named as
+    /// `plane_distance`'s `face` is and refusing as it does. Non-face
+    /// names never match.
+    ///
+    /// A face leans one way where one of its steepest lines moves more
+    /// than ε sideways as it leans that way. It refuses wherever the
+    /// answer could change whether the face is in the set: `in_band`
+    /// between ε and K·ε, and on a face whose run is bounded too
+    /// loosely to say, and `lean_unread` on a spline or a spindle face.
+    #[staticmethod]
+    fn face_lean(pull: &str, leans: Leans) -> PyResult<Self> {
+        Ok(Self(s::GeomPred::FaceLean {
+            pull: super::doc::name_from_text(pull)?,
+            leans: leans.to_kernel(),
         }))
     }
 
@@ -834,7 +900,7 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } => {
+        R::Frame { name, .. } | R::LeanUnread { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -848,7 +914,7 @@ pub(crate) fn select_refusal(
                 Err(failed) => return failed,
             };
             fill(&mut fields, "face", text(&face));
-            "the face a distance query measures from is not planar; point it at a \
+            "the face the query measures from is not planar; point it at a \
              planar face"
                 .to_string()
         }
@@ -858,7 +924,7 @@ pub(crate) fn select_refusal(
                 Err(failed) => return failed,
             };
             fill(&mut fields, "face", text(&face));
-            "the face a distance query measures from names no readable face of the body \
+            "the face the query measures from names no readable face of the body \
              selected from"
                 .to_string()
         }
@@ -924,7 +990,9 @@ pub(crate) fn resolve_refusal(
     reason = "compile-time exhaustiveness tripwires; the match is the check, no caller needed"
 )]
 mod growth_tripwire {
-    use super::{CapEnd, Cmp, CurveKind, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg, s};
+    use super::{
+        CapEnd, Cmp, CurveKind, Lean, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg, s,
+    };
 
     // `EntityKind`'s and `SurfaceKind`'s tripwires are
     // `super::entity_kind` and `super::surface_kind`, which are the
@@ -1026,6 +1094,15 @@ mod growth_tripwire {
         }
     }
 
+    fn lean(k: s::Lean) -> Lean {
+        match k {
+            s::Lean::With => Lean::With,
+            s::Lean::Against => Lean::Against,
+            s::Lean::Parallel => Lean::Parallel,
+            s::Lean::Both => Lean::Both,
+        }
+    }
+
     fn cmp(k: s::Cmp) -> Cmp {
         match k {
             s::Cmp::Approx => Cmp::Approx,
@@ -1120,6 +1197,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CurveKind>()?;
     m.add_class::<SurfaceKind>()?;
     m.add_class::<Cmp>()?;
+    m.add_class::<Lean>()?;
     m.add_class::<SegPat>()?;
     m.add_class::<NamePat>()?;
     m.add_class::<Selector>()?;

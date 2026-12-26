@@ -484,20 +484,6 @@ fn unit_disc() -> AtRestBody<f64> {
     )
 }
 
-/// Whether `got` is the result gate's refusal on the census's own
-/// confirm of a rim's edge–face record against the wall, which
-/// root-finds the rim's double root there and escalates
-/// (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`).
-fn the_confirm_graze(got: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
-    matches!(
-        got.as_ref().err().and_then(topo::BooleanError::escalated),
-        Some((
-            topo::BooleanDecision::Census(topo::CensusDecision::Touch),
-            diag,
-        )) if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
-    )
-}
-
 /// **A round boss whose flat cap is tangent to a disc's wall touches at
 /// every op**, the plane-and-cylinder line: [`boss`] against
 /// [`unit_disc`], tangent along the ruling through `(1, 0)` from
@@ -508,9 +494,7 @@ fn the_confirm_graze(got: &Result<BooleanResult<f64>, topo::BooleanError>) -> bo
 /// face–face record of the cap and the wall, the touch running through
 /// both interiors, bounded by the edge–face records of the rim against
 /// the wall (one for the closed arc, which holds both ends), with no
-/// vertex left on the ruling; until the census confirms those records
-/// from the glue's decision, the result gate refuses it on their confirm
-/// ([`the_confirm_graze`]).
+/// vertex left on the ruling.
 #[test]
 fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
     for (name, rim, records) in [
@@ -526,9 +510,6 @@ fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
                     matches!(got, Ok(BooleanResult::Empty)),
                     "{label}: empty, got {got:?}"
                 );
-                continue;
-            }
-            if op.contains('∪') && the_confirm_graze(&got) {
                 continue;
             }
             let r = match got {
@@ -602,7 +583,9 @@ fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
 /// Past it the rim clears the wall: each difference returns its operand,
 /// the common part is empty, and the union answers as the unbored boss's
 /// does. At `s = 0` the rim is tangent to the line in the cap and meets
-/// it at one point, read there.
+/// it at one point, read there, and leaves the wall to fourth order, so
+/// the union refuses at the result gate on the rim's own `κ_rel`
+/// (`work/reachhold/a-rim-tangent-to-a-tangent-line-refuses-in-band.md`).
 #[test]
 fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
     let band = geom_core::Band::linear(tol()).unwrap();
@@ -641,10 +624,21 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
                 );
                 continue;
             }
+            if op.contains('∪') && s == 0.0 {
+                assert!(
+                    matches!(
+                        &got,
+                        Err(topo::BooleanError::Escalated {
+                            decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+                            diag,
+                        }) if diag.predicate == Some(topo::PointTouchRead::KappaOnLine.erased())
+                    ),
+                    "{label}: the rim's κ_rel in band, got {:?}",
+                    got.map(|_| ())
+                );
+                continue;
+            }
             if op.contains('∪') {
-                if the_confirm_graze(&got) {
-                    continue;
-                }
                 let Ok(BooleanResult::Body(r)) = got else {
                     panic!("{label}: a body, got {:?}", got.map(|_| ()));
                 };

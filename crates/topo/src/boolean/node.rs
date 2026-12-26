@@ -992,10 +992,10 @@ pub(super) fn apex_arc<T: Decide>(
     let j = node
         .ray_running(dir, arm, band)
         .map_err(|refused| match refused {
-            geom_brep::SiteRefusal::Escalated(diag) => BooleanError::coincidence(
+            geom_brep::SiteRefusal::Escalated(margin) => BooleanError::coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
-                diag,
+                margin.reading(),
             ),
             geom_brep::SiteRefusal::Desync(what) => desync(what),
             geom_brep::SiteRefusal::Unwalked(_) => desync("a node's ray reading walks no piece"),

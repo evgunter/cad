@@ -125,11 +125,12 @@ use crate::eval::{
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
 use crate::resolve::{
-    Comparison, NodeComparison, PartedAt, Parting, RunStatus, VerdictFlip, compare_at,
+    Comparison, FirstTurn, NodeComparison, PairTurn, PartedAt, Parting, RunStatus, VerdictFlip,
+    compare_at,
 };
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
-use geom_core::k_stats::Role;
+use geom_core::k_stats::{Mark, Role};
 // The two derived verdict forms live in one module (`resolve::vdiff`);
 // this driver is the strict form's certifying consumer, and names it at
 // `drive::` because that is where every consumer already reaches for it.
@@ -672,6 +673,18 @@ impl FlipEvidence {
         core::iter::once(&self.first).chain(&self.more)
     }
 
+    /// **Whether both runs answered one of them**: a decision each took, or
+    /// a search's candidate neither left unread. A candidate the witness
+    /// alone left unread refuses the leaf, and says nothing of whether the
+    /// two builds differ there.
+    #[must_use]
+    pub fn both_answered(&self) -> bool {
+        self.turns().any(|turn| match turn {
+            Turn::Verdict { .. } | Turn::Structure(_) => true,
+            Turn::Pair { turn, .. } => turn.from.answered() && turn.to.answered(),
+        })
+    }
+
     /// The nodes whose standing differs between the witness and the
     /// leaf, with the witness's standing first. A node that failed on a
     /// decision that turned is among them.
@@ -694,6 +707,17 @@ pub enum Turn {
         /// The predicate, the witness's sign and the leaf's.
         flip: VerdictFlip,
     },
+    /// A search's candidate at a node: the leaf answered it, and the
+    /// witness came to something else.
+    Pair {
+        /// The node whose search it is.
+        node: RecipeNodeId,
+        /// The role of the search's decisions, as a verdict's.
+        role: Role,
+        /// The search, the candidate, and each run's answer, the
+        /// witness's first.
+        turn: PairTurn,
+    },
     /// A guided structure decision of the profile lift.
     Structure(StructureFlip),
 }
@@ -703,7 +727,7 @@ impl Turn {
     #[must_use]
     pub fn node(&self) -> RecipeNodeId {
         match self {
-            Self::Verdict { node, .. } => *node,
+            Self::Verdict { node, .. } | Self::Pair { node, .. } => *node,
             Self::Structure(f) => f.node,
         }
     }
@@ -1463,10 +1487,8 @@ pub(crate) fn witness_build(
         resolver: resolver.cloned(),
         ..witness_options(analyzed, stop)
     };
-    let witness: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::Stopped::of(witness.outcome) {
-        return Err(DriveRefusal::Stopped(stopped));
-    }
+    let witness: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol)
+        .map_err(|run| DriveRefusal::Stopped(run.into()))?;
     match does_not_build(doc, &witness) {
         Some(refusal) => Err(refusal),
         None => Ok(witness),
@@ -1597,10 +1619,7 @@ impl DriveMemos {
                 evaluate(doc, None, &stop.cancel, &opts, tol)
             }
         };
-        match crate::Stopped::of(leaf.outcome) {
-            Some(stopped) => Err(stopped),
-            None => Ok(leaf),
-        }
+        leaf.map_err(crate::Stopped::from)
     }
 
     /// Held entries answered as duplicates (test support, [`Schedule`]).
@@ -2151,11 +2170,9 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
                 let e = own_failure(leaf, *id);
                 (e.keys, &e.sym)
             }
-            // A poisoned node never ran, and one the run did not reach holds
-            // nothing: neither decided anything to read.
+            // A poisoned node never ran, so it decided nothing to read.
             Err(
                 NodeStanding::Poisoned { .. }
-                | NodeStanding::NotEvaluated { .. }
                 | NodeStanding::NotInDocument { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
@@ -2288,6 +2305,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // bisect (a later sliver behind a refinable escalation does not
     // argue — refinement may never reach it on the branch a definite
     // first decision takes — so that order is the conservative one);
+    // (1b) a search's candidate the leaf left unread and the witness did
+    // not, which most of the refusals behind it leave no escalation of:
+    // the same cue to bisect, and at the floor the same `Budget` refusal
+    // (one the WITNESS left unread and the leaf answered is a turn, since
+    // no split of the leaf changes the witness);
     // (2) the error-enum arms, a CONSERVATIVE read for an escalation
     // that reaches the leaf in a node's error and not on its log. The
     // mints of these kinds are in `eval::wire`, inside the bracket
@@ -2316,11 +2338,9 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 let e = own_failure(leaf, node);
                 (&e.escalations, Some(e))
             }
-            // A poisoned node never ran, and one the run did not reach holds
-            // nothing: neither decided anything to read.
+            // A poisoned node never ran, so it decided nothing to read.
             Err(
                 NodeStanding::Poisoned { .. }
-                | NodeStanding::NotEvaluated { .. }
                 | NodeStanding::NotInDocument { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
@@ -2328,6 +2348,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         // (1) The escalation log.
         if let Some(undecided) = log_read(escalations) {
             return undecided.at(node);
+        }
+        // (1b) A search's candidate no reading decided over the leaf, where
+        // the witness did not leave it so: a question left undecided, whether
+        // the node built past it or failed on it, and most leave no
+        // escalation. The same cue as one.
+        if certifies(doc, witness, node) && left_unread(witness, leaf, node) {
+            return Undecided::Refinable.at(node);
         }
         // (2) The error-enum arms.
         let Some(err) = failure else {
@@ -2468,16 +2495,14 @@ fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
         return Vec::new();
     };
     [
-        (Role::Choice, records.branch.flip()),
-        (Role::Check, records.checks.flip()),
+        (Role::Choice, records.branch),
+        (Role::Check, records.checks),
     ]
     .into_iter()
-    .filter_map(|(role, flip)| {
-        Some(Turn::Verdict {
-            node,
-            role,
-            flip: flip?,
-        })
+    .filter_map(|(role, turn)| match turn {
+        FirstTurn::Turned(flip) => Some(Turn::Verdict { node, role, flip }),
+        FirstTurn::Stood(turn) if turn.answered() => Some(Turn::Pair { node, role, turn }),
+        FirstTurn::Agree | FirstTurn::Stood(_) | FirstTurn::Parted(_) => None,
     })
     .collect()
 }
@@ -2505,6 +2530,22 @@ impl Undecided {
             }),
         }
     }
+}
+
+/// Read (1b) of [`classify_replay`]: whether `node`'s record over the leaf
+/// first differs from the witness's at a search's candidate the leaf left
+/// unread ([`Comparison::unread`]). Compared only where the leaf's record
+/// names one.
+fn left_unread<T: topo::AtRestPolicy + geom_core::Decide>(
+    witness: &Evaluation<f64>,
+    leaf: &Evaluation<T>,
+    node: RecipeNodeId,
+) -> bool {
+    let unread = |m: &Mark| m.candidate().is_some_and(|(read, _)| !read.answered());
+    crate::resolve::record_in(leaf, node).is_some_and(|path| path.marks.iter().any(unread))
+        && compare_at(witness, leaf, node)
+            .records
+            .is_some_and(|records| records.unread())
 }
 
 /// Read (1) of [`classify_replay`]: what a node's escalation log makes
@@ -2671,7 +2712,9 @@ fn tail(analyzed: &AnalyzedBox) -> Result<f64, MeasureUnavailable> {
 
 /// E2's chamber containment: every leaf touching the analyzed box's
 /// boundary is `FlipCrossing`-refused, each naming a decision that
-/// turned ([`FlipEvidence`]). A `Parted` boundary leaf is no such proof.
+/// turned and that both runs answered ([`FlipEvidence::both_answered`]). A
+/// `Parted` boundary leaf is no such proof, and neither is one whose
+/// evidence is what the witness left unread.
 ///
 /// A free predicate on the leaf set — no extra evaluation, no extra
 /// geometry. False when no leaf touches the boundary at all, because
@@ -2685,8 +2728,9 @@ fn contained(root: &ParamBox, certified: &[CertifiedLeaf], refused: &[RefusedLea
     for leaf in refused {
         if leaf.box_.touches_boundary_of(root) {
             saw = true;
-            if !matches!(leaf.reason, RefusalReason::FlipCrossing { .. }) {
-                return false;
+            match &leaf.reason {
+                RefusalReason::FlipCrossing { flipped } if flipped.both_answered() => {}
+                _ => return false,
             }
         }
     }
@@ -2735,9 +2779,9 @@ fn probe_midpoint(
         symbolic.rules,
         symbolic.retry,
         || {
-            let ev: Evaluation<Sym<geom_core::Probe>> =
+            let ran: Result<Evaluation<Sym<geom_core::Probe>>, _> =
                 evaluate(doc, None, &stop.cancel, &opts, tol);
-            ev
+            ran
         },
     );
 }
@@ -2774,6 +2818,10 @@ fn render_reason(r: &RefusalReason) -> String {
             for (node, (from, to)) in flipped.standings() {
                 let _ = write!(s, " {}:status:{from:?}->{to:?}", node.full());
             }
+            let part = |role: &Role| match role {
+                Role::Choice => "",
+                Role::Check => "(check)",
+            };
             for turn in flipped.turns() {
                 let _ = match turn {
                     Turn::Verdict { node, role, flip } => write!(
@@ -2781,12 +2829,20 @@ fn render_reason(r: &RefusalReason) -> String {
                         " {}:{}{}:{:?}->{:?}",
                         node.full(),
                         flip.predicate,
-                        match role {
-                            Role::Choice => "",
-                            Role::Check => "(check)",
-                        },
+                        part(role),
                         flip.from,
                         flip.to
+                    ),
+                    Turn::Pair { node, role, turn } => write!(
+                        s,
+                        " {}:{}[{},{}]{}:{:?}->{:?}",
+                        node.full(),
+                        turn.site.name,
+                        turn.pair[0],
+                        turn.pair[1],
+                        part(role),
+                        turn.from,
+                        turn.to
                     ),
                     Turn::Structure(f) => {
                         write!(s, " {}:structure:{:?}", f.node.full(), f.refusal.decision)
@@ -2903,11 +2959,8 @@ pub fn assertion_at(
             ..crate::eval::LeafRequest::default()
         },
         tol,
-    );
-    match readback.stopped {
-        Some(stopped) => Err(stopped),
-        None => Ok(readback.assertion),
-    }
+    )?;
+    Ok(readback.assertion)
 }
 
 #[cfg(test)]
@@ -3061,7 +3114,7 @@ mod tests {
         let analyzed =
             crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
         let opts = witness_options(&analyzed, &crate::Stop::default());
-        let mut built: Evaluation<f64> = evaluate(
+        let mut built: Evaluation<f64> = crate::test_support::evaluate(
             &slab.doc,
             None,
             &crate::CancelToken::new(),
@@ -3898,6 +3951,178 @@ mod tests {
         );
     }
 
+    /// **A leaf refused for what the witness left unread proves no wall.** One
+    /// leaf over the whole box, refused as a flip on planted evidence: a
+    /// search's candidate the witness did not read and the leaf found clear
+    /// gives no containment, and beside a decision both runs took it does.
+    ///
+    /// Red with any `FlipCrossing` at the boundary taken for proof.
+    #[test]
+    fn a_leaf_refused_on_what_the_witness_left_unread_contains_nothing() {
+        use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
+        use geom_core::k_stats::SearchSite;
+        const SEARCH: SearchSite = SearchSite::new("planted_search", "the planted candidates");
+        let (slab, analyzed, ..) = slab_and_a_leaf();
+        let root = ParamBox::of(&analyzed);
+        let pair = |from: CandidateRead, to| Turn::Pair {
+            node: slab.block,
+            role: Role::Choice,
+            turn: crate::resolve::PairTurn {
+                site: SEARCH.site(),
+                pair: [1, 2],
+                from,
+                to,
+                step: 0,
+            },
+        };
+        let verdict = Turn::Verdict {
+            node: slab.block,
+            role: Role::Check,
+            flip: VerdictFlip {
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                from: geom_core::Sign::Positive,
+                to: geom_core::Sign::Negative,
+            },
+        };
+        let walled = |first: Turn, more: Vec<Turn>| {
+            let flipped = Box::new(FlipEvidence::new(first, more, BTreeMap::new()));
+            let leaf = RefusedLeaf {
+                box_: root.clone(),
+                reason: RefusalReason::FlipCrossing { flipped },
+                decisions: SymCounts::default(),
+            };
+            contained(&root, &[], &[leaf])
+        };
+        for unanswered in [Unread, Undecided] {
+            assert!(!walled(pair(unanswered, Clear), vec![]), "{unanswered:?}");
+            assert!(!walled(pair(unanswered, Stands), vec![]), "{unanswered:?}");
+            assert!(walled(pair(unanswered, Clear), vec![verdict.clone()]));
+        }
+        assert!(walled(pair(Stands, Clear), vec![]), "both runs answered");
+    }
+
+    /// Plants candidate `pair` of a search ahead of `record`'s own entries,
+    /// answered `read`, with one verdict of its own where it is named.
+    fn plant_candidate(
+        record: &mut NodeValue<f64>,
+        read: geom_core::k_stats::CandidateRead,
+        pair: [u32; 2],
+    ) {
+        use geom_core::k_stats::CandidateRead::Clear;
+        use geom_core::k_stats::{MarkItem, SearchSite};
+        const SEARCH: SearchSite = SearchSite::new("planted_search", "the planted candidates");
+        let mark = |before, item| Mark {
+            before,
+            site: SEARCH.site(),
+            item,
+            role: Role::Choice,
+        };
+        let name = match read {
+            Clear => None,
+            read => Some(MarkItem::Named(read, pair)),
+        };
+        let own = usize::from(name.is_some());
+        let mut marks = vec![mark(0, MarkItem::Searched)];
+        marks.extend(name.map(|name| mark(0, name)));
+        marks.extend(name.map(|_| mark(own, MarkItem::Closed)));
+        marks.extend(record.marks.iter().map(|m| Mark {
+            before: m.before + own,
+            ..*m
+        }));
+        let first = record.verdicts[0];
+        let mut verdicts = vec![first; own];
+        verdicts.extend(record.verdicts.iter().copied());
+        record.marks = Arc::new(marks);
+        record.verdicts = Arc::new(verdicts);
+    }
+
+    /// **A leaf that found another pair is refused**, though every verdict is
+    /// its witness's: the names alone differ. Red with the names left out of
+    /// the vector that certifies.
+    #[test]
+    fn a_leaf_that_found_another_pair_is_refused_on_the_name_alone() {
+        use geom_core::k_stats::CandidateRead::Stands;
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        plant_candidate(block_record(&mut witness, slab.block), Stands, [1, 2]);
+        plant_candidate(block_record(&mut leaf, slab.block), Stands, [1, 3]);
+        assert_eq!(
+            printed(&verdict_on(&slab, &analyzed, &witness, &leaf)),
+            format!(
+                "flip_crossing {}:planted_search[1,2]:Stands->Clear",
+                slab.block.full()
+            )
+        );
+    }
+
+    /// **What a search's candidate makes of a leaf**, for each answer the
+    /// witness and the leaf give it, planted ahead of the block's record
+    /// with one verdict of its own, and the block built over the leaf or
+    /// failing there on the witness's record. Alike in both runs it is no
+    /// difference, unread or not. Unread over the leaf alone it is a question
+    /// left undecided, as an escalation is, and the leaf is split. Answered
+    /// over the leaf and otherwise at the witness it turned, unread at the
+    /// witness included: a split cannot change the witness, so that leaf is
+    /// refused, naming the pair.
+    ///
+    /// Red with an unread candidate read as one that stands (the split
+    /// leaves are refused as flips), and with a witness's unread one split.
+    #[test]
+    fn a_candidate_the_leaf_leaves_unread_is_split_and_one_it_answers_turns() {
+        use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
+        const ALL: [CandidateRead; 4] = [Clear, Stands, Unread, Undecided];
+        for (at_witness, over_leaf) in ALL.into_iter().flat_map(|w| ALL.map(|l| (w, l))) {
+            for fails in [false, true] {
+                let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+                plant_candidate(block_record(&mut witness, slab.block), at_witness, [1, 2]);
+                plant_candidate(block_record(&mut leaf, slab.block), over_leaf, [1, 2]);
+                if fails {
+                    let held = block_record(&mut leaf, slab.block).clone();
+                    leaf.plant_failure(crate::eval::NodeError {
+                        node: slab.block,
+                        kind: NodeErrorKind::EmptyOperand {
+                            input: slab.profile,
+                        },
+                        escalations: Arc::new(Vec::new()),
+                        keys: None,
+                        verdicts: held.verdicts,
+                        marks: held.marks,
+                        sym: Arc::default(),
+                    });
+                }
+                let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+                let said = match &verdict {
+                    LeafVerdict::Bisect(at) => match at.unsettled {
+                        Unsettled::Undecided => format!("undecided at {}", at.node.full()),
+                        _ => format!("failed at {}", at.node.full()),
+                    },
+                    _ => printed(&verdict),
+                };
+                let block = slab.block.full();
+                let want = if at_witness == over_leaf {
+                    if fails {
+                        format!("failed at {block}")
+                    } else {
+                        "certified".to_owned()
+                    }
+                } else if !over_leaf.answered() {
+                    format!("undecided at {block}")
+                } else {
+                    let failed = if fails {
+                        format!(" {block}:status:Ok->Failed")
+                    } else {
+                        String::new()
+                    };
+                    let turn = format!("planted_search[1,2]:{at_witness:?}->{over_leaf:?}");
+                    format!("flip_crossing{failed} {block}:{turn}")
+                };
+                assert_eq!(
+                    said, want,
+                    "{at_witness:?} -> {over_leaf:?}, fails: {fails}"
+                );
+            }
+        }
+    }
+
     /// **A failed assertion is not settled by a turn**: the certifying
     /// vector holds no assertion row, so the slab's assertion failing
     /// after answering its bound otherwise leaves the leaf unsettled at
@@ -3985,7 +4210,7 @@ mod tests {
             Tol::witness(),
         );
         let run = |parallel: bool| {
-            let ev: Evaluation<f64> = evaluate(
+            let ev: Evaluation<f64> = crate::test_support::evaluate(
                 &slab.doc,
                 None,
                 &crate::CancelToken::new(),

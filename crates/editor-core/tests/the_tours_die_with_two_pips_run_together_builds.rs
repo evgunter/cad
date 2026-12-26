@@ -33,14 +33,14 @@ use geom_core::Tol;
 /// the one 0.08 off and the one 0.14 off, or at a face's end only the
 /// one 0.14 off.
 const MOVED: [(&str, f64, &[f64]); 8] = [
-    ("#129:767741f704e8ebe6", 0.28, &[0.08, 0.14]),
-    ("#357:2810486fa916a8a9", 0.28, &[0.08, 0.14]),
-    ("#433:4871340191d62d6a", 0.5, &[0.08]),
-    ("#509:b22228a4e6a704b8", 0.5, &[0.08]),
-    ("#744:9f2157e91944fa82", 0.28, &[0.14]),
-    ("#972:77de0c7836d1da04", 0.28, &[0.14]),
-    ("#1352:3d7e3060f60b5a4b", 0.28, &[0.14]),
-    ("#1504:5e9b7e9fd63def62", 0.28, &[0.14]),
+    ("#130:dd6396c1a15bddaa", 0.28, &[0.08, 0.14]),
+    ("#358:a1ed6a15ecdfe2b5", 0.28, &[0.08, 0.14]),
+    ("#434:faeaeb78a2f930b3", 0.5, &[0.08]),
+    ("#510:fffe958d99dd359f", 0.5, &[0.08]),
+    ("#745:44e642fae912e19f", 0.28, &[0.14]),
+    ("#973:437544e4f1acd606", 0.28, &[0.14]),
+    ("#1353:d022cad27710980b", 0.28, &[0.14]),
+    ("#1505:76167c9dfc3a6628", 0.28, &[0.14]),
 ];
 
 /// The pip ball's radius (`demos/tour/src/diefillet.rs`, `PIP_R`).
@@ -108,7 +108,7 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_r
         )
         .unwrap_or_else(|e| panic!("{spoken} = {to}: the edit applies: {e:?}"))
         .doc;
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

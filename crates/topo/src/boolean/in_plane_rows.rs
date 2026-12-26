@@ -313,7 +313,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
 ///
 /// Mutants: reading every piece by its midpoint refuses
 /// `ContainRead::Vertex` `w/2` from a corner; splicing the corner read
-/// with its escalations logs that `w/2`.
+/// with its escalations logs `ReduceUnraisedRead::PieceMidpointAtEnd` at `w/2`.
 #[test]
 fn a_short_piece_reads_at_its_corner() {
     let tol = Tol::witness();

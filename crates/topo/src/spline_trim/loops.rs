@@ -56,7 +56,7 @@ pub(crate) enum LoopsUnread {
     /// than the reading tells from that.
     Near([usize; 2]),
     /// The gap between two loops is in the band.
-    InBand(geom_core::Indeterminate),
+    InBand([usize; 2], geom_core::Indeterminate),
     /// The ring `.0` lies inside the ring `.1`.
     Nested(usize, usize),
     /// Whether one ring lies inside another was not decided.
@@ -135,7 +135,11 @@ fn chains_bound_a_region<T: Decide>(
                 whole,
             }
             .decided::<T>(b_tree, a_tree, charged)
-            .map_err(|gap| gap.map_or(LoopsUnread::Near([i, j]), LoopsUnread::InBand))?;
+            .map_err(|gap| {
+                gap.map_or(LoopsUnread::Near([i, j]), |diag| {
+                    LoopsUnread::InBand([i, j], diag)
+                })
+            })?;
             // Of loops that are apart, one lies inside another only where
             // their boxes meet; the outer loop holds each ring.
             if i == 0 || !boxes_meet(a_tree.rect, b_tree.rect) {

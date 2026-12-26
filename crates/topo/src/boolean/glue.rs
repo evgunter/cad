@@ -490,7 +490,7 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     if !ruled(kinds)
         && !geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1)
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
-            .map_err(|diag| BooleanError::coincidence(super::Coincide::Rim, read, diag))?
+            .map_err(|why| BooleanError::with_read(why, Some(read)))?
     {
         return Ok(None);
     }

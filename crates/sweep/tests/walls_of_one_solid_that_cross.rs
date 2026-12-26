@@ -12,14 +12,14 @@
 use core::f64::consts::PI;
 
 use geom::{Curve3, Surface};
-use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec};
+use geom_brep::{CurveSelector, EdgeDescriptionSpec};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Size, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::{Extrusion, LoftError, extrude, loft_body};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
-use topo::construction::{Construct, Rechart};
+use topo::construction::{Construct, Rechart, Redescription};
 use topo::{AtRestBody, Body, Built, NotFinished, ValidationError};
 
 fn tol() -> Tol {
@@ -211,14 +211,22 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
         }
     };
     let chart = Rechart::new(surface, wall, sense);
-    let mut specs = body
+    let carried = body
         .carried_redescriptions(std::slice::from_ref(&chart))
         .expect("the wall's edges carry");
-    for (edge, spec) in &mut specs {
+    let mut specs = Vec::new();
+    for (edge, description) in carried {
+        let key = body.get_edge(edge).unwrap().curve;
+        let stored = body
+            .get_curve_geom(key)
+            .and_then(|c| c.certified())
+            .unwrap();
+        let mut spec = stored.restated_as(description);
         if !matches!(spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+            specs.push((edge, Redescription::KeepsCurve(spec.description)));
             continue;
         }
-        let (start, _) = body.edge_vertices(*edge).unwrap();
+        let (start, _) = body.edge_vertices(edge).unwrap();
         let (_, start) = body.vertex_points().find(|(k, _)| *k == start).unwrap();
         let along = start.x > 0.0;
         let cap = if start.z - slope * start.x > 0.0 {
@@ -261,8 +269,8 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             panic!("a rim is its wall's crossing with a cap");
         };
         *selector = CurveSelector::Witness(Point3::new(0.0, 1.0, cap));
+        specs.push((edge, Redescription::TakesCurve(spec)));
     }
-    let specs: Vec<(_, EdgeCurveSpec<f64>)> = specs;
     body.set_face_surfaces_describing(vec![chart], &specs, tol())
         .expect("the wall moves");
     topo::finish(Built::of(body), tol())

@@ -58,6 +58,21 @@ impl fmt::Display for AdoptionCandidate {
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
+/// What [`BuildQuestion::SectionExit`] asks.
+pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
+     edge's own end";
+
+/// **Whether a section's march has left the edge's own ball, read at the
+/// run's band**. Where a step of the march lands is the march's own, no size
+/// of the geometry, and it moves with the band: another tolerance usually
+/// decides it, and no tolerance is known to, a smaller one included. So it
+/// ends in that and in no value.
+const SECTION_EXIT_READING: LeverOnly = LeverOnly {
+    lever: "import at another tolerance: where the march's steps land beside the edge's end \
+            moves with it, so most decide this and neither a smaller nor a larger one is sure \
+            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
+};
+
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
 /// call (two surfaces nearly tangent, an end nearly at a third surface)
@@ -86,14 +101,14 @@ pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// What [`BuildQuestion::Crossing`] asks.
-pub(crate) const CROSSING_SUBJECT: &str =
-    "whether an edge's surfaces cross along the circle that the edge is an arc of";
+/// What [`BuildQuestion::SharedCircle`] asks.
+pub(crate) const SHARED_CIRCLE_SUBJECT: &str =
+    "whether an edge's surfaces meet along the circle that the edge is an arc of";
 
-/// **Whether an edge's surfaces cross along its circle**, read at the run's
+/// **Whether an edge's surfaces meet along its circle**, read at the run's
 /// band: as [`TANGENCY_READING`], it passes only where they do.
-pub(crate) const CROSSING_READING: SizedDecision = SizedDecision {
-    lever: "move the edge's surfaces so they cross along it",
+pub(crate) const SHARED_CIRCLE_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they meet along it",
     size: "distance",
     passes: geom_brep::recourse::SizedPass::Zero,
     side: geom_brep::recourse::RefusedSide::Lever,
@@ -118,18 +133,33 @@ pub enum BuildQuestion {
     /// Whether the surfaces of an edge the file's band reads tangent
     /// touch along it: only their touching answers it.
     Tangency,
-    /// Whether an edge's surfaces cross along the circle it is an arc of:
-    /// only their crossing there answers it.
-    Crossing,
+    /// Whether the march of the section of the edge's surfaces has left the
+    /// ball it is marched in, which ends at the edge's own ends: another
+    /// tolerance may answer it, and none is sure to.
+    SectionExit,
+    /// Whether an edge's surfaces meet along the circle it is an arc of, to
+    /// cross or to touch there: only their meeting answers it.
+    SharedCircle,
 }
 
 impl BuildQuestion {
-    /// What it asks, and the decision it ends as.
-    const fn told(self) -> (&'static str, SizedDecision) {
+    /// What it asks.
+    const fn subject(self) -> &'static str {
         match self {
-            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
-            Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
-            Self::Crossing => (CROSSING_SUBJECT, CROSSING_READING),
+            Self::Meeting => BUILD_SUBJECT,
+            Self::Tangency => TANGENCY_SUBJECT,
+            Self::SharedCircle => SHARED_CIRCLE_SUBJECT,
+            Self::SectionExit => SECTION_EXIT_SUBJECT,
+        }
+    }
+
+    /// How its undecided reading `arm` ends, read at the door `at`.
+    fn recourse(self, arm: RefusedArm<'_>, at: geom_brep::recourse::ReadAt) -> String {
+        match self {
+            Self::Meeting => BUILD_READING.recourse(arm, at),
+            Self::Tangency => TANGENCY_READING.recourse(arm, at),
+            Self::SharedCircle => SHARED_CIRCLE_READING.recourse(arm, at),
+            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }
@@ -800,13 +830,12 @@ impl StepImportError {
                 source,
                 file,
             } => {
-                let (subject, decision) = question.told();
                 let ending =
-                    door(file).map(|at| decision.recourse(RefusedArm::Undecided(source), at));
+                    door(file).map(|at| question.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, subject, ending)
+                    geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
             }
             Self::TierInvalid {

@@ -60,9 +60,7 @@
 //!     to the circle's nearest and farthest points, each with a running
 //!     bound on its rounding, so a shallow crossing is placed as well as
 //!     its near extreme is evaluated rather than as well as the
-//!     harmonics' m² terms are. A frame that is not orthonormal moves the
-//!     circle off that form, and its defect is charged to both extremes
-//!     (`crate::CircleSphereHarmonic::frame_error`). Every circle
+//!     harmonics' m² terms are. Every circle
 //!     whose axis passes through the sphere's centre has a constant
 //!     residual, and lies ON the sphere when it is zero.
 //! - **The walk — `A₂` definite, or in the band's gap** (the pose's
@@ -329,7 +327,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Err(Unsettled::AtApex)),
-        Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag.reading())),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span

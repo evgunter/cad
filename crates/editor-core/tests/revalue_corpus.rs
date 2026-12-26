@@ -45,7 +45,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
-use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, VarId, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, VarId};
 use geom_core::sym::revalue::{Decision, record, revalue};
 use geom_core::{ParamSymbol, Predicate, Sym, Tol};
 
@@ -346,10 +347,12 @@ fn tally(
             found.zeros.insert(a.predicate);
         }
         let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
-        if revalue(a.node, env0).is_some_and(|r| !same(r, v0)) {
+        // A bound beside an identity's node re-values to nothing.
+        let revalued = |env| (!a.bounds_another_real).then(|| revalue(a.node, env))?;
+        if revalued(env0).is_some_and(|r| !same(r, v0)) {
             found.drifted += 1;
         }
-        match revalue(a.node, env) {
+        match revalued(env) {
             None => found.opaque += 1,
             Some(r) => {
                 if !same(v0, v1) {
@@ -701,11 +704,20 @@ fn holds_until_parting(
 /// The session box's doors then asked each carrier's stored extent
 /// (`geom_brep::SessionBoxRead::StoredReach`): 106 of the decisions compared are its,
 /// and the checks rose by 88, at every ε row.
+/// Then an edge's limb on a plane stopped asking its distance bound
+/// (`geom_brep::SectionLimbRead::HullSup`, PR 10346: 72 fewer), and more
+/// of a run's ends are read as points (`geom_brep::EndRunRead::At`, PR
+/// 9793: 22 more), at every ε row. The checks pair further, to one that
+/// reads exactly 0 at `p0` and not at `p1`.
+///
+/// Among the checks are 20 of the reader of a loop's turn, for the
+/// sixteen loops tier 3 asks it of: one each, and a second for the four
+/// that run clockwise (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4521, 4149),
+        (4471, 5433),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -837,7 +849,13 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge and of each carrier's stored extent: 3125 compared.
+/// each certified edge and of each carrier's stored extent, and four more
+/// of a run's end (`geom_brep::EndRunRead::At`, PR 9793). A contact's touch
+/// is read once for its record and not found first and read again, three
+/// decisions fewer for each of four: 3115 compared. Which
+/// way a loop turns is no choice among them: its reader records the
+/// answer, and here only what its attempts read, as checks (`topo`'s
+/// `loop_winding::turn`).
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -846,7 +864,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3125,",
+            "compared: 3115,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
@@ -1448,7 +1466,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
             placed.bundle(),
         ),
     );
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &CancelToken::new(),
