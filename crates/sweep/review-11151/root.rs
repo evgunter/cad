@@ -31,5 +31,19 @@ mod band_mixed_corner_reach;
 #[path = "../tests/blend_band_reach_oracle.rs"]
 mod blend_band_reach_oracle;
 
+#[path = "../tests/blend_band_reach.rs"]
+mod blend_band_reach;
+#[path = "../tests/blend_band_reach_rows.rs"]
+mod blend_band_reach_rows;
+#[path = "../tests/band_reads_three_ways.rs"]
+mod band_reads_three_ways;
+#[path = "../tests/blend_per_shell_carry.rs"]
+mod blend_per_shell_carry;
+#[path = "../tests/line_contact_support.rs"]
+mod line_contact_support;
+#[path = "../tests/a_blend_names_a_line_contact_as_its_site.rs"]
+mod a_blend_names_a_line_contact_as_its_site;
+#[path = "../tests/a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
+mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 #[path = "fuzz.rs"]
 mod fuzz;

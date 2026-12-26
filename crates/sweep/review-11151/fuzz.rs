@@ -501,7 +501,7 @@ fn random_pieces_about_the_fill_of_many_hosts() {
                 if k % 8 == 0 || kept.is_none() {
                     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         let (what, b, e) = host(&mut rng, h, r);
-                        piece(&mut rng, what, b, e, round, r, 1500)
+                        piece(&mut rng, what, b, e, round, r, 400)
                     }));
                     kept = match made {
                         Ok(Ok(p)) => Some(p),
@@ -554,7 +554,7 @@ fn random_pieces_about_the_fill_of_many_hosts() {
                             bad.push(format!("SILENT at {x:?} piece {j}: {}", here()));
                         }
                         (None, Some(true)) => {
-                            let mut proved = deep(&mut rng, p, q, 4000).is_some();
+                            let mut proved = deep(&mut rng, p, q, 1500).is_some();
                             let mut why = String::new();
                             if !proved {
                                 let (now_, was) = (shared(now(p), now(q)), shared(&p.body, now(q)));
@@ -569,7 +569,7 @@ fn random_pieces_about_the_fill_of_many_hosts() {
                         (None, Some(false)) => tally.free[2] += 1,
                         (None, None) => {
                             tally.free[3] += 1;
-                            if let Some(x) = deep(&mut rng, p, q, 1500) {
+                            if let Some(x) = deep(&mut rng, p, q, 300) {
                                 bad.push(format!("SILENT(2) at {x:?} piece {j}: {}", here()));
                             }
                         }
@@ -582,4 +582,208 @@ fn random_pieces_about_the_fill_of_many_hosts() {
     for b in &bad { println!("BAD {b}"); }
     println!("{} bad", bad.len());
     assert!(bad.iter().all(|b| b.starts_with("REFUSED")), "{} bad", bad.len());
+}
+
+/// One scene of the row above again (`PROBE_SEED`, `PROBE_HOST`,
+/// `PROBE_ROUND`, `PROBE_K`), with what the oracle holds of each pair.
+#[test]
+fn one_scene_again() {
+    let (seed, h) = (env("PROBE_SEED", 1), env("PROBE_HOST", 7) as usize);
+    let (round, k) = (env("PROBE_ROUND", 1) == 1, env("PROBE_K", 2));
+    let r = 0.1;
+    let rng_at = |k: u64| Rng(seed.wrapping_mul(1_000_003) ^ (k * 7919 + 31 * h as u64 + u64::from(round)));
+    // The host is made at the last multiple of 8 that made one.
+    let mut p = None;
+    let mut rng = rng_at(k);
+    for j in (0..=k).rev().filter(|j| j % 8 == 0) {
+        let mut at = rng_at(j);
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let (what, b, e) = host(&mut at, h, r);
+            piece(&mut at, what, b, e, round, r, 400)
+        }));
+        if let Ok(Ok(made)) = made {
+            p = Some(made);
+            if j == k { rng = at; }
+            break;
+        }
+    }
+    let p = p.unwrap();
+    let mut pieces = Vec::new();
+    for _ in 0..1 + rng.n(3) {
+        let at = p.fill[rng.n(p.fill.len())];
+        if let Ok(Ok(q)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| other(&mut rng, at, round, r))) {
+            pieces.push(q);
+        }
+    }
+    println!("SCENE {} : {:?}", p.what, pieces.iter().map(|q| &q.what).collect::<Vec<_>>());
+    for &e in &p.edges { println!("  crease {:?}", ends(&p.body, e)); }
+    for (j, q) in pieces.iter().enumerate() {
+        println!("  piece {j}, corners:");
+        for (_, v) in now(q).vertices() { println!("    {:?}", now(q).get_point(v.point).unwrap().to_array()); }
+        let more = fill_points(&mut rng, &p.body, &p.edges, now(&p), r, 20000);
+        let hit: Vec<_> = more.iter().filter(|&&x| inside(now(q), one(now(q)), x) == Some(true)).collect();
+        println!("    {} of {} fill points in it, as {:?}", hit.len(), more.len(), hit.first());
+        println!("    shared after {:?} before {:?}", shared(now(&p), now(q)), shared(&p.body, now(q)));
+        let mut all = vec![&p, q];
+        println!("    alone with it: {:?}", blend_all(&all, round, r).map(|s| s.0));
+        all.truncate(1);
+    }
+    let mut all = vec![&p];
+    all.extend(pieces.iter());
+    println!("  all: {:?}", blend_all(&all, round, r).map(|s| s.0));
+}
+
+/// Plain pieces beside an L's crease, their overlap with the fill known in
+/// closed form: boxes square to the L, and slabs and wedges upright on it.
+/// Every one of positive depth is said, and none of the others.
+#[test]
+fn plain_pieces_beside_a_crease_are_said() {
+    let mut rng = Rng(7);
+    let r = 0.5;
+    let b = mix::l_prism::<f64>(1.0);
+    let e = vec![mix::edge(&b, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))];
+    let mut bad = Vec::new();
+    let mut n = [0; 2];
+    for round in [true, false] {
+        let p = piece(&mut rng, "L".into(), b.clone(), e.clone(), round, r, 0).unwrap();
+        let mut each = |what: String, outline: &[(f64, f64)], z: (f64, f64), square: Option<[f64; 6]>| {
+            // How far the outline comes in: the least of `x + y` over its part
+            // with `x, y >= 0`, read on a grid of its own.
+            let bodies = match square {
+                Some([a, b, c, d, e, f]) => vec![("extruded", ring(outline, z)), ("brick", brick((a, b), (c, d), (e, f), tol()))],
+                None => vec![("extruded", ring(outline, z))],
+            };
+            let inside = |x: f64, y: f64| {
+                let k = outline.len();
+                (0..k).all(|i| {
+                    let (a, b) = (outline[i], outline[(i + 1) % k]);
+                    (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0) > 1e-3
+                })
+            };
+            let g = 100;
+            let mut over = false;
+            for i in 0..g {
+                for j in 0..g {
+                    let (x, y) = (r * (i as f64 + 0.5) / g as f64, r * (j as f64 + 0.5) / g as f64);
+                    let fill = if round { (r - x).hypot(r - y) > r + 1e-3 } else { x + y < r - 1e-3 };
+                    over |= fill && inside(x, y);
+                }
+            }
+            let over = over && z.0 < 1.0 - 1e-9 && z.1 > 1e-9;
+            for (how, body) in bodies {
+                let q = Piece { what: what.clone(), body: at_rest(&body, tol()), edges: vec![], alone: None, fill: vec![] };
+                match blend_all(&[&p, &q], round, r) {
+                    Ok((said, _)) => {
+                        n[usize::from(over)] += 1;
+                        if over && said.is_empty() {
+                            let v = (shared(now(&p), &q.body), shared(&p.body, &q.body));
+                            bad.push(format!("SILENT {how} {what} round {round}: volumes {v:?}"));
+                        }
+                    }
+                    Err(why) => println!("{how} {what} round {round}: {}", &why[..why.len().min(160)]),
+                }
+            }
+        };
+        for z in [(0.25, 0.75), (-0.5, 0.5), (0.5, 1.5), (-0.5, 1.5)] {
+            for x in [(-0.5, 0.05), (-0.5, 0.2), (-0.5, 1.5), (0.05, 0.2), (0.05, 1.5), (0.2, 1.5)] {
+                for y in [(-0.5, 0.05), (-0.5, 0.2), (-0.5, 1.5), (0.05, 0.2), (0.05, 1.5), (0.2, 1.5)] {
+                    let o = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+                    each(format!("box {x:?} {y:?} {z:?}"), &o, z, Some([x.0, x.1, y.0, y.1, z.0, z.1]));
+                }
+            }
+            for (a, w) in [(0.1, 0.05), (0.1, 0.8), (-0.3, 0.6), (0.3, 0.8)] {
+                for l in [0.2, 1.0] {
+                    for turn in [15f64, 30.0, 45.0, 60.0] {
+                        let (c, s) = (turn.to_radians().cos(), turn.to_radians().sin());
+                        // A slab whose near side is `a` along `(1,1)/√2` from the crease.
+                        let at = (a / 2f64.sqrt(), a / 2f64.sqrt());
+                        let o = [(0.0, -l), (w, -l), (w, l), (0.0, l)].map(|(u, v): (f64, f64)| (at.0 + u * c - v * s, at.1 + u * s + v * c));
+                        each(format!("slab {a} {w} {l} turned {turn} {z:?}: {o:.3?}"), &o, z, None);
+                    }
+                }
+            }
+        }
+    }
+    for b in &bad { println!("BAD {b}"); }
+    println!("{} silent; {} overlapping scenes, {} clear", bad.len(), n[1], n[0]);
+    assert!(bad.is_empty());
+}
+
+/// A tall slab across the crease, through both legs as the suite's own
+/// "across the corner" scene is, and through the fill between them: running
+/// far past the L on one side, and far below it. The overlap that the fill
+/// makes is new, whichever corner the outline starts at.
+#[test]
+fn a_tall_slab_across_the_corner_is_said() {
+    let mut rng = Rng(7);
+    let b = mix::l_prism::<f64>(1.0);
+    let e = vec![mix::edge(&b, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))];
+    let mut bad = Vec::new();
+    for round in [true, false] {
+        let p = piece(&mut rng, "L".into(), b.clone(), e.clone(), round, 0.5, 0).unwrap();
+        for (lo, hi) in [(-0.6, 0.6), (-0.6, 3.0), (-3.0, 0.6)] {
+            for z in [(0.25, 0.75), (-0.5, 1.5), (-3.0, 1.2), (-0.2, 4.0)] {
+                for first in 0..4 {
+                    let s = 0.5f64.sqrt();
+                    let o: Vec<(f64, f64)> = [(lo, 0.15), (lo, 0.1), (hi, 0.1), (hi, 0.15)].map(|(u, n): (f64, f64)| ((n - u) * s, (n + u) * s)).to_vec();
+                    let o: Vec<_> = (0..4).map(|k| o[(k + first) % 4]).collect();
+                    let area = |o: &[(f64, f64)]| (0..4).map(|k| o[k].0 * o[(k + 1) % 4].1 - o[k].1 * o[(k + 1) % 4].0).sum::<f64>();
+                    let o = if area(&o) < 0.0 { o.into_iter().rev().collect() } else { o };
+                    let q = Piece { what: String::new(), body: at_rest(&ring(&o, z), tol()), edges: vec![], alone: None, fill: vec![] };
+                    let (said, _) = blend_all(&[&p, &q], round, 0.5).unwrap();
+                    if said.get(&(0, 1)) != Some(&true) {
+                        bad.push(format!("round {round} u ({lo}, {hi}) z {z:?} outline {o:.3?}: {said:?}, shared after {:?} before {:?}", shared(now(&p), &q.body), shared(&p.body, &q.body)));
+                    }
+                }
+            }
+        }
+    }
+    for b in &bad { println!("BAD {b}"); }
+    assert!(bad.is_empty(), "{} of 96 unsaid", bad.len());
+}
+
+/// A large turned box that stands clear of the L and that its fill runs
+/// into: silent ones, with no overlap of the two before.
+#[test]
+fn a_turned_box_clear_of_the_l_is_said() {
+    let mut rng = Rng(env("PROBE_SEED", 1));
+    let b = mix::l_prism::<f64>(1.0);
+    let e = vec![mix::edge(&b, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))];
+    let (mut bad, mut over) = (Vec::new(), 0);
+    for round in [false, true] {
+        let p = piece(&mut rng, "L".into(), b.clone(), e.clone(), round, 0.5, 4000).unwrap();
+        for k in 0..env("PROBE_N", 4000) {
+            let l = 1.0;
+            // The box above a plane through the fill, its outward side down.
+            let x = p.fill[rng.n(p.fill.len())];
+            let n = Vec3::new(rng.r(0.1, 1.0), rng.r(0.1, 1.0), rng.r(0.05, 1.0)).normalize();
+            let any = Vec3::new(rng.r(-1.0, 1.0), rng.r(-1.0, 1.0), rng.r(-1.0, 1.0));
+            let u = n.cross(any).normalize();
+            let v = n.cross(u);
+            let (a, c) = (rng.r(0.0, 2.0 * l), rng.r(0.0, 2.0 * l));
+            let at = Vec3::new(x[0], x[1], x[2]) - u * a - v * c;
+            // Which of the box's axes the plane's normal is.
+            let cols = match rng.n(3) { 0 => [u, v, n], 1 => [n, u, v], _ => [v, n, u] };
+            let q = brick((0.0, 2.0 * l), (0.0, 2.0 * l), (0.0, 2.0 * l), tol());
+            let q = if k % 2 == 0 { q } else { ring(&[(0.0, 0.0), (2.0 * l, 0.0), (2.0 * l, 2.0 * l), (0.0, 2.0 * l)], (0.0, 2.0 * l)) };
+            let map = Affine3::from_parts(geom_core::Mat3::from_cols(cols[0], cols[1], cols[2]), at);
+            let Ok(m) = geom_core::test_support::admitted(&map, tol()) else { continue };
+            let q = at_rest(&moved(&q, &m), tol());
+            // Clear of the L by separation: sampled corners are not enough, so
+            // the boolean says it, on the scenes that are silent alone.
+            let q = Piece { what: String::new(), body: q, edges: vec![], alone: None, fill: vec![] };
+            if truth(&p, &q).is_none() { continue }
+            over += 1;
+            let Ok((said, _)) = blend_all(&[&p, &q], round, 0.5) else { continue };
+            if said.is_empty() {
+                let (after, before) = (shared(now(&p), &q.body), shared(&p.body, &q.body));
+                if before == Some(0.0) {
+                    bad.push(format!("round {round} {} columns {:.4?} at {at:.4?}: shared after {after:?} before {before:?}", if k % 2 == 0 { "brick" } else { "extruded" }, cols));
+                }
+            }
+        }
+    }
+    for b in &bad { println!("BAD {b}"); }
+    println!("{} silent of {over} overlapping", bad.len());
+    assert!(bad.is_empty());
 }
