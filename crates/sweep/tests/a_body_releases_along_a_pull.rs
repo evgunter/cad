@@ -1317,6 +1317,37 @@ fn torus_slivers<T: Lane>() {
         let name = format!("a ring over another by {over} of ε");
         row(&name, &part, Y, true, says);
     }
+    // Clear of it by half as far as a tilt, or a step aside, brings the one
+    // over the other. Two bodies that a line can enter twice, by less than
+    // is refuted.
+    let clear = 5.0 * eps();
+    let high = ring::<T>(1.5 + clear, 0.2, 0.8);
+    let part = beside(ring::<T>(1.0, 0.3, 0.0), high);
+    let tilt = 2.0 * clear / 0.8;
+    row("a ring clear of another", &part, Y, true, Says::Proven);
+    let tilted = [tilt, 1.0, 0.0];
+    row(
+        "a ring tilted over another",
+        &part,
+        tilted,
+        true,
+        Says::Open,
+    );
+    let step = Vec3::new(2.0 * clear, 0.0, 0.0).map(T::from_f64);
+    let aside = |part: Part<T>| {
+        let by = topo::Isometry::Proper(geom_core::RigidMotion::translation(step).unwrap());
+        let body = topo::FinishedBody::moved_by(&part.body, &by, tol());
+        Part::new(
+            body.expect("it moves").into_raw(),
+            (part.middle, part.far),
+            move |[x, y, z]| (part.holds)([x - 2.0 * clear, y, z]),
+        )
+    };
+    let part = beside(
+        ring::<T>(1.0, 0.3, 0.0),
+        aside(ring::<T>(1.5 + clear, 0.2, 0.8)),
+    );
+    row("a ring stepped over another", &part, Y, true, Says::Open);
 
     // A sixth of a turn of a wheel, pulled so that its side and the one end
     // lean along the pull, and a sliver of the side by the other end leans

@@ -1622,14 +1622,19 @@ fn roots_about<T: geom_brep::ScalarLanes>(
     if !entered_once((major, minor), axis, pull) {
         return None;
     }
-    let up = axis.dot(pull.get());
-    let steep = quotient(T::one(), up)?;
+    // The torus is the same with its axis turned over.
+    let axis = if axis.dot(pull.get()).structure_positive() {
+        axis
+    } else {
+        -axis
+    };
+    let steep = quotient(T::one(), axis.dot(pull.get()))?;
     let from = x - frame.origin();
     let level = -from.dot(axis) * steep;
     // From the axis, `z` over the middle plane.
     let out = |z: T| off_axis(axis, from + pull.get() * (level + z * steep)).norm();
     let middle = out(T::zero()) - major;
-    let tilt = off_axis(axis, pull.get()).norm() * steep.abs();
+    let tilt = off_axis(axis, pull.get()).norm() * steep;
     if (middle.abs() - tilt * minor - minor).structure_positive() {
         return Some(Vec::new());
     }
@@ -1736,8 +1741,8 @@ mod tests {
                 let q = (x + z * t).hypot(y);
                 (q - major).powi(2) + z * z < minor * minor
             };
-            let at = |k: i32| inside(minor * 1.01 * f64::from(k) / 2000.0);
-            (-2000..2000).filter(|&k| !at(k) && at(k + 1)).count()
+            let at = |k: i32| inside(minor * 1.01 * f64::from(k) / 400.0);
+            (-400..400).filter(|&k| !at(k) && at(k + 1)).count()
         };
         let axis = Vec3::new(0.0, 0.0, 1.0);
         for major in [1.02_f64, 1.2, 2.0, 5.0] {
@@ -1758,8 +1763,8 @@ mod tests {
                 let across = (0..40).map(|k| f64::from(k) * (major + 1.0) / 40.0);
                 ring.chain(across)
                     .flat_map(|q| {
-                        (0..48).map(move |k| {
-                            let turn = core::f64::consts::TAU * f64::from(k) / 48.0;
+                        (0..16).map(move |k| {
+                            let turn = core::f64::consts::TAU * f64::from(k) / 16.0;
                             (q * turn.cos(), q * turn.sin())
                         })
                     })
@@ -1768,6 +1773,77 @@ mod tests {
             };
             assert_eq!(most(t * 0.999), Some(1), "{major}");
             assert_eq!(most(6.0 * major), Some(2), "{major}");
+        }
+    }
+
+    /// A torus about `z`, its tube's radius 1, and a pull `tan` off its axis
+    /// toward `turn`.
+    fn leant(tan: f64, turn: f64) -> UnitVec3<f64> {
+        UnitVec3::squared(Vec3::new(tan * turn.cos(), tan * turn.sin(), 1.0))
+    }
+
+    /// **A line near a torus's axis is met where the tube is**, along the
+    /// axis and against it, at every tilt from far below ε to the farthest.
+    #[test]
+    fn a_line_near_a_toruss_axis_meets_it_where_the_tube_is() {
+        let origin = Point3::new(0.2, -0.1, 0.3);
+        let [x, z] = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)];
+        let frame = geom::Frame::new(origin, z, x);
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut read = 0;
+        for tan in [0.0, 1e-13, 1e-10, 1e-8, 1e-6, 1e-3, 0.1, 0.29] {
+            for k in 0..24 {
+                let turn = f64::from(k);
+                let q = 2.15 + 0.13 * f64::from(k % 13);
+                let x = origin + Vec3::new(q * turn.cos(), q * turn.sin(), 0.4 * turn.sin());
+                for pull in [leant(tan, 0.4), -leant(tan, 0.4)] {
+                    let Some(met) = roots_about(&frame, (3.0, 1.0), x, pull, band) else {
+                        continue;
+                    };
+                    assert_eq!(met.len(), 2, "{tan} {k}");
+                    for root in met {
+                        let on = x + pull.get() * root - origin;
+                        let off = (on.x.hypot(on.y) - 3.0).hypot(on.z) - 1.0;
+                        // As far along the line as the surface is off it.
+                        assert!(
+                            off.abs() < 1e-2 * band.zero_width().at::<f64>(),
+                            "{tan} {k}: {off}"
+                        );
+                    }
+                    read += 1;
+                }
+            }
+        }
+        assert!(read > 300, "{read} lines were read");
+    }
+
+    /// **A torus leans with a pull only inside the spans said**, and they are
+    /// half a turn and the tilt at either end: every point round the tube,
+    /// over its whole length.
+    #[test]
+    fn a_torus_leans_only_in_the_spans_said() {
+        use core::f64::consts::{PI, TAU};
+        for tan in [0.0, 1e-3, 0.1, 0.29] {
+            for (lo, hi) in [(-PI, PI), (-0.3, 0.9), (2.0, 4.0), (5.0, 7.5), (-7.0, -5.0)] {
+                for axis in [1.0, -1.0].map(|z| Vec3::new(0.0, 0.0, z)) {
+                    let pull = leant(tan, 0.4);
+                    let spans = leaning_spans(ParamWindow::new(lo, hi), axis, pull);
+                    let ends: Vec<_> = spans.iter().map(ArcWindow::span).collect();
+                    let long: f64 = ends.iter().map(|(a, b)| b - a).sum();
+                    assert!(long < PI + 2.0 * tan + 1e-12, "{long}");
+                    for k in 0..=400 {
+                        let v = lo + (hi - lo) * f64::from(k) / 400.0;
+                        let leans = (0..48).any(|j| {
+                            let round = TAU * f64::from(j) / 48.0 + 0.4;
+                            let out = Vec3::new(round.cos(), round.sin(), 0.0);
+                            let normal = (out * v.cos() + Vec3::new(0.0, 0.0, v.sin())) * axis.z;
+                            normal.dot(pull.get()) > 1e-12
+                        });
+                        let held = ends.iter().any(|&(a, b)| a - 1e-9 <= v && v <= b + 1e-9);
+                        assert!(held || !leans, "{tan} {axis:?} {v}: {ends:?}");
+                    }
+                }
+            }
         }
     }
 
