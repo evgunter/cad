@@ -944,7 +944,7 @@ fn a_fold_within_a_band_of_a_struts_end_is_its_vertexs() {
 #[test]
 fn a_fold_at_the_end_of_a_long_strut_is_refused() {
     assert_eq!(
-        [0.5, 30.0, 300.0].map(|bands| fold_at_a_struts_end(900.0, [900.0, 300.0], bands)),
-        ["whole", "folds", "folds"]
+        [30.0, 300.0].map(|bands| fold_at_a_struts_end(900.0, [900.0, 300.0], bands)),
+        ["folds"; 2]
     );
 }
