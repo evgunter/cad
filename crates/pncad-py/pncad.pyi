@@ -5267,7 +5267,7 @@ class Doc:
         gives, as one profile node in `body`'s space; nothing is
         placed. `outline` is a `ClosedLoop` (as `Node.profile` takes
         one) or a traced `Chain` (as `Node.drawn_profile` takes one),
-        or a list of them, outer first; `traced` is the faces of that
+        or a list of them, in any order; `traced` is the faces of that
         space a chain reads the trace of, each `(body, name)`, by its
         place in the list. `face` is opaque name text from
         `Evaluation.all_faces` / `select`; on one member of a family,

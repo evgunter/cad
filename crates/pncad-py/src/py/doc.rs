@@ -1955,7 +1955,7 @@ impl Doc {
     /// gives, as one profile node in `body`'s space. Nothing is placed.
     /// `outline` is a closed loop (as `Node.profile` takes one) or a
     /// traced chain (as `Node.drawn_profile` takes one), or a list of
-    /// them, outer first; `traced` is the faces of that space a chain
+    /// them, in any order; `traced` is the faces of that space a chain
     /// reads the trace of, each `(body, name)`, by its place in the
     /// list. `face` is one of the opaque texts `Evaluation.all_faces` /
     /// `select` answered with.
@@ -3132,7 +3132,7 @@ fn loops_from_outline(
     }
 }
 
-/// **The loops a profile drawn on a face draws**, outer first: each a
+/// **The loops a profile drawn on a face draws**, in any order: each a
 /// closed loop of the paths vocabulary or a traced chain, one or a
 /// list. A chain's arguments are checked at their slots as
 /// `Node.drawn_profile` checks them, a refusal naming the loop by its
