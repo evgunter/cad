@@ -2,3 +2,5 @@
 
 - arm byte 46: below 86, so three designers
 - label byte 162: mod 3 is 0, so Fable is A; Opus is B and C
+
+- Tokens, first report: A 179106, B 326380
