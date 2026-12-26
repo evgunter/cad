@@ -120,7 +120,9 @@
 //! lane, on a planar face the split divides, or on a ruling section, a
 //! self-loop is a lone site, and is `mef`'s self-loop with no carrier
 //! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
-//! self-loop: its two ends coincide along the ruling, which refuses.
+//! self-loop: its two ends coincide along the ruling, which refuses. Nor
+//! has a cone's parabola or hyperbola, which comes back to no point of it:
+//! its arc of no length does not mint, which refuses.
 
 use crate::loop_winding::turn::Region;
 use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
@@ -810,7 +812,6 @@ impl JoinError {
             | Self::RunImageNotYet { .. }
             | Self::SingularTurn { .. }
             | Self::SectionUnresolved { .. }
-            | Self::OpenConicChord { .. }
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::SectionArcTangent { .. }
             | Self::SingleSiteSectionLoop { .. } => Ok(Refusal::Limit),
@@ -843,6 +844,8 @@ impl JoinError {
             | Self::SectionLoopUndecided { .. }
             | Self::SectionInvariant { .. }
             | Self::RunImageIncidence { .. } => Err(Aborts),
+            // The mint's own standing, per its cause.
+            Self::OpenConicChord { source, .. } => source.refusal(),
             // The table's own standing, per its cause.
             Self::Section { source, .. } => source.refusal(),
         }
@@ -1133,12 +1136,23 @@ impl JoinError {
                     read_at(source, at)
                 )
             }
-            Self::OpenConicChord { conic, source, .. } => write!(
-                f,
-                "the plane cuts the cone face along {}, whose arc could not be made: {source}. \
-                 Recourse: move the plane, or tilt it so it cuts the cone all the way round",
-                conic.named()
-            ),
+            // A limit's way round is another plane; what no plane moves ends
+            // as the mint ends it.
+            Self::OpenConicChord { conic, source, .. } => {
+                let ending = match source {
+                    geom_brep::ConicArcError::Carrier(_) => source.recourse(),
+                    _ => {
+                        "Recourse: move the plane, or tilt it so it cuts the cone all the way \
+                         round"
+                    }
+                };
+                write!(
+                    f,
+                    "the plane cuts the cone face along {}, whose arc could not be made: \
+                     {source}. {ending}",
+                    conic.named()
+                )
+            }
             Self::SectionInvariant { face, what } => {
                 write!(f, "curved-section invariant at face {face}: {what}")
             }
@@ -2432,20 +2446,18 @@ fn chord_arc<T: Decide>(
 /// [`JoinError::Escalated`] where the branch or an end is read in the
 /// band; [`JoinError::OpenConicChord`] for the mint's other refusals, two
 /// ends on two branches among them.
-fn open_conic_arc<T: Decide>(
+pub(crate) fn open_conic_arc<T: Decide>(
     section: &geom_brep::OpenConicSection<T>,
     face: FaceKey,
     (p1, p2): (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<(StatedCurve<T>, T, T), JoinError> {
-    let carrier = section
+    let arc = section
         .branch_at(p1, band)
-        .and_then(|branch| branch.arc(p1, p2, band))
+        .and_then(|branch| branch.arc_spline(p1, p2, band))
         .map_err(|e| open_conic_refusal(face, section, e))?;
-    let geom::Curve3::Nurbs(net) = &carrier else {
-        unreachable!("an open conic's arc is minted as a NURBS curve")
-    };
-    let (t0, t1) = net.knot_values().domain();
+    let (t0, t1) = arc.knot_values().domain();
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(arc));
     Ok((StatedCurve::new(carrier), t0, t1))
 }
 
@@ -2874,7 +2886,8 @@ fn dihedral_sine<T: Decide>(
 /// (the mef/mekr `he_plus` direction): `None` for planar faces and
 /// for ruling sections (the straight chord IS the honest carrier —
 /// the M3 lane, bit-identical), `Some(spec)` with the C5 conic arc
-/// for curved faces.
+/// for a curved face's closed section, and the exact arc of the branch
+/// ([`open_conic_arc`]) for a cone's parabola or hyperbola.
 ///
 /// The conic lane (M5 PR 5):
 ///
@@ -2888,7 +2901,11 @@ fn dihedral_sine<T: Decide>(
 ///    leaving `u1` along `leave`, the section's direction of departure
 ///    there as the lane that paired the chord's ends decided it
 ///    ([`Leave`], [`arc_leaving_as`]). Which arc lies in the face is the
-///    pairing's answer; the chord does not ask the face again. A
+///    pairing's answer; the chord does not ask the face again. An
+///    open conic has one arc between two points, and reads no `leave`:
+///    a chord on it from a vertex to itself or to a copy of its site is
+///    an arc of no length, which the mint refuses
+///    ([`JoinError::OpenConicChord`]). On a closed conic, a
 ///    chord from a vertex to itself or to a copy of its site
 ///    ([`same_site`]) is the whole conic, run the same way; on
 ///    a ruling section, and in the plane × plane and along-edge lanes,
@@ -3101,9 +3118,6 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             ],
             band,
         )?),
-        // An open curve comes back to no point of it: a lone site, as on
-        // a ruling.
-        SectionCase::Open(_) if u1 == u2 => return Ok(None),
         SectionCase::Open(section) => ChordSection::Open(section),
     };
     let p1 = body.resolve_vertex_point(u1, Proven);
@@ -7507,6 +7521,17 @@ mod wall_ring_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    /// A section case's name, for a failed row's message.
+    fn case_name<T: Decide>(case: &SectionCase<T>) -> &'static str {
+        match case {
+            SectionCase::Straight(_) => "straight",
+            SectionCase::Tangent(_) => "tangent",
+            SectionCase::Conic(_) => "conic",
+            SectionCase::Open(_) => "open conic",
+            SectionCase::Loops { .. } => "loops",
+        }
+    }
     use crate::entity::FaceKey;
     use geom_core::Tol;
 
@@ -7785,13 +7810,7 @@ mod tests {
                     }))
                 ),
                 "stored {along} m along: the tangent ruling, got {:?}",
-                got.map(|w| w.map(|w| match w.case {
-                    SectionCase::Straight(_) => "straight",
-                    SectionCase::Tangent(_) => "tangent",
-                    SectionCase::Conic(_) => "conic",
-                    SectionCase::Open(_) => "open conic",
-                    SectionCase::Loops { .. } => "loops",
-                }))
+                got.map(|w| w.map(|w| case_name(&w.case)))
             );
         }
     }
@@ -7848,13 +7867,7 @@ mod tests {
                             if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                     ),
                     "h = {h}, k = {k}: an in-band tilt must escalate, got {:?}",
-                    got.map(|w| w.map(|w| match w.case {
-                        SectionCase::Straight(_) => "straight",
-                        SectionCase::Tangent(_) => "tangent",
-                        SectionCase::Conic(_) => "conic",
-                        SectionCase::Open(_) => "open conic",
-                        SectionCase::Loops { .. } => "loops",
-                    }))
+                    got.map(|w| w.map(|w| case_name(&w.case)))
                 );
             }
         }
@@ -7915,13 +7928,7 @@ mod tests {
                         if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                 ),
                 "k = {k}: an in-band tilt must escalate, got {:?}",
-                got.map(|w| w.map(|w| match w.case {
-                    SectionCase::Straight(_) => "straight",
-                    SectionCase::Tangent(_) => "tangent",
-                    SectionCase::Conic(_) => "conic",
-                    SectionCase::Open(_) => "open conic",
-                    SectionCase::Loops { .. } => "loops",
-                }))
+                got.map(|w| w.map(|w| case_name(&w.case)))
             );
         }
     }
@@ -7964,13 +7971,7 @@ mod tests {
                         if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                 ),
                 "φ = {phi}, k = {k}: an in-band tilt over the rim must escalate, got {:?}",
-                got.map(|w| w.map(|w| match w.case {
-                    SectionCase::Straight(_) => "straight",
-                    SectionCase::Tangent(_) => "tangent",
-                    SectionCase::Conic(_) => "conic",
-                    SectionCase::Open(_) => "open conic",
-                    SectionCase::Loops { .. } => "loops",
-                }))
+                got.map(|w| w.map(|w| case_name(&w.case)))
             );
         }
     }
@@ -8030,13 +8031,7 @@ mod tests {
                         }))
                     ),
                     "r = {r}, k = {k}: the ruling pair, got {:?}",
-                    got.map(|w| w.map(|w| match w.case {
-                        SectionCase::Straight(_) => "straight",
-                        SectionCase::Tangent(_) => "tangent",
-                        SectionCase::Conic(_) => "conic",
-                        SectionCase::Open(_) => "open conic",
-                        SectionCase::Loops { .. } => "loops",
-                    }))
+                    got.map(|w| w.map(|w| case_name(&w.case)))
                 );
             }
         }
@@ -8094,13 +8089,7 @@ mod tests {
                             }))
                         ),
                         "k = {k}: the patch's rulings, got {:?}",
-                        got.map(|w| w.map(|w| match w.case {
-                            SectionCase::Straight(_) => "straight",
-                            SectionCase::Tangent(_) => "tangent",
-                            SectionCase::Conic(_) => "conic",
-                            SectionCase::Open(_) => "open conic",
-                            SectionCase::Loops { .. } => "loops",
-                        }))
+                        got.map(|w| w.map(|w| case_name(&w.case)))
                     );
                 }
             },
@@ -8262,13 +8251,7 @@ mod tests {
                     }))
                 ),
                 "{degrees}° off the axis: a conic, got {:?}",
-                got.map(|w| w.map(|w| match w.case {
-                    SectionCase::Straight(_) => "straight",
-                    SectionCase::Tangent(_) => "tangent",
-                    SectionCase::Conic(_) => "conic",
-                    SectionCase::Open(_) => "open conic",
-                    SectionCase::Loops { .. } => "loops",
-                }))
+                got.map(|w| w.map(|w| case_name(&w.case)))
             );
         }
     }
@@ -8329,13 +8312,7 @@ mod tests {
                     if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
             ),
             "the tilt over the face from the hinge station is in the band, got {:?}",
-            got.map(|w| w.map(|w| match w.case {
-                SectionCase::Straight(_) => "straight",
-                SectionCase::Tangent(_) => "tangent",
-                SectionCase::Conic(_) => "conic",
-                SectionCase::Open(_) => "open conic",
-                SectionCase::Loops { .. } => "loops",
-            }))
+            got.map(|w| w.map(|w| case_name(&w.case)))
         );
     }
 

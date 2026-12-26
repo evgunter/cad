@@ -47,8 +47,9 @@
 //!   where the carrier is rational. Its Bernstein form over a piece of
 //!   the edge bounds it there. A spline carrier is a fit, on both faces
 //!   within its tolerance and not by construction, so it holds no exact
-//!   points of a tangency: only a crossing is taken from it
-//!   ([`contact_over`]).
+//!   points of a tangency: only a crossing is taken from it, but of two
+//!   planes, and of one surface on both sides, a touch too, which holds
+//!   wherever it runs ([`contact_held`]).
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge, a
 //!   line, a spline or a circle, is one side of each chart's domain. `det(C′, D₊,
 //!   D₋)`, each `D` that chart's derivative across its row, is a
@@ -4314,7 +4315,11 @@ pub(crate) fn contact_over<T: Decide>(
 /// An edge of a screw's wall is read off its section ([`crate::screw_contact`]).
 /// A spline carrier between two analytic faces is a fit, on them within
 /// its tolerance and not by construction, so a touch along one is no
-/// proof (C7) and is `None` too: only its crossings are read. A reading
+/// proof (C7) and is `None` too: only its crossings are read. **Two planes,
+/// and one surface on both sides, are the exceptions**: two planes' normals
+/// are the same at every point, and a surface touches itself at each of
+/// its own, so the touch owes nothing to where the fit runs, and stands. A
+/// surface is one by its stored values, each a point. A reading
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
@@ -4336,6 +4341,14 @@ pub(crate) fn contact_held<T: Decide>(
     }
     let fitted =
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
+    let [(plus, _), (minus, _)] = faces;
+    let planes = matches!(
+        (plus, minus),
+        (Surface::Plane { .. }, Surface::Plane { .. })
+    );
+    // One value, and a point: two boxes alike may hold two surfaces.
+    let one = |x: T, y: T| x.same_value(y) && (x - x).same_value(T::zero());
+    let anywhere = planes || plus.shares_content_by(minus, one);
     let arc = faces
         .iter()
         .any(|&(_, image)| image.is_some_and(HeldImage::is_arc_rim));
@@ -4347,7 +4360,7 @@ pub(crate) fn contact_held<T: Decide>(
         None | Some(Err(_)) => false,
         Some(Ok(Contact::Crossing(_) | Contact::Crossings { .. })) => true,
         Some(Ok(Contact::Mixed { sign, .. })) => *sign || !fitted,
-        Some(Ok(Contact::Touching)) => !fitted,
+        Some(Ok(Contact::Touching)) => !fitted || anywhere,
     };
     if answers {
         read.splice()
@@ -5692,8 +5705,9 @@ mod tests {
         fn case<T: Decide + Debug>() {
             let xs = [0.0, 0.5, 1.0].map(|x| [x, 0.0, 0.0]);
             let carrier = spline::<T>(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2, &xs);
+            let resting = cylinder([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0);
             let bracket = geom_core::k_stats::Bracket::open();
-            let got = read_spline([&floor(), &floor()], &carrier);
+            let got = read_spline([&resting, &floor()], &carrier);
             let log = bracket.finish();
             assert!(got.is_none(), "{}: {got:?}", T::NAME);
             assert!(log.verdicts.is_empty(), "{}: {:?}", T::NAME, log.verdicts);
@@ -6088,14 +6102,16 @@ mod tests {
     /// **A spline carrier between two analytic faces reads crossings, span
     /// by span, and no touch.** A quadratic along the `x` axis whose speed
     /// jumps at a double knot. A plane leaning off the floor crosses it on
-    /// both spans, the knot a cut. A second floor touches along it, which
+    /// both spans, the knot a cut. A second floor touches along it wherever
+    /// it runs. A cylinder resting on the floor touches along it too, which
     /// a fit does not prove, and a span between two others that stays at one
     /// point has no tangent but its rounding's:
     /// both are left to the turn bound.
-    /// Red where the spline carrier is not read, where its touch is taken,
-    /// and where a span with no tangent reads one.
+    /// Red where the spline carrier is not read, where a curved face's
+    /// touch is taken or two planes' is not, and where a span with no
+    /// tangent reads one.
     #[test]
-    fn a_spline_carrier_reads_crossings_and_no_touch() {
+    fn a_spline_carrier_reads_crossings_and_two_planes_touch() {
         fn cases<T: Decide + Debug>() {
             let halved = [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
             let xs = [0.0, 0.3, 0.6, 0.7, 1.0].map(|x| [x, 0.0, 0.0]);
@@ -6108,7 +6124,22 @@ mod tests {
                 T::NAME
             );
             let got = read_spline([&floor(), &floor()], &carrier);
+            assert!(
+                got.as_ref().is_some_and(touching),
+                "{}: one plane twice: {got:?}",
+                T::NAME
+            );
+            let resting = cylinder([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0);
+            let got = read_spline([&resting, &floor()], &carrier);
             assert!(got.is_none(), "{}: a touch: {got:?}", T::NAME);
+            // The carrier runs along a ruling of the cylinder, so it is on it.
+            let got = read_spline([&resting, &resting], &carrier);
+            assert_eq!(
+                got.as_ref().is_some_and(touching),
+                T::NAME != geom_core::Dual64::NAME,
+                "{}: one cylinder twice: {got:?}",
+                T::NAME
+            );
             // The middle span's points one point, its weights not: its
             // derivative is rounding.
             let still = [0.0, 0.3, 0.7, 0.7, 0.7, 0.8, 1.0].map(|x| p([x, 0.0, 0.0]));

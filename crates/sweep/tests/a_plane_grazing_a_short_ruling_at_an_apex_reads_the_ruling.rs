@@ -25,7 +25,7 @@
 
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::splitting::{SplitPart, split};
+use topo::splitting::{SplitError, SplitPart, split};
 
 const R2: f64 = std::f64::consts::SQRT_2;
 
@@ -124,7 +124,7 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
             if eps == 1e-9 {
                 "Join(Section"
             } else {
-                "Join(DegenerateSection"
+                "Join(OpenConicChord"
             }
         }
         ("cone", "along") => "Join(SectionInvariant",
@@ -170,6 +170,14 @@ fn reads_its_table(
                     "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
                     format!("{got:?}")
                 );
+                // A hyperbola so flat that its closed form overflows.
+                if let Err(SplitError::Join(topo::JoinError::OpenConicChord { source, .. })) = &got
+                {
+                    assert!(
+                        matches!(source, geom_brep::ConicArcError::NotFinite),
+                        "{name}, turned {c}·ε {how} the ruling: {source:?}"
+                    );
+                }
                 read += 1;
             }
         }
