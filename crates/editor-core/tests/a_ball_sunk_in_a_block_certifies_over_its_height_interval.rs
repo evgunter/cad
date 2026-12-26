@@ -63,7 +63,7 @@ fn sunk(op: Op, within: f64) -> ProfileDoc {
     let ball = revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([0.0, -0.5])),
+            ProgramStep::Start(len2([0.0, -0.5])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, 0.5])),
                 b: scl(1.0),
