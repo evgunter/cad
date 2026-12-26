@@ -1570,7 +1570,7 @@ mod tests {
         let p = Interval::point;
         let q = Vec3::new(far[0], far[1], far[2]).map(p);
         let d = dir.get().map(p);
-        let off = (q.cross(d).norm() / d.norm()).lo();
+        let off = certified_lo(q.cross(d).norm() / d.norm());
         assert!(off > 1e-13, "the premise: {off:e}");
         assert!(
             (off..1e-12).contains(&residual),

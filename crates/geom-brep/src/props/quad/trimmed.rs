@@ -7255,7 +7255,8 @@ mod tests {
         let mean_width = 0.5 / (2.0 + 1.04f64.sqrt());
         // Where each control point stands along the chord: at its Greville
         // abscissa where the row states none.
-        let rows: [(&str, f64, Vec<f64>, Option<Vec<f64>>); 5] = [
+        type Row = (&'static str, f64, Vec<f64>, Option<Vec<f64>>);
+        let rows: [Row; 5] = [
             (
                 "from rest",
                 0.027,
