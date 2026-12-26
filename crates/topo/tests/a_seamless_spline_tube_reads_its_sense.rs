@@ -230,15 +230,13 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 }
 
 /// **A cup whose one loop winds its wall is refused at check 6**: the tube
-/// with its roof drawn to a point. Its one loop bounds nothing on the chart
-/// until the side that is a point closes it, and that is not read, so no
-/// side is. No sound body is lost by it: the point is a chart singularity,
-/// and off every vertex, so that is refused as well.
+/// with its roof drawn to a point. Its one loop bounds nothing on the chart:
+/// the point would close it, and no vertex stands there for the loop to turn
+/// at. No sound body is lost by it: the point is a chart singularity off every
+/// vertex, so that is refused as well.
 ///
 /// *Breaks if* a face whose windings do not sum to zero passes check 6, or
-/// the cup's point stops refusing: then a sound cup may exist, and its side
-/// has to be read
-/// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
+/// the cup's point stops refusing.
 #[test]
 fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
     let (body, wall) = cup(false);
@@ -322,25 +320,38 @@ fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
     (body, seed.face)
 }
 
-/// **A cup whose point is a vertex passes tier 3 but for its side**: a wrap
-/// edge runs up its wall to the point, its tip on the chart's collapsed side,
-/// so no singularity stands off a vertex, and check 6 is alone in refusing it
-/// at the door that makes no check 7. Its joints' windings do not sum to
-/// zero, the collapsed side being no edge.
+/// **A cup whose point is a vertex rests, and its flip is refused for its
+/// side**: a wrap edge runs up its wall to the point, and there the loop turns
+/// once about it on the wall's side, which undoes the rim's lap. Under the
+/// other bit it turns the other way, and its laps add. The volume is a cone's
+/// on the section, a square of side 2 less a sixth of a square metre at each
+/// corner.
 ///
-/// *Breaks if* the wall's side is read: then the row holds the honest cup to
-/// `Ok` here, and its flip to `CurvedSenseInverted`.
+/// *Breaks if* the turn at the point is not read, or not on the face's side.
 #[test]
-fn a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone() {
+fn a_cup_with_a_vertex_at_its_point_rests_and_its_flip_does_not() {
     let (body, wall) = cup(true);
-    assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
-    let found = topo::geometric(&body, tol()).map(|_| ()).err();
+    let flipped = body.flipped_face_sense_for_tests(wall, tol()).unwrap();
+    let found = topo::geometric(&flipped, tol()).map(|_| ()).err();
     assert_eq!(
         found.unwrap_or_default(),
-        [ValidationError::CurvedSideUnread {
-            face: wall,
-            why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
-        }]
+        [
+            ValidationError::CurvedSideUnread {
+                face: wall,
+                why: topo::CurvedSideWhy::Unlifted,
+            },
+            ValidationError::Pcurve {
+                finding: topo::pcurves::PcurveMintError::LoopNotClosed { face: wall },
+            },
+        ]
+    );
+    let done = topo::test_support::finished("the cup", body, tol());
+    let read = topo::test_support::pinned_volume("the cup", &done, tol());
+    let off = (read.volume - 20.0 / 9.0).abs();
+    assert!(
+        off <= read.volume_pad + 1e-12 && read.volume_pad < 1e-6,
+        "{off:e} off, half-width {:e}",
+        read.volume_pad
     );
 }
 

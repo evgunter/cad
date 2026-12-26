@@ -90,3 +90,13 @@ winds the wall. Its side is not read under either bit. Two are built in
 Reading the collapsed side as the run that closes the chain is what ends it.
 P3 still fits: no operation is known to build such a cup, and check 7 has to
 learn its volume before one could finish.
+
+## The sound cup rests (2026-12-26, SPLINEWALL)
+
+A joint at a net's pole now holds the face's turn about it
+(`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`), so
+the cup's one loop, up the wrap edge, about the point and back, closes on the
+chart. The cup with a vertex at its point finishes at its closed-form volume,
+and its flip is refused (`CurvedSideUnread`, `Unlifted`). The cup with no
+vertex there is still refused for the singularity. That is the last case this
+row names; closing it is RESTFRONT's.
