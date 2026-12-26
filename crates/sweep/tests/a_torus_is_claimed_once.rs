@@ -841,9 +841,9 @@ fn a_torus_that_a_keel_touches_from_within_is_claimed_once() {
 #[test]
 fn a_keeled_torus_with_a_hole_is_claimed_once() {
     let tol = Tol::witness();
-    let body = less(keeled(donut(tol), PI, tol), rod(false, 0.0, tol), tol);
+    let body = less(keeled(donut(tol), PI, tol), rod(true, 0.3, tol), tol);
     assert_eq!(torus_faces(&body).len(), 3);
-    let crossed = ["PinchCornerCrossed"; 2];
+    let crossed = ["PinchCornerCrossed"; 4];
     claimed_once("a drilled keel", &body, (3, &crossed), tol);
 }
 
