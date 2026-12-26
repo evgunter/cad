@@ -1088,7 +1088,7 @@ fn bend_off<T: Decide>(
     )
     .map(|decided| decided.sign)
     {
-        Ok(Sign::Zero) => None,
+        Ok(Sign::Zero) => Some(Err(IntoCornerRefused::Cross(FaceKey::default()))),
         Ok(side) => Some(Ok(side)),
         Err(raised) => Some(Err(IntoCornerRefused::InBand(raised.erased()))),
     }
