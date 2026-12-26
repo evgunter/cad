@@ -778,6 +778,203 @@ mod tests {
         prism_z(&NOTCHED, 0.0, 1.0, Tol::witness())
     }
 
+    /// A conic of semi-axes `radii` in a plane `tip` off the ray's, turned by
+    /// `lean`: its point at `phi` and the two derivatives, at any scalar.
+    fn conic_at<T: Decide>(
+        (cx, cy): (T, T),
+        (ru, rv): (f64, f64),
+        (lean, tip): (T, T),
+        phi: T,
+    ) -> [Vec3<T>; 3] {
+        let (sl, cl) = lean.sin_cos();
+        let (st, ct) = tip.sin_cos();
+        let (ru, rv) = (fixture::<T>(ru), fixture::<T>(rv));
+        let x = Vec3::new(cl, sl, T::zero()) * ru;
+        let y = Vec3::new(-sl * ct, cl * ct, st) * rv;
+        let (s, c) = phi.sin_cos();
+        let off = x * c + y * s;
+        [Vec3::new(cx, cy, T::zero()) + off, y * c - x * s, -off]
+    }
+
+    /// **No crossing of a drawn conic is passed over**, whatever its radii
+    /// against its distance, near edge-on to the ray's plane, or with its ends' vertices up to ε off it: a crossing decided past that
+    /// on both sides is within an exit. Over a box of every number that places
+    /// the arc and the ray, each member's own exits lie within the box's, and
+    /// it is met by all only where each meets it.
+    #[test]
+    fn review_no_crossing_of_a_drawn_conic_is_passed_over() {
+        let mut draw = draws();
+        let (mut seen, mut boxes, mut sure) = (0, 0, 0);
+        let (mut unread, mut lost, mut outside, mut false_met) = (0, vec![], vec![], vec![]);
+        for k in 0..6000 {
+            let mut pick = |of: &[f64]| of[(draw() * of.len() as f64) as usize];
+            let radii = (pick(&[1e-4, 0.1, 1.0, 30.0, 1e4]), pick(&[0.05, 0.5, 1.0]));
+            let radii = (radii.0, radii.0 * radii.1);
+            let tip = pick(&[0.0, 0.7, 1.3, 1.5, 1.5707, 1.570_796_326_7]);
+            let half = pick(&[1e-9, 1e-6, 1e-3, 3e-2]);
+            let off = pick(&[0.0, 1e-10, 9e-10]);
+            let size = radii.0;
+            // About the centre, near the rim, or far off.
+            let far = size * pick(&[0.2, 0.9, 1.0, 1.1, 3.0]);
+            let leaves = pick(&[0.0, 0.0, 1.0]) > 0.5;
+            let at = 6.3 * draw();
+            let centre = (far * at.cos(), far * at.sin());
+            let (lean, phi, span) = (3.0 * draw(), 6.3 * draw(), 6.2 * draw() + 0.05);
+            let span = if draw() < 0.2 {
+                core::f64::consts::TAU
+            } else {
+                span
+            };
+            let whole = span > 6.283;
+            let turn = 6.3 * draw();
+            // An arc that leaves the ray's start has its first end there.
+            let centre = if leaves {
+                let [o, ..] = conic_at((0.0, 0.0), radii, (lean, tip), phi);
+                (-o.x, -o.y)
+            } else {
+                centre
+            };
+            let wob = [draw(), draw(), draw()].map(|x| (2.0 * x - 1.0) * off);
+            let read = |by: [f64; 5]| {
+                let c = (centre.0 + by[0] * size, centre.1 + by[1] * size);
+                let of = |t: f64| conic_at(c, radii, (lean + by[2], tip), phi + t * span)[0];
+                let r = ray(turn + by[3]);
+                let [first, v, cc] = conic_at(c, radii, (lean + by[2], tip), phi);
+                let o = Point3::origin();
+                let w = Vec3::new(wob[0], wob[1], wob[2]);
+                let last = if whole { first } else { of(1.0) };
+                let ends = [
+                    End {
+                        point: if leaves { o } else { o + first + w },
+                        at_start: leaves,
+                    },
+                    End {
+                        point: if leaves && whole {
+                            o
+                        } else {
+                            o + last + w * if whole { 1.0 } else { -1.0 }
+                        },
+                        at_start: leaves && whole,
+                    },
+                ];
+                (
+                    r,
+                    r.meets_conic(
+                        &Arc {
+                            v,
+                            c: cc,
+                            span,
+                            ends,
+                        },
+                        true,
+                    ),
+                    c,
+                    by,
+                )
+            };
+            let (r, met, ..) = read([0.0; 5]);
+            let Some(got) = exits(met) else {
+                unread += 1;
+                continue;
+            };
+            let of =
+                |t: f64| Point3::origin() + conic_at(centre, radii, (lean, tip), phi + t * span)[0];
+            // Crossings by stepping, both sides past ε, but the start's own.
+            let n = 3000;
+            let pts: Vec<_> = (0..=n)
+                .map(|i| r.sees(of(f64::from(i) / f64::from(n))))
+                .collect();
+            let mut last: Option<(f64, f64, usize)> = None;
+            for (i, &(s, t)) in pts.iter().enumerate() {
+                if s.abs() < 3e-9 {
+                    continue;
+                }
+                if let Some((s0, _, i0)) = last {
+                    if (s0 > 0.0) != (s > 0.0) {
+                        let lo = pts[i0..=i]
+                            .iter()
+                            .map(|p| p.1)
+                            .fold(f64::INFINITY, f64::min);
+                        let hi = pts[i0..=i]
+                            .iter()
+                            .map(|p| p.1)
+                            .fold(f64::NEG_INFINITY, f64::max);
+                        let slack = 1e-6 * (1.0 + size);
+                        seen += 1;
+                        let start = leaves
+                            && lo.abs().min(hi.abs()) < 1e-2 * size
+                            && (i0 < 3 || i > n as usize - 3);
+                        if !start
+                            && !got
+                                .iter()
+                                .any(|e| e.along.0 <= hi + slack && lo - slack <= e.along.1)
+                        {
+                            lost.push(format!("{k}: r {radii:?} tip {tip} leaves {leaves} whole {whole} off {off} step {lo} {hi} got {got:?}"));
+                        }
+                    }
+                }
+                last = Some((s, t, i));
+            }
+            if off != 0.0 {
+                continue;
+            }
+            // Over a box of all of them.
+            let iv = |mid: f64, h: f64| Interval::from_bounds(mid - h, mid + h);
+            let h = half;
+            let c = (iv(centre.0, h * size), iv(centre.1, h * size));
+            let (il, it) = (iv(lean, h), Interval::from_bounds(turn - h, turn + h));
+            let [first, v, cc] = conic_at(c, radii, (il, fixture(tip)), fixture(phi));
+            let [end, ..] = conic_at(c, radii, (il, fixture(tip)), fixture(phi + span));
+            let o = Point3::new(fixture::<Interval>(0.0), fixture(0.0), fixture(0.0));
+            if leaves {
+                continue;
+            }
+            let end = if whole { first } else { end };
+            let ends = [first, end].map(|p| End {
+                point: o + p,
+                at_start: false,
+            });
+            let boxed = ray(it).meets_conic(
+                &Arc {
+                    v,
+                    c: cc,
+                    span: fixture(span),
+                    ends,
+                },
+                true,
+            );
+            let Some(boxed) = exits(boxed) else { continue };
+            boxes += 1;
+            sure += usize::from(boxed.iter().any(|e| e.met));
+            for _ in 0..12 {
+                let mut d = || (2.0 * draw() - 1.0) * h;
+                let by = [d(), d(), d(), d(), 0.0];
+                let Some(own) = exits(read(by).1) else {
+                    continue;
+                };
+                let slack = 1e-9 * (1.0 + size);
+                for e in &own {
+                    if !boxed.iter().any(|b| {
+                        b.along.0.lo() <= e.along.0 + slack && e.along.1 <= b.along.1.hi() + slack
+                    }) {
+                        outside.push(format!(
+                            "{k}: r {radii:?} tip {tip} h {h} own {own:?} box {boxed:?}"
+                        ));
+                    }
+                }
+                if own.len() < boxed.iter().filter(|b| b.met).count() {
+                    false_met.push(format!(
+                        "{k}: r {radii:?} tip {tip} h {h} own {own:?} box {boxed:?}"
+                    ));
+                }
+            }
+        }
+        assert!(seen > 3000 && boxes > 1000 && sure > 400 && unread == 0);
+        assert!(lost.is_empty(), "passed over: {lost:#?}");
+        assert!(outside.is_empty(), "outside its box: {outside:#?}");
+        assert!(false_met.is_empty(), "not met by all: {false_met:#?}");
+    }
+
     /// The run of the notched prism's cap from corner `k` along `(x, y)`.
     fn from_corner<T: Decide + crate::props::AtRestPolicy>(
         p: &Prism<T>,
