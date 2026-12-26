@@ -1871,10 +1871,7 @@ fn describe_seam_on<T: Decide + topo::AtRestPolicy>(
     let u = if end { domain.1 } else { domain.0 };
     let (zero, one) = (T::zero(), T::one());
     let on = |t0: T, t1: T| EdgeDescriptionSpec::iso(key, u, zero, one, t0, t1);
-    let line = matches!(
-        column.weights(),
-        [a, b] if a.point_value().is_some_and(|w| b.point_value() == Some(w))
-    );
+    let line = matches!(column.point_weights(), Some([a, b]) if a == b);
     if line {
         let Some(curve) = body.edge(strut).and_then(topo::EdgeView::certified) else {
             unreachable!("the strut {strut:?} is a certified edge the loft minted and still holds")

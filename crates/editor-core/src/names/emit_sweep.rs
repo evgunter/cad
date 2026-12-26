@@ -13,7 +13,7 @@ use std::sync::Arc;
 use geom_brep::Convexity;
 use geom_core::{Decide, Real};
 use sweep::Extruded;
-use topo::{Body, EdgeKey, EdgeRun, VertexKey};
+use topo::{Body, EdgeKey, EdgeRun, FaceKey, VertexKey};
 
 use super::defer::TieRows;
 use super::emit::{NamingError, Rim, RimShare, edge_ends, ent, name1, rim_between};
