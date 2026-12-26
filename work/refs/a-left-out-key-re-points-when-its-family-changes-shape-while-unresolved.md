@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P0
 cost: M
 design: true
+pr: 11430
 ---
 
 Found by a designer of the stale-reads fork (2026-12-26), by a run on

@@ -7,6 +7,7 @@ opened: 2026-11-10
 priority: P1
 cost: M
 design: true
+pr: 11430
 ---
 
 Found by the review of PR 6555 (probes P1, P3, P5; the reviewer's `zz_review_probe.rs`).

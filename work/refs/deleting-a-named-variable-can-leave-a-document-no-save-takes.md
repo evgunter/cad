@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P2
 cost: M
+pr: 11430
 ---
 
 `DocEdit::DeleteVar` takes a named variable out whatever reads it

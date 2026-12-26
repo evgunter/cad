@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: M
 refs: [a-rank-change-leaves-readers-unsaveable]
+pr: 11430
 ---
 
 From the designers of the stale-reads fork (2026-12-26). The solve half
