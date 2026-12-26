@@ -7,6 +7,9 @@
 //! of the shared axis ([`Meridian`]), where a point is its distance from
 //! the axis and its height along it.
 
+// census-origin: crates/geom-brep/src/pair_section.rs (the coaxial pairs, which
+// moved here)
+
 use geom::{Curve3, Surface, SurfaceKind};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Circles2, Decide, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2};
@@ -382,7 +385,7 @@ impl<T: Decide> Meridian<T> {
                 let (sin, cos) = slope.sin_cos();
                 // The ray that opens along the cone's own axis, which may
                 // run against the pair's.
-                let cos = cos * T::one().copysign(axis.dir.get().dot(frame.axis()));
+                let cos = axis.dir.get().dot(frame.axis()).select_le_zero(-cos, cos);
                 Some(Straight::Rays {
                     apex: height(frame.origin()),
                     sin,

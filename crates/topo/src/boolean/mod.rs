@@ -11541,7 +11541,7 @@ fn both_reach_a_touch<T: geom_brep::ScalarLanes>(
         let strip = second_order_strip(site.parting, band);
         let around = geom::cover::Around::Circle(site.parallel);
         shared.covers.iter().all(|cover| {
-            // cover-reader: refuses — a face's distance from the parallel its pair would touch along, past the strip about it, decides whether the pair's coaxial reading in band refuses the operation: a looser cover reads the face nearer and keeps the refusal
+            // A looser cover reads the face nearer, and keeps the refusal.
             let past = (cover.nearest_about(&around) - strip).max(T::zero());
             let read = geom_core::k_stats::sealed(|| {
                 geom_core::k_stats::decide_past(TouchLocusRead::OffTouch, Margin::of(past), band)
@@ -11557,8 +11557,8 @@ fn both_reach_a_touch<T: geom_brep::ScalarLanes>(
 /// twice the band's escalation threshold: at a distance `s` past it they
 /// stand `s²/2ρ` apart, at least four times `m`.
 fn second_order_strip<T: geom_core::Real>(parting: T, band: Band) -> T {
-    let m = T::from_f64(2.0 * band.escalate());
     let two = T::from_f64(2.0);
+    let m = two * band.escalate_width().at::<T>();
     two * (two * parting * m).sqrt() + m
 }
 

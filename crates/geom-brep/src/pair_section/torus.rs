@@ -1317,7 +1317,8 @@ impl<T: Decide> ToriAxes<T> {
 fn coaxial_tubes<T: Decide>([r1, r2]: [Ring<T>; 2]) -> ([Point2<T>; 2], Circles<T>) {
     let between = r2.center - r1.center;
     let (along, across) = (between.dot(r1.axis.get()), between.dot(r2.axis.get()));
-    let z2 = ((along.abs() + across.abs()) * T::from_f64(0.5)).copysign(along);
+    let mean = (along.abs() + across.abs()) * T::from_f64(0.5);
+    let z2 = along.select_le_zero(-mean, mean);
     let centers = [
         Point2::new(r1.big_r(), T::zero()),
         Point2::new(r2.big_r(), z2),
