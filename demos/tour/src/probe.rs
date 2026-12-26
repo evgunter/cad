@@ -397,10 +397,11 @@ pub fn run(out: Option<String>, tol: Tol) {
         || vec![plain("budrim", bodies::bud_rim(tol))],
         tol,
     );
-    // Refusal-path samples again (the M2 K report's standing gap): the
-    // lily's walls, run at the probe scalar, and their margins record
-    // here — wall 7's carve builds, so that wall records the decisions
-    // of a whole tilted sphere cut.
+    // The lily's walls, run at the probe scalar. While the pin below
+    // holds they record NOTHING, the walls before the stop included:
+    // [`pinned_stop`] drops every sample of a scene that stopped. The day
+    // the pin goes red they record again, wall 7's whole tilted sphere
+    // cut among them.
     let lily_walls = || {
         lily::wall_probes::<Probe>(tol);
         Vec::new()

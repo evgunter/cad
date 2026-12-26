@@ -59,6 +59,4 @@ INSTR row named above so the lint's side can be ruled.
 Reproduce: `CAD_TOLERANCE_EPS=1e-9 cargo run --manifest-path demos/tour/Cargo.toml --features probe -- k-probe /tmp/k.csv`,
 then `awk -F, '$2=="bool_spline_region_carrier" && $6=="indeterminate"' /tmp/k.csv | wc -l`.
 
-## The scene moved (DEMOS, 2026-12-26)
-
-The numbers above were read on the lily before `demos/lily`. The scene now unions the stem's two tubes in `plant` (so in `demo/lily` too, where only `demo/lily_walls` did it, as wall 1), wall 2 welds the lantern onto that glued stem, the short leaves' walls are tori and not splines, and two of each three sepals and pre-tepals are moved copies. Read this row's counts again from a fresh sweep before acting on them; that lane did not run one.
+- 2026-12-26 (DEMOS) — All the counts here are `demo/lily_walls`'s, so none can be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

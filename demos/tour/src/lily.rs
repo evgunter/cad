@@ -276,6 +276,10 @@ fn glued<S: Scalar>(what: &str, a: &AtRestBody<S>, b: &AtRestBody<S>, tol: Tol) 
 
 /// `first`, and its copies a third and two thirds of a turn round the
 /// line through `pivot` along `axis`.
+///
+/// An array of three, and so are [`bud`]'s and [`sepals`]' returns:
+/// [`plant`] names the bodies through a `zip`, which would drop a fourth
+/// one without a word.
 fn three_round<S: Scalar>(
     what: &str,
     first: Body<S>,
@@ -1258,6 +1262,9 @@ pub struct Piece<S: Scalar> {
     pub color: [f64; 3],
     /// The body.
     pub body: Body<S>,
+    /// The chordal deviation the piece is meshed at, where that is finer
+    /// than the scene's own ([`SceneBody::finer`]).
+    pub delta: Option<f64>,
     /// For a piece that is a boolean RESULT (the rootstock and the
     /// stem), the contact records its op returned, which its tier-3′
     /// gate consumes.
@@ -1271,6 +1278,7 @@ impl<S: Scalar> Piece<S> {
             name,
             color,
             body,
+            delta: None,
             contacts: None,
         }
     }
@@ -1282,6 +1290,15 @@ impl<S: Scalar> Piece<S> {
             color,
             contacts: Some(result.contacts().clone()),
             body: result.body.into_body(),
+            delta: None,
+        }
+    }
+
+    /// The same piece, meshed at `delta`.
+    fn finer(self, delta: f64) -> Self {
+        Self {
+            delta: Some(delta),
+            ..self
         }
     }
 }
@@ -1351,6 +1368,15 @@ const GREEN_SEPAL: [f64; 3] = [0.72, 0.76, 0.36];
 /// The rootstock is underground and reads as such: a dull, papery
 /// brown, foot and corm alike, because they are one body.
 const BROWN_ROOTSTOCK: [f64; 3] = [0.55, 0.44, 0.30];
+
+/// The chordal deviation of the round pieces, whose walls are analytic
+/// and are sized to it exactly. The lofted blades take the scene's own:
+/// a fitted skin's bound asks for a finer mesh than the deviation does.
+const ROUND_DELTA: f64 = 2e-3;
+/// The short leaves' deviation. A leaf is 22 mm thick between its two
+/// faces, so the 2 mm that a stem's wall takes would cost it a twentieth
+/// of its volume.
+const THIN_DELTA: f64 = 5e-4;
 
 /// Builds the whole plant: the rootstock, the stem and its branching
 /// pedicel, the lantern, the bud's three pre-tepals, three basal leaves
@@ -1461,22 +1487,23 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
     );
 
     let mut pieces = vec![
-        Piece::joined("lily_rootstock", BROWN_ROOTSTOCK, rootstock(tol)),
-        Piece::joined("lily_stem", GREEN_STEM, stem),
-        Piece::plain("lily_pedicel", GREEN_STEM, pedicel.body.into_body()),
-        Piece::plain("lily_lantern", YELLOW_TEPAL, lantern),
+        Piece::joined("lily_rootstock", BROWN_ROOTSTOCK, rootstock(tol)).finer(ROUND_DELTA),
+        Piece::joined("lily_stem", GREEN_STEM, stem).finer(ROUND_DELTA),
+        Piece::plain("lily_pedicel", GREEN_STEM, pedicel.body.into_body()).finer(ROUND_DELTA),
+        Piece::plain("lily_lantern", YELLOW_TEPAL, lantern).finer(ROUND_DELTA),
         Piece::plain("lily_leaf_a", GREEN_LEAF, leaf_a(leaf_a_plan(), tol)),
-        Piece::plain("lily_leaf_b", GREEN_LEAF, leaf_b),
-        Piece::plain("lily_leaf_c", GREEN_LEAF, leaf_c),
+        Piece::plain("lily_leaf_b", GREEN_LEAF, leaf_b).finer(THIN_DELTA),
+        Piece::plain("lily_leaf_c", GREEN_LEAF, leaf_c).finer(THIN_DELTA),
     ];
     // Each three named in order round its own axis, so the manifest and
     // the export stems stay stable.
     let buds = ["lily_bud_a", "lily_bud_b", "lily_bud_c"];
     let sepals = ["lily_sepal_a", "lily_sepal_b", "lily_sepal_c"];
-    for (names, bodies) in [(buds, bud_bodies), (sepals, sepal_bodies)] {
-        for (name, body) in names.into_iter().zip(bodies) {
-            pieces.push(Piece::plain(name, GREEN_SEPAL, body));
-        }
+    for (name, body) in buds.into_iter().zip(bud_bodies) {
+        pieces.push(Piece::plain(name, GREEN_SEPAL, body).finer(ROUND_DELTA));
+    }
+    for (name, body) in sepals.into_iter().zip(sepal_bodies) {
+        pieces.push(Piece::plain(name, GREEN_SEPAL, body));
     }
     pieces
 }
@@ -1555,13 +1582,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     Some(contacts) => SceneBody::seamed(p.name, p.color, p.body, contacts),
                     None => SceneBody::plain(p.name, p.color, p.body),
                 };
-                // A lofted blade's skin is sized finely enough at the
-                // scene's own budget, within 0.6% of its volume. The
-                // analytic walls want a finer one.
-                if p.name == "lily_leaf_a" || p.name.starts_with("lily_sepal") {
-                    sb
-                } else {
-                    sb.finer(2e-3)
+                match p.delta {
+                    Some(delta) => sb.finer(delta),
+                    None => sb,
                 }
             })
             .collect(),
@@ -1633,9 +1656,9 @@ struct TorusCarrier {
 
 /// The single torus carrier a tube stores: the first torus face's,
 /// which is every torus face's by `review_probes::torus`.
-fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
-    for (fk, _) in body.faces() {
-        if let Ok(&pncad::geom::Surface::Torus { frame, ring, .. }) = body.face_surface(fk) {
+fn torus_carrier<S: Scalar>(tube: &Tube<S>) -> TorusCarrier {
+    for (fk, _) in tube.body.faces() {
+        if let Ok(&pncad::geom::Surface::Torus { frame, ring, .. }) = tube.body.face_surface(fk) {
             let (center, axis) = (frame.origin(), frame.axis());
             return TorusCarrier {
                 centre: center.map(S::f),
@@ -1645,7 +1668,7 @@ fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
             };
         }
     }
-    panic!("the arch stores a torus wall")
+    panic!("a tube stores a torus wall")
 }
 
 /// How far `circle` is from BEING a meridian circle of `torus`, as
@@ -1712,7 +1735,7 @@ pub fn weld_circle<S: Scalar>(
     lantern: &Body<S>,
     arch: &Tube<S>,
 ) -> (pncad::topo::FaceKey, Circle, (f64, f64, f64), f64) {
-    let torus = torus_carrier(&arch.body);
+    let torus = torus_carrier(arch);
     let candidates = cone_station_circles(lantern, torus.small_r);
     assert!(
         candidates.len() == 4,
@@ -1812,11 +1835,10 @@ pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
 /// fields. Three outcomes, three meanings (the `skinned::narration`
 /// shape):
 ///
-/// - the pinned refusal → narrate it, the findings-list entry holds;
+/// - the pinned refusal → narrate it;
 /// - a DIFFERENT refusal → panic. Err-ness alone is not the claim: a
 ///   probe that only pinned "some error" would stay green while the
-///   frontier moved underneath it, and the findings list would quietly
-///   become fiction (review MINOR-1);
+///   frontier moved underneath it;
 /// - success → panic with instructions, the [`crate::walls::wall`]
 ///   retire-on-closure contract.
 fn wall<T, E: core::fmt::Debug>(
@@ -1874,14 +1896,14 @@ const WALL8_VOLUME: (f64, f64) = (0.085_649_0, 1.7e-6);
 /// operands alone hold 0.049438 (stem) and 0.036485 (leaf), so the two
 /// overlap by about 2.7e-4.
 ///
-/// At any other ε the volume's enclosure is held to the certificate
-/// read at 1e-9 ([`WALL8_VOLUME`]).
+/// At every ε the volume's enclosure is held to the certificate read at
+/// 1e-9 ([`WALL8_VOLUME`]).
 ///
 /// # Panics
 ///
 /// Where the union refuses, comes back empty, does not mesh closed and
 /// wound, or its volume misses its mesh's by more than the chordal
-/// deficit allows, or (at any other ε) misses the 1e-9 certificate.
+/// deficit allows, or misses the 1e-9 certificate.
 fn wall8_measures(what: &str, tol: Tol) {
     const DELTA: f64 = 3e-4;
     let pieces = plant::<f64>(tol);
@@ -1941,16 +1963,14 @@ fn wall8_measures(what: &str, tol: Tol) {
          1e-9 certificate's {held:.1e}",
         tol.eps()
     );
-    if tol.eps() != 1e-9 {
-        assert!(
-            (volume - centre).abs() <= pad + held,
-            "wall 8 ({what}): the volume {volume:.7} ± {pad:.1e} m³ at ε {:e} misses the \
-             1e-9 certificate {centre} ± {held:.1e}",
-            tol.eps()
-        );
-    }
+    assert!(
+        (volume - centre).abs() <= pad + held,
+        "wall 8 ({what}): the volume {volume:.7} ± {pad:.1e} m³ at ε {:e} misses the \
+         1e-9 certificate {centre} ± {held:.1e}",
+        tol.eps()
+    );
     println!(
-        "   wall 8 RETIRED at ε {:e} — {what}: the union builds, volume {volume:.7} ± \
+        "   wall 8 — RETIRED at ε {:e}: {what}: the union builds, volume {volume:.7} ± \
          {pad:.1e} m³, its mesh at δ {DELTA:e} {:.7}",
         tol.eps(),
         pncad::mesh::validate::signed_volume(&mesh)
@@ -2067,7 +2087,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "model buds as spheroids",
     );
 
-    // Wall 5 — RETIRED. A leaf mirrored across the plant's plane is a
+    // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's plane is a
     //    body at rest. The scene mirrors its short swept leaf across the
     //    stem ([`across_the_stem`]); this keeps the lofted leaf's mirror
     //    live beside it.
@@ -2091,7 +2111,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
          the scene, one torus band, at rest"
     );
 
-    // 7. RETIRED: the lantern carved with its three tepal seams draws.
+    // Wall 7 — RETIRED, kept live. The lantern carved with its three tepal seams draws.
     //    Carving a seam is a sphere-on-sphere subtract, and the ball
     //    meets the spherical zone and clears the conical pucker's exact
     //    frustum (measured in this module's `verbs_gate_r1_probes`). The
@@ -2130,11 +2150,11 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         )
     });
     println!(
-        "   wall 7 RETIRED — the lantern carved with its three tepal seams draws: {} \
+        "   wall 7 — RETIRED: the lantern carved with its three tepal seams draws: {} \
          triangles",
         pncad::mesh::validate::triangle_count(&drawn)
     );
-    // 8. The leaf GROWS OUT OF the stem. The scene roots the long leaf
+    // Wall 8 — RETIRED at `f64`, kept live. The leaf GROWS OUT OF the stem. The scene roots the long leaf
     //    in the middle of the lower stem: its lower cap's chord midpoint
     //    lies on the tube's axis, and its margins stand outside the tube
     //    either side, a clasping base (both pinned off the stored bodies
@@ -2220,14 +2240,14 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // 13 — RETIRED. A full revolve sweeps a planar wall whole, so the
+    // Wall 13 — RETIRED, kept live. A full revolve sweeps a planar wall whole, so the
     //      lantern's two axis-touching caps arrive as ONE face each and
     //      the merge door finds nothing to merge.
     {
         let mut before = Body::clone(lant);
         let outcome = before
             .merge_coplanar_faces(tol)
-            .expect("probe 13 RETIRED: the merge door stays open");
+            .expect("the merge door reads the lantern");
         println!(
             "   wall 13 — RETIRED: the lantern's two axis-touching caps arrive \
              as one face each ({} merge group(s))",

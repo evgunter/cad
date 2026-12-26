@@ -1,6 +1,6 @@
 //! `demo_tour::lily`'s tests.
 
-mod review_probes {
+pub(crate) mod review_probes {
     use core::f64::consts::PI;
     use demo_tour::booleans::finished;
     use demo_tour::lily::*;
@@ -190,6 +190,18 @@ mod review_probes {
         (moment(l.ridge) - moment(l.keel)) / lance_area(l)
     }
 
+    /// The volume of either short leaf, by Pappus: the section carried
+    /// square to an arc through its chord's middle, with the centroid
+    /// that far above it, OUTSIDE the arc's centre, so its path is
+    /// `len + |curl|·rise`. `lily_leaf_c` is `lily_leaf_b` mirrored.
+    pub(crate) fn short_leaf_volume() -> f64 {
+        lance_area(LEAF_B.section)
+            * LEAF_B
+                .curl
+                .abs()
+                .mul_add(lance_centroid_rise(LEAF_B.section), LEAF_B.len)
+    }
+
     /// The circular segment between the chord and the arc rising `h`:
     /// `R²(θ − sin θ)/2`.
     fn segment_area(l: Lance, h: f64) -> f64 {
@@ -242,9 +254,8 @@ mod review_probes {
         assert_eq!((u.x, u.y, u.z), (1.0, 0.0, 0.0), "stem u_ref");
         assert_eq!((big_r, r), (5.0, 0.060), "stem radii");
         // The arch and pedicel ring centres are turtle-walked, so the
-        // literals are the reviewer's independent derivation (see the
-        // GAP note) — but they are stored EXACTLY as the walk produced
-        // them, so the radii, which are authored decimals, are `==`.
+        // literals are the reviewer's independent derivation — but they
+        // are stored EXACTLY as the walk produced them, so the radii, which are authored decimals, are `==`.
         let (c2, a2, big_r2, r2, _) = torus(&arch.body);
         assert!((c2.x - -1.3839829671895292).abs() < 1e-12);
         assert!((c2.z - 1.460965714322057).abs() < 1e-12);
@@ -512,7 +523,7 @@ mod review_probes {
     /// with its seam and the rim vertex that goes with it. Its two
     /// planar caps it sweeps whole. The
     /// exact volume is the same closed form
-    /// `finding_13_tessellation_table_reproduces` measures the mesh
+    /// `the_analytic_pieces_tessellation_table_reproduces` measures the mesh
     /// against, taken here from the kernel's own `mass_properties`
     /// door rather than from a tessellation — so the two rows are
     /// independent readings of one number.
@@ -538,7 +549,7 @@ mod review_probes {
         )
         .expect("mass properties");
         // The literal, DELIBERATELY: this row and
-        // `finding_13_tessellation_table_reproduces` must not agree by
+        // `the_analytic_pieces_tessellation_table_reproduces` must not agree by
         // sharing an expression. That row builds the closed form from
         // the profile's own constants and compares a MESH against it;
         // this one compares the kernel's `mass_properties` door
@@ -596,11 +607,11 @@ mod review_probes {
         .abs()
     }
 
-    /// Finding 13 re-measured: one chord budget spends wildly
-    /// differently per body, and these are the numbers.
-    ///
-    /// Every body in it is analytic: a torus spends the chord budget per
-    /// curvature, through `mesh::sizing::torus_grid_steps`.
+    /// **What a chord budget buys on the analytic pieces**: each one's
+    /// triangles at a stated deviation, and how far the lantern's and the
+    /// short leaves' meshes then fall short of their closed-form volumes.
+    /// A torus spends the budget per curvature, through
+    /// `mesh::sizing::torus_grid_steps`.
     ///
     /// The LOFTED bodies are deliberately absent from this table. A
     /// loft's wall count and knot structure follow the section list
@@ -610,7 +621,7 @@ mod review_probes {
     /// like a plant and will be re-chosen. What IS pinned about them
     /// is geometric: see the taper/roll and sepal-tangency tests.
     #[test]
-    fn finding_13_tessellation_table_reproduces() {
+    fn the_analytic_pieces_tessellation_table_reproduces() {
         use pncad::mesh::validate::{signed_volume, triangle_count};
         let ps = pieces();
         let table = [
@@ -622,8 +633,8 @@ mod review_probes {
             ("lily_lantern", 5e-3, 1_166),
             ("lily_lantern", 2e-3, 2_692),
             // One blade and its mirror image.
-            ("lily_leaf_b", 2e-3, 212),
-            ("lily_leaf_c", 2e-3, 212),
+            ("lily_leaf_b", 5e-4, 732),
+            ("lily_leaf_c", 5e-4, 732),
         ];
         // Measured first, compared once: a row-at-a-time assert stops
         // at the first move and hides the rest, and this table is read
@@ -643,8 +654,8 @@ mod review_probes {
                 (name, delta, triangle_count(&m))
             })
             .collect();
-        println!("finding 13, measured: {got:?}");
-        assert_eq!(got, table.to_vec(), "the finding-13 tessellation table");
+        println!("tessellation, measured: {got:?}");
+        assert_eq!(got, table.to_vec(), "the tessellation table");
         // Lantern volume error at both deltas. The exact figure is the
         // authored solid of revolution in closed form — the zone
         // integral between the two truncations, plus the two conical
@@ -688,6 +699,25 @@ mod review_probes {
         for ((delta, rel), (lo, hi)) in rels.into_iter().zip([(0.0118, 0.0128), (0.0046, 0.0051)]) {
             assert!(rel > lo && rel < hi, "lantern @ {delta:e}: rel {rel}");
         }
+        // The short leaves at the deviation the scene draws them at, against
+        // their Pappus volume.
+        for name in ["lily_leaf_b", "lily_leaf_c"] {
+            let piece = ps.iter().find(|p| p.name == name).expect("piece");
+            let delta = piece.delta.expect("a short leaf has its own deviation");
+            let m = pncad::mesh::tessellate(
+                &demo_tour::booleans::at_rest(&piece.body, Tol::witness()),
+                delta,
+                Tol::witness(),
+            )
+            .expect("tessellate");
+            let short = 1.0 - signed_volume(&m) / short_leaf_volume();
+            println!("{name} @ {delta:e}: {short} short");
+            assert_eq!(delta, 5e-4, "{name}: the table's own row");
+            assert!(
+                short > 0.010 && short < 0.020,
+                "{name} @ {delta:e}: {short}"
+            );
+        }
     }
 
     /// **The swept pieces hold their Pappus volumes**: a section carried
@@ -695,21 +725,13 @@ mod review_probes {
     /// closed forms are written here off the authored numbers.
     ///
     /// The stem is two round tubes centred on their arcs, `πr²` over each
-    /// ring's turn. A leaf's section is a lens, two circular segments on
-    /// one chord ([`lance_area`], [`lance_centroid_rise`]), with the arc
-    /// through its chord's middle and the centroid that far above it,
-    /// OUTSIDE the arc's centre, so its path is `len + |curl|·rise`;
-    /// `lily_leaf_c` is `lily_leaf_b` mirrored, so it holds the same.
+    /// ring's turn. The leaves' is [`short_leaf_volume`].
     #[test]
     fn the_swept_pieces_hold_their_pappus_volumes() {
         let ps = pieces();
         let stem = PI
             * (STEM_R.powi(2) * 5.0 * deg::<f64>(22.0) + ARCH_R.powi(2) * 1.1 * deg::<f64>(170.0));
-        let leaf = lance_area(LEAF_B.section)
-            * LEAF_B
-                .curl
-                .abs()
-                .mul_add(lance_centroid_rise(LEAF_B.section), LEAF_B.len);
+        let leaf = short_leaf_volume();
         for (name, pappus) in [
             ("lily_stem", stem),
             ("lily_leaf_b", leaf),
@@ -932,9 +954,10 @@ mod review_probes {
         // bodies that this scene does not join, so one solid passing
         // through another is not a condition any operation here could
         // refuse. It is the SCENE's invariant, so the scene tests it.
-        // Sepal 0's radial, unphased, points almost exactly at the bud
-        // and a 1.05 m sepal reaches 0.027 m inside it — this assert
-        // is what caught that, and reds if the phase is dropped.
+        // A sepal at angle zero round the flower's axis would point almost
+        // exactly at the bud, and at 1.05 m reach 0.027 m inside it. The
+        // half turn at which `plant` places the first one is what keeps
+        // all three clear, and this reds without it.
         for seg in ["lily_bud_a", "lily_bud_b", "lily_bud_c"] {
             let (bc, br, _) = sphere_of(body(&ps, seg));
             for name in ["lily_sepal_a", "lily_sepal_b", "lily_sepal_c"] {
@@ -1063,10 +1086,10 @@ mod review_probes {
             let across = |v: Vec3<f64>| v.reject_from(bud_axis).normalize();
             let lean = signed_angle(across(place), across(a), bud_axis);
             // NEGATIVE ninety, for the authored quarter turn: `bud`
-            // measures its lean in the sketch frame (e1, e2), whose
-            // e1 x e2 is MINUS the bud axis, so a positive quarter
-            // turn there reads as a negative one about the axis
-            // itself. The handedness is the point; the frame it is
+            // measures its angles from the in-plane radial toward ŷ,
+            // which turns right-handed about MINUS the bud axis, so a
+            // positive quarter turn there reads as a negative one about
+            // the axis itself. The handedness is the point; the frame it is
             // spelled in is not.
             // What that lean HAS to be, from the authored numbers and
             // nothing else. Two sign reversals sit between the

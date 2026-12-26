@@ -85,4 +85,4 @@ The direction it gave: `v_cuts` means both "where the bound is read" and "a mand
 
 ## The witness left the tour (DEMOS, 2026-12-26)
 
-`lily_leaf_b` and `lily_leaf_c` are swept along their arc by `path_sweep` now, so their walls are tori and no rational skin. The table above is of the scene before `demos/lily`. The tour's lofted blades (`lily_leaf_a`, the sepals) still have rational walls.
+`lily_leaf_b` and `lily_leaf_c` are swept along their arc by `path_sweep` now (PR 11511), so their walls are tori and no rational skin, and the table above is of the scene before that. **The three sepals are the witness that is left**: in the nightly's release-budget sweep (run 51902506956) `lily_sepal_a` reads `held` 0.5x and `split` 0.8x, 8,725 of its 8,774 triangles on its two rational walls. `lily_leaf_a` reads `held` 0.9x, on 24,718 triangles.

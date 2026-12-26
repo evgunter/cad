@@ -23,6 +23,8 @@
 use std::collections::BTreeSet;
 use std::process::Command;
 
+use crate::lily::review_probes::short_leaf_volume;
+
 /// One body's volume reading as the sweep recorded it.
 struct Reading {
     label: String,
@@ -83,31 +85,6 @@ fn sweep(eps: &str) -> Vec<Reading> {
 /// exact tori, so only the two readings' rounding parts them.
 const ROUNDING: f64 = 1e-12;
 
-/// The swept leaves' Pappus volumes: a rigid lens carried along the
-/// spine's normal frame sweeps `A·(len + |curl|·rise)`, the lens being
-/// two circular segments on one chord (`lily.rs`'s `Lance::area` and
-/// `Lance::centroid_rise`). The numbers are `LEAF_B`'s, and
-/// `lily_leaf_c` is its mirror image, so it holds the same volume.
-fn pappus() -> [(&'static str, f64); 2] {
-    let segment = |c: f64, h: f64| {
-        let r = (0.25 * c * c + h * h) / (2.0 * h);
-        let th = 4.0 * (2.0 * h / c).atan();
-        let area = 0.5 * r * r * (th - th.sin());
-        let rise =
-            4.0 * r * (0.5 * th).sin().powi(3) / (3.0 * (th - th.sin())) - r * (0.5 * th).cos();
-        (area, area * rise)
-    };
-    let leaf = |width: f64, ridge: f64, keel: f64, len: f64, curl: f64| {
-        let ((a_r, m_r), (a_k, m_k)) = (segment(width, ridge), segment(width, keel));
-        let area = a_r + a_k;
-        area * curl.abs().mul_add((m_r - m_k) / area, len)
-    };
-    [
-        ("lily_leaf_b", leaf(0.170, 0.015, 0.007, 1.25, -0.40)),
-        ("lily_leaf_c", leaf(0.170, 0.015, 0.007, 1.25, -0.40)),
-    ]
-}
-
 /// Every reading is an enclosure (`lo ≤ hi`, strictly for a bracket),
 /// both leaves are read and hold their Pappus volume to [`ROUNDING`], and the
 /// bracketed set is `expect`.
@@ -121,7 +98,8 @@ fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
             r.hi
         );
     }
-    for (name, v) in pappus() {
+    let v = short_leaf_volume();
+    for name in ["lily_leaf_b", "lily_leaf_c"] {
         let r = readings
             .iter()
             .find(|r| r.label == name)
