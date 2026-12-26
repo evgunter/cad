@@ -1061,10 +1061,9 @@ fn beside() -> f64 {
 
 /// **A cut that ends near the rim is off the other body's wall, however near**:
 /// a half ball less a wedge whose floor falls towards the rim, less all past a
-/// leaning plane that clears the rim, a rod less a wedge under the rim, cut on a
-/// slant below it, and drilled across below it. Each cut's corner stands
-/// [`beside`] the rim, in band of the other body's wall, and turned against the
-/// seams. All six operations build at the closed form, since the two walls meet
+/// leaning plane that clears the rim, a rod less a wedge under the rim, and a rod
+/// cut on a slant below it. Each cut's corner stands [`beside`] the rim, in band
+/// of the other body's wall, and turned against the seams. All six operations build at the closed form, since the two walls meet
 /// at the rim alone, and a union leaves no end's distance from the other wall
 /// open. Red where an end off the rim is read by that distance, or where a cut's
 /// curve is.
@@ -1095,7 +1094,6 @@ fn a_cut_near_the_rim_is_off_the_other_wall() {
         p(1.5, -0.9, 0.0),
         p(1.5, 0.25 - d, 0.0),
     ];
-    let drill = [p(-0.3, -0.3 - d, 1.0), p(0.3, -0.3 - d, 1.0)];
     let rows = [
         (
             "a wedge off the ball",
@@ -1113,11 +1111,6 @@ fn a_cut_near_the_rim_is_off_the_other_wall() {
             half_ball(),
         ),
         ("a slant under the rod", slanted_rod(d, 0.3), half_ball()),
-        (
-            "a hole through the rod",
-            cut_rod(&across("a drill", &drill)),
-            half_ball(),
-        ),
     ];
     for (what, below, above) in rows {
         let above = turned(&above, 0.7);

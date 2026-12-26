@@ -4212,7 +4212,7 @@ failure-output = "immediate-final"
 #    4.0 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap
 #    1.0 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order
 #    0.50 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_rims_reading_decides_over_a_box
-#    21 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_cut_near_the_rim_is_off_the_other_wall
+#    0.72 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_cut_near_the_rim_is_off_the_other_wall
 #    0.54 s  sweep::all a_block_an_epsilon_off_an_oblique_cut::a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed
 #    0.60 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_corner_beside_a_tilted_cut_face_is_outside_it
 #    0.61 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_void_corner_is_read_against_the_plane_its_merged_face_wears
