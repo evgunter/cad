@@ -133,3 +133,16 @@ not matter: the pinch is the half's own, no step of the union made it, and any
 later union meets it. A user is told to report a kernel bug at the next step they
 take. Found in PR 11226's lane and by its review. Where the plane touches at the
 rim's own vertex, a union with the plate builds and is named.
+
+## Cured on a BORDERS branch, so please do not build it twice (2026-12-26)
+
+The lane of PR 11324 has this cured locally, met from another side. On the
+scene of the section above, main refuses all eight unions and its build makes
+all eight. The cause is not in `Obstacles::split_corner`: the union's end pass
+looked up a member's vertex by position alone, so each of the pinch's two
+vertices was read as both. A finished vertex is now the one that the fold's own
+name descends from (`Flush::member_vertices`, `names/emit_union.rs`). Its PR
+opens when PR 11324 lands and closes this row. A pocket and a moat as the two
+tools of one Subtract is another cause, and has its own PR after it. A scene or
+a cause that `reads/carried-pinch` has found beyond this belongs here, and
+BORDERS runs it. (BORDERS orchestrator)

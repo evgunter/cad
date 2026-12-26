@@ -751,7 +751,8 @@ pub struct ViewerApp {
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
     site: marks::SiteMark,
-    /// The planes drawn for a split or a mirror, kept between frames.
+    /// The planes drawn for a split, a mirror or a draft, kept between
+    /// frames.
     planes: crate::pane::viewport::PlanesDrawn,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
@@ -1926,7 +1927,7 @@ impl ViewerApp {
         // A list of faces a tool holds, however long, is lit in the
         // selection's place: the held lane carries its first few alone
         // (`marks::HELD_FACES`).
-        let focus = match self.tools.faces().map(crate::shelltool::ShellTool::picks) {
+        let focus = match self.tools.faces().map(crate::facelist::FaceList::picks) {
             None | Some([]) => focus,
             Some(held) => held
                 .iter()
@@ -4489,7 +4490,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
-    /// The planes drawn for a split or a mirror, kept between frames.
+    /// The planes drawn for a split, a mirror or a draft, kept between
+    /// frames.
     pub(crate) planes: &'a crate::pane::viewport::PlanesDrawn,
     /// Each failed node's row, built once this frame
     /// ([`crate::session::DocSession::failed_rows`]): every callout,
@@ -7035,7 +7037,7 @@ mod properties_pane_tests {
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => COMBINE_BODIES,
-            ToolKind::Blend | ToolKind::Shell => RESHAPE_BODY,
+            ToolKind::Blend | ToolKind::Shell | ToolKind::Draft => RESHAPE_BODY,
             ToolKind::Assertion => REQUIREMENTS,
             ToolKind::Repick => return Host::ReadsRow,
         })
@@ -32625,8 +32627,8 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The plane a split or a mirror takes, drawn**: across the body it is
-    /// taken for, held and before the click.
+    /// **The plane a split, a mirror or a draft takes, drawn**: across the
+    /// body it is taken for, held and before the click.
     mod plane_marks {
         use super::*;
         use crate::marks::EdgeLane;
@@ -32754,6 +32756,95 @@ mod properties_pane_tests {
                     "in the plane of the boss's top: {circle:?}"
                 );
                 assert!(normal.z > 0.0 && normal.x.hypot(normal.y) < 1.0e-6);
+            }
+        }
+
+        /// **A draft's arrow is its pull**: into the body drafted from its own
+        /// face, hovered and held, and along the normal of a face of another
+        /// body, once a wall says which body is drafted.
+        ///
+        /// *Red if* the arrow is the plane's normal whatever is drafted, so
+        /// that the walls close in the way it does not point.
+        #[test]
+        fn a_drafts_arrow_is_its_pull() {
+            let (doc, [block, boss]) = bossed();
+            let mut driven = shown(doc, ToolKind::Draft);
+            let up = |driven: &Driven, lane| drawn(driven, lane).expect("drawn").1.z > 0.0;
+            let pos = window_pos_of(&driven, [0.0, 0.0, TOP]);
+            driven.hovered(pos);
+            assert!(!up(&driven, EdgeLane::OfferedFirst), "hovered");
+            driven.click_at(pos);
+            assert!(!up(&driven, EdgeLane::GivenFirst), "held");
+            assert_across(&driven, EdgeLane::GivenFirst, boss, "the boss's");
+
+            let wall = {
+                let mut face = top_of(&driven, block);
+                let run = driven.app.session.evaluation().expect("landed");
+                face.name = pncad::select::all_faces(run, face.name.node)
+                    .into_iter()
+                    .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+                    .expect("a side");
+                face
+            };
+            // The hover over the wall draws the arrow that its click gives,
+            // and not the one held as well.
+            driven.hovered(window_pos_of(
+                &driven,
+                [BOSS_BLOCK[0] / 2.0, 0.0, BOSS_BLOCK[2] / 2.0],
+            ));
+            assert!(up(&driven, EdgeLane::OfferedFirst), "the click's");
+            assert!(in_lane(&driven, EdgeLane::GivenFirst).is_empty());
+            driven.select(Selection::Face(wall));
+            assert!(up(&driven, EdgeLane::GivenFirst), "off the block's");
+            assert_across(&driven, EdgeLane::GivenFirst, block, "the block's");
+
+            // The neutral plane is lit beside the wall.
+            let held = driven.marks().highlight().held;
+            let lit = driven.on_screen().ids_of_target(&top_of(&driven, boss));
+            assert!(held.contains(&lit[0]), "{held:?}: {lit:?}");
+        }
+
+        /// **At the re-pick of a draft's pull, and of its neutral plane, the
+        /// picture draws the pull that the draft reads**: into the boss off
+        /// its top. A neutral plane moved leaves the pull, so the arrow
+        /// stands.
+        ///
+        /// *Red if* the arrow is drawn at one of the two alone, or follows
+        /// the neutral plane picked.
+        #[test]
+        fn a_re_pick_of_a_draft_draws_its_pull() {
+            let (doc, [_, boss]) = bossed();
+            let mut driven = shown(doc, ToolKind::Draft);
+            let top = top_of(&driven, boss);
+            let run = driven.app.session.evaluation().expect("landed");
+            let wall = pncad::select::all_faces(run, top.name.node)
+                .into_iter()
+                .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+                .expect("a side");
+            let made = driven.app.session.perform(SessionOp::AddDraft {
+                target: boss,
+                walls: vec![wall],
+                neutral: crate::session::ToolPlane::Face(top.clone()),
+                pull: crate::session::PullSense::AgainstTheNormal,
+                angle: crate::test_support::ang(0.05),
+            });
+            assert!(made.refusal.is_none(), "{:?}", made.refusal);
+            driven.quiet();
+            let made = made.made.expect("a draft");
+            for slot in [OperandSlot::Pull, OperandSlot::Neutral] {
+                let session = &driven.app.session;
+                let tool = crate::combine::RepickTool::aimed(
+                    session.committed_doc(),
+                    made,
+                    slot,
+                    witness(),
+                )
+                .expect("it re-picks")
+                .reading(session.committed_doc(), session.evaluation());
+                driven.app.tools.open_repick(tool);
+                driven.quiet();
+                let (_, normal) = drawn(&driven, EdgeLane::GivenFirst).expect("the pull");
+                assert!(normal.z < 0.0, "{slot:?}: {normal:?}");
             }
         }
 
@@ -33945,6 +34036,7 @@ mod properties_pane_tests {
                     ToolKind::Loft => "no loft section picked yet",
                     ToolKind::Sweep => "no profile picked yet",
                     ToolKind::Shell => "no shelled body picked yet",
+                    ToolKind::Draft => "no neutral plane picked yet: pick a face or a datum",
                     // The placement editor has no commit: it lands each
                     // change as it is made. A re-pick is opened on a slot
                     // and never by kind. The profile on a face opens over

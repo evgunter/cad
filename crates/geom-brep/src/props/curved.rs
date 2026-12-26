@@ -4371,7 +4371,7 @@ struct ConeWinding<T: Real> {
 /// from every start: every joint off the apex is still read, cyclically.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn cone_loop_winding<T: Decide>(
     cone: &Surface<T>,

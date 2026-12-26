@@ -2,7 +2,7 @@
 id: splinewall
 kind: program
 title: SPLINEWALL — the spline leg, and the exact rational NURBS wall of every sweep whose segment has no surface kind
-status: ready
+status: active
 opened: 2026-11-22
 group: kernel/sweep/spline
 prefix: splinewall/

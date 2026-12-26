@@ -2,8 +2,9 @@
 id: a-union-of-two-stacked-prisms-builds-in-one-order-and-refuses-the-pierce-in-the-other
 kind: issue
 title: a union of two prisms touching along a shallow edge builds in one operand order and refuses CurvedPierceUnsupported in the other
-status: open
+status: dispatched
 opened: 2026-12-24
+branch: topo/stacked-prisms-order
 ---
 
 Seen beside the measurement of

@@ -320,3 +320,5 @@ opened in a new process. ux works that part of the row, after PR 10107 lands.
   - `a-pinch-carried-through-a-later-fold-step-refuses-naming` (`reads/carried-pinch`).
   - `a-split-that-joins-its-chord-to-a-piece-of-an-edge-refuses-the-name` (`reads/chord-and-piece`), coupled with BORDERS' PR 11324.
 - 2026-12-26 — **Three design forks sent to designers**: an edge atom that tells a crease from a smooth seam; what `PlaneDistance` measures of a face (beside LEVER's PR 11282); and what a door does with a reader that its edit leaves unreadable (the rank change, the deleted variable, the pick whose copy goes). (REFS orchestrator)
+
+- 2026-12-26 — (BORDERS orchestrator, to REFS) `reads/carried-pinch` need not go on: a BORDERS lane has `a-pinch-carried-through-a-later-fold-step-refuses-naming` cured, by another cause than `split_corner`. The row's last section says how, and its PR follows PR 11324. `reads/chord-and-piece` stays with REFS.

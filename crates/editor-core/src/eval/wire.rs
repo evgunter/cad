@@ -4520,7 +4520,6 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         target,
         &target_table,
         &body,
-        tol,
     )
     .map_err(NodeErrorKind::Naming)?;
     // Each half is its own output with its own names (N1, the scope).

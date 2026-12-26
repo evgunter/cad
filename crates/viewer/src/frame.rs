@@ -914,6 +914,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
@@ -2533,6 +2534,7 @@ pub fn tool_notice(
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
+        | ToolNotice::Draft(_)
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
@@ -2563,7 +2565,13 @@ pub fn tool_notice(
             ..
         } => Retold::Never,
         ToolNotice::Blend(event) => blend_retold(event),
-        ToolNotice::Shell(event) => shell_retold(event),
+        ToolNotice::Shell(event) => faces_retold(event),
+        ToolNotice::Draft(event) => match event {
+            crate::drafttool::DraftEvent::Neutral(event)
+            | crate::drafttool::DraftEvent::NeutralLost(event) => plane_retold(event),
+            crate::drafttool::DraftEvent::Walls(event) => faces_retold(event),
+            crate::drafttool::DraftEvent::Curved { .. } => Retold::Again,
+        },
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. }
@@ -2581,12 +2589,12 @@ pub fn tool_notice(
             | crate::combine::RepickEvent::FrameGone(_)
             | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
             // A declined pick: the same pick says it again.
-            crate::combine::RepickEvent::Refused(_) | crate::combine::RepickEvent::NotAFrame(_) => {
-                Retold::Again
-            }
+            crate::combine::RepickEvent::Refused(_)
+            | crate::combine::RepickEvent::NotADraftedFace
+            | crate::combine::RepickEvent::NotAFrame(_) => Retold::Again,
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
-            crate::combine::RepickEvent::Shell(event) => shell_retold(event),
+            crate::combine::RepickEvent::Faces(event) => faces_retold(event),
         },
     };
     Message::new(
@@ -2622,12 +2630,12 @@ fn blend_retold(event: &BlendEvent) -> Retold {
 
 /// A held face list's event, retold: a drop never, a declined pick
 /// again.
-fn shell_retold(event: &crate::shelltool::ShellEvent) -> Retold {
+fn faces_retold(event: &crate::facelist::FaceListEvent) -> Retold {
     match event {
-        crate::shelltool::ShellEvent::TargetLost { .. }
-        | crate::shelltool::ShellEvent::FacesLost { .. } => Retold::Never,
-        crate::shelltool::ShellEvent::OtherTarget { .. }
-        | crate::shelltool::ShellEvent::FacesHeld { .. } => Retold::Again,
+        crate::facelist::FaceListEvent::TargetLost { .. }
+        | crate::facelist::FaceListEvent::FacesLost { .. } => Retold::Never,
+        crate::facelist::FaceListEvent::OtherTarget { .. }
+        | crate::facelist::FaceListEvent::FacesHeld { .. } => Retold::Again,
     }
 }
 

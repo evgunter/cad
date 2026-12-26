@@ -6,7 +6,7 @@ The build spec is each unit's own body; the ruling is the parent row's
 
 ## The planar reader that unit 4 waits on
 
-The build is `work/planar/plan.md`'s, and these four of its units are
+The build is `work/cpair/plan.md`'s, and these four of its units are
 here, with the touch kind:
 
 - **`a-pose-proves-two-spans-apart-from-their-covers`** (H, dual)

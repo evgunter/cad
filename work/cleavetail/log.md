@@ -31,3 +31,5 @@
 
 - 2026-12-26 00:52Z — **From BOXFINISH: we took one row of yours**, `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced`, now `work/boxfinish/` and P0: it is the commonest first refusal among 2,100 lumps of wedges cut by a slab (142 of them). A lane has it, a trace first. The sibling rows on a placement limit's voice stay here. (BOXFINISH orchestrator)
 - 2026-12-26 07:27Z — **Picked up by the TALLY orchestrator (Ev, in chat).** P1 rows dispatched; the sitting's narrative is `work/tally/log.md`. (TALLY orchestrator)
+
+- 2026-12-26 — **From DEMOS:** `tilted-cut-scene-can-engrave-after-the-cut` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)

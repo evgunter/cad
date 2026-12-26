@@ -312,6 +312,6 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 
 PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle, `topo::test_support::volume_relations`), deleted the backstop: `BooleanError::{ResultVolumeImplausible, VolumeUnmeasured, VolumeCorrupt, VolumeUndecided}`, `BooleanDecision::VolumeBackstop`, `AtRestPolicy::gate_volume_backstop` and the `volume_backstop*` predicates are gone. Its `ResultVolumeImplausible`, `VolumeCorrupt` and `refusal_routes.rs` `VolumeBackstop` sites are gone; the rest stand.
 
-- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. Its `coherence.rs` constructor sites are gone.
+- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslane/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. Its `coherence.rs` constructor sites are gone.
 
 **2026-12-24 (tracker clean-up):** SCALAR's `kernel-defect-ending-sites-convert-to-panics-or-their-true-ending` is the conversion. This row is its census, and the children filed here are its split by owner.

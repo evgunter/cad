@@ -6,9 +6,9 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: X
-points: 30
+points: 38
 refs: [the-rectangle-and-circle-templates-reopen-as-paths]
-blocked_on: [a-profile-point-argument-holds-one-point2-variable, a-profile-point-reads-an-earlier-pieces-centre-or-vertex, a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading, python-writes-a-shared-point-and-reads-a-pieces-centre-vertex-and-heading, the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value]
+blocked_on: [a-profile-point-argument-holds-one-point2-variable, a-profile-point-reads-an-earlier-pieces-centre-or-vertex, a-director-holds-one-direction2-written-as-an-angle-or-a-ray, a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading, a-profile-program-refers-to-its-entry-and-its-own-copy, python-writes-a-shared-point-and-reads-a-pieces-centre-vertex-and-heading, the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value]
 ---
 
 Filed by the VSEAM orchestrator from Ev's comment on `[ev]` PR 6143
@@ -191,7 +191,7 @@ pair before any unit dispatches.
 - Q9. A kept step id on a different verb, or a `SetProgram` that moves
   the read piece after its reader.
 - Q10. A 2-D slide (vertex + offset), the other half of
-  `work/forms/a-profile-step-cannot-refer-to-its-own-earlier-points`.
+  `a-profile-step-cannot-refer-to-its-own-earlier-points` (a row of FORMS, since closed).
 - Q11. Who reads a lift, and whether the revolve's axis migrates now.
 - Q12. How the folded `AlongTrace` is addressed, and whether it stays a
   step.
@@ -318,3 +318,7 @@ doctail's load is still open with Ev.
 From the conversation on `[ev]` PR 8631: when this scheme is designed, `Start` (the loop's entry point and direction, today the one in-program reference) should become one reference within it, read like any other earlier part, and not stay a separate token beside it. The same goes for `Next`, the ring's reference to the following copy's entry (`[ev]` PR 8561).
 
 A related fact for pinned mechanic 1 ("no later step moves a drawn piece's start"): the seam fillet (`.fillet(r).to(Start)`, after 8631 `fillet(…, Line::along(Start))`) retrims the loop's first piece at the close, so the first piece's start moves after it is drawn. Whether that retrim survives is being put to Ev on 8631; until it is settled, a read of the first piece's start before the close is the case U2's test has to cover.
+
+## 2026-12-26: U4 is cut in two, and `Start`'s stored form is a row of its own
+
+U3 and U4 were scoped again on their own rows, and U4's written forms are `a-director-holds-one-direction2-written-as-an-angle-or-a-ray`. The stored form of `Start`, `Next` and a copy's own pieces is `a-profile-program-refers-to-its-entry-and-its-own-copy`. The seam fillet's retrim is settled: PATHS §4 has "No later step moves a point or a piece", and REPEAT's build deletes the retrim.

@@ -2281,8 +2281,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
 
     /// [`NurbsBoxes::deriv_box`] read off every touched cell's whole net,
     /// without the cut: the exhaustiveness sweep's derivative box, whose
-    /// slack the sweep's seeding is pinned against
-    /// (`work/ssiedge/the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell.md`).
+    /// slack the sweep's seeding is pinned against.
     pub(crate) fn cell_deriv_box(&self, w: UvWindow, along_u: bool) -> Box3 {
         self.deriv_hull(w, along_u, false)
     }
@@ -3895,8 +3894,7 @@ pub(super) mod tests {
     /// [`a_rigidly_mapped_wall_reads_the_seated_chart_speeds_floors_and_tube`]
     /// went red on the two-span patch's second-window margin, which sits
     /// at 0.0027 of its stretch: each map moved it by about 4e-15, past
-    /// a few hundred ulps of 0.0027 and within a few dozen of one
-    /// (`work/ssiarith/rigid-map-chart-readings-fuzz-reds-past-its-rounding-bound.md`).
+    /// a few hundred ulps of 0.0027 and within a few dozen of one.
     /// Each map, written down: every speed and pad stays within its
     /// rounding at its own value, every margin within its rounding at
     /// one, and every floor decides as seated.

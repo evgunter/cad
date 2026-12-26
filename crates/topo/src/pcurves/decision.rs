@@ -380,7 +380,9 @@ impl<'a, T: Decide> JointSides<'a, T> {
 ///   only the split vertex, a child's own end), and a neighbour as the
 ///   body holds it, whose faces only gain that vertex;
 /// - a site mint reads the face it mints as the door leaves it, alone:
-///   the vertices of its loops ([`site_rows`]).
+///   the vertices of its loops, less those of a loop that a null edge
+///   holds open, whose section's chord may yet part them from the edge
+///   ([`site_rows`]).
 ///
 /// So a door's bound from below is the finished edge's or shorter, and a
 /// turn a door decides on it is one tier 3 decides the same way: a

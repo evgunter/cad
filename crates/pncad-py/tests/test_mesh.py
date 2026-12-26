@@ -431,6 +431,45 @@ class TestStlExport(unittest.TestCase):
         self.assertIsNone(refusal.character)
 
 
+class TestATriangleWithNoAreaInTheFileIsNotWritten(unittest.TestCase):
+    """A file holds f32 coordinates, which stand 61 µm apart just inside
+    the 1 km session box. A step 10 µm deep there has a wall with area in the
+    mesh and none in the file, so it has no normal to write: the export
+    refuses, naming the triangle and what to do."""
+
+    def stepped(self, x):
+        doc = Doc()
+        outline = (
+            Open.at((x * m, 0 * m))
+            .line_to(((x + 1.0) * m, 0 * m))
+            .line_to(((x + 1.0) * m, 1 * m))
+            .line_to(((x + 1.0 - 1e-5) * m, 1 * m))
+            .line_to(((x + 1.0 - 1e-5) * m, 2 * m))
+            .line_to((x * m, 2 * m))
+            .line_to(Start)
+        )
+        step = doc.insert(
+            Node.extrude(doc.insert(Node.profile(outline)), Formula.length_in(1, m))
+        )
+        return body_of(doc, step).tessellate(1 * mm)
+
+    def test_far_from_the_origin_refuses_naming_the_triangle(self):
+        mesh = self.stepped(998.0)
+        for write in (mesh.to_stl_binary, mesh.to_stl_ascii):
+            with self.subTest(write=write.__name__):
+                with self.assertRaises(pncad.StlError) as caught:
+                    write()
+                refusal = caught.exception
+                self.assertEqual(refusal.variant, "degenerate_triangle")
+                self.assertEqual(len(refusal.triangle), 3)
+                self.assertIn("nearer the origin", str(refusal))
+                for absent in ("index", "count", "character", "len", "detail"):
+                    self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_the_same_body_at_the_origin_writes(self):
+        self.stepped(0.0).to_stl_binary()
+
+
 class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
     """The writers take a mesh only where each solid's mesh bounds a
     region on the coordinates the file holds. The unit ball's equatorial

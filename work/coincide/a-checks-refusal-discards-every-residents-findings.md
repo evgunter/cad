@@ -21,4 +21,4 @@ Every finding the other residents already produced goes with it. The `unused` ch
 
 The question is the report's shape: whether a resident's refusal becomes a per-resident entry beside the others' findings (a report that says "connectedness could not run: …" and still lists what `unused` found), or whether the all-or-nothing `Err` is the intended posture (`ChecksError` documents itself as "the checks could not RUN"). The viewer's Checks window shows the refusal alone today.
 
-- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. `chart_coherence` is no longer one of the residents that refuse `ChecksError::Placement`; `connectedness` still does.
+- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslane/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. `chart_coherence` is no longer one of the residents that refuse `ChecksError::Placement`; `connectedness` still does.
