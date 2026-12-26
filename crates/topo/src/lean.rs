@@ -428,8 +428,31 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
 struct Side<T: Real> {
     key: EdgeKey,
     cover: Cover<T>,
+    /// The ball that holds the cover.
+    ball: (Point3<T>, T),
     /// Its ends, where it is straight.
     ends: Option<[Point3<T>; 2]>,
+}
+
+/// **No more than the distance from `x` to the nearest of `sides`**; `None`
+/// where there is none. An edge whose ball stands farther off than one
+/// already read is no nearer, and its cover is not asked: a plate's face has
+/// an edge for every hole.
+fn nearest<'s, T: geom_brep::ScalarLanes>(
+    x: Point3<T>,
+    sides: impl IntoIterator<Item = &'s Side<T>>,
+) -> Option<T> {
+    sides.into_iter().fold(None, |best: Option<T>, side| {
+        let (middle, radius) = side.ball;
+        let farther = |best: &T| ((x - middle).norm() - radius - *best).structure_positive();
+        if best.as_ref().is_some_and(farther) {
+            return best;
+        }
+        // cover-reader: refuses — an edge's cover bounds how near the edge
+        // comes, and a looser one leaves more undecided.
+        let near = side.cover.distance_range(&Site::Point(x)).0;
+        Some(best.map_or(near, |best| best.min(near)))
+    })
 }
 
 /// A point of the boundary.
@@ -497,6 +520,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             curves.push(curve);
             edges.push(Side {
                 key: member.edge,
+                ball: cover.ball(),
                 cover,
                 ends,
             });
@@ -525,13 +549,11 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// No more than the distance from `rim` to any other edge, or its own
     /// edge's size where that is the only one.
     fn room(&self, rim: &Rim<T>) -> T {
-        let (_, size) = self.edges[rim.edge].cover.ball();
-        self.edges
-            .iter()
-            .enumerate()
+        let others = (self.edges.iter().enumerate())
             .filter(|(edge, _)| *edge != rim.edge)
-            .map(|(_, side)| side.cover.distance_range(&Site::Point(rim.spot.at)).0)
-            .fold(size, T::min)
+            .map(|(_, side)| side);
+        let (_, size) = self.edges[rim.edge].ball;
+        nearest(rim.spot.at, others).map_or(size, |near| near.min(size))
     }
 
     /// **Where points inside the face are sought for the lean along `e`**:
@@ -602,21 +624,15 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// No more than the distance from `x`, on the edge `on`, to any other
     /// edge of the face, or that edge's size where it is the only one.
     pub(crate) fn room_off(&self, on: EdgeKey, x: Point3<T>) -> T {
-        let nearest = |side: &Side<T>| side.cover.distance_range(&Site::Point(x)).0;
-        let (own, others): (Vec<_>, Vec<_>) = self.edges.iter().partition(|side| side.key == on);
-        let others = others.into_iter().map(nearest).reduce(T::min);
-        others
-            .or_else(|| own.first().map(|side| side.cover.ball().1))
+        let own = self.edges.iter().find(|side| side.key == on);
+        nearest(x, self.edges.iter().filter(|side| side.key != on))
+            .or_else(|| own.map(|side| side.ball.1))
             .map_or(T::zero(), claimed)
     }
 
     /// No more than the distance from `x` to the face's boundary.
     pub(crate) fn clearance(&self, x: Point3<T>) -> T {
-        self.edges
-            .iter()
-            .map(|side| side.cover.distance_range(&Site::Point(x)).0)
-            .reduce(T::min)
-            .map_or(T::zero(), claimed)
+        nearest(x, &self.edges).map_or(T::zero(), claimed)
     }
 
     /// **How far the face runs leaning along `e`, from below**, where it

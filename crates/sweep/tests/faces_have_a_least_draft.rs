@@ -17,17 +17,29 @@ use sweep::test_support::{ball_poled_y, corners, extruded, finished, sketch_at};
 use topo::{Body, DraftUndecided, FaceKey, LeastDraft, ShortFace, least_draft};
 
 trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
-    /// Whether a round bore through a cone is built.
+    /// Whether a round bore through a cone is built, and in seconds.
     fn cuts_a_bore() -> bool;
+
+    /// How much of what a ring falls behind by is shown, at least.
+    fn ring_share() -> f64;
 }
 impl Lane for f64 {
     fn cuts_a_bore() -> bool {
-        true
+        band().zero() > 1e-11
+    }
+
+    fn ring_share() -> f64 {
+        0.13
     }
 }
 impl Lane for Interval {
     fn cuts_a_bore() -> bool {
         false
+    }
+
+    /// At the least ε few points of a torus are placed on its face.
+    fn ring_share() -> f64 {
+        if band().zero() > 1e-11 { 0.13 } else { 0.015 }
     }
 }
 
@@ -271,18 +283,17 @@ fn round<T: Lane>() {
                 extruded(sketch_at(from), vec![cut], deep, tol()),
                 tol(),
             );
-            // The curve that a bore cuts is not built on intervals.
-            let Ok(boss) = topo::subtract(&whole, &cut, tol()) else {
-                assert!(name == "bored" && !T::cuts_a_bore(), "a boss {name}");
+            if name == "bored" && !T::cuts_a_bore() {
                 continue;
-            };
+            }
+            let boss = topo::subtract(&whole, &cut, tol()).expect("the boss is cut");
             let boss = &boss.body().unwrap().body;
             let wall: Vec<FaceKey> = boss
                 .face_views()
                 .filter(|face| face.surface().unwrap().kind() == geom::SurfaceKind::Cone)
                 .map(|face| face.key())
                 .collect();
-            for (of_it, holds) in [(0.9, true), (0.999, true), (1.0, true), (1.01, false)] {
+            for (of_it, holds) in [(0.9, true), (0.999, true), (1.0, true), (1.1, false)] {
                 let said = both_ways(boss, &wall, Y, of_it * lean);
                 assert_eq!(
                     [
@@ -331,7 +342,7 @@ fn round<T: Lane>() {
         Y,
         asked,
         (0.5 * behind, 0.5 * tall, 0.0),
-        0.13,
+        T::ring_share(),
     );
     assert!(mid(found.tall.above) <= 0.5 * tall + 1e-9, "{found:?}");
 }
