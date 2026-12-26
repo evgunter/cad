@@ -50,8 +50,8 @@ fn waist(body: &Body<f64>) -> (FaceKey, f64) {
             let Ok(Surface::Nurbs(wall)) = body.face_surface(face) else {
                 return None;
             };
-            let (u0, u1) = wall.knots_u_f64_interim().domain();
-            let (v0, v1) = wall.knots_v_f64_interim().domain();
+            let (u0, u1) = wall.knot_values_u().domain();
+            let (v0, v1) = wall.knot_values_v().domain();
             let row = |t: f64| wall.eval(0.5 * (u0 + u1), v0 + t * (v1 - v0));
             let leg = |from: f64, side: f64| {
                 let x = |t: f64| side * row(t).x;
