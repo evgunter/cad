@@ -57,4 +57,6 @@ What still refuses is filed:
 `a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses`,
 `two-seams-that-end-at-one-loop-vertex-part-when-shelled`,
 `a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`,
-`a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`.
+`a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`,
+and, for a body read back from STEP whose cut parts two arcs of one loop,
+`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`.
