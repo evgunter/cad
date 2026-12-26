@@ -4328,11 +4328,14 @@ the lanes report.
    sides. Wanted: the region is the whole torus only where each edge of its
    rim runs, within the band, along other edges of that rim the other way, end to
    end; an edge pair that does not decide leaves the count unresolved.
-4. **P1, a bend refused at `Sym` ± 1e-6**, the second red of PR 11092: the
-   census takes the area that the closed form read. 23 of 23 rows at three ε,
-   clippy clean. **Two gates were red**, `bounds-allowlist` and
-   `certification-doors`: a new `Bounds` seam waits for Ev, so look first for a
-   way without one. Next: single full review, merge, and an escape line for
+4. **P1, a bend refused at `Sym` ± 1e-6**, the second red of PR 11092: PR 11343,
+   draft, head `1ba9d8716bb`. The census takes the area that the closed form
+   read, and the lane's for the rest. Over `sweep`'s fast set and 588 of its slow
+   rows no other body was refused so. The 23 rows about it pass at three ε, and
+   the gates are green; its body says which runs were before the last small
+   change. For the review: a new `// bounds: quadrature` marker on `torus_claim`,
+   of the class that its neighbours cite, so nothing new to ratify if its
+   reason holds. Next: single full review, merge, and an escape line for
    PR 11092 that covers 3 and 4 (its slow rows were not run before it merged).
 5. **P1, a face is read at a point from every cell of it there** (row
    `a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it`): branch
