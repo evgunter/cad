@@ -1189,16 +1189,26 @@ impl<T: Decide> SplineArc<T> {
         }
     }
 
-    /// The arc of `component`, a fitted component of a section of the
-    /// face's surface, over `params`: a piece of its own carrier that its
-    /// certificate covers ([`geom_brep::CarriedComponent::certified_piece`]);
-    /// `None` for a component with no certificate, or a span it does not
-    /// cover.
+    /// The arc of `component`, a component of a section of the face's
+    /// surface, over `params`, on its own carrier: a fitted one's, where
+    /// its certificate covers the piece
+    /// ([`geom_brep::CarriedComponent::certified_piece`]), and an exact
+    /// one's whose carrier is a spline (a plane × cone parabola's or
+    /// hyperbola's arc, [`geom_brep::ConicBranch::arc`]), on its closed
+    /// form ([`geom_brep::CarriedComponent::is_exact`]). `None` for a
+    /// carrier with no spline arc ([`Self::spline`]), for a component that
+    /// is neither exact nor certified, and for a span its certificate does
+    /// not cover.
     pub(crate) fn of_section(
         component: &geom_brep::CarriedComponent<T>,
         params: (T, T),
     ) -> Option<Self> {
-        Self::spline(component.certified_piece(params).ok()?, params)
+        let carrier = if component.is_exact() {
+            component.carrier()
+        } else {
+            component.certified_piece(params).ok()?
+        };
+        Self::spline(carrier, params)
     }
 
     /// A fixture's arc, whose spline lies on the surface by construction.

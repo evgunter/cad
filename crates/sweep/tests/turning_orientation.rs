@@ -25,7 +25,7 @@
 //!   suite builds it and asks whether its walls are curved; nothing
 //!   asked which way they FACE.
 //! - **The reversal.** Two opposed quarter arcs glued at an
-//!   inflection — the tour's S duct. Neither half is new, and that is
+//!   inflection, sampled and fitted. Neither half is new, and that is
 //!   the point: the chart's roll changes HAND halfway along, which no
 //!   quarter-turn arc and no helix does, and a frame that mints its
 //!   wall senses off a traversal argument is entitled to be asked
@@ -63,7 +63,7 @@
 //! there rather than answering from whichever root the bisection lands
 //! on, so that row runs on the continuity index instead. A shape that
 //! separates the two conditions in the direction the index's docs
-//! predict, on a body the tour ships.
+//! predict.
 
 // Panicking is a test's failure mechanism (workspace lint policy).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

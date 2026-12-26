@@ -143,6 +143,20 @@ impl Shape {
         }
     }
 
+    /// What its volume may move by where the brick's face and the cut stand
+    /// within `ε` of each other and join: the faces made one stand on either
+    /// operand's plane, so at most the loft between the two planes and the
+    /// brick between them. Nothing where the planes are one.
+    fn joined_within(self, tol: Tol) -> f64 {
+        let Self { kept, brick, .. } = self;
+        let (at, apart) = (brick[0].0, (brick[0].0 - kept.x).abs());
+        if !self.round || apart > tol.eps() {
+            return 0.0;
+        }
+        let slab = [(0.0, apart), brick[1], brick[2]];
+        (Kept { x: at, ..kept }.round() - kept.round()).abs() + volume(slab)
+    }
+
     /// How many solids it is: two where the brick stands clear of the cut,
     /// past the band, and one where they meet.
     fn solids(self, tol: Tol) -> usize {
@@ -217,7 +231,8 @@ fn poses<const N: usize>(
     run
 }
 
-/// `united` is `shape`: the volume its integral has, within [`OFF_BY`], and
+/// `united` is `shape`: the volume its integral has, within [`OFF_BY`] and
+/// what the band moves ([`Shape::joined_within`]), and
 /// as many solids, and
 /// each of its points in or out. The points find a region that is wrong; a
 /// face a little off is the volume's to find.
@@ -238,7 +253,7 @@ fn right(
     let read = topo::test_support::volume_at(name, &body, tol, READ_AT);
     let want = shape.volume();
     assert!(
-        (read.volume - want).abs() <= OFF_BY,
+        (read.volume - want).abs() <= OFF_BY + shape.joined_within(tol),
         "{name}: {want} for {read:?}"
     );
     let band = Band::linear(tol).unwrap();
@@ -509,22 +524,30 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     }
 }
 
-/// **A brick 0.9 zeros off the round loft's cut face ends in an invalid
-/// result**
+/// **A brick within the band off the round loft's cut face joins it.** Its
+/// upright edge stands in the wall's rim, off the rim's own line by less
+/// than the band, and the wall's joint there is closed by the chart's stretch
+/// where the step lies (`topo`'s `decision::JointStep`): at the whole net's,
+/// a sixth more, it is open from 0.85 zeros. At 0.99 the pose refuses before
+/// any joint is read
 /// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
-/// Red where it builds, or refuses as anything else.
 #[test]
-fn a_brick_just_inside_the_band_off_a_round_lofts_cut_is_invalid() {
+fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
     let tol = Tol::witness();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
-    for zeros in [0.9, -0.9] {
+    for (zeros, want) in [
+        (0.9, None),
+        (-0.9, None),
+        (0.95, None),
+        (0.99, Some(["Join", BAND])),
+        (-0.99, Some(["Join", BAND])),
+    ] {
         let shape = Shape {
             round: true,
             kept: CUT,
             brick: [(0.3 + zeros * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)],
         };
-        let name = format!("{zeros} zeros");
-        holds(&name, &body, shape, Some(["ResultInvalid"; 2]), tol);
+        holds(&format!("{zeros} zeros"), &body, shape, want, tol);
     }
 }
 

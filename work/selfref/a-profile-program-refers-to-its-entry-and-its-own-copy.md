@@ -2,12 +2,13 @@
 id: a-profile-program-refers-to-its-entry-and-its-own-copy
 kind: issue
 title: A profile's program refers to its entry, the next copy's entry and its own copy's pieces in one way
-status: open
+status: parked
 opened: 2026-12-26
 priority: P1
 cost: H
-design: true
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
+blocked_on: [a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading, the-four-fillet-verbs-and-their-arrival-states-retire]
+refs: [11422]
 ---
 
 PATHS §1b lets a step read a piece by its step, its role and its member. Three references have no settled stored form:
@@ -19,3 +20,17 @@ PATHS §1b lets a step read a piece by its step, its role and its member. Three 
 What each means is ratified (PATHS §1b, and §2 *Closure* and *Composition*). What a document holds for it is not. Found by the scoping of U3 and U4 on 2026-12-26. With two designers since that day.
 
 It does not hold up U3 or U4, which refuse these reads. `work/repeat/a-ring-closes-each-k-from-its-start-point.md` meets it at `Next`.
+
+## Ruled 2026-12-26 (Ev, `[ev]` PR 11422), and what is left to build
+
+The design is PATHS §1b and §2 (*Closure*, *Composition*): a step that ends at its own loop's entry closes the loop, decided by what it reads; `Next` goes; the seam fillet is `Line::ends_at` the entry; a read of a part inside a block carries a key.
+
+Three pieces are built elsewhere: the keyed locator and `Vertex` of the entry in `a-profile-point-reads-an-earlier-pieces-centre-or-vertex`, `Heading` of the entry in `a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading`, and `P[(k + 1) mod N]` in `a-point-or-direction-family-is-read-at-an-index-key`.
+
+This row is the rest:
+
+- **The document's `Start` target goes.** A target holds a `Point2` like every point argument. Lowering writes the kernel's `Target::Start` where the point a step *ends at* comes to the variable, at the key, that its loop's `start` holds. Keys are compared as integers, and nothing else is compared.
+- **The arrival mark** stays on the leg, or fills the direction slot where there is one. A read of the entry's direction declares nothing.
+- **An edit that redefines a named point checks again the profiles that read it**, since it can open or close a loop.
+- **The surfaces go on saying `Start`**: Python writes the read, and the editor shows the word where a step reads its own entry.
+- **Tests:** a start that is re-pointed stays closed; `line_to(p)` on the entry's own named `p` closes; two written `(0, 0)` do not; a loop that is copied closes on its own entry.

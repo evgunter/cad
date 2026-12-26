@@ -112,6 +112,7 @@ fn zero_verdict(margin: f64) -> Refused {
     Refused::Zero(Classified {
         margin: MarginDiag::value(margin),
         band: band(),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     })
 }
 
@@ -148,7 +149,7 @@ fn tangent_rulings() -> Vec<TangentRuling> {
     ]
     .map(|row| TangentRuling::Row {
         row,
-        by: decided(Sign::Positive),
+        by: decided(Sign::Positive).into(),
     })
     .into();
     v.push(TangentRuling::SidesMixed {
@@ -161,6 +162,7 @@ fn decided(sign: Sign) -> geom_core::Decided {
     geom_core::Decided {
         sign,
         margin: MarginDiag::value(3e-6),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     }
 }
 
@@ -220,6 +222,9 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
+        ChartRegionError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         ChartRegionError::SeamBranch {
             seam: crate::SeamChannel::AboutAxis,
         },
@@ -538,6 +543,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -702,6 +708,9 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::UnresolvedSurface { key },
         CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
+        CertifyError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
             read: None,
@@ -970,6 +979,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -1197,6 +1207,9 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
 fn props_errors() -> Vec<PropsError> {
     vec![
         PropsError::Unimplemented,
+        PropsError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         PropsError::NotIsoRectangle {
             what: "a trim edge that is not an iso-parameter line",
         },
@@ -1396,7 +1409,10 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.erased()),
+            source: geom_core::Indeterminate {
+                predicate: Some(Meter::NormalFloor.erased()),
+                ..diag()
+            },
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -1952,6 +1968,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             other: edge,
             source: diag(),
         },
+        ValidationError::FaceRegionUnbuilt {
+            face,
+            kind: geom::SurfaceKind::Spheroid,
+        },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
             face,
@@ -2238,6 +2258,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             WedgeCheck::Normal,
             WedgeCheck::Image,
             WedgeCheck::Span,
+            WedgeCheck::Kind(geom::SurfaceKind::Spheroid),
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -2386,6 +2407,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             verdict: Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         },
         crate::ShellClassifyError::SignUnresolved {
@@ -2449,6 +2471,22 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             why: crate::SelfMeetingUnread::Unsided,
         },
     ));
+    for why in [
+        geom_brep::curve_pair::PartsUnread::NoNet,
+        geom_brep::curve_pair::PartsUnread::Loose,
+        geom_brep::curve_pair::PartsUnread::TurnsBack,
+        geom_brep::curve_pair::PartsUnread::ShortPart,
+    ] {
+        s.push((
+            format!("LoopSelfMeetingUndecided/NoParts/{why:?}"),
+            ValidationError::LoopSelfMeetingUndecided {
+                face,
+                r#loop: crate::LoopKey::default(),
+                parts: [crate::Cell::Edge(edge); 2],
+                why: crate::SelfMeetingUnread::NoParts(why),
+            },
+        ));
+    }
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),
@@ -2501,6 +2539,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
         crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
+        crate::merge_faces::MergeCoplanarError::WithheldRunNotWhole { face },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
             faces: [face, face],
             why: geom_brep::one_net::NetsUndecided::NoBasis,
@@ -3227,6 +3266,7 @@ pub(crate) mod doors {
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
             M::CapWithNoVertex { edge },
+            M::WithheldRunNotWhole { face },
             M::KeptBoundaryMixed {
                 face,
                 edge,
@@ -3393,6 +3433,7 @@ mod tests {
             verdict: super::Classified {
                 margin: MarginDiag::value(0.0),
                 band: geom_core::Band::enclosure_sign(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         assert_eq!(
@@ -4010,6 +4051,7 @@ mod tests {
                 CertifyError::UnresolvedSurface { .. }
                     | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
+                    | CertifyError::KindUnbuilt { .. }
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated

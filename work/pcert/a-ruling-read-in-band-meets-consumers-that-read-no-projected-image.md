@@ -143,3 +143,22 @@ props_meridian_axial, Value(1.5812796307722196e-9) }, check: Inventory } }
 }`: props' cylinder inventory reading the result's ruling in band, the
 third consumer above. At `t = 0` every op builds; at the row's
 `t = 1e-9` the pair's section refuses first (`pc_axis_plane_parallel`).
+
+## Read 2026-12-26 (nothing run)
+
+Consumer 1 has moved, and its ending has changed. `chart_azimuth_range` is
+gone from `crates/`. `chord_join::chart_island_region`, which serves
+cylinder faces alone, now lifts the run (`pcurves::Lift::decided`) and lays
+it out with `loop_winding/wall.rs`' `unrolled`. `unrolled` takes a row with
+a `coordinate_line` or a `Pcurve::Harmonic` whose `u` is a
+`Channel::Angle`, and answers `NoClosedForm` for any other image.
+
+`chart_island_region` maps `NoClosedForm` to `JoinError::SectionInvariant`
+("a ring-lane island edge's chart image is fitted — a cylinder's images are
+closed forms"). `RunImageNotYet` is now raised only by `run_image_refusal`,
+for an image that refused to derive. So a projected image that derives, as
+an in-band ruling's or a tilted circle's does, likely ends as an invariant
+break here, where the notes above say "not yet". The message's premise is
+false since cylinder lines and circles image projected. No pose was run to
+reach it. Next step: a row with an in-band ruling on the run, and the
+ending of `NoClosedForm`.

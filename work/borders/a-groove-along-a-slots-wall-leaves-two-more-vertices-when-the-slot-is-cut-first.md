@@ -41,3 +41,20 @@ them, or that the parting copied them after it.
 `borders/merged-walls-in-any-order`, whose last pass glues what the cuts on a curved
 wall left, does not change it: measured there, the counts are the same. So the fault is
 the edge join's, or of what keeps it from the two vertices, and not the face merge's.
+
+## Read 2026-12-26 (nothing run)
+
+The first guess has a rule behind it. `joinable` (`crates/topo/src/boolean/edge_join.rs`)
+takes no vertex whose `PointKey` another vertex of the body also sits on
+(`Pass::shared`), so as not to run an edge through a pinch. `free_vertices` lifts
+that only for a recorded vertex alone on its point in its own shell. In `s, a` the
+two vertices stand on the slot's corners, so if they share those point keys the
+join passes them over. The finish's check 11 (`joinable_at_rest`) asks the same
+predicate with nothing freed, so it would not report them either.
+
+The second guess has a path too. After a parting (`slit::part_riders`),
+`merge_after_parting` (`ops.rs`) returns before its `join_stage` where the second
+merge glued no group, though its doc says the edges are joined once more where
+anything was parted.
+Next step: read off the `s, a` body whether the vertices share a `PointKey` with
+the corners, and whether anything was parted.

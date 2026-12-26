@@ -480,11 +480,12 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   `python3 scripts/work.py territory --base origin/main` on the
   branch. Use `origin/main`, never a bare `main`: in a worktree or
   remote checkout the local `main` ref is typically far behind, and
-  the answer against it is wrong without looking wrong. The command
+  the answer against it would be wrong without looking wrong, so the
+  command refuses a local base that is behind its branch on origin. It
   reads the branch's prefix and diff and names every path another
   program owns, and every path the branch's own program shares with
-  another ("owned by X" against "also claimed by X"). It warns; it
-  does not block. A path it names is a prompt to check what the other
+  another ("owned by X" against "also claimed by X"). Naming a path
+  is a warning and does not block. A path it names is a prompt to check what the other
   program's live rows are doing there, not by itself a coupling.
 - **`keep_out` is for the next reader**, not for a checker. Write one
   when the relationship between two programs' ground is worth

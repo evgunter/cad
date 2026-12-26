@@ -476,7 +476,7 @@ enum Reads {
     /// Two shells at the closed form, the boss and the plate touching at
     /// a point, whose tier 3′ fails only on curved pairs it cannot
     /// decide
-    /// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+    /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
     Undecided,
     /// `Join(SectionLoopUndecided)`.
     LoopsUndecided,
@@ -2458,7 +2458,7 @@ fn review3_a_meeting_off_the_carrier_says_so() {
 /// `SOUND`, and the intersections at their closed form in two shells,
 /// the pocket's floor ring and the peg touching at the point, whose tier
 /// 3′ reads curved pairs it cannot decide
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// The differences build with two-arc rims and refuse at the join with
 /// one-segment rims, `UnpairedLooseEnds`: the join's one-site rim lane
 /// closes a one-vertex rim only where its two germs share a null edge,
