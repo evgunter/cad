@@ -972,7 +972,7 @@ pub struct ScrewNet {
     slack: (f64, f64),
     /// [`Self::stretch`]'s answer.
     stretch: OnceLock<Option<WallStretch>>,
-    /// The section's spans as a line is read against them ([`line`]).
+    /// The section's spans as a line is read against them ([`line`](mod@line)).
     parts: OnceLock<Option<Vec<line::Part>>>,
 }
 

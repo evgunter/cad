@@ -120,6 +120,8 @@ mod a_shown_miss_holds_at_every_corner_of_the_box;
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
 mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
+#[path = "a_solid_whose_faces_meet_themselves_is_cut_and_stood_on.rs"]
+mod a_solid_whose_faces_meet_themselves_is_cut_and_stood_on;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_spline_walls_volume_holds_at_every_degree.rs"]
