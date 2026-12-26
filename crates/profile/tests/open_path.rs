@@ -14,8 +14,9 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::test_support::{every_state, prefix};
 use profile::{
-    Bulge, End, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
-    Step, TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording,
+    ArcData, ArcSide, ArcSweep, Bulge, Course, End, JointKind, Open, OpenPath, PathError,
+    PlanarChain, ReplayErrorKind, Segment, Start, Step, Target, TipState, Vocabulary, replay_open,
+    replay_open_guided, replay_open_recording,
 };
 
 fn tol() -> Tol {
@@ -61,7 +62,14 @@ fn bits(c: &PlanarChain<f64>) -> String {
         c.start(),
         c.heading().get(),
         c.legs()
-            .map(|leg| (leg.from, leg.to, leg.segment))
+            .map(|leg| (
+                leg.from,
+                leg.to,
+                leg.segment,
+                leg.departs,
+                leg.arrives,
+                leg.course
+            ))
             .collect::<Vec<_>>(),
         c.joints().map(|j| j.kind).collect::<Vec<_>>()
     )
@@ -505,6 +513,16 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
     );
     for (k, (a, b)) in lane.legs().zip(f64_chain.legs()).enumerate() {
         point(a.to, b.to, &format!("leg {k}'s end"));
+        for (what, a, b) in [
+            ("departs", a.departs, b.departs),
+            ("arrives", a.arrives, b.arrives),
+        ] {
+            let (a, b) = (a.get(), b.get());
+            assert!(
+                holds(a.x, b.x) && holds(a.y, b.y),
+                "the direction leg {k} {what} along: {a:?} holds {b:?}"
+            );
+        }
         match (a.segment.segment(), b.segment.segment()) {
             (Segment::Line, Segment::Line) => {}
             (Segment::Arc(a), Segment::Arc(b)) => {
@@ -539,4 +557,188 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
             (x, v) => assert!(x.is_none() && v.is_none(), "joint {k}'s turn"),
         }
     }
+}
+
+/// How a random leg of [`a_paths_courses_run_end_to_end`] is written.
+#[derive(Clone, Copy, Debug)]
+enum Drawn {
+    /// `line_to` a point beside the ray.
+    Line,
+    /// `arc_to(End)` a point beside the ray, which draws a line.
+    End,
+    /// An arc by its bulge, turned off the direction bound.
+    Bulge,
+    /// An arc by its centre, turned off the direction bound.
+    Center,
+    /// An arc built off the direction bound.
+    Sweep,
+}
+
+/// **The legs' courses run end to end**: each turns from the direction the
+/// leg departs along to the one it arrives along, which the next leg
+/// departs along, and ends where the leg does. Every checked leg is drawn
+/// with up to nineteen twentieths of the tolerance over its arm, so a leg
+/// that handed on its own tangent, or a course that turned by its arc's own
+/// sweep, would be off by a large angle. An arc built off the direction
+/// bound turns by its own sweep, to the bit.
+#[test]
+fn a_paths_courses_run_end_to_end() {
+    let mut rng = test_utils::fuzz::start("a_paths_courses_run_end_to_end");
+    let (eps, k) = (tol().eps(), tol().k());
+    let on = |at: Point2<f64>, along: f64, by: f64| {
+        Point2::new(at.x + by * along.cos(), at.y + by * along.sin())
+    };
+    let off = |a: f64, b: f64| (a - b).sin().atan2((a - b).cos());
+    let angle = |u: geom_core::UnitVec2<f64>| u.get().y.atan2(u.get().x);
+    let (mut paths, mut arcs) = (0, 0);
+    for _ in 0..test_utils::fuzz::scaled(400) {
+        let mut heading = rng.range(-3.0, 3.0);
+        let mut at = Point2::new(rng.range(-5.0, 5.0), rng.range(-5.0, 5.0));
+        let mut steps = vec![Step::At(at), Step::Angle(heading)];
+        // Each leg's own arm, and the shorter one that its joint is read over.
+        let mut drawn: Vec<(Drawn, [f64; 2])> = Vec::new();
+        for leg in 0..2 + rng.below(4) {
+            if leg > 0 {
+                if rng.below(4) == 0 {
+                    let turn = rng.range(0.2, 1.0);
+                    steps.push(Step::Turn(turn));
+                    heading += turn;
+                } else {
+                    steps.push(Step::Tangent);
+                }
+            }
+            let how = [
+                Drawn::Line,
+                Drawn::End,
+                Drawn::Bulge,
+                Drawn::Center,
+                Drawn::Sweep,
+            ][rng.below(5)];
+            let size = rng.log_uniform(1e-2, 10.0);
+            let sweep = rng.range(0.1, 2.0) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            let straight = matches!(how, Drawn::Line | Drawn::End);
+            let chord = 2.0 * size * (sweep.abs() / 2.0).sin();
+            let arm = if straight { size } else { size.min(chord) };
+            let shorter = (drawn.last()).map_or(arm, |&(_, [before, _])| arm.min(before));
+            let tilt = rng.range(-0.95, 0.95) * eps / shorter;
+            drawn.push((how, [arm, shorter]));
+            if straight {
+                // A point's distance off the ray is read at its own length.
+                at = on(at, heading + tilt * shorter / size, size);
+                steps.push(match how {
+                    Drawn::Line => Step::LineTo(Target::Point(at)),
+                    _ => Step::ArcTo(ArcData::End {
+                        target: Target::Point(at),
+                    }),
+                });
+                continue;
+            }
+            let start = match how {
+                Drawn::Sweep => heading,
+                _ => heading + tilt,
+            };
+            let side = FRAC_PI_2.copysign(sweep);
+            let centre = on(at, start + side, size);
+            heading = start + sweep;
+            at = on(centre, heading - side, size);
+            let target = Target::Point(at);
+            steps.push(Step::ArcTo(match how {
+                Drawn::Bulge => ArcData::Bulge {
+                    target,
+                    b: (sweep / 4.0).tan(),
+                },
+                Drawn::Center => ArcData::Center {
+                    c: centre,
+                    winding: if sweep > 0.0 {
+                        ArcSweep::Ccw
+                    } else {
+                        ArcSweep::Cw
+                    },
+                    target,
+                },
+                _ => ArcData::Sweep {
+                    r: size,
+                    side: if sweep > 0.0 {
+                        ArcSide::Left
+                    } else {
+                        ArcSide::Right
+                    },
+                    angle: sweep.abs(),
+                },
+            }));
+        }
+        // An arm the generator reads apart from the door's may refuse.
+        let Ok(path) = replay_open(&steps, tol()) else {
+            continue;
+        };
+        paths += 1;
+        let legs: Vec<_> = path.legs().collect();
+        let say = |k: usize, what: &str| {
+            format!(
+                "leg {k} of {steps:?} {what} — {}",
+                test_utils::fuzz::replay()
+            )
+        };
+        for (k_, (leg, &(how, [_, arm]))) in legs.iter().zip(&drawn).enumerate() {
+            let (departs, arrives) = (angle(leg.departs), angle(leg.arrives));
+            let (end, turn, start, allowed) = match (leg.course, leg.segment.segment()) {
+                (Course::Straight { length }, Segment::Line) => {
+                    let chord = leg.to - leg.from;
+                    let along = chord.y.atan2(chord.x);
+                    (on(leg.from, departs, length), 0.0, along, eps)
+                }
+                (Course::Turn { angle, centre_left }, Segment::Arc(arc)) => {
+                    arcs += 1;
+                    if matches!(how, Drawn::Sweep) {
+                        assert_eq!(
+                            angle.to_bits(),
+                            arc.sweep.to_bits(),
+                            "{}",
+                            say(k_, "turns by its own sweep")
+                        );
+                    }
+                    let centre = on(leg.from, departs + FRAC_PI_2, centre_left);
+                    let spoke = leg.from - arc.centre;
+                    let start = spoke.y.atan2(spoke.x) + FRAC_PI_2.copysign(arc.sweep);
+                    let end = on(centre, departs + angle - FRAC_PI_2, centre_left);
+                    // The slack may be read over a shorter leg before, and
+                    // then carries this one's own end off by its length.
+                    let slack = off(start, departs).abs();
+                    let length = arc.radius * arc.sweep.abs();
+                    (end, angle, start, k * eps + slack * length)
+                }
+                (course, segment) => panic!("{course:?} along {segment:?}"),
+            };
+            assert!(
+                off(departs + turn, arrives).abs() < 1e-12,
+                "{}",
+                say(k_, "turns to where it arrives")
+            );
+            assert!(
+                off(start, departs).abs() * arm < eps + 1e-14,
+                "{}",
+                say(k_, "departs within the slack")
+            );
+            assert!(
+                (end - leg.to).norm() < allowed + eps + 1e-13,
+                "{}",
+                say(k_, "ends where it is drawn to")
+            );
+        }
+        for (k, pair) in legs.windows(2).enumerate() {
+            let met = path.joints().nth(k).expect("a joint").kind;
+            if matches!(met, JointKind::Tangent) {
+                assert!(
+                    off(angle(pair[0].arrives), angle(pair[1].departs)).abs() < 1e-12,
+                    "{}",
+                    say(k, "hands on its direction")
+                );
+            }
+        }
+    }
+    assert!(arcs > paths && paths > 0, "{arcs} arcs on {paths} paths");
+    assert!(
+        paths * 4 >= test_utils::fuzz::scaled(400) * 3,
+        "{paths} paths drew"
+    );
 }
