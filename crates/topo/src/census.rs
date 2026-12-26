@@ -13091,7 +13091,7 @@ fn site_scan<T: Real>(site: TouchSite, strict: bool, at: Option<Unrest<T>>) -> O
         // It vouches for no fault.
         Unrest::Unreached(why) => strict.then_some(Scan::Unreached(why)),
         Unrest::Aborts(why) => Some(Scan::Aborts(why)),
-        Unrest::Undecided(why) => strict.then_some(Scan::Undecided(why)),
+        Unrest::Undecided(why) => Some(Scan::Undecided(why)),
     }
 }
 
@@ -15993,7 +15993,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         let sites = records
             .iter()
             .filter_map(|r| match *r {
-                Recorded::Site(site) => Some((site, true || records_on_their_word)),
+                Recorded::Site(site) => Some((site, !records_on_their_word)),
                 Recorded::FacePair => None,
             })
             .chain(shared(sa, sb).into_iter().map(|site| (site, true)));
