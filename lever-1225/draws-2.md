@@ -31,3 +31,4 @@ A, round 3: holds the mean and the spread, the latter as today's means under the
 C, round 3: gives up its own test for the spread; mean and its rate; `rss` withheld where a decision turned. Harness 265,559 in all. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 42, 'cache_creation_input_tokens': 262976, 'cache_read_input_tokens': 3206049, 'output_tokens': 49669} 2026-12-25T23:33:35.521Z 2026-12-25T23:47:53.872Z
 
 **Concluded after round 3.** All three agree: E3 as "one number within ε of every point it speaks for, or a refusal"; the mean, with the whole spread as today's test; `distance` speaks for both operands, `gap` for its inner; `miss` a measure of its own, with no fence on where the lines pass closest. All find a separate defect in `rss`, each with its own rule for it: filed apart.
+[ev] PR 11282 opened 2026-12-26T00:19Z.
