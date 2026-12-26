@@ -39,3 +39,16 @@ goes to Ev as one.
 Moved from `work/paths/` to PROFILEREST (`work/profilerest/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## The path sweep reads the same slack (2026-12-26, PYDOOR's `sweep-tilt` lane)
+
+The path door checks a self-aiming arc's departure over the same arm
+(`departure_check`, `crates/profile/src/path.rs`), so an arc that nearly
+closes may leave a declared tangent by `ε / chord` while it reaches `2r`.
+A sweep turns such an arc from the joint's own direction
+(`profile::Leg::course`), so past it the end cap is off the path's end by
+about that angle times `r`. PR 11479's review measured it for `r` = 1 m at
+nine tenths of the slack: 9.1ε for a chord of 0.1 m, 900ε for 1 mm and
+30 000ε for 0.03 mm. The error is a translation, and does not grow with
+the legs after it. At the last of those the turn passes 2π with the tilt
+one way, and the sweep refuses (`FullRangeAngle`).
