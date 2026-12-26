@@ -2,10 +2,11 @@
 id: a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result
 kind: issue
 title: A brick 0.99 zeros off a cut round loft's face refuses as an abort in one order
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 Found by the review of PR 10867, as a pose at 0.9 zeros that ended in
@@ -14,7 +15,7 @@ stretch where the step lies (`JointStep::decide`,
 `crates/topo/src/pcurves/decision.rs`), and 0.85 to 0.95 build with their
 volume and points. A step past a seam still reads the whole net's stretch.
 
-## What is left
+## What was left
 
 The round loft of `crates/sweep/tests/a_brick_through_what_a_cut_took_from_a_loft.rs`,
 kept at `x ≤ 0.3`, united with the brick
@@ -62,3 +63,8 @@ One cause: the edge between the brick's face and the wall refuses
 `OneRecordUncertified` the move of the brick's face onto the cut's plane.
 Both are typed limits. The second was an abort that called itself a kernel
 defect.
+
+## Closed
+
+No pose here ends in an abort or an invalid result. The edge at 0.97 stays
+open as its own row, above.
