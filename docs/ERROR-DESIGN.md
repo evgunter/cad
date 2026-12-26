@@ -133,9 +133,11 @@ two points, since no two larger parts have one.
   resting on a plate has `min offset = 0`. A round wall is one operand,
   however many faces it was built in.
 - **An operand ends where its part does**, an axis read off a face
-  included. `whole axis` is the endless line, and is written out. So two
-  struts whose axes meet beyond both have `min distance(whole axis of a,
-  whole axis of b) = 0`.
+  included: it is the points of the line nearest to the face's points. No
+  solid is asked, since a bore's axis runs through no material. `whole
+  axis` is the endless line, and is written out. So two struts whose axes
+  meet beyond both have `min distance(whole axis of a, whole axis of b) =
+  0`.
 - **Offsets are values, since a carrier is a formula, and so are the
   distances between points and whole axes.** Between two parts a distance
   is a requirement, as above. `max distance` between parts is *not built*.
