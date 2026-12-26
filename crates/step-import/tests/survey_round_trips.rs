@@ -1088,11 +1088,13 @@ fn trip(body: &Solid, uncertainty: Option<f64>, dump: Option<&str>) -> String {
     let answer = match read {
         Err(_) => "PANIC\t".to_owned(),
         Ok(Err(e)) => format!("REFUSED\t{}", said(&e)),
-        Ok(Ok(StepImport::Solid { body: back, .. })) => {
+        Ok(Ok(got @ StepImport::Solid { .. })) => {
+            let ledger: String = format!("{:?}", got.normalizations()).chars().take(900).collect();
+            let StepImport::Solid { body: back, .. } = got else { unreachable!() };
             let (was, is) = (volume(body), volume(&back));
             let census = crate::common::arena_census;
             if part(&was, &is) {
-                format!("WRONG\tvolume {was:?} back {is:?}")
+                format!("WRONG\tvolume {was:?} back {is:?} LEDGER {}", ledger)
             } else if part(&area(body), &area(&back)) {
                 format!("WRONG\tarea {:?} back {:?}", area(body), area(&back))
             } else if census(body) != census(&back) || kinds(body) != kinds(&back) {
@@ -1976,6 +1978,59 @@ mod m4 {
             for (n, t) in [("over x+", b3((0.55 * r, 9.0 * r), (-9.0 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("over x-", b3((-9.0 * r, -0.3 * r), (-9.0 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("over y+", b3((-9.0 * r, 9.0 * r), (0.7 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("over y-", b3((-9.0 * r, 9.0 * r), (-9.0 * r, -0.7 * r), (-0.2 * r, 0.16 * r))), ("above", b3((-9.0 * r, 9.0 * r), (-9.0 * r, 9.0 * r), (0.01 * r, 0.31 * r)))] {
                 let t = moved(t, place).unwrap();
                 println!("W at {a} {n}: {}", told(&cut(&b, &t)));
+            }
+        }
+    }
+}
+
+/// Each body cut by a box, and the two pieces united again.
+#[test]
+#[ignore = "a probe that asserts nothing"]
+fn cut_and_united_again() {
+    let w = Frame::world;
+    let up = |z: f64| Frame::world_at(Point3::new(0.0, 0.0, z)).unwrap();
+    let slab = |x: [f64; 2], y: [f64; 2], z: [f64; 2]| {
+        let c = |x, y| (Point2::new(x, y), 0.0);
+        prism(up(z[0]), vec![vec![c(x[0], y[0]), c(x[1], y[0]), c(x[1], y[1]), c(x[0], y[1])]], z[1] - z[0]).unwrap()
+    };
+    let round = |r: f64, z: f64, h: f64| prism(up(z), vec![disc(0.0, 0.0, r)], h).unwrap();
+    let turn = |ring: f64| PathLeg::Turn {
+        axis: RevolveAxis { origin: Point2::new(ring, 0.0), dir: Vec2::new(0.0, 1.0) },
+        angle: 1.0,
+    };
+    let path = |legs: &[PathLeg<f64>]| {
+        path_sweep(&drawn(w(), vec![disc(0.0, 0.0, 0.25)]).unwrap(), legs, tol()).unwrap().body
+    };
+    let line = |length| PathLeg::Line { length };
+    let bodies = [
+        ("block", slab([-0.25, 0.25], [-0.25, 0.25], [0.0, 2.0])),
+        ("bar", round(0.25, 0.0, 2.0)),
+        ("bend", path(&[turn(1.0)])),
+        ("elbow", path(&[line(1.0), turn(1.0)])),
+        ("two lines", path(&[line(1.0), line(1.0)])),
+        ("block with a bore", cut(&slab([-0.25, 0.25], [-0.25, 0.25], [0.0, 2.0]), &round(0.15, -1.0, 4.0)).unwrap()),
+        ("tube", cut(&round(0.25, 0.0, 2.0), &round(0.05, -1.0, 4.0)).unwrap()),
+    ];
+    // Across one side, across the middle, and a pocket from the top, each at heights on and off the joint.
+    for (name, body) in bodies {
+        for (tool, x, y) in [("side y>0.1", [-9.0, 9.0], [0.1, 9.0]), ("side x>0.1", [0.1, 9.0], [-9.0, 9.0]), ("side x<-0.1", [-9.0, -0.1], [-9.0, 9.0]), ("whole", [-9.0, 9.0], [-9.0, 9.0])] {
+            for (where_, z) in [("low", [0.3, 0.6]), ("joint", [0.8, 1.2]), ("end", [-1.0, 0.4])] {
+                if name == "bend" && where_ == "joint" { continue }
+                let by = slab(x, y, z);
+                let say = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+                    Ok(BooleanResult::Body(b)) => Ok(b.body),
+                    Ok(BooleanResult::Empty) => Err("empty".to_owned()),
+                    Err(e) => Err(format!("{e:?}").chars().take(420).collect::<String>()),
+                };
+                let pieces = say(topo::subtract(&body, &by, tol())).and_then(|c| Ok((c, say(topo::intersect(&body, &by, tol()))?)));
+                let out = match pieces {
+                    Err(e) => format!("NOT CUT {e}"),
+                    Ok((cut, met)) => match say(topo::union(&cut, &met, tol())) {
+                        Ok(b) => format!("ok {:?} of {:?}", volume(&b), volume(&body)),
+                        Err(e) => e,
+                    },
+                };
+                println!("CU\t{name}\t{tool}\t{where_}\t{out}");
             }
         }
     }
