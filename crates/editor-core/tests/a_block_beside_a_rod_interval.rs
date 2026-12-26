@@ -90,7 +90,10 @@ fn the_part_that_is_clear_certifies() {
     let stop = editor_core::Stop::default();
     let verdict =
         drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
-    println!("{:?} {:?}", verdict.accounting(), verdict.receipt());
+    let share = verdict.accounting().certified.clone();
+    let share = share.expect("the leaves' measure");
     let first = verdict.refused().first().map(|leaf| &leaf.reason);
-    assert!(verdict.certified().len() > 1, "{first:?}");
+    // The edge comes to the wall at `v = 0.05`: 0.8125 of the box is clear, and
+    // six cuts reach it to a sixty-fourth.
+    assert!(share > 0.78, "{share}: {first:?}");
 }
