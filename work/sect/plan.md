@@ -44,36 +44,37 @@ zip. PR 4364 merged 2026-10-09T21:06Z.
 
 ## Where it stands
 
-Handed back 2026-11-21 (`ready`). The 2026-11-20 sitting closed the P0
-(PR 7181, the coaxial union's ring re-homing), the closed edge on a wall's
-wrap edge (PR 7177), `RimSide`'s retirement into one reader (PRs 7187,
-7220), the endpoint-census red (PR 7218), and on the ball × cylinder
-latency row two levers: closed forms in `section_bounds` (PR 7173) and a
-certificate read by its support, with its decisions replayed (Ev's ruling
-PR 7182, built in PR 7193).
+**2026-12-26, for whoever takes this up cold.** The sitting of 2026-12-24
+stops early, since the account's usage ran short (Ev, in chat): what was
+begun is finished, and nothing new was begun. `log.md` has the entries.
 
-**Left at P1: the ball × cylinder latency** (target ~0.5 s per operation).
-Measured on 2026-12-24 with every SECT lever in: 2.2 to 2.9 s an
-operation, and no repeated work of any size left. The rows still open
-elsewhere (SSIARITH's one-arc walk and narrow rung) cannot reach the
-target alone, so
-`a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-is a design question now. A chord on a spline wall stores its section
-component's whole curve and reads its proof, as every other chord does
-(PR 10717).
+**Two PRs are begun, and are finished first if they are still open:**
 
-## The slate
+- **PR 11177** (`sect/corner-root`): a flat face that moves places each corner
+  along the edge that holds it. One review with three rounds; its one major,
+  corners at the edge of a spline cap, is cured in c787f9718. Before the merge:
+  all of `sweep`, `step-import`, `editor-core`'s shell and offset rows and the
+  three older pose families on the last head, and the reviewer's word on
+  c787f9718. Probes are on `sect/review-11177`.
+- **PR 11224** (`sect/fitted-spans`): a fitted section holds only the spans that
+  its proof needs. It is a dual unit under `docs/OPUS-FIRST-PROTOCOL.md`; the
+  draw, both reports, their blind coding and the figures are on
+  `analysis/opus-first/sect-fitted-spans`, and the row
+  `docs/opus-first-log/rows/PR-11224.md` is owed as its LAST commit. Before the
+  merge: a reviewer's word on the certificate edits at 76909a760f, both
+  reviewers' sweeps against main with no loss, `sweep` at 1e-9 and 1e-6, and a
+  body that says what they show.
 
-| pri | item | cost | status | title |
-|---|---|---|---|---|
-| P3 | `a-surface-pairs-section-is-carried-in-operand-order` | M | open | A surface pair's section is carried in operand order, so A∪B and B∪A march different carriers and cut different chord bits from one pose |
+**Then, in order:**
 
-## Order
-
-The build's steps are closed. What is left at P1 is the latency under
-"Where it stands". The row above also holds the sharing of a carried
-section across operations; PR 6056 measured the march at 3–16 % of the
-rows' time.
+1. `one-kind-for-the-square-root-curves-is-timed-beside-the-fit` (P1, parked on
+   PR 11224): ten pins through a cylinder, timed again; by PR 10856 a curve has
+   a kind where the kind is worth its cost, and speed is measured. The latency
+   row waits for this alone.
+2. `an-edge-a-plane-cuts-on-a-spline-wall-is-proved-again-past-its-searchs-pivot`
+   (P1, LATHE's finding, free for LATHE to build).
+3. The three rod and cone rows at the least ε are timed again after PR 11224
+   (`work/green/main-red-seventeen-slow-rows-no-row-holds-at-d35fffba5b.md`).
 
 ## The rows merged back (2026-11-02)
 
