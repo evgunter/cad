@@ -42,8 +42,9 @@
 //! rungs left on the record would part two runs that answer alike.
 //! [`climb_any`] and [`climb_every`] ask whether any item holds, or every
 //! one, and record that answer alone; [`climb_any_found`] hands back what the
-//! item that held says beside it, for a refusal to name. A ladder whose caller makes more of
-//! it (which side, a count the rungs kept beside it) is climbed inside
+//! item that held says beside it, for a refusal to name; [`ask_identity`]
+//! asks an identity ladder whether its two descriptions are one. A ladder
+//! whose caller makes more of it (which side, a count the rungs kept beside it) is climbed inside
 //! [`crate::k_stats::asked`], under an answer that says it whole. *Not yet*
 //! every such ladder
 //! (`work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`).
@@ -1310,37 +1311,55 @@ pub fn read_identity<T: Decide, N: Names>(
     }
 }
 
+/// What [`ask_identity`] answers: all that the record states, and the
+/// margin beside it. Which datum decided apart is left out, since another may
+/// at a member of a box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AskedIdentity {
+    /// The two descriptions are one, on the margin of
+    /// [`IdentityLadder::Zero`].
+    One(Option<MarginDiag>),
+    /// They are not.
+    Apart,
+}
+
+impl AskedIdentity {
+    /// Whether the two are one.
+    #[must_use]
+    pub const fn holds(self) -> bool {
+        matches!(self, Self::One(_))
+    }
+}
+
 /// **[`read_identity`] asked as one question of the reader door**: the
 /// record holds whether the two descriptions are one, under `question`, and
 /// no datum's reading. Two circles of one nominal radius apart in their
 /// centres are two at every member of a box, and the radii that the
 /// nominal reads equal are on no record.
 ///
-/// The ladder comes back whole. Which datum decided apart is on no record,
-/// and another may at a member of a box: the caller may name a refusal by
-/// it, and decides nothing on it.
+/// # Errors
+///
+/// None decided apart and one did not decide: its datum's own escalation,
+/// as [`IdentityLadder::Undecided`] picks it.
 pub fn ask_identity<T: Decide, N: Names>(
     question: impl Names,
     data: impl IntoIterator<Item = (N, Margin<T>)>,
     band: Band,
-) -> IdentityLadder<N::Escalation> {
-    let mut one = None;
-    let asked = yes_or_no(question, || match read_identity(data, band) {
+) -> Result<AskedIdentity, N::Escalation> {
+    let mut joint = None;
+    let one = yes_or_no(question, || match read_identity(data, band) {
         IdentityLadder::Undecided(cause) => Err(cause),
+        IdentityLadder::Apart { .. } => Ok(false),
         IdentityLadder::Zero(margin) => {
-            one = Some(IdentityLadder::Zero(margin));
+            joint = margin;
             Ok(true)
         }
-        IdentityLadder::Apart { at, decided } => {
-            one = Some(IdentityLadder::Apart { at, decided });
-            Ok(false)
-        }
-    });
-    match (asked, one) {
-        (Err(cause), _) => IdentityLadder::Undecided(cause),
-        (Ok(_), Some(read)) => read,
-        (Ok(_), None) => unreachable!("an identity that answers was read"),
-    }
+    })?;
+    Ok(if one {
+        AskedIdentity::One(joint)
+    } else {
+        AskedIdentity::Apart
+    })
 }
 
 /// **An identity's data beneath a sum that did not decide `Zero`.**

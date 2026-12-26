@@ -9,7 +9,7 @@ use super::LoftRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
 use geom_core::decision::Escalation;
-use geom_core::ladder::read_identity;
+use geom_core::ladder::{AskedIdentity, ask_identity};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::SketchPlane;
 
@@ -109,22 +109,21 @@ fn corner_pinned<T: Decide>(a: Point3<T>, b: Point3<T>, band: Band) -> Result<bo
 /// Whether every control row of a segment's two section curves decides
 /// one point: the segment is the same curve in both sections. An
 /// identity: any row decided apart answers "not pinned", whatever an
-/// earlier row read ([`read_identity`]).
+/// earlier row read ([`ask_identity`]).
 fn rim_pinned<T: Decide>(
     a: &[Point3<T>],
     b: &[Point3<T>],
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    geom_core::k_stats::asked_bare(LoftRead::RimHeld, || {
-        read_identity(
-            a.iter()
-                .zip(b)
-                .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
-            band,
-        )
-        .holds()
-        .map_err(Escalation::erased)
-    })
+    ask_identity(
+        LoftRead::RimHeld,
+        a.iter()
+            .zip(b)
+            .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
+        band,
+    )
+    .map(AskedIdentity::holds)
+    .map_err(Escalation::erased)
 }
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):

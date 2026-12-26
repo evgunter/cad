@@ -62,4 +62,4 @@ is raised to P1 with it.
 
 ## Its trigger fired (2026-12-26)
 
-The cut plate certifies 215 of 512 leaves over the real study, as the uncut one does, so the plate can be re-authored as the cut. Its drive takes about five times as long: 385 s against 73 s for the 512 leaves in parallel on a 4-core box at `ci-tour`. The tour's stop 1 runs that drive, so the re-authoring has to choose its leaf budget.
+The cut plate certifies 215 of 512 leaves over the real study, as the uncut one does, so the plate can be re-authored as the cut. Its drive takes several times as long for the 512 leaves, in parallel at `ci-tour` on a shared 4-core box: 385 s against 73 s in one run, 292 s against 30 s in another. The tour's stop 1 runs that drive, so the re-authoring has to choose its leaf budget.

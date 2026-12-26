@@ -9,8 +9,8 @@ against 30 with its six charter rows closed.
 ## The slate
 
 The board has it (`python3 scripts/work.py status --program tally`).
-`a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound` comes
-first: REACHHOLD's `the-plate-document-never-cuts-its-holes` waits on it.
+REACHHOLD's `the-plate-document-never-cuts-its-holes` waits on no row
+here any longer.
 
 ## Ratified ground (cited, not re-litigated)
 

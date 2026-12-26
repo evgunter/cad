@@ -46,10 +46,8 @@ to end.
 The chain weighs 30 points once all four are dispatchable (16 + 8 +
 3 + 3), within the default budget.
 
-Parked, each on its named trigger:
-
-- `the-plate-document-never-cuts-its-holes` (P1): parked on TALLY's
-  `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`.
+Open: `the-plate-document-never-cuts-its-holes` (P1). The cut plate
+certifies its study, so the plate can be authored as the cut.
 
 Deferred: `spiric-operand-edges-reopen-with-their-first-producer` (its
 body cites the ruling).
