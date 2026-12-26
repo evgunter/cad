@@ -2977,7 +2977,7 @@ pub(crate) fn common_line_shift<T: Decide>(
     let plane = |origin, normal: Vec3<T>, seam| Surface::Plane {
         frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             origin,
-            geom_core::UnitVec3::squared(normal),
+            geom_core::UnitVec3::along(normal),
             seam,
         )),
     };
