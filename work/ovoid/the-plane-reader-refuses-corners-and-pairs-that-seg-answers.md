@@ -62,11 +62,13 @@ quarter of them ordinary corners at any angle:
   (`crates/profile/tests/rejections.rs`), a corner that `seg` validates, lists it.
 
 **First to try: the depth, and not the distance.** `seg` settles such a corner in
-`end_in_stretch` (`crates/profile/src/seg.rs`), and PR 11655 is to give the proof in its
-doc. Where the corner is within ε of both curves and nearer to a root than to every
-other, the distance between the curves only falls from the corner to that root. So what
-lies between is under ε deep at every member, however far along the root is. The reader
-could take an undecided root for the corner's own by that, and it needs no angle.
+`end_in_stretch` (`crates/profile/src/seg.rs`), and its doc gives the proof (PR 11655).
+Where the corner is within ε of both curves and nearer to a root than to every other,
+the distance between the curves only falls from the corner to that root. So what lies
+between is no deeper than the corner is off the curves, at every member, however far
+along the root is: ε beside a line, and up to 2 ε between two arcs, since the corner may
+stand ε off each, on either side. The reader could take an undecided root for the
+corner's own by that, and it needs no angle.
 
 It is another rule than this reader's today, by which a root more than 10 ε from the
 corner is a place of its own at any depth. So it comes with a choice of which holds, and

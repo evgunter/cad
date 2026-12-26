@@ -951,9 +951,9 @@
 //! - **else** every root.
 //!
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
-//! subdivision offers every root, whatever the ends found. A touch whose crossings are not at it is offered as those
-//! ([`cut_deep`]), in either order of the pair. Which pairs refuse still depends on
-//! the order, since the subdivision runs on the first one's angle
+//! subdivision offers every root, whatever the ends found. A touch whose crossings
+//! are not at it is offered as those ([`cut_deep`]), in either order of the pair.
+//! Which pairs refuse still depends on the order, since the subdivision runs on the first one's angle
 //! (`EdgePairPose::CoplanarSubTouch`, `EdgePairPose::CoplanarSubSide`).
 //!
 //! An offered place on both spans is a meeting beside the found one. Where a run
