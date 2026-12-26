@@ -25065,6 +25065,21 @@ pub mod unconfirmed {
         }
     }
 
+    /// `finished` with its body restated as `body`, which no gate read: for
+    /// a body that a reader of finished bodies takes and the gate does not
+    /// read yet. What the finish kept is `finished`'s own, so only a door
+    /// that reads the body and its records may be handed the result.
+    #[must_use]
+    pub fn restated<T: crate::props::AtRestPolicy>(
+        finished: &AtRestBody<T>,
+        body: Body<T>,
+    ) -> AtRestBody<T> {
+        AtRestBody {
+            body,
+            ..finished.clone()
+        }
+    }
+
     /// Two cubes kissing at (1, 1, 1), finished, holding the kiss and a
     /// record of the first cube's `x = 0` face on the second's `x = 2`
     /// face, which do not meet.

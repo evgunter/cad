@@ -485,6 +485,48 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its meridian
+    /// `ELLIPSE` at `u = 0`, turned about its polar axis.
+    ///
+    /// `surface_of_revolution`: S(u, v) is `swept_curve(v)` turned by `u`
+    /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. The
+    /// ellipse is placed with `x = u_ref` and `y = axis`, so
+    /// `swept_curve(v) = centre + a·cos v·u_ref + c·sin v·axis` and both
+    /// parameters keep their kernel meaning.
+    ///
+    /// **The whole ellipse crosses the axis, so the entity covers the
+    /// surface twice**: outward-facing on the kernel's own domain `|v| ≤
+    /// π/2`, and inward-facing on the rest. `same_sense` is written against
+    /// the first. A `TRIMMED_CURVE` of that half would cover it once, and
+    /// `advanced_face` does not take one: its swept curve is a line, a
+    /// conic, a polyline or a B-spline.
+    fn spheroid_surface(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let (centre, axis) = (frame.origin(), frame.axis_unit());
+        // The meridian plane's normal, `u_ref × axis`.
+        let normal = -frame.motion().v();
+        let placement = self.placement(
+            (centre, normal, frame.u_ref_unit()),
+            [
+                "spheroid centre",
+                "spheroid meridian normal",
+                "spheroid u_ref",
+            ],
+        )?;
+        let equatorial = fmt_real(radii.equatorial_radius(), "spheroid equatorial radius")?;
+        let polar = fmt_real(radii.polar_radius(), "spheroid polar radius")?;
+        let meridian = self.emit(&format!("ELLIPSE('', #{placement}, {equatorial}, {polar})"));
+        let location = self.cartesian_point(centre, "spheroid centre")?;
+        let direction = self.direction(axis, "spheroid axis")?;
+        let turned_about = self.emit(&format!("AXIS1_PLACEMENT('', #{location}, #{direction})"));
+        Ok(self.emit(&format!(
+            "SURFACE_OF_REVOLUTION('', #{meridian}, #{turned_about})"
+        )))
+    }
+
     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as
     /// `FACE_OUTER_BOUND` (outer) or `FACE_BOUND` (ring), with
     /// orientation `.T.`: the stored traversal direction is already
@@ -605,12 +647,11 @@ impl<'a> Writer<'a> {
             self.body.face_surface(face_key).ok(),
             format_args!("a surface for face {face_key:?}"),
         );
-        // The surface printers: every ELEMENTARY_SURFACE of the
-        // kernel's closed enum maps to its exact AP214 twin, the
-        // kernel frame going in verbatim as the placement (see
-        // [`Self::axis2_placement`]) — never a B-spline approximation
-        // of an analytic kind (crate docs). A DESCRIBED NURBS surface
-        // prints natively since M6-3 (`Self::b_spline_surface`, the
+        // The surface printers: every analytic kind that prints maps to
+        // its exact AP214 twin, the kernel frame going in verbatim as the
+        // placement (see [`Self::axis2_placement`]) — never a B-spline
+        // approximation of an analytic kind (crate docs). A DESCRIBED
+        // NURBS surface prints natively (`Self::b_spline_surface`, the
         // loft walls).
         // The analytic arms' placement is the surface's own frame.
         let frame = || {
@@ -674,6 +715,8 @@ impl<'a> Writer<'a> {
                 let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
+            // AP214 names no spheroid: `Self::spheroid_surface`.
+            Surface::Spheroid { radii, .. } => self.spheroid_surface(&frame(), radii)?,
             // `toroidal_surface`: S(u, v) = centre + (R + r·cos v)·(cos
             // u·x + sin u·y) + r·sin v·z — the kernel's `Torus`
             // formula field for field (major azimuth u about `axis`,
@@ -709,14 +752,6 @@ impl<'a> Writer<'a> {
             // conversation (AP214 has OFFSET_SURFACE); until it
             // happens, the refusal is the truthful export.
             Surface::Approx(_) => {
-                return Err(StepExportError::UnsupportedSurface {
-                    face: face_key,
-                    kind: surface.kind().name(),
-                });
-            }
-            // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
-            // of an ellipse arc, whose printer is not written yet.
-            Surface::Spheroid { .. } => {
                 return Err(StepExportError::UnsupportedSurface {
                     face: face_key,
                     kind: surface.kind().name(),

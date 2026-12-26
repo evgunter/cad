@@ -65,6 +65,7 @@
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
+//! | `Spheroid` | `SURFACE_OF_REVOLUTION` of its meridian `ELLIPSE` | yes, identity on the kernel's domain; the whole ellipse covers the surface a second time, facing inward |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //! | `Spindle` | — | refuses: `DEGENERATE_TOROIDAL_SURFACE` has no printer here |
@@ -96,12 +97,12 @@
 //! rungs is everywhere.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, a
-//! spheroid, and an approximating surface (`Surface::Approx`),
-//! which refuses rather than printing its fit as though it were the
-//! described geometry (AP214 cannot carry "this B-spline stands in
-//! for an offset, to within ε", so the certificate that makes the fit
-//! honest would be lost; `OFFSET_SURFACE` is its own conversation).
+//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, and
+//! an approximating surface (`Surface::Approx`), which refuses rather
+//! than printing its fit as though it were the described geometry (AP214
+//! cannot carry "this B-spline stands in for an offset, to within ε", so
+//! the certificate that makes the fit honest would be lost;
+//! `OFFSET_SURFACE` is its own conversation).
 //! A DESCRIBED NURBS surface exports natively as
 //! `B_SPLINE_SURFACE_WITH_KNOTS` since M6-3 (the loft walls; the
 //! rational complex instance for weighted nets), and a NURBS carrier
@@ -258,10 +259,7 @@ pub enum StepExportError {
         /// Which string field was being quoted (static description).
         context: &'static str,
     },
-    /// A face's surface has no printer. Since M5 PR 13 every
-    /// ELEMENTARY_SURFACE prints (plane, cylinder, cone, sphere,
-    /// torus) and since M6-3 described NURBS surfaces print as
-    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live cases are the spindle
+    /// A face's surface has no printer. The live cases are the spindle
     /// torus, whose AP214 entity has no printer here, and the
     /// approximating surface, which refuses rather than print its fit
     /// as though it were the described geometry (the file has no place
@@ -325,8 +323,8 @@ impl StepExportError {
                 write!(
                     f,
                     "step export: face {face}'s surface ({kind}) has no STEP printer: \
-                     planes, cylinders, cones, spheres, ring tori and exact NURBS \
-                     surfaces print, and no other is written as though it were one \
+                     planes, cylinders, cones, spheres, spheroids, ring tori and exact \
+                     NURBS surfaces print, and no other is written as though it were one \
                      of them"
                 )?;
                 if at.is_some() {

@@ -39,3 +39,5 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 
 - `fusion-energy/cad_to_dagmc` @ `f4707ca4f087`, `tests/single_volume_thin.stp` (Open CASCADE 7.5; MIT; sha256 `a7baa008f879`)
 - `gumyr/build123d` @ `a57e0e9de57b`, `docs/tutorials/M6-1x12-countersunk-screw.step` (Open CASCADE 7.5; Apache-2.0; sha256 `9498de2cbece`)
+
+- 2026-12-26 — **How the kernel writes a spheroid** (OVOID, `ovoid/spheroid-step`): the whole meridian `ELLIPSE`, `semi_axis_1` the equatorial radius along the placement's `ref_direction`. It crosses the axis, so the surface is covered twice, and `same_sense` is against the normal on `|v| ≤ π/2`, which points outward. A reader that makes a `Surface::Spheroid` of it gets that normal. `crates/step-export/tests/fixtures/spheroid.step` and `spheroid_zone.step` are such files, pinned as refused in `crates/step-import/tests/tier_gate.rs`.

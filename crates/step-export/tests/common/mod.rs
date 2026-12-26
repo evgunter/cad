@@ -540,6 +540,60 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
     ]
 }
 
+/// The unit ball about the origin, its poles on `y`, turned by `turn`.
+pub fn unit_ball(turn: sweep::Revolution<f64>) -> Body<f64> {
+    let half_disc = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    sweep::test_support::revolved_about_y(half_disc, turn, Tol::witness())
+}
+
+/// What the planes `y = −0.8` and `y = 0` leave between them of
+/// [`unit_ball`].
+pub fn unit_zone(turn: sweep::Revolution<f64>) -> Body<f64> {
+    // `tan(θ/4)` of the arc's angle, whose cosine is 0.6.
+    let bulge = 5.0_f64.sqrt() - 2.0;
+    let section = vec![
+        (Point2::new(0.0, -0.8), 0.0),
+        (Point2::new(0.6, -0.8), bulge),
+        (Point2::new(1.0, 0.0), 0.0),
+        (Point2::new(0.0, 0.0), 0.0),
+    ];
+    sweep::test_support::revolved_about_y(section, turn, Tol::witness())
+}
+
+/// `body`, whose spheres are centred at `o`, stretched by `ratio` along
+/// `k`, so that each is a spheroid. The at-rest gate does not read a
+/// spheroid face yet
+/// (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`), so
+/// the result stands as finished on `body`'s verdict.
+pub fn stretched(
+    body: &AtRestBody<f64>,
+    axis: (Point3<f64>, Vec3<f64>),
+    ratio: f64,
+) -> AtRestBody<f64> {
+    topo::validate::unconfirmed::restated(
+        body,
+        topo::test_support::stretched_along(body, axis, ratio, Tol::witness()),
+    )
+}
+
+/// **The committed spheroid fixtures**: a whole one, twice as long as it is
+/// wide, and a zone of one ten times as wide as it is long. They stand
+/// outside [`fixture_corpus`], whose bodies the at-rest gate reads.
+pub fn spheroid_fixtures() -> [(&'static str, AtRestBody<f64>); 2] {
+    let upright = (Point3::origin(), Vec3::unit_y());
+    let full = sweep::Revolution::Full;
+    [
+        (
+            "spheroid",
+            stretched(&at_rest(&unit_ball(full)), upright, 2.0),
+        ),
+        (
+            "spheroid_zone",
+            stretched(&at_rest(&unit_zone(full)), upright, 0.1),
+        ),
+    ]
+}
+
 /// The M5 PR 12 die blank: a unit cube with every edge blended at
 /// r = 0.12 — 6 shrunk planes, 12 quarter-cylinders, 8 sphere octants.
 pub fn filleted_die() -> Body<f64> {
