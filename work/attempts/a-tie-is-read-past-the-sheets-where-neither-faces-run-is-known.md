@@ -20,6 +20,8 @@ gives `None`, at one value as over a box, for:
 - a spline or a spiric that is still astride the ray at the vertex once its
   window is halved twelve times: one that is tangent to the ray there, or that
   comes within a four thousandth of its length of the vertex;
+- a circle or an ellipse that leaves the vertex tangent to the ray, as a slit's
+  conic keel can its quarter;
 - on a curved face, a circle or an ellipse that leaves the vertex and comes back
   to the ray, seen square to the tangent plane: the face is seen folded there;
 - a curved face whose ray meets no edge, as one straight round a whole cylinder;
