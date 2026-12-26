@@ -155,3 +155,5 @@ PR 10651: M1's fix read by the orchestrator at c91d3edd81, accepted, 17:55Z; j4 
 PR 10788: b5's second reading reported 17:48Z, caf7e31c47, APPROVE-WITH-FIXES 0/2/5. Fixes sent 17:50Z; the orchestrator reads them.
 
 PR 10651: j4's session could not start (container limit, 17:51Z), so M1's rereading went to a local Opus reviewer who had not seen the PR, 17:53Z, with j4's report-2 and probes. The two entries above carry times a few minutes late: both were written at 17:49Z.
+
+PR 11690 (the readers of the final check take a spheroid): letter H, tier **dual**, as its row says since it was split off; logged 2026-12-26T18:17Z, before any draw. Frozen head a492b6c983, base e5b14b1a2b (branch ovoid/base-readers).
