@@ -960,6 +960,29 @@ pub enum CtStance<T: Real> {
     General,
 }
 
+/// The one tangency whose whole section is read in closed form
+/// ([`super::shared_meridian`]): the axis on the core circle, the radii
+/// one. The gap has decided the pair tangent already, so the class
+/// undecided is that tangency still, with no more of its section told:
+/// one unminted component, which nothing cuts along.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the class, then the tangency that the gap decided where the class is undecided: nothing read under an undecided class is kept"
+)]
+fn listed_meridian<T: Decide>(
+    ring: Ring<T>,
+    wall: &SquareWall<T>,
+    radius: T,
+    band: Band,
+) -> Option<SharedMeridian<T>> {
+    let class = geom_core::k_stats::sealed(|| SharedMeridian::read(ring, wall, radius, band));
+    if class.look().is_ok() {
+        return class.splice().ok().flatten();
+    }
+    let _undecided = class.superseded();
+    None
+}
+
 /// **The cylinder × torus pose, decided once** (module docs).
 #[derive(Clone, Debug)]
 pub struct CylinderTorusPose<T: Real> {
@@ -1029,12 +1052,9 @@ impl<T: Decide> CylinderTorusPose<T> {
                         None => (CtStance::General, sweep()?),
                     },
                 };
-            // The one tangency whose whole section is read in closed form
-            // (`shared_meridian`): the axis on the core circle, the radii
-            // one.
             let meridian = match (&stance, gap) {
                 (CtStance::Square(wall), TorusGap::Tangent { .. }) => {
-                    SharedMeridian::read(ring, wall, radius.get(), band).map_err(undecided_gap)?
+                    listed_meridian(ring, wall, radius.get(), band)
                 }
                 _ => None,
             };

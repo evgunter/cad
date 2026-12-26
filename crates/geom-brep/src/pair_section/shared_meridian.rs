@@ -79,8 +79,10 @@
 //! touch, and the difference of the radii
 //! ([`TorusArmRead::SharedMeridianPlace`],
 //! [`TorusArmRead::SharedMeridianRadius`]), past the square tilt the
-//! stance read. An undecided one escalates. A pair decided off it keeps
-//! the tangent or the transverse reading that it has without this class.
+//! stance read. A pair decided off it keeps the tangent or the transverse
+//! reading that it has without this class. So does a pair whose margin the
+//! band does not decide: it is a tangency already decided, listed as one
+//! component that no operation cuts along, and it is refused as that.
 //! Inside the band the stored surfaces are not exactly tangent, and the
 //! curves above are the class's, within the band of both: so the fitted
 //! branch is bounded against the torus itself, and not only against the

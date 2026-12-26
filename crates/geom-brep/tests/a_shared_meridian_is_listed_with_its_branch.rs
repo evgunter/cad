@@ -219,7 +219,7 @@ fn the_branch_is_carried_between_the_nodes() {
 /// **A pair a hair off the class is never read as the class past the band,
 /// and is typed inside it.** The cylinder moves off the core circle or
 /// widens past the tube: under the band's zero the pair is the class, and
-/// between the band's two edges it escalates.
+/// between the band's two edges it is refused, or stays the bare tangency.
 /// Well past them the reading is the pair's own without the class:
 /// no node, and no arc marked as a touch. No step panics or lists the
 /// class's arcs on a pair that is off it.
@@ -276,7 +276,15 @@ fn a_pair_a_hair_off_the_class_is_typed() {
                         }
                     }
                 } else if off < escalate {
-                    assert!(read.is_err(), "{what}: undecided, got {read:?}");
+                    let bare = match &read {
+                        Ok(SectionRead::Built(s)) => matches!(
+                            s.counted(),
+                            Ok([c]) if matches!(c.carrier, ClassCarrier::Unminted(_))
+                        ),
+                        Ok(SectionRead::Elsewhere(_)) => false,
+                        Err(_) => true,
+                    };
+                    assert!(bare, "{what}: undecided, got {read:?}");
                 }
             }
         }
