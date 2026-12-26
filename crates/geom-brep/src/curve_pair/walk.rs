@@ -907,7 +907,7 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
         end,
         super::PlaceRead {
             place: Ok(super::Place::End(which)),
-            record: read.record,
+            open: read.open,
         },
     )
 }
@@ -1183,8 +1183,23 @@ fn common<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> Option<(T,
 /// Whether the parameter `t` lies inside `span`, clear of its ends: `None`
 /// where its place is not decided.
 fn inside<T: Decide>(span: &Span<'_, T>, t: T, band: Band) -> Option<bool> {
-    let read = super::PlaceRead::of(span, t, band);
-    read.place.ok().map(|place| place == super::Place::Inside)
+    let place = place_choosing(span, t, band).ok()?;
+    Some(place == super::Place::Inside)
+}
+
+/// **A parameter's place, read to choose a road**: off the record, since the
+/// road taken reads its own (ledger row F84). A shared run's witness reads its
+/// two places again, and a part of one is read by its leaving or its returns.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the road that the place chooses reads by its own record (ledger row F84)"
+)]
+fn place_choosing<T: Decide>(
+    span: &Span<'_, T>,
+    t: T,
+    band: Band,
+) -> Result<super::Place, geom_core::Indeterminate> {
+    geom_core::k_stats::sealed(|| span.place_param(t, band)).dropped_under("F84")
 }
 
 /// **Two spans of one spline that share parameters** ([`common`],
@@ -1307,8 +1322,7 @@ fn beside_the_run<T: geom::StoresFoot>(
         // The run reaches this end: no part is left past it. The end's
         // point alone does not say so, since a part that closes on itself
         // starts at the point it was cut at.
-        let read = super::PlaceRead::of(own, at, band);
-        if read.place == Ok(super::Place::End(keep)) {
+        if place_choosing(own, at, band) == Ok(super::Place::End(keep)) {
             match leaves(&part, at, band) {
                 Ok(true) => {}
                 Ok(false) => continue,

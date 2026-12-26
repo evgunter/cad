@@ -389,6 +389,10 @@ pub enum Crossed {
 }
 
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the axis reading is spliced whole, or handed on with what the gap says of it"
+)]
 fn plane_cylinder_locus<T: Decide>(
     pc: &PlaneCylinder<T>,
     frame: &RuledFrame<T>,
@@ -442,6 +446,10 @@ fn plane_cylinder_locus<T: Decide>(
 
 /// The parallel-cylinder arm, its axes read once at the feet (`axes`,
 /// their `swing` across the reach): the axes row, then the gap rows.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the axis reading is spliced whole, or handed on with what the gap says of it"
+)]
 fn cylinders_locus<T: Decide>(
     lines: (geom::Line<T>, geom::Line<T>),
     (r1, r2): (T, T),
@@ -743,6 +751,10 @@ impl<T: Decide> Section<T> {
 /// predicate, decided)`), the pair is definitely not tangent and the axis row's
 /// escalation is superseded. Otherwise the escalation stands, and the
 /// gap reading it rests on nothing is dropped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: a gap that refutes is spliced whole, and one that refutes nothing is dropped (ledger row F84)"
+)]
 fn definite_over_in_band<R>(
     diag: Indeterminate,
     axis: geom_core::k_stats::Sealed<R>,
