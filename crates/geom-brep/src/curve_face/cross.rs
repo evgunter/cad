@@ -2057,7 +2057,7 @@ fn line_patch_method<T: Decide>(
     on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    use super::line_patch::{PatchRefusal, read};
+    use super::line_patch::{PatchRefusal, read_on};
     let door = Door::SplineFace;
     let whole = |fault| {
         Unrested::over(Undecided {
@@ -2065,10 +2065,10 @@ fn line_patch_method<T: Decide>(
             why: CrossWhy::Method { door, fault },
         })
     };
-    let (&geom::Curve3::Line(line), Some(chart)) = (span.carrier(), surface.spline_chart()) else {
+    let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(whole(MeetFault::Desync));
     };
-    let (found, unread) = match read(&line, span.params(), chart, band) {
+    let (found, unread) = match read_on(&line, span.params(), surface, band) {
         Ok(found) => (found, Vec::new()),
         Err(PatchRefusal::Stretches { found, unread }) => (found, unread),
         Err(PatchRefusal::Whole(fault)) => return Err(whole(fault)),
@@ -3349,7 +3349,7 @@ mod owed_ends_rows {
         let cos = (1.0 - slope * slope).sqrt();
         Curve3::line(
             Point3::origin(),
-            UnitVec3::squared(Vec3::new(cos, 0.0, slope)),
+            UnitVec3::along(Vec3::new(cos, 0.0, slope)),
         )
     }
 
@@ -3530,7 +3530,7 @@ mod owed_ends_rows {
         fn read<T: Decide>(x: T, stop: f64) -> (usize, bool, usize) {
             let k = T::from_f64;
             let origin = Point3::new(x, T::zero(), T::zero());
-            let dir = UnitVec3::squared(Vec3::new(k(0.8), T::zero(), k(0.6)));
+            let dir = UnitVec3::along(Vec3::new(k(0.8), T::zero(), k(0.6)));
             let line = Curve3::line(origin, dir);
             let plane = Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),

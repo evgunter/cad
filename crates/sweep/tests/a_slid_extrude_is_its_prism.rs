@@ -144,7 +144,7 @@ fn a_slide_is_the_vector_it_comes_to() {
     for plane in planes::<f64>() {
         let vp = the_l(plane);
         let frame = plane.frame();
-        let (u, v, n) = (frame.u().get(), frame.v().get(), frame.w().get());
+        let (u, v, n) = (frame.linear().c0, frame.linear().c1, frame.linear().c2);
         for depth in [1.5, 20.0 * tol.k() * tol.eps()] {
             for (x, y) in [(0.5, 0.0), (0.0, 1e-13), (3.0, -4.0), (1000.0, 1.0)] {
                 for side in ExtrudeSide::ALL {
@@ -179,7 +179,7 @@ fn a_slide_is_the_vector_it_comes_to() {
 fn a_slides_tangent_moves_the_far_end_alone() {
     let c = Dual64::constant;
     for plane in planes::<Dual64>() {
-        let u = plane.frame().u().get();
+        let u = plane.frame().linear().c0;
         for at in [0.0, -3.0] {
             let by = Extrusion::Distance {
                 depth: c(1.5),

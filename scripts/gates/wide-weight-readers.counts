@@ -15,7 +15,7 @@ crates/geom-brep/src/patch_bound.rs 1 reads as NaN, which the weight regime refu
 crates/geom-brep/src/pcurve_cache.rs 5 how far a seam's weights part its rows is a bound over every member, so one too wide to show the seam closed leaves it open; joint weights are one value where the difference is exactly zero, else the image states them; a sub-arc's ratio is taken as it is held and decided by its margin; a seam carrier's are each positive for every member or refused
 crates/geom-brep/src/pcurve_cache/projected.rs 4 products and sums; the least weight is a bound
 crates/geom-brep/src/pcurve_cache/rate.rs 1 products and sums
-crates/geom-brep/src/pcurve_cache/spline_incidence.rs 1 products and sums
+crates/geom-brep/src/pcurve_cache/spline_incidence.rs 2 products and sums
 crates/geom-brep/src/props/quad/cover.rs 2 its enclosure, copied; the two rows of a seam pass by equal ends, and the row kept encloses the weights of the lap on each side
 crates/geom-brep/src/props/rational_rim.rs 1 products and sums
 crates/geom-brep/src/ssi/certify.rs 1 products and sums over its enclosure
