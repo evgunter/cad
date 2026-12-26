@@ -1,0 +1,71 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index db842176c89..6ddaf0e0ebe 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -5318,6 +5318,7 @@ fn capture_rank<T: Decide>(
+         };
+         let held = loop_of(sib)?;
+         if held == split || !rings.contains(&held) {
++            if held != split { println!("CAPTURE_OFF"); }
+             return Ok(Capture::Separates);
+         }
+         worst = Capture::RingHeld;
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index b8c939b5b31..020bdf90663 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -1511,11 +1511,13 @@ impl ChordJoiner {
+         for ring in rings {
+             if area == Ok(true) {
+                 self.pending.remove(ring);
++                println!("TIE_SETTLE moved={}", body.get_loop(ring).is_some_and(|l| l.face != oldf));
+                 if body.get_loop(ring).is_some_and(|l| l.face != oldf) {
+                     body.ring_move_minting(ring, oldf, tol)?;
+                 }
+             } else if let Some(Pending::Tied { between, unread }) = self.pending.get_mut(ring) {
+                 between.push(newf);
++                println!("TIE_MORE unread={}", area.is_err());
+                 *unread = area.err().map(|refusal| (oldf, refusal)).or(*unread);
+             }
+         }
+@@ -1545,6 +1547,7 @@ impl ChordJoiner {
+             // the plan's to read ([`JoinPlan::of`]).
+             (false, false) => {}
+             (true, true) if l1 == l2 || f1 != f2 => {
++                println!("TIE_AMBIG same={} faces={}", l1 == l2, f1 != f2);
+                 return Err(JoinError::RingHomingAmbiguous { ring: l1 });
+             }
+             // Two pending rings of one face merge into a ring still
+@@ -1552,9 +1555,10 @@ impl ChordJoiner {
+             // second chord walls a sliver off that ring's face, and the
+             // dead loop's key stays in `pending` but resolves to nothing
+             // ([`Self::unplaced_ring`]).
+-            (true, true) => {}
++            (true, true) => { println!("TIE_BOTH"); }
+             (true, false) | (false, true) => {
+                 let (ring, to) = if p1 { (l1, f2) } else { (l2, f1) };
++                if matches!(self.pending.get(ring), Some(Pending::Tied { .. })) { println!("TIE_PLACED moved={}", f1 != f2); }
+                 if f1 != f2 {
+                     body.ring_move_minting(ring, to, tol)?;
+                 }
+@@ -5130,6 +5134,12 @@ impl<T: Decide> LoopLegs<T> {
+         if wide == Sign::Positive {
+             return Ok(None);
+         }
++        // TRIAL: one edge, up and back, and nothing else: the face is all round it.
++        if let [one, two] = &self.0[..]
++            && one.edge == two.edge
++        {
++            return Ok(None);
++        }
+         let twice = self.0.iter().enumerate().filter(|&(i, leg)| {
+             let again = |other: &Leg<T>| other.edge == leg.edge;
+             self.0[..i].iter().any(again)
+@@ -6661,6 +6671,7 @@ impl ChordJoiner {
+                     self.pending.insert(ring, Pending::Pinch);
+                 }
+                 RingSide::Tied => {
++                    println!("TIE_NEW pierce={}", is_pierce_ring(body, ring)?);
+                     let between = vec![oldf, newf];
+                     let waits = Pending::Tied {
+                         between,
