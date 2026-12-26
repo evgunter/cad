@@ -15,8 +15,8 @@ use pncad::topo::BooleanOp;
 /// authoring spec for the reason it is here at all: it names what a
 /// form authors.
 ///
-/// `Explicit` has no arm by the plan's ruling: a list of absolute
-/// frames is not a form's job.
+/// `Explicit` has no arm because a list of absolute frames is not a
+/// form's job.
 ///
 /// **The numbers are `Expr`, not numbers** — see [`super::SessionOp`]'s
 /// note on the authoring vocabulary — and **a direction is never

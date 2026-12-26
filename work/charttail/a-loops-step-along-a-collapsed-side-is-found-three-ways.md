@@ -47,3 +47,8 @@ no body is known to have one.
 
 The step as a property of the joint, on the lift that all three start from
 (`topo::pcurves::Lift`): which side a joint runs along, if any, decided once.
+
+## Read 2026-12-26 (nothing run)
+
+All three readers are still in the code: `trim_rectangle` and `along_a_collapsed_side` in `crates/topo/src/props/quad_lane.rs`, `CollapsedSides` and `flat_points` in `crates/mesh/src/trimmed.rs`.
+`work/charttail/a-joint-on-the-singular-set-holds-the-line-it-walks.md` asks for the same close, a stored label read by the lift, and its list of rules that go covers `trim_rectangle`'s inferred walk and `CollapsedSides::holds`. It does not name `along_a_collapsed_side` or `flat_points`. So if that unit takes those two as well, likely nothing is left here.

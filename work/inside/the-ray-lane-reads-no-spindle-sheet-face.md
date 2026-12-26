@@ -33,3 +33,16 @@ the ray lane would still need is the ray's crossings with the sheet:
 the torus's quartic with `R` signed, each root kept where it lies on the
 sheet (`ρ ≥ 0` on its own arc, `R + r·cos v ≥ 0`), and an apex, where
 the surface is a cone's point, read as a cone's apex is.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so. `ray_crosses` (`crates/topo/src/solid_contain.rs`) is `false`
+  for `SurfaceKind::Spindle`, and `uncrossable` refuses on it with
+  `PointInSolidError::KindUnsupported`.
+- Does the span-against-face method already have the crossing? No. The table
+  in `crates/geom-brep/src/curve_face.rs` answers every curve kind, a line
+  included, against `Spindle` as `unbuilt(Door::Sheet, "a span against a
+  spindle sheet's face, which has no lane yet")`.
+- The other half is in place: `contain::curved_interior_placement` sends
+  `Torus` and `Spindle` through one arm (`torus_face_containment`).
+- So the line-against-sheet arm is the missing piece in both tables.
