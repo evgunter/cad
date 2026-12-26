@@ -1621,12 +1621,9 @@ pub fn plant_disc_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
         geom_core::Size::fixture(radius),
         x,
     );
-    let spec = EdgeCurveSpec::arc_of_circle(
-        geom_brep::StatedCurve::new(carrier),
-        T::zero(),
-        T::from_f64(core::f64::consts::TAU),
-    )
-    .unwrap();
+    let spec =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), T::zero(), T::tau())
+            .unwrap();
     let surface = body.get_surface(host.surface).unwrap().clone();
     body.mef(
         MefSite::Lone { r#loop: kill.ring },
