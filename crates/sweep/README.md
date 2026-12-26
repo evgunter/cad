@@ -485,8 +485,9 @@ wall's plane. At a corner that points in, solid stands past both ends. What
 the two bands take there is one region: past both ends, under the shared
 face, short of both trims, outside both bands, and no farther from the
 vertex than their seam goes (`reach::turn_reach`, which says why nothing
-else goes). No round wall's carrier bounds a band, since it runs on past the
-wall, with material on either side.
+else goes). Beside a round rim the other wall bounds a band only near the
+vertex of a corner that points out (`reach::walls_near`), since its carrier
+runs on past the wall, with material on either side.
 
 *Not yet:* a mixed corner's reach holds some air that its patch leaves,
 so a feature there refuses as a bound

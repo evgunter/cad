@@ -330,6 +330,12 @@ impl<T: Real> Seam<T> {
         }
     }
 
+    /// Where the two rims' carriers cross again, off the vertex: `None` for
+    /// two lines.
+    pub(super) fn crosses_again(&self) -> Option<Point3<T>> {
+        self.crossing(self.ends[0].out).map(|c| c.both()[1])
+    }
+
     /// Where the bands' trims on the shared face cross: the seam's start.
     pub(super) fn start(&self) -> Point3<T> {
         self.over(T::zero())

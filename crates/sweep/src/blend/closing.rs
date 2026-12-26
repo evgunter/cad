@@ -533,11 +533,15 @@ pub(super) fn closes_first<T: Decide + Bounds, B: Banded<T>>(
     size: T,
     band: Band,
 ) -> BlendError {
-    let (BlendError::FaceClearance { at, .. } | BlendError::ReachSpent { at, .. }) = &refused
-    else {
-        return refused;
+    let of_two_bands = match &refused {
+        BlendError::FaceClearance { at, .. } | BlendError::ReachSpent { at, .. } => {
+            matches!(at, EntityId::Edge(_))
+        }
+        // In band it does not say what it read.
+        BlendError::Escalated { decision, .. } => *decision == BlendDecision::FaceClearance,
+        _ => false,
     };
-    if !matches!(at, EntityId::Edge(_)) {
+    if !of_two_bands {
         return refused;
     }
     match stay_open(body, chains, size, band) {

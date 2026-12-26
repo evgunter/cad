@@ -55,5 +55,6 @@ the vertex past both ends, which only a corner that points in has, is one
 region: under the shared face, short of both trims, outside both bands, within
 the ball that holds their seam (`reach::turn_reach`; the crate README, "The
 band's reach"). Its docs say why nothing else goes. The other wall's carrier
-bounds nothing of a round band. Rows:
+bounds a band beside a round rim only near the vertex of a corner that points
+out (`reach::walls_near`). Rows:
 `crates/sweep/tests/band_turn_bits.rs`, both poses above among them.
