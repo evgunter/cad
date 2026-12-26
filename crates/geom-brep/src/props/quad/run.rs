@@ -124,6 +124,18 @@ impl RoundWindow {
         }
     }
 
+    /// **A face's first reading**: round 0, and past it only the rounds that a
+    /// ring undecided there takes to be decided ([`Run::ringed`]).
+    ///
+    /// Until its rings are decided a face has no enclosure, and no question
+    /// about a surface has an answer without one for each of its faces. So
+    /// those rounds are what reading the face costs, whatever its question
+    /// may spend, and they are bounded here by the kernel's own constant.
+    #[must_use]
+    pub const fn first_enclosure() -> Self {
+        Self::at(0).within(KERNEL_QUESTION_WORK)
+    }
+
     /// The same rounds, spending at most `budget` on them.
     #[must_use]
     pub const fn within(self, budget: usize) -> Self {
@@ -674,7 +686,8 @@ impl<'c> Run<'c> {
     ///
     /// "Can refine past" is [`LaneStop::Refinable`]: the next round fits
     /// the call's budget. A window with no budget past its first round
-    /// ([`RoundWindow::at`]) stands on its ring reading there.
+    /// ([`RoundWindow::at`]) stands on its ring reading there, so a face is
+    /// first read over [`RoundWindow::first_enclosure`].
     pub(in crate::props) fn ringed(
         &self,
         round: usize,
