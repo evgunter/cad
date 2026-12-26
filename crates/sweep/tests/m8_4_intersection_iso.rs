@@ -880,8 +880,8 @@ fn top_rim(
 /// offered as the row, `u` moving, and certified there.
 #[test]
 fn a_cap_rim_run_back_along_an_off_dyadic_row_certifies_as_the_row() {
-    let mut body = prism(1.0);
-    let (_, _, bowed, _) = flat_bowed_seam(&body, 1.0);
+    let mut body = prism();
+    let (_, _, bowed, _) = flat_bowed_seam(&body);
     let chart = off_dyadic_u_chart(&chart_of(&body, bowed));
     let wall = rechart(&mut body, bowed, Surface::Nurbs(Arc::new(chart.clone())));
     let row = geom_brep::boundary_iso_v(&chart, true).unwrap();
@@ -1016,8 +1016,8 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
     // 1.5 times the measured 4.677e-15 m, so a uniform widening of the
     // composite that keeps the two images level still fails here.
     const CEILING: f64 = 7.0e-15;
-    let body = prism(1.0);
-    let (edge, _, bowed, _) = flat_bowed_seam(&body, 1.0);
+    let body = prism();
+    let (edge, _, bowed, _) = flat_bowed_seam(&body);
     let wall = chart_of(&body, bowed);
     let Some(topo::CurveGeom::Certified(c)) =
         body.get_curve_geom(body.get_edge(edge).unwrap().curve)
@@ -1101,8 +1101,8 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
 /// against the row.)
 #[test]
 fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
-    let mut body = prism(1.0);
-    let (_, _, bowed, _) = flat_bowed_seam(&body, 1.0);
+    let mut body = prism();
+    let (_, _, bowed, _) = flat_bowed_seam(&body);
     let n = chart_of(&body, bowed);
     let nv = n.control_counts().1;
     let ku = KnotVector::clamped(vec![0.1, 0.1, 0.2, 0.3, 0.3], 1).unwrap();
