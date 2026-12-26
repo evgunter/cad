@@ -577,14 +577,8 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        tol(),
-    )
-    .expect("the carvetail lofts")
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, tol())
+        .expect("the carvetail's walls build")
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses

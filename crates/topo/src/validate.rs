@@ -521,13 +521,17 @@ pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decisio
 
 /// Whether `margin` (metres) is definitely positive on `name` — a
 /// [`decide`] whose every other outcome, an escalation included, is
-/// read as "not definitely positive" by a caller with a fallback.
+/// read as "not definitely positive" by a caller with a fallback. So a zero
+/// says no more than an undecided reading does, and at `Sym` no proof of one
+/// is asked ([`Margin::zero_as_read`]); what is undecided is recorded as
+/// [`decide`] records it.
 pub(crate) fn definitely_positive<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: T,
     band: Band,
 ) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(Sign::Positive))
+    let margin = Margin::of(margin).zero_as_read();
+    matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
 /// [`decide`] gated on a definitely positive margin
@@ -17322,6 +17326,7 @@ mod tests {
                     finding: crate::pcurves::PcurveMintError::Escalated {
                         half_edge: crate::entity::HalfEdgeKey::default(),
                         cause: in_band,
+                        asks: crate::UndecidedPcurve::Gap,
                     },
                 },
                 "the boundary is undecided. There is no way through yet".to_owned(),
@@ -17332,6 +17337,7 @@ mod tests {
                     finding: crate::pcurves::PcurveMintError::Escalated {
                         half_edge: crate::entity::HalfEdgeKey::default(),
                         cause: diag(MarginDiag::INVALID),
+                        asks: crate::UndecidedPcurve::Gap,
                     },
                 },
                 format!(

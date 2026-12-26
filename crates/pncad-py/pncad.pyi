@@ -5869,6 +5869,7 @@ class SegTag:
     AtFacing: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
+    Turn: Final[SegTag]
     Leg: Final[SegTag]
     LegJoint: Final[SegTag]
     Band: Final[SegTag]
