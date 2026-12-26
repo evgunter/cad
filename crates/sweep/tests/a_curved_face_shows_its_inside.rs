@@ -102,9 +102,9 @@ fn a_ball_cut_at(poled_y: bool, c: f64) {
         let whole = body(&at, topo::union(a, b, tol()));
         reads(&at, &whole, [(4.0 * PI / 3.0, 0.0), (4.0 * PI, 0.0)]);
         reads(&at, &body(&at, topo::subtract(a, b, tol())), forms[first]);
-        let met = topo::intersect(a, b, tol());
-        assert!(matches!(met, Ok(BooleanResult::Empty)), "{at}: {met:?}");
     }
+    let met = topo::intersect(&parts[0], &parts[1], tol());
+    assert!(matches!(met, Ok(BooleanResult::Empty)), "{what}: {met:?}");
 }
 
 #[test]

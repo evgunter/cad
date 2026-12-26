@@ -4455,6 +4455,11 @@ failure-output = "immediate-final"
 #    1.9 s  topo merge_faces::spline_rows::two_classes_that_withhold_edges_are_each_staged_alone
 #    1.7 s  topo spline_region::rows::a_loop_open_in_the_chart_by_the_most_a_joint_closes_reads_as_closed
 #    2.9 s  mesh::all a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube
+# A notch in a wall put back, cut out again and met with its piece (this box, opt 1, alone):
+#   32.9 s  sweep::all a_curved_face_shows_its_inside::a_notch_in_a_spline_wall_put_back_leaves_no_trace
+#   17.6 s  sweep::all a_curved_face_shows_its_inside::a_notch_in_a_bulged_spline_wall_put_back_leaves_no_trace
+#    7.2 s  sweep::all a_curved_face_shows_its_inside::a_notch_in_a_turned_spline_wall_put_back_leaves_no_trace
+#   0.47 s  sweep::all a_curved_face_shows_its_inside::a_notch_in_a_round_wall_put_back_leaves_no_trace
 # A document driven over a box, one leaf of a union on a shared rim (this box, dev, alone):
 #   12.5 s  editor-core::all a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_rod_certifies_in_one_leaf
 # Points held on a face in band, and a split's corner off a merged face's plane (this box, dev, alone):
@@ -6305,7 +6310,7 @@ not (
   (binary_id(geom-brep) & (test(=curve_face::spline_face::closed_wall_rows::a_crossing_beside_a_seam_between_uneven_knot_spans_is_one_meeting) | test(=curve_face::spline_face::closed_wall_rows::a_crossing_on_a_closed_walls_seam_is_one_meeting) | test(=curve_face::spline_face::closed_wall_rows::a_wall_is_read_across_its_seam_where_its_rows_agree_to_the_band) | test(=curve_face::spline_face::closed_wall_rows::a_spline_edge_through_a_closed_walls_seam_is_one_meeting))) |
   (binary_id(geom-brep) & (test(=ssi::ends::tests::a_branch_handed_the_wrong_exit_is_refused_by_its_certificate) | test(=ssi::ends::tests::what_passes_the_filter_is_refused_by_the_certificate))) |
   (binary_id(topo) & (test(=spline_trim::side::revolved::revolved_rows::check_6_refuses_an_analytic_side_that_it_does_not_read) | test(=spline_trim::side::revolved::revolved_rows::a_lens_is_read_on_each_analytic_chart) | test(=spline_trim::side::revolved::revolved_rows::check_6_holds_a_lune_with_a_hole))) |
-  (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned)))
+  (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned) | test(=a_curved_face_shows_its_inside::a_notch_in_a_spline_wall_put_back_leaves_no_trace) | test(=a_curved_face_shows_its_inside::a_notch_in_a_bulged_spline_wall_put_back_leaves_no_trace) | test(=a_curved_face_shows_its_inside::a_notch_in_a_turned_spline_wall_put_back_leaves_no_trace) | test(=a_curved_face_shows_its_inside::a_notch_in_a_round_wall_put_back_leaves_no_trace)))
 )
 """
 
