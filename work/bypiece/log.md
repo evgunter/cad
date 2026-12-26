@@ -150,3 +150,11 @@
   on PR 11151's branch) is dispatched as `bypiece/draft-by-piece`, stacked on
   that branch. **Letter H, tier dual**: it takes a refusal away, and both
   units before it had overlaps that went silent.
+
+## 2026-12-26, 05:05Z: PR 11151 lands after PR 11308 and not before
+
+- The check of its fixes found that alone it is worse than main at an outside
+  corner: 43 of 432 blocks there refuse on main and build in silence with it,
+  since the exact reading of a neighbour's face certifies it clear of bounds
+  that leave the wedge out. With BAND's PR 11308 and one match arm every scene
+  that finished is said. The rest of the fixes hold.
