@@ -747,7 +747,8 @@ impl<T: Decide> Period<T> {
             (None, Pick::Positive | Pick::Negative) => (gone, end),
             // Hulled before it is held, so that a tangent of the hull has
             // the run's own in it, and the end's has `to`'s: members run at
-            // `to`'s rate less `from`'s whichever copy they end on.
+            // `to`'s rate less `from`'s whichever copy they end on, the period
+            // being a constant.
             (None, Pick::Tie) => {
                 let turn = gone
                     .enclosure_hull(T::zero())
