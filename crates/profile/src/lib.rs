@@ -154,6 +154,7 @@ mod fillet_recourse;
 mod fillet_select;
 pub mod gate;
 pub mod lift;
+mod meeting;
 pub mod path;
 mod round_leg;
 mod seg;
@@ -197,6 +198,7 @@ pub use fillet_recourse::{
 };
 pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
+pub use meeting::PairUnread;
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, DirectedTarget, Direction, PenAt, Refused,
     ReplayError, ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb,

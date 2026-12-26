@@ -4993,6 +4993,20 @@ pub(crate) fn classify_mass_props(
 /// Why a stored boundary that does not match its face refused at rest:
 /// a boundary decided off its face among them.
 const WRONG: &str = "the stored boundary does not match the face";
+/// Why a boundary whose edges do not follow on, on the face's surface, refused
+/// at rest. The two uses of a seam's edge lie on the surface's two sides, so
+/// a surface torn there is one.
+const UNMET: &str = "two edges that follow each other in the boundary do not meet within the \
+                     tolerance on the face's surface, as where a closed surface's two sides part \
+                     along its seam";
+/// How [`UNMET`] ends at the import door. A file's numbers rounded on their way
+/// out part a seam as a damaged file does, and the finding holds no length to
+/// tell the two by.
+const UNMET_IN_FILE: &str = concat!(
+    "Recourse: re-export the file more precisely; edges that still do not meet mean the file is \
+     damaged, worth reporting ",
+    geom_core::to_the_files_writer!()
+);
 /// Why a boundary's reading is undecided at rest: a boundary's incidence
 /// on its face among them.
 const CLOSE: &str = geom_core::undecided!("the boundary");
@@ -5049,10 +5063,18 @@ fn classify_pcurve(
     const BOUND: &str = bound_reason!("the stored boundary strays from the face");
     const KIND: &str = "the kernel cannot yet map a boundary of this kind";
     let (why, recourse, standing) = match e {
-        M::LoopDiscontinuity { .. }
-        | M::LoopNotClosed { .. }
-        | M::MissingCache { .. }
-        | M::RowInterval { .. } => (WRONG, defect_ending(at), Err(Aborts)),
+        M::LoopDiscontinuity { .. } => (
+            UNMET,
+            if at.is_file() {
+                UNMET_IN_FILE
+            } else {
+                defect_ending(at)
+            },
+            Err(Aborts),
+        ),
+        M::LoopNotClosed { .. } | M::MissingCache { .. } | M::RowInterval { .. } => {
+            (WRONG, defect_ending(at), Err(Aborts))
+        }
         // Every row derives and certifies; the body reached tier 3
         // without the finish that completes it.
         M::Unminted { .. } => (
@@ -17443,6 +17465,19 @@ mod tests {
                 "Recourse: move the geometry so this arc stays clearly short of a full turn, or, \
                  if this arc is intended, tighten the tolerance below 5e-10 m"
                     .to_owned(),
+            ),
+            (
+                "pcurve mint, a joint that does not meet",
+                ValidationError::Pcurve {
+                    finding: crate::pcurves::PcurveMintError::LoopDiscontinuity {
+                        half_edge: HalfEdgeKey::default(),
+                    },
+                },
+                format!(
+                    "two edges that follow each other in the boundary do not meet within the \
+                     tolerance on the face's surface, as where a closed surface's two sides part \
+                     along its seam. {DEFECT}"
+                ),
             ),
             (
                 "pcurve mint, decision not carried",
