@@ -45,16 +45,19 @@ been: ball less wedge 3.933173461, `validate_geometric` and
 1`, `review-probes/ball-wedge-11306/` on
 `doors/lists-keep-their-entries-review`).
 
-## The cause, by reading
+## The cause
 
-The face that is left still has what the hole leaves of the seam, two edges that
-it has on both sides, each from a pole to the hole. So its one loop passes each
-pole twice: along the wedge's sides, and up and back along the seam. PR 11204's
-check reads the side of a loop that passes both poles only where it passes each
-once (`CurvedSideWhy::BothPoles`, `crates/topo/src/spline_trim.rs`).
+The merge takes one of the two pieces that the hole leaves of the seam, so the
+face that is left has one of them, an edge that it has on both sides, from a
+pole to the hole. Its one loop passes that pole twice, along the wedge's sides
+and up and back along the seam, and the other pole once. PR 11204's check read
+the side of a loop that passes both poles only where it passes each once
+(`CurvedSideWhy::BothPoles`, `crates/topo/src/spline_trim.rs`).
 
-An edge that a face has on both sides bounds no area, so the side can be read
-off the loop without it.
+An edge that a face has on both sides bounds no area. So the check counts the
+passes on the face's surface cycles (`crates/topo/src/surface_boundary.rs`), its
+loops with such edges left out, and a pole that only such an edge reaches is a
+point inside the face (`PolePasses`).
 
 ## Done when
 
