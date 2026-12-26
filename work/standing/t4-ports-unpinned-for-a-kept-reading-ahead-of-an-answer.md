@@ -26,8 +26,7 @@ These four are not pinned, because no cheap fixture reaches a kept rung ahead of
 
 **QML T5 adds two** (`onecopy/refusal-standing`, after PR 6722). The reach probe saw neither answer past a kept reading in-suite.
 - **`stands::insides_at`** (`crates/topo/src/stands.rs`, `witness_insides`' reading). **Fixture:** a body of three shells. One witness of the first lies in band of the second (a `point_in_solid_faces` refusal the walk reads in band) and on the third's surface: the witness reads `On` past the kept shell. A first-refusal loop returned the in-band reading. A second witness, at a limit on one shell and in band of another in that order, would pin the ranking change (a limit before an in-band reading, where the old loop returned the first).
-- **`boolean::insert::held_cut`** (`crates/topo/src/boolean/insert.rs`). A cut refuses in band only where `walks_before`, `cut_order` or `nested`'s `holds_whole` reads two germ lines in one entry in band of each other. **Fixture:** an orbit's sectors whose first other cut lies in band of the run's end germ, and whose second cut the run holds: the second's owner answers. The `an_in_band_germ_line_is_the_kernels_own_check` sectors are the nearest existing fixture.
-- **`boolean::insert::blocked`** (`crates/topo/src/boolean/insert.rs`, added by GAUGE's PR 6832, 2026-11-11). It climbs `held_cut` over every run of the pairs at one shared vertex, so a run that holds another pair's cut answers past a run whose reading stood in band. **Fixture:** two pairs at one vertex, the first run's `held_cut` in band and the second's holding: the second's owner answers.
+- **`boolean::insert::held_cut`** and **`boolean::insert::blocked`**: pinned since 2026-12-25 by `a_held_cut_answers_past_a_run_read_in_band` (`crates/topo/src/boolean/held_cut_question_rows.rs`), over quarter corners built by hand. `face_crossings`' windows (`first_held`) are pinned by `a_window_the_face_holds_answers_past_one_in_band`.
 
 **QML T6 adds one** (`onecopy/refusal-standing`). The reach probe saw it answer past no kept reading in-suite.
 - **`census::span_clear`** (`crates/topo/src/census.rs`, the edge–face pierce census's clearance). **Fixture:** an edge whose span runs over a face, the face's boundary holding first a side whose end reads in band of the span (`on_edge_interior_reading` escalates), then a side whose interior meets it (`interiors_meet`). `span_clear` answers "not clear" and pushes nothing. A first-refusal loop pushed the first member's escalation and returned `None`.
@@ -58,9 +57,8 @@ A new `Any` ladder reds until it is named there. So **the register is this row's
 
 A pin's name is checked by the gate (it must be a `#[test]` or `#[rstest]` fn); that it reaches the answer past a kept rung is checked by `scripts/any-first-mutant.sh`, nightly, which runs every pin under `--cfg any_first_mutant` (`climb_evidence` refusing an `Any` ladder at its first kept rung) and reds one that stays green. A new pin is run under it before it is registered.
 
-The 18 beyond the seven above (`loop_circle` joined after filing, and `measured_ends` is gone), each with the fixture its pin needs (a kept rung read ahead of an answering one, through the production function):
+The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each with the fixture its pin needs (a kept rung read ahead of an answering one, through the production function):
 - `geom-brep` `chart_singularity::holds`: a chart point whose first bounding reading is in band of the singular point, a later one decided outside.
-- `topo` `contain::loop_circle` (PR 6750, after filing): a loop of three arcs, the second in band of the first's circle and the third decided off it (`None` past the kept arc).
 - `topo` `boolean::fate::rehome`: a ring whose first vertex reads in band of the run's loop, a later one decided.
 - `topo` `rim_wedge::rim_exists` and `departures` (the abut climb): rim ends, one pair in band ahead of one that abuts.
 - `topo` `boolean::sectors::crescent`: a sector pair whose first bound pair is in band, a later one opening a crescent.

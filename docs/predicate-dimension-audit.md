@@ -391,7 +391,7 @@ which is what actually moves the number.
 | topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | topo::SlitRead::RiderSpiricTwoOvals / topo::SlitRead::RiderSpiricTwoOvalsFloor | `(R − r) − \|offset\|` of a spiric carrier, at no swing (`decide_across`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` (through `geom::spiric_regime`) | curve_face_pose_spiric_off_axis / curve_face_pose_spiric_two_ovals / curve_face_pose_spiric_two_ovals_floor | a spiric span's `offset`, then `(R − r) − \|offset\|`, at no swing (`decide_across`): outside the two-oval convention the arm refuses as a fault | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` | curve_face_pose_plane_parallel / curve_face_pose_plane_offset | the tilt `\|û × n̂\|` of the spiric's plane off the plane, levered by the oval's reach `R + r`; then the spiric's plane's height off the plane, to within that levered tilt | m | OK |
-| geom-brep/src/curve_face/pose.rs `stands_off` | geom_brep::EdgeFacePose::Clearance | how far a run stands off the surface at least, whichever way it leans: a conic's centre's distance less its larger semi-axis, and less `Kε` more (`culled`); a line's middle's distance off a cylinder wall less half its drift `\|d × â\|·(t1 − t0)` (`off_the_wall`), and a spiric's height over a plane at its cover ball less the ball's radius times the planes' tilt (`off_the_plane`) | m | OK |
+| geom-brep/src/curve_face/pose.rs `stands_off` | geom_brep::EdgeFacePose::Clearance | how far a run stands off the surface at least, whichever way it leans: a conic's centre's distance less its larger semi-axis, and less `Kε` more (`culled`); a line's middle's distance off a cylinder wall less half its drift `\|d × â\|·(t1 − t0)` (`off_the_wall`); a spiric's height over a plane at its cover ball less the ball's radius times the planes' tilt (`off_the_plane`); the least height of a conic's own run over a plane, on whichever side of it (`arc_off_the_plane`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `plane_line` | geom_brep::EdgeFacePose::PlaneRun, over geom_brep::EndRunRead::At and geom_brep::EdgeFacePose::AxisParallel | a line's height over the plane at each end of its run, `(o − O)·n̂ + (d·n̂)·t`; then, where those do not settle it, its drift `\|d·n̂\|·(t1 − t0)`, `d` unit | m | OK |
 | geom-brep/src/curve_face/pose.rs `lies_in_plane` | geom_brep::SplinePlaneRead::Cover | `max \|x·n̂ − O·n̂\|` over the supports of a spline span's cover, its net met with its pieces': at or over the span's own distance from the plane | m | OK |
 | geom-brep/src/curve_face/spiric_plane.rs `on_the_oval` | spiric_plane_oval_side | a root on the torus of a line of the spiric's plane: its offset along `axis × û` from the axis's projection on that plane, at least `√((R − r)² − offset²)` from zero on either oval | m | OK |
@@ -874,14 +874,16 @@ which is what actually moves the number.
 | shell.rs (`sides_turn`, `meets_axis`) | ShellRead::SidesTurn / ShellRead::MeetsAxis | the reader door's questions (`geom_core::k_stats::asked`, `geom_core::ladder::climb_any`): how a slit's two sides turn about the chart's axis, Positive each once, Negative either back, Zero through the axis; and whether any vertex of a cycle is on it; no margin, the readings' own rows are the attempt's | — | OK |
 | rim_wedge.rs (`rim_exists`) | RimWedgeRead::RimExists | the reader door's question (`geom_core::ladder::climb_any`): whether two faces end on one circle, whichever pair of circles it is; no margin, the readings' own rows are the attempt's | — | OK |
 | ray_walk.rs (`on_boundary`) and region.rs (`Region::on_boundary`) | LoopRead::OnPolygon / ChartRegionRead::OnBoundary / SphereRegionRead::OnBoundary / TorusRegionRead::OnBoundary / RuledRegionRead::OnBoundary | the reader door's question (`geom_core::ladder::climb_any`), one name for each reader: whether a point is on any edge of a boundary, asked ahead of its rays or paths; no margin, the readings' own rows are the attempt's | — | OK |
-| boolean/carrier_touch.rs (`off_face`), boolean/face_reading.rs (`ball_clear_at`), boolean/sectors.rs (`crescent`) and contain.rs (`loop_circle`) | CarrierTouchRead::OffFace / FaceReadingRead::BallClear / SectorPairRead::CrescentOpens / ContainRead::OneCircle | the reader door's questions (`geom_core::ladder::climb_every`, `climb_any`): whether every cluster of a span is off a face, every boundary member clear of a ball, some pair of bounds opens a crescent, and every edge of a loop is on one circle; no margin, the readings' own rows are the attempt's | — | OK |
+| boolean/carrier_touch.rs (`off_face`), boolean/face_reading.rs (`ball_clear_at`) and boolean/sectors.rs (`crescent`) | CarrierTouchRead::OffFace / FaceReadingRead::BallClear / SectorPairRead::CrescentOpens | the reader door's questions (`geom_core::ladder::climb_every`, `climb_any`): whether every cluster of a span is off a face, every boundary member clear of a ball, and some pair of bounds opens a crescent; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/sectors.rs (`sector_overlap`), containment.rs (`certify_plane`) and sweep loft/stacking.rs (`rim_pinned`) | SectorPairRead::Overlap / LoopRead::InPlane / LoftRead::RimHeld | the reader door's questions (`geom_core::k_stats::asked`, `ask`): whether two coplanar corners overlap, a loop and a point lie in one plane, and a segment is one curve in two sections; no margin, the readings' own rows are the attempt's | — | OK |
 | profile validate.rs (`point_in_loop`) | profile::Gate::PointInLoop | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies inside a loop, a yes Positive, answered by the first containment ray that does not graze; an escalation under it carries the first undecided ray's margin | — | OK |
 | profile validate.rs (`judge_pair`) | profile::Gate::SegmentsMeet / profile::Gate::SegmentsMeetHow | the reader door's question (`geom_core::k_stats::ask`): whether two segments meet anywhere but at a corner they share, Negative nowhere, Positive at a point, Zero along a length; and beside a point how, Positive crossing, Zero tangent, Negative at an end; no margin, the readings' own rows are the attempt's, and an escalation carries the margin of the reading that refused | — | OK |
+| topo validate.rs (`whether_loops_meet`) | topo::AtRestRead::LoopsMeet | the reader door's question (`geom_core::k_stats::ask_of_several`): whether two loops of a face, or one loop with itself, meet, Negative nowhere that an arm reads (check 9's banner lists what none does), Positive somewhere; no margin, the arms' own rows are the attempt's, and an escalation carries the margin of the reading that refused | — | OK |
 | profile seg.rs (`segment_clear_of_circle`) | profile::Gate::CircleFootPastSegment | `min(t, L − t)` at the foot of a circle's centre on a segment's line, with the rounding of making it added; a pair's screen (`Screen`): definite Negative, with both ends clear, is no contact, and anything else is read on | m | OK |
 | profile seg.rs (`end_clear_of_circle`) | profile::Gate::CircleEndClear | `‖q − c‖ − r` at a segment's end, moved toward zero by its rounding, the end's own carrier's included; a pair's screen, as above | m | OK |
 | profile seg.rs (`span_excludes`) | profile::Gate::CircleExtremePastArc | `‖a − apex‖ − ‖q − apex‖`, the chordal defect of the point of an arc's circle nearest or farthest from another carrier, with its rounding added, the arc's own over `cos(Δθ/4)`; a pair's screen, as above | m | OK |
 | geom-brep props/curved.rs (`pole_side`) | SphereFaceRead::PoleSide | the reader door's question (`geom_core::k_stats::asked`): where a pole stands to a spherical loop, Positive on its right, Negative on its left, Zero on it, read off the loop's arcs and their winding together; no margin, the readings' own rows are the attempt's | — | OK |
+| boolean/insert.rs (`blocked`), boolean/slit.rs (`pieces_hold`), boolean/ops/interior_cuts.rs (`read_loop_tube`), boolean/face_reading.rs (`first_held`) and boolean/sectors.rs (`ends_apart`) | InsertRead::CutHeld / SlitRead::EdgeInFace / InteriorCutRead::LoopCrosses / FaceReadingRead::WindowHeld / SectorPairRead::EndsApart | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::asked`): whether some run at a shared corner holds another pair's cut, some piece of an edge is in a face, a loop crosses a meridian, a face may hold some unplaced stretch of an edge, and some end of two edges that share a run is apart; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_stretches_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
@@ -1153,16 +1155,17 @@ speculative — each row below states what it measured):
     names, or from the deepest point found to its nearest edge, in metres
     on the run's band.
 
-- **F4, on a spline face** `SplineSideRead` (check 6's spline reading
-  `spline_trim::chart_side`, and each loop's own way round in
-  `spline_trim::loops`; one home, `spline_trim::side`, whose module docs
-  hold the proof). It decided `2A/P` over a metric floor. Now it reads the
+- **F4, on a curved face read at a point** `CurvedSideRead` (check 6's
+  reading `spline_trim::chart_side`, on every spline face and on the
+  analytic faces that neither the closed form nor the lane reads, and
+  each loop's own way round in `spline_trim::loops`; one home,
+  `spline_trim::side`, whose module docs hold the proof). It decided `2A/P` over a metric floor. Now it reads the
   winding round a point, counted in the chart, and two margins, each a
   distance in space:
-  - `SplineSideRead::Clearance`: how far the nearest edge stands from the
+  - `CurvedSideRead::Clearance`: how far the nearest edge stands from the
     normal line at the point, or from the point less 2ε, less ε. Its sign
     alone is read, since ε is what the promise names.
-  - `SplineSideRead::Gap`: how far off every edge the deepest point found
+  - `CurvedSideRead::Gap`: how far off every edge the deepest point found
     stands, on the run's band, which a refusal quotes.
 
 Flagged, NOT fixed here (dispositions):
@@ -3363,12 +3366,12 @@ Flagged, NOT fixed here (dispositions):
   **Kind: search.** Either point gives the one number, but for the loop
   above, and an order left open is said to be.
 
-- **F74** (added by SCALAR's spline side reader)
+- **F74** (added by SCALAR's curved side reader)
   `topo/src/spline_trim/side.rs`, one choice: whether a piece of an edge
-  is cut again (`SplineSideRead::Piece`, a clearance less ε or a length
+  is cut again (`CurvedSideRead::Piece`, a clearance less ε or a length
   less a share of it). What keeps it off the logged doors is that no
   answer rests on it: the pieces kept are held to ε together by
-  `SplineSideRead::Clearance`, and a piece given up passes its point over.
+  `CurvedSideRead::Clearance`, and a piece given up passes its point over.
   Logged, a wide piece would leave an escalation beside a side that its
   halves read.
 
@@ -3570,8 +3573,8 @@ Notes (verified honest, kept for the design conversation):
   `DraftRead::FeatureSide`: which drafted wall turned over a point that did
   not move, on the sides of the wall's two planes that the point is on and
   the way out along them, each a length in metres. The pass is refused
-  before it is asked, and it names a wall in that refusal; what it cannot
-  decide names none. So nothing that a leaf certifies rests on it, and
+  before it is asked, and it names a wall in that refusal; where one wall's
+  question is open, no wall is named. So nothing that a leaf certifies rests on it, and
   logged, it would leave an escalation beside a refusal that is decided.
 
   **Carried as `k_stats::unlogged("F75", ..)`**, the sides and then the
@@ -3818,3 +3821,27 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::steer(.., "F93")`**, at `Band::least()`. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F94** (added by PERF's searches unit) the making of a body's face
+  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::boxes`):
+  every decision a face's cover takes. Every row keeps its own dimension.
+  - What keeps its verdicts and marks off the log is that **the finish
+    decides nothing by them**. Check 7 sizes its rays by the covers
+    inside the side reader's attempts, whose verdicts reach no frame; the
+    boxes are made for the finished body to hold. The first operation
+    that asks the finished body for its boxes logs their making, replayed
+    from the record held with them (`k_stats::replay_or_derive`), as if
+    it had read them itself.
+  - What it **leaves undecided is on the record**: an attempt that
+    answers hands on its escalations, so that no leaf certifies on the
+    answer, and check 7's rests on the covers. So each reading of the
+    boxes records them (`k_stats::undecided_in`, `Undecided::stand`),
+    whichever attempt made the boxes, as a reading of the covers would.
+
+  **Kind: search.** Any cover that holds its face sizes a ray that reaches
+  past it, and the side the ray reads is decided on its own.
+
+  **Carried as `k_stats::unlogged("F94", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
+  `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
+  `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
