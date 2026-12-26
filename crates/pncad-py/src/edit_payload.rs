@@ -536,6 +536,8 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         },
         EditError::ContinuousVarCannotBeCount { var }
         | EditError::VarCountHasNoUnit { var }
+        | EditError::CountSketched { var }
+        | EditError::NotSketched { var }
         | EditError::VarCountHasNoDistribution { var }
         // The field the refusal names does not cross: a caller holds
         // the parameter it just submitted, and `non_finite_var`
@@ -556,11 +558,18 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         },
         // A definition's faults name the variable defined; the
         // variable it reads, or the cycle, rides in the sentence.
-        EditError::VarIsAnOutput { var, node, door: _ } => EditPayload {
+        EditError::VarIsSketched {
+            var,
+            profile: node,
+            door: _,
+        }
+        | EditError::VarIsAnOutput { var, node, door: _ } => EditPayload {
             node: Some(node.id()),
             param: var.name(),
             ..none
         },
+        // Which drawing, and what is wrong with it, is the sentence's.
+        EditError::Drawing { fault: _ } => none,
         EditError::NotAFreeVar { var, door: _ }
         | EditError::DefinitionCycle { var, through: _ }
         | EditError::DefinitionUnknownVarName { var, name: _ }

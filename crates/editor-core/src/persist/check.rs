@@ -207,6 +207,12 @@ pub(crate) enum Walk {
     /// a variable minted and since deleted is legal — it is that
     /// variable's unresolved reader (VR7), refused at evaluation.
     SlotRead,
+    /// [`Doc::drawing_fault`](crate::Doc) over the sketched numbers and the
+    /// drawings: each number is drawn in a live profile, at a finite
+    /// value, and each drawing is of a profile with one and holds, for
+    /// variables of the document that are not its own numbers, values of
+    /// their types.
+    Drawing,
     /// [`first_payload_read_fault`] over the readers of every
     /// expression no slot addresses, asking that same one predicate.
     ///
@@ -263,7 +269,7 @@ impl Walk {
     /// Every walk, in the order [`validate_document`] runs them —
     /// which it runs them BY, so this is the order rather than a
     /// description of it.
-    pub(crate) const ORDER: [Walk; 17] = [
+    pub(crate) const ORDER: [Walk; 18] = [
         Walk::NonFinite,
         Walk::Distribution,
         Walk::DisplayUnit,
@@ -274,6 +280,7 @@ impl Walk {
         Walk::DefinitionRead,
         Walk::ObservedRead,
         Walk::DefinitionCycle,
+        Walk::Drawing,
         Walk::SlotRead,
         Walk::PayloadRead,
         Walk::OperandRead,
@@ -326,6 +333,11 @@ impl Walk {
             Walk::DefinitionCycle => {
                 first_definition_cycle(snapshot).map(super::PersistError::Snapshot)
             }
+            Walk::Drawing => snapshot.drawing_fault().map(|fault| {
+                super::PersistError::Snapshot(SnapshotError::Drawing {
+                    fault: Box::new(fault),
+                })
+            }),
             Walk::SlotRead => first_slot_read_fault(snapshot).map(|(node, slot, fault)| {
                 read_refusal(
                     snapshot,
@@ -1381,6 +1393,12 @@ pub enum SnapshotError {
         /// The offending id.
         id: SpokenNode,
     },
+    /// A sketched number or a profile's drawing is one that no document
+    /// holds: the edit door's [`crate::EditError::Drawing`].
+    Drawing {
+        /// What is wrong.
+        fault: Box<crate::DrawingFault>,
+    },
     /// A profile's step ids are not the ones its edit doors would have
     /// minted (`names/README.md`, "N1, the profile pieces"): not one
     /// per authored step, not in the mint log, or one id standing for
@@ -1942,6 +1960,14 @@ impl crate::Say for SnapshotError {
                 format_args!(
                     " as its source directly, and a placement reads its body \
                  through a source. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::Drawing { fault } => say!(
+                f,
+                Said(&**fault, by),
+                format_args!(
+                    ". {}",
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
@@ -2727,6 +2753,7 @@ mod tests {
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
+            Drawing,
             SlotRead,
             PayloadRead,
             OperandRead,
@@ -2753,6 +2780,7 @@ mod tests {
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle
+            | Walk::Drawing
             | Walk::SlotRead
             | Walk::PayloadRead
             | Walk::OperandRead
@@ -2768,6 +2796,7 @@ mod tests {
         /// that weld does and does not buy.
         const SNAPSHOT_ERROR: SnapshotError = [
             NodeNotMinted,
+            Drawing,
             StepIds,
             SectionIds,
             StrutIds,
@@ -2830,6 +2859,7 @@ mod tests {
             | SnapshotError::IndexSeat { .. }
             | SnapshotError::VarNameTwice { .. } => Walk::Vars,
             SnapshotError::OutputSignature { .. } => Walk::OutputSignature,
+            SnapshotError::Drawing { .. } => Walk::Drawing,
             SnapshotError::SelectionShape { .. } | SnapshotError::SelectionBody { .. } => {
                 Walk::Selection
             }
@@ -2951,6 +2981,9 @@ mod tests {
             SnapshotError::PlacementReadsNoSource {
                 node: node(),
                 read: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+            },
+            SnapshotError::Drawing {
+                fault: Box::new(crate::DrawingFault::NothingSketched { profile: node() }),
             },
             SnapshotError::SourceReadKind {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),

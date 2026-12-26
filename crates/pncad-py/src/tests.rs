@@ -2306,6 +2306,7 @@ fn node_error_tags_are_the_published_words() {
         NoSuchPiece => "no_such_piece",
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
+        LooseNumbers => "loose_numbers",
         AxisPiece => "axis_piece",
         LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",

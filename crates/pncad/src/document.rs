@@ -303,9 +303,13 @@ pub use editor_core::expr::{EvalError, eval, eval_count, eval_var, eval_var_coun
 // refusal's count can read what it was measured against.
 pub use editor_core::{
     DEFINITION_NODE_BOUND, DisplayUnitRefusal, DistributionRefusal, FreeValue, FreeVar, FreshEntry,
-    Pick, Select, SelectionCount, SelectionFault, UnitSym, Var, VarDecl, VarDef, VarId, VarKind,
-    VarName, VarNameFault, VarNameReason, VarRef, WrittenDef,
+    Pick, Select, SelectionCount, SelectionFault, Sketched, UnitSym, Var, VarDecl, VarDef, VarId,
+    VarKind, VarName, VarNameFault, VarNameReason, VarRef, WrittenDef,
 };
+
+// A profile's drawing (DESIGN `[sketches]`), which `DocEdit::Redraw`
+// carries, and what its refusals say is wrong with one.
+pub use editor_core::{Drawing, DrawingFault};
 
 // A parameter's optional uncertainty (ERROR-DESIGN E1/E2), and the
 // typed refusals its invariants raise at the edit and persistence

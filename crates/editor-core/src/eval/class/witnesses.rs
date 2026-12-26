@@ -51,6 +51,7 @@ all_classes! {
     PathSweep,
     MissingInput,
     UnresolvedRead,
+    LooseNumbers,
     LoftStrut,
     AxisPiece,
     SelectResolve,
@@ -282,6 +283,9 @@ fn witness(class: C, tol: Tol) -> K {
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
+        },
+        C::LooseNumbers => K::LooseNumbers {
+            numbers: vec![crate::VarId::new(3, 3)],
         },
         C::LoftStrut => K::LoftStrut {
             strut: 0,

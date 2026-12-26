@@ -210,6 +210,8 @@ struct SnapshotWire {
     labels: BTreeMap<RecipeNodeId, crate::Label>,
     #[serde(default)]
     product: Option<VarId>,
+    #[serde(default, with = "strict::drawings")]
+    drawings: BTreeMap<RecipeNodeId, crate::drawing::DrawnWith>,
 }
 
 impl SnapshotWire {
@@ -228,6 +230,7 @@ impl SnapshotWire {
             appearance,
             labels,
             product,
+            drawings,
         } = self;
         crate::Doc {
             id,
@@ -240,6 +243,7 @@ impl SnapshotWire {
             appearance,
             labels: labels.into(),
             product,
+            drawings,
             kept: crate::kept::Kept::default(),
         }
     }

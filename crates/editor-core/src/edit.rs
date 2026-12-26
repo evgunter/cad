@@ -502,6 +502,41 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// G1).
         to: StableName,
     },
+    /// **Say that a number was only drawn** (DESIGN `[sketches.drawn]`):
+    /// a free variable becomes a number sketched in `profile`, loose,
+    /// drawn at the value it has. It carries no distribution: its
+    /// uncertainty is that of what fixes it.
+    ///
+    /// It enters the profile's drawing, and each value that the profile
+    /// reads and the drawing does not hold yet enters beside it, at its
+    /// value today. What the drawing held stands.
+    Sketch {
+        /// The variable, by id or name.
+        var: VarRef,
+        /// The profile it is drawn in.
+        profile: RecipeNodeId,
+    },
+    /// **Hold a sketched number where it was drawn, or let it go**
+    /// (DESIGN `[sketches.fixed]`). Setting what stands is no fault.
+    SetHeld {
+        /// The number, by id or name.
+        var: VarRef,
+        /// Whether it is held.
+        held: bool,
+    },
+    /// **Write a profile's drawing** (W1, W4): each number it lists moves
+    /// where it says, and its values replace the ones held, whole. It is
+    /// a drag, and it is the person asking for the drawing to be taken
+    /// again ([`Doc::redrawn`]).
+    ///
+    /// The drawing is data of the edit, never read off the document at
+    /// apply, so a drag says where it began from.
+    Redraw {
+        /// The profile.
+        profile: RecipeNodeId,
+        /// What its drawing holds after.
+        drawing: crate::Drawing,
+    },
     /// Attach (or replace) one appearance attribute on a face or body
     /// stable name (M4 PR 7; [`crate::appearance`] module docs).
     /// Validation is the name-carrying edits' carve-out: the name's
@@ -856,6 +891,9 @@ impl<P: crate::program::ProfilePayload> DocEdit<P> {
             | Self::SetVarDistribution { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
+            | Self::Sketch { .. }
+            | Self::SetHeld { .. }
+            | Self::Redraw { .. }
             | Self::SetAppearance { .. }
             | Self::ClearAppearance { .. }
             | Self::SetTolerance { .. }
@@ -2659,6 +2697,10 @@ pub enum CarryForwardDoor {
     Delete,
     /// [`DocEdit::SetYields`] — what a binder yields.
     Yields,
+    /// [`DocEdit::Sketch`] — that a number was only drawn.
+    Sketch,
+    /// [`DocEdit::SetHeld`] — whether a sketched number is held.
+    Hold,
 }
 
 // The door as it appears inside a refusal's sentence, in the user's
@@ -2673,6 +2715,8 @@ impl core::fmt::Display for CarryForwardDoor {
             Self::Rename => "a rename",
             Self::Delete => "a delete",
             Self::Yields => "a binder's yields",
+            Self::Sketch => "a sketch",
+            Self::Hold => "a hold",
         })
     }
 }
@@ -3500,6 +3544,33 @@ pub enum EditError {
         var: SpokenVar,
         /// Which edit was refused.
         door: CarryForwardDoor,
+    },
+    /// A door that writes a free variable named a sketched number, whose
+    /// value is the drawing's.
+    VarIsSketched {
+        /// The number.
+        var: SpokenVar,
+        /// The profile it is sketched in.
+        profile: SpokenNode,
+        /// Which edit was refused.
+        door: CarryForwardDoor,
+    },
+    /// [`DocEdit::Sketch`] named a count: a `Length`, an `Angle` or a
+    /// `Scalar` is drawn, and how many there are is not.
+    CountSketched {
+        /// The count.
+        var: SpokenVar,
+    },
+    /// [`DocEdit::SetHeld`] named a variable that is not sketched.
+    NotSketched {
+        /// The variable.
+        var: SpokenVar,
+    },
+    /// An edit of a profile's drawing ([`DocEdit::Sketch`],
+    /// [`DocEdit::Redraw`]) would write one that no document may hold.
+    Drawing {
+        /// What is wrong.
+        fault: Box<crate::DrawingFault>,
     },
     /// A door that writes or deletes a variable's definition named an
     /// operation's output ([`VarDef::Output`]). Its operation defines
@@ -4403,7 +4474,12 @@ impl EditError {
                 *node = node.respoken(doc);
                 **var = var.respoken(doc);
             }
-            Self::VarIsAnOutput { var, node, door: _ } => {
+            Self::VarIsSketched {
+                var,
+                profile: node,
+                door: _,
+            }
+            | Self::VarIsAnOutput { var, node, door: _ } => {
                 *node = node.respoken(doc);
                 *var = var.respoken(doc);
             }
@@ -4448,10 +4524,13 @@ impl EditError {
             | Self::NonFiniteVar { var, field: _ }
             | Self::InvalidDistribution { var, fault: _ }
             | Self::NotAFreeVar { var, door: _ }
+            | Self::CountSketched { var }
+            | Self::NotSketched { var }
             | Self::DefinitionTooLarge { var, nodes: _ }
             | Self::DefinitionUnknownVarName { var, name: _ } => {
                 *var = var.respoken(doc);
             }
+            Self::Drawing { fault } => fault.respeak(doc),
             Self::DefinitionUnresolvedVar { var, read }
             | Self::DefinitionVarKind {
                 var,
@@ -5221,6 +5300,43 @@ impl EditError {
                          free variable"
                     ),
                 )
+            }
+            Self::VarIsSketched { var, profile, door } => {
+                say!(
+                    f,
+                    by.var(var),
+                    " is sketched in ",
+                    by.mention(profile),
+                    format_args!(", whose drawing holds its value, so {door} cannot reach it")
+                )?;
+                tail.recourse(
+                    f,
+                    sentence!(
+                        "redraw it, or redefine ",
+                        by.var(var),
+                        " as a free variable"
+                    ),
+                )
+            }
+            Self::CountSketched { var } => {
+                say!(
+                    f,
+                    by.var(var),
+                    " is a count, and only a length, an angle or a scalar is sketched"
+                )?;
+                tail.recourse(f, "leave it a free variable")
+            }
+            Self::NotSketched { var } => {
+                say!(
+                    f,
+                    by.var(var),
+                    " is not sketched, so there is no drawn number to hold or let go"
+                )?;
+                tail.recourse(f, "sketch it in its profile first")
+            }
+            Self::Drawing { fault } => {
+                say!(f, Said(&**fault, by))?;
+                tail.recourse(f, fault.recourse())
             }
             Self::DefinitionCycle { var, through } => {
                 say!(f, Said(&DefinitionCycleSentence { var, through }, by))?;
@@ -6408,6 +6524,18 @@ pub enum Maintenance {
         /// the document is shown ([`Maintenance::is_silent_retirement`]).
         distribution: Option<Distribution>,
     },
+    /// **A sketched number this edit removed with its profile**: it is
+    /// drawn in that profile and in nothing else. One with a name, or
+    /// that something else still reads: whatever reads it is left
+    /// unresolved. One with neither goes with its reader
+    /// ([`Self::AnonymousVarRemoved`]).
+    SketchedNumberRemoved {
+        /// The number, spoken from the document the edit entered.
+        var: SpokenVar,
+        /// The profile it was sketched in, spoken from the document the
+        /// edit entered.
+        profile: SpokenNode,
+    },
     /// **A yield this edit removed from its binder** (D10
     /// `[repetition]`): the edit removed the variable (its node was
     /// deleted, or the variable itself), or a refactoring carried it
@@ -6469,6 +6597,7 @@ impl Maintenance {
             | Self::ValueDropped { .. }
             | Self::ValueRemeasured { .. }
             | Self::AnonymousVarRemoved { .. }
+            | Self::SketchedNumberRemoved { .. }
             | Self::YieldRemoved { .. }
             | Self::BoundDropped { .. } => None,
         }
@@ -6858,6 +6987,13 @@ impl crate::Say for Maintenance {
                 }
                 Ok(())
             }
+            Self::SketchedNumberRemoved { var, profile } => say!(
+                f,
+                by.var(var),
+                " was sketched in ",
+                by.mention(profile),
+                ", and this edit deleted it with that profile"
+            ),
             Self::YieldRemoved { binder, var } => say!(
                 f,
                 by.var(binder),
@@ -7480,6 +7616,7 @@ impl MaintenanceNet {
                 Maintenance::ValueDropped { .. }
                 | Maintenance::ValueRemeasured { .. }
                 | Maintenance::AnonymousVarRemoved { .. }
+                | Maintenance::SketchedNumberRemoved { .. }
                 | Maintenance::YieldRemoved { .. }
                 | Maintenance::BoundDropped { .. } => true,
             })
@@ -7776,7 +7913,8 @@ impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
         // document's: its removal is no maintenance of the action's.
         let mut maintenance = self.maintenance.finish(self.start, &doc);
         maintenance.retain(|row| match row {
-            Maintenance::AnonymousVarRemoved { var, .. } => self.start.var(var.id()).is_some(),
+            Maintenance::AnonymousVarRemoved { var, .. }
+            | Maintenance::SketchedNumberRemoved { var, .. } => self.start.var(var.id()).is_some(),
             _ => true,
         });
         Ok(Recorded {
@@ -8032,9 +8170,31 @@ fn refuse_output<P>(doc: &Doc<P>, id: VarId, door: CarryForwardDoor) -> Result<(
     EditError::output_refusal(doc, id, door).map_or(Ok(()), Err)
 }
 
+/// [`EditError::Drawing`], as a door's early return.
+fn refuse_drawing(fault: Option<crate::DrawingFault>) -> Result<(), EditError> {
+    match fault {
+        None => Ok(()),
+        Some(fault) => Err(EditError::Drawing {
+            fault: Box::new(fault),
+        }),
+    }
+}
+
+/// The record of an edit that minted nothing.
+fn unminted(structural: bool) -> EditRecord {
+    EditRecord {
+        minted: None,
+        minted_constraints: Vec::new(),
+        minted_var: None,
+        structural,
+        fresh: Vec::new(),
+        outputs: Vec::new(),
+    }
+}
+
 /// The live FREE variable an edit of a standing variable addresses, or
 /// that door's refusal: a variable the document does not hold, an
-/// output, or a defined one, which holds no value, notation or
+/// output, a sketched number, or a defined one, which holds no value, notation or
 /// distribution of its own.
 fn standing_var<P>(
     doc: &Doc<P>,
@@ -8054,6 +8214,11 @@ fn standing_var<P>(
         VarDef::Free(free) => Ok((id, doc.spoken_var(id), free.clone())),
         VarDef::Output { .. } => Err(EditError::output_refusal(doc, id, door)
             .unwrap_or_else(|| unreachable!("an output's refusal is the output's"))),
+        VarDef::Sketched(it) => Err(EditError::VarIsSketched {
+            var: doc.spoken_var(id),
+            profile: doc.spoken(it.profile),
+            door,
+        }),
         VarDef::Defined(_)
         | VarDef::Select(_)
         | VarDef::Pose(_)
@@ -9866,6 +10031,17 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             distribution: doc.free(var).and_then(FreeVar::distribution).copied(),
         });
     }
+    // On EVERY arm: a sketched number goes with its profile, and a
+    // drawing holds what the document does.
+    for (var, profile) in new.orphaned_numbers() {
+        new.vars_mut().remove(&var);
+        new.var_names_mut().remove(&var);
+        reported.push(Maintenance::SketchedNumberRemoved {
+            var: doc.spoken_var(var),
+            profile: doc.spoken(profile),
+        });
+    }
+    new.drop_stale_drawings();
     // D10 `[repetition]`, on EVERY arm: a yield goes with its variable,
     // and the edit reports it (`Maintenance::YieldRemoved`).
     let gone: Vec<(VarId, crate::Index)> = new
@@ -11262,10 +11438,20 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 WrittenDef::Select(..)
                 | WrittenDef::Pose(..)
                 | WrittenDef::Pose2(..)
-                | WrittenDef::Pick(..) => {
-                    unreachable!("a declaration lowers to no selection, pose, line or pick")
+                | WrittenDef::Pick(..)
+                | WrittenDef::Sketched(..) => {
+                    unreachable!("a declaration lowers to no selection, pose, line, pick or sketch")
                 }
             };
+            // A sketched number made ordinary: the drawing still holds
+            // where it stood when it was drawn, as a value the profile
+            // read, unless the solve gives what it is now.
+            if let Some(&crate::Sketched { profile, drawn, .. }) = doc.sketched(id)
+                && !new.drawn_in(id).contains(&profile)
+            {
+                let row = new.drawings.entry(profile).or_default();
+                row.0.insert(id, FreeValue::Continuous(drawn));
+            }
             EditRecord {
                 fresh: lowering.finish(new)?,
                 ..record
@@ -11286,6 +11472,24 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             write_free(new, id, &spoken, written)?
         }
         DocEdit::SetVarUnit { var, unit } => {
+            if let Some((id, held)) = doc
+                .resolve_var(var)
+                .and_then(|id| Some((id, *doc.sketched(id)?)))
+            {
+                if unit.measures() != held.dim() {
+                    return Err(EditError::VarUnitMismatch {
+                        var: doc.spoken_var(id),
+                        unit: unit.measures(),
+                        declared: held.dim(),
+                    });
+                }
+                let written = WrittenDef::Sketched(crate::Sketched {
+                    unit: *unit,
+                    ..held
+                });
+                new.vars_mut().insert(id, Var::written(written));
+                return Ok(unminted(false));
+            }
             let (id, spoken, declared) = standing_var(doc, var, CarryForwardDoor::Notation)?;
             // THE carry-forward, over the notation. Both reasons it
             // can refuse are the DOOR's — this routes them, and decides
@@ -11362,6 +11566,86 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 fresh: Vec::new(),
                 outputs: Vec::new(),
             }
+        }
+        DocEdit::Sketch { var, profile } => {
+            let (id, spoken, declared) = standing_var(doc, var, CarryForwardDoor::Sketch)?;
+            let FreeVar::Continuous {
+                value,
+                display_unit,
+                ..
+            } = declared
+            else {
+                return Err(EditError::CountSketched { var: spoken });
+            };
+            if !matches!(doc.node(*profile), Some(Node::Profile(_))) {
+                return Err(EditError::Drawing {
+                    fault: Box::new(crate::DrawingFault::NotAProfile {
+                        node: doc.spoken(*profile),
+                    }),
+                });
+            }
+            let written = WrittenDef::Sketched(crate::Sketched {
+                profile: *profile,
+                drawn: value,
+                unit: display_unit,
+                held: false,
+            });
+            new.vars_mut().insert(id, Var::written(written));
+            let mut row = new.drawings.remove(profile).unwrap_or_default();
+            // The number, and what is worked out from it, are the
+            // solve's now and no longer values read.
+            row.0.retain(|&var, _| !new.drawn_in(var).contains(profile));
+            for (var, value) in new.read_by_profile(*profile) {
+                row.0.entry(var).or_insert(value);
+            }
+            new.drawings.insert(*profile, row);
+            unminted(true)
+        }
+        DocEdit::SetHeld { var, held } => {
+            let Some(id) = doc.resolve_var(var) else {
+                return Err(EditError::UnknownVar {
+                    var: var.clone(),
+                    door: CarryForwardDoor::Hold,
+                });
+            };
+            let Some(number) = doc.sketched(id) else {
+                return Err(EditError::NotSketched {
+                    var: doc.spoken_var(id),
+                });
+            };
+            let written = WrittenDef::Sketched(crate::Sketched {
+                held: *held,
+                ..*number
+            });
+            new.vars_mut().insert(id, Var::written(written));
+            unminted(number.held != *held)
+        }
+        DocEdit::Redraw { profile, drawing } => {
+            let crate::Drawing { numbers, values } = drawing;
+            refuse_drawing(doc.drawn_values_fault(*profile, values))?;
+            for (&var, &drawn) in numbers {
+                let Some(number) = doc.sketched(var).filter(|it| it.profile == *profile) else {
+                    return Err(EditError::Drawing {
+                        fault: Box::new(crate::DrawingFault::NotDrawnHere {
+                            profile: doc.spoken(*profile),
+                            var: doc.spoken_var(var),
+                        }),
+                    });
+                };
+                if !drawn.is_finite() {
+                    return Err(EditError::Drawing {
+                        fault: Box::new(crate::DrawingFault::NonFinite {
+                            profile: doc.spoken(*profile),
+                            var: doc.spoken_var(var),
+                        }),
+                    });
+                }
+                let written = WrittenDef::Sketched(crate::Sketched { drawn, ..*number });
+                new.vars_mut().insert(var, Var::written(written));
+            }
+            new.drawings
+                .insert(*profile, crate::drawing::DrawnWith(values.clone()));
+            unminted(false)
         }
         DocEdit::DeleteVar { var } => {
             let Some(id) = doc.resolve_var(var) else {

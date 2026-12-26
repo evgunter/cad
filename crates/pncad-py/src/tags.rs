@@ -693,6 +693,10 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::DeleteAnonymousVar { .. } => "delete_anonymous_var",
         EditError::VarKindFixed { .. } => "var_kind_fixed",
         EditError::NotAFreeVar { .. } => "not_a_free_var",
+        EditError::VarIsSketched { .. } => "var_is_sketched",
+        EditError::CountSketched { .. } => "count_sketched",
+        EditError::NotSketched { .. } => "not_sketched",
+        EditError::Drawing { .. } => "drawing",
         EditError::VarIsAnOutput { .. } => "var_is_an_output",
         EditError::DefinitionCycle { .. } => "definition_cycle",
         EditError::DefinitionTooLarge { .. } => "definition_too_large",
@@ -854,6 +858,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
         RangeRefusal::SeedNotABracket { .. } => "seed_not_a_bracket",
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
         RangeRefusal::ParamIsDefined { .. } => "param_is_defined",
+        RangeRefusal::ParamIsSketched { .. } => "param_is_sketched",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
         RangeRefusal::CountSlot { .. } => "count_slot",
@@ -1058,6 +1063,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // An operand reads a variable its operation no longer defines:
         // the delete that removed it reported the strand.
         C::UnresolvedRead => "unresolved_read",
+        C::LooseNumbers => "loose_numbers",
         // A revolve's line runs along a piece no profile draws.
         C::AxisPiece => "axis_piece",
         C::LoftStrut => "loft_strut",
@@ -1213,6 +1219,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::NoSuchPiece { .. } => None,
         NodeErrorKind::PieceShape { .. } => None,
         NodeErrorKind::UnresolvedRead { .. } => None,
+        NodeErrorKind::LooseNumbers { .. } => None,
         NodeErrorKind::AxisPiece { .. } => None,
         NodeErrorKind::LoftStrut { fault, .. } => Some(strut_fault_tag(fault)),
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
@@ -1355,6 +1362,10 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::DeleteAnonymousVar { .. } => None,
         EditError::VarKindFixed { .. } => None,
         EditError::NotAFreeVar { .. } => None,
+        EditError::VarIsSketched { .. }
+        | EditError::CountSketched { .. }
+        | EditError::NotSketched { .. }
+        | EditError::Drawing { .. } => None,
         EditError::VarIsAnOutput { .. } => None,
         EditError::DefinitionCycle { .. } => None,
         EditError::DefinitionTooLarge { .. } => None,
@@ -2479,6 +2490,7 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::LabelOnMissingNode { .. } => "label_on_missing_node",
         SnapshotError::VarKind { .. } => "var_kind",
         SnapshotError::OutputSignature { .. } => "output_signature",
+        SnapshotError::Drawing { .. } => "drawing",
         SnapshotError::VarNotMinted { .. } => "var_not_minted",
         SnapshotError::NameOnMissingVar { .. } => "name_on_missing_var",
         SnapshotError::IndexSeat { .. } => "index_seat",
@@ -2906,6 +2918,7 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
         EvalError::VarKindMismatch { .. } => "var_kind_mismatch",
         EvalError::DefinitionRefused { .. } => "definition_refused",
         EvalError::IndexOutsideMember { .. } => "index_outside_member",
+        EvalError::LooseNumber { .. } => "loose_number",
         EvalError::ModByNonPositive(_) => "mod_by_non_positive",
         EvalError::CountExprInContinuousEval => "count_expr_in_continuous_eval",
         EvalError::ContinuousExprInCountEval { .. } => "continuous_expr_in_count_eval",
@@ -3853,6 +3866,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::ValueDropped { .. } => "value_dropped",
         Maintenance::ValueRemeasured { .. } => "value_remeasured",
         Maintenance::AnonymousVarRemoved { .. } => "anonymous_var_removed",
+        Maintenance::SketchedNumberRemoved { .. } => "sketched_number_removed",
         Maintenance::YieldRemoved { .. } => "yield_removed",
         Maintenance::BoundDropped { .. } => "bound_dropped",
     }

@@ -28,6 +28,8 @@ mod decision;
 pub mod diff;
 pub mod distribution;
 pub mod doc;
+pub mod drawing;
+pub use drawing::{Drawing, DrawingFault};
 /// The E6 subdivision driver — the analysis lane's parameter-box
 /// verdict. The leaf protocol replays at the certified interval
 /// scalar: a driver that fell back to `f64` would be a sampler.
@@ -272,8 +274,8 @@ pub use step_handle::{
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
-    FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,
-    VarDef, VarId, VarKind, VarRef, WrittenDef,
+    FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Sketched, Var,
+    VarDecl, VarDef, VarId, VarKind, VarRef, WrittenDef,
 };
 // GUI-1: the hit-test service (G1 `ray → stable ref`), with the ray
 // vocabulary re-exported from `bvh` so a layer-3 consumer needs no

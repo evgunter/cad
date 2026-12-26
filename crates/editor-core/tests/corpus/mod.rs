@@ -633,9 +633,9 @@ pub const NODE_KINDS: [&str; 23] = [
 ///
 /// It is a SUBSET, deliberately and visibly: `SetMembers`,
 /// `SetLoftSections`, `RemoveConstraint`, `RemoveConstraints`,
-/// `RenameVar`, `DeleteVar`, `UpdateReference` and `SetBoundShape` are
-/// arms of `DocEdit` that no corpus document authors, and listing them
-/// here would report eight permanent misses
+/// `RenameVar`, `DeleteVar`, `UpdateReference`, `SetBoundShape`,
+/// `Sketch`, `SetHeld` and `Redraw` are arms of `DocEdit` that no corpus
+/// document authors, and listing them here would report permanent misses
 /// rather than covering anything. `AddConstraint` is not listed
 /// either: no corpus document authors one, its placements being
 /// written whole.
@@ -795,6 +795,9 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::SetVarValue { .. } => "SetVarValue",
         DocEdit::SetVarUnit { .. } => "SetVarUnit",
         DocEdit::SetVarDistribution { .. } => "SetVarDistribution",
+        DocEdit::Sketch { .. } => "Sketch",
+        DocEdit::SetHeld { .. } => "SetHeld",
+        DocEdit::Redraw { .. } => "Redraw",
         DocEdit::RenameVar { .. } => "RenameVar",
         DocEdit::DeleteVar { .. } => "DeleteVar",
         DocEdit::Rebind { .. } => "Rebind",

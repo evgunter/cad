@@ -1805,11 +1805,20 @@ FAMILIES: dict[str, str] = {
     # directions: no entry may cite a key that is not here, and no key
     # here may go uncited.
     "B-DOC-EDITS": (
-        "the three `DocEdit` arms no Python constructor builds — an "
-        "expression at a path, and the two witness edits. Closing it "
-        "needs a curated payload for the witness pair and a prose "
-        "rendering for the path refusal, then one constructor per arm "
-        "and one test row per tag each can raise."
+        "the `DocEdit` arm no Python constructor builds, an expression "
+        "at a path. Closing it needs a prose rendering for the path "
+        "refusal, then the constructor and one test row per tag it can "
+        "raise."
+    ),
+    # A number that was drawn (DESIGN `[sketches]`): the document holds
+    # it, and Python's spelling of it is the row
+    # `work/sketching/python-writes-drawn-numbers-and-relations.md`.
+    "B-SKETCHED": (
+        "the numbers drawn in a profile — the definition `Sketched`, the "
+        "profile's `Drawing`, and the edits `Sketch`, `SetHeld` and "
+        "`Redraw`. Closing it needs a spelling of a drawn number in a "
+        "profile's steps, a constructor for each edit, a read of the "
+        "drawing, and one test row per tag each can raise."
     ),
     # THE SECOND ARRIVED WITH THE DOOR ITSELF. `mc::sample_offsets`
     # was added on the Rust side because a tour cell needed to LOOK at
@@ -2751,6 +2760,11 @@ NOT_BOUND = {
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
+    "Sketched": f"{GAP}: B-SKETCHED a number drawn in a profile",
+    "Drawing": f"{GAP}: B-SKETCHED a profile's drawing",
+    # What is wrong with a drawing: it crosses as `EditError`'s `drawing`
+    # tag and the message.
+    "DrawingFault": SHAPE,
     "node_kind_noun": SHAPE,
     # A direction refusal before it is spelled as a node error: which
     # vector the kernel's direction door refused and what it said. It
@@ -4441,8 +4455,8 @@ ARMS_SPELLED_BY_A_PROPERTY = {
 #:
 #: `different-shape` and `behind-a-door` read as they do above. A `gap:`
 #: entry is OWED WORK and names the id that owns it. One of the ids here
-#: is chartered in `FAMILIES` by this rule's first run — the five
-#: `DocEdit` arms no Python constructor builds; the rule's other
+#: is chartered in `FAMILIES` by this rule's first run — a `DocEdit`
+#: arm no Python constructor builds; the rule's other
 #: findings, the two `Datum` arms, the `Mesh` field and the `Sweep` and
 #: `Path` node arms, are bound and gone from this table.
 MEMBERS_NOT_BOUND = {
@@ -4512,6 +4526,9 @@ MEMBERS_NOT_BOUND = {
     # a slot and is to change:
     # `work/refs/set-expression-is-still-slot-addressed.md`.
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
+    "DocEdit::Sketch": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
+    "DocEdit::SetHeld": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
+    "DocEdit::Redraw": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
     # THE APPEARANCE FOUR, and the reason is the FAÇADE's rather than
     # this file's: `crates/pncad/src/document.rs` carries `AttrKind` and
     # leaves `Attr`, `AttrSet` and the record types out, because nothing

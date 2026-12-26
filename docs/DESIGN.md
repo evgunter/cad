@@ -1625,9 +1625,11 @@ placement's alone.
 *From:* [intent.stored], [intent.statements], [one-way],
 [intrinsic.no-guess], [loud-failure].
 
-*Not yet built:* this section
-(`work/sketching/a-sketch-has-no-constraint-solver.md`,
-`work/sketching/the-viewer-has-no-sketcher.md`). How it is kept is
+*Not yet built:* relations
+(`work/sketching/a-profile-states-relations-between-its-own-pieces.md`),
+the solve (`work/sketching/a-sketch-has-no-constraint-solver.md`) and the
+sketcher (`work/sketching/the-viewer-has-no-sketcher.md`). So a sketched
+number is fixed only by being held. How this is kept is
 `crates/editor-core/README.md` (W1–W9).
 
 **A number that was drawn is not a number that was meant, and the

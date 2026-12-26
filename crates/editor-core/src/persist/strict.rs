@@ -272,6 +272,21 @@ strict_map_section!(
     "label node"
 );
 strict_map_section!(
+    /// The values each profile read when it was drawn, by profile.
+    drawings,
+    "drawing"
+);
+strict_map_section!(
+    /// The values one profile read when it was drawn, by variable.
+    drawn_values,
+    "drawing's value"
+);
+strict_map_section!(
+    /// Where each sketched number of a profile was drawn, by variable.
+    drawn_numbers,
+    "drawing's number"
+);
+strict_map_section!(
     /// The document's free-form metadata map.
     doc_metadata,
     "document metadata"

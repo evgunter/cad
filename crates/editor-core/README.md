@@ -5,8 +5,8 @@ operation crates (`profile`, `sweep`, `topo`) and any client. A document
 is a value, so every client is a consumer of the same few doors.
 
 - **The document** (`Doc<P>`, `src/doc.rs`) is the recipe (the DAG of
-  `Node`s, DESIGN D8), its variables, the tolerance ε, witness data,
-  appearance and metadata.
+  `Node`s, DESIGN D8), its variables, the tolerance ε, its profiles'
+  drawings (W1), appearance and metadata.
 - **A document answers for one node out of a table of all of them**
   (`src/kept.rs`): which variables a node defines, whose space it is in,
   what reads it, what a variable's value is, which members a family has.
@@ -60,7 +60,7 @@ and the profile-parameter lift (PP1–PP6). Beside it:
 
 | Decisions | Modules |
 |---|---|
-| Sketches W1–W9, in the earlier form that the build replaces | `src/witness.rs` (`WitnessDatum`, `BranchCertification`, `WitnessBifurcation`); `src/edit.rs` (`ReWitness`, `ReWitnessBulk`); `src/doc.rs` (`Doc::witness`); `src/eval/mod.rs` (`NodeErrorKind::WitnessBifurcation`, `content_key`); `src/resolve/mod.rs` (`Diagnosis::WitnessBifurcation`) |
+| Sketches W1, W4, W5 | `src/drawing.rs` (`Drawing`, `DrawingFault`, `Doc::drawing`, `Doc::read_by_profile`); `src/var.rs` (`Sketched`); `src/edit.rs` (`Sketch`, `SetHeld`, `Redraw`); `src/doc.rs` (`Doc::upstream_of`, `Doc::bind_definitions`); `src/eval/mod.rs` (`NodeErrorKind::LooseNumbers`) |
 | Group boolean | `src/eval/wire.rs` (`images_apart`, `fold_members`); `src/eval/counters.rs` (`judgements`); `crates/topo/src/separation.rs` (`Separation::apart`); `crates/topo/src/boolean/nary.rs` (`Apart`, `nary_boolean_apart`) |
 | Profile lift PP1–PP6 | `src/eval/wire.rs` (`prepare_profile`, `lane_profile`, `section_value`); `src/eval/mod.rs` (`ProfileLane`, `content_key`); `src/eval/anchor.rs` (`derive_naming`); `src/program.rs` (resolution at `T`); `crates/profile/src/structure.rs`; `crates/profile/src/path/program.rs` (`replay_recording`, `replay_guided`); `crates/profile/src/validate.rs` (`validate_recording`, `validate_guided`); consumers `src/drive.rs`, `src/stackup.rs` |
 
@@ -73,12 +73,11 @@ solved is a pure function of the steps, the relations, the values and the
 witness. Following a solution along the path of edits is banned, because
 the result would then depend on how the document was reached.
 
-*Not yet built:* this section
-(`work/sketching/a-sketch-has-no-constraint-solver.md`). What the code
-holds today is the document's side of an earlier form of it, which goes
-with the build: opaque bytes per node (`WitnessDatum`), the edits
-`ReWitness` and `ReWitnessBulk`, and a refusal that nothing constructs
-(`WitnessBifurcation`).
+*Not yet:* relations and the solve
+(`work/sketching/a-profile-states-relations-between-its-own-pieces.md`,
+`work/sketching/a-sketch-has-no-constraint-solver.md`). So W2, W3, W6, W7
+and W9 are not built, and only a hold fixes a sketched number. What the
+document holds (W1, W4, W5) is.
 
 **W1 — The witness is the drawing**, typed and keyed by variable. It
 holds each sketched number, and each other value that the profile read,
@@ -86,6 +85,27 @@ as they stood at the last act that wrote it. The values are there
 because an upstream edit can move what the profile reads: without them,
 sliding a sketch's anchor past a drawn point would mirror the result in
 silence.
+
+- *A sketched number is a definition* (VR3) that names its one profile and
+  holds where it was drawn, so there is no number without its place in the
+  drawing. A hold is one flag beside it, which its own edit writes, and it
+  copies no value: a redraw moves a held number like any other.
+- *The other values are the document's table*, by profile
+  (`Doc::drawing` puts the two together). They are every variable that the
+  profile's evaluation reads, however far up: at its steps and what it is
+  drawn on, in the definitions of those, and in each operation that they
+  stand on. A number sketched in another profile is read as a value, and
+  nothing beyond it. What is worked out from the profile's own numbers is
+  no value read.
+- *A drawing goes with what it is of.* Deleting the profile deletes its
+  sketched numbers, and reports each that has a name. Dropping a step takes
+  its unnamed numbers (VR7) and leaves a named one, which still has to be
+  fixed. The last number takes the drawing with it, and a deleted variable
+  its value.
+- *A copy never makes a drawn number one that was meant.* A profile's
+  second writing would read its unnamed numbers again, so it is refused
+  until they are named (VR7). A split and an inline carry the numbers, the
+  holds and the drawing.
 
 **W2 — The solution kept is joined to the witness by a homotopy.** Every
 value goes in a straight line from the drawing's to today's, and so does
@@ -123,10 +143,25 @@ solution through the document.
 - A drag is a path the user supplies, so it may author the proposal.
   Crossing the wall where the margin vanishes is recorded as their
   explicit intent.
+- The acts today are two. Sketching a number (`Sketch`) draws it at the
+  value it has, and records each value read that the drawing lacks; what
+  the drawing held stands. A redraw (`Redraw`) carries the numbers it moves
+  and the values it was made with, whole, as the edit's own data.
+- A number made ordinary again (`DefineVar`) leaves where it was drawn
+  among the values, since the profile now reads it as one.
 
 **W5 — It is an ordinary node.** The profile's value is what replays from
 the solved numbers, a refusal poisons only descendants, and the drawing
 is an input to the content key.
+
+- The key covers what the result depends on. Where every number is held
+  that is the numbers, by the values that the steps resolve to. The values
+  beside them are not in it: they matter to a solve
+  (`work/sketching/a-sketch-has-no-constraint-solver.md`).
+- A formula elsewhere that reads a sketched number reads the profile's
+  result, so its node depends on the profile (`Doc::upstream_of`), and two
+  profiles that read each other's numbers are a loop. The profile's own
+  steps read theirs inside it.
 
 **W6 — What is certified when.** At every evaluation, W2's containment.
 At `f64` the solver proposes; at an interval, that proposal is what the

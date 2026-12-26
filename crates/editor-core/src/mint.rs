@@ -327,6 +327,9 @@ impl Held {
             WrittenDef::Pick(pick) => Self::Pick(pick.clone()),
             WrittenDef::Source(read) => Self::Source(read.clone()),
             WrittenDef::Index(index) => Self::Index(index.clone()),
+            WrittenDef::Sketched(_) => {
+                unreachable!("a sketched number is minted as the free variable it was")
+            }
         }
     }
 }

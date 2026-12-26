@@ -2038,6 +2038,12 @@ pub enum EvalError {
         /// The index.
         var: VarId,
     },
+    /// A reader of a sketched number that nothing fixes (DESIGN
+    /// `[sketches.fixed]`): it was only drawn, so it has no value.
+    LooseNumber {
+        /// The number.
+        var: VarId,
+    },
     /// A `mod` whose divisor evaluated to the count given, which is not
     /// positive: a remainder is taken by a positive count only.
     ModByNonPositive(i64),
@@ -2147,6 +2153,14 @@ impl crate::spoken::Say for EvalError {
                     " has a value only in one member's evaluation, and it was read outside \
                      one. {}",
                     Recourse("read the index where its reader is evaluated once per value")
+                )
+            }
+            Self::LooseNumber { var: number } => {
+                named(f, "variable", *number)?;
+                write!(
+                    f,
+                    " was only drawn in its profile, and nothing fixes it. {}",
+                    Recourse("hold it where it was drawn, or give it a value of its own")
                 )
             }
             Self::ModByNonPositive(by) => write!(

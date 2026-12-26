@@ -4095,11 +4095,9 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `DocEdit.set_param` and `DocEdit.rebind` JOINED it at
         # LIB-EDITS: a node's continuous slot after the constructor
         # that minted its literal, and the one repair of a stored
-        # name. They are two of `DocEdit`'s five unbuilt arms and the
-        # other three are not oversights — the two witness edits carry
-        # payloads the façade does not curate, and the expression-path
-        # edit refuses at a bad address with a message the binding's
-        # prose gate panics on. The positive form is
+        # name. The expression-path edit has no constructor: it refuses
+        # at a bad address with a message the binding's prose gate
+        # panics on. The positive form is
         # `tests/test_slot_edits.py`, and `TestCup`'s live rebuild is
         # what the continuous door bought a scene that had to
         # re-author a document to move a wall.

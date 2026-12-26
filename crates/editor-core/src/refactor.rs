@@ -702,6 +702,7 @@ fn carry<E>(
             BundleMiss::Edit(error) => edit(error),
         })?;
     }
+    carry_drawings(source, target, vars, &node_map).map_err(&edit)?;
     for (binder, minted) in yields {
         // A carried yield whose reads of its binder stayed behind is one
         // body in the target, and no yield: said, not dropped.
@@ -714,6 +715,50 @@ fn carry<E>(
         }
     }
     Ok((node_map, step_map, section_map, strut_map, out_map))
+}
+
+/// **Each carried profile's drawing**, once every node is in: its numbers
+/// sketched in the carried profile and held as they were, and the values
+/// it was drawn with, each read by its carried variable. A value of one
+/// that did not cross, which the carried profile reads no more, stays
+/// behind.
+fn carry_drawings(
+    source: &ProfileDoc,
+    target: &mut Recording<'_, ProfileProgram>,
+    vars: &VarCarry<'_>,
+    nodes: &NodeMap,
+) -> Result<(), EditError> {
+    for (old, &profile) in nodes {
+        let Some(drawing) = source.drawing(*old) else {
+            continue;
+        };
+        for number in drawing.numbers.keys() {
+            let Some(&var) = vars.map.get(number) else {
+                continue;
+            };
+            target.apply(DocEdit::Sketch {
+                var: var.into(),
+                profile,
+            })?;
+            if source.sketched(*number).is_some_and(|it| it.held) {
+                target.apply(DocEdit::SetHeld {
+                    var: var.into(),
+                    held: true,
+                })?;
+            }
+        }
+        let values = (drawing.values.into_iter())
+            .filter_map(|(var, value)| Some((*vars.map.get(&var)?, value)))
+            .collect();
+        target.apply(DocEdit::Redraw {
+            profile,
+            drawing: crate::Drawing {
+                numbers: BTreeMap::new(),
+                values,
+            },
+        })?;
+    }
+    Ok(())
 }
 
 /// **The carried output `minted` yielded by the carried binder
@@ -2472,6 +2517,10 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::PlacementReadsNoSource { .. }
             | EditError::TwoBinders { .. }
             | EditError::NotAFreeVar { .. }
+            | EditError::VarIsSketched { .. }
+            | EditError::CountSketched { .. }
+            | EditError::NotSketched { .. }
+            | EditError::Drawing { .. }
             | EditError::VarIsAnOutput { .. }
             | EditError::DefinitionCycle { .. }
             | EditError::DefinitionTooLarge { .. }
@@ -3284,6 +3333,14 @@ impl<'s> VarCarry<'s> {
         };
         match held.def() {
             VarDef::Free(free) => VarDecl::Free(free.clone()),
+            // Free until its profile is in, then sketched there
+            // ([`carry_drawings`]).
+            VarDef::Sketched(number) => VarDecl::Free(FreeVar::Continuous {
+                dim: number.dim(),
+                value: number.drawn,
+                display_unit: number.unit,
+                distribution: None,
+            }),
             VarDef::Defined(expr) => {
                 let formula = Formula::from(expr)
                     .substitute_vars(&mut |read| {
@@ -4159,7 +4216,10 @@ pub fn split(
         } else {
             &mut kept_refs
         };
-        for var in node_var_reads(doc, node) {
+        // A profile's sketched numbers go with it, read or not.
+        for var in
+            (node_var_reads(doc, node).into_iter()).chain(doc.sketched_in(id).iter().copied())
+        {
             into.entry(var).or_insert(id);
         }
     }
@@ -4850,7 +4910,11 @@ pub fn split(
     // already left with its last. The door takes them in any order
     // (VR7 leaves a reader unresolved).
     for &var in doc.definition_order().iter().rev() {
-        if (moving.contains(&var) || going.contains(&var)) && doc.var_name(var).is_some() {
+        // A sketched one left with its profile.
+        if (moving.contains(&var) || going.contains(&var))
+            && doc.var_name(var).is_some()
+            && remainder.doc().var(var).is_some()
+        {
             rem_apply(&mut remainder, DocEdit::DeleteVar { var: var.into() })?;
         }
     }
@@ -4862,6 +4926,10 @@ pub fn split(
     } = remainder.finish().map_err(rem_refused)?;
     // The copy carries these as the cut did, the one thing the notice
     // leaves open.
+    // A sketched number that moved with its profile is in the part.
+    remainder_maintenance.retain(|row| {
+        !matches!(row, Maintenance::SketchedNumberRemoved { var, .. } if moving.contains(&var.id()))
+    });
     remainder_maintenance.retain(|row| {
         !matches!(
             row,

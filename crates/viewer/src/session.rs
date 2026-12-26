@@ -8256,6 +8256,10 @@ impl DocSession {
             | DocEdit::SetVarDistribution { .. }
             | DocEdit::RenameVar { .. }
             | DocEdit::DeleteVar { .. }
+            // What a profile's drawing says, which no panel field writes.
+            | DocEdit::Sketch { .. }
+            | DocEdit::SetHeld { .. }
+            | DocEdit::Redraw { .. }
             // A subtree rewrite at an `ExprPath`, which no panel door
             // emits: the comparison it would want is against the
             // REBUILT ancestor rather than against the payload, and

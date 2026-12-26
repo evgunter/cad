@@ -169,8 +169,11 @@ fn brings(doc: &ProfileDoc, at: Item) -> BTreeSet<Item> {
                 return BTreeSet::new();
             };
             let read = node.own_exprs().into_iter().copied();
+            // A profile's sketched numbers besides, read or not: one that
+            // nothing fixes refuses it.
             read.chain(node.operand_rows().into_iter().map(|(_, read)| read))
                 .chain(doc.outputs(at))
+                .chain(doc.sketched_in(at).iter().copied())
                 .map(Item::Var)
                 .chain(doc.upstream(at).into_iter().map(Item::Node))
                 .collect()
@@ -180,7 +183,8 @@ fn brings(doc: &ProfileDoc, at: Item) -> BTreeSet<Item> {
                 return BTreeSet::new();
             };
             let reads = doc.definition_reads(at).into_iter().map(Item::Var);
-            let defined = def.output().map(|(node, _)| node);
+            let defined = (def.output().map(|(node, _)| node))
+                .or_else(|| def.sketched().map(|number| number.profile));
             let reached = doc.port_reaches(at);
             reads
                 .chain(defined.into_iter().chain(reached).map(Item::Node))
@@ -334,6 +338,9 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
         appearance: _,
         labels: _,
         product: _,
+        // Evaluation reads a number where its definition says, and none of
+        // the values that stood beside it.
+        drawings: _,
         // Derived from the fields above, and empty in the cut.
         kept: _,
     } = doc;
@@ -372,6 +379,7 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
         appearance: BTreeMap::new(),
         labels: BTreeMap::new().into(),
         product: None,
+        drawings: BTreeMap::new(),
         kept: crate::kept::Kept::default(),
     };
     #[cfg(debug_assertions)]

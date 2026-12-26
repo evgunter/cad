@@ -840,6 +840,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::PathSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
+        | K::LooseNumbers { .. }
         | K::AxisPiece { .. }
         | K::LoftStrut { .. }
         | K::SelectResolve { .. }

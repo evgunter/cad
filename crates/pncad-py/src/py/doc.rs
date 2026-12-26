@@ -968,6 +968,7 @@ impl Doc {
                     | d::VarDef::Pose(_)
                     | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
+                    | d::VarDef::Sketched(_)
                     | d::VarDef::Source(_) => held.kind().dimension(),
                 });
                 let Some(dim) = dim else {

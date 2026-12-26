@@ -397,6 +397,7 @@ fn deleting_an_outers_minting_node_strands_it_on_the_instance() {
             | Maintenance::ValueDropped { .. }
             | Maintenance::ValueRemeasured { .. }
             | Maintenance::AnonymousVarRemoved { .. }
+            | Maintenance::SketchedNumberRemoved { .. }
             | Maintenance::YieldRemoved { .. }
             | Maintenance::BoundDropped { .. } => None,
         })

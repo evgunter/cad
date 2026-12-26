@@ -96,6 +96,11 @@ pub(crate) struct Kept<P> {
     /// reads the names: a refusal says a named variable by its name and
     /// an anonymous one by what it is written as.
     pub(crate) env: OnceLock<VarEnv<f64>>,
+    /// The numbers sketched in each profile ([`Doc::sketched_in`]).
+    pub(crate) sketches: OnceLock<BTreeMap<RecipeNodeId, Vec<VarId>>>,
+    /// The profiles whose sketched numbers a read of each variable
+    /// reaches ([`Doc::drawn_in`]).
+    pub(crate) drawn_in: OnceLock<BTreeMap<VarId, Vec<RecipeNodeId>>>,
     /// The members of each chain of indices an operation reaches
     /// ([`Doc::members`]), each chain's listed the first time it is asked
     /// for.
@@ -119,6 +124,8 @@ impl<P> Default for Kept<P> {
             reads: OnceLock::new(),
             copied: OnceLock::new(),
             env: OnceLock::new(),
+            sketches: OnceLock::new(),
+            drawn_in: OnceLock::new(),
             members: OnceLock::new(),
             first_readers: OnceLock::new(),
             space_index: OnceLock::new(),

@@ -59,6 +59,7 @@ fn strands(applied: &[Maintenance]) -> Vec<(RecipeNodeId, StableName)> {
             | Maintenance::ValueDropped { .. }
             | Maintenance::ValueRemeasured { .. }
             | Maintenance::AnonymousVarRemoved { .. }
+            | Maintenance::SketchedNumberRemoved { .. }
             | Maintenance::YieldRemoved { .. }
             | Maintenance::BoundDropped { .. } => None,
         })
@@ -90,6 +91,7 @@ fn appearance_strands(applied: &[Maintenance]) -> Vec<StableName> {
             | Maintenance::ValueDropped { .. }
             | Maintenance::ValueRemeasured { .. }
             | Maintenance::AnonymousVarRemoved { .. }
+            | Maintenance::SketchedNumberRemoved { .. }
             | Maintenance::YieldRemoved { .. }
             | Maintenance::BoundDropped { .. } => None,
         })

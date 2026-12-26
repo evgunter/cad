@@ -388,7 +388,7 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
                     out.extend(self.of_read(read));
                 }
             }
-            Some(VarDef::Free(_)) | None => {}
+            Some(VarDef::Free(_) | VarDef::Sketched(_)) | None => {}
         }
         // A yield is one member per value of its binder's every index.
         if self.yield_edges

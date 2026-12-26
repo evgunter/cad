@@ -256,7 +256,7 @@ impl core::fmt::Display for VarKind {
 /// **A variable's definition** (VR3; D10): free — a value, its
 /// written unit and optionally a distribution — defined by an
 /// expression over other variables, whose dimension is the variable's
-/// kind, or an output of an operation.
+/// kind, sketched in a profile, or an output of an operation.
 ///
 /// The stored form: a definition's expression reads variables by id
 /// alone, as the edit door wrote it. [`VarDecl`] is the authored twin
@@ -305,6 +305,56 @@ pub enum VarDef {
     /// operation whose reads reach it is evaluated once per value, and
     /// the binder's yields are families.
     Index(Index),
+    /// **A sketched number** (DESIGN `[variables]`, `[sketches.drawn]`): a
+    /// `Length`, an `Angle` or a `Scalar` that one profile's steps read,
+    /// drawn there and not meant.
+    Sketched(Sketched),
+}
+
+/// **A number drawn in a profile** ([`VarDef::Sketched`]): which profile,
+/// where it was drawn, and whether it is held there.
+///
+/// It names its profile, so a second profile cannot sketch it: one that
+/// reads it reads a value of the first. A drawn number that is held says
+/// that the number is what the drawing says, so it is one flag on the
+/// number and holds no copy of the value: a redraw moves both.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sketched {
+    /// The profile it is drawn in.
+    pub profile: crate::RecipeNodeId,
+    /// Where the person last left it, in kernel units: its part of the
+    /// profile's drawing ([`crate::Drawing`]).
+    pub drawn: f64,
+    /// The unit it is written in, which measures its kind: no unit
+    /// measures a count, so no count is sketched.
+    pub unit: crate::expr::UnitSym,
+    /// Whether it is held where it was drawn (DESIGN `[sketches.fixed]`).
+    pub held: bool,
+}
+
+impl Sketched {
+    /// The dimension it is read at, its unit's.
+    #[must_use]
+    pub fn dim(&self) -> Dimension {
+        self.unit.measures()
+    }
+
+    /// Bit-semantic equality. The unit is presentation, as a free
+    /// variable's is ([`FreeVar::bit_eq`]): what it measures is compared.
+    #[must_use]
+    pub fn bit_eq(&self, other: &Self) -> bool {
+        let Self {
+            profile,
+            drawn,
+            unit: _,
+            held,
+        } = *self;
+        profile == other.profile
+            && drawn.to_bits() == other.drawn.to_bits()
+            && held == other.held
+            && self.dim() == other.dim()
+    }
 }
 
 /// **What an index ranges over** ([`VarDef::Index`]): `0..count`, the
@@ -694,6 +744,16 @@ impl VarDef {
             Self::Output { .. } | Self::Select(_) => None,
             Self::Pick(_) | Self::Source(_) => Some(VarKind::Body),
             Self::Index(_) => Some(VarKind::Count),
+            Self::Sketched(sketched) => Some(VarKind::from(sketched.dim())),
+        }
+    }
+
+    /// The sketched number, when the definition is one.
+    #[must_use]
+    pub fn sketched(&self) -> Option<&Sketched> {
+        match self {
+            Self::Sketched(sketched) => Some(sketched),
+            _ => None,
         }
     }
 
@@ -781,7 +841,8 @@ impl VarDef {
             | Self::Pose2(_)
             | Self::Pick(_)
             | Self::Source(_)
-            | Self::Index(_) => None,
+            | Self::Index(_)
+            | Self::Sketched(_) => None,
         }
     }
 
@@ -792,6 +853,7 @@ impl VarDef {
             (Self::Free(a), Self::Free(b)) => a.bit_eq(b),
             (Self::Defined(a), Self::Defined(b)) => a.bit_eq(b),
             (Self::Index(a), Self::Index(b)) => a.bit_eq(b),
+            (Self::Sketched(a), Self::Sketched(b)) => a.bit_eq(b),
             (Self::Output { .. }, Self::Output { .. })
             | (Self::Select(_), Self::Select(_))
             | (Self::Pose(_), Self::Pose(_))
@@ -807,7 +869,8 @@ impl VarDef {
                 | Self::Pose2(_)
                 | Self::Pick(_)
                 | Self::Source(_)
-                | Self::Index(_),
+                | Self::Index(_)
+                | Self::Sketched(_),
                 _,
             ) => false,
         }
@@ -836,6 +899,8 @@ pub enum WrittenDef {
     Source(crate::BodyRead<VarId>),
     /// An index, a `Count`.
     Index(Index),
+    /// A sketched number.
+    Sketched(Sketched),
 }
 
 impl WrittenDef {
@@ -849,6 +914,7 @@ impl WrittenDef {
             Self::Pose2(def) => def.kind(),
             Self::Pick(_) | Self::Source(_) => VarKind::Body,
             Self::Index(_) => VarKind::Count,
+            Self::Sketched(sketched) => VarKind::from(sketched.dim()),
         }
     }
 }
@@ -864,6 +930,7 @@ impl From<WrittenDef> for VarDef {
             WrittenDef::Pick(pick) => Self::Pick(pick),
             WrittenDef::Source(read) => Self::Source(read),
             WrittenDef::Index(index) => Self::Index(index),
+            WrittenDef::Sketched(sketched) => Self::Sketched(sketched),
         }
     }
 }
@@ -974,7 +1041,8 @@ impl From<FreeVar> for VarDecl {
 impl VarDecl {
     /// A stored definition re-authored: what the door stored, which
     /// lowers to itself. `None` for an output, which no edit declares,
-    /// and a selection, which a seat authors.
+    /// a selection, which a seat authors, and a sketched number, which
+    /// [`crate::DocEdit::Sketch`] writes.
     #[must_use]
     pub fn authored(def: VarDef) -> Option<Self> {
         match def {
@@ -998,7 +1066,8 @@ impl VarDecl {
             | VarDef::Select(_)
             | VarDef::Pose(_)
             | VarDef::Pose2(_)
-            | VarDef::Pick(_) => None,
+            | VarDef::Pick(_)
+            | VarDef::Sketched(_) => None,
         }
     }
 }
@@ -1071,7 +1140,8 @@ impl Var {
             | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
-            | VarDef::Index(_) => None,
+            | VarDef::Index(_)
+            | VarDef::Sketched(_) => None,
         }
     }
 

@@ -30,10 +30,13 @@ resolved.
 **VR3 — A variable is a kind and a definition**, `Var { kind, def }`.
 
 - The kind is fixed at minting: a new kind is a new variable.
-- `def` is `Free { value, unit, distribution }`, `Defined(Expr)`, or a
-  read or construction: `Output { node, port }`, `Select { body, names
+- `def` is `Free { value, unit, distribution }`, `Defined(Expr)`,
+  `Sketched { profile, drawn, unit, held }`, or a read or construction: `Output { node, port }`, `Select { body, names
   }`, `Source(body)`, a `Pose`, a `Pick`, an `Index`. A `Count` holds an
   exact integer, and may be a binder's index.
+- A sketched number is a `Length`, an `Angle` or a `Scalar` drawn in the
+  one profile it names (DESIGN `[sketches]`; `README.md`, W1). Its unit
+  gives its kind, and no unit measures a count.
 - A definition may not reach its own variable, refused at the edit door
   and at load, down any chain of sources.
 - Only a free variable has a distribution. A defined one's uncertainty
@@ -91,8 +94,8 @@ operator tree is a constant, and so is a lone `0`.
   check), never removed. An operation's output is a byproduct unless
   named, so the operation is what is reported.
 - The doors: declare; set value, unit or distribution; define (free to
-  defined and back, one identity); rename; delete; set a slot from a
-  `Formula`.
+  defined and back, one identity); sketch, hold, let go and redraw
+  (`README.md`, W4); rename; delete; set a slot from a `Formula`.
 
 **VR8 — Coincidence and analysis read ids.** The coincidence door
 expands a slot through its definitions to free ids and exact constants:

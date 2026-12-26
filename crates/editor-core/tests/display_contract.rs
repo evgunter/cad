@@ -1053,6 +1053,7 @@ test_utils::f6_variants! {
         AssertionBound,
         ObservedRead,
         MetadataUnversioned,
+        Drawing,
         StepIds,
         SectionIds,
         StrutIds,
@@ -1199,6 +1200,18 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 fault: editor_core::pose::PoseFault::DoubleFlip,
             },
             vec!["is not a pose a door writes", "flips a flip"],
+        ),
+        (
+            SnapshotError::Drawing {
+                fault: Box::new(editor_core::DrawingFault::OwnNumber {
+                    profile: held(5, "Profile"),
+                    var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), None),
+                }),
+            },
+            vec![
+                "is sketched in Profile 000000000005",
+                "no value that the profile reads",
+            ],
         ),
         (
             SnapshotError::LineShape {
@@ -2958,6 +2971,7 @@ test_utils::f6_variants! {
         ValueDropped,
         ValueRemeasured,
         AnonymousVarRemoved,
+        SketchedNumberRemoved,
         YieldRemoved,
         BoundDropped,
     ];
@@ -3149,6 +3163,16 @@ fn maintenance_display_says_what_the_edit_did() {
                 "nothing reading #0:0000000000070000",
                 "the tolerance it carried went with it",
             ],
+        ),
+        (
+            Maintenance::SketchedNumberRemoved {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(editor_core::VarName::from_static("width")),
+                ),
+                profile: held(5, "Profile"),
+            },
+            vec!["width", "Profile 000000000005"],
         ),
         (
             Maintenance::YieldRemoved {
@@ -3650,6 +3674,13 @@ fn a_parameter_name_renders_unquoted_at_the_interval_only_doors() {
             .to_string(),
         ),
         (
+            "RangeRefusal::ParamIsSketched",
+            RangeRefusal::ParamIsSketched {
+                param: spoken.clone(),
+            }
+            .to_string(),
+        ),
+        (
             "Unavailable::TangentDegraded",
             Unavailable::TangentDegraded {
                 var: spoken.clone(),
@@ -3825,6 +3856,16 @@ fn the_swept_rows_say_one_recourse_marked() {
         (
             "RangeRefusal::ParamIsDefined",
             editor_core::RangeRefusal::ParamIsDefined {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, 7),
+                    Some(VarName::from_static("width")),
+                ),
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::ParamIsSketched",
+            editor_core::RangeRefusal::ParamIsSketched {
                 param: editor_core::SpokenVar::new(
                     editor_core::VarId::new(0, 7),
                     Some(VarName::from_static("width")),

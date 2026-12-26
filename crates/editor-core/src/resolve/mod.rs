@@ -3003,6 +3003,9 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::SetVarDistribution { .. }
         | DocEdit::RenameVar { .. }
         | DocEdit::DeleteVar { .. }
+        | DocEdit::Sketch { .. }
+        | DocEdit::SetHeld { .. }
+        | DocEdit::Redraw { .. }
         | DocEdit::SetTolerance { .. }
         | DocEdit::RemoveConstraint { .. }
         | DocEdit::RemoveConstraints { .. }

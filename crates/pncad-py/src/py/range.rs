@@ -74,6 +74,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         } => (Some(*lo), Some(*hi)),
         R::NotAContinuousParam { .. }
         | R::ParamIsDefined { .. }
+        | R::ParamIsSketched { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -88,6 +89,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
         | R::ParamIsDefined { .. }
+        | R::ParamIsSketched { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -98,7 +100,9 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         | R::Drive(_) => None,
     };
     let param = match refusal {
-        R::NotAContinuousParam { param } | R::ParamIsDefined { param } => text(&d::var_text(param)),
+        R::NotAContinuousParam { param }
+        | R::ParamIsDefined { param }
+        | R::ParamIsSketched { param } => text(&d::var_text(param)),
         R::SeedNotABracket { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
@@ -122,6 +126,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
         | R::ParamIsDefined { .. }
+        | R::ParamIsSketched { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
         | R::EvaluationOfAnotherDocument(_)
@@ -134,6 +139,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
         | R::ParamIsDefined { .. }
+        | R::ParamIsSketched { .. }
         | R::UnknownNode { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
@@ -150,6 +156,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
         | R::ParamIsDefined { .. }
+        | R::ParamIsSketched { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -163,6 +170,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
         | R::ParamIsDefined { .. }
+        | R::ParamIsSketched { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }

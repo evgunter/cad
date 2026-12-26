@@ -213,6 +213,17 @@ impl FreeValue {
     }
 }
 
+impl FreeValue {
+    /// Bit-semantic equality.
+    pub(crate) fn bit_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Continuous(a), Self::Continuous(b)) => a.to_bits() == b.to_bits(),
+            (Self::Count(a), Self::Count(b)) => a == b,
+            (Self::Continuous(_), Self::Count(_)) | (Self::Count(_), Self::Continuous(_)) => false,
+        }
+    }
+}
+
 impl core::fmt::Display for FreeValue {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -874,6 +885,15 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
+    /// **What each profile with a sketched number read when it was last
+    /// drawn** (W1, [`Doc::drawing`]): the half of its drawing that is not
+    /// in its numbers' own definitions. A row is dropped with the last of
+    /// those numbers, and an empty one is not held.
+    #[serde(
+        skip_serializing_if = "BTreeMap::is_empty",
+        with = "crate::persist::strict::drawings"
+    )]
+    pub(crate) drawings: BTreeMap<RecipeNodeId, crate::drawing::DrawnWith>,
     /// The tables derived from the nodes, the variables and the names of
     /// both, once asked for ([`crate::kept`]): never written, equal in every document and
     /// empty in a clone.
@@ -1331,6 +1351,7 @@ impl<P> Doc<P> {
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new().into(),
             product: None,
+            drawings: BTreeMap::new(),
             kept: crate::kept::Kept::default(),
         }
     }
@@ -1956,7 +1977,7 @@ impl<P> Doc<P> {
 
     /// `var` and every variable whose definition reads it, directly or
     /// through other definitions.
-    fn reached_through_definitions(&self, var: VarId) -> BTreeSet<VarId> {
+    pub(crate) fn reached_through_definitions(&self, var: VarId) -> BTreeSet<VarId> {
         let edges = self.definition_edges();
         let mut reached = BTreeSet::from([var]);
         let mut frontier: Vec<usize> = edges.position.get(&var).copied().into_iter().collect();
@@ -2000,7 +2021,7 @@ impl<P> Doc<P> {
             Some(VarDef::Pose2(def)) => {
                 return def.scalars().into_iter().map(|(_, &s)| s).collect();
             }
-            Some(VarDef::Free(_) | VarDef::Output { .. }) | None => {}
+            Some(VarDef::Free(_) | VarDef::Output { .. } | VarDef::Sketched(_)) | None => {}
         }
         reads.into_iter().map(|(read, _)| read).collect()
     }
@@ -2313,9 +2334,10 @@ impl<P> Doc<P> {
 
     /// **The anonymous variables [`Node::written`] would not reproduce**:
     /// one its one reader's formula reads more than once, which a
-    /// written re-insert splits into one per read, and a count read by
-    /// a definition, which written there reads back as the integer
-    /// constant.
+    /// written re-insert splits into one per read, a count read by a
+    /// definition, which written there reads back as the integer
+    /// constant, and a sketched number, which is drawn in one profile and
+    /// is written as a read of it.
     /// Rebuilding a document by re-inserting its nodes as written is
     /// the document only where this is empty and no anonymous variable
     /// was value-edited after its insert (whose mint read the old
@@ -2364,6 +2386,7 @@ impl<P> Doc<P> {
             .filter(|var| !self.var_names.contains_key(var))
             .filter(|var| {
                 reads.get(var).copied().unwrap_or(0) > 1
+                    || self.sketched(*var).is_some()
                     || (defining.contains(var)
                         && matches!(self.free(*var), Some(FreeVar::Count { .. })))
             })
@@ -3074,7 +3097,7 @@ impl<P> Doc<P> {
                 .piece()
                 .and_then(|piece| self.profile_of_step(piece.step))
                 .map(|profile| (profile, 0)),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) | VarDef::Sketched(_) => None,
         };
         if let Some(at) = at
             && !out.contains(&at)
@@ -3115,7 +3138,9 @@ impl<P> Doc<P> {
                 .piece()
                 .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
                 .then_some(var),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) | VarDef::Sketched(_) => {
+                Some(var)
+            }
         }
     }
 
@@ -3421,7 +3446,39 @@ impl<P> Doc<P> {
     /// What the solve reads through it is the copied shape in the part's
     /// own coordinates, off the part, never the copy the instance
     /// defines, so it is no dependency on the instance's own value.
+    ///
+    /// **A read of a sketched number depends on its profile**, whose
+    /// solve is what gives it ([`Self::drawn_in`]). A profile's own steps
+    /// read its own numbers inside that solve, which is no dependency; its
+    /// plane or a trace that reads one is, on itself, and refuses.
     pub(crate) fn upstream_of(&self, id: RecipeNodeId, node: &Node<P>) -> Vec<RecipeNodeId>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let mut out = self.reads_built(id, node);
+        if self.sketches().is_empty() {
+            return out;
+        }
+        let steps = self
+            .node_exprs(node)
+            .into_iter()
+            .flat_map(|&var| self.drawn_in(var))
+            .filter(|&&profile| profile != id);
+        let operands = node
+            .operand_rows()
+            .into_iter()
+            .flat_map(|(_, var)| self.drawn_in(var));
+        for &profile in steps.chain(operands) {
+            if !out.contains(&profile) {
+                out.push(profile);
+            }
+        }
+        out
+    }
+
+    /// The operations whose results `node` reads, at `id`: [`Self::upstream_of`]
+    /// less the profiles it reads a sketched number of.
+    pub(crate) fn reads_built(&self, id: RecipeNodeId, node: &Node<P>) -> Vec<RecipeNodeId>
     where
         P: crate::program::ProfilePayload,
     {
@@ -4387,6 +4444,10 @@ impl<P> Doc<P> {
                 | crate::VarDef::Pick(_)
                 | crate::VarDef::Source(_)
                 | crate::VarDef::Index(_) => None,
+                // Written as its value it would be a number that was
+                // meant, so it stays a read of the number drawn: a copy
+                // of its reader refuses until the number is named.
+                crate::VarDef::Sketched(_) => None,
             }
         })
     }
@@ -4466,6 +4527,23 @@ impl<P> Doc<P> {
                 env.bindings.remove(&id);
                 env.refused
                     .insert(id, crate::EvalError::IndexOutsideMember { var: id });
+            }
+            // A held number is what the drawing says; one that nothing
+            // fixes has no value, and says so in its own words.
+            if let Some(number) = var.def().sketched() {
+                env.written.insert(id, ());
+                if number.held {
+                    env.refused.remove(&id);
+                    let value = ParamValue::Continuous {
+                        dim: number.dim(),
+                        value: crate::expr::authored(number.drawn),
+                    };
+                    env.bindings.insert(id, value);
+                } else {
+                    env.bindings.remove(&id);
+                    env.refused
+                        .insert(id, crate::EvalError::LooseNumber { var: id });
+                }
             }
         }
         for id in self.definition_order() {
@@ -4614,6 +4692,7 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
             appearance,
             labels,
             product,
+            drawings,
             // Derived from the fields above, and equal in every document.
             kept: _,
         } = self;
@@ -4628,6 +4707,11 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
             && *appearance == other.appearance
             && *labels == other.labels
             && *product == other.product
+            && drawings.len() == other.drawings.len()
+            && drawings
+                .iter()
+                .zip(&other.drawings)
+                .all(|((a, x), (b, y))| a == b && x.bit_eq(y))
             && nodes.len() == other.nodes.len()
             && nodes.iter().all(|(id, node)| {
                 other
@@ -5102,7 +5186,11 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // A pose is in the first space it reaches.
             VarDef::Pose(_) => self.reached_all([var]).first().copied(),
             // A line stands in its profile's coordinates, in no space.
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
+            VarDef::Free(_)
+            | VarDef::Sketched(_)
+            | VarDef::Defined(_)
+            | VarDef::Pose2(_)
+            | VarDef::Index(_) => None,
         }
     }
 

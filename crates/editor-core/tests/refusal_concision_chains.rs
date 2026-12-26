@@ -669,6 +669,7 @@ test_utils::f6_variants! {
     const EVAL_ERROR: EvalError = [
         UnresolvedVar,
         OutputRead,
+        LooseNumber,
         DefinitionRefused,
         IndexOutsideMember,
         ModByNonPositive,
@@ -721,7 +722,7 @@ test_utils::f6_variants! {
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
-        YieldsNothing,
+        YieldsNothing, LooseNumbers,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
@@ -1315,6 +1316,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::MemberLeftOut { .. }
         | NodeErrorKind::TwoBinders { .. }
         | NodeErrorKind::YieldsNothing { .. }
+        | NodeErrorKind::LooseNumbers { .. }
         | NodeErrorKind::NoSuchPiece { .. }
         | NodeErrorKind::PieceShape { .. }
         | NodeErrorKind::DegenerateDirection { .. }
@@ -2007,6 +2009,15 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "YieldsNothing",
             NodeErrorKind::YieldsNothing {
                 binder: editor_core::VarId::new(0, tagged(2)),
+            },
+        ),
+        row(
+            "LooseNumbers",
+            NodeErrorKind::LooseNumbers {
+                numbers: vec![
+                    editor_core::VarId::new(0, tagged(7)),
+                    editor_core::VarId::new(0, tagged(8)),
+                ],
             },
         ),
         row(
@@ -6157,6 +6168,12 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             (
                 "OutputRead",
                 EvalError::OutputRead {
+                    var: editor_core::VarId::new(0, tagged(7)),
+                },
+            ),
+            (
+                "LooseNumber",
+                EvalError::LooseNumber {
                     var: editor_core::VarId::new(0, tagged(7)),
                 },
             ),

@@ -2959,6 +2959,13 @@ pub enum NodeErrorKind {
         /// operand reads it through.
         var: crate::VarId,
     },
+    /// **Sketched numbers of the profile that nothing fixes** (DESIGN
+    /// `[sketches.fixed]`): each was only drawn, so the profile does not
+    /// build. Every one is named, whether a step of it reads it or not.
+    LooseNumbers {
+        /// The numbers, in id order.
+        numbers: Vec<crate::VarId>,
+    },
     /// **The piece a revolve's axis runs along is not drawn**: the
     /// profile's program no longer holds its step, or the block it is a
     /// member of has fewer members. The line follows its piece and is
@@ -3902,6 +3909,27 @@ impl crate::spoken::Say for NodeErrorKind {
                     crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
                 )
             ),
+            Self::LooseNumbers { numbers } => {
+                for (i, &number) in numbers.iter().enumerate() {
+                    match i {
+                        0 => {}
+                        i if i + 1 == numbers.len() => f.write_str(" and ")?,
+                        _ => f.write_str(", ")?,
+                    }
+                    f.append(by.var_as("variable", number));
+                }
+                let (were, them) = match numbers.len() {
+                    1 => ("was", "it"),
+                    _ => ("were", "them"),
+                };
+                write!(
+                    f,
+                    " {were} only drawn, and nothing fixes {them}. {}",
+                    crate::sentence::Recourse(format_args!(
+                        "hold {them} where drawn, or give {them} a value"
+                    ))
+                )
+            }
             Self::SelectResolve {
                 slot,
                 var,
@@ -4387,6 +4415,7 @@ impl NodeErrorKind {
             | Self::PathSweep(_)
             | Self::MissingInput { .. }
             | Self::UnresolvedRead { .. }
+            | Self::LooseNumbers { .. }
             | Self::SelectResolve { .. }
             | Self::ToleranceConflict { .. }
             | Self::ParamBox { .. }
@@ -8936,6 +8965,12 @@ where
             },
         };
         return fail(bracket, kind);
+    }
+    // A profile with a number that nothing fixes, before anything it
+    // reads is asked for: what is missing is the profile's own.
+    let numbers = doc.loose_in(id);
+    if !numbers.is_empty() {
+        return fail(bracket, NodeErrorKind::LooseNumbers { numbers });
     }
     let stands = match upstream_stands(doc, (id, node), results) {
         Ok(stands) => stands,

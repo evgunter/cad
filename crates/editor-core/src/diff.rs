@@ -44,6 +44,9 @@ pub struct DocDiff {
     /// Whether the product slot reads another variable, or one where the
     /// other document delivers none.
     pub product_changed: bool,
+    /// Profiles whose drawing holds other values that it read, in id
+    /// order. A number drawn elsewhere is among [`Self::vars`].
+    pub drawings: Vec<RecipeNodeId>,
 }
 
 impl DocDiff {
@@ -56,6 +59,7 @@ impl DocDiff {
             && !self.appearance_changed
             && self.labels.is_empty()
             && !self.product_changed
+            && self.drawings.is_empty()
     }
 }
 
@@ -112,6 +116,16 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
                 labels.push(id);
             }
         }
+        let drawings: std::collections::BTreeSet<RecipeNodeId> = (self.drawings.keys())
+            .chain(other.drawings.keys())
+            .filter(
+                |&at| match (self.drawings.get(at), other.drawings.get(at)) {
+                    (Some(ours), Some(theirs)) => !ours.bit_eq(theirs),
+                    _ => true,
+                },
+            )
+            .copied()
+            .collect();
         DocDiff {
             nodes,
             vars,
@@ -120,6 +134,7 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
             appearance_changed: self.appearance != other.appearance,
             labels,
             product_changed: self.product != other.product,
+            drawings: drawings.into_iter().collect(),
         }
     }
 }

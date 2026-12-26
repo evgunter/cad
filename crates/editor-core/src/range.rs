@@ -611,6 +611,12 @@ pub enum RangeRefusal {
         /// The variable asked for.
         param: SpokenVar,
     },
+    /// The variable, or the one the slot reads, is SKETCHED: it was drawn,
+    /// so it moves with what fixes it and has no interval of its own.
+    ParamIsSketched {
+        /// The number.
+        param: SpokenVar,
+    },
     /// The document has no such node.
     UnknownNode {
         /// The id asked for, which the document does not hold
@@ -689,6 +695,15 @@ impl crate::Say for RangeRefusal {
                 by.var(param),
                 " is not a continuous parameter of this document — there is no axis to \
                  certify over"
+            ),
+            Self::ParamIsSketched { param } => say!(
+                f,
+                by.var(param),
+                format_args!(
+                    " is sketched, so it moves with what fixes it and has no interval of its \
+                     own. {}",
+                    crate::sentence::Recourse("certify a value that its profile reads")
+                )
             ),
             Self::ParamIsDefined { param } => say!(
                 f,
@@ -861,6 +876,7 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                 let param = doc.spoken_var(*var);
                 return Err(match doc.var(*var).map(crate::Var::def) {
                     Some(VarDef::Defined(_)) => RangeRefusal::ParamIsDefined { param },
+                    Some(VarDef::Sketched(_)) => RangeRefusal::ParamIsSketched { param },
                     _ => RangeRefusal::NotAContinuousParam { param },
                 });
             };
@@ -888,6 +904,11 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                 return Err(RangeRefusal::CountSlot {
                     node: doc.spoken(*node),
                     slot: *slot,
+                });
+            }
+            if doc.sketched(var).is_some() {
+                return Err(RangeRefusal::ParamIsSketched {
+                    param: doc.spoken_var(var),
                 });
             }
             let Some(FreeVar::Continuous { value, .. }) = doc.free(var) else {
