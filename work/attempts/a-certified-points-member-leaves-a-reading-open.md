@@ -30,10 +30,17 @@ Where a leaf would certify, on that PR: 40 members beside 11,736 boxes at
 the box does, and leave `SolidPointRead::Order` open. At 1.37e-12 a waisted body's
 seam leaves `SpanRead::EndChord` and `EndRunRead` so.
 
-**Not traced**: how the member comes to a reading that the box decided or did
-not ask.
+**What the witness does** (traced by the second review of PR 11018). Up to
+0.82 of the way along the box a member's first ray is a graze, and leaves
+nothing. From there its two crossings lie 5.6 ε apart, in band, and that `Order`
+stays on the record when the next ray answers. The box's first ray is set aside
+too, and drops what it read, so the box answers with nothing open.
+
+**A second cause was that PR's own**, and went with its cure: beside a shallow
+ray a member's search settled nowhere where its box's did, which left a
+`CarrierRead::Gap` open on the member's first ray.
 
 ## Done
 
-When it is shown why, and either the box leaves it open too, or the member's
+When either the box leaves it open too, or the member's
 reading is one that its answer does not rest on and leaves nothing.

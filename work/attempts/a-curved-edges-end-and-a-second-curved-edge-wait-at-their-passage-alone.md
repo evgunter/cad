@@ -38,7 +38,10 @@ It takes readings of a curved edge off the record, and not this one.
   it, on nine carriers whose members part at the end.
 - **`narrow`, by inspection.** What it reads of a second edge from a met one
   is that same reading, met, clear or at an end, and a box that leaves nothing
-  open reads what every member reads. No draw aims at it.
+  open reads what every member reads. Drawn by the second review of that PR: 414
+  boxes ended just past the turn of a member's reading, on coins 10.6 to 18 ε
+  thick, tubes of 12 and 25 ε, a cylinder, a half disc and a cut one. None
+  answered on that ray; 229 whole questions answered, none wrong.
 
 So neither bound is taken here. The end needs one from the day its reading
 leaves the record.

@@ -38,12 +38,13 @@ is the closest approach's own row, and a fix there may settle this one.
 
 ## What PR 11018 leaves (2026-12-25)
 
-The place is found by tangent steps on the middles of the values, and has
-settled where the next lies within ε/4 along the ray. One that does not
-settle is undecided, at every scalar. Over a box the search runs from both
-ends of the seed's stretch too, and all three have to settle at one place. A
-settled place is where the distance is stationary, and nothing proves it the
-least.
+The place is found by tangent steps on the middles of the values, until only
+rounding is left to go. It has settled where that cannot move the distance by
+more than ε/20, and what it leaves open of the place goes with the passage. One
+that does not settle is undecided, at every scalar. Over a box the search runs
+from both ends of the seed's stretch too, and all three have to settle at one
+place. A settled place is where the distance is stationary, and nothing proves
+it the least.
 
 - **What it cured.** With the feet, clean boxes wholly in band of an edge
   read clear of it where every sampled member met it: 674 of 6,088 on a 10:1
@@ -57,6 +58,13 @@ least.
   reaches only one.** A ray that passes an edge twice, the nearer time
   beyond the stretch, reads the farther place. No whole ray counted
   against the truth is wrong for it.
+
+- **On a creased or cusped spline the search can start from a wrong foot.** A
+  foot sought from the middle of the spline can stay at the wrong place, and a
+  ray through the edge then reads clear: 7 of 400 on a creased one and 67 of 400
+  on a cusped one, where main had 52 and 99 (the second review of the PR, one
+  edge at a time). No body is known with such an edge between two faces that
+  read their own crossings.
 
 A proof would take two things: a bound on the edge's curvature over the
 stretch (closed forms have one, a spline its hull), so that no other place
