@@ -7868,9 +7868,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   place nor an undecided reading, or the face's door no side): an edge
 ///   on a sampled carrier (not a line or a circle) whose refinement
 ///   against its speed bound settles neither on nor off within its
-///   budget, or one with no speed bound that holds at every scalar (a
-///   rational spline among them)
-///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`),
+///   budget, or one with no finite speed bound; a rational spline edge
+///   under a spline net's collapsed side
+///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`);
 ///   and a face its door does not read or reads with no path settled (the
 ///   region arm's residue above).
 /// - **Shell winding where the witness cannot be read** (check 10's
@@ -10547,7 +10547,7 @@ pub(crate) fn tier3_local_checks_marked<
                 geom_brep::chart_singularity::Singularity::SheetApexUp
                     | geom_brep::chart_singularity::Singularity::SheetApexDown
             );
-            match place_on_boundary(&loops, x, band) {
+            match place_on_boundary(&loops, (point, x), band) {
                 Ok(Some(Lies::InsideEdge { r#loop, edge, .. })) => {
                     let Some(he) = body.half_edges.get(flat[r#loop].1[edge]) else {
                         continue; // unreachable: the flattening resolved it
