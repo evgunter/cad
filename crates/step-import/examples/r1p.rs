@@ -227,7 +227,7 @@ fn made(kind: &str, r: &mut Rng) -> (Vec<Prim>, f64) {
     let segs = |r: &mut Rng| [2, 2, 2, 3, 1, 0][r.k(6)];
     run.segs = segs(r);
     if run.segs == 1 { run.segs = 4; }
-    let mut thin = |r: &mut Rng, rad: f64, add: bool, tilt: f64, turn: f64, off: f64, z: f64| {
+    let thin = |r: &mut Rng, rad: f64, add: bool, tilt: f64, turn: f64, off: f64, z: f64| {
         let mut p = Prim::rod(rad, 3.0 * H);
         p.add = add; p.tilt = tilt; p.turn = turn;
         p.spin = r.r(0.0, 2.0 * PI);
@@ -244,7 +244,7 @@ fn made(kind: &str, r: &mut Rng) -> (Vec<Prim>, f64) {
             let off = r.r(-1.0, 1.0) * (0.0093 - rad).max(0.0) * 0.6;
             let room = if kind == "tee" { rad.min(R) } else { (R - rad - off.abs()) / 2.0 };
             let t = r.r(0.05, 0.92) * room.min(0.003);
-            let mut p = thin(r, rad, kind == "tee", FRAC_PI_2, r.r(0.0, 0.0), off, 0.0);
+            let mut p = thin(r, rad, kind == "tee", FRAC_PI_2, 0.0, off, 0.0);
             if kind == "blind" { p.lo = -0.002; p.move_lo = true; p.hi = 3.0 * H; if t > 0.0025 { return (vec![run, p], 0.0015) } }
             (vec![run, p], t)
         }
@@ -264,12 +264,12 @@ fn made(kind: &str, r: &mut Rng) -> (Vec<Prim>, f64) {
             let rad = r.r(0.0015, 0.0035);
             let off = r.r(-0.0008, 0.0008);
             let t = r.r(0.05, 0.6) * rad.min(0.0015);
-            let p = thin(r, rad, add, FRAC_PI_2, 0.0, off, r.r(-0.004, 0.003));
+            let z = r.r(-0.004, 0.003); let p = thin(r, rad, add, FRAC_PI_2, 0.0, off, z);
             (vec![run, p], t)
         }
         "conehole" => {
             // a conical hole or branch in a rod
-            let mut p = thin(r, 0.004, r.u() < 0.5, FRAC_PI_2, 0.0, r.r(-0.001, 0.001), 0.0);
+            let (add, off) = (r.u() < 0.5, r.r(-0.001, 0.001)); let mut p = thin(r, 0.004, add, FRAC_PI_2, 0.0, off, 0.0);
             p.segs = 0; p.slope = r.r(0.02, 0.08);
             p.lo = if p.add { 0.0 } else { -0.02 }; p.hi = 0.02; p.move_hi = p.add;
             (vec![run, p], r.r(0.0002, 0.0017))
@@ -283,7 +283,7 @@ fn made(kind: &str, r: &mut Rng) -> (Vec<Prim>, f64) {
                 let rad = r.r(0.003, if n == 2 { 0.0065 } else { 0.0055 });
                 let add = r.u() < 0.4;
                 let turn = if r.u() < 0.4 { 0.0 } else { r.r(0.0, 2.0 * PI) };
-                v.push(thin(r, rad, add, FRAC_PI_2, turn, r.r(-0.0008, 0.0008), z));
+                let off = r.r(-0.0008, 0.0008); v.push(thin(r, rad, add, FRAC_PI_2, turn, off, z));
             }
             (v, r.r(0.0003, 0.0014))
         }
@@ -296,6 +296,42 @@ fn made(kind: &str, r: &mut Rng) -> (Vec<Prim>, f64) {
             let p = thin(r, rad, hole == false, FRAC_PI_2, 0.0, 0.0, 0.0);
             let (a, b) = if hole { ((rad / R).asin(), ((rad + t) / (R - t)).min(1.0).asin()) } else { (((rad - t) / (R - t)).asin(), (rad / R).asin()) };
             run.spin = r.r(a, b);
+            (vec![run, p], t)
+        }
+        "farside" => {
+            // the run's seam runs well through branch or hole A at +x, and stands
+            // where the infinite wall of a branch B, which leaves at the back,
+            // begins or ceases to meet the seam's line on A's side
+            run.segs = 2; run.spin = r.r(-0.15, 0.15);
+            let t = r.r(0.0003, 0.0015);
+            let rad = 0.006;
+            let adda = r.u() < 0.6;
+            let mut a = thin(r, rad, adda, FRAC_PI_2, 0.0, 0.0, -0.013); a.segs = 2;
+            let mut b = thin(r, rad, true, FRAC_PI_2, 0.0, 0.0, 0.013); b.segs = 2;
+            let (x, y) = (((rad - t) / (R - t)).asin(), (rad / R).asin());
+            let side = if r.u() < 0.5 { 1.0 } else { -1.0 };
+            b.turn = PI + run.spin + side * r.r(x, y);
+            (vec![run, a, b], t)
+        }
+        "peanut" => {
+            // two holes that overlap along the run, a seam at their waist
+            run.segs = 2;
+            let rad = r.r(0.004, 0.006);
+            let gap = r.r(0.5, 1.6) * rad;
+            let t = r.r(0.0003, 0.0014);
+            let a = thin(r, rad, false, FRAC_PI_2, 0.0, 0.0, -gap / 2.0);
+            let b = thin(r, rad, false, FRAC_PI_2, 0.0, 0.0, gap / 2.0);
+            run.spin = r.r(0.8 * (rad / R * 0.5), ((rad + t) / (R - t) * 1.05).min(1.0).asin());
+            (vec![run, a, b], t)
+        }
+        "swap" => {
+            // many rulings into one hole or off one branch
+            run.segs = 3 + r.k(5);
+            let t = r.r(0.0004, 0.0016);
+            let rad = r.r(0.003, 0.0063);
+            let add = r.u() < 0.5;
+            let off = r.r(-0.001, 0.001); let mut p = thin(r, rad, add, FRAC_PI_2, 0.0, off, 0.0);
+            p.segs = 3 + r.k(5);
             (vec![run, p], t)
         }
         _ => panic!("kind"),
