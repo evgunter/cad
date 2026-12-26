@@ -61,3 +61,11 @@ a case settled the second (a rib that parts a hole, with the hole named by a
 side that it misses). The naming rule and the hole's read go to Ev; the stored
 form, the static doors and the lowering are the build's, in U2's row.
 (FACELOOP orchestrator)
+
+## 2026-12-26 — Ev approved the names and the hole's read (PR 11399)
+
+"cool, this sounds good!", to both questions as recommended. U2 is no longer
+`design`. It stacks on `a-profiles-list-says-which-of-its-loops-are-blocks`,
+which is being built. When a wall says its stretch follows PR 11176, which is
+still open: if Ev takes the alternative there, walls here say theirs always.
+(FACELOOP orchestrator)

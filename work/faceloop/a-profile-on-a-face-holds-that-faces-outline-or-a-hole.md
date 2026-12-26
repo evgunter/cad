@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: H
-design: true
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
 ---
 
@@ -247,6 +246,8 @@ said here to be kept.
 
 ## The design
 
+Ev approved how a hole is found and what is swept from a loop is named by
+(PR 11399, 2026-12-26: "cool, this sounds good!"). The rest is the build's.
 Two designers weighed it (reports on
 `analysis/design-fork/a-face-loops-pieces-and-the-static-doors`). Where this
 section and the body above differ, this section holds. What a name cites, and
