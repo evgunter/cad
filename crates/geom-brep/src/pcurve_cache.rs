@@ -5271,8 +5271,10 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     // Every reading's memo key starts with the operands, so they are
     // written once; the rounds' key only where a round is first read (a
     // curved closed form whose first reading clears reads none).
-    let operands = std::rc::Rc::new(limb2_memo::operands(carrier, surface, locus));
-    let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band));
+    let mut operands = limb2_memo::operands(carrier, surface, locus);
+    limb2_memo::derived(&mut operands, twin, frame);
+    let operands = std::rc::Rc::new(operands);
+    let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band).on(grid));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
     // limb's, and anything else goes to the rounds below.
@@ -5316,12 +5318,13 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// metres per part) keyed by exactly what it reads.
 ///
 /// **What the key holds, and why that is all.** The round reads the
-/// carrier, the operand surface (the frame and the chart are derived
-/// from it, the chart also from the carrier's middle
-/// over the window and from the band), the window, the band and the
-/// cuts, and nothing else: no decision is taken in a round (the
-/// composite is certification arithmetic; the chart's decisions are
-/// taken outside the memo, every call), so a hit skips no verdict, no
+/// carrier, the operand surface (its orthonormal twin, the frame and the
+/// chart are derived from it, the chart also from the carrier's middle
+/// over the window and from the band), the window, the band, the breaks
+/// the rounds start from and the cuts, and nothing else: no decision is
+/// taken in a round (the composite is certification arithmetic; the
+/// chart's decisions are taken outside the memo, every call), so a hit
+/// skips no verdict, no
 /// escalation and no decision count. Each scalar of the carrier, the
 /// surface and the window enters the key as its bracket's two ends' bits
 /// and whether they certify ([`crate::memo::Words::scalars`], which says
@@ -5329,7 +5332,12 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// the twin is formed in the scalar, and an exact scalar (`Interval`, and
 /// `Sym<Interval>`, whose value channel is `Interval`'s bit for bit)
 /// rounds it outward where an inexact one (`f64`, `Probe`) rounds it to
-/// nearest. The round's output is `f64`
+/// nearest. **What is formed in the scalar is keyed by its own ends**
+/// ([`limb2_memo::derived`], and the starting breaks): at
+/// `Sym<Interval>` over a box a value's ends are its expression's, so
+/// two operands whose numbers have the same ends can have twins whose
+/// ends differ, and a twin's ends are no function of the operand's. The
+/// round's output is `f64`
 /// data with no symbolic node in it, so sharing one between `Interval`
 /// and `Sym<Interval>` hands each the bits it would have computed. The
 /// key is the whole input in words ([`crate::memo::Words`]), compared
@@ -5366,6 +5374,12 @@ mod limb2_memo {
             k.scalars(&[window.0, window.1]);
             k.floats(&[band.zero(), band.escalate()]);
             Self(k)
+        }
+
+        /// The key of rounds that start from the breaks `grid`.
+        pub(super) fn on(mut self, grid: &[f64]) -> Self {
+            self.0.floats(grid);
+            self
         }
 
         /// The key of the round reading each span in `parts`, cut at
@@ -5448,6 +5462,19 @@ mod limb2_memo {
         k.scalars(&numbers(surface));
         k.word(locus.key());
         k
+    }
+
+    /// **What a reading forms of its operands in the scalar**: the
+    /// operand's twin and the frame the net is written in, each number at
+    /// the ends the reading reads it by. [`operands`] does not state them
+    /// (the memo's docs).
+    pub(super) fn derived<T: CertifiedBounds>(
+        k: &mut Words,
+        twin: &Surface<T>,
+        frame: &crate::carrier_net::Frame,
+    ) {
+        k.scalars(&numbers(twin));
+        k.scalars(&frame.numbers());
     }
 
     /// The round of `key`'s inputs in `parts` cut at `cuts`: the memo's,
@@ -5717,8 +5744,8 @@ mod limb2_quick {
     /// [`super::limb2_offset_sup`]'s first reading (module docs): the
     /// parts covering `domain`, every one clearing the band, and the
     /// size of their nets; `None` otherwise. `operands` is the carrier,
-    /// the surface and the locus as the span memo's key
-    /// ([`super::limb2_memo::operands`]).
+    /// the surface, the locus, the twin and the frame as the span memo's
+    /// key ([`super::limb2_memo::operands`], [`super::limb2_memo::derived`]).
     pub(super) fn read<T: CertifiedBounds>(
         carrier: &Curve3<T>,
         domain: (f64, f64),
@@ -10967,16 +10994,16 @@ pub fn chart_stretch_sup<T: SpanLocate>(
     }
 }
 
-/// **Whether a spline net closes in `channel`**: every control point of
-/// its first boundary row (column) is decided at zero distance from the
-/// matching one of its last, at `band` (`ChartClosure::UClosed`,
-/// `ChartClosure::VClosed`). One rule for both channels and every
-/// reader, so a chart's periods and the channels its images may leave
-/// the knot rectangle in cannot drift apart.
+/// **Whether a spline net closes in `channel`**: its first boundary row
+/// (column) and its last are one curve at equal parameters, decided at zero
+/// distance at `band` (`ChartClosure::UClosed`, `ChartClosure::VClosed`).
+/// Asked at each control point of the [`sides_apart`] bound, so a zero is a
+/// zero of the curves' distance; two sides whose points agree and whose
+/// weights do not are two curves, and leave the net open. One rule for both
+/// channels and every reader, so a chart's periods and the channels its
+/// images may leave the knot rectangle in cannot drift apart.
 ///
-/// Any other answer is "open", an in-band one included; that fold, and
-/// a test that compares neither weights nor reads an unclamped knot
-/// vector's boundary, are
+/// Any other answer is "open", an in-band one included; that fold is
 /// `work/pcert/chart-u-period-folds-an-in-band-net-closure-into-no-period.md`'s,
 /// for both channels.
 pub fn spline_net_closes<T: Decide>(
@@ -10984,14 +11011,15 @@ pub fn spline_net_closes<T: Decide>(
     channel: crate::ChartAxis,
     band: Band,
 ) -> bool {
-    let Some(mut gaps) = side_gaps(payload, channel) else {
+    let Some(gaps) = sides_apart(payload, channel) else {
         return false;
     };
     let name = match channel {
         crate::ChartAxis::U => ChartClosure::UClosed,
         crate::ChartAxis::V => ChartClosure::VClosed,
     };
-    gaps.all(|gap| matches!(decide(name, gap, band), Ok(Sign::Zero)))
+    gaps.into_iter()
+        .all(|gap| matches!(decide(name, Margin::of(gap), band), Ok(Sign::Zero)))
 }
 
 /// **Whether a spline net is decided open in `channel`**: some control
@@ -11006,7 +11034,8 @@ pub fn spline_net_closes<T: Decide>(
 /// (`work/parting/a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open.md`).
 ///
 /// It is not [`spline_net_closes`] denied: a net whose two sides stand in
-/// the band of each other is decided neither way. A reader for whom taking
+/// the band of each other is decided neither way, and nor is one whose sides
+/// agree in their points and part by their weights. A reader for whom taking
 /// a closed channel as open would be wrong asks this one.
 pub fn spline_net_opens<T: Decide>(
     payload: &geom::NurbsSurface<T>,
@@ -11023,7 +11052,7 @@ pub fn spline_net_opens<T: Decide>(
     let ended = |ending| Ended { ending, report: () };
     let Ok(read) = read_in_turn(name, gaps, |gap| {
         Ok::<_, core::convert::Infallible>(
-            decide(pair, gap, band)
+            decide(pair, Margin::of(gap), band)
                 .map_err(|diag| ended(diag.into()))
                 .and_then(|sign| match sign {
                     Sign::Positive => Ok(sign),
@@ -11034,25 +11063,90 @@ pub fn spline_net_opens<T: Decide>(
     read == Ok(Sign::Positive)
 }
 
+/// Where a net's two boundary rows (columns) in `channel` are: how many
+/// control points each has, the step from one to the next, and from a point of
+/// the first to its match in the last. `None` where the net has one row there.
+fn sides<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<(usize, usize, usize)> {
+    let (nu, nv) = payload.control_counts();
+    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
+    match channel {
+        crate::ChartAxis::U if nu >= 2 => Some((nv, 1, (nu - 1) * nv)),
+        crate::ChartAxis::V if nv >= 2 => Some((nu, nv, nv - 1)),
+        crate::ChartAxis::U | crate::ChartAxis::V => None,
+    }
+}
+
 /// The distance between each control point of a net's first boundary row
 /// (column) and the matching one of its last, in `channel`; `None` where
 /// the net has one row there.
 fn side_gaps<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: crate::ChartAxis,
-) -> Option<impl Iterator<Item = Margin<T>> + '_> {
-    let (nu, nv) = payload.control_counts();
-    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
-    let (count, step, across) = match channel {
-        crate::ChartAxis::U if nu >= 2 => (nv, 1, (nu - 1) * nv),
-        crate::ChartAxis::V if nv >= 2 => (nu, nv, nv - 1),
-        crate::ChartAxis::U | crate::ChartAxis::V => return None,
-    };
+) -> Option<impl Iterator<Item = T> + '_> {
+    let (count, step, across) = sides(payload, channel)?;
     let control = payload.control();
-    Some((0..count).map(move |i| {
-        let first = i * step;
-        Margin::of(control[first].distance(control[first + across]))
-    }))
+    Some((0..count).map(move |i| control[i * step].distance(control[i * step + across])))
+}
+
+/// **How far apart a net's two boundary rows (columns) in `channel` stand,
+/// as curves at equal parameters**: at each control point a length, the
+/// greatest of them a bound on the distance; `None` where the net has one row
+/// there.
+///
+/// The rows share one basis `N`. With points `P`, `Q` and weights `a`, `b`,
+/// and `C` the curve of the points `P` under the weights `b`,
+///
+/// - the last row is off `C` by a mean of the `Q_j − P_j`, so by the greatest
+///   of their lengths at most;
+/// - `C` is off the first row by
+///   `½ Σ N_j N_k (b_j a_k − a_j b_k)(P_j − P_k)` over
+///   `½ Σ N_j N_k (b_j a_k + a_j b_k)`, so by the greatest
+///   `|b_j a_k − a_j b_k| / (b_j a_k + a_j b_k) · |P_j − P_k|` at most, over
+///   the pairs that share a knot span, whose places are the degree apart at
+///   most. With `q = (b_k / b_j)(a_j / a_k)` the share is `|1 − q| / (1 + q)`.
+///
+/// Each length is its point's own gap and that greatest share of the weights.
+/// The share is nought, to a rounding, where the weights are in one
+/// proportion, and where the side is one point.
+///
+/// `q` divides within a side, so a side's own scale cancels and only weights
+/// of *one* side can leave the scalar's range. A `q` that overflows gives a
+/// share that is no number, which decides nothing, so the net is not closed;
+/// one that underflows gives the whole of `|P_j − P_k|`. A quotient that lost
+/// digits below the least normal number needs a factor past the greatest to
+/// bring `q` near one, so no torn side reads as a small share.
+///
+/// Of a weight that is an interval the share encloses every member's, so a
+/// net closes only where each member's seam does.
+pub(crate) fn sides_apart<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<Vec<T>> {
+    let (count, step, across) = sides(payload, channel)?;
+    let gaps = side_gaps(payload, channel)?;
+    let (control, weights) = (payload.control(), payload.held_weights());
+    let pair = |j: usize| (weights[j * step], weights[j * step + across]);
+    // Weights that are one number each side leave no share, and the points'
+    // gaps are read as they are.
+    if (0..count).all(|j| geom_core::is_exact_zero(pair(j).0 - pair(j).1)) {
+        return Some(gaps.collect());
+    }
+    let degree = match channel {
+        crate::ChartAxis::U => payload.knot_values_v().degree(),
+        crate::ChartAxis::V => payload.knot_values_u().degree(),
+    };
+    let share = (0..count)
+        .flat_map(|j| (j + 1..count.min(j + degree + 1)).map(move |k| (j, k)))
+        .map(|(j, k)| {
+            let ((aj, bj), (ak, bk)) = (pair(j), pair(k));
+            let q = (bk / bj) * (aj / ak);
+            (T::one() - q).abs() / (T::one() + q) * control[j * step].distance(control[k * step])
+        })
+        .fold(T::zero(), |most, share| most.max(share));
+    Some(gaps.map(|gap| gap + share).collect())
 }
 
 /// The SECOND component of [`chart_stretch_sup`] alone — `sup |S_v|`,
@@ -20374,12 +20468,12 @@ mod check_4_class_rows {
 /// Limb 2's round memo (`limb2_memo`): a hit is the miss's bits, and a
 /// changed input misses.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Point3, Real, Vec3};
+    use geom_core::{Band, Bounds, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.
@@ -20667,6 +20761,90 @@ mod limb2_memo_rows {
             let missed = ask(&base_net, &form, cone, Parts::Each(4), &[0.5]);
             assert!(missed, "a cone's conversion on {locus:?} misses");
         }
+    }
+
+    /// **Two readings whose operands have the same ends and other
+    /// expressions share no round.** Over a box a leaning wall's axis
+    /// turns with an angle, once a parameter's expression and once an
+    /// opaque value of the same bracket. Every number stored of the two
+    /// walls has the same ends, and the twin limb 2 forms of each in the
+    /// scalar differs: its reference is a coordinate axis less its part
+    /// along the wall's, which the angle enters more than once.
+    /// Read after the first, the second is its own fresh reading. Red
+    /// under a key of the operands' ends alone, which serves the second
+    /// the first's hull, of a twin that is not its own.
+    #[test]
+    fn operands_with_equal_ends_and_other_expressions_share_no_round() {
+        use geom_core::sym::{ParamSymbol, with_session};
+        use geom_core::{Interval, Sym, SymBudget};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((fresh, first, after), _) = with_session(budget, || {
+            let (lo, hi) = (0.5, 0.625);
+            let over = Interval::from_bounds(lo, hi);
+            let angle = Sym::param_over(ParamSymbol::new(0xc0), over, lo, hi);
+            let blind = Sym::opaque(over);
+            let n = |v: f64| <Sym<Interval> as Real>::from_f64(v);
+            // The frame at one member, each number that turns with the
+            // angle then read over the box.
+            let (at, lean) = (0.55_f64, 0.3_f64);
+            let member = geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(at.sin() * lean.cos(), lean.sin(), at.cos() * lean.cos()),
+                Vec3::new(at.cos(), 0.0, -at.sin()),
+            )
+            .fixture_at(Interval::from_f64);
+            let key = |x: Interval| x.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits()));
+            let wall = |angle: Sym<Interval>| Surface::Cylinder {
+                frame: member.fixture_at(|v| {
+                    let (w, u, q) = (member.axis(), member.u_ref(), member.v_ref());
+                    let (sin, cos) = (angle.sin(), angle.cos());
+                    [
+                        (w.x, sin * n(lean.cos())),
+                        (w.z, cos * n(lean.cos())),
+                        (u.x, cos),
+                        (u.z, n(0.0) - sin),
+                        (q.x, sin * n(-lean.sin())),
+                        (q.z, cos * n(-lean.sin())),
+                    ]
+                    .into_iter()
+                    .find(|&(number, _)| key(number) == key(v))
+                    .map_or_else(
+                        || n(geom_core::SpanLocate::middle(v).unwrap()),
+                        |(_, turned)| turned,
+                    )
+                }),
+                radius: geom::Radius::fixture(WALL, geom_core::Tol::witness())
+                    .lifted(&geom_core::lift::Stated(&n)),
+            };
+            let (told, untold) = (wall(angle), wall(blind));
+            let ends = |s: &Surface<Sym<Interval>>| {
+                geom_core::scalar_map::numbers(s)
+                    .iter()
+                    .map(|x| x.ends().map(geom_core::Ends::pair))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ends(&told), ends(&untold), "one key by the operands' ends");
+            let (rim, _) = rim_at(1.25, n);
+            // The numbers the reading states; its offset's node is
+            // minted per reading.
+            let reading = |s: &Surface<Sym<Interval>>| {
+                let locus = crate::pcurve_cache::Limb2Locus::Face;
+                limb2_offset_sup(&rim, (n(0.2), n(2.9)), s, locus, band)
+                    .map(|r| format!("{} {:?} {:?}", r.upper(), r.size, r.uncleared))
+                    .expect("a rim and a wall are read")
+            };
+            limb2_memo::clear();
+            let fresh = reading(&untold);
+            limb2_memo::clear();
+            let first = reading(&told);
+            (fresh, first, reading(&untold))
+        });
+        assert_ne!(fresh, first, "the two are read apart");
+        assert_eq!(after, fresh, "the second reading is its own");
     }
 
     /// **A memo hit is the fresh compute, bit for bit, and every input

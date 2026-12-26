@@ -880,8 +880,8 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipsePairUnbuilt,
-            EllipseContainmentUnbuilt, NonSimple,
+            EllipseBelowSceneResolution, MeetingUndecided,
+            MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -3162,6 +3162,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::OpenConicChord {
                     face,
                     conic: geom_brep::OpenConic::Hyperbola,
+                    source: geom_brep::ConicArcError::SpansUnsettled,
                 },
             ),
             (
@@ -5367,10 +5368,20 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipsePairUnbuilt",
-            E::EllipsePairUnbuilt {
+            "MeetingUndecided",
+            E::MeetingUndecided {
                 first: a,
                 second: b,
+                smooth: true,
+                source: named(geom_brep::EdgePairPose::CoplanarSubSide.erased()),
+            },
+        ),
+        (
+            "MeetingUnread",
+            E::MeetingUnread {
+                first: a,
+                second: b,
+                why: profile::PairUnread::Kind,
             },
         ),
         (
