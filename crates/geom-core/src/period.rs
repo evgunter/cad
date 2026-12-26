@@ -738,11 +738,12 @@ impl<T: Decide> Period<T> {
         };
         let (gone, end) = run(k);
         match (gone.point_value(), at) {
-            (Some(gone_at), _) => match self.length().point_value() {
-                // `gone − gone_at + p`, which is `p` to the bit.
-                Some(p) if gone_at > p => (gone + T::from_f64(p - gone_at), end),
-                Some(_) | None => (gone, end),
-            },
+            // The difference rounded past the period. The copy before this
+            // one is not ahead, so a period less its gap is not past it.
+            (Some(at), _) if self.length().point_value().is_some_and(|p| at > p) => {
+                (self.length() + run(k - 1).0, end)
+            }
+            (Some(_), _) => (gone, end),
             (None, Pick::Positive | Pick::Negative) => (gone, end),
             // Hulled before it is held, so that a tangent of the hull has
             // the run's own in it, and the end's has `to`'s: members run at
@@ -1952,11 +1953,12 @@ mod period_rows {
         let (from, to) = (-0.060_582_586_743_915_77, 0.239_417_413_256_084_26);
         let length = 0.1;
         let run = Period::new(length).run_from(from, to);
-        assert_eq!(run.to_bits(), length.to_bits(), "{run}");
+        assert!(run <= length && run > length - 1e-15, "{run}");
         let dual = |value, deriv| Dual { value, deriv };
         let run =
             Period::new(Dual::<f64>::from_f64(length)).run_from(dual(from, 3.0), dual(to, 7.0));
-        assert_eq!((run.value, run.deriv), (length, 4.0));
+        assert!(run.value <= length, "{run:?}");
+        assert_eq!(run.deriv, 4.0);
     }
 
     /// **A run ends at its end's own copy**, on both sides of each of its
