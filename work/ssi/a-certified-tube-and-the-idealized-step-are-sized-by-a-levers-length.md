@@ -2,11 +2,12 @@
 id: a-certified-tube-and-the-idealized-step-are-sized-by-a-levers-length
 kind: issue
 title: A certified tube's radius ladder and the idealized step are sized by a lever's length
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [sizes-are-read-back-out-of-extent-levers, diameter-levers-of-a-datum-read-at-a-point]
+branch: ssi/edge-reads-its-row
 ---
 
 
