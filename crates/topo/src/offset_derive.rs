@@ -4,8 +4,8 @@
 //!
 //! An edge between a moved surface and a distinct surface, held or
 //! moved, is their **section** ([`section_closed`] through the section
-//! value's closed forms, [`section_marched`] through its marched
-//! components, [`SectionLane`] for a plane against a spline wall), seeded by
+//! value's closed forms, [`section_components`] through its components,
+//! marched or an open conic's arcs, [`SectionLane`] for a plane against a spline wall), seeded by
 //! the old carrier for branch and sense. A moved corner is a **root**
 //! of a surface meeting it along an edge meeting it ([`analytic_root`],
 //! [`SectionLane`]'s spline root): the corner lies on every surface
@@ -116,10 +116,10 @@ pub enum SectionVerdict {
     /// distance between them.
     BranchesTied,
     /// The old edge's quarter points lie nearest different components of
-    /// the marched section: the edge continues as no one of them, as
-    /// where a loop has parted in two ([`section_marched`]).
+    /// the section: the edge continues as no one of them, as
+    /// where a loop has parted in two ([`section_components`]).
     BranchesPart,
-    /// The section value's marched components could not be carried,
+    /// The section value's components could not be carried,
     /// verbatim.
     Carry(geom_brep::CarryError),
     /// Of two branches of the section, neither was shown to pass nearer the
@@ -152,11 +152,11 @@ pub enum SectionVerdict {
         /// What the door could not do.
         what: &'static str,
     },
-    /// The moved pair meets in a plane×cone parabola or hyperbola this
-    /// lane has no arc of: its exact arc (`geom_brep`'s C1) did not mint,
-    /// or the edge was derived as a line of the pair through the apex and
-    /// its own span reads the conic (`replace_face`'s
-    /// `pair_over_its_span`).
+    /// The moved pair meets in a plane×cone parabola or hyperbola, which
+    /// has no whole carrier, where the edge was read as a line: a line pair
+    /// through the apex whose own span reads the conic (`replace_face`'s
+    /// `pair_over_its_span`), or a reading of the closed forms alone
+    /// ([`section_closed`]).
     OpenConic {
         /// The conic.
         conic: geom_brep::OpenConic,
@@ -202,7 +202,7 @@ impl SectionVerdict {
             ),
             Self::Carry(e) => write!(
                 f,
-                "the marched section could not be carried: {}",
+                "the moved surfaces' section could not be carried: {}",
                 geom_brep::recourse::read_at(e, at)
             ),
             Self::BranchUnfound => f.write_str(
@@ -227,7 +227,7 @@ impl SectionVerdict {
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
-                "the moved surfaces meet in {}, whose arc along the edge this offset cannot write",
+                "the moved surfaces meet in {}, which the edge, read as a line, does not follow",
                 conic.named()
             ),
         }
@@ -262,7 +262,7 @@ pub enum ValueAnswer {
     /// The pose is the general rung's: a component marched or fitted by
     /// its own reading, components only the march lists, or a closed-form
     /// door routing the pose to the general rung. [`section_closed`]'s
-    /// answer, which [`section_of`] serves through [`section_marched`]
+    /// answer, which [`section_of`] serves through [`section_components`]
     /// where its scalar has the march.
     GeneralRung,
     /// A component the value mints no carrier for, for the reason given:
@@ -1138,8 +1138,7 @@ fn nearest<T: geom::StoresFoot>(
 /// where they agree. A coaxial cone × cylinder's circles are the value's,
 /// its pose read at `region`'s ball from the apex. Plane × cone is read
 /// at `region` from the apex and taken as its closed form states it
-/// ([`plane_cone_carriers`]), a parabola or a hyperbola as its exact arc
-/// over `region`'s ball ([`open_conic_run`]).
+/// ([`plane_cone_carriers`]).
 pub(crate) fn section_closed<T: geom::StoresFoot>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -1149,8 +1148,7 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let candidates = match closed_candidates(new, held, old, span, region, extent, band) {
-        Ok(Ok(Candidates::Among(candidates))) => candidates,
-        Ok(Ok(Candidates::Picked(run))) => return Ok(Ok(run)),
+        Ok(Ok(candidates)) => candidates,
         Ok(Err(verdict)) => return Ok(Err(verdict)),
         Err(geom_brep::SectionError::Escalated(margin)) => return Err(margin.reading()),
         Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
@@ -1163,15 +1161,6 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
         Err(v) => return Ok(Err(v)),
     };
     running_with(chosen, old, span, band)
-}
-
-/// What [`closed_candidates`] hands [`section_closed`].
-enum Candidates<T: Real> {
-    /// The section's branches, to pick among.
-    Among(Vec<Branch<T>>),
-    /// The one carrier, its branch picked at the old edge's middle and
-    /// running with it ([`open_conic_run`]).
-    Picked(Curve3<T>),
 }
 
 /// Each of `carriers` as the branch it is on its whole.
@@ -1189,7 +1178,7 @@ fn closed_candidates<T: Decide>(
     region: &geom_brep::Reach<T>,
     extent: geom_core::Lever<T>,
     band: Band,
-) -> Result<Result<Candidates<T>, SectionVerdict>, geom_brep::SectionError> {
+) -> Result<Result<Vec<Branch<T>>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
     // `region` is the ball the moved edge can occupy (`replace_face`'s
@@ -1202,22 +1191,16 @@ fn closed_candidates<T: Decide>(
     };
     // Plane × cone is read at `region` levered from the apex, as
     // `route_pose` reads it, not over the value's ball of it.
-    let plane_cone = match (new.kind(), held.kind()) {
-        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => Some((new, held)),
-        (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => Some((held, new)),
-        _ => None,
-    };
-    if let Some((plane, cone)) = plane_cone {
-        return Ok(match c5::plane_cone_section(plane, cone, region, band)? {
-            geom_brep::PlaneConeSection::OpenConic(section) => {
-                open_conic_run(&section, (old, span), region.ball(), band)
-                    .map_err(geom_brep::SectionError::Escalated)?
-                    .map(Candidates::Picked)
-            }
-            section => plane_cone_carriers(&section)
-                .map(whole)
-                .map(Candidates::Among),
-        });
+    match (new.kind(), held.kind()) {
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => {
+            return c5::plane_cone_section(new, held, region, band)
+                .map(|section| plane_cone_carriers(&section).map(whole));
+        }
+        (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => {
+            return c5::plane_cone_section(held, new, region, band)
+                .map(|section| plane_cone_carriers(&section).map(whole));
+        }
+        _ => {}
     }
     let door = match geom_brep::pair_section(
         new,
@@ -1226,7 +1209,7 @@ fn closed_candidates<T: Decide>(
         None::<geom_core::NoLane>,
         band,
     )? {
-        SectionRead::Built(section) => return Ok(listed(&section).map(Candidates::Among)),
+        SectionRead::Built(section) => return Ok(listed(&section)),
         SectionRead::Elsewhere(ClosedDoor::Unclassified { why, .. }) => {
             return Ok(Err(SectionVerdict::Unclassified {
                 kinds: (new.kind(), held.kind()),
@@ -1268,64 +1251,14 @@ fn closed_candidates<T: Decide>(
                 (_, false) => Err(SectionVerdict::Tangent),
             }
         }
-    }
-    .map(Candidates::Among))
-}
-
-/// **An open conic's arc over `region`, on the branch the old edge's
-/// middle stands beside and running with the old edge**: minted exactly
-/// ([`geom_brep::ConicBranch::arc`]), its sense read at the middle's own
-/// height on the branch. The middle beside neither of a hyperbola's
-/// branches is [`SectionVerdict::BranchesTied`], a region holding none of
-/// the branch [`SectionVerdict::NoBranch`], and an arc that does not mint
-/// [`SectionVerdict::OpenConic`].
-fn open_conic_run<T: Decide>(
-    section: &geom_brep::OpenConicSection<T>,
-    (old, (t0, t1)): (&Curve3<T>, (T, T)),
-    region: geom_brep::ExtentBall<T>,
-    band: Band,
-) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
-    use geom_brep::ConicArcError;
-    let (mid, tangent) = old.ders1(geom::mid_param(t0, t1));
-    let refused = |why| match why {
-        ConicArcError::Escalated(source) => Err(source),
-        ConicArcError::SeedBetweenBranches => Ok(Err(SectionVerdict::BranchesTied)),
-        ConicArcError::WindowOffSection { .. }
-        | ConicArcError::EmptyWindow
-        | ConicArcError::NotFinite
-        | ConicArcError::SpansUnsettled
-        | ConicArcError::Carrier(_) => Ok(Err(SectionVerdict::OpenConic {
-            conic: section.conic(),
-        })),
-    };
-    let branch = match section.branch_at(mid, band) {
-        Ok(branch) => branch,
-        Err(why) => return refused(why),
-    };
-    let Some((lo, hi)) = branch.window_over(region, band) else {
-        return Ok(Err(SectionVerdict::NoBranch));
-    };
-    let along = branch.tangent(branch.height(mid));
-    let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
-    let (from, to) = match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
-        .map_err(Escalation::erased)?
-    {
-        Sign::Positive => (lo, hi),
-        Sign::Negative => (hi, lo),
-        Sign::Zero => {
-            return Ok(Err(SectionVerdict::Unsupported {
-                what: "the section crosses the old edge rather than running along it",
-            }));
-        }
-    };
-    branch.arc(from, to, band).map(Ok).or_else(refused)
+    })
 }
 
 /// **The carriers a plane × cone pose's closed form states**: the two
 /// generators through the apex, each once, or the conic loop; a tangent
 /// generator is [`SectionVerdict::Tangent`], the apex alone
-/// [`SectionVerdict::NoBranch`]. A parabola or a hyperbola has no whole
-/// carrier, only arcs ([`open_conic_run`]): [`SectionVerdict::OpenConic`].
+/// [`SectionVerdict::NoBranch`], and a parabola or a hyperbola
+/// [`SectionVerdict::OpenConic`].
 fn plane_cone_carriers<T: Real>(
     section: &geom_brep::PlaneConeSection<T>,
 ) -> Result<Vec<Curve3<T>>, SectionVerdict> {
@@ -1434,11 +1367,12 @@ pub(crate) fn node_near<T: Decide>(
 // work-bound: unspendable — every step is taken, and which lap the span ends on is read off them
 const SPAN_STEPS: u32 = 8;
 
-/// **The section's marched component that continues the old edge**, run
+/// **The component of the section that continues the old edge**, run
 /// with it, and the parameters its ends' feet stand at: the section value
 /// of the moved analytic surfaces `new` and `held`, read over the ball
 /// about `region` and carried whole ([`geom_brep::PairSection::carry`]),
-/// its closed forms among its components.
+/// its closed forms among its components: a marched section's, or a plane
+/// and a cone's open conic, whose arcs over the ball need no `march`.
 ///
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
@@ -1448,7 +1382,8 @@ const SPAN_STEPS: u32 = 8;
 /// of the two surfaces' normals, which an offset keeps, and the crossings
 /// either side of one run the other way ([`Passing::back`]). Of the
 /// candidates the nearest is taken, two left in contention refusing as
-/// [`nearest`]'s do. None running with the edge is
+/// [`nearest`]'s do; a component whose way is not read refuses unless it
+/// stands decidedly farther than that one. None running with the edge is
 /// [`SectionVerdict::NoBranch`]. How far one may stand is the ball's own
 /// bound: it is the old edge's, inflated by how far the section may slide
 /// (`replace_face`'s `moved_region`), and lists nothing past it.
@@ -1456,7 +1391,7 @@ const SPAN_STEPS: u32 = 8;
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
-fn section_marched<T: geom_brep::ScalarLanes>(
+fn section_components<T: geom_brep::ScalarLanes>(
     march: Option<impl geom_brep::SsiLaneOf<T>>,
     (new, held): (&Surface<T>, &Surface<T>),
     (old, span): (&Curve3<T>, (T, T)),
@@ -1521,7 +1456,7 @@ struct Passing<T: Real> {
 
 /// **The component continuing the old edge at one point** of it, `(p, d)`
 /// the point and the tangent there, and whether it is run back
-/// ([`section_marched`] states the rule).
+/// ([`section_components`] states the rule).
 fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
     (a, b): (&Surface<T>, &Surface<T>),
@@ -1554,27 +1489,33 @@ fn continuing_at<T: geom::StoresFoot>(
         return Ok(Err(SectionVerdict::Tangent));
     };
     let mut passing = Vec::with_capacity(components.len());
+    let mut unread: Vec<(T, Result<SectionVerdict, Indeterminate>)> = Vec::new();
     for (component, c) in components.iter().enumerate() {
         let (t, gap) = passes_nearest(c.carrier(), c.span(), p, band);
         let (q, tangent) = c.carrier().ders1(t);
-        let Some(its_back) = turn_of(tangent, q)? else {
-            return Ok(Err(SectionVerdict::Tangent));
+        // Whether it runs with the old edge once turned alike, and is run
+        // back to: `None` for a crossing beside it.
+        let sense = || -> Result<Result<Option<bool>, SectionVerdict>, Indeterminate> {
+            let Some(its_back) = turn_of(tangent, q)? else {
+                return Ok(Err(SectionVerdict::Tangent));
+            };
+            let back = its_back != old_back;
+            let cosine = along(if back { -tangent } else { tangent }, d);
+            let with = decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+                .map_err(Escalation::erased)?
+                == Sign::Positive;
+            Ok(Ok(with.then_some(back)))
         };
-        let back = its_back != old_back;
-        let cosine = along(if back { -tangent } else { tangent }, d);
-        // Not decided with the old edge, it is a crossing beside it.
-        // question-mark: not-a-search — every component's sense is needed.
-        if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
-            .map_err(Escalation::erased)?
-            != Sign::Positive
-        {
-            continue;
+        match sense() {
+            Ok(Ok(Some(back))) => passing.push(Passing {
+                component,
+                gap,
+                back,
+            }),
+            Ok(Ok(None)) => {}
+            Ok(Err(verdict)) => unread.push((gap, Ok(verdict))),
+            Err(escalated) => unread.push((gap, Err(escalated))),
         }
-        passing.push(Passing {
-            component,
-            gap,
-            back,
-        });
     }
     let cmp = |x: &Passing<T>, y: &Passing<T>| {
         decide(
@@ -1586,7 +1527,14 @@ fn continuing_at<T: geom::StoresFoot>(
     };
     let best = match argmin_decided(passing, cmp, FreeOf::Nothing) {
         Ok(Some(best)) => best,
-        Ok(None) => return Ok(Err(SectionVerdict::NoBranch)),
+        Ok(None) => {
+            return unread
+                .into_iter()
+                .next()
+                .map_or(Ok(Err(SectionVerdict::NoBranch)), |(_, unsaid)| {
+                    unsaid.map(Err)
+                });
+        }
         Err(unpicked) => {
             return match unpicked.carried() {
                 Ok(diag) => Err(diag),
@@ -1595,6 +1543,20 @@ fn continuing_at<T: geom::StoresFoot>(
             };
         }
     };
+    // A component whose own way is not read is no matter where it stands
+    // decidedly farther than the one picked.
+    for (gap, unsaid) in unread {
+        // question-mark: not-a-search — every one has to stand farther.
+        let farther = decide(
+            OffsetDeriveRead::SectionBranch,
+            Margin::of(gap - best.gap),
+            band,
+        )
+        .map_err(Escalation::erased)?;
+        if farther != Sign::Positive {
+            return unsaid.map(Err);
+        }
+    }
     Ok(Ok((best.component, best.back)))
 }
 
@@ -1671,8 +1633,8 @@ pub(crate) struct Sectioned<T: Real> {
     pub(crate) carrier: Curve3<T>,
     pub(crate) iso: Option<SectionIso<T>>,
     /// The carrier's parameters under the old edge's ends, where the
-    /// section is a marched one's component ([`section_marched`]), whose
-    /// carrier runs on past the edge.
+    /// section is read off its components ([`section_components`]), whose
+    /// carriers run on past the edge.
     pub(crate) over: Option<(T, T)>,
 }
 
@@ -1689,8 +1651,8 @@ pub(crate) struct SectionIso<T: Real> {
 /// **The section of two surfaces nearest a seed carrier, running with
 /// it**: the plane × spline-wall section where one is a plane and the
 /// other a spline chart, the two-wall section where both are spline
-/// charts, and [`section_closed`] otherwise, or [`section_marched`]
-/// where the section is no closed form's. The seed `old` on `span`
+/// charts, and [`section_closed`] otherwise, or [`section_components`]
+/// where the section is no whole closed form's. The seed `old` on `span`
 /// picks the branch and the sense, and nothing else: the carrier is the
 /// section's own. `lane` is asked only for a spline pair, so a scalar
 /// that holds none refuses only there, in the caller's words. `general`
@@ -1755,8 +1717,9 @@ pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<
                 section_closed(a, b, (old, span), region, extent, band).map_err(&esc)?,
                 general,
             ) {
-                (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), march @ Some(_)) => {
-                    section_marched(march, (a, b), (old, span), region, band).map_err(esc)?
+                (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), march @ Some(_))
+                | (Err(SectionVerdict::OpenConic { .. }), march) => {
+                    section_components(march, (a, b), (old, span), region, band).map_err(esc)?
                 }
                 (closed, _) => closed.map(bare),
             }

@@ -404,7 +404,14 @@ fn a_wedge_cap_moved_into_its_cone_builds_on_the_hyperbola() {
     for &cap in &caps {
         let mut work = body.clone();
         let signed = body.get_face(cap).unwrap().sense.signed(-d);
-        topo::replace_face_offset(&mut work, cap, signed, Tol::witness(), geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut work,
+            cap,
+            signed,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "cap {cap:?} moves in: {}",
                 e.render(geom_brep::recourse::Reading::Build)
@@ -432,8 +439,14 @@ fn a_cap_through_the_apex_moved_off_it_refuses_at_the_corner() {
     for &cap in &wedge_caps(&body) {
         let mut work = body.clone();
         let d = body.get_face(cap).unwrap().sense.signed(-0.05);
-        let err = topo::replace_face_offset(&mut work, cap, d, Tol::witness())
-            .expect_err("the corner at the apex has two places to go");
+        let err = topo::replace_face_offset(
+            &mut work,
+            cap,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect_err("the corner at the apex has two places to go");
         assert!(
             !matches!(err, topo::ReplaceFaceError::EdgeSection { .. }),
             "cap {cap:?}: the edges plan, and the corner refuses: {err:?}"
@@ -459,7 +472,14 @@ fn a_wedges_charts_moved_in_together_build_on_two_hyperbolas() {
             distance: f.sense.signed(-t),
         })
         .collect();
-    topo::offset_surfaces_together(&mut body, &moves, band(), Tol::witness()).unwrap_or_else(|e| {
+    topo::offset_surfaces_together(
+        &mut body,
+        &moves,
+        band(),
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
         panic!(
             "the wedge's charts move together: {}",
             e.render(geom_brep::recourse::Reading::Build)

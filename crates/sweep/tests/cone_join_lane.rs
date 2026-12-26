@@ -1228,12 +1228,13 @@ fn a_chamfered_hex_nut_moves_in_to_a_smaller_nut() {
     }
     let moves: Vec<_> = charts.into_iter().map(|(_, chart)| chart).collect();
     let band = geom_core::Band::linear(tol).unwrap();
-    topo::offset_surfaces_together(&mut nut, &moves, band, tol).unwrap_or_else(|e| {
-        panic!(
-            "the nut's charts move in together: {}",
-            e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    topo::offset_surfaces_together(&mut nut, &moves, band, tol, geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the nut's charts move in together: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     let got = topo::test_support::pinned_volume(
         "the smaller nut",
         &finished("the smaller nut", nut, tol),
@@ -1253,5 +1254,58 @@ fn a_chamfered_hex_nut_moves_in_to_a_smaller_nut() {
         "the smaller nut: {} ± {:e} against {want}",
         got.volume,
         got.volume_pad
+    );
+}
+
+/// **A chamfered hex nut shells**, a wall `t` thick inside every face: the
+/// nut less the nut [`a_chamfered_hex_nut_moves_in_to_a_smaller_nut`]
+/// builds. A shell of faces square to, along or about one axis moves them
+/// through the axial door, whose corner between two flats and the chamfer
+/// is where the flats' own line meets the cone.
+#[test]
+fn a_chamfered_hex_nut_shells() {
+    let tol = Tol::witness();
+    let (blank, hex) = nut_operands();
+    let nut = topo::intersect(&blank, &hex, tol)
+        .unwrap_or_else(|e| panic!("the nut builds: {e}"))
+        .body()
+        .expect("the nut is a body")
+        .body
+        .clone();
+    for t in [0.02, 0.05, 0.08] {
+        let hollow = topo::shell(&nut, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!(
+                "{t}: the nut shells: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let got = topo::test_support::pinned_volume("the hollow nut", &hollow.body, tol);
+        let inside = nut_volume(
+            1.0 - t,
+            1.0 - 2.0 * t,
+            0.95 + t - t * std::f64::consts::SQRT_2,
+        );
+        let want = nut_volume(1.0, 1.0, 0.95) - inside;
+        println!(
+            "[measured] the hollow nut, {t}: {} ± {:e} against {want}",
+            got.volume, got.volume_pad
+        );
+        assert!(
+            (got.volume - want).abs() <= got.volume_pad + 1e-9 + 10.0 * tol.eps(),
+            "the hollow nut, {t}: {} ± {:e} against {want}",
+            got.volume,
+            got.volume_pad
+        );
+    }
+    // The cavity's top rim, of radius `0.95 + t − t·√2`, passes its flats
+    // at `t = 0.05/(2 − √2)`, and its chamfer is six pieces from there on.
+    let thick = topo::shell(&nut, 0.1, tol, geom_core::WorkAllowance::ONE).map(|_| ());
+    let refusal = match thick {
+        Err(topo::ShellError::Face { error, .. }) => *error,
+        other => panic!("past the flats: got {other:?}"),
+    };
+    assert!(
+        matches!(refusal, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+        "past the flats: got {refusal:?}"
     );
 }

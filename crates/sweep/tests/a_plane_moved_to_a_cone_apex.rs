@@ -296,12 +296,10 @@ fn a_cap_moved_off_a_needle_apex_plans_on_the_hyperbola() {
         let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
         for d in [0.9 * eps, -0.9 * eps] {
             let moved = origin + normal * d;
-            let Surface::Cone {
-                frame, half_angle, ..
-            } = cone
-            else {
+            let Surface::Cone { frame, slope, .. } = cone else {
                 unreachable!("a cone")
             };
+            let (sin_a, cos_a) = slope.sin_cos();
             let apex = frame.origin();
             let moved_gap = (apex - moved).dot(normal);
             let (.., far) = nappe_starts(&cone, moved, normal);
@@ -311,13 +309,25 @@ fn a_cap_moved_off_a_needle_apex_plans_on_the_hyperbola() {
                  hyperbola starts {far:e} off the apex, past it"
             );
             let mut walls = 0;
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol, geom_core::WorkAllowance::ONE) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 assert!(
                     matches!(plan, Ok(None)),
                     "{face:?} by {d:e}, {edge:?}: got {plan:?}"
                 );
             }
-            for (edge, spec) in topo::offset_edge_specs_for_tests(&body, face, d, tol, geom_core::WorkAllowance::ONE) {
+            for (edge, spec) in topo::offset_edge_specs_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 let spec =
                     spec.unwrap_or_else(|e| panic!("{face:?} by {d:e}, {edge:?}: refused {e:?}"));
                 let geom::Curve3::Nurbs(arc) = spec.carrier.curve() else {
@@ -329,8 +339,7 @@ fn a_cap_moved_off_a_needle_apex_plans_on_the_hyperbola() {
                     let q = arc.eval(lo + (hi - lo) * f64::from(i) / 64.0);
                     let off = q - apex;
                     let along = off.dot(frame.axis());
-                    let wall = (off - frame.axis() * along).norm() * half_angle.cos()
-                        - along.abs() * half_angle.sin();
+                    let wall = (off - frame.axis() * along).norm() * cos_a - along.abs() * sin_a;
                     assert!(
                         wall.abs() <= eps && (q - moved).dot(normal).abs() <= eps,
                         "{face:?} by {d:e}, {edge:?}: the arc stands {wall:e} off the wall"

@@ -108,9 +108,11 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
   chord is the arc between two of them (`splitting/join.rs`
   `open_conic_pairs`). The readers past the chord, a half's edges and a
   section's turn, read it as any spline.
-- 2026-12-24 (`shell/open-conic-offset`): the per-chart and the general
-  offset doors carry it, through `offset_derive::section_closed`. The arc
-  runs over the ball the moved edge can occupy, on the branch the old
-  edge's middle stands beside. Two refusals stand behind it, neither of
-  them the arc's: `a-corner-at-a-cones-apex-ties-between-the-nappes` and
-  `a-chamfered-hex-nut-refuses-to-shell-at-the-axial-doors-corner`.
+- 2026-12-26 (`shell/open-conic-offset`): the per-chart and the general
+  offset doors carry it. The moved edge continues on the component of the
+  section value that `offset_derive::section_components` picks for a
+  marched section too, and once its corners are known the arc is minted
+  again between them (`replace_face::pair_over_its_span`). The axial door
+  takes a cone's corner between two planes along the axis, so a chamfered
+  hex nut shells. What still refuses is a corner at the apex itself:
+  `a-corner-at-a-cones-apex-ties-between-the-nappes`.

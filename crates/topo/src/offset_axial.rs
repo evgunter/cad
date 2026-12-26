@@ -33,13 +33,13 @@
 //! D-shaft            4 corners  3 [cylinder ∩ plane ∩ plane]
 //! bored box          8 corners  3 [plane ∩ plane ∩ plane]
 //!                    4 corners  2 [cylinder ∩ plane]
+//! chamfered hex nut  6 corners  3 [cone ∩ flat ∩ flat]
 //! ```
 //!
-//! There is no `plane ∩ curved ∩ curved` corner anywhere in it, and no
-//! corner with two axis-parallel planes holding the axis between them
-//! and a curved wall, so neither is built: both refuse typed
+//! There is no `plane ∩ curved ∩ curved` corner anywhere in it, so none
+//! is built: it refuses typed
 //! ([`ReplaceFaceError::TogetherAxialCorner`]) rather than being
-//! written on the presumption that something will need them.
+//! written on the presumption that something will need it.
 //!
 //! # Charts, not material
 //!
@@ -1995,7 +1995,9 @@ fn solve_corner<T: Decide>(
     // containing the axis the moment they are offset, so a corner they
     // meet is displaced OFF it. With BOTH moved caps here, the caps
     // jointly determine the corner's radial line and the circle
-    // supplies its station ([`cap_pair_corner`]); with ONE, the corner
+    // supplies its station ([`cap_pair_corner`]; a cone's LINE profile
+    // supplies it the same way, at a chamfered nut's corner between two
+    // flats); with ONE, the corner
     // keeps its own angular position on the moved circle — the carried
     // datum, the same one the sphere-seam mint below trusts — and the
     // cap fixes the azimuth through the shared meridian solve. With
@@ -2020,8 +2022,8 @@ fn solve_corner<T: Decide>(
                  determined",
             ));
         };
-        if let (Profile::Circle { .. }, &[cap0, cap1]) = (&only, &meridians[..]) {
-            // The meridian-pair arm. `None` says the moved caps meet ON
+        if let &[cap0, cap1] = &meridians[..] {
+            // The meridian-pair arm. `OnAxis` says the moved caps meet ON
             // the axis, so the corner is its pole — the one it already
             // was, or the one a move putting both caps back through the
             // axis brings it to — and the pole arm below answers it.
@@ -2352,9 +2354,9 @@ enum CapsMeet<T: Real> {
     OnAxis(MarginDiag),
 }
 
-/// **The rim corner a circle-profile wall shares with BOTH moved
-/// meridian caps** — the sphere lune's pole corner once its caps are
-/// offset.
+/// **The rim corner a wall shares with two moved planes parallel to the
+/// axis** — the sphere lune's pole corner once its caps are offset, and
+/// the corner two flats of a chamfered nut share with its cone.
 ///
 /// A partial revolve's two meridian caps contain the axis at rest and
 /// stop containing it when they are offset inward, so the corner that
@@ -2363,7 +2365,7 @@ enum CapsMeet<T: Real> {
 /// it, and that line is one radial fact plus one azimuth: `ρ = ρ_L` is
 /// exactly a cylinder's profile constraint, so the caps' joint
 /// constraint is DERIVED as that line and handed to the standard pair
-/// machinery against the circle — [`transversality`] levered by the
+/// machinery against the wall's profile — [`transversality`] levered by the
 /// corner's own arms, [`roots`]' closed form, the branch decided by
 /// [`nearest`] against the old corner. The azimuth is the line's own;
 /// no datum is carried, because the two caps leave nothing free.
@@ -2383,7 +2385,7 @@ fn cap_pair_corner<T: Decide>(
     vertex: VertexKey,
     surfaces: usize,
     old: (T, T),
-    circle: &Profile<T>,
+    profile: &Profile<T>,
     caps: ((Vec3<T>, T), (Vec3<T>, T)),
     arms: &[LeverBounds<T>],
     frame: &Frame<T>,
@@ -2447,13 +2449,13 @@ fn cap_pair_corner<T: Decide>(
     let e = (e1 * alpha + e2 * beta) / rho_line;
 
     // The caps' joint constraint as the profile line `ρ = ρ_L`, against
-    // the circle through the standard machinery.
+    // the wall's through the standard machinery.
     let wall = Profile::Line {
         n: (T::one(), T::zero()),
         c: rho_line,
     };
-    let det = transversality(&wall, circle)
-        .unwrap_or_else(|| unreachable!("a line and a circle always have a transversality"));
+    let det = transversality(&wall, profile)
+        .unwrap_or_else(|| unreachable!("a line has a transversality with any profile"));
     let mut resolvable = true;
     for &arm in arms {
         match crate::validate::decide_levered(
@@ -2475,21 +2477,21 @@ fn cap_pair_corner<T: Decide>(
         }
     }
     let nearest_root = if resolvable {
-        branch(&wall, circle, det, rho_old, h_old, band)?
+        branch(&wall, profile, det, rho_old, h_old, band)?
     } else {
         None
     };
     // A tangent meeting the solve cannot resolve, or whose roots tie,
     // is answered by its foot ([`tangent_foot`]).
-    let (rho, h) = match (nearest_root, tangent_foot(&wall, circle, band)?) {
+    let (rho, h) = match (nearest_root, tangent_foot(&wall, profile, band)?) {
         (Some(root), _) => root,
         (None, Some(foot)) => foot,
         (None, None) if resolvable => return Err(tie(vertex)),
         (None, None) => {
             return Err(refuse(
-                "the moved caps' meeting line does not cross the profile circle \
-                 transversally against the edges that end here — it is nearly tangent, or it \
-                 misses the circle",
+                "the moved caps' meeting line does not cross the wall's profile \
+                 transversally against the edges that end here — it is nearly tangent or \
+                 parallel, or it misses the wall",
             ));
         }
     };
@@ -2502,12 +2504,12 @@ fn cap_pair_corner<T: Decide>(
             });
         }
     }
-    // The root read back onto the circle it came from: the same shape
+    // The root read back onto the profile it came from: the same shape
     // as the corner solve's concurrence loop on its own pair, so it can
     // see only a root the quadratic lost to rounding, never a corner
     // off a surface — the full planes below and the edge layer are the
     // meters that can.
-    let gap = circle.residual(rho, h);
+    let gap = profile.residual(rho, h);
     match decide(OffsetAxialRead::Concurrence, Margin::of(gap), band) {
         Ok(Sign::Zero) => {}
         Ok(_) => {
