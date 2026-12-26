@@ -70,29 +70,32 @@ fn prism(plan: &[(f64, f64)]) -> Prism {
 
 /// Where a prism is touched, on its top.
 #[derive(Clone, Copy, Debug)]
-enum Touched {
+enum Stands {
     Corner(usize),
     /// Inside the edge from this corner to the next, this far along it.
     Edge(usize, f64),
     Inside(f64, f64),
 }
 
+/// How a face holds a point, where it does.
+type HoldOf = dyn Fn(&Flat) -> Option<Hold>;
+
 /// The faces of `prism` that hold the point `at`, each as `built` makes it,
 /// turned by `turn` about that point, which is then the origin.
 fn link(
     prism: &Prism,
-    at: Touched,
+    at: Stands,
     turn: impl Fn(Vec3<f64>) -> Vec3<f64>,
     built: impl Fn(&Planar<'_, f64>, Point3<f64>, &[Hold]) -> Result<Vec<FaceSector<f64>>, TouchUnread>,
 ) -> Result<Link<f64>, TouchUnread> {
     let n = prism.corners.len() / 2;
     let key = |k: usize| VertexKey::from(slotmap::KeyData::from_ffi(k as u64 + 1));
-    let (p, holds): (_, Box<dyn Fn(&Flat) -> Option<Hold>>) = match at {
-        Touched::Corner(k) => (
+    let (p, holds): (_, Box<HoldOf>) = match at {
+        Stands::Corner(k) => (
             prism.corners[k],
             Box::new(move |f| f.ring.contains(&k).then_some(Hold::Corner(key(k)))),
         ),
-        Touched::Edge(k, t) => {
+        Stands::Edge(k, t) => {
             let j = (k + 1) % n;
             (
                 prism.corners[k] + (prism.corners[j] - prism.corners[k]) * t,
@@ -102,7 +105,7 @@ fn link(
                 }),
             )
         }
-        Touched::Inside(x, y) => (
+        Stands::Inside(x, y) => (
             Point3::new(x, y, 0.0),
             Box::new(|f| (f.outward.z > 0.5).then_some(Hold::Inside)),
         ),
@@ -165,7 +168,7 @@ fn unit(r: &mut Rng) -> Vec3<f64> {
 
 /// A prism on a plan that is star-shaped about the origin, every gap between
 /// two corners under half a turn, and its reflex corners as they fall.
-fn drawn(r: &mut Rng) -> (Prism, Touched) {
+fn drawn(r: &mut Rng) -> (Prism, Stands) {
     let n = 3 + r.below(5);
     let plan: Vec<_> = (0..n)
         .map(|k| {
@@ -175,9 +178,9 @@ fn drawn(r: &mut Rng) -> (Prism, Touched) {
         })
         .collect();
     let touched = match r.below(3) {
-        0 => Touched::Corner(r.below(n)),
-        1 => Touched::Edge(r.below(n), r.range(0.2, 0.8)),
-        _ => Touched::Inside(0.0, 0.0),
+        0 => Stands::Corner(r.below(n)),
+        1 => Stands::Edge(r.below(n), r.range(0.2, 0.8)),
+        _ => Stands::Inside(0.0, 0.0),
     };
     (prism(&plan), touched)
 }
@@ -261,9 +264,9 @@ fn a_touch_that_pieces_leave_in_band_reads_by_whole_sectors() {
             (1.0 / 3.0_f64.sqrt()).acos() + lean,
         );
         let down = turned(Vec3::new(1.0, 0.0, 0.0), core::f64::consts::PI);
-        made(&square, Touched::Corner(2), &|v| down(up(v)), faces)
+        made(&square, Stands::Corner(2), &|v| down(up(v)), faces)
     };
-    let read = |lean: f64, at: Touched| {
+    let read = |lean: f64, at: Stands| {
         Faces::in_turn(
             |faces| match (corner(lean, faces), made(&square, at, &same, faces)) {
                 (Ok(corner), Ok(floor)) => rest::judge(&corner, &floor, band()),
@@ -271,7 +274,7 @@ fn a_touch_that_pieces_leave_in_band_reads_by_whole_sectors() {
             },
         )
     };
-    let off = |e: f64| Touched::Inside(e * band().zero(), 0.0);
+    let off = |e: f64| Stands::Inside(e * band().zero(), 0.0);
     let in_band: Vec<f64> = [0.5, 1.5, 3.0, 5.0]
         .into_iter()
         .filter(|&e| {
@@ -282,7 +285,7 @@ fn a_touch_that_pieces_leave_in_band_reads_by_whole_sectors() {
     for at in in_band
         .into_iter()
         .map(off)
-        .chain([Touched::Inside(0.1, 0.0)])
+        .chain([Stands::Inside(0.1, 0.0)])
     {
         let stood = read(0.0, at);
         assert!(
@@ -291,6 +294,6 @@ fn a_touch_that_pieces_leave_in_band_reads_by_whole_sectors() {
         );
         assert_eq!(read(1.0, at), TouchVerdict::Crossing, "{at:?}, leaning in");
     }
-    let at_the_edge = Touched::Inside(1.0 - 3.0 * band().zero(), 0.0);
+    let at_the_edge = Stands::Inside(1.0 - 3.0 * band().zero(), 0.0);
     assert!(matches!(read(0.0, at_the_edge), TouchVerdict::Unread(_)));
 }

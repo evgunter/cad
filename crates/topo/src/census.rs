@@ -469,6 +469,8 @@ geom_core::decisions! {
         CurvedResidual,
         /// Two sheets share a run.
         SheetRun,
+        /// Whether a touch along a line is read by its wedges alone.
+        WedgesAlone,
         /// Which way over a face a wall of an edge in it leans.
         WallOver,
         /// Which side of a wall an edge is on.
@@ -487,6 +489,8 @@ geom_core::decisions! {
         /// Whether a vertex beside a face two solids rest on is in front of
         /// its plane.
         PastASeat,
+        /// Whether a face beside one that two solids rest on lies behind it.
+        BehindASeat,
         /// A vertex a record names is on the face.
         ConfirmVertexFace,
         /// An edge a record names is on the face.
@@ -1644,7 +1648,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         &mut confirmed,
     );
     declared.forget_unmet(body, &geo, band, &confirmed);
-    inside_edges::vouch_edge_face_points(body, &geo, &declared, contacts, band);
+    inside_edges::vouch_edge_face_points(body, &geo, &declared, band);
     // What a solid does to itself is no question of what a door made.
     if made.is_none() {
         sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
@@ -1940,15 +1944,32 @@ impl Declared {
             ) else {
                 continue;
             };
-            let behind = |v: &VertexKey| {
-                seat.boundary.contains(v)
-                    || geo.vmap.get(v).is_some_and(|&p| {
-                        let front = Margin::of(geom::plane_offset(seat.origin, out.vec(), p));
-                        matches!(
-                            decide(CensusRead::PastASeat, front, band),
-                            Ok(Sign::Zero | Sign::Negative)
-                        )
-                    })
+            // Whether `v` is in front of the seat, and not on it or behind it.
+            let in_front = |v: &VertexKey| {
+                let Some(&p) = geo.vmap.get(v) else {
+                    return Err(k_stats::AttemptEnd::Unread);
+                };
+                let front = Margin::of(geom::plane_offset(seat.origin, out.vec(), p));
+                Ok(decide(CensusRead::PastASeat, front, band)? == Sign::Positive)
+            };
+            // A face that no vertex decides in front, and one in band, is not
+            // shown behind: the sides beside it are read, which every member
+            // of a box may have read.
+            let behind = |h: &FaceGeo<T>| {
+                let shown = k_stats::read_in_turn(CensusRead::BehindASeat, [true, false], |read| {
+                    let mut others = h.boundary.iter().filter(|v| !seat.boundary.contains(v));
+                    let said = if read {
+                        others.try_fold(Sign::Positive, |said, v| {
+                            in_front(v).map(|past| if past { Sign::Negative } else { said })
+                        })
+                    } else {
+                        Ok(Sign::Negative)
+                    };
+                    Ok::<_, core::convert::Infallible>(
+                        said.map_err(|ending| Ended { ending, report: () }),
+                    )
+                });
+                matches!(shown, Ok(Ok(Sign::Positive)))
             };
             let beside: BTreeSet<FaceKey> = seat
                 .boundary
@@ -1958,7 +1979,7 @@ impl Declared {
                 .copied()
                 .collect();
             for face in geo.faces.iter().filter(|h| beside.contains(&h.key)) {
-                if face.key != g && face.polygon && face.boundary.iter().all(behind) {
+                if face.key != g && face.polygon && behind(face) {
                     self.behind.insert((g, face.key));
                 }
             }
@@ -6989,31 +7010,55 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
             .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)))
     };
     let reaches = |face: Option<&FaceGeo<T>>, sheet: Vec3<T>| {
-        face.is_some_and(|face| {
-            let margin = Margin::of(run(face, sheet) - lever);
-            matches!(
-                decide(CensusRead::SheetRun, margin, band),
-                Ok(Sign::Positive | Sign::Zero)
-            )
-        })
-    };
-    for e in edges {
-        let w = match wedge(body, &EdgeAt::line(e), at, band) {
-            Ok(w) => w,
-            Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => return Ok(false),
-            Err(WedgeRefusal::Unread(_, why)) => return Err(why),
-        };
-        if !(reaches(planar_face(geo, e.f_plus), w.own)
-            && reaches(planar_face(geo, e.f_minus), w.next))
-        {
+        let Some(face) = face else {
             return Ok(false);
-        }
-    }
-    let Some(face) = face else {
-        return Ok(true);
+        };
+        let margin = Margin::of(run(face, sheet) - lever);
+        Ok::<_, AttemptEnd>(decide(CensusRead::SheetRun, margin, band)? != Sign::Negative)
     };
-    let ray = face.normal.cross(edges[0].dir.get()).normalize();
-    Ok(reaches(Some(face), ray) && reaches(Some(face), -ray))
+    let every_sheet_reaches = || -> Result<Result<bool, AttemptEnd>, TouchUnread> {
+        for e in edges {
+            let w = match wedge(body, &EdgeAt::line(e), at, band) {
+                Ok(w) => w,
+                Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => {
+                    return Ok(Err(AttemptEnd::Unread));
+                }
+                Err(WedgeRefusal::Unread(_, why)) => return Err(why),
+            };
+            for (f, sheet) in [(e.f_plus, w.own), (e.f_minus, w.next)] {
+                match reaches(planar_face(geo, f), sheet) {
+                    Ok(true) => {}
+                    short => return Ok(short),
+                }
+            }
+        }
+        let Some(face) = face else {
+            return Ok(Ok(true));
+        };
+        let ray = face.normal.cross(edges[0].dir.get()).normalize();
+        for sheet in [ray, -ray] {
+            match reaches(Some(face), sheet) {
+                Ok(true) => {}
+                short => return Ok(short),
+            }
+        }
+        Ok(Ok(true))
+    };
+    // The touch analysis can be asked at any member of a box, so it is what
+    // an undecided comparison leaves.
+    let read = k_stats::read_in_turn(CensusRead::WedgesAlone, [true, false], |compare| {
+        let alone = if compare {
+            every_sheet_reaches()?
+        } else {
+            Ok(false)
+        };
+        Ok(match alone {
+            Ok(true) => Ok(Sign::Positive),
+            Ok(false) => Ok(Sign::Negative),
+            Err(ending) => Err(Ended { ending, report: () }),
+        })
+    })?;
+    Ok(matches!(read, Ok(Sign::Positive)))
 }
 
 /// **The touch analysis's reading of edge `edge` lying in planar face

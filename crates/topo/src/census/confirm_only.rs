@@ -67,8 +67,8 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             &mut errors,
         );
         beside.forget_unmet(body, &geo, band, &errors);
-        super::inside_edges::vouch_edge_face_points(body, &geo, &beside, contacts, band);
-        super::inside_edges::vouch_recorded_crossings(body, &geo, &beside, contacts, band);
+        super::inside_edges::vouch_edge_face_points(body, &geo, &beside, band);
+        super::inside_edges::vouch_recorded_crossings(body, &geo, &beside, band);
         super::read_self_touches(
             body,
             &geo,

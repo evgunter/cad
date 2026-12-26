@@ -302,7 +302,18 @@ fn separates<T: Decide>(
     band: Band,
     errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
-    match geom_core::k_stats::decide_nonzero(read, Margin::sagitta(kappa, arm), band) {
+    positive(read, Margin::sagitta(kappa, arm), band, errors)
+}
+
+/// Whether `margin` is positive, a nonzero one by what it measures, or
+/// `None` with the escalation pushed.
+fn positive<T: Decide, A: geom_core::MarginTerms>(
+    read: PointTouchRead,
+    margin: Margin<T, A>,
+    band: Band,
+    errors: &mut impl TakesUndecided,
+) -> Option<bool> {
+    match geom_core::k_stats::decide_nonzero(read, margin, band) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
             errors.undecided(cause.erased());
@@ -860,16 +871,8 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
             // The centre stands off the plane by the distance the touch read
             // decided positive, so its side is decided with it.
             let offset = Margin::of(geom::plane_offset(origin, normal, center));
-            match geom_core::k_stats::decide_nonzero(PointTouchRead::Side, offset, band) {
-                Ok(side) => {
-                    let in_front = (side == geom_core::NonzeroSign::Positive) == along;
-                    Some((touch, Some(Sides::on_plane(in_front, convex))))
-                }
-                Err(cause) => {
-                    errors.undecided(cause.erased());
-                    None
-                }
-            }
+            let in_front = positive(PointTouchRead::Side, offset, band, errors)? == along;
+            Some((touch, Some(Sides::on_plane(in_front, convex))))
         };
     let read = match carriers {
         (

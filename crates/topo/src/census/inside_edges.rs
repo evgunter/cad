@@ -5,10 +5,10 @@
 use geom_core::{Band, Margin, Point3, Real};
 
 use super::{
-    CensusRead, ContactKind, ContactRecords, Declared, EdgesMeeting, EdgesUnread, Geo, Held,
-    Magnitude, MeetingAsked, PairFindings, TouchSite, TouchUnread, TouchVerdict, ValidationError,
-    census_entity_solid, census_fault, curved, edges_meet, ee_cross_point, planar_face, point,
-    self_link_verdict, witness,
+    CensusRead, Declared, EdgesMeeting, EdgesUnread, Geo, Held, Magnitude, MeetingAsked,
+    PairFindings, TouchSite, TouchUnread, TouchVerdict, ValidationError, census_entity_solid,
+    census_fault, curved, edges_meet, ee_cross_point, planar_face, point, self_link_verdict,
+    witness,
 };
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
@@ -50,15 +50,11 @@ impl<T: geom_brep::ScalarLanes> SelfTouch<T> {
         if self.solid != touch.solid {
             return false;
         }
-        match geom_core::k_stats::decide_magnitude_reported(
-            CensusRead::TouchesTogether,
-            Margin::norm3(self.at - touch.at),
-            band,
-        ) {
-            Ok((Magnitude::Positive, _)) => return false,
-            Ok((Magnitude::Zero, _)) => {}
-            Err(_) => {
-                self.keep(TouchUnread::InBand);
+        match self.at_one_point(touch, band) {
+            Ok(false) => return false,
+            Ok(true) => {}
+            Err(why) => {
+                self.keep(why);
                 return false;
             }
         }
@@ -74,6 +70,15 @@ impl<T: geom_brep::ScalarLanes> SelfTouch<T> {
             }
         }
         true
+    }
+
+    /// Whether `touch` is at this point.
+    fn at_one_point(&self, touch: &Self, band: Band) -> Result<bool, TouchUnread> {
+        let apart = Margin::norm3(self.at - touch.at);
+        let read = CensusRead::TouchesTogether;
+        let (apart, _) = geom_core::k_stats::decide_magnitude_reported(read, apart, band)
+            .map_err(|_| TouchUnread::InBand)?;
+        Ok(apart == Magnitude::Zero)
     }
 
     /// Leaves the point unread for `why`. Of several causes the first is
@@ -198,13 +203,9 @@ pub(super) fn vouch_edge_face_points<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    contacts: &ContactRecords,
     band: Band,
 ) {
-    for kind in contacts.kinds() {
-        let ContactKind::EdgeFace(e, f) = kind else {
-            continue;
-        };
+    for &(e, f) in &declared.ef {
         if geo.line_edge(e).is_some() && planar_face(geo, f).is_some()
             || body.get_edge(e).is_none()
             || body.get_face(f).is_none()
@@ -232,13 +233,9 @@ pub(super) fn vouch_recorded_crossings<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    contacts: &ContactRecords,
     band: Band,
 ) {
-    for kind in contacts.kinds() {
-        let ContactKind::EdgeEdge(a, b) = kind else {
-            continue;
-        };
+    for &(a, b) in declared.ee.iter().filter(|(a, b)| a < b) {
         let at_a_point = match edges_meet(body, geo, (a, b), MeetingAsked::Whether, band) {
             Ok(read) => matches!(read.meeting, EdgesMeeting::Point(_)),
             Err(EdgesUnread::NotOne) => true,
@@ -284,6 +281,7 @@ fn crossing_points<T: geom_brep::ScalarLanes>(
 /// record, and would hold the other with it.
 #[cfg(test)]
 #[test]
+#[allow(clippy::expect_used)]
 fn a_point_keeps_the_cause_that_refuses() {
     use crate::CurvedUnread::Unreadable;
     let band = Band::linear(geom_core::Tol::witness()).expect("the witness tolerance is a band");

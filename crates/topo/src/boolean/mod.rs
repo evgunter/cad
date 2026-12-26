@@ -1087,7 +1087,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
-            R::SheetRun => {
+            R::SheetRun | R::WedgesAlone => {
                 "whether a face of the body runs as far from a straight edge on it as the edge is long"
             }
             R::WallOver => {
@@ -1132,7 +1132,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RaysNear | R::RaysRound => "how two edges of the body leave a point",
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::TouchesTogether => "whether a part touches itself twice at one point",
-            R::PastASeat => "whether a part reaches past the face it rests on",
+            R::PastASeat | R::BehindASeat => "whether a part reaches past the face it rests on",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
