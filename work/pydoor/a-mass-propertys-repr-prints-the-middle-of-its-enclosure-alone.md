@@ -2,11 +2,13 @@
 id: a-mass-propertys-repr-prints-the-middle-of-its-enclosure-alone
 kind: issue
 title: MassProperties prints the middle of its enclosures and not their widths
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
 branch: pydoor/missing-required
+closed: 2026-12-26
+pr: 11406
 ---
 
 
@@ -22,3 +24,7 @@ enclosure was 41.5 ± 35.5 and held the truth.
 ## Done when
 
 The repr shows each number with its half-width.
+
+## Closed
+
+2026-12-26, PR 11406: the repr shows both numbers with their half-widths. No other repr of the binding leaves one out.
