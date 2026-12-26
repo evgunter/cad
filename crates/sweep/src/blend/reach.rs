@@ -4069,8 +4069,14 @@ type AddedPoint<T> = (usize, Meet, Point3<T>);
 /// **A point of the material each concave band adds**, by its chain: one
 /// inside the section at the middle of its first link ([`Station::within`]). No face of a piece
 /// that holds a band's material whole meets the band, so no reading of faces
-/// finds it. Where a piece's faces are certified clear of the band, that point
-/// included, the piece holds all of the material or none.
+/// finds it. A face is passed over where its box meets no reach's, so the
+/// reaches' boxes have to hold all that a band adds. Then no face of the piece
+/// that is read clear or passed over has a point of the material, and where
+/// each is one or the other the piece holds all of the material or none.
+///
+/// *Not yet:* where two bands turn round an outside corner, what they add past
+/// both walls is in no reach's box, so a piece wholly there is passed over
+/// (`work/bypiece/a-piece-in-what-a-turn-adds-past-both-walls-is-said-nothing-of.md`).
 fn added_points<T: Decide>(
     body: &Body<T>,
     (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),

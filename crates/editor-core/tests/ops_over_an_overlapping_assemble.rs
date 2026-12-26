@@ -1387,10 +1387,13 @@ fn told_at_both(doc: &ProfileDoc, f: RecipeNodeId) -> [(usize, usize); 2] {
 /// - *a frame round the fill*, whose window holds the fill whole;
 /// - *flush on the chamfer's strip*, a block whose wall lies in the strip's
 ///   plane, `1e-3` into it and as far off it: flush, the touch answers for it
-///   (`x + y = 2.5` is past the round, which is clear of all three).
+///   (`x + y = 2.5` is past the round, which is clear of all three);
+/// - *a leaning slab* across the fill, far past the L at one end and below it,
+///   its outline from one corner and from the next.
 ///
-/// Red where the first two are undecided, and where a touch is an overlap or
-/// undecided.
+/// Red where the first two are undecided, where a touch is an overlap or
+/// undecided, and where the slab's faces are read by fewer than their corners
+/// and it goes unsaid.
 #[test]
 fn a_flat_piece_beside_a_flat_fill_is_read_exactly() {
     let plate = || square(0.5, 2.5);
@@ -1399,6 +1402,14 @@ fn a_flat_piece_beside_a_flat_fill_is_read_exactly() {
         [(1.1, 1.4), (1.4, 1.1), (1.6, 1.3), (1.3, 1.6)]
             .map(|(x, y)| (x + d, y + d))
             .to_vec()
+    };
+    let slab = |first: usize| {
+        let mut ring = [(-0.6, 0.1), (-0.6, 0.15), (3.0, 0.15), (3.0, 0.1)].map(|(u, n)| {
+            let s = core::f64::consts::FRAC_1_SQRT_2;
+            (1.0 + (n - u) * s, 1.0 + (n + u) * s)
+        });
+        ring.rotate_left(first);
+        ring.to_vec()
     };
     let (thin, block) = ((0.4, 0.45), (0.25, 0.75));
     for (what, rings, z, by_round, by_chamfer) in [
@@ -1414,6 +1425,14 @@ fn a_flat_piece_beside_a_flat_fill_is_read_exactly() {
         ("into the strip", vec![on_the_strip(-1e-3)], block, 0, 1),
         ("flush on the strip", vec![on_the_strip(0.0)], block, 0, 0),
         ("off the strip", vec![on_the_strip(1e-3)], block, 0, 0),
+        ("a slab", vec![slab(0)], (-3.0, 1.2), 1, 1),
+        (
+            "a slab from its next corner",
+            vec![slab(1)],
+            (-3.0, 1.2),
+            1,
+            1,
+        ),
     ] {
         let (doc, l) = ell(ProfileDoc::empty_derived(
             "flat-beside-flat",
