@@ -319,9 +319,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              radical plane at y = {x:.6}; every volume meets the spherical-cap closed form, \
              and the rolled waist's meets it plus the band's Pappus ΔV = {dv:.4e} m³. The \
              band is a torus on BlendArm::SphereSphereTorus, its spine at {R1} + r and \
-             {R2} + r from the two centres. A head moved off the axis in the seam plane \
-             builds too, tilted section and all, and so does one spun about the axis; one \
-             moved out of the seam plane still stops at its tilted section's ring",
+             {R2} + r from the two centres. A head moved off the axis, in the \
+             seam plane or out of it, builds too, tilted section and all, and so does one \
+             spun about the axis",
             x = waist_height()
         )),
         view: View {
