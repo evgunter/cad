@@ -3371,6 +3371,14 @@ failure-output = "immediate-final"
 #    0.33 s  geom-brep::all spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval
 #    0.28 s  geom-brep::all spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval
 #    0.26 s  geom-brep pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read
+# Self-touches and links whose edges are splines, by their faces' directions or
+# their own (hosted, probe 51873071674, default ε, opt 0):
+#    4.8 s  sweep::all a_corner_of_a_loft_only_touches_its_own_solid::a_block_less_a_loft_and_a_brick_that_meet_at_a_corner
+#    0.9 s  sweep::all a_corner_of_a_loft_only_touches_its_own_solid::a_loft_joined_to_a_brick_at_its_corner
+#    0.5 s  topo census::fitted_slope_rows::two_voids_that_meet_under_a_spline_top_only_touch
+#    3.3 s  topo link::astray_rows::two_corners_read_within_their_errors_are_read_as_they_lie
+#    0.6 s  topo link::lens_rows::a_lens_between_fitted_edges_is_read_as_one_between_its_curves_f64
+#    2.2 s  topo link::lens_rows::a_lens_between_fitted_edges_is_read_as_one_between_its_curves_interval
 # A torus cut by a tilted plane, its parts assembled again (this box, opt 0):
 #    30 s  sweep::all two_parts_of_a_cut_torus_meet_along_their_spline_rims::the_two_parts_rest_along_their_spline_rims
 # A pocket whose keel's spline leaves at a slope off its curve, sagging and
@@ -4698,6 +4706,8 @@ not (
   (binary_id(topo) & test(=census::arc_interiors::arc_end_rows::an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind)) |
   (binary_id(topo) & test(=census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census)) |
   (binary_id(sweep::all) & test(=two_parts_of_a_cut_torus_meet_along_their_spline_rims::the_two_parts_rest_along_their_spline_rims)) |
+  (binary_id(sweep::all) & (test(=a_corner_of_a_loft_only_touches_its_own_solid::a_block_less_a_loft_and_a_brick_that_meet_at_a_corner) | test(=a_corner_of_a_loft_only_touches_its_own_solid::a_block_less_a_loft_that_stands_on_its_corner) | test(=a_corner_of_a_loft_only_touches_its_own_solid::a_loft_joined_to_a_brick_at_its_corner))) |
+  (binary_id(topo) & (test(=census::fitted_slope_rows::two_voids_that_meet_under_a_spline_top_only_touch) | test(=link::astray_rows::two_corners_read_within_their_errors_are_read_as_they_lie) | test(=link::lens_rows::a_lens_between_fitted_edges_is_read_as_one_between_its_curves_f64) | test(=link::lens_rows::a_lens_between_fitted_edges_is_read_as_one_between_its_curves_interval))) |
   (binary_id(topo) & (test(=link::tangent_rows::a_reading_the_error_could_change_is_undecided_interval) | test(=census::fitted_slope_rows::a_pocket_that_sags_through_its_block_crosses_itself_f64) | test(=census::fitted_slope_rows::a_pocket_that_sags_through_its_block_crosses_itself_interval) | test(=census::fitted_slope_rows::a_pocket_that_arches_inside_its_block_passes_f64) | test(=census::fitted_slope_rows::a_pocket_that_arches_inside_its_block_passes_interval) | test(=census::fitted_slope_rows::two_solids_that_meet_along_a_spline_edge_are_read_there))) |
   (binary_id(topo) & test(=cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it)) |
   (binary_id(topo) & (test(=boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction) | test(=census::curved::tests::the_census_reaches_meet_only_through_its_wrapper) | test(=census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap) | test(=census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap) | test(=census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin) | test(=census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band) | test(=census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates))) |
