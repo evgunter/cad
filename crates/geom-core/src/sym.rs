@@ -5145,8 +5145,9 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
 /// alone, and not on what was asked before it. It stops at the coefficient
 /// that passes the bound: one product may be many times the bound.
 ///
-/// The number is today's means, about twice the dearest proof found
-/// (`editor_core::drive::DEFAULT_SYM_RETRY`).
+/// The number is today's means. It stands between the dearest proof found and
+/// the cheapest ask found that no such work proves
+/// (`editor_core::drive::DEFAULT_SYM_RETRY` has both).
 // work-bound: construction — a root whose work is past it is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const RING_WORK: u64 = 3 << 20;
 

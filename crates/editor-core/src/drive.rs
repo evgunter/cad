@@ -380,35 +380,42 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// what the coefficient bound stopped (`geom_core::SymRetry`), which is
 /// nothing on any of these but the last.
 ///
-/// **What the ring buys**: 1,600 random splits, unions and subtracts of
-/// prisms over a box, judged by the drive's rule, dev build, processor time.
+/// **What the ring buys**: two sets of 1,600 random splits, unions and
+/// subtracts of prisms over a box, judged by the drive's rule, dev build,
+/// processor time.
 ///
-/// | ring attempt | certify | operations that succeed over the box | time |
-/// | --- | --- | --- | --- |
-/// | none | 1,354 | 1,379 | 443 s |
-/// | 1024 bits | 1,467 | 1,478 | 656 s |
+/// | draws | ring attempt | certify | operations that succeed over the box | time |
+/// | --- | --- | --- | --- | --- |
+/// | the first set | none | 1,279 | 1,379 | 431 s |
+/// | | 1024 bits | 1,392 | 1,478 | 625 s |
+/// | the second | none | 1,262 | 1,377 | 435 s |
+/// | | 1024 bits | 1,391 | 1,491 | 681 s |
 ///
-/// None is lost. In each draw gained, the `f64` builds at eight points of
-/// the box succeed with the nominal's record whole. Most of the time goes to
-/// the 113 draws whose answer changed, which now run on to their end.
+/// None is lost. In each draw gained in the first set, the `f64` builds at
+/// eight points of the box succeed with the nominal's record whole. Most of
+/// the time goes to the draws whose answer changed, which now run on to their
+/// end.
 ///
-/// **Its price has a tail.** The other 1,487 take 6 % more together, and
-/// about one in a hundred takes two to four times as long: the leaf then has
-/// some 280 samples of its edges' certificates proved, up to 10 ms each in a
-/// dev build, that it certifies without
+/// **Its price has a tail.** The draws whose answer does not change take 5 %
+/// more together in the first set and 11 % in the second, and about one in a
+/// hundred takes two to four times as long: the leaf then has some 280 samples
+/// of its edges' certificates proved, up to 10 ms each in a dev build, that it
+/// certifies without
 /// (`work/boxfinish/a-leaf-proves-hundreds-of-certificate-samples-that-it-did-not-need`).
-/// Another 400 draws of that kind had five such, and took a quarter more.
 ///
 /// **The width is where the reach ends.** On an earlier main, where none
 /// certified 1,350 of the draws and 1024 bits 1,462, 384 bits certified
 /// 1,388 and 512 bits 1,416, and neither proved a decision of `die_composed`;
 /// 2048 bits added nothing to 1024 on either.
 ///
-/// **The price that a form too dear could ask is bounded by the attempt's
-/// terms**, a sixteenth of the session's at this width. Before a change to
-/// what the build asks, `die_composed` put two decisions to the ring that no
-/// width proves: they took 29 s of a leaf at the session's own terms, and 6 s
-/// at these, of about 28.
+/// **What one ask may cost is bounded, whatever its form**
+/// (`geom_core::SymRetry`). The bound is 3.1 million units of coefficient
+/// work, two or three seconds of a dev build. It stands between the dearest
+/// ask that the ring proves, 1.1 million units on either set of draws, and the
+/// cheapest of six that it cannot, 8.4 million: the marks that a period's copy
+/// was named by in the corpus's `vessel`, before those were asked for no
+/// proof. The dearest of the six was 153 million, and with no bound they took
+/// that document's evaluation from 49 s to 426 s.
 ///
 /// **The kept atoms are two attempts and not one**: rule A and rule G shut
 /// together lost what rule G's alone recovered, where the two were measured
