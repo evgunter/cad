@@ -4191,3 +4191,70 @@ build and takes ten seconds.
 - **PR 11291 merged** (`9f493d04389`): the one mutant of PR 11092's count that no row caught has a row.
 - Running on main since: import, editor and the four fast sets with the count of newly refused sound bodies (PR 11219's lane); the demos, the viewer and the slow sets of `topo` and `sweep` (PR 11230's lane).
 - **A row that was written and never run** is no evidence, and its author has to say so: two of PR 11219's were both wrong about the body, and the first run of them held the merge an hour.
+
+### 2026-12-26 02:07Z: PR 11204 is on main; two regressions of ours found, one from each of tonight's P0 mends (SCALAR orchestrator)
+
+- **PR 11204** (P1): merged at 02:07Z as `52e0efbb362`. Check 6 refuses a cylinder, cone, sphere or spindle face whose side no reader reads, and `NoSide` names the faces that pass with their bit unheld. Workspace clippy, the gates and the doc gate were clean on the merged tree. Its one red `sweep` row is main's (ATTEMPTS's `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading`, by its backtrace).
+- **PR 11219 refuses a sound body** (P1, being mended on `scalar/a-trough-beside-a-corner-on-record`): a tilted disc that touches a slab 11 µm past a corner of its rim. By PR 11088's rule the touch is the corner's (`census::point::touch_end`), and `stands_on::trough_held` asks for the edge, a record that is called stale. The four fast sets were green over it, since `point_touch_records`' helper drops every `CensusUndecidable`. The count of newly refused pairs found it, and no test did.
+- **PR 11305** (P1, in review): the unions that PR 11129 newly refused share a stretch of rim and no area. `census::face_cone` read no face that passes a point twice. Of 11,520 orders of SPLICE's battery 32 refused, all of this one shape.
+- **PR 11299** (the last of the bounds, in review): two MAJOR findings before the report, both agreed and mended on its `-fixes` branch. `iso_boundary_row` gave the first end's escalation before it asked the second. `JointStep::reach` held the exit to the domain on a closed channel, so a gap of ε beside a seam read as metres.
+- **For both regressions the same lesson**: a gate that newly refuses is followed by a count of what it newly refuses among sound bodies, read pair by pair, and the count is asked for before the merge. Green suites did not show either.
+
+### 2026-12-26 03:29Z: PR 11219's refusals of sound bodies are four, PR 11129's are three; both mends are in hand, and the slow sets are being read (SCALAR orchestrator)
+
+- **PR 11319** (P1, draft, in review) mends what PR 11219 refuses without cause: a tilted disc, a ball a hair off its pole's corner, and a leaning ring torus, each beside a corner on record. The last two were in no test. They came from a generator of poses that the lane wrote after the first was found, and it is committed as slow rows, seven shapes at three ε. One pose of a spline keel stays refused and has a P2 row.
+- **PR 11305** (P1): the review found no wrong "no area" in 10,000 answers of its oracle. Its one fix is in: an edge end that the face's boundary both leaves by and arrives by (a seam's, a strut's) bounds nothing. A unit of its own follows, `a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it` (P1): `planar_interiors_meet` answers `Ok(false)` of a triangle that lies wholly in a face, where a corner of the face stands on another of its own edges. It is older than the PR, and nothing downstream was seen to pass by it.
+- **Two slow rows went red with PR 11129, and nobody had run them on it**: `a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry` (`topo`) and `a_six_crossing_pair_at_the_notchs_shared_corner_builds_in_both_orders` (`sweep`). PR 11305's lane has both.
+- **PR 11299**: the review asked for changes, and all are in at `bd4081e3156`. It waits for clippy and its suites, then for the reviewer's second run.
+- **PR 11204's runs on main are done**, and no red is its own.
+- **From now on** a PR that makes the kernel refuse more has the slow rows of the crate whose door moved run on its head before it merges, beside the count of sound bodies. Both of tonight's P0 mends would have been stopped by one or the other.
+
+### 2026-12-26 04:03Z: two of the three fixes are approved, and what each review added (SCALAR orchestrator)
+
+- **PR 11305** (two pieces that share a rim and no area) is approved in its
+  second look: no wrong answer in 24,000 of the bounds alone, 6,000 of whole
+  faces with struts, and 832 unions on fresh scenes. The slow notch row that PR
+  11129 reddened builds again in both orders. It lands on three small changes.
+- **PR 11319** (a body that rests on a corner beside its lowest point) is
+  approved but for one rule. **A lean of 1e-4 rad or less was still refused**:
+  whose the trough's touch is was read by a certified run, which gives up on a
+  run that long. Both ends of the edge are decided by then, so a trough on the
+  plane is held where either end is. No test on main leans so little, so no
+  count over the tests could have shown it. A reviewer's generator did.
+- PR 11299's second look and its slow rows are running.
+- **Two slow reds of main are being bisected here** over the 177 merges from
+  `977a256b551` to `1659bda4d4d`. The bend at `Sym` passes at `35697501fcb`
+  and fails at `081c7f8928d`, eleven merges on. The skew prism fails, by the
+  seed that showed it, at every merge tried so far, so it is older.
+
+### 2026-12-26 04:51Z: PRs 11299 and 11305 are in, and two more reds of ours have a cause (SCALAR orchestrator)
+
+- **PR 11305 merged at 04:47Z** (`42a4d5245da`). The sound unions that PR 11129
+  refused build again, and two slow rows of `sweep` with them. Its next unit,
+  a face read at a point from every cell of it there, is started.
+- **PR 11299 merged at 04:50Z** (`def62353aca`), the last of the sites that took
+  a definite answer from the side that a bound does not show. Its review found
+  no wrong "closes" that main did not have. It found one that main has: a joint
+  closes on a net whose sides agree in points and not in weights, 0.25 m apart.
+  That is on PCERT's row, and a body with it is being tried.
+- **PR 11092 broke two slow rows**, bisected here to its merge (`bf58c776d29`).
+  A torus whose groove only touches it along a parallel is refused
+  (`SeamRegionCoverUnresolved`): the region's boundary is two coincident
+  circles with nothing between, and the census asked which side of it the
+  region lies on. The mend counts by the sum there. The other is the bend at
+  `Sym` ± 1e-6, in check 7's reading of one face, and is not the same fault.
+- **The skew prism** broke between `e523e10cd66` and `6d988e2e3f0`, six merges,
+  none of them SCALAR's.
+- PR 11319's code is settled and read. A trough on the plane is held where an
+  end of its edge is, so no run along the edge is certified for it.
+
+### 2026-12-26 05:02Z: a P0, a wall torn at its seam finishes (SCALAR orchestrator)
+
+PR 11299's review found that a joint closes across 0.25 m on a net whose two
+seam rows agree in points and not in weights. The row said that a body could
+not carry it, by reading, and PR 11299's lane was asked to try one. It did:
+**the body passes tier 3, finishes and is given a volume**. Filed as
+[a P0 of ours](a-wall-torn-at-its-seam-by-its-weights-alone-finishes.md), and
+the lane has it now, before its follow-up. A verdict that a row calls covered
+"by reading" is run when the row is written: this is the second time that it
+was not covered.
