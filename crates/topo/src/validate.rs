@@ -5068,9 +5068,10 @@ fn classify_pcurve(
     let (why, recourse, standing) = match e {
         M::LoopDiscontinuity { .. } => (
             UNMET,
-            match at {
-                ReadAt::File(_) => UNMET_IN_FILE,
-                ReadAt::Run(_) => defect_ending(at),
+            if at.is_file() {
+                UNMET_IN_FILE
+            } else {
+                defect_ending(at)
             },
             Err(Aborts),
         ),
