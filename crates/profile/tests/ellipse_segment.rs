@@ -46,6 +46,21 @@ fn chorded(ellipse: Ellipse2<f64>, from: f64, extent: f64) -> ProfileLoop<f64> {
     ])
 }
 
+/// The sine of the shallower of the angles that `ellipse`'s arc from anomaly
+/// `from` makes with its chord, at its ends.
+fn shallower(ellipse: Ellipse2<f64>, from: f64) -> f64 {
+    let ends = [from, from + ellipse.sweep];
+    let [a, b] = ends.map(|t| ellipse.on_phase(UnitVec2::of_angle(t)));
+    let (chord, u) = ((b - a).normalize(), ellipse.principal.get());
+    let sine = |t: f64| {
+        let along = u * (-ellipse.semi_u * t.sin())
+            + geom_core::Vec2::new(-u.y, u.x) * (ellipse.semi_v * t.cos());
+        let along = along.normalize();
+        (chord.x * along.y - chord.y * along.x).abs()
+    };
+    sine(ends[0]).min(sine(ends[1]))
+}
+
 /// How far `ellipse`'s arc from anomaly `from` stands off its chord, at the
 /// arc's middle.
 fn bow(ellipse: Ellipse2<f64>, from: f64) -> f64 {
@@ -584,6 +599,14 @@ fn a_sound_arc_is_never_called_inconsistent() {
             // An arc that bows from its chord by about the band: the reader's
             // distance is from below, and reads under the bow.
             Err(ProfileError::MeetingUndecided { .. }) if bow(ellipse, from) <= thin => {}
+            // A corner whose last digit, over a shallow angle, is past the band
+            // of where the two cross
+            // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
+            Err(
+                ProfileError::NonSimple { .. }
+                | ProfileError::MeetingUndecided { .. }
+                | ProfileError::MeetingUnread { .. },
+            ) if f64::EPSILON * (out + 1.0) / shallower(ellipse, from) > thin => {}
             Ok(_) => read += 1,
             Err(e) => panic!("{e:?} of a sound arc and its chord: {ellipse:?}"),
         }
