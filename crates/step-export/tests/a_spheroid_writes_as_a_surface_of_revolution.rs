@@ -16,7 +16,7 @@ use crate::common::{self, stretched, unit_ball, unit_zone};
 use crate::m5_pr13_curved::{placement, real, records, refs, top_args, triple};
 use geom::Surface;
 use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use step_export::{StepExportError, StepOptions, step_string};
+use step_export::{StepOptions, step_string};
 use sweep::Revolution;
 use topo::{AtRestBody, Body};
 
@@ -219,11 +219,26 @@ fn posed(body: &Body<f64>) -> (Body<f64>, (Point3<f64>, Vec3<f64>)) {
     out
 }
 
+/// The faces of each void in the file. A void is an `ORIENTED_CLOSED_SHELL`
+/// of orientation `.F.`: its shell with every face reversed.
+fn voids(recs: &Records) -> Vec<Vec<u64>> {
+    let oriented = recs
+        .values()
+        .filter(|(kw, _)| kw == "ORIENTED_CLOSED_SHELL");
+    oriented
+        .map(|(_, args)| {
+            assert_eq!(top_args(args).last().map(String::as_str), Some(".F."));
+            refs(&recs[&refs(args)[0]].1)
+        })
+        .collect()
+}
+
 /// Every spheroid face of `body`'s file against the kernel's: the surface
 /// point for point over the kernel's own domain, the outward normal with
 /// `same_sense` folded in, and each edge an arc of the surface that runs
 /// from its first vertex to its second through the kernel's middle.
-/// Answers the faces' `same_sense` flags.
+/// Answers the faces' `same_sense` flags, each turned by its shell's own
+/// orientation, which a void's is written with ([`voids`]).
 fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
     let text = export(body, "part");
     ruststep::parser::parse(&text).unwrap_or_else(|e| panic!("{at}: Part 21: {e}"));
@@ -239,6 +254,7 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
     };
     let (faces, edges) = common::walk_order(body);
     let edges: HashMap<u64, topo::EdgeKey> = ids("EDGE_CURVE").into_iter().zip(edges).collect();
+    let void_faces: Vec<u64> = voids(&recs).into_iter().flatten().collect();
     let mut senses = Vec::new();
     for (id, key) in ids("ADVANCED_FACE").into_iter().zip(faces) {
         let surface = body.face_surface(key).unwrap();
@@ -254,7 +270,7 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
         };
         let args = top_args(&recs[&id].1);
         let written = Revolved::read(&recs, refs(&args[2])[0]);
-        let same_sense = args[3] == ".T.";
+        let same_sense = (args[3] == ".T.") != void_faces.contains(&id);
         let sense = body.get_face(key).unwrap().sense.same_sense();
         let near = 1e-14 * (10.0 + radii.greatest());
         let (from, to) = written.swept.ends();
@@ -382,25 +398,30 @@ fn a_pit_reads_back() {
     reads_back("pit", &holed((-2.0, 0.0)), false);
 }
 
-/// **A cavity walled by a spheroid refuses.** *Not yet*: a solid of two
-/// shells is classified by their volumes, and a spheroid face's is not
-/// measured
-/// (`work/ovoid/a-spheroid-face-measures-its-closed-form-volume-and-area.md`).
-/// Once it is, this row takes [`reads_back`], with the face written `.F.` in
-/// a shell that is written reversed.
+/// **A cavity walled by a spheroid reads back**: the solid's one void has
+/// the one face, written `.T.` in a shell that is written `.F.`, which is
+/// the pit's `.F.` against the material. Mutants, each red here: the void's
+/// face written with the kernel's own flag; its shell written `.T.`.
 #[test]
-fn a_cavity_walled_by_a_spheroid_refuses() {
-    let hollow = common::at_rest(&holed((-2.0, 2.0)));
+fn a_cavity_walled_by_a_spheroid_reads_back() {
+    let hollow = holed((-2.0, 2.0));
+    reads_back("cavity", &hollow, false);
+
     let up = (Point3::origin(), Vec3::unit_y());
-    let refused = step_string(
-        &stretched(&hollow, up, 1.5),
-        &StepOptions::default(),
-        Tol::witness(),
-    );
-    assert!(
-        matches!(refused, Err(StepExportError::ShellUnclassified { .. })),
-        "{refused:?}"
-    );
+    let recs = records(&export(
+        &stretched(&common::at_rest(&hollow), up, 1.5),
+        "part",
+    ));
+    let [ref wall] = voids(&recs)[..] else {
+        panic!("one void");
+    };
+    let [face] = wall[..] else {
+        panic!("one face walls it: {wall:?}");
+    };
+    let args = top_args(&recs[&face].1);
+    assert_eq!(recs[&refs(&args[2])[0]].0, "SURFACE_OF_REVOLUTION");
+    assert_eq!(args[3], ".T.", "the void's own face is written reversed");
+    assert!(recs.values().any(|(kw, _)| kw == "BREP_WITH_VOIDS"));
 }
 
 /// **The committed spheroid files are the writer's own**, byte for byte,
