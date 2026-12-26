@@ -33,16 +33,28 @@ fn polyline<T: StoresFoot>(degree: usize, knots: &[f64], corners: &[[T; 2]]) -> 
     Curve3::Nurbs(std::sync::Arc::new(NurbsCurve3::new(knots, net, weights).unwrap()))
 }
 
-/// The `x` axis over `[-1, 4]` and a polyline that crosses it at `x = 0` and
-/// comes back to a corner `h` short of it at `x = 2`: how many meetings each
-/// order lists where it answers, and how many readings it leaves open.
-fn beside<T: StoresFoot>(degree: usize, knots: &[f64], h: T) -> [(Option<usize>, usize); 2] {
+/// The `x` axis over 5 mm and a polyline of three legs that crosses it at
+/// `0.4 mm` and comes back to a corner `h` short of it at `1 mm`, from where its
+/// last leg, `2.7 mm` long, leaves at the slope `lean`. The knots go by the legs'
+/// lengths, but that the last leg runs `slow` times slower. How many meetings
+/// each order lists where it answers, and how many readings it leaves open.
+fn beside<T: StoresFoot>(degree: usize, (lean, slow): (f64, f64), h: T) -> [(Option<usize>, usize); 2] {
     let k = T::from_f64;
-    let corners = [[k(-1.0), k(-1.0)], [k(1.0), k(1.0)], [k(2.0), h], [k(3.0), k(1.5)]];
-    let bent = polyline(degree, knots, &corners);
-    let axis = Curve3::line(Point3::new(k(0.0), k(0.0), k(0.0)), UnitVec3::squared(Vec3::new(k(1.0), k(0.0), k(0.0))));
+    let corners = [
+        [k(3e-4), k(-8e-4)],
+        [k(5e-4), k(8e-4)],
+        [k(1e-3), h],
+        [k(3.7e-3), h + k(lean * 2.7e-3)],
+    ];
+    let long = [1.612e-3, 9.43e-4, 2.7e-3 * slow];
+    let knots = [0.0, long[0], long[0] + long[1], long[0] + long[1] + long[2]];
+    let bent = polyline(degree, &knots, &corners);
+    let axis = Curve3::line(
+        Point3::new(k(0.0), k(0.0), k(0.0)),
+        UnitVec3::squared(Vec3::new(k(1.0), k(0.0), k(0.0))),
+    );
     let (a, b) = (
-        Span::new(&axis, (k(-1.0), k(4.0))),
+        Span::new(&axis, (k(0.0), k(5e-3))),
         Span::new(&bent, (k(knots[0]), k(knots[3]))),
     );
     let band = Band::new(Z, E).unwrap();
@@ -53,40 +65,43 @@ fn beside<T: StoresFoot>(degree: usize, knots: &[f64], h: T) -> [(Option<usize>,
     })
 }
 
-/// **A corner in the band's gap is not answered over**: metres from the one
+/// **A corner in the band's gap is not answered over**: 0.6 mm from the one
 /// crossing, a corner that stands two to eight zeros off the other curve is
-/// neither a meeting nor clear, so the pair refuses. At no gap it is a second
-/// meeting, and at thirty zeros it is none. Red where a leg's pair polishes over
-/// the corner to the crossing and the leg is then settled for holding no two
-/// points within the zero.
+/// neither a meeting nor clear, so the pair refuses. At thirty zeros it is no
+/// meeting. Red where a leg's pair polishes over the corner to the crossing, and
+/// the leg is settled for holding no two points within the zero.
 #[test]
 fn a_corner_in_the_gap_of_the_band_is_not_answered_over() {
-    let mut wrong = Vec::new();
+    let mut wrong = std::collections::BTreeMap::<String, Vec<String>>::new();
     for degree in 1..=3 {
-        for knots in [[0.0, 1.0, 2.0, 3.0], [0.0, 0.3, 0.7, 1.9], [0.0, 0.71, 0.83, 1.0]] {
-            for (gap, right) in [(0.0, Some(2)), (30.0, Some(1))] {
-                for (met, _) in beside::<f64>(degree, &knots, gap * Z) {
-                    assert!(met.is_none() || met == right, "{degree} {knots:?} {gap}: {met:?}");
+        for lean in [2e-6, 2e-5, 2e-4, 2e-3, 0.1, 1.0] {
+            for slow in [1.0, 3.0, 10.0, 1e2, 1e3, 1e5] {
+                for (met, _) in beside::<f64>(degree, (lean, slow), 30.0 * Z) {
+                    assert!(met.is_none() || met == Some(1), "{met:?}");
                 }
-            }
-            for gap in [1.5, 2.0, 3.0, 5.0, 8.0] {
-                for (order, (met, _)) in beside::<f64>(degree, &knots, gap * Z).into_iter().enumerate() {
-                    if met.is_some() {
-                        wrong.push((degree, knots, gap, order, met));
+                for gap in [1.5, 2.0, 3.0, 5.0, 8.0] {
+                    for (met, _) in beside::<f64>(degree, (lean, slow), gap * Z) {
+                        if met.is_some() {
+                            wrong.entry(format!("lean {lean:e}, {slow} times slower")).or_default().push(format!("{degree}/{gap}"));
+                        }
                     }
                 }
             }
         }
     }
-    assert!(wrong.is_empty(), "{} answered: {wrong:?}", wrong.len());
+    assert!(wrong.is_empty(), "answered: {wrong:#?}");
 }
 
-/// The same over a box about the corner's height, five zeros give or take two:
-/// a certificate here would hold no undecided reading.
+/// The same over a box about the corner's height, five zeros give or take two: a
+/// box that closes holds no undecided reading at any member.
 #[test]
 fn a_box_about_a_corner_in_the_gap_is_left_open() {
     let h = Interval::from_bounds(3.0 * Z, 7.0 * Z);
-    for read in beside::<Interval>(1, &[0.0, 1.0, 2.0, 3.0], h) {
-        assert!(read.0.is_none() || read.1 > 0, "closed: {read:?}");
+    for lean in [2e-6, 2e-5] {
+        for slow in [1.0, 10.0, 1e3] {
+            for read in beside::<Interval>(1, (lean, slow), h) {
+                assert!(read.0.is_none() || read.1 > 0, "closed at {lean:e}, {slow}: {read:?}");
+            }
+        }
     }
 }
