@@ -352,14 +352,13 @@ impl PcurveMintError {
             ),
             // Each decision here passes on a zero alone, or picks a branch,
             // so no smaller tolerance is its recourse.
-            Self::Escalated { half_edge, cause } => cause
-                .undecided(
-                    format_args!(
-                        "whether the pcurve of half-edge {half_edge} fits its edge and its loop"
-                    ),
-                    cause.lever_ending(geom_core::COINCIDENCE_RECOURSE),
-                )
-                .fmt(f),
+            Self::Escalated { half_edge, cause } => {
+                let subject = format_args!(
+                    "whether the pcurve of half-edge {half_edge} fits its edge and its loop"
+                );
+                let ending = cause.lever_ending(geom_core::COINCIDENCE_RECOURSE);
+                write!(f, "{}", cause.undecided(subject, ending))
+            }
             Self::NetStretchUndecided { half_edge, cause } => write!(
                 f,
                 "the joint into half-edge {half_edge} lies on a spline net closed in v whose \
