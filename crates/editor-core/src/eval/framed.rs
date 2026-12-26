@@ -232,7 +232,8 @@ impl<T: topo::AtRestPolicy> Held<T> {
     ///
     /// [`topo::MoveError::Map`] where the data map refuses;
     /// [`topo::MoveError::NotFinished`] where the image reaches past the
-    /// session box, a row a reflection derives again refuses, or a leaf's image does not finish.
+    /// session box, a row a reflection derives again refuses, or a leaf's
+    /// image does not finish.
     pub fn moved_by(&self, iso: &topo::Isometry<T>, tol: Tol) -> Result<Self, topo::MoveError> {
         use topo::{FinishedBody, LeafBody};
         Ok(match self {

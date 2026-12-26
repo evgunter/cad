@@ -19,7 +19,7 @@
 //! one is a per-kind rule (a conic's axis, a plane's outward normal),
 //! stated where the map is applied.
 
-use geom_core::{Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Point3, Real, RigidMotion, SwingPlane, UnitVec2, UnitVec3, Vec3};
 
 use crate::Line;
 
@@ -111,19 +111,19 @@ impl<T: Real> Frame<T> {
     }
 
     /// **The radial direction at azimuth `u`**, `u_ref·cos u +
-    /// v_ref·sin u`: the azimuthal frame's own reading
-    /// ([`crate::azimuth`]'s `Radial`), for a caller outside the crate.
+    /// v_ref·sin u` ([`RigidMotion::swing`]).
     #[must_use]
     pub fn radial(&self, u: T) -> UnitVec3<T> {
-        UnitVec3::along(crate::azimuth::frame(self, u).radial.0)
+        self.motion
+            .swing(SwingPlane::Azimuth, UnitVec2::of_angle(u))
     }
 
     /// **The radial direction's derivative in the azimuth**, `u_ref·(−sin
-    /// u) + v_ref·cos u`: the azimuthal frame's `Tangential`, beside
-    /// [`Self::radial`].
+    /// u) + v_ref·cos u`: [`Self::radial`] a quarter turn on.
     #[must_use]
     pub fn tangential(&self, u: T) -> UnitVec3<T> {
-        UnitVec3::along(crate::azimuth::frame(self, u).tangential.0)
+        let quarter_on = UnitVec2::of_angle(u).quarter_turn();
+        self.motion.swing(SwingPlane::Azimuth, quarter_on)
     }
 
     /// `axis × u_ref`, the second axis.

@@ -1085,8 +1085,8 @@ pub trait Real:
     /// **The unit vector nearest `v`, which is a unit vector over the
     /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
     /// another length over the reals has no reading here. At a value scalar
-    /// [`Real::unit_along`]'s answer; at an enclosure `v` itself; at a scalar that
-    /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
+    /// [`Real::unit_along`]'s answer; at an enclosure `v` itself; at a scalar
+    /// that carries `T`'s value channel, `T`'s own over `v`'s derivative or
     /// form. There is no default, as for [`Real::difference_dot`].
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];

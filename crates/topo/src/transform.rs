@@ -24,7 +24,7 @@
 //! row's norms, an offset fit's limbs) and a turn in the carrier's own
 //! parameter, and an isometry keeps every distance, so each certificate
 //! of the source is one of the image. It keeps every parameter too: a
-//! line's direction is held as the map makes it and read as a unit vector
+//! line's direction is a unit vector before the map and after it
 //! ([`geom_core::UnitVec3`]), so arc length along the image is arc length
 //! along the source, however many maps have carried it.
 //! The map decides nothing. [`transform_rigid`] and [`crate::mirror`]
@@ -1367,11 +1367,11 @@ mod chain_rows {
     /// rigid motions about skew axes, each with a short translation,
     /// applied to a long brick about the origin in turn, so it stays in
     /// the session box. After 40 moves and after 160 each line carrier's
-    /// direction reads unit to its rounding, each edge's span is the
+    /// direction is unit to its rounding, each edge's span is the
     /// source's to the bit, each line edge's ends lie on its vertices, and
     /// the body validates structurally; after 40 it validates at tier 3 at
-    /// the run's ε. Red under a read that hands out the stored vector,
-    /// whose length drifts over a chain.
+    /// the run's ε. Red where a move stores a direction's image undivided:
+    /// its length drifts over a chain.
     ///
     /// The drift is the points' and not the frames': each move rounds a
     /// coordinate of up to `300 m` afresh, so it grows with the moves,
@@ -1456,17 +1456,81 @@ mod chain_rows {
         }
     }
 
+    /// How far the farthest end of a line edge stands off its vertex.
+    fn worst_end(body: &super::Body<f64>) -> f64 {
+        let mut worst = 0.0_f64;
+        for (ek, edge) in body.edges() {
+            let Some(super::CurveGeom::Certified(c)) = body.curves.get(edge.curve) else {
+                panic!("a certified edge");
+            };
+            let super::Curve3::Line(line) = c.carrier() else {
+                continue;
+            };
+            let (v0, v1) = body.edge_vertices(ek).expect("an edge has two ends");
+            let (t0, t1) = c.params();
+            for (t, v) in [(t0, v0), (t1, v1)] {
+                let at = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                worst = worst.max((line.at(t) - at).norm());
+            }
+        }
+        worst
+    }
+
+    /// **One motion repeated carries a line's ends off its vertices by no
+    /// more than its matrix is off a rotation, each time.** A 1 km brick is
+    /// turned 100 times by each of 30 drawn rotations. A motion's matrix is
+    /// a few roundings off a rotation, the same ones at every use, so a
+    /// chain of one motion adds up what a drawn chain averages out: the
+    /// vertices take the matrix's stretch, and a line, whose direction stays
+    /// unit and whose span stays the source's, does not. That is the cost of
+    /// `crates/geom-core/README.md`, "A stored direction": an entry's
+    /// rounding of the mint, half an ulp, over the length at each move. The
+    /// worst read is 6.3e-12 m, a tenth of the bound. Red where a mint's
+    /// matrix stands further off a rotation than its rounding.
+    #[test]
+    fn a_brick_moved_by_one_motion_many_times_keeps_its_ends() {
+        use super::{RigidMotion, transform_rigid};
+        const MOVES: u32 = 100;
+        const LENGTH: f64 = 1000.0;
+        let start = crate::test_support_fixtures::brick::<f64>(
+            (-LENGTH / 2.0, LENGTH / 2.0),
+            (-1.0, 2.0),
+            (-1.0, 1.0),
+            Tol::witness(),
+        );
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+        };
+        let mut worst = 0.0_f64;
+        for _ in 0..30 {
+            let axis = geom_core::UnitVec3::along(Vec3::new(next(), next(), next()));
+            let motion = RigidMotion::rotation(axis, 3.0 * next()).expect("a rotation");
+            let mut body = start.clone();
+            for _ in 0..MOVES {
+                body = transform_rigid(&body, &motion).expect("a brick moves");
+            }
+            worst = worst.max(worst_end(&body));
+        }
+        let bound = f64::from(MOVES) * LENGTH * (f64::EPSILON / 2.0);
+        println!("worst end {worst:e} m, bound {bound:e} m");
+        assert!(worst <= bound, "an end stands {worst:e} m off its vertex");
+    }
+
     /// **A brick moved a thousand times by a map stated a little off rigid
     /// keeps its frames and lines rigid and its ends on its vertices**:
     /// the map is a rotation whose columns are scaled by `1 + 4ε`, which
     /// [`RigidMotion::check_rigid`] admits as the rotation nearest it,
     /// applied a thousand times to a `2 m` brick. Applied as given, it
     /// would stretch the brick by about `4ε` a move. Each surface's frame
-    /// stays within the door's rounding, each line's direction reads unit to its rounding,
-    /// each line edge's ends within `2e-13 m` of its vertices, and the
-    /// body valid at tier 3. Red with the frames' images stored as
-    /// computed (they drift until they fail the door), and under a line's
-    /// direction read as stored.
+    /// stays within the door's rounding, each line's direction is unit to
+    /// its rounding, each line edge's ends within `2e-13 m` of its
+    /// vertices, and the body valid at tier 3. Red with the frames' images
+    /// stored as computed (they drift until they fail the door), and with a
+    /// direction's image stored undivided.
     #[test]
     fn a_brick_moved_by_a_motion_off_rigid_keeps_its_frames_and_its_ends() {
         // Each move translates the brick; a small step keeps a thousand
@@ -1493,25 +1557,18 @@ mod chain_rows {
                 );
             }
         }
-        let mut worst = 0.0_f64;
-        for (ek, edge) in body.edges() {
+        for (_, edge) in body.edges() {
             let Some(CurveGeom::Certified(c)) = body.curves.get(edge.curve) else {
                 panic!("a certified edge");
             };
-            let Curve3::Line(line) = c.carrier() else {
-                continue;
-            };
-            assert!(
-                (line.dir.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON,
-                "{line:?} is unit"
-            );
-            let (v0, v1) = body.edge_vertices(ek).expect("an edge has two ends");
-            let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            let (t0, t1) = c.params();
-            for (t, v) in [(t0, v0), (t1, v1)] {
-                worst = worst.max((line.at(t) - at(v)).norm());
+            if let Curve3::Line(line) = c.carrier() {
+                assert!(
+                    (line.dir.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON,
+                    "{line:?} is unit"
+                );
             }
         }
+        let worst = worst_end(&body);
         assert!(worst <= 2e-13, "an end stands {worst:e} m off its vertex");
         crate::validate(&body).unwrap_or_else(|e| panic!("{e:?}"));
         crate::validate_geometric(&body, tol).unwrap_or_else(|e| panic!("{e:?}"));

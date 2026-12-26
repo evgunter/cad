@@ -1832,8 +1832,8 @@ fn one_surface(
 
 /// **A line direction the import built from a file's geometry, as the
 /// kernel's direction** ([`geom_core::UnitVec3::stated`]), or where the
-/// numbers name none a typed refusal naming `id`, as other bad file data refuses: the file boundary never
-/// hands the kernel a direction to poison.
+/// numbers name none a typed refusal naming `id`, as other bad file data
+/// refuses: the file boundary never hands the kernel a direction to poison.
 fn unit_direction(
     id: u64,
     dir: geom_core::Vec3<f64>,

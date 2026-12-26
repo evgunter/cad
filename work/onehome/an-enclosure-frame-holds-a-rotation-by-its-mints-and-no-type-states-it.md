@@ -27,7 +27,7 @@ The review built the `Interval` conic four ways (`map_scalar`; `Ellipse::anchore
 
 ## What is missing
 
-No type says "an enclosure frame holds a rotation". `RigidMotion<T>`'s columns are `UnitVec3::by_construction` at any scalar, and its debug assertion in `map_scalar` only names the poison arm. A mint written later that builds a `RigidMotion<Interval>` from columns not enclosing an orthonormal triple would type-check, and the readers above would meet readings of two different reals.
+No type says "an enclosure frame holds a rotation". `RigidMotion<T>`'s columns are stored as each mint makes them at any scalar, and its debug assertion in `map_scalar` only names the poison arm. A mint written later that builds a `RigidMotion<Interval>` from columns not enclosing an orthonormal triple would type-check, and the readers above would meet readings of two different reals.
 
 ## Done when
 

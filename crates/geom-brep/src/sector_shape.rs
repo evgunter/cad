@@ -95,7 +95,7 @@
 //!   it (over `1.0e-3..1.0e3`, so 0, −0, inf and subnormals are argued
 //!   rather than sampled). The one gap is NaN, whose payload
 //!   propagation is not specified bitwise: the rungs take unit
-//!   directions ([`UnitVec3`], unit at their read), whose
+//!   directions ([`UnitVec3`]), whose
 //!   components are not NaN where the direction was built from a finite
 //!   vector, and a reach that is not a finite length fails rung 0
 //!   ([`SectorFault::NonFiniteChord`]); a direction along a NaN

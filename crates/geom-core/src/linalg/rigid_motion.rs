@@ -17,9 +17,9 @@
 //!   in the reals, or by a rigid motion acting on a frame — never by a
 //!   caller asserting that three vectors it held happened to be
 //!   orthonormal. They are corrected together and are not three
-//!   directions: `u`, `v` and `w` hand each out as a [`UnitVec3`]. For a motion MINTED by
-//!   construction, and products and inverses of minted motions, read
-//!   per scalar (a motion carried across scalars means what its
+//!   directions: `u`, `v` and `w` hand each out as a [`UnitVec3`]. For a
+//!   motion MINTED by construction, and products and inverses of minted
+//!   motions, read per scalar (a motion carried across scalars means what its
 //!   crossing says, "Crossing scalars" below):
 //!   - at `f64`, the rotation nearest the stored columns, which stand
 //!     off it by a few roundings however the motion was made ("The mint
@@ -308,6 +308,16 @@ use crate::tolerance::{RoundingReach, Tol};
 #[cfg(test)]
 const MINT_UNITS: u32 = 4;
 
+/// **The plane that [`RigidMotion::swing`] swings a direction in**: two
+/// axes of a frame, in the order that the angle runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwingPlane {
+    /// From `w` toward `u`: a cone's generator off its axis.
+    Meridian,
+    /// From `u` toward `w × u`: the radial direction at an azimuth.
+    Azimuth,
+}
+
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
 /// [module docs](self) list, and the fields are private, so a
@@ -378,7 +388,8 @@ pub struct RigidMotion<T: Real> {
 /// - [`held::Axes::turn`]: a turn's own columns, taken the same step.
 /// - [`held::Axes::squared`], [`held::Axes::squared_about`]: an axis and a
 ///   reference, every column made unit, but for an axis that is held as a
-///   direction, which is one; the seam posed so it does not cancel ([`square_part`]).
+///   direction, which is one; the seam posed so it does not cancel
+///   ([`square_part`]).
 /// - [`held::Axes::seamed`], [`held::Axes::aimed`]: the same at a point
 ///   scalar; at an enclosure the caller's columns, which enclose the
 ///   frame's.
@@ -1211,21 +1222,36 @@ impl<T: Real> RigidMotion<T> {
         image_of(&self.linear(), d)
     }
 
-    /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
-    /// for `(c, s)` the cosine and sine of one angle off `w` toward `u`
-    /// (a cone's generator, `α` off its axis toward an azimuth), made unit
-    /// as a turned direction is.
+    /// **A direction swung in the plane of two of this frame's axes**
+    /// ([`SwingPlane`]): `a·c + b·s`, for `a` the plane's first axis, `b`
+    /// its second and `by = (c, s)`. The two are square and of length one
+    /// and so is the pair, so the combination is a unit over the reals: it
+    /// is stored as a turned direction is, undivided at an enclosure and as
+    /// a form.
     ///
-    /// A frame whose `u` is off square to `w` by `δ` swings a direction
-    /// `δ·s` off its angle, and nothing here sees that: the frame's own
+    /// A frame whose axes are off square by `δ` swings a direction `δ·s`
+    /// off its angle, and nothing here sees that: the frame's own
     /// mint answers for it. Every mint's `δ` at a point scalar
     /// is a few units of roundoff ([module docs](self), "The mint
     /// invariant"), a frame squared about `w` from a `u` nearly along it
     /// included.
+    ///
+    /// The pair is a [`UnitVec2`], so two numbers that are no cosine and
+    /// sine cannot be handed in:
+    ///
+    /// ```compile_fail,E0308
+    /// use geom_core::{RigidMotion, SwingPlane, Vec2};
+    /// let _ = RigidMotion::<f64>::identity().swing(SwingPlane::Meridian, Vec2::new(2.0, 0.0));
+    /// ```
     #[must_use]
-    pub fn swing(self, c: T, s: T) -> UnitVec3<T> {
+    pub fn swing(self, plane: SwingPlane, by: UnitVec2<T>) -> UnitVec3<T> {
         let axes = self.linear();
-        UnitVec3::image(axes.c2 * c + axes.c0 * s)
+        let (a, b) = match plane {
+            SwingPlane::Meridian => (axes.c2, axes.c0),
+            SwingPlane::Azimuth => (axes.c0, axes.c2.cross(axes.c0)),
+        };
+        let by = by.get();
+        UnitVec3::image(a * by.x + b * by.y)
     }
 
     /// The identity motion: the world xy frame at the coordinate
@@ -3184,7 +3210,10 @@ mod tests {
     /// over boxes of half-widths `10⁻¹²` to `10⁻⁶`, where a bracket
     /// frame's width is its inputs' and not its rounding's, the median
     /// ratio of the widest entry to the plain one's is at most
-    /// [`CENTERED_WIDTH_RATIO`] over the ordinary pairs. Red where the
+    /// [`CENTERED_WIDTH_RATIO`] over the ordinary pairs: the plain one
+    /// makes each axis its components' ranges over the box
+    /// ([`Real::unit_along`]), so it is narrow itself, and the centered form
+    /// about halves what is left. Red where the
     /// meet with the plain evaluation is dropped (wider than the plain on
     /// some box) and where the centered form is dropped (ratio 1). With
     /// the derivative term dropped this row's inside-the-plain half can
@@ -6754,11 +6783,11 @@ mod mint_rows {
     }
 
     /// **How long a held axis is does not reach the frame**: axes a frame
-    /// turned, and drawn vectors of any length, through each door that takes a held `w`
-    /// (`squared_about`, `squared_about_stated`, `aimed`,
-    /// `from_aim_and_reference`). Every frame stands within `MINT_UNITS` of
-    /// a rotation, and its `w` is the axis's read to rounding. Red with the
-    /// held axis stored as given.
+    /// turned, and drawn vectors of any length, through each door that takes a
+    /// held `w` (`squared_about`, `squared_about_stated`, `aimed`,
+    /// `from_aim_and_reference`). Every frame stands within `MINT_UNITS` of a
+    /// rotation, and its `w` is the axis to rounding. Red with the held
+    /// axis stored as given.
     #[test]
     fn a_frame_about_a_held_axis_is_a_rotation_at_every_length() {
         let o = Point3::origin();

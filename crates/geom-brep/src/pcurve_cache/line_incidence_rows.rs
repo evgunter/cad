@@ -145,9 +145,8 @@ fn hunt(
     let surface_i = surface.fixture_at(geom_core::lift::Stated(&f));
     let line_i = Curve3::line(
         Point3::new(f(line.origin.x), f(line.origin.y), f(line.origin.z)),
-        // The direction lifted as a direction, its read's enclosure: a
-        // point box of a rounded unit vector encloses none, and `checked`
-        // would poison it.
+        // The direction lifted as a direction: a point box of a rounded
+        // unit vector encloses none.
         line.dir.fixture_at(f),
     );
     let at = |t: f64| distance(&surface_i, &line_i, t.clamp(t0, t1));

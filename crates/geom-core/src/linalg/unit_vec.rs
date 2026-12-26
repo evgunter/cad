@@ -4,61 +4,51 @@
 //!
 //! # What it holds, and the one read
 //!
-//! A [`UnitVec3`] holds a unit vector, and every way in makes it one:
-//! a direction made is a vector over its length ([`Real::unit_along`]),
-//! and a direction moved, the image of a unit vector under an isometry, is
-//! the unit vector nearest the image it computed ([`Real::nearest_unit`]).
-//! So nothing claims that three numbers are unit, nothing measures how far
-//! from unit they are, and [`UnitVec3::get`], the only way to them, divides
-//! nothing. Per scalar:
+//! A [`UnitVec3`] holds a unit vector, and every way in makes it one, so
+//! [`UnitVec3::get`], the only way to the numbers, divides nothing. No
+//! door takes a caller's word that three numbers are unit, and no
+//! decision reads how far from unit they are. What a door stores, per
+//! scalar:
 //!
-//! - at `f64`, making and moving both divide by the length, and divide
-//!   again only while that brings the length nearer one. So what is
-//!   stored is what storing it again gives, bit for bit: a direction
-//!   written to a file and read back does not move;
-//! - at `Interval`, making gives each component's range over the vector's
-//!   box, found at two of its corners, which is narrower than the quotient
-//!   of the component's box by the length's; a move keeps the image's box,
-//!   which holds the image of each member;
-//! - at a dual or a form in symbols, a move keeps the base scalar's value
-//!   over the image's own derivative or form. So a direction that a motion
-//!   turned has the form of the turned vector, with no root of its
-//!   length, which the symbolic tier cannot fold to one: it does not know
-//!   a frame's axes orthonormal.
+//! | | `f64` | an enclosure | a dual, a form in symbols |
+//! |---|---|---|---|
+//! | made along a vector ([`Real::unit_along`]) | over its length, for as long as that brings the length nearer one | each component's range over the box | the base scalar's value, the quotient's derivative or form |
+//! | an isometry's image, or a frame's combination ([`Real::nearest_unit`]) | as made | the image's own box | the base scalar's value, the image's own derivative or form |
+//! | moved exactly, or a frame's axis | the numbers as they stand | the same | the same |
+//!
+//! The middle row is undivided where it can be, since the image keeps its
+//! length over the reals and the symbolic tier cannot fold the root of
+//! that length to one: it does not know a frame's axes orthonormal. A
+//! move is exact where its matrix only permutes and signs the coordinate
+//! axes.
+//!
+//! **Made again from its own numbers, a direction that was made or
+//! turned at `f64` keeps every bit**, and so does its negation. One of the
+//! last row need not: a frame's axis was corrected with the other two, and
+//! a permuted sum of squares rounds otherwise. So a frame's axis is taken
+//! as a direction by [`RigidMotion::w`](super::RigidMotion::w) and its
+//! siblings, and not made again from the column.
 //!
 //! A vector with no direction, zero or not finite, is held as poison (the
 //! totality policy's NaN or NaI, which the predicate layer catches).
 //!
-//! # The mints
+//! # The doors
 //!
 //! - [`UnitVec3::new`]: the deciding constructor, the one place a USER's
-//!   vector becomes a direction. The length is decided under the caller's
+//!   vector becomes a direction, its length decided under the caller's
 //!   band and funnel-site name, with typed refusals.
-//! - [`UnitVec3::levered`] and [`UnitVec3::new_scaled`]: the same mint for
-//!   a vector whose length is a pure number rather than metres (a
-//!   carrier's normal or axis), decided levered by an arm.
-//! - [`UnitVec3::along`]: the direction along a vector with nothing
-//!   decided, for a construction that makes one (a sweep in a frame's
-//!   plane, a cross product). [`UnitVec3::chord`] is a chord's spelling of
-//!   it, beside the chord's length, and [`UnitVec3::stated`] is a file's:
-//!   `None` where the numbers name no direction.
-//! - **What stores an image undivided at an enclosure or as a form**, and
-//!   why each keeps length over the reals: a motion
-//!   ([`RigidMotion::turn`](super::RigidMotion::turn)), whose matrix is a
-//!   rotation; a reflection
-//!   ([`Reflection::turn`](super::Reflection::turn)); and one frame's
-//!   combination `w·cos + u·sin` of two square axes
-//!   ([`RigidMotion::swing`](super::RigidMotion::swing)). No door takes a
+//!   [`UnitVec3::levered`] and [`UnitVec3::new_scaled`] decide a length
+//!   that is a pure number, levered by an arm.
+//! - [`UnitVec3::along`]: nothing decided. [`UnitVec3::chord`] is a
+//!   chord's spelling of it, beside the chord's length, and
+//!   [`UnitVec3::stated`] a file's.
+//! - The isometries: [`RigidMotion::turn`](super::RigidMotion::turn),
+//!   [`Reflection::turn`](super::Reflection::turn) and
+//!   [`RigidMotion::swing`](super::RigidMotion::swing). No door takes a
 //!   bare matrix, so no map that shears reaches a direction.
-//! - **What stores numbers as they stand at every scalar**: a move that
-//!   rounds nothing, whose matrix only permutes and signs the coordinate
-//!   axes (a translation, a quarter turn about an axis held exactly, a
-//!   mirror in a coordinate plane), leaves the numbers as they are up to
-//!   order and sign; and a frame hands out an axis as the column it holds,
-//!   which its mint made unit.
-//! - `-u`, [`UnitVec3::reversed`], [`UnitVec3::turned_toward`] and
-//!   [`UnitVec3::signed_permutation`]: exact at every scalar.
-//! - The exact basis axes ([`UnitVec3::exact_x`], [`UnitVec3::exact_y`],
+//! - Exact at every scalar: `-u`, [`UnitVec3::reversed`],
+//!   [`UnitVec3::turned_toward`], [`UnitVec3::signed_permutation`] and the
+//!   basis axes ([`UnitVec3::exact_x`], [`UnitVec3::exact_y`],
 //!   [`UnitVec3::exact_z`]).
 //!
 //! The deciding doors in [`frame`](super::frame) mint through the
@@ -86,11 +76,11 @@ use crate::linalg::{LengthOutOfFormat, Vec3};
 use crate::predicate::{ArmEnds, Band, Decide, Indeterminate, Lever, Margin, Sign};
 use crate::real::{Real, is_finite_length};
 
-/// **A direction that cannot be read unnormalized** ([module
-/// docs](self)): the field is private and every way in makes it unit,
-/// so a plane normal or an axis direction held here reads unit as
-/// a property of the TYPE, not of the caller's diligence, and it stays so
-/// after it is copied back out of whatever structure holds it.
+/// **A direction that cannot be off unit** ([module docs](self)): the
+/// field is private and every way in makes it unit, so a plane normal or
+/// an axis direction held here is unit as a property of the TYPE, not of
+/// the caller's diligence, and it stays so after it is copied back out of
+/// whatever structure holds it.
 ///
 /// The signed distance to a plane is a length only against a unit
 /// normal, so an unnormalized one silently scales a DECIDED
@@ -499,8 +489,8 @@ impl<T: Decide> UnitVec3<T> {
     /// The decision itself — finiteness first, then underflow, then
     /// which side of zero the length lies on — is
     /// [`decide_unit_direction`]; the three questions and the reason for
-    /// their order are documented there. `site` is the K funnel name the caller owns the value
-    /// under, exactly as for [`decide_unit_direction`].
+    /// their order are documented there. `site` is the K funnel name the
+    /// caller owns the value under, exactly as for [`decide_unit_direction`].
     ///
     /// # Errors
     ///
@@ -634,9 +624,9 @@ impl<T: Real> UnitVec3<T> {
     }
 
     /// **This direction or its reverse, whichever agrees with `like`**:
-    /// [`Vec3::turned_toward`], a scaling by an exact `±1`. An enclosure that does not decide
-    /// the sign turns by the hull `[−1, 1]`, whose image holds both
-    /// directions.
+    /// [`Vec3::turned_toward`], a scaling by an exact `±1`. An enclosure that
+    /// does not decide the sign turns by the hull `[−1, 1]`, whose image holds
+    /// both directions.
     #[must_use]
     pub fn turned_toward(self, like: Vec3<T>) -> Self {
         Self(self.0.turned_toward(like))
@@ -645,12 +635,11 @@ impl<T: Real> UnitVec3<T> {
 
 impl UnitVec3<f64> {
     /// **The direction a file's three numbers name**, or `None` where they
-    /// name none: a component that is not finite, or a square length that
-    /// is zero or not finite.
+    /// name none: a component that is not finite, or all three zero.
     #[must_use]
     pub fn stated(v: Vec3<f64>) -> Option<Self> {
-        let square = v.dot(v);
-        (square.is_finite() && square > 0.0).then(|| Self::along(v))
+        let made = Self::along(v);
+        made.0.x.is_finite().then_some(made)
     }
 }
 
@@ -675,16 +664,15 @@ impl UnitVec3<f64> {
 
 /// **A unit's components walked from `T` to `U`**, `c` each
 /// component's image under the walk: this type's, and
-/// [`UnitVec2`](super::UnitVec2)'s with its third component zero. Carried as they are between two
-/// scalars of one [`Witness`](crate::Witness) kind; from `f64` to
-/// `Interval` the unit nearest the stored one, enclosed
+/// [`UnitVec2`](super::UnitVec2)'s with its third component zero. Carried as
+/// they are between two scalars of one [`Witness`](crate::Witness) kind; from
+/// `f64` to `Interval` the unit nearest the stored one, enclosed
 /// ([`Real::enclose_unit`]), the box
-/// [`UnitVec2::lifted`](super::UnitVec2::lifted) also gives. No walk a
-/// caller outside this crate can name crosses into any other target (a
-/// direction has no `f64` shadow at an enclosure,
-/// [`crate::scalar_map::HoldsNoDirection`]); one that did would be a
-/// kernel defect: it fails a debug assertion, and a release build
-/// answers the direction poisoned.
+/// [`UnitVec2::lifted`](super::UnitVec2::lifted) also gives. No walk a caller
+/// outside this crate can name crosses into any other target (a direction has
+/// no `f64` shadow at an enclosure, [`crate::scalar_map::HoldsNoDirection`]);
+/// one that did would be a kernel defect: it fails a debug assertion, and a
+/// release build answers the direction poisoned.
 pub(in crate::linalg) fn walked_unit<T: Real, U: Real>(c: [U; 3]) -> [U; 3] {
     if T::WITNESS == U::WITNESS {
         return c;
@@ -1421,8 +1409,8 @@ mod stored_rows {
     }
 
     /// **A stated direction is any three finite numbers with a length**: a
-    /// chord five long reads `(0.6, 0, 0.8)`. The zero vector and numbers that are not finite name
-    /// none.
+    /// chord five long reads `(0.6, 0, 0.8)`. The zero vector and numbers that
+    /// are not finite name none.
     #[test]
     fn a_stated_direction_is_any_vector_with_a_length() {
         let v = Vec3::new(3.0, 0.0, 4.0);
@@ -1581,15 +1569,20 @@ mod stored_rows {
         }
     }
 
-    /// **A moved line's end is its moved vertex as a form**: a line from a
-    /// point along a direction, its length a parameter, turned by an angle
-    /// that is a parameter: the moved line's point at that length less the
-    /// moved end decides `Zero` in each component by its form, with no
-    /// numeric decision. Red where a move or a read divides by the image's
-    /// length: the root of that length does not fold to one, since the
-    /// symbolic tier does not know a frame's axes orthonormal.
+    /// **A moved line's end is its moved vertex as a form, and a swung
+    /// direction its combination**: under a turn by an angle that is a
+    /// parameter, and under the motion squared from an axis that a parameter
+    /// leans, a line's point at a length that is a parameter less the moved
+    /// end decides `Zero` in each component by its form, with no numeric
+    /// decision; and so does a direction swung in the squared motion's frame
+    /// ([`RigidMotion::swing`]) less the combination of its axes. Red on the
+    /// squared motion where a move divides by the image's length, and where
+    /// a swing does: the root of that length does not fold to one there,
+    /// since the symbolic tier does not know a frame's axes orthonormal. On
+    /// a turn it folds.
     #[test]
     fn a_moved_lines_end_is_its_moved_vertex_as_a_form() {
+        use crate::linalg::{SwingPlane, UnitVec2};
         use crate::predicate::{Band, Decide, Sign};
         use crate::sym::with_session_rules;
         use crate::{ParamSymbol, Sym, SymRules};
@@ -1611,13 +1604,47 @@ mod stored_rows {
             let d = UnitVec3::along(Vec3::new(lit(1.0), lit(2.0), lit(-0.5)));
             let axis = UnitVec3::along(Vec3::new(lit(0.2), lit(-0.3), lit(1.0)));
             let turn = RigidMotion::rotation(axis, angle).unwrap();
-            let on = turn.transform_point(p) + turn.turn(d).get() * length;
-            let off = on - turn.transform_point(p + d.get() * length);
+            let leaning = Vec3::new(lit(0.1), param("lean", 0.6, 0.7), lit(1.0));
+            let along_x = Vec3::new(lit(1.0), lit(0.2), lit(0.0));
+            let squared = RigidMotion::squared(Point3::origin(), leaning, along_x);
             let band = Band::linear(crate::Tol::witness()).unwrap();
-            [off.x, off.y, off.z].map(|m| m.sign_within(band).map(|s| s.sign).ok())
+            let signs =
+                |v: Vec3<S>| [v.x, v.y, v.z].map(|m| m.sign_within(band).map(|s| s.sign).ok());
+            let moved = [turn, squared].map(|m| {
+                let on = m.transform_point(p) + m.turn(d).get() * length;
+                signs(on - m.transform_point(p + d.get() * length))
+            });
+            let by = UnitVec2::of_angle(param("azimuth", 0.4, 0.5));
+            let axes = squared.linear();
+            let swung = [
+                (SwingPlane::Meridian, axes.c2, axes.c0),
+                (SwingPlane::Azimuth, axes.c0, axes.c2.cross(axes.c0)),
+            ]
+            .map(|(plane, a, b)| {
+                signs(squared.swing(plane, by).get() - (a * by.get().x + b * by.get().y))
+            });
+            [moved, swung]
         });
-        assert_eq!(signs, [Some(Sign::Zero); 3], "{count:?}");
+        assert_eq!(signs, [[[Some(Sign::Zero); 3]; 2]; 2], "{count:?}");
         assert_eq!(count.numeric, 0, "{count:?}");
+    }
+
+    /// **A file's three numbers name a direction wherever one can be made
+    /// along them**: at lengths whose squares leave the format too. A zero
+    /// vector and one with a component that is not finite name none.
+    #[test]
+    fn stated_numbers_name_a_direction_at_any_finite_length() {
+        for scale in [1e160, 1.0, 1e-170, 5e-324] {
+            let d = UnitVec3::stated(Vec3::new(scale, 0.0, 0.0)).unwrap();
+            assert_eq!(d.get().to_array(), [1.0, 0.0, 0.0], "{scale:e}");
+        }
+        for v in [
+            Vec3::zero(),
+            Vec3::new(f64::INFINITY, 0.0, 1.0),
+            Vec3::new(0.0, f64::NAN, 1.0),
+        ] {
+            assert!(UnitVec3::stated(v).is_none(), "{v:?}");
+        }
     }
 
     /// **A direction's lift, per target**: at `Interval` it encloses the

@@ -17,9 +17,8 @@ product and store it as unit: `turned_by` (an angle sum) and
 a few roundings off it at `f64`, and nothing reads the pair back to
 unit, so a chain of them drifts a rounding at each step. The rule for a
 direction of three numbers (`crates/geom-core/README.md`, "A stored
-direction") is that the type stores what was computed and its one read
-returns the unit vector along it. In the plane the same rule asks the
-same change.
+direction") is that a direction is made unit where it is made and where
+it is moved. In the plane the same rule asks the same change.
 
 **What reads one.** `profile/src/path.rs` turns a leg's ray by each arc's
 sweep and carries it to the next leg, so a path of `n` arcs multiplies

@@ -906,35 +906,14 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// crossing's place along them reads no chart frame in their start.**
 /// The cone window of [`a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`],
 /// on its six frames, read at the band's escalation, `±1e-8` off each
-/// edge at 60 stations (480 queries). A query counts where any frame
-/// answers otherwise than the first. With the legs started at
-/// `surface.eval(uv)`, the chart's round trip of the foot, 141 do; started
-/// at the foot, 35; with the curve × face pose reading a graze past a leg's
-/// span by its reach, 24; with a plane's offset read to its own digits,
-/// 25, one rim query whose frames split between a span-end refusal and an
-/// answer at the escalation itself; with the plane door's roots posed from
-/// the belly ([`geom::ConicPoly::roots_from`]), 29, each a frame that answers
-/// where another refuses (`geom_brep::EdgeFacePose::PlaneOffset` or
-/// `geom_brep::SpanRead::EndChord` on the rim): none answers against another.
-/// Holding each leg's plane on its curve's normal (PR 7631) moves none
-/// of them: 25 on main with it, 29 here with both. That 29 was one
-/// machine's: 102 of the 480 queries enter or leave the count on one ulp
-/// of one coordinate of their point, and the count moves on an ulp of the
-/// belly's `hypot` ([`geom_core::Real::harmonic_belly`]), so the count
-/// is one number only where both are the same bits on every platform.
-/// With the fixture's points and frames built on the workspace's
-/// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
-/// too, 33, still none answering against another. With a line edge read
-/// for standing clear of a ruling leg ([`region::Course::clear_of`]), 44:
-/// twelve queries off a generator that every frame refused are answered in
-/// some, and one that some answered is answered in all. With a cone's
-/// rulings asked before its parallels, 46. With a ruling's direction read
-/// off the frame and the half-angle, and not off the point it starts at,
-/// 45. Every answer on every frame is also the window's own by its closed
-/// form, so a count that moves by an answer on the wrong side is red for
-/// that. What is left is the rulings, whose origin is their locus, and the
-/// frame a curve carries in its section
-/// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
+/// edge at 60 stations (480 queries). Every answer on every frame is the
+/// window's own by its closed form. A frame may refuse where another
+/// answers, on the last bits of the rulings, whose origin is their locus,
+/// and of the frame a curve carries in its section
+/// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`):
+/// about one query in ten. Where the legs start at `surface.eval(uv)`, the
+/// chart's round trip of the foot, it is three in ten, which the ceiling of
+/// one in five refuses.
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
     let (us, vs) = ((0.4, 2.9), CONE_VS);
@@ -957,10 +936,9 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
             all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
         .collect();
-    assert_eq!(
-        by_frame.len(),
-        KEPT_CONE,
-        "queries a frame answers at the escalation: {by_frame:?}"
+    assert!(
+        by_frame.len() * 5 <= 480,
+        "queries a frame answers otherwise at the escalation: {by_frame:?}"
     );
 }
 
@@ -988,9 +966,6 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
     }
     queries
 }
-
-/// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 45;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),

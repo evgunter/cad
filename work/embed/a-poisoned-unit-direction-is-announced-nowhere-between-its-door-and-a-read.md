@@ -1,7 +1,7 @@
 ---
 id: a-poisoned-unit-direction-is-announced-nowhere-between-its-door-and-a-read
 kind: issue
-title: A poisoned UnitVec3 is announced nowhere between checked and a read: the embedding certificate's line readers refuse it one by one, by their own comparisons, and no other reader was audited
+title: A poisoned UnitVec3 is announced nowhere between its door and a read: the embedding certificate's line readers refuse it one by one, by their own comparisons, and no other reader was audited
 status: open
 opened: 2026-11-23
 priority: P3
@@ -88,13 +88,13 @@ would accept.
 - No reader of a line's direction outside the embedding certificate
   (the boolean, the band, props, the pcurve mint) was audited.
 - Test sites elsewhere that pass `T::from_f64(..)` components to
-  `checked` at a generic scalar were not classified by instantiation;
+  the door at a generic scalar were not classified by instantiation;
   each is the same shape where `T` is `Interval`:
   `crates/sweep/src/blend/reach.rs` (about 3557),
   `crates/sweep/src/blend/surgery.rs` (about 6947),
   `crates/geom-brep/tests/iso_parse_incidence.rs` (370, 382),
   `crates/geom-brep/tests/closed_form_limb2.rs` (197).
-- The 12 production `checked` sites
+- The 12 production sites that called `checked`, now `along`
   (`editor-core/src/trace.rs`, `geom-brep/src/curve_face/pose.rs`,
   `geom-brep/src/intersect.rs` ×6, `geom-brep/src/pair_section/cones.rs`
   ×2, `topo/src/boolean/section_cert.rs`, `…/section_cert/ruling.rs`)

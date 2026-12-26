@@ -17,14 +17,14 @@
 //! `(Outer, Inner)` has no crossing — the two offsets miss — and
 //! answers poison, which pins nothing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-// The pinned literals are the reduction's own bits. The ruled plane's
-// normal is `(1, 1, 0).normalize()`, one ulp below `1/√2`; the band's
-// `u_ref` is that normal squared into the band's frame (`geom::Frame::new`
-// over the ruling and the foot direction), which keeps a unit direction's
-// bits and writes its zeros `+0`. It is pinned as the bits the arm
-// answered, not as the constant. The fixtures' own frames are
-// admitted as stated (`geom::Frame::admitted`), so only the arm's frame
-// moves a bit.
+// The pinned literals are the reduction's own bits, not the constant's.
+// The ruled plane's normal is `(1, 1, 0).normalize()`, one ulp below
+// `1/√2`; the band's `u_ref` is that normal squared into the band's frame
+// (`geom::Frame::new` over the ruling and the foot direction), its zeros
+// written `+0`. A stored unit direction keeps its bits, so the ulp stays:
+// a cost of that rule, since `1/√2`'s nearer neighbour is the next float
+// up. The fixtures' own frames are admitted as stated
+// (`geom::Frame::admitted`), so only the arm's frame moves a bit.
 #![allow(clippy::approx_constant)]
 
 use crate::common::interval::iv;
@@ -395,11 +395,11 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
 /// **The plane–plane band's seam reference is its first support's foot
 /// direction, `±n_a`, bit for bit** (a zero written `+0`): `n_a` as a
 /// stored direction ([`geom_core::UnitVec3::along`]) on a convex chain,
-/// its exact negation on a concave one, squared into the band's frame about the edge (`geom::Frame::new`, whose residual here
-/// is the foot direction itself, the edge being square to it), never the
-/// foot point less the centre (a radius-scale offset read off body-scale
-/// points). At `Interval` it is no wider than the plain quotient of `n_a`
-/// by its length.
+/// its exact negation on a concave one, squared into the band's frame about
+/// the edge (`geom::Frame::new`, whose residual here is the foot direction
+/// itself, the edge being square to it), never the foot point less the centre
+/// (a radius-scale offset read off body-scale points). At `Interval` it is no
+/// wider than the plain quotient of `n_a` by its length.
 #[test]
 fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
     let n = Vec3::new(0.0, 1.0, -0.6).normalize();

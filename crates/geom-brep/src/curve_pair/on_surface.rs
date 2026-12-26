@@ -3591,8 +3591,7 @@ mod tests {
 
     /// **An edge's plane is its carrier's as stored** ([`OnSurface::plane`]):
     /// a circle edge a megametre out, on frames whose axes are unit as
-    /// stored, hands its plane over bit for bit. Dividing a unit axis by
-    /// its length changes its bits about a third of the time, and an ulp of tilt moves
+    /// stored, hands its plane over bit for bit. An ulp of tilt moves
     /// the plane by `1e-10` across a megametre, past the zero band at
     /// ε `1e-12`.
     #[test]

@@ -74,13 +74,35 @@ What the build owes:
 
 ## Built (2026-12-26)
 
-The type divides when a direction is made, and a move stores its image.
+The type divides when a direction is made and, at `f64`, when it is
+moved; a move at `Interval` and in symbols stores its image as it stands.
 With a read that divides, two kinds of verdict were lost at `Sym`: a
 placed line's end no longer met its placed vertex as a form, and an
 extrude on a derived frame refused at `Interval`
 (`m10_the_derived_frames_refusal_is_not_a_freeze`). A frame's axes are
 atoms to the symbolic tier, which does not know them orthonormal, so the
 root of a turned direction's length never folds to one. The rule stands.
+
+**What it costs.** With the factor gone, one motion repeated many times
+carries a long line's end off its vertex, and near the least ε the body
+is then refused. PR 9965 gave the distance (7.7e-12 m after 100 moves of
+a 1 km line; 6.3e-12 m measured on the build) and not the refusals. By
+the review, on bricks 3 m × 2 m by the length given, 30 rotations each
+repeated:
+
+| ε (m) | Brick | Moves | Worst end off its vertex, before / with the rule (m) | Valid of 30, before / with |
+|---|---|---|---|---|
+| 1.37e-12 | 200 m | 300 | 7.6e-13 / 3.2e-12 | 30 / 16 |
+| 1.37e-12 | 600 m | 100 | 1.2e-12 / 6.3e-12 | 29 / 7 |
+| 1.37e-12 | 1000 m | 30 | 1.0e-12 / 1.9e-12 | 30 / 20 |
+| 1.37e-12 | 1000 m | 100 | 1.9e-12 / 6.3e-12 | 19 / 2 |
+| 1.37e-12 | cube, 1132 m | 30 | 1.4e-12 / 2.7e-12 | 28 / 19 |
+| 1e-11 | 600 m | 300 | 2.0e-12 / 1.8e-11 | 30 / 25 |
+| 1e-11 | 1000 m | 300 | 2.9e-12 / 1.9e-11 | 30 / 18 |
+| 1e-11 | cube, 1132 m | 300 | 5.0e-12 / 3.2e-11 | 30 / 21 |
+
+At 1e-9 and 1e-6 no verdict moves up to 300 moves. The tracker row for it
+is `a-long-chain-of-baked-moves-decides-true-parallels-apart`.
 
 The factor and all its readers are gone, `half_turned` with them, and
 `Frame::radial`, `Frame::tangential` and `slope_along` take or return a

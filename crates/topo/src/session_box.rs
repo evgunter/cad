@@ -1534,7 +1534,7 @@ mod tests {
                 (a.y == b.y && a.z == b.z && a.x != b.x).then_some((e, a, b))
             })
             .expect("the box has an edge along x");
-        let dir = geom_core::UnitVec3::along((b - a) / (b - a).norm());
+        let dir = geom_core::UnitVec3::along(b - a);
         let behind = geom_core::tolerance::stored_extent_bound(band.zero(), band.k()) - 400.0;
         let length = (b - a).norm();
         let spec = EdgeCurveSpec {

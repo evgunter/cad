@@ -151,7 +151,7 @@ pub use point::{Point2, Point3};
 pub use reflection::Reflection;
 pub use rigid_motion::{
     LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidCheck, RigidMotion,
-    RigidMotionError, TurnError, not_rigid_reading,
+    RigidMotionError, SwingPlane, TurnError, not_rigid_reading,
 };
 pub use svd::{Svd, Svd2x3, Svd3x4};
 pub use unit_vec::{

@@ -1241,7 +1241,7 @@ impl Within<'_, '_> {
                 // What the magnitude must not do is silently survive
                 // into a non-unit `dir`, which would make the kernel's
                 // t neither arc length nor the file's parameter — so
-                // the direction is read as a unit vector, and the wild's
+                // the direction is made a unit vector, and the wild's
                 // non-unit `DIRECTION` ratios (an inch file's
                 // `(0.0393700787402, 0., 0.)`) come out right by the
                 // same division.
@@ -3008,8 +3008,8 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
     }
 }
 
-/// **A line's direction from the file's ratio triple**, held as the file
-/// states it, whatever its length: decided to have one, on the least band.
+/// **A line's direction from the file's ratio triple**, of any length:
+/// decided to have one, on the least band.
 /// `None` for a triple that names no direction.
 fn line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
     geom_core::UnitVec3::new(ratios, Frame::LineDirectionUnit, geom_core::Band::least()).ok()

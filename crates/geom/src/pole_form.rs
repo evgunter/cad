@@ -14,7 +14,7 @@
 //! carriers ([`sphere_meridian`], [`cone_generator`]). It says what the
 //! wrap edge's carrier is, not where a door places it round the axis.
 
-use geom_core::{Point3, Real, RigidMotion, UnitVec3};
+use geom_core::{Point3, Real, RigidMotion, SwingPlane, UnitVec3};
 
 use crate::{ConeSlope, Curve3};
 
@@ -57,8 +57,8 @@ pub fn sphere_meridian<T: Real>(
 /// slender cone's apex stands far off the rest of its wall, so an edge on
 /// a wall that does not reach it holds its line near itself.
 pub fn cone_generator<T: Real>(frame: RigidMotion<T>, slope: ConeSlope<T>) -> Curve3<T> {
-    let (s, c) = slope.sin_cos();
-    Curve3::line(frame.origin(), frame.swing(c, s))
+    let dir = frame.swing(SwingPlane::Meridian, slope.heading());
+    Curve3::line(frame.origin(), dir)
 }
 
 #[cfg(test)]

@@ -69094,7 +69094,7 @@ mod rate_rows {
     // Retired: a cylinder's rate about a long axis, and a cone's about
     // an axis off unit by the stored convention (`|dir|²` to 1e-10). A
     // carrier's axis is a `UnitVec3<Interval>` (PR 7349,
-    // `onehome/carrier-directions`), whose one read is unit, so a
+    // `onehome/carrier-directions`), unit by its type, so a
     // non-unit axis reaching `rate` is unrepresentable:
     // a stronger guarantee than these rows gave. `rate`'s division by the
     // axis's length and `square_to`'s any length are left without a pin:

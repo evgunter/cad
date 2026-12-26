@@ -956,9 +956,9 @@ pub enum MoveError {
 
 impl MoveError {
     /// **A rigid motion's refusal as findings**: its map refuses a state
-    /// a finished body or a leaf never holds, returned typed ([`ValidationError::Unmovable`]) rather
-    /// than panicked on. A mirror's own refusals, which no motion makes,
-    /// are returned the same way.
+    /// a finished body or a leaf never holds, returned typed
+    /// ([`ValidationError::Unmovable`]) rather than panicked on. A mirror's
+    /// own refusals, which no motion makes, are returned the same way.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
         use crate::transform::TransformError as E;

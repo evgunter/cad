@@ -5,8 +5,9 @@
 //! hundred times, 7 degrees about `(1, 2, 3)`, so each line's stored
 //! direction has rounded four hundred times. Every edge's span, every
 //! chart image an edge's description states and every pcurve row is the
-//! source's, to the bit; and the body finishes, and moves again through
-//! the finished door.
+//! source's, to the bit; a line's ends stand on its vertices after the
+//! first move, to a few roundings of the reach; and the body finishes, and
+//! moves again through the finished door.
 //!
 //! Mutants it reds: a line's image divided by its length with the span
 //! scaled to match, and a map that drops a line's rows for the door to
@@ -49,6 +50,26 @@ fn parameters(body: &Body<f64>) -> Vec<(topo::EdgeKey, String)> {
             (ek, format!("{:?} {shared} {rows:?}", c.params()))
         })
         .collect()
+}
+
+/// How far the farthest end of a line edge stands off its vertex.
+fn worst_line_end(body: &Body<f64>) -> f64 {
+    let mut worst = 0.0_f64;
+    for (ek, e) in body.edges() {
+        let c = body
+            .get_curve_geom(e.curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap();
+        if let Curve3::Line(line) = c.carrier() {
+            let (v0, v1) = body.edge_vertices(ek).unwrap();
+            let (t0, t1) = c.params();
+            for (t, v) in [(t0, v0), (t1, v1)] {
+                let at = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                worst = worst.max((line.at(t) - at).norm());
+            }
+        }
+    }
+    worst
 }
 
 #[test]
@@ -109,6 +130,11 @@ fn a_motion_changes_no_parameter() {
         body = topo::transform_rigid(&body, &motion)
             .unwrap_or_else(|e| panic!("step {n}: the L moves: {e:?}"));
         assert_eq!(parameters(&body), start, "step {n}");
+        if n == 1 {
+            // The body reaches some 6 m from the axis's origin.
+            let off = worst_line_end(&body);
+            assert!(off <= 6.0 * 4.0 * f64::EPSILON, "an end {off:e} m off");
+        }
     }
     let finished = topo::finish(topo::Built::of(body), tol)
         .unwrap_or_else(|e| panic!("the turned L finishes: {e:?}"));

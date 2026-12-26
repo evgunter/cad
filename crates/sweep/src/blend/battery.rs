@@ -1732,9 +1732,10 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// **A plane support's outward unit normal**: its frame's minted axis,
 /// flipped where the face is reversed, the direction
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
-/// gradient, here kept as the unit it already is.
+/// gradient, held as a direction.
 fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) -> UnitVec3<T> {
-    UnitVec3::along(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
+    let axis = frame.axis_unit();
+    if sense.same_sense() { axis } else { -axis }
 }
 
 /// **The chamfer's frustum row**: a circle where a cylinder meets a

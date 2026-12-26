@@ -556,16 +556,21 @@ far from unit they are. One type serves every direction that is stored
 or moved.
 
 Today a direction is made unit where it is made and where it is moved,
-and no read divides. At `f64` a vector is divided by its length for
-as long as that brings the length nearer one. So a direction made
-again from its own numbers keeps every bit, which a file's reader relies
-on: written and read back, it does not move. At `Interval` making takes
-each component's range over the box. A move keeps length over the reals,
-so at `Interval` and in symbols it stores the image's own box or form,
-undivided: the symbolic tier does not know that a frame's axes are
-orthonormal, and the root of the image's length would part a moved line
-from its moved vertex. A move that only permutes and signs the axes
-keeps the numbers at every scalar.
+and no read divides. At `f64` a vector is divided by its length for as
+long as that brings the length nearer one. The comparison only picks a
+form: no decision reads it and nothing keeps it. So a direction that was
+made or turned, made again from its own numbers, keeps every bit, which
+a file's reader relies on: written and read back, it does not move. A
+frame's axis need not, since it was corrected with the other two, nor
+need a direction whose numbers a move only permuted: each can move by an
+ulp.
+
+At `Interval` making takes each component's range over the box. A move
+keeps length over the reals, so at `Interval` and in symbols it stores
+the image's own box or form, undivided: the symbolic tier does not know
+that a frame's axes are orthonormal, and the root of the image's length
+would part a moved line from its moved vertex. A move that only permutes
+and signs the axes keeps the numbers at every scalar.
 
 A frame is not three directions. It means the rotation nearest its axes,
 which are corrected together (above), and it hands an axis out as a
@@ -574,6 +579,12 @@ direction, as it stands.
 **A line's point at `t` is its origin plus `t` times that unit vector**,
 so `t` is arc length. A rigid motion keeps arc length, so moving a line
 changes no parameter on it.
+
+The cost is one motion repeated many times. Its rounded matrix is not
+quite a rotation, and the vertices take that stretch at every move where
+the line does not, so a 1 km line's end leaves its vertex by about
+6e-14 m a move. That decides something only near the least ε
+([tracker row](../../work/oneround/a-long-chain-of-baked-moves-decides-true-parallels-apart.md)).
 
 ## The recourse rules at each door
 
