@@ -1501,7 +1501,7 @@ fn continuing_at<T: geom::StoresFoot>(
         {
             continue;
         }
-        let branch = (c.carrier().clone(), Some(c.span()));
+        let branch = (c.carrier().curve().clone(), Some(c.span()));
         passing.push(((branch, gap), (component, back)));
     }
     let best = shown_nearest(p, passing, band)?;
