@@ -332,14 +332,17 @@ fn the_tube_circle_tangency_decides_zero() {
         }
     }
     // The tangent pipe stands square to the torus axis: the section value
-    // lists one tangent component, classification only.
+    // lists the shared meridian in two touching arcs, and the branch that
+    // crosses it in two more.
     match geom_brep::pair_section(&first, &pipe(0.5), None, None::<geom_core::NoLane>, b) {
         Ok(SectionRead::Built(s)) => {
             assert!(s.tangency().is_some(), "the pipe's tangency is decided");
-            assert!(
-                matches!(s.counted().expect("a counted section"), [c] if matches!(c.carrier, ClassCarrier::Unminted(_))),
-                "one tangent component"
-            );
+            let listed = s.counted().expect("a counted section");
+            let touching = listed
+                .iter()
+                .filter(|c| matches!(c.carrier, ClassCarrier::Touching { .. }))
+                .count();
+            assert_eq!((touching, listed.len()), (2, 4), "two arcs touch of four");
         }
         other => panic!("the pipe's section: {other:?}"),
     }
