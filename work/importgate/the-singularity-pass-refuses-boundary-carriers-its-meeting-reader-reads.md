@@ -59,3 +59,10 @@ Beside `require_read_carriers`, `scan` refuses an apex placed inside an ellipse 
   - "a built spline carrier whose end does not project onto it"
     (`crates/step-import/src/build.rs`, `spline_end_param`), for a
     parabola on a frustum.
+- 2026-12-26 — from `shell/open-conic-split` (SHELL): a split does the same,
+  and one of the bodies reads back now: the two halves of a frustum split
+  along a parabola. The upper half of one split along a hyperbola refuses at
+  this gate.
+  `crates/step-import/tests/a_cone_split_along_an_open_conic_reads_back.rs`
+  asks read-back of the parabola's halves alone, by `comes_back`; a fix here
+  turns the other on.

@@ -292,8 +292,10 @@ fn cuts_through_a_cap_and_the_apex_region() {
 
 /// The two halves of a solid cut along an open conic, of the volumes
 /// `wants`: each certified enclosure holds its volume, and is no wider than
-/// the pinned resolution admits over the solid's area, which is under `8`. Such a half's faces are bounded by a spline, so its
-/// volume is an enclosure and not a closed form.
+/// the pinned resolution admits over an area of `10`, more than any solid
+/// here has (a frustum's is `9.2`, and a half's is under its whole's). Such
+/// a half's faces are bounded by a spline, so its volume is an enclosure
+/// and not a closed form.
 fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), wants: (f64, f64)) {
     let tol = Tol::witness();
     for (side, half, want) in [("above", above, wants.0), ("below", below, wants.1)] {
@@ -305,7 +307,7 @@ fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), want
         );
         assert!(
             (m.volume - want).abs() <= m.volume_pad + 1e-10
-                && m.volume_pad <= crate::common::differential::resolution_pad(tol, 8.0),
+                && m.volume_pad <= crate::common::differential::resolution_pad(tol, 10.0),
             "{what}, {side}: {} ± {:e} against {want}",
             m.volume,
             m.volume_pad
@@ -483,7 +485,8 @@ fn pocket_past(
 }
 
 /// The widening frustum less the pocket [`pocket_past`] reads, `bite`,
-/// cut by the plane through `at` of tilt `phi`, as it stands and moved.
+/// cut by the plane through `at` of tilt `phi`, from either side of it, as
+/// it stands and moved.
 fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Point3<f64>, f64)) {
     let (tol, f) = (Tol::witness(), widening());
     let (from, heights, out) = bite;
@@ -496,9 +499,16 @@ fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Po
     let d_of = |y: f64| at.x + (at.y - y) * phi.cos() / phi.sin();
     let volume = FRUSTUM_VOLUME - pocket_past(f.r, bite, |_| -3.0);
     let oracle = past_line(f.r, d_of) - pocket_past(f.r, bite, d_of);
-    for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
-        let what = format!("{what}{how}");
-        splits_open(&what, (&bitten.body, volume), (at, phi), pose, oracle);
+    // From its other side the plane's halves trade places, and the walk
+    // along the arc runs back.
+    for (side, phi, past) in [
+        ("", phi, oracle),
+        (", turned round", phi + PI, volume - oracle),
+    ] {
+        for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+            let what = format!("{what}{side}{how}");
+            splits_open(&what, (&bitten.body, volume), (at, phi), pose, past);
+        }
     }
 }
 
@@ -531,6 +541,63 @@ fn a_pockets_corner_on_the_arc_parts_two_chords() {
         "a pocket's corner on a hyperbola",
         (0.5, (0.35, top), out),
         along,
+    );
+}
+
+/// **A half splits again, across its arc, along it and beside it**: a
+/// plane that crosses the hyperbola, one that crosses the wall alone, and
+/// one that holds the whole arc, which leaves the half as it is. The
+/// pieces are valid at every tier and their volumes are the half's.
+#[test]
+fn a_half_splits_again_beside_its_arc() {
+    let tol = Tol::witness();
+    let plane = |origin, normal| SplitPlane {
+        origin,
+        normal: unit(normal),
+    };
+    let wall = sweep::test_support::finished("the operand", widening().body, tol);
+    let first = plane(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x());
+    let SplitPart::Body(half) = split(&wall, &first, tol).unwrap().above else {
+        panic!("the half past the plane has material");
+    };
+    let whole = topo::test_support::pinned_volume("the half", &half, tol);
+    for (what, origin, normal) in [
+        ("level", Point3::new(0.0, 0.6, 0.0), Vec3::unit_y()),
+        (
+            "tilted",
+            Point3::new(0.0, 0.6, 0.0),
+            Vec3::new(0.2, 1.0, 0.1),
+        ),
+        ("along the axis", Point3::new(0.0, 0.0, 0.1), Vec3::unit_z()),
+        ("through the vertex", Point3::origin(), Vec3::unit_z()),
+        ("beside", Point3::new(0.6, 0.0, 0.0), Vec3::unit_x()),
+        (
+            "steep",
+            Point3::new(0.4, 0.5, 0.0),
+            Vec3::new(1.0, 0.3, 0.2),
+        ),
+    ] {
+        let again = split(&half, &plane(origin, normal), tol).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+        let (above, below) = halves(&again, what);
+        let [a, b] = [above, below].map(|part| {
+            let part = sweep::test_support::finished(what, part, tol);
+            topo::test_support::pinned_volume(what, &part, tol)
+        });
+        assert!(
+            (a.volume + b.volume - whole.volume).abs()
+                <= a.volume_pad + b.volume_pad + whole.volume_pad + 1e-10,
+            "{what}: {} and {} against {}",
+            a.volume,
+            b.volume,
+            whole.volume
+        );
+    }
+    let same = split(&half, &first, tol).unwrap();
+    assert!(
+        matches!(same.above, SplitPart::Body(_)) && !matches!(same.below, SplitPart::Body(_)),
+        "the plane the half was cut by leaves it whole"
     );
 }
 
