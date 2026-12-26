@@ -231,11 +231,12 @@ macro_rules! rows {
                 band(),
             )
             .unwrap_or_else(|e| panic!("at {}: a diagonal in band certifies: {e:?}", T::NAME));
-            assert!(
-                got.hull_sup >= envelope(&f.pair.2, SPAN, &f.pair.0),
-                "at {}: the residual lane's bound {:e} is its wall row's or more",
-                T::NAME,
-                got.hull_sup
+            // The diagonal lies in its plane, whose own bound is a rounding.
+            assert_eq!(
+                got.hull_sup.to_bits(),
+                envelope(&f.pair.2, SPAN, &f.pair.0).to_bits(),
+                "at {}: the residual lane certifies its wall's row",
+                T::NAME
             );
             assert!(
                 got.hull_sup.hi() >= 0.5 * off && got.hull_sup.hi() <= band().zero(),

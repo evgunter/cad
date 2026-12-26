@@ -269,7 +269,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         );
         // The full three-limb certificate rode along.
         assert!(
-            b.certificate().on_locus_max.is_some_and(|x| x <= eps()),
+            b.certificate().on_locus.is_some_and(|l| l.max <= eps()),
             "SHAPE-IV: {:?}",
             b.certificate()
         );
@@ -401,7 +401,11 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
 
     // LIMBS: the carrier the operation produced re-certifies, all three.
     let cert = certify_against(&carrier).expect("LIMBS: the branch this came from certified");
-    assert_eq!(cert.samples, CERT_SAMPLES, "LIMBS: the PR 6 schedule");
+    assert_eq!(
+        cert.on_locus.map(|l| l.samples),
+        Some(CERT_SAMPLES),
+        "LIMBS: the PR 6 schedule"
+    );
     assert!(
         cert.hull_sup <= eps(),
         "LIMBS: hull sup {:e}",
@@ -1083,14 +1087,18 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // document rather than test.
     let b = &out.branches[0];
     let cert = &b.certificate();
-    assert_eq!(cert.samples, CERT_SAMPLES, "SUBSTRATE: the PR 6 schedule");
+    assert_eq!(
+        cert.on_locus.map(|l| l.samples),
+        Some(CERT_SAMPLES),
+        "SUBSTRATE: the PR 6 schedule"
+    );
     // Limb 1 and limb 2 certified within the band's zero region — and
     // limb 2 is the number that certifies (C2.2), so it is the pin
     // that matters: the composite bound reaches the fit's own scale.
     assert!(
-        cert.on_locus_max.is_some_and(|x| x <= eps()),
+        cert.on_locus.is_some_and(|l| l.max <= eps()),
         "SUBSTRATE: {:?}",
-        cert.on_locus_max
+        cert.on_locus
     );
     assert!(cert.hull_sup <= eps(), "SUBSTRATE: {:e}", cert.hull_sup);
     // The measured bound-improvement, order-of-magnitude (spec §5):
@@ -1209,8 +1217,8 @@ fn shape_iii_bit_replay() {
             y.certificate().hull_sup.to_bits()
         );
         assert_eq!(
-            x.certificate().on_locus_max.map(f64::to_bits),
-            y.certificate().on_locus_max.map(f64::to_bits)
+            x.certificate().on_locus.map(|l| l.max.to_bits()),
+            y.certificate().on_locus.map(|l| l.max.to_bits())
         );
         assert_eq!(
             x.certificate().tube_transversality.to_bits(),
@@ -4972,14 +4980,14 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
         let cert = &branch.certificate();
         assert_eq!(
             (
-                cert.on_locus_max.map(f64::to_bits),
+                cert.on_locus.map(|l| l.max.to_bits()),
                 cert.hull_sup.to_bits(),
                 cert.tube_transversality.to_bits(),
                 cert.tube_boxes,
                 format!("{:?}", cert.tube),
             ),
             (
-                rest.on_locus_max.map(f64::to_bits),
+                rest.on_locus.map(|l| l.max.to_bits()),
                 rest.hull_sup.to_bits(),
                 rest.tube_transversality.to_bits(),
                 rest.tube_boxes,
@@ -5059,14 +5067,14 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let cert = &branch.certificate();
         assert_eq!(
             (
-                cert.on_locus_max.map(f64::to_bits),
+                cert.on_locus.map(|l| l.max.to_bits()),
                 cert.hull_sup.to_bits(),
                 cert.tube_transversality.to_bits(),
                 cert.tube_boxes,
                 format!("{:?}", cert.tube),
             ),
             (
-                rest.on_locus_max.map(f64::to_bits),
+                rest.on_locus.map(|l| l.max.to_bits()),
                 rest.hull_sup.to_bits(),
                 rest.tube_transversality.to_bits(),
                 rest.tube_boxes,

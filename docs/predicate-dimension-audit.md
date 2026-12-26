@@ -1508,18 +1508,20 @@ Flagged, NOT fixed here (dispositions):
   the logged doors is WHAT it decides:
   - It states nothing. Limb 2 has already refused.
   - It only names the refusal: `SsiLimb::OnLocus` at the first station
-    whose foot does not decide Zero; and where every one does,
-    `ImageMiss` where the foot at the break decides Zero,
-    `HullValueChart` otherwise.
+    whose nearest foot decides past the band; and where none does, limb
+    2's own, `ImageMiss` where the foot at the break decides Zero,
+    `HullValueChart` otherwise. It steers nothing: what limb 2 left
+    refinement stands.
   - Logged, it would put a verdict, or in band an escalation, beside the
     certificate's own. A reader that lets the first escalation speak
     for a leaf (`editor_core`'s drive `log_read`) would then charge
     limb 2's refusal to the tell (executed by PR 5160's review: two
     escalations on the 2ε-off row).
 
-  **Carried as `k_stats::check_unlogged(.., "F21")`**, the same door as
-  F18 and F20. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
-  not move.
+  **Carried as `k_stats::check_unlogged(.., "F21")`** at the break, the
+  same door as F18 and F20, and as `k_stats::unlogged("F21", ..)` over the
+  schedule, whose feet are read by several decisions. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F22** (added by PATHS' sketch-plane frame unit). **Retired** with
   the one decided least-turn mint (fork 270, `[placement.values]`,

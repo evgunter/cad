@@ -2940,9 +2940,9 @@ pub enum FittedEnding {
     /// A certificate class no enclosure is written for yet
     /// ([`crate::ssi::SsiError::UnsupportedCertificate`]): "not yet".
     NotYet,
-    /// Limb 1's certified foot point would not settle on its locus
-    /// ([`crate::ssi::SsiError::FootPointInconclusive`]): limb 1's own
-    /// decision ([`SsiLimb::check`]).
+    /// A foot on the chart would not settle: the foot path that an image is
+    /// derived from, or an edge end's own foot. It ends as
+    /// [`crate::ssi::SsiError::FootPointInconclusive`] does.
     FootUnsettled,
     /// The kernel's own image producer refused, or the image stops short
     /// of the edge it is stored for: the door's defect.
@@ -5886,13 +5886,11 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     // bracket whose decoration refuses never reaches here: each caller
     // has refused it first, `run_fitted_checks` where its check 2 decides
     // `t1 − t0`, and `PcurveCache::trim_error` by asking both ends.
-    let (d0, d1) = image.knots_f64_interim().domain();
     let (lo, hi) = crate::carrier_net::outer_ends((t0, t1));
-    if !(d0 <= lo && hi <= d1) {
+    if crate::ssi::certify::stops_short(image.knots_f64_interim(), (lo, hi)) {
         return Err(PcurveCertifyError::FittedCertificate {
             limb: Some(SsiLimb::HullSupChart),
-            what: "the image's domain stops short of the edge's interval, so its hull \
-                   bound says nothing about the edge's ends",
+            what: crate::ssi::certify::IMAGE_STOPS_SHORT,
             magnitude: None,
             ending: FittedEnding::Defect,
         });

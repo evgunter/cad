@@ -127,10 +127,11 @@ it:
 2. **It lies on both surfaces between the samples.** The curve is put
    into the surface's equation, or, on a spline, compared with its image
    there. The whole result is bounded in certification arithmetic (C9).
-   **Limbs 1 and 2 on a spline chart are the certificate of the chart's
-   pcurve row** (C4), for the row that the one image function returns
-   (below). That bound holds at the samples too, so there limb 1 is read
-   only where the bound refuses, to tell the curve's miss from its image's.
+   On a spline the image is the chart's pcurve row, from the one image
+   function (below). **Limbs 1 and 2 on a spline chart are that row's
+   certificate** (C4). Its bound holds at the samples too, so there limb 1
+   is read only where the bound refuses, to tell the curve's miss from its
+   image's.
    *Not yet*: the mint runs that proof a second time for the half-edge
    (`work/ssi/a-half-edges-row-proves-again-what-its-edge-proved.md`).
 3. **It is the only branch near.** In a tube round the carrier, an

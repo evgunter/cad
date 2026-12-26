@@ -361,12 +361,12 @@ fn the_general_rung_carries_through_its_door() {
     assert_eq!(
         (
             held.limbs().unwrap().hull_sup,
-            held.limbs().unwrap().on_locus_max,
+            held.limbs().unwrap().on_locus,
             held.limbs().unwrap().tube_boxes
         ),
         (
             own.limbs().unwrap().hull_sup,
-            own.limbs().unwrap().on_locus_max,
+            own.limbs().unwrap().on_locus,
             own.limbs().unwrap().tube_boxes
         ),
         "and its certificate the loop's own, taken once"
