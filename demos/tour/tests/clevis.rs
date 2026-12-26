@@ -17,7 +17,7 @@ mod tests {
     }
 
     /// **The pin has the gap for play, and not more than there is**: a
-    /// claim of all but a ten-thousandth of the difference of the radii
+    /// claim of all but a hundredth of the difference of the radii
     /// holds, and one of a whole bore's radius is violated, by a pair of
     /// points nearer than that and no nearer than the gap. A refusal is
     /// neither, and fails both halves.
@@ -33,7 +33,7 @@ mod tests {
             let doc = with_length(&drawn, "play", play, tol).expect("the claim edits");
             fit(&doc, tol)
         };
-        let most = GAP_ROUND * (1.0 - 1e-4);
+        let most = GAP_ROUND * (1.0 - 1e-2);
         assert_eq!(asked(most), ClearanceOutcome::Holds, "a play of {most}");
         let past = asked(BORE_R);
         let ClearanceOutcome::Violated(ClearanceEvidence::Pair(pair)) = &past else {

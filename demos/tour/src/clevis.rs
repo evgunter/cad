@@ -42,7 +42,7 @@
 //! so the one sentence covers both ears. The stop asks it at both
 //! heights of the foot ([`fit`]), of the sizes as drawn:
 //! [`crate::chain::joint`] asks it of every size a shop may cut.
-//! `tests/clevis.rs` moves `play` both ways: all but a ten-thousandth of
+//! `tests/clevis.rs` moves `play` both ways: all but a hundredth of
 //! the gap, [`GAP_ROUND`], holds, and as much play as the bore has
 //! radius is violated by a pair of points nearer than that.
 //!

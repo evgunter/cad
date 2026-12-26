@@ -22,7 +22,7 @@ shop's tolerances, and the clevis has none yet.
 
 ## Closed
 
-The clevis has a round pin through both ears, proud of both hubs, and its document claims `Node::clearance(pin, part, at least play)` between the two whole bodies, so one claim covers both ears. The stop asks it at both heights of the foot, and holds the pin to its volume and its four vertices. The gap is held from below by the claim (all but a ten-thousandth of it holds), and otherwise by the two radii.
+The clevis has a round pin through both ears, proud of both hubs, and its document claims `Node::clearance(pin, part, at least play)` between the two whole bodies, so one claim covers both ears. The stop asks it at both heights of the foot, and holds the pin to its volume and its four vertices. The gap is held from below by the claim (all but a hundredth of it holds), and otherwise by the two radii.
 
 **A claim a little past the gap refuses** where it should be violated, and so does the claim over a pin too fat for its bore: `work/clear/a-claim-a-little-past-the-gap-between-two-bodies-as-drawn-refuses-by-budget.md`. The test shows a violation, told apart from a refusal, by a claim of sixteen gaps.
 
