@@ -1266,12 +1266,12 @@ fn outline_reach_points(
             .map(|curve| (curve.centre(), curve.reach()))
             .collect(),
         OutlineDrawing::Whole(crate::sketch::ReadAs::Path) => {
-            let Some(pncad::document::ValuePayload::Path(chain)) =
+            let Some(pncad::document::ValuePayload::Path(path)) =
                 eval.value(drawing.node).map(|value| &value.payload)
             else {
                 return Err(BoxRefusal::OutlineUnread);
             };
-            (chain.legs())
+            (path.chain.legs())
                 .filter_map(|leg| match leg.segment {
                     pncad::profile::ConstructedSegment::Arc { arc, .. } => {
                         Some((arc.centre, arc.radius))
