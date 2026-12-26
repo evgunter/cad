@@ -82,7 +82,7 @@ fn a_meeting_of_the_face_is_read_whenever_the_walk_asks() {
 fn an_unprovable_meeting_off_the_face_is_none_of_its() {
     let through = Curve3::line(
         Point3::new(1.0, 0.3, -0.4),
-        UnitVec3::checked(Vec3::new(0.0, 0.6, 0.8)),
+        UnitVec3::along(Vec3::new(0.0, 0.6, 0.8)),
     );
     let lying = Curve3::line(Point3::new(0.75, 0.1, 0.0), UnitVec3::exact_y());
     for (name, carrier, params) in [("edge", through, (0.0, 0.9)), ("lying", lying, (0.0, 0.8))] {

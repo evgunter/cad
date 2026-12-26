@@ -481,7 +481,7 @@ fn flares<T: Real>(a: &Bend<T>, b: &Bend<T>) -> Vec<PlacedCircle<T>> {
                 let slide = height.abs();
                 let turn = slide * own.radius / flare.tube.get();
                 PlacedCircle {
-                    circle: bend.circle(own.center, UnitVec3::squared(own.along)),
+                    circle: bend.circle(own.center, UnitVec3::along(own.along)),
                     miss: own.miss(&wall),
                     meets: Meets::Flare {
                         off_touch: (turn - slide).select_le_zero(turn, slide),
