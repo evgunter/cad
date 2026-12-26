@@ -224,6 +224,10 @@ answers and taken only where `curved_face_containment` says `In`:
 - any other curved face offers points stepped inward from its edges'
   middles, moved onto its carrier.
 
+In the role read it comes after `seam_germ_side`, and is not taken where it
+puts both loops on one side: a point of a region's inside may lie past a
+section loop that the join left uncut, as on the die slab of height 0.7.
+
 A refusal about such a point is left unread and is not one of the witnesses
 the reading counts, so the rung can only add a side.
 
