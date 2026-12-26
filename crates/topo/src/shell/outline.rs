@@ -136,6 +136,7 @@ pub(super) fn crossings<T: Decide + crate::props::AtRestPolicy>(
             Sign::Negative => false,
             Sign::Zero => return Err(outlines.refuse(outlines.meets)),
         };
+        let enters = enters != super::r1_mut(3);
         cuts.push(Cut {
             opened: on_a,
             hollow: on_b,
@@ -143,6 +144,9 @@ pub(super) fn crossings<T: Decide + crate::props::AtRestPolicy>(
             enters,
         });
     }
+    if super::r1_mut(1) { cuts.pop(); }
+    if super::r1_mut(2) { cuts.clear(); }
+    if super::r1_mut(12) && cuts.len() > 1 { let e = cuts[0].enters; cuts[0].enters = cuts[1].enters; cuts[1].enters = e; }
     Ok(cuts)
 }
 
@@ -218,7 +222,8 @@ pub(super) fn divide<T: Decide + crate::props::AtRestPolicy>(
             }
             list.insert(slot, k);
         }
-        for (edge, list) in by_edge {
+        for (edge, mut list) in by_edge {
+            if super::r1_mut(4) { list.reverse(); }
             let mut pieces = Vec::with_capacity(list.len() + 1);
             for k in list {
                 let t = place(k).1;
@@ -408,7 +413,7 @@ pub(super) fn splice<T: Decide + crate::props::AtRestPolicy>(
     for piece in &mut pieces {
         let sense = match piece.of {
             RimOutline::Opened => opened_sense,
-            RimOutline::Hollow => opened_sense.reversed(),
+            RimOutline::Hollow => if super::r1_mut(5) { opened_sense } else { opened_sense.reversed() },
         };
         // A part of the other kind is wound as a ring of `host` is, and a
         // ring made a face faces the other way.

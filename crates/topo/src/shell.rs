@@ -409,6 +409,13 @@ use crate::replace_face::ReplaceFaceError;
 
 mod outline;
 
+/// Review mutants, chosen by R1_MUT.
+#[doc(hidden)]
+pub fn r1_mut(k: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("R1_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == k
+}
+
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
     pub enum ShellRead {
@@ -2675,7 +2682,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             let cuts = outline::crossings(&out, &outlines, &chart, thickness, band)?;
             // The end of a boss's wall lies the other way: the hollow goes
             // on under the boss, inside the boundary the boss stands on.
-            let turned = cuts.is_empty() && inside(outlines.hollow) != given;
+            let turned = cuts.is_empty() && inside(outlines.hollow) != given && !r1_mut(11);
             hole_cuts.push((outlines, cuts, turned));
         }
 
@@ -4873,6 +4880,8 @@ fn rim_is_inside<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> RimOutline {
     use crate::contain::FaceContainment;
+    if r1_mut(6) { return given; }
+    if r1_mut(7) { return given.other(); }
     // loop-discard: unaudited — a loop of one point bounds no rim region
     let LoopBoundary::Cycle { first } = proven(&out.loops, hollow, EntityId::Loop).boundary else {
         return given;

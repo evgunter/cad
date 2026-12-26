@@ -2228,6 +2228,7 @@ pub use separating::SeparatingRead;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
+pub use shell::r1_mut;
 pub use shell::{
     HoleRim, RimCrossing, RimNaming, RimOutline, RimPiece, RimShell, ShellError, ShellNaming,
     ShellRetired, Shelled, ThicknessRefusal, ThicknessVerdict, shell, shell_open,

@@ -152,7 +152,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         let mut parts = rim
             .pieces
             .iter()
-            .filter(|piece| piece.of == topo::RimOutline::Opened);
+            .filter(|piece| (piece.of == topo::RimOutline::Opened) != topo::r1_mut(10));
         let whole = match (rim.pieces.is_empty(), parts.next(), parts.next()) {
             (true, ..) => Some(rim.rim),
             (false, Some(only), None) => Some(only.face),
@@ -169,6 +169,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             let mut names = Vec::new();
             let mut tied = false;
             for (edges, twin) in [(&piece.edges, false), (&piece.hollow_edges, true)] {
+                if twin && topo::r1_mut(8) { continue; }
                 for &edge in edges {
                     let e = up_e(edge)?;
                     tied |= e.tied;
@@ -187,7 +188,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             let seg = RoleSeg::RimCrossing {
                 edge: edge.name,
                 hollow: hollow.name,
-                enters: at.enters,
+                enters: at.enters || topo::r1_mut(9),
             };
             crossed.push((EntityKey::Vertex(at.vertex), seg, edge.tied || hollow.tied));
         }
