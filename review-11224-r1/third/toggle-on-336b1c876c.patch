@@ -1,0 +1,14 @@
+diff --git a/crates/geom-brep/src/ssi/one_arc.rs b/crates/geom-brep/src/ssi/one_arc.rs
+index 66618ce8a0..a4c3663aad 100644
+--- a/crates/geom-brep/src/ssi/one_arc.rs
++++ b/crates/geom-brep/src/ssi/one_arc.rs
+@@ -1207,7 +1207,8 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
+         }
+         other => other?,
+     };
+-    if joins_two_arms(boxes, &readers, (domain, band.zero()), (&pieces, &clipped)) {
++    if std::env::var("ARMS").is_ok() { eprintln!("ARMS pieces {pieces:?}"); }
++    if std::env::var("ARMSOFF").is_err() && joins_two_arms(boxes, &readers, (domain, band.zero()), (&pieces, &clipped)) {
+         return Err(Shortfall::JoinsArms.into());
+     }
+     let n = windows.len() - 1;

@@ -1,0 +1,11 @@
+[package]
+name = "arms"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+geom-core = { path = "../h3/crates/geom-core", features=["test-support"] }
+geom = { path = "../h3/crates/geom", features=["test-support"] }
+geom-brep = { path = "../h3/crates/geom-brep" }
+[profile.release]
+opt-level = 1
