@@ -21,8 +21,9 @@
 //! fractions exact dyadics, the arithmetic a fixed association order —
 //! so two runs over the same body produce byte-identical
 //! [`Certificate`]s. Interior samples (i = 1…7) additionally carry the
-//! transversality check for `Intersection` descriptions (endpoint
-//! vertices may legitimately sit on chart/surface singularities — cone
+//! transversality check for an `Intersection` whose selector is a witness,
+//! unless its two walls are planes, whose line is known in advance
+//! (endpoint vertices may legitimately sit on chart/surface singularities — cone
 //! apexes, sphere poles — where angular classification honestly
 //! poisons; residual checks, which never need a gradient, still run at
 //! the endpoints).
@@ -296,7 +297,8 @@ pub enum CertCheck {
     WitnessMidpoint,
     /// A witness `Intersection`: the crossing angle at an interior
     /// sample, levered to the dihedral displacement margin — must be
-    /// definitely transverse. A shared row's contact reading
+    /// definitely transverse, except along the line of two planes, which is
+    /// certified by incidence alone. A shared row's contact reading
     /// (`row_contact`) escalates under it too.
     Transversality,
     /// Intersection, rung 3: the uniqueness tube's lower bound on the
@@ -3351,7 +3353,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    surfaces does not put the carrier's end, up to ε from it by
     ///    check 3, on them.
     ///    - `Intersection`: implicit residual vs `s1`, then `s2`; at
-    ///      interior samples (i = 1…7) the transversality margin
+    ///      interior samples (i = 1…7) of a witness between any two
+    ///      surfaces but two planes, the transversality margin
     ///      (definitely transverse required), levered at `reach`, the
     ///      faces' extent ([`crate::folded_lever_arm`]); a
     ///      `TangentIntersection`'s second-order arm folds the same

@@ -914,7 +914,7 @@ fn choose_by(
 /// row, also where the build reads the walls tangent and finds the curve
 /// that they touch along beside it. `None` where it does not certify on a
 /// wall at the run's ε, and for two planes, whose line the build finds
-/// wherever they are two.
+/// wherever it reads them as two.
 fn shared_row(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),

@@ -387,32 +387,52 @@ fn every_typed_tangent_joint_is_worked_beside() {
     stands_worked((&some, &quanta(tol)), tol);
 }
 
-/// **Cut across and joined again, the joint is one edge**: its two pieces
-/// lie on one line, which the join reads off their carriers where the walls
-/// do not say that they cross.
+/// `body` cut across at `z = 0.2`.
+fn halves(body: &AtRestBody<f64>, tol: Tol) -> Result<[AtRestBody<f64>; 2], String> {
+    let plane = split_plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.0, 0.0, 1.0), tol);
+    let cut = topo::split(body, &plane, tol).map_err(|e| format!("{e:?}"))?;
+    match (cut.above, cut.below) {
+        (topo::SplitPart::Body(a), topo::SplitPart::Body(b)) => Ok([a, b]),
+        _ => Err("a half is missing".into()),
+    }
+}
+
+/// `body` cut across and joined again in either order: each time the joint
+/// is one edge, stating the row its walls share.
+fn rejoins(body: &AtRestBody<f64>, at: Point2<f64>, tol: Tol) -> Result<(), String> {
+    let [a, b] = halves(body, tol)?;
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let whole = topo::union(a, b, tol).map_err(|e| format!("{e:?}"))?;
+        let whole = &whole.body().ok_or("no union")?.body;
+        at_rest(whole, tol)?;
+        joint_is_the_shared_row(whole, at)?;
+        let n = joints(whole, at).len();
+        if n != 1 {
+            return Err(format!("the joint is {n} edges"));
+        }
+    }
+    Ok(())
+}
+
+/// **Cut across and joined again, a decided joint is one edge**.
 #[test]
 fn a_joint_cut_across_and_joined_again_is_one_edge() {
     let tol = Tol::witness();
     let (sketches, quanta) = one(tol);
     none_refused(over((&sketches, &quanta), tol, |sketch, q, body| {
-        let at = sketch.joint(q);
-        let plane = split_plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.0, 0.0, 1.0), tol);
-        let cut = topo::split(&body, &plane, tol).map_err(|e| format!("{e:?}"))?;
-        let (topo::SplitPart::Body(a), topo::SplitPart::Body(b)) = (cut.above, cut.below) else {
-            return Err("a half is missing".into());
-        };
-        for (a, b) in [(&a, &b), (&b, &a)] {
-            let whole = topo::union(a, b, tol).map_err(|e| format!("{e:?}"))?;
-            let whole = &whole.body().ok_or("no union")?.body;
-            at_rest(whole, tol)?;
-            joint_is_the_shared_row(whole, at)?;
-            let n = joints(whole, at).len();
-            if n != 1 {
-                return Err(format!("the joint is {n} edges"));
-            }
-        }
-        Ok(())
+        rejoins(&body, sketch.joint(q), tol)
     }));
+}
+
+/// **So is an undecided one**: its two pieces lie on one line, which the
+/// join reads off their carriers, since the walls do not say that they
+/// cross.
+#[test]
+fn an_undecided_joint_cut_across_and_joined_again_is_one_edge() {
+    let tol = Tol::witness();
+    for (body, joint, at) in undecided(tol) {
+        rejoins(&body, at, tol).unwrap_or_else(|e| panic!("{joint:?}: {e}"));
+    }
 }
 
 /// `body` against a block it stands on and a block over its middle, each
@@ -500,15 +520,16 @@ fn a_joint_a_quarter_of_the_tolerance_aside_is_taken_in_either_operand() {
 }
 
 /// Every sketch of [`few`] at every quantum whose joint's class is not
-/// decided, with that joint; at least one is.
-fn undecided(tol: Tol) -> Vec<(AtRestBody<f64>, EdgeKey)> {
+/// decided, with that joint and where it stands; at least one is.
+fn undecided(tol: Tol) -> Vec<(AtRestBody<f64>, EdgeKey, Point2<f64>)> {
     let band = Band::linear(tol).unwrap();
     let mut found = vec![];
     let (_, refused) = over((&few(), &quanta(tol)), tol, |sketch, q, body| {
-        let joint = joints(&body, sketch.joint(q))[0];
+        let at = sketch.joint(q);
+        let joint = joints(&body, at)[0];
         let wedge = topo::edge_wedge(&body, joint, band).unwrap();
         if wedge.is_undecided() {
-            found.push((body, joint));
+            found.push((body, joint, at));
         }
         Ok(())
     });
@@ -524,7 +545,7 @@ fn undecided(tol: Tol) -> Vec<(AtRestBody<f64>, EdgeKey)> {
 fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    for (body, joint) in undecided(tol) {
+    for (body, joint, _) in undecided(tol) {
         let marks = topo::contact_marks(&body, tol).unwrap();
         assert_eq!(
             marks[joint],

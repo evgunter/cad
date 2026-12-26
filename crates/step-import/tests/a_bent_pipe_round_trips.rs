@@ -1071,9 +1071,11 @@ fn a_flare_at_either_end_of_a_bend_imports_on_its_circles() {
     }
 }
 
-/// A flare three ε off the bend's section circle is undecided there, and no
-/// smaller tolerance is offered: across the pipe, in its width, or along it,
-/// where the band leaves open whether the walls touch.
+/// A flare three ε off the bend's section circle, across the pipe or in its
+/// width, is undecided there, and no smaller tolerance is offered. Along the
+/// pipe the circle is a row of both walls still, and whether they touch on
+/// it is not asked: what the file misses is the flare's far rim, printed off
+/// its wall.
 #[test]
 fn a_flare_off_the_section_circle_refuses_in_band() {
     let flare = Leg::Flare {
@@ -1082,41 +1084,33 @@ fn a_flare_off_the_section_circle_refuses_in_band() {
         to: 1.0,
         bulb: false,
     };
-    // Off the circle only meeting on it answers; on it, sloped or not, the
-    // walls meet either way, and a smaller tolerance says which.
-    for (name, unit, asked, sentence, smaller) in [
-        (
-            "across",
-            OUT,
-            SectionCircleRead::Circles,
-            "meet along the circle",
-            false,
-        ),
-        (
-            "wide",
-            WIDE,
-            SectionCircleRead::Circles,
-            "meet along the circle",
-            false,
-        ),
-        (
-            "along",
-            ALONG,
-            SectionCircleRead::FlareTouch,
-            "clearly cross, clearly part, or touch",
-            tol().eps() > 1e-10,
-        ),
-    ] {
+    for (name, unit) in [("across", OUT), ("wide", WIDE)] {
         match moved(&[turn(1000.0, 0.7, 1.0), flare], unit, 3.0 * tol().eps()) {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-                assert_eq!(source.predicate, Some(asked.erased()), "{name}");
+                let circles = SectionCircleRead::Circles.erased();
+                assert_eq!(source.predicate, Some(circles), "{name}");
                 let told = e.render();
-                assert!(told.contains(sentence), "{name}: {told}");
-                assert_eq!(told.contains("tolerance below"), smaller, "{name}: {told}");
+                assert!(told.contains("meet along the circle"), "{name}: {told}");
+                assert!(!told.contains("tolerance below"), "{name}: {told}");
             }
             other => panic!("{name}, three ε off: {:?}", other.map(|b| made_of(&b))),
         }
     }
+    let refused = moved(&[turn(1000.0, 0.7, 1.0), flare], ALONG, 3.0 * tol().eps());
+    assert!(
+        matches!(
+            refused,
+            Err(StepImportError::Interpretation {
+                refusal: InterpretationRefusal::MissInBand {
+                    reading: InterpretationReading::EdgeOnDescription,
+                    ..
+                },
+                ..
+            })
+        ),
+        "along, three ε off: {:?}",
+        refused.map(|b| made_of(&b))
+    );
 }
 
 /// **A long fillet that leaves the bend almost tangent comes back**, on a

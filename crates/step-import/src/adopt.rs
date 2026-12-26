@@ -32,9 +32,8 @@
 //!   under-determined smooth join's lane;
 //! - `SharedRow` as the row of both charts that it is
 //!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
-//!   joints. Where one chart holds it as no row (a plane's axes askew to
-//!   it, a sphere's poles off it), or a ruling runs to a cone's apex, as the
-//!   must-carry rule describes it,
+//!   joints. Where one chart holds it as no row (a sphere's poles off it),
+//!   or a ruling runs to a cone's apex, as the must-carry rule describes it,
 //!   the pair among its answers, since the locus was built from both;
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped

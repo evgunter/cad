@@ -6,8 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_brep::{CurveSelector, EdgeDescription};
-use geom_core::{Arc2, Point2, Tol, Vec2};
+use geom_core::{Arc2, Point2, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use step_import::{ImportOptions, StepImport};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
@@ -46,21 +45,75 @@ fn sketch(lean: f64, x: f64, tol: Tol) -> ValidatedProfile<f64> {
 fn rows(body: &Body<f64>) -> usize {
     body.edges()
         .filter(|(e, _)| {
-            matches!(
-                body.edge(*e).unwrap().certified().unwrap().description(),
-                EdgeDescription::Intersection {
-                    selector: CurveSelector::Structural(_),
-                    ..
-                }
-            )
+            let curve = body.edge(*e).unwrap().certified().unwrap();
+            curve.description().shared_row().is_some()
         })
         .count()
+}
+
+/// The record `#id` of `text`, from its `=` to its `;`.
+fn record(text: &str, id: &str) -> String {
+    let line = text
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("#{id} = ")))
+        .unwrap_or_else(|| panic!("no record #{id}"));
+    line.trim_end_matches(';').to_owned()
+}
+
+/// `text` with the reference direction of every `PLANE` turned by 0.3 about
+/// the plane's own normal: the same solid, its planes' axes along no edge.
+fn planes_turned(text: &str) -> String {
+    let ids = |record: &str| -> Vec<String> {
+        record
+            .split('#')
+            .skip(1)
+            .map(|s| s.chars().take_while(char::is_ascii_digit).collect())
+            .collect()
+    };
+    let direction = |id: &str| {
+        let record = record(text, id);
+        let list = record.rsplit('(').next().unwrap().trim_end_matches(')');
+        let c: Vec<f64> = list.split(',').map(|x| x.trim().parse().unwrap()).collect();
+        Vec3::new(c[0], c[1], c[2])
+    };
+    let mut next = 1_000_000;
+    let mut turned = 0;
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let Some((id, _)) = line.split_once(" = PLANE(") else {
+                return line.to_owned();
+            };
+            let placement = ids(line)[1].clone();
+            let [at, axis, reference] = ids(&record(text, &placement)).try_into().unwrap();
+            let (n, u) = (direction(&axis), direction(&reference));
+            let u = u * 0.3_f64.cos() + n.cross(u) * 0.3_f64.sin();
+            next += 2;
+            turned += 1;
+            format!(
+                "#{next} = DIRECTION('', ({:?}, {:?}, {:?}));\n#{} = AXIS2_PLACEMENT_3D('', \
+                 #{at}, #{axis}, #{next});\n{id} = PLANE('', #{});",
+                u.x,
+                u.y,
+                u.z,
+                next + 1,
+                next + 1,
+            )
+        })
+        .collect();
+    assert!(turned > 0, "the file states planes");
+    lines.join("\n")
 }
 
 fn round_trips(label: &str, body: &AtRestBody<f64>, tol: Tol) {
     let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
         .expect("a finished body exports");
-    let back = match step_import::import_step(&text, &ImportOptions::default(), tol) {
+    reads_back(label, body, &text, tol);
+}
+
+/// `text`, a file of `body`, imports as a valid body with `body`'s rows.
+fn reads_back(label: &str, body: &AtRestBody<f64>, text: &str, tol: Tol) {
+    let back = match step_import::import_step(text, &ImportOptions::default(), tol) {
         Ok(StepImport::Solid { body, .. }) => body,
         Ok(StepImport::Wireframe { .. }) => panic!("{label}: a solid's file imports a solid"),
         Err(e) => panic!("{label}: the file reads back: {e}"),
@@ -93,6 +146,22 @@ fn an_extruded_joint_round_trips() {
             .unwrap_or_else(|e| panic!("{lean:e}: {e}"))
             .body;
         round_trips(&format!("extruded, {lean:e}"), &body, tol);
+    }
+}
+
+/// **Which way a file runs its planes' axes is no part of the solid**: the
+/// line is a row of its plane at any direction.
+#[test]
+fn an_extruded_joint_reads_back_whatever_way_its_planes_axes_run() {
+    let tol = Tol::witness();
+    for lean in leans(tol) {
+        let depth = Extrusion::straight(0.4, ExtrudeSide::Along);
+        let body = extrude(&sketch(lean, 0.0, tol), depth, tol)
+            .unwrap_or_else(|e| panic!("{lean:e}: {e}"))
+            .body;
+        let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
+            .expect("a finished body exports");
+        reads_back(&format!("{lean:e}"), &body, &planes_turned(&text), tol);
     }
 }
 

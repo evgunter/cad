@@ -413,6 +413,64 @@ mod tests {
     use crate::Body;
     use crate::euler::{FaceSurface, MevSite};
 
+    /// **An edge whose crease changes sign inside the band is not open**: a
+    /// tube lying askew under a plane leans one way before the middle of
+    /// the edge and the other way after it, and the middle station reads in
+    /// the band. The faces run on all along, and what is decided on both
+    /// sides of the change still refuses.
+    #[test]
+    fn a_change_of_sign_in_the_band_is_read_and_not_open() {
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let start = 6.0 * band.zero() - 0.5;
+        let corners = [
+            (start, 0.0),
+            (start + 1.0, 0.0),
+            (start + 1.0, 1.0),
+            (start, 1.0),
+        ];
+        let prism = crate::test_support_fixtures::prism::<f64>(&corners, 1.0, tol);
+        let mut body = prism.body;
+        let walls = [prism.bottom_face, prism.side_faces[0]];
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                walls
+                    .iter()
+                    .all(|f| crate::edge_faces(&body, e).contains(f))
+            })
+            .unwrap();
+        let floor = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let askew = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        for (face, surface) in walls.into_iter().zip([floor, askew]) {
+            assert_eq!(
+                body.face(face).unwrap().sense(),
+                geom_brep::FaceSense::ALONG
+            );
+            let key = body.get_face(face).unwrap().surface;
+            assert!(body.describe_slot_for_tests(key, surface));
+        }
+        assert!(super::edge_faces_run_on(&body, edge, band));
+        let points = super::FacePoints::of(&body);
+        let reach = points.edge(edge, band).unwrap();
+        let read = super::edge_at_rest(&body, edge, reach.bounds(), band).unwrap();
+        assert!(
+            matches!(read, super::EdgeAtRest::Read(v) if v.is_undecided()),
+            "{read:?}"
+        );
+    }
+
     /// **A spline face's wrap edge is read by the fold, not by
     /// identity.** A closed spline tube whose chart closes at a corner
     /// (its `u` control polygon turns at `P0 = P3`) carries a wrap edge

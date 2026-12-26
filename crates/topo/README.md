@@ -705,7 +705,9 @@ promises. Here is how each is checked.
   them ([topology.tiers]). The outward normals at the edge say which
   case it is.
   - *They agree*: the faces run on to opposite sides of the edge, so they
-    part at any angle, curvature and width, and nothing more is asked.
+    part at any angle, curvature and width, and nothing more is asked than
+    that they agree, along the whole edge. Where that is not read, the
+    class decides as it does below.
   - *They oppose*: one face stands over the other, with a thin blade of
     material or a thin slit between. Its thickness is what is asked.
     Today's means: over the shorter face's run `R`, the greatest of
@@ -733,7 +735,8 @@ promises. Here is how each is checked.
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
-  is legal only if `κ_rel` is clear of zero, and is then stored as the
+  is legal only if `κ_rel` is clear of zero. It is stored as the row of
+  both its faces' charts where it is one, and otherwise as the
   `TangentIntersection` that it is, wherever the tangent certificate can
   prove it. The two are legal together, as each is the other reversed.
   This admits no lamina, whose sheets part nowhere.

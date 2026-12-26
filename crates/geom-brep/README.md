@@ -1515,7 +1515,8 @@ cannot be seen in the geometry.
 *prefer-intrinsic* rule). A curve where the surfaces definitely cross is
 an `Intersection` (else `TransverseNotIntrinsic`). One where they
 definitely touch, and the touch determines it, is a
-`TangentIntersection` (else `TangentNotIntrinsic`). This says nothing of
+`TangentIntersection` (else `TangentNotIntrinsic`), unless it states a row
+that both charts share, which is known in advance. This says nothing of
 an edge on one surface, nor of one in the band. Beside a spline face the
 angle is read (C7), but no selector is asked for, and the edge keeps the
 description that its builder gave it.

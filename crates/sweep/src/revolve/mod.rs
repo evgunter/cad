@@ -111,7 +111,9 @@
 //! the sketch placement, end chain at the rotated placement); latitude
 //! edges are `MappedSource::RevolvedPoint`. After all surfaces exist:
 //! wedge-cap meridians upgrade to `Intersection { cap, wall, witness }`,
-//! definitely-transverse latitude rims upgrade to
+//! a latitude rim that is a row of both its walls' charts is stated as that
+//! row, whether or not the walls cross definitely there, and any other
+//! definitely-transverse one upgrades to
 //! `Intersection { wall₁, wall₂, witness }` (witness = carrier
 //! mid-parameter point — the S2 witness contract; for a full-period rim
 //! that is the start point's antipode), a partial revolve's on-axis
@@ -806,8 +808,10 @@ pub enum RevolveError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// The wedge of a latitude (wall–wall) join escalated at a station
-    /// of its whole-edge fold ([`topo::edge_wedge`]): a sliver dihedral,
+    /// The wedge of a latitude (wall–wall) join whose walls are not read to
+    /// run on to opposite sides of it ([`topo::edge_faces_run_on`])
+    /// escalated at a station of its whole-edge fold
+    /// ([`topo::edge_wedge`]): a sliver dihedral,
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text), or, past the class, a corner's sign or a smooth join's
     /// pairing, bend or end (its `escalation`'s rung).

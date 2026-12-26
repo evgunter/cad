@@ -57,16 +57,16 @@
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
 //! - **one carrier of the pair**: an `OnPair` edge, or an `Intersection`
-//!   on a shared row whose pair is not decidedly transverse at the
+//!   on a row of two analytic charts whose pair is not decidedly transverse at the
 //!   vertex, beside another of either or a `TangentIntersection` edge,
 //!   both citing the faces' two surface keys, planes included. The pair
 //!   under-determines such a locus (two coincident planes share every
 //!   line in them), so the pair does not decide the branch: the carrier
-//!   does, the locus such an edge states ([`one_carrier`]). The two are one where each edge
-//!   lies on the other's carrier run on through the vertex: by
-//!   structure where they are pieces of one stated carrier, else read
-//!   at each one's stations, so the answer does not hang on which edge
-//!   the join keeps. A spline carrier on either side, not the other's
+//!   does, the locus such an edge states ([`one_carrier`]). The two are
+//!   one where each edge lies on the other's carrier run on through the
+//!   vertex: by structure where they are pieces of one stated carrier,
+//!   else read at each one's stations, so the answer does not hang on
+//!   which edge the join keeps. A spline carrier on either side, not the other's
 //!   by content, has no run on read, and its join refuses typed. A
 //!   tangency piece beside an `OnPair` one is one seam the must-carry
 //!   rule described two ways over two spans, so it joins the same way.
@@ -628,12 +628,15 @@ pub(super) fn free_vertices<T: Real>(
 }
 
 /// The structural carrier an edge's description names on a face pair:
-/// a locus of the surface pair (a witness's branch, a shared row, or a
+/// a locus of the surface pair (a branch, a shared row, or a
 /// tangency), an iso family of one surface's chart, or, for a locus the
 /// pair under-determines (`OnPair`), the edge's own carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locus {
+    /// The pair's branch through a witness, or a row beside a spline wall,
+    /// whose certificate reads how the walls meet along it.
     Branch,
+    /// A row of two analytic walls, whose certificate reads no such thing.
     Row,
     Tangent,
     Iso(geom_brep::IsoFamily),
@@ -662,10 +665,10 @@ impl Decides {
     /// where both faces are planes. `None` where the two name different
     /// loci.
     ///
-    /// An edge that states a shared row, that rests on its pair (`OnPair`),
-    /// or that is a line in two planes is proved to lie on both faces, and
-    /// nothing is proved of how they meet there: the pair need not have one
-    /// curve at the vertex. A witness's branch on any other pair, and a
+    /// An edge that states a row of two analytic walls, that rests on its
+    /// pair (`OnPair`), or that is a line in two planes is proved to lie on
+    /// both faces, and nothing is proved of how they meet there: the pair
+    /// need not have one curve at the vertex. Any other branch, and a
     /// tangency, are certified as the pair's one curve.
     fn of(a: Locus, b: Locus, planes: bool) -> Option<Self> {
         match (a, b) {
@@ -962,6 +965,7 @@ fn joinable<T: crate::props::AtRestPolicy>(
         return Ok(None);
     };
     let planes = geom::Surface::are_planes([surf_f, surf_g]);
+    let beside_a_spline = [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some());
     // The locus of an edge whose description names the faces' pair.
     let pair_locus = |d: crate::live::EdgeView<'_, T>| {
         let on = |pair: &geom_brep::SurfacePair| {
@@ -971,6 +975,7 @@ fn joinable<T: crate::props::AtRestPolicy>(
             geom_brep::EdgeDescription::Intersection { pair, selector } if on(pair) => {
                 Some(match selector {
                     geom_brep::CurveSelector::Witness(_) => Locus::Branch,
+                    geom_brep::CurveSelector::Structural(_) if beside_a_spline => Locus::Branch,
                     geom_brep::CurveSelector::Structural(_) => Locus::Row,
                 })
             }
@@ -1057,7 +1062,7 @@ fn joinable<T: crate::props::AtRestPolicy>(
         [None, None] => return Ok(None),
     };
     let read_class = || {
-        if [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some()) {
+        if beside_a_spline {
             class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band).map_err(undecided)
         } else {
             geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)

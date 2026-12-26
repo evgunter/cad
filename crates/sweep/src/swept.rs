@@ -1320,48 +1320,23 @@ where
     Ok((turn, swept))
 }
 
-/// What describes an edge between two walls once both faces exist
-/// ([`rest_by_wedge`]), by whether both walls are planes, whose crossing
-/// their pair names ([`geom_brep::analytic_shared_row`]), and by whether
-/// the faces run on to opposite sides of it ([`topo::edge_faces_run_on`]).
-/// Where they are not read to, they may stand over each other, and how they
-/// meet is all that holds them apart, so it is decided first.
-#[derive(Clone, Copy)]
-enum RestsAs {
-    /// The row both charts share, with nothing asked of how the walls meet.
-    Row,
-    /// The row, once how the walls meet is decided.
-    DecidedRow,
-    /// The crossing of two planes, or the row where that is undecided.
-    CrossingOrRow,
-    /// The crossing of two planes, once it is decided.
-    DecidedCrossing,
-}
-
-impl RestsAs {
-    fn of<T: Decide + topo::AtRestPolicy>(body: &Body<T>, edge: EdgeKey, band: Band) -> Self {
-        let walls = topo::edge_faces(body, edge).map(|face| {
-            body.get_surface(face_surface_key(body, face))
-                .unwrap_or_else(|_| unreachable!("{edge:?}'s walls carry their surfaces"))
-        });
-        let runs_on = topo::edge_faces_run_on(body, edge, band);
-        match (geom::Surface::are_planes(walls), runs_on) {
-            (false, true) => Self::Row,
-            (false, false) => Self::DecidedRow,
-            (true, true) => Self::CrossingOrRow,
-            (true, false) => Self::DecidedCrossing,
-        }
-    }
-}
-
 /// **An edge described where it rests**, once both its faces exist
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
-/// sweep verbs store a join, rim or hinge by ([`RestsAs`]).
+/// sweep verbs store a join, rim or hinge by.
 ///
-/// A row is stated by [`rest_shared_row`], and an edge that is none is
-/// described by what its wedge demands ([`topo::edge_wedge_description`],
-/// [`store_demanded`]). A wedge that has to be decided and is not leaves as
-/// the caller's typed error through `refuse`.
+/// Where the faces run on to opposite sides of the edge
+/// ([`topo::edge_faces_run_on`]), an edge that is a row of both walls'
+/// charts is stated as that row ([`rest_shared_row`]), and how the walls
+/// meet is not asked. Two planes that cross name their line by their pair,
+/// so they are asked first whether they do, and their edge is the row where
+/// that is undecided. Where the faces are not read to run on, they may
+/// stand over each other, and how they meet is all that holds them apart, so
+/// it is decided before a row is stated.
+///
+/// An edge that is no row is described by what its wedge demands
+/// ([`topo::edge_wedge_description`], [`store_demanded`]). A wedge that has
+/// to be decided and is not leaves as the caller's typed error through
+/// `refuse`.
 ///
 /// The wedge's description is interim under DESIGN `[edges]` (D2): a
 /// construction never classifies its own joins by measurement, and SELECT's
@@ -1384,8 +1359,16 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let rests_as = RestsAs::of(body, edge, band);
-    if matches!(rests_as, RestsAs::Row) && rest_shared_row(body, edge, band, tol)? {
+    let planes = geom::Surface::are_planes(topo::edge_faces(body, edge).map(|face| {
+        body.get_surface(face_surface_key(body, face))
+            .unwrap_or_else(|_| unreachable!("{edge:?}'s walls carry their surfaces"))
+    }));
+    let row_where_they_run_on = |body: &mut Body<T>| {
+        Ok::<_, E>(
+            topo::edge_faces_run_on(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
+        )
+    };
+    if !planes && row_where_they_run_on(body)? {
         return Ok(());
     }
     let demanded = geom_core::k_stats::sealed(|| {
@@ -1395,18 +1378,13 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
             )
         })
     });
-    let row = match rests_as {
-        RestsAs::CrossingOrRow if demanded.look().is_err() => {
-            rest_shared_row(body, edge, band, tol)?
-        }
-        _ => false,
-    };
+    let row = planes && demanded.look().is_err() && row_where_they_run_on(body)?;
     let demanded = demanded.splice_where(|_| !row);
     if row {
         return Ok(());
     }
     let demanded = demanded.map_err(refuse)?;
-    if matches!(rests_as, RestsAs::DecidedRow) && rest_shared_row(body, edge, band, tol)? {
+    if !planes && rest_shared_row(body, edge, band, tol)? {
         return Ok(());
     }
     store_demanded(body, edge, demanded, tol)?;
@@ -2074,9 +2052,11 @@ pub(crate) struct CapRims {
 /// **The rim phase every profile sweep ends with** (`extrude`'s module
 /// docs, step 6; the ratified rim decision), once both cap planes
 /// exist: per loop, per wall in swept order, the start-cap rim and then
-/// the end-cap rim rest by their whole wedge ([`rest_by_wedge`]) — a
-/// crease is the pair's `Intersection`, a smooth rim stores what the
-/// must-carry rule demands. `rims[li][j]` is `None` where collapsed
+/// the end-cap rim are described where they rest ([`rest_by_wedge`]): a
+/// rim that is a row of its cap's and its wall's charts states that row
+/// where the two run on, and of any other a crease is the pair's
+/// `Intersection` and a smooth rim stores what the must-carry rule demands.
+/// `rims[li][j]` is `None` where collapsed
 /// segment `j` sweeps no wall, which `unwalled(body, li, j)` takes in
 /// its place, in the same order. A refusal leaves as `refuse(li, j,
 /// edge, refusal)`.

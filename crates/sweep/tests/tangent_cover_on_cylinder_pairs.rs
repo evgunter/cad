@@ -4,8 +4,8 @@
 //!
 //! A plate whose outline runs a big arc into a small one, tangent at
 //! the joint, is extruded: its two walls are cylinders tangent along a
-//! ruling, and the edge between them is described
-//! `TangentIntersection`: the small arc is authored as the big one's
+//! ruling, and the edge between them is stated as the row that both charts
+//! share there: the small arc is authored as the big one's
 //! tangent continuation (`.tangent()`), as the rounded stack's fillets
 //! are. Two such plates are stacked, as the rounded stack of
 //! `reach_continuation` is. The lower plate's tangent ruling ends on the

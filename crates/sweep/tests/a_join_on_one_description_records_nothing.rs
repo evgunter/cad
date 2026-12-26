@@ -3,8 +3,8 @@
 //! two flat sides tangent to it, stacked on one axis. Their union glues
 //! the walls and the sides and joins each of the four rulings where the
 //! two rods meet. Each joined pair is two edges whose descriptions name
-//! one surface pair (the walls' tangent rulings a `TangentIntersection`,
-//! the sides' corners an `Intersection`), so the joined edge is that
+//! one surface pair (the walls' tangent rulings by the row their charts
+//! share, the sides' corners by a witness), so the joined edge is that
 //! pair's locus read twice, and no row records it. What a class reading's
 //! join records is `topo`'s row (`boolean::edge_join::class_zero_rows`,
 //! `boolean::ops::join_row_rows`).

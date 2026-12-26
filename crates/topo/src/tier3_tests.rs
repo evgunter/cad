@@ -1811,8 +1811,8 @@ fn dangling_description_is_a_tier1_error() {
         pair: geom_brep::SurfacePair::new(s_seed, s_plus),
         selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
     };
-    // NB: coincident planes would fail transversality — so tilt the
-    // split face definitively first (a legal corner), then upgrade.
+    // Tilt the split face off the seed's plane first (a legal corner), so
+    // that the two planes determine the line, then upgrade.
     *body.surface_mut(s_plus).unwrap() = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
     };

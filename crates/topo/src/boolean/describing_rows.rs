@@ -129,6 +129,44 @@ fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     }
 }
 
+/// **An undecided edge is described only where its faces run on**: a wall
+/// of a box laid back a hair off its neighbour's plane, over the far side
+/// of the edge between them, is stated as the line's row in both; laid over
+/// the neighbour itself, a blade, it is refused.
+#[test]
+fn an_undecided_edge_is_a_row_only_where_its_faces_run_on() {
+    let tol = Tol::witness();
+    let lean = 3.0 * band().zero();
+    for (over, described) in [(-1.0, true), (1.0, false)] {
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let made = prism::<f64>(&square, 1.0, tol);
+        let mut body = made.body;
+        let walls = [made.side_faces[0], made.side_faces[1]];
+        let edge = edges(&body)
+            .into_iter()
+            .find(|&e| {
+                walls
+                    .iter()
+                    .all(|f| crate::edge_faces(&body, e).contains(f))
+            })
+            .unwrap();
+        let normal = geom_core::Vec3::new(lean.sin(), over * lean.cos(), 0.0);
+        let laid = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                normal,
+                geom_core::Vec3::unit_z(),
+            ),
+        };
+        let key = body.get_face(walls[1]).unwrap().surface;
+        assert!(body.describe_slot_for_tests(key, laid));
+        let got = describe_edges(&mut body, [edge], &[], band(), tol);
+        assert_eq!(got.is_ok(), described, "laid {over}: {got:?}");
+        let stored = body.proven_edge(edge).certified().unwrap().description();
+        assert_eq!(stored.shared_row().is_some(), described, "laid {over}");
+    }
+}
+
 fn bits(p: &Point3<f64>) -> [u64; 3] {
     [p.x, p.y, p.z].map(f64::to_bits)
 }

@@ -447,8 +447,10 @@ pub enum ExtrudeError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// The wedge of a profile-corner join escalated at a station of its
-    /// whole-edge fold ([`topo::edge_wedge`]): a sliver dihedral,
+    /// The wedge of a profile-corner join whose walls are not read to run
+    /// on to opposite sides of it ([`topo::edge_faces_run_on`]) escalated at
+    /// a station of its whole-edge fold ([`topo::edge_wedge`]): a sliver
+    /// dihedral,
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text — a conventional description is not an escape hatch from
     /// ill-conditioned geometry), or, past the class, a corner's sign or

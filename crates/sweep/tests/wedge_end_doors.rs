@@ -1132,7 +1132,7 @@ fn cusp_and_slit() -> [(&'static str, Extruded<f64>, EdgeKey); 2] {
 
 /// **Offsetting a wall at the cusp refuses typed at the strut.** Either
 /// wall moved by ±0.05 meets its held partner in a tangency, not a curve
-/// an edge can carry, and the door names the strut and its tangent faces.
+/// an edge can carry, and the section door names the strut.
 #[test]
 fn offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut() {
     for (name, built, strut) in cusp_and_slit() {
@@ -1151,14 +1151,13 @@ fn offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut() {
                     tol(),
                     geom_core::WorkAllowance::ONE,
                 ) {
-                    Err(topo::ReplaceFaceError::MovedEdgeOffRegion {
+                    Err(topo::ReplaceFaceError::EdgeSection {
                         edge,
-                        cause: topo::MovedEdgeCause::TangentDihedral,
+                        verdict: topo::SectionVerdict::Tangent,
+                        ..
                     }) => assert_eq!(edge, strut, "{name} {face:?} by {d}: the strut"),
                     other => {
-                        panic!(
-                            "{name} {face:?} by {d}: want its tangent faces named, got {other:?}"
-                        )
+                        panic!("{name} {face:?} by {d}: want EdgeSection (Tangent), got {other:?}")
                     }
                 }
             }

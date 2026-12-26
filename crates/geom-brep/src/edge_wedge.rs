@@ -2375,8 +2375,7 @@ mod tests {
     /// class does not decide run on where their outward normals agree, and
     /// where one is reversed, a thin blade or a slit, they do not. Two
     /// cylinders along their shared ruling answer the same, and so does a
-    /// plane against a cylinder that it leaves at a hair off tangent along a
-    /// circle's turn.
+    /// plane against a cylinder that it leaves a hair off tangent.
     #[test]
     fn faces_whose_normals_agree_run_on_and_no_others() {
         use crate::FaceSense;
@@ -2417,6 +2416,9 @@ mod tests {
             assert!(runs(&a, &b, false), "two walls on one ruling");
             assert!(!runs(&a, &b, true), "one over the other");
         }
+        let round = tube(0.5, 3.0 * band().zero());
+        assert!(runs(&floor, &round, false), "a plane onto a cylinder");
+        assert!(!runs(&floor, &round, true), "a plane over a cylinder");
     }
 
     /// **A station in the band hides no change on its two sides**: a floor
