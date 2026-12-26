@@ -533,6 +533,13 @@ failure-output = "immediate-final"
 # The same module's marched and scalar rows (a cloud session's box, one at a time, scaled by the row above):
 #    0.9 s  editor-core::all a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar
 #    0.5 s  editor-core::all a_face_leans_against_a_pull::the_bounds_hold_the_marched_run
+# Every edge's turn against an angle measured round it at three stations (a cloud session's box, one at a time):
+#    1.2 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy
+#    1.0 s  editor-core::all an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out
+#    0.8 s  editor-core::all an_edges_turn_is_its_angle_of_material::fillets_and_a_ball
+#    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_unread_seams_are_like_its_read_ones
+#    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::pocket_boss_void_and_a_mirror
+#    0.4 s  editor-core::all an_edges_turn_is_its_angle_of_material::an_edge_parted_at_a_vertex
 # What is lit, and what can be picked again (a cloud session's box, one at a time,
 # the pattern member on the gate's build and the driven ones on the viewer job's):
 #   3.50 s  viewer::all blend_authoring::the_all_edges_door_loads_a_pattern_members_edges
@@ -5704,6 +5711,12 @@ not (
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::a_rounded_cubes_blends_lean_with_their_cap)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::the_bounds_hold_the_marched_run)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::fillets_and_a_ball)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_unread_seams_are_like_its_read_ones)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::pocket_boss_void_and_a_mirror)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::an_edge_parted_at_a_vertex)) |
   (binary_id(sweep::all) & (test(=a_corner_walls_slices_stay_simple::a_cones_mesh_stays_within_its_chordal_tolerance) | test(=a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume) | test(=a_corner_walls_slices_stay_simple::an_arc_of_any_width_runs_to_one_corner) | test(=a_corner_walls_slices_stay_simple::a_pinned_corner_stands_beside_corner_walls_elsewhere) | test(=a_corner_walls_slices_stay_simple::two_ends_at_the_band_share_a_point_stand_apart_or_refuse) | test(=a_corner_walls_slices_stay_simple::two_orders_between_two_points_each_are_settled_at_a_point_of_one) | test(=a_corner_walls_slices_stay_simple::a_loft_whose_walls_cross_builds_and_says_nothing))) |
   (binary_id(mesh) & (test(=trimmed::collapsed_rows::a_corner_beside_an_arc_cut_by_another_sections_joint_meshes) | test(=trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings) | test(=nurbs_cert_fuzz::a_cones_certificate_dominates_its_triangles))) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file)) |

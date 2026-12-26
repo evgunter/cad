@@ -15,7 +15,6 @@ use editor_core::{
 };
 use geom::SurfaceKind;
 use geom_core::{Point3, Tol, Vec3};
-use topo::FinishedBody as _;
 
 type P = [f64; 3];
 
@@ -164,7 +163,7 @@ fn agrees(
                     } else {
                         EdgeTurn::Concave
                     };
-                    if f < 1e-3 || f > 0.999 || want != turn {
+                    if !(1e-3..=0.999).contains(&f) || want != turn {
                         bad.push(format!("{turn:?} but {:.2} deg at {p:?}", f * 360.0));
                     }
                 }
