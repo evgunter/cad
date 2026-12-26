@@ -960,8 +960,9 @@ impl<E> Held<E> {
                     .runs
                     .iter()
                     .flat_map(|run| &run.log.recorded().escalations))
-                .all(|left| !left.source.margin.over_a_box()),
-            "a point ladder's rung left a reading over a box (climb_agreeing says what T owes)"
+                .all(|left| !(left.source.terminal_sliver && left.source.margin.over_a_box())),
+            "a point ladder's rung left a reading in band throughout a box (climb_agreeing says \
+             what T owes)"
         );
         let open = !self.runs.iter().all(|run| run.passed(at_a_point));
         if answered && !open {
@@ -1032,13 +1033,14 @@ pub struct Disagree<A> {
 /// members, and only a poisoned margin is not answered past.
 ///
 /// `T` is the scalar that the rungs read at. A debug assertion refuses a point
-/// `T` whose rung left a reading over a box; the other way round is not
-/// checked. Two bounds of one number that disagree at a point are no box
-/// ([`crate::k_stats::straddle`]): a ring's paths across a round wall leave
-/// them. A reader that decides over boxes of its own in a point run would meet
-/// the assertion, though to answer past it is right there:
-/// `geom_brep`'s spline-face search and `within_band`'s floor do, and no
-/// agreeing ladder is known to read them.
+/// `T` whose rung left a reading in band throughout a box; the other way round
+/// is not checked, and nor is a point `T` whose rungs left only readings that
+/// straddle the band. Those a point run leaves too: two bounds of one number
+/// that disagree ([`crate::k_stats::straddle`]) give an enclosure and no box,
+/// as a ring's paths across a round wall do. A reader that decides over boxes
+/// of its own in a point run would meet the assertion, though to answer past it
+/// is right there: `geom_brep`'s spline-face search and `within_band`'s floor
+/// do, and no agreeing ladder is known to read them.
 ///
 /// **Otherwise the ladder is undecided, and a split may decide it**: every run
 /// is live, and none of its readings is final, since the driver refuses a
@@ -3245,7 +3247,7 @@ mod agreeing_rows {
     /// **A rung left open by two bounds of one number is passed at a point**:
     /// they stand on two sides of the band and bracket no box, so the debug
     /// assertion that catches a point `T` over enclosures lets them be. Red, as
-    /// a panic, where the two read as an enclosure over a box.
+    /// a panic, where the assertion takes any enclosure for a box.
     #[test]
     fn a_rung_open_between_two_bounds_of_a_number_is_passed_at_a_point() {
         fn over<T: Decide>() -> Result<Climb<Sign, &'static str>, ()> {
@@ -3271,6 +3273,23 @@ mod agreeing_rows {
         assert_eq!((point, clear), (Ok(Some(Sign::Positive)), true));
         let (boxed, clear) = said(over::<Interval>);
         assert_eq!((boxed, clear), (Ok(None), false), "over a box it is open");
+    }
+
+    /// **A ladder told that it reads at a point, over enclosures, is caught**
+    /// where a rung is in band throughout its box.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "in band throughout a box")]
+    fn a_point_ladder_over_enclosures_is_caught() {
+        let at = [
+            Interval::from_bounds(4e-9, 6e-9),
+            Interval::from_bounds(3e-8, 4e-8),
+        ];
+        let _ = climb_agreeing::<f64, _, _, _>(
+            at,
+            |at| Rung::asked(Asked::A, Margin::of(at), band(), |d| Some(d.sign)),
+            |a, b| a == b,
+        );
     }
 
     /// The same of a rung kept on no margin: a record with a word more than

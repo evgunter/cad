@@ -69,9 +69,11 @@ the fast set holds one of them, and the doc names what reads so.
 ## Cured, 2026-12-26
 
 **The assertion was wrong and not the bodies.** `k_stats::straddle` joins two
-bounds of one number, and at a point scalar its margin read as an enclosure over
-a box. It is marked as no box now (`MarginDiag::over_a_box`), so the assertion
-lets it be and still refuses a point ladder over enclosures.
+bounds of one number, and at a point scalar its margin reads as an enclosure over
+a box. It cannot be told apart there, since the door knows no scalar, and some
+callers hand it the two ends of a true box. So the assertion looks only at
+readings in band throughout a box now, which `straddle` never leaves, and still
+refuses a point ladder over enclosures that has one.
 
 **Without the assertion the bodies were right**, on main at 816dc7d28a3, against
 the orchestrator's quadrature within 2e-7: a pipe less a pin of 0.05, 0.2 and

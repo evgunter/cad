@@ -2117,7 +2117,7 @@ mod period_rows {
 mod turn_rows {
     use crate::NonzeroSign;
     use crate::k_stats::Bracket;
-    use crate::{Band, Escalation, InfSpeed, Real, SupSpeed};
+    use crate::{Band, Escalation, InfSpeed, MarginDiag, Real, SupSpeed};
 
     use super::{
         Bounded, Exact, Extent, NotForward, Period, Turn, TurnRow, TurnRows, TurnUndecided, Within,
@@ -2251,8 +2251,11 @@ mod turn_rows {
             } else {
                 (read, read * 20.0)
             };
-            assert_eq!(diag.margin.ends(), Some((lo, hi)), "{h:e}: the hull");
-            assert!(!diag.margin.over_a_box(), "{h:e}: two bounds of one number");
+            assert_eq!(
+                diag.margin,
+                MarginDiag::enclosure(lo, hi),
+                "{h:e}: the two readings' hull"
+            );
             let escalations: Vec<_> = recorded.escalations.iter().map(|e| e.predicate()).collect();
             assert_eq!(
                 escalations,

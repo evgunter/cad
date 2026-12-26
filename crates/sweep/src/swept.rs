@@ -3363,11 +3363,11 @@ pub(crate) mod undecided_fixtures {
             geom_core::Handed(name),
             Decided {
                 sign: Sign::Zero,
-                margin: MarginDiag::enclosure(0.5e-9, 0.5e-9),
+                margin: MarginDiag::value(0.5e-9),
             },
             Decided {
                 sign: Sign::Positive,
-                margin: MarginDiag::enclosure(3e-8, 3e-8),
+                margin: MarginDiag::value(3e-8),
             },
             band,
         );
