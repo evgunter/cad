@@ -380,7 +380,10 @@ fn a_reference_to_a_wall_an_edit_parts_is_stranded_with_what_it_became() {
         assert_eq!(stranded(&uneven, &steady, side), of, "parted");
         held(&again, &uneven, side);
         for slab in &of {
-            assert!(slabs.contains(slab), "{slab:?} is a wall of the uneven loft");
+            assert!(
+                slabs.contains(slab),
+                "{slab:?} is a wall of the uneven loft"
+            );
             held(&uneven, &steady, slab);
             let offers = stranded(&again, &uneven, slab);
             assert_eq!(offers, BTreeSet::from([side.clone()]), "joined");
