@@ -1841,22 +1841,44 @@ pub fn plane_plane_section<T: Decide>(
     Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
 }
 
-/// **How far `p` stands from the line that two planes meet in**, unsigned;
-/// `None` for a pair that is not two planes. Solved about `p` itself, from its
-/// offsets off the two, so it carries no lever from either's origin. Two
-/// planes that lean by a sine `s` put it at up to the offsets over `s`: a
-/// point within a band of both can stand far from their line. The planes
-/// are ones whose crossing is decided; for two that are parallel it is no
-/// number, which reads undecided.
+/// **How far `p` stands from the line that two planes meet in**, unsigned, as
+/// far as the run's rounding `reach` can say
+/// ([`geom_core::Band::rounding_reach_width`]); `None` for a pair that is not
+/// two planes.
+///
+/// `p`'s feet on the two planes stand apart by its distance from their line
+/// times their sine, so the distance is the feet's over the sine. The feet's is
+/// a posed reading, whose rounding is in proportion to the longest length that
+/// it reads: `p`'s distance from an origin, or how far either is from the
+/// world's, which is where its coordinates round. Over the sine that length is
+/// the quotient's lever, and past the reach the quotient is not determined at
+/// ε (geom-core's README, "Re-posing, never charging"). So the sine is taken no
+/// smaller than puts the lever at the reach. By the reach's definition the
+/// posed reading's budget is then within `(K − 1)·ε` of what is returned, at
+/// any sine, and two planes that are parallel divide by nothing that vanishes.
+///
+/// So a reading decided past the band says that `p` is off the line, and one
+/// that is not says nothing: where the lever is cut, `p` may stand farther off
+/// than is returned.
 #[must_use]
-pub fn off_the_planes_line<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Option<T> {
+pub fn off_the_planes_line<T: Real>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    p: Point3<T>,
+    reach: T,
+) -> Option<T> {
     let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
         return None;
     };
     let (n1, n2) = (fa.axis(), fb.axis());
-    let c = n1.cross(n2);
-    let step = n2.cross(c) * fa.height(p) + c.cross(n1) * fb.height(p);
-    Some(step.norm() / c.dot(c))
+    let feet_apart = (n1 * fa.height(p) - n2 * fb.height(p)).norm();
+    let world = Point3::origin();
+    let longest = [fa.origin(), fb.origin()]
+        .into_iter()
+        .flat_map(|o| [o.distance(world), p.distance(o)])
+        .fold(p.distance(world), Real::max);
+    let sine = n1.cross(n2).norm();
+    Some(feet_apart / sine.max(longest / reach))
 }
 
 /// The classified plane×sphere section — every configuration's closed

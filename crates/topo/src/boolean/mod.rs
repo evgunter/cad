@@ -328,8 +328,9 @@ pub use fate::{SubstitutedFace, UncutFace};
 // join's own predicate.
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, PLANES_JOIN_LEVER,
+    SplineFaceUnread, is_conventional_vertex, join_covers, joinable_vertices, joined_cell,
+    joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;

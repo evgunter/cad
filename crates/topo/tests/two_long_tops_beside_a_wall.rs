@@ -244,13 +244,11 @@ fn over(
 /// The corners of an outline in the plane, in order.
 type Outline = [(f64, f64)];
 
-/// The area of `outline`, and the integral of `x` over it.
-fn moments(outline: &Outline) -> (f64, f64) {
+/// The integral of `x` over `outline`.
+fn moment(outline: &Outline) -> f64 {
     let next = outline.iter().cycle().skip(1);
-    outline.iter().zip(next).fold((0.0, 0.0), |(a, m), (p, q)| {
-        let twice = p.0 * q.1 - q.0 * p.1;
-        (a + twice / 2.0, m + twice * (p.0 + q.0) / 6.0)
-    })
+    let twice = |(p, q): (&(f64, f64), &(f64, f64))| (p.0 * q.1 - q.0 * p.1) * (p.0 + q.0);
+    outline.iter().zip(next).map(twice).sum::<f64>() / 6.0
 }
 
 /// How many of `body`'s vertices stand within `1e-3` of `(x, y, 0)`.
@@ -265,92 +263,121 @@ fn at_the_top(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> usize {
 /// `z = −1` to a top leaning `0.3ε` per unit, less a hole through it over
 /// `hole`, united with `wall` from `z = −1` to `1`, less the wall's top half.
 /// The two outlines share their corners `turns`, where the floor's edge
-/// against the leaning top turns, every one within the band of both planes
-/// and none on the line that the two meet in. The cut builds at tier 3,
-/// holding every corner, with `vertices` vertices. Its volume is the
-/// outlines'.
-fn holds_the_turns(
-    what: &str,
-    (slab, wall): (&Outline, &Outline),
-    hole: Option<&Outline>,
-    turns: &Outline,
+/// against the leaning top turns, every one within the band of both planes.
+struct Turned<'a> {
+    what: &'a str,
+    slab: &'a Outline,
+    wall: &'a Outline,
+    hole: Option<&'a Outline>,
+    turns: &'a Outline,
+    /// How many vertices the cut has.
     vertices: usize,
-) {
-    let of = |what: &str, out: Result<BooleanResult<f64>, topo::BooleanError>| match out {
-        Ok(BooleanResult::Body(bb)) => bb.body,
-        Ok(_) => panic!("{what}: a body"),
-        Err(e) => panic!("{what}: builds: {e:?}"),
-    };
-    let lean = 0.3 * tol().eps();
-    let solid = |outline: &Outline| {
-        let (area, x) = moments(outline);
-        area + lean * x
-    };
-    let mut a = over("the slab", slab, (-1.0, 0.0), 0.3);
-    let mut want = solid(slab);
-    if let Some(hole) = hole {
-        a = of(
-            what,
-            topo::subtract(&a, &over("the hole", hole, (-2.0, 1.0), 0.0), tol()),
-        );
-        want -= solid(hole);
-    }
-    let a = united(&a, &over("the wall", wall, (-1.0, 1.0), 0.0));
-    // A wall inside the slab stands in its volume already.
-    if !what.starts_with("a post") {
-        want += moments(wall).0;
-    }
-    let tool = over("the wall's top half", wall, (0.0, 1.0), 0.0);
-    let cut = of(what, topo::subtract(&a, &tool, tol()));
-    assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()), "{what}");
-    for &turn in turns {
-        assert_eq!(at_the_top(&cut, turn), 1, "{what}: the corner at {turn:?}");
-    }
-    assert_eq!(cut.vertices().count(), vertices, "{what}: its vertices");
-    let got = topo::test_support::volume_at(what, &cut, tol(), tol().eps()).volume;
-    // Two long tops part by less than ε over the floor.
-    assert!(
-        (got - want).abs() <= tol().eps(),
-        "{what}: volume {got}, want {want}"
-    );
+    /// The area that the outlines cover together, less the hole.
+    area: f64,
 }
 
-/// **A corner of a floor against a leaning top stays a vertex.** The two
-/// edges that meet at it name one pair of planes, and run two ways within
-/// the band of both ([`holds_the_turns`]). Red where the join takes the
-/// pair for the line: the corner goes, and one edge runs across it, through
-/// the hole where there is one.
+impl Turned<'_> {
+    /// The cut builds at tier 3, with every corner, and at the volume of its
+    /// outlines.
+    fn holds(&self) {
+        let what = self.what;
+        let of = |out: Result<BooleanResult<f64>, topo::BooleanError>| match out {
+            Ok(BooleanResult::Body(bb)) => bb.body,
+            Ok(_) => panic!("{what}: a body"),
+            Err(e) => panic!("{what}: builds: {e:?}"),
+        };
+        let mut a = over("the slab", self.slab, (-1.0, 0.0), 0.3);
+        // The lean's part of the volume, over the slab and not the hole.
+        let mut lean = moment(self.slab);
+        if let Some(hole) = self.hole {
+            a = of(topo::subtract(
+                &a,
+                &over("the hole", hole, (-2.0, 1.0), 0.0),
+                tol(),
+            ));
+            lean -= moment(hole);
+        }
+        let a = united(&a, &over("the wall", self.wall, (-1.0, 1.0), 0.0));
+        let tool = over("the wall's top half", self.wall, (0.0, 1.0), 0.0);
+        let cut = of(topo::subtract(&a, &tool, tol()));
+        assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()), "{what}");
+        for &turn in self.turns {
+            assert_eq!(at_the_top(&cut, turn), 1, "{what}: the corner at {turn:?}");
+        }
+        assert_eq!(
+            cut.vertices().count(),
+            self.vertices,
+            "{what}: its vertices"
+        );
+        let got = topo::test_support::volume_at(what, &cut, tol(), tol().eps()).volume;
+        let want = self.area + 0.3 * tol().eps() * lean;
+        // Two long tops part by less than ε over the floor.
+        assert!(
+            (got - want).abs() <= tol().eps(),
+            "{what}: volume {got}, want {want}"
+        );
+    }
+}
+
+/// **A corner of a floor against a leaning top stays a vertex**
+/// ([`Turned`]). The two edges that meet at it name one pair of planes, and run
+/// two ways within the band of both. Red where the join takes the pair for the
+/// line: the corner goes, and one edge runs across it, through the hole where
+/// there is one. The top and the floor cross at `x = 0`: where only the corner
+/// is on that line, or only its neighbours are, the others say that the two
+/// edges are not.
 #[test]
 fn a_corner_between_two_near_parallel_tops_stays() {
-    for (what, tip, hole, vertices) in [
-        ("the slab's point in the wall", (1.5, 0.5), false, 11),
-        ("the wall's point in the slab", (0.5, 0.5), false, 11),
-        ("a hole beside the corner", (1.5, 0.5), true, 19),
+    let square = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
+    for (what, end, tip, hole, vertices) in [
+        ("the slab's point in the wall", 1.0, 1.5, None, 11),
+        ("a hole beside the corner", 1.0, 1.5, Some(&square[..]), 19),
+        ("the corner on the planes' line", 1.0, 0.0, None, 11),
+        ("its neighbours on the planes' line", 0.0, 1.0, None, 11),
     ] {
-        let turns = [(1.0, 0.0), tip, (1.0, 1.0)];
-        let slab = [(-50.0, 0.0), turns[0], tip, turns[2], (-50.0, 1.0)];
-        let wall = [turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], tip];
-        let square = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
-        let hole = hole.then_some(&square[..]);
-        holds_the_turns(what, (&slab, &wall), hole, &turns, vertices);
+        let turns = [(end, 0.0), (tip, 0.5), (end, 1.0)];
+        Turned {
+            what,
+            slab: &[(-50.0, 0.0), turns[0], turns[1], turns[2], (-50.0, 1.0)],
+            wall: &[turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]],
+            hole,
+            turns: &turns,
+            vertices,
+            area: if hole.is_some() { 51.96 } else { 52.0 },
+        }
+        .holds();
     }
 }
 
 /// **So do the corners of an outline that the chord across them would
-/// cross, and of a floor inside the leaning top** ([`holds_the_turns`]):
-/// a slab bent round a void, and a square post cut off flush, whose floor's
-/// four corners would all go. Red as the row above.
+/// cross, and of a floor inside the leaning top** ([`Turned`]): a slab bent
+/// round a void, and a square post cut off flush, whose floor's four corners
+/// would all go. Red as the row above.
 #[test]
 fn the_corners_of_a_bent_top_and_of_a_floor_inside_one_stay() {
     let turns = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
     let round = [(-50.0, 1.0), (-50.0, 0.9), (0.9, 0.9), (1.3, 0.5)];
-    let slab = [&turns[..], &round[..]].concat();
-    let wall = [turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]];
-    holds_the_turns("a slab bent round a void", (&slab, &wall), None, &turns, 16);
-
-    let slab = [(-50.0, 0.0), (3.0, 0.0), (3.0, 2.0), (-50.0, 2.0)];
+    Turned {
+        what: "a slab bent round a void",
+        slab: &[&turns[..], &round[..]].concat(),
+        wall: &[turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]],
+        hole: None,
+        turns: &turns,
+        vertices: 16,
+        area: 5.985,
+    }
+    .holds();
     let post = [(1.0, 0.5), (1.5, 1.0), (1.0, 1.5), (0.5, 1.0)];
-    holds_the_turns("a post in the slab", (&slab, &post), None, &post, 12);
+    Turned {
+        what: "a post in the slab",
+        slab: &[(-50.0, 0.0), (3.0, 0.0), (3.0, 2.0), (-50.0, 2.0)],
+        wall: &post,
+        hole: None,
+        turns: &post,
+        vertices: 12,
+        area: 106.0,
+    }
+    .holds();
 }
 
 /// **Two pieces of one line off the planes' own still join.** The walled
