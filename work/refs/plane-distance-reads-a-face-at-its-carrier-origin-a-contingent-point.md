@@ -2,13 +2,13 @@
 id: plane-distance-reads-a-face-at-its-carrier-origin-a-contingent-point
 kind: issue
 title: The PlaneDistance selector reads a face at its carrier origin, a point the construction is free to choose, so its answers follow a convention and not the face
-status: open
+status: dispatched
 opened: 2026-11-15
 priority: P1
 cost: M
-design: true
 refs: [6972]
 pr: 11359
+branch: reads/offset-selector
 ---
 
 Filed by the BOXFINISH orchestrator from PR 6972's two reviews
@@ -46,3 +46,10 @@ read `eval/wire/pose.rs:666-674` as using the normal and the plane's
 offset only)?
 
 **Not checked:** which other selectors or measures read `entity_point`.
+
+**Decided** (Ev, PR 11359, 2026-12-26). A selection by position reads
+the offsets of every point of the entity, in PR 11282's words: `offset`,
+`min offset` and `max offset`. An entity whose offsets are not one value
+does not match a bare `offset`. `docs/SELECT-DESIGN.md` has the rule.
+**Review tier: single, full**, since a selection that matches wrongly
+says nothing.
