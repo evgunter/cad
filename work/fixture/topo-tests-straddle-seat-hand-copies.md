@@ -2,11 +2,13 @@
 id: topo-tests-straddle-seat-hand-copies
 kind: issue
 title: topo tests hand-copy straddle_seat and the crossing post beside the shared builder, and six more fixture copies say so in their own docs
-status: dispatched
+status: closed
 opened: 2026-09-16
 priority: P4
 cost: E
 branch: embedsmooth/quick-topofixtures
+closed: 2026-12-26
+pr: 11482
 ---
 
 ## Finding
@@ -80,3 +82,21 @@ That row listed fixture copies that say in their own doc that they are copies. T
 - `r1_mate8_decomp_probe.rs`: a port of `chart_region`'s private decomposition schedule, a copy of `src` in a test.
 
 `cube_by_hand.rs` and `box_with_hole.rs` are by-hand constructions by design and stay.
+
+## Closed
+
+Every copy that built the identical body in the identical order now
+calls one builder: `straddle_seat`, and beside it in
+`crates/topo/src/test_support_fixtures.rs` the new `overhang_seat`,
+`spike_overhang_seat` and `flush_seat`. The notched and mirrored
+profiles that `review_m3_pr3_bob.rs` copied have one home,
+`crates/topo/tests/m3_pr2_reduce.rs`, and the three other suites that
+wrote them out read it too.
+
+The rows that build another body keep their own construction: a post at
+another height, a solid grafted between post and shelf, the swapped
+graft order, a dual or symbolic scalar, another profile. They are named
+in the PR. `r1_mate5_probe.rs` and `r2_probes.rs` already read
+`probe_support`. `issue93_nested_islands.rs` names no suite that it
+copies. `r1_mate8_decomp_probe.rs` stays a port of a private loop, as
+its header says.

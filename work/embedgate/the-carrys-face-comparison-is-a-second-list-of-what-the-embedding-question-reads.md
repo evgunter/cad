@@ -39,3 +39,10 @@ listing them by hand beside the function that reads them. The fix
 direction is one source: the question's input built as a value (or
 keyed by a digest the question itself defines), and the carry
 comparing that value.
+
+## Read 2026-12-26 (nothing run)
+
+Is the carry on main? No. There is no `crates/topo/src/carry.rs` in this checkout, and the only
+`fn same_face` under `crates/` is a test helper in `crates/sweep/tests/one_region_rows.rs`. So nothing on
+main carries an embedding fact by a hand-kept list today. The finding is about the carry's branch (PR 8519),
+and the one-source fix can be made there before the carry lands, with no caller on main to move.

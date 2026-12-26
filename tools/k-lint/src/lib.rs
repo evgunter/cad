@@ -523,7 +523,8 @@ pub struct Scan {
 
 /// The sweep's CSV header: the column order this file's rules are
 /// stated against, and the only header [`lint_csv`] accepts.
-const EXPECTED_HEADER: &str = "shape,predicate,margin,band_zero,band_escalate,outcome";
+/// `tests/header_producers.rs` holds the sweep's writers to it.
+pub const EXPECTED_HEADER: &str = "shape,predicate,margin,band_zero,band_escalate,outcome";
 
 /// **Every outcome token the recorder can write** — this lint's half of
 /// a vocabulary whose other half is `geom_core::k_stats::SampleOutcome`.

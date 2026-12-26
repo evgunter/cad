@@ -669,15 +669,13 @@ nothing computes with it:
 - No tool opens `docs/K-REPORT.md`. Every reference to it in `*.rs`,
   `*.sh`, `*.py`, `*.toml` and `*.yml` is a prose citation.
 - `tools/k-lint` is handed CSV paths and lints rows against constants
-  pinned in its own source. Its one name-keyed rule,
-  `EPS_COUPLED_PREDICATES`, is a deliberate allow-list that fails
-  **loud** — an ε-coupled predicate missing from it *keeps flagging*
-  under the metre rules until someone rules. A roster omission
-  therefore cannot silently weaken the gate **so long as the tight eps
-  rows run**: `tools/k-lint/src/lib.rs:165` and
-  `tests/review_probes.rs:68` measure a new ε-coupled family as silent
-  across ~96% of its range at the 1e-6 row, so the loudness is the
-  1e-9 and 1e-12 rows' and not the roster's. Every code-tier run gates
+  pinned in its own source. No rule of it is keyed by a live name: every
+  fresh row answers to the metre rules, so an ε-coupled predicate
+  *flags* there. That holds **so long as the tight eps rows run**:
+  `tests/review_probes.rs`
+  (`new_eps_coupled_predicate_is_silent_at_1e6_loud_at_tight_rows`)
+  measures a new ε-coupled family as silent across ~96% of its range at
+  the 1e-6 row, so the loudness is the 1e-9 and 1e-12 rows'. Every code-tier run gates
   all three (2026-09-04); a run narrowed to `eps=1e-6` does not, and a
   reader of this sentence at such a run is reading a claim its
   evidence does not cover. (Its neighbour `tess-lint` *does* diff a
@@ -800,11 +798,16 @@ is the walk's own refusal, carrying its bracket —
 `ValidationError::VolumeSignUnresolved` at check 7,
 `MassPropsError::Undecided` at the number doors.)*
 
+*(2026-12-26: the list, its gate and the two rows above are deleted, the
+list having been empty since 2026-10-22. The paragraphs on unruled rows
+below describe the lint before that.)*
+
 **What a green `k-lint` row does and does not say about this.**
 `nightly.yml`'s large-K lint reads exactly three files,
 `target/k-fresh/k-eps-<ε>.csv` at 1e-6, 1e-9 and the ε in
 `.config/least-eps`, with every rule gating, so a green there is a
-claim about the GATED FILES: no unruled row of any kind, and no positive one that rule (3) would have
+claim about the GATED FILES: no unruled row of any kind, and no positive
+one that rule (3) would have
 caught. It is not a claim about the sweep's other two dumps — the M2
 corpus dump is read by nothing, and the E6 driver dump is linted under
 `--gate-rule-1-only`, where both a rule-3 flag and an unruled row
@@ -2136,10 +2139,11 @@ stops at the first round whose width clears the target, widths fall
 face whose width lands just under target will trip rule (4). That is
 the intended signal.
 
-Membership is an explicit allow-list (`EPS_COUPLED_PREDICATES`, one
-entry today), never inferred: a new ε-coupled predicate is not on it,
-stays under the metre rules, and flags loudly until someone rules on
-it.
+Membership was an explicit allow-list, never inferred: a new ε-coupled
+predicate was not on it, stayed under the metre rules, and flagged loudly.
+*(2026-12-26: the live list is deleted, empty. `ERA_EPS_COUPLED_PREDICATES`
+holds this one family for the committed eras, and no fresh row answers to
+rule (4).)*
 
 ### Finding M7-F1: rule (2)'s definite arm degenerates at ε = 1e-6
 

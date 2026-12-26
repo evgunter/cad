@@ -7155,6 +7155,10 @@ mod lift {
 /// knot domain ([`knot_domain`]), which holds every point of a face on
 /// it. `None` where a crossing does not certify ([`certified_lift`]).
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
+    geom::surfaces::screw::screw_took_general_route(
+        stored,
+        "a face as the distance and crossing searches read it",
+    );
     certified_lift(|lift| match stored.spline_chart() {
         Some(net) => Surface::Nurbs(std::sync::Arc::new(lift.brackets(net))),
         None => lift.brackets(stored),

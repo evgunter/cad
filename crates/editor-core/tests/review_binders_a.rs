@@ -364,7 +364,7 @@ fn every_one_body_seat_refuses_a_family_at_load() {
         ),
     ];
     let split = |text: String| {
-        let (head, body) = text.split_once('\n').unwrap();
+        let (head, body) = crate::wire::header_and_body(&text);
         (
             head.to_string(),
             serde_json::from_str::<serde_json::Value>(body).unwrap(),
@@ -622,7 +622,7 @@ fn a_grid_read_at_its_outer_index_is_a_row() {
 fn an_index_written_before_binders_refuses_at_load() {
     let (doc, _body, _row, k) = body_and_row();
     let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
-    let (head, body) = text.split_once('\n').unwrap();
+    let (head, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).unwrap();
     let kj = serde_json::to_value(k).unwrap();
     // Find the index's definition and strip its seat.
