@@ -14145,7 +14145,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// the census of those pairs alone ([`crate::census::census_of_made`])
     /// as the deciding operation ([`crate::census::record_at_rest`]), each
     /// solid a group of its own. A touch it records joins the body's
-    /// records, citing its row past the door's own.
+    /// records, citing its row past the door's own. What material the door
+    /// added overlaps is handed on as the door states it
+    /// ([`crate::AddedMaterial`]).
     ///
     /// The body's bar stays its records': tier 3′ where every one of them
     /// was confirmed, which a touch recorded beside a pair left unread is
@@ -14160,10 +14162,24 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
         let mut finished = Self::validate(built, tol)?;
+        // What the operand held of an overlap the census passes over as the
+        // operand's; what the door added is the door's to say, whether or not
+        // there is a cell to read.
+        let (overlaps, undecided) = match &made.added {
+            crate::AddedMaterial::Nothing => (Vec::new(), Vec::new()),
+            crate::AddedMaterial::Reaching {
+                overlaps,
+                undecided,
+            } => (overlaps.clone(), undecided.clone()),
+        };
         let Some(cells) = &made.cells else {
             return Ok(crate::FinishedMade {
                 body: finished,
-                read: crate::MadeRead::default(),
+                read: crate::MadeRead {
+                    overlaps,
+                    undecided,
+                    ..crate::MadeRead::default()
+                },
             });
         };
         let solids: std::collections::BTreeMap<_, u32> = finished
@@ -14199,7 +14215,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // A touch recorded beside a finding may be one no pass confirmed
         // ([`crate::census::RecordedAtRest::records`]).
         if !minted.is_empty() {
-            if !unread.is_empty() {
+            if !(unread.is_empty() && undecided.is_empty()) {
                 finished.bar = Bar::Tier3;
             } else if confirmed == 0 {
                 finished.bar = Bar::Tier3Prime;
@@ -14211,6 +14227,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             read: crate::MadeRead {
                 rows: recorded.rows,
                 unread,
+                overlaps,
+                undecided,
                 descent: cells.descent().clone(),
             },
         })
