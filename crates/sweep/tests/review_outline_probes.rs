@@ -698,3 +698,52 @@ fn a_box_over_a_ball_turned() {
 }
 trait IntoPoint { fn into_point(self) -> Point3<f64>; }
 impl IntoPoint for P { fn into_point(self) -> Point3<f64> { Point3::new(self[0], self[1], self[2]) } }
+
+/// The same as one solid, the box and the ball held by arms to a post at
+/// their side; and with the ball bored along the pull.
+fn held_turned<T: Lane>(lane: &str, n: usize) {
+    let mut rng = test_utils::fuzz::start("outline_box_over_ball_held");
+    let brick = |lo: P, hi: P| Prim { kind: Kind::Brick((hi[0] - lo[0]) / 2.0, hi[1] - lo[1], (hi[2] - lo[2]) / 2.0), k: [1.0, 0.0, 0.0], th: 0.0, c: [(hi[0] + lo[0]) / 2.0, lo[1], (hi[2] + lo[2]) / 2.0] };
+    let top = brick([-1.07, 0.4, -0.67], [0.4, 0.9, 0.17]);
+    let ball = Prim { kind: Kind::Ball(0.61), k: [1.0, 0.0, 0.0], th: 0.0, c: [0.445, -0.55, 0.217] };
+    let bore = Prim { kind: Kind::Frustum(0.1, 0.1, 3.0), k: [1.0, 0.0, 0.0], th: 0.0, c: [0.7, -2.0, 0.4] };
+    let arms = [brick([1.2, -0.65, 0.1], [1.4, 0.8, 0.3]), brick([0.9, -0.65, 0.12], [1.3, -0.45, 0.28]), brick([0.3, 0.55, 0.11], [1.3, 0.75, 0.16])];
+    let made = |p: &Prim| done(p.body::<T>().unwrap());
+    let one = arms.iter().chain([&ball]).try_fold(made(&top), |all, p| both::<T>("+", &all, &made(p)));
+    let bored = both::<T>("-", &made(&ball), &made(&bore)).map(|b| beside(vec![raw::<T>(&made(&top)), raw::<T>(&b)]));
+    let plain = Some(beside(vec![raw::<T>(&made(&top)), raw::<T>(&made(&ball))]));
+    for (name, body) in [("two solids", plain), ("one solid", one), ("a bored ball", bored)] {
+        let Some(body) = body else { println!("{lane} {name}: not built"); continue };
+        let mut said = BTreeMap::<String, usize>::new();
+        for _ in 0..n {
+            let axis = [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)];
+            let m = RigidMotion::rotation(dir::<T>(axis), T::from_f64(rng.range(0.0, 6.2))).unwrap();
+            let moved = done::<T>(topo::transform_rigid(&raw::<T>(&body), &m).unwrap());
+            *said.entry(why(&releases_along(&moved, m.turn(dir([0.0, 1.0, 0.0])), band(), tol()))).or_default() += 1;
+        }
+        println!("{lane} {name} ({} solids): {said:?}", body.solids().count());
+    }
+}
+#[test] fn held_turned_f64() { held_turned::<f64>("f64", draws() * 5); }
+#[test] fn held_turned_interval() { held_turned::<geom_core::Interval>("interval", 300); }
+/// How long the box over the bored ball takes to build, to turn and to ask.
+#[test]
+fn bored_ball_times() {
+    let clock = std::time::Instant::now;
+    let ball = Prim { kind: Kind::Ball(0.61), k: [1.0, 0.0, 0.0], th: 0.0, c: [0.445, -0.55, 0.217] };
+    let bore = Prim { kind: Kind::Frustum(0.1, 0.1, 3.0), k: [1.0, 0.0, 0.0], th: 0.0, c: [0.7, -2.0, 0.4] };
+    let top = Prim { kind: Kind::Brick(0.735, 0.5, 0.42), k: [1.0, 0.0, 0.0], th: 0.0, c: [-0.335, 0.4, -0.25] };
+    let t = clock();
+    let b = both::<f64>("-", &done(ball.body::<f64>().unwrap()), &done(bore.body::<f64>().unwrap())).unwrap();
+    let body = beside(vec![top.body::<f64>().unwrap(), raw(&b)]);
+    println!("built in {:?}", t.elapsed());
+    for by in [0.0, 0.1, 0.7] {
+        let m = RigidMotion::rotation(dir::<f64>([0.3, 0.5, 0.8]), by).unwrap();
+        let t = clock();
+        let moved = done::<f64>(topo::transform_rigid(&raw::<f64>(&body), &m).unwrap());
+        let turned = t.elapsed();
+        let t = clock();
+        let r = releases_along(&moved, m.turn(dir([0.0, 1.0, 0.0])), band(), tol());
+        println!("turned by {by} in {turned:?}, asked in {:?}: {}", t.elapsed(), why(&r));
+    }
+}
