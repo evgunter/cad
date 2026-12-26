@@ -9,7 +9,7 @@
 //!
 //! 1. **Where the wall comes near.** The chart is halved, and a cell
 //!    whose height stays over `m` is dropped (`m` twice the band's
-//!    escalation threshold, the point-touch door's). What is kept lies in one
+//!    escalation threshold, [`near_height`]). What is kept lies in one
 //!    rectangle `W`; the rest of the chart clears the plane by `m`. A
 //!    chart point under `−m` ends the walk: the wall crosses.
 //! 2. **That it comes near once.** `H`'s Hessian is enclosed over `W`,
@@ -20,7 +20,7 @@
 //!    gradient, and so the convexity; across a crease nothing is read.
 //! 3. **Where.** The lowest point by Newton on `H`, taken where the
 //!    gradient left over holds it within the height's own rounding of the
-//!    least.
+//!    least, or within a millionth of `m`.
 //! 4. **How far the near arc runs.** With `λ` the Hessian's least
 //!    eigenvalue over `W` in lengths along the wall, `H ≤ m` holds only
 //!    within `(g + √(g² + 2λ(m − H)))/λ` of the point, enclosed outward.
@@ -40,11 +40,26 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Band, Bounds as _, Interval, Point3, Real, SpanLocate, Vec3};
 
+/// **How near two carriers count as near one another about a touch**, in
+/// metres: twice the band's escalation threshold, so that past it a gap is
+/// definite with the band to spare. The one length the point-touch door,
+/// the glue door and this certificate size their near parts by.
+#[must_use]
+pub fn near_height(band: Band) -> f64 {
+    2.0 * band.escalate()
+}
+
 /// The most cells a walk reads past the chart's own knot cells. A touch
 /// takes a few dozen at every ε the kernel admits, a hundred where one bend
 /// is a hundredth of the other; a line of contact doubles its cells every
 /// other round and spends any cap.
 const CELLS: usize = 512;
+
+/// How far under the reported point the wall may still reach, as a part of
+/// `m`, where the height's own rounding is less: a millionth, which no
+/// reading of the gap against the band can tell. The rounding alone would
+/// refuse a height that happens to be read exactly.
+const SLIGHT: f64 = 1e-6;
 
 /// The most Newton steps to the lowest point.
 const STEPS: usize = 32;
@@ -53,11 +68,12 @@ const STEPS: usize = 32;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WallTouch {
     /// The lowest point's chart parameters: the wall is nowhere lower
-    /// than there, to the height's rounding.
+    /// than there, to the height's rounding or a millionth of `m`.
     pub at: (f64, f64),
     /// How far the near arc runs from the point, in metres and from above:
-    /// all of the wall within `m` of the plane, `m` included. Outside a ball of this radius neither face has a point
-    /// within the band of the other's carrier.
+    /// all of the wall within `m` of the plane, `m` included. Outside a
+    /// ball of this radius neither face has a point within the band of the
+    /// other's carrier.
     pub arc: f64,
 }
 
@@ -449,7 +465,7 @@ pub fn wall_touch(
     outward: Vec3<Interval>,
     band: Band,
 ) -> Option<WallTouch> {
-    let m = 2.0 * band.escalate();
+    let m = near_height(band);
     let height = Height::of(wall, origin, outward)?;
     let mut near = height.whole();
     let mut read = 0;
@@ -480,32 +496,33 @@ pub fn wall_touch(
     };
     let at = lowest(&height, w)?;
     let jet = height.jet(((at.0, at.0), (at.1, at.1)))?;
-    let along = at_point;
-    let slope = ((jet[1] / along(scale.0)).powi(2) + (jet[2] / along(scale.1)).powi(2)).sqrt();
-    let g = along(size(slope));
+    let slope =
+        ((jet[1] / at_point(scale.0)).powi(2) + (jet[2] / at_point(scale.1)).powi(2)).sqrt();
+    let g = at_point(size(slope));
     // A strictly convex height falls no further below a point than its
     // slope there allows.
-    let dip = certified_hi(g.powi(2) / (along(2.0) * along(least)));
+    let dip = certified_hi(g.powi(2) / (at_point(2.0) * at_point(least)));
     let rounding = certified_hi(jet[0]) - certified_lo(jet[0]);
-    if !(dip <= rounding.max(f64::MIN_POSITIVE)) {
+    if !(dip <= rounding.max(m * SLIGHT)) {
         return None;
     }
     if certified_lo(jet[0]) > m || certified_hi(jet[0]) < -m {
         return None;
     }
-    let over = along((m - certified_lo(jet[0])).max(0.0));
+    let over = at_point((m - certified_lo(jet[0])).max(0.0));
     // The near arc, in lengths along the wall, from a bend `H` keeps over
     // it. The first bend is read over all of `W`; the arc it gives holds
     // every near point, so the bend is read again over that arc alone,
-    // while that shortens it.
+    // while that shortens it by more than a millionth: what is left is the
+    // wall's, and little of it where the walk happened to stop.
     let within = |bent: f64| {
-        let bent = along(bent);
-        certified_hi((g + (g.powi(2) + along(2.0) * bent * over).sqrt()) / bent)
+        let bent = at_point(bent);
+        certified_hi((g + (g.powi(2) + at_point(2.0) * bent * over).sqrt()) / bent)
     };
     let mut held = (w, within(least));
     loop {
         let about = |c: f64, scale: f64, (lo, hi): (f64, f64)| {
-            let half = certified_hi(along(held.1) / along(scale));
+            let half = certified_hi(at_point(held.1) / at_point(scale));
             ((c - half).next_down().max(lo), (c + half).next_up().min(hi))
         };
         let part = (
@@ -519,7 +536,7 @@ pub fn wall_touch(
         else {
             break;
         };
-        let shorter = run < 0.75 * held.1;
+        let shorter = run < (1.0 - 1e-6) * held.1;
         held = (part, run.min(held.1));
         if !shorter {
             break;
@@ -528,8 +545,8 @@ pub fn wall_touch(
     let (w, run) = held;
     let (su, sv, _) = wall.rect_jet(w.0, w.1)?;
     let stretch =
-        ((su.norm() / along(scale.0)).powi(2) + (sv.norm() / along(scale.1)).powi(2)).sqrt();
-    let arc = certified_hi(along(run) * stretch + along(m));
+        ((su.norm() / at_point(scale.0)).powi(2) + (sv.norm() / at_point(scale.1)).powi(2)).sqrt();
+    let arc = certified_hi(at_point(run) * stretch + at_point(m));
     // The wall's outward side at the point, against the plane's.
     let ders = wall.point_ders(at.0, at.1);
     let facing = ders.du.cross(ders.dv).dot(outward);

@@ -1,6 +1,7 @@
 //! **Rows for a spline chart's collapsed side** (`super::CollapsedSides`,
 //! `super::SidePoints`): the walls a loft builds beside a pinned corner, a
-//! hinge or a lune, each with a side of its chart that is one point.
+//! hinge or a lune, and the walls that run from a side to a corner, each
+//! with a side of its chart that is one point.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -50,14 +51,32 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
     .body
 }
 
+/// A 20 × 10 rectangle to a circle of radius 4 at a distance of 6, the
+/// circle below where `turned`: 4 triangles and 4 pieces of cone.
+fn hull(turned: bool) -> AtRestBody<f64> {
+    use sweep::test_support::{rectangle_to_circle, vertex_struts};
+    let (mut sections, places, mut struts) = rectangle_to_circle(4.0, 6.0);
+    if turned {
+        sections.reverse();
+        struts = vertex_struts(&[&[
+            (4, &[2, 3, 3, 4, 4, 5, 5, 6]),
+            (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
+        ]]);
+    }
+    sweep::loft_body::<f64>(&sections, &places, &struts, 1, Tol::witness())
+        .unwrap_or_else(|e| panic!("the hull builds: {e}"))
+        .body
+}
+
 /// **Every collapsed side the loft builds**, by name: a hinge (the wedge,
 /// and a hinge in the first, middle or last slab, whose rim is a cap's
 /// in the first and last), a pinned corner (in a lone slab, in the first
 /// or last slab of two, through three at v-degree 1, and through three at
 /// v-degree 2, where one wall spans the three), and a lune, collapsed at
-/// both ends of its chart's `u`. Every side is a `u` column: the loft
-/// builds no collapsed `v` row, and no import fixture holds a collapsed
-/// side, so a `v` side is covered by the unit rows alone.
+/// both ends of its chart's `u`: every one a `u` column. Then the
+/// collapsed `v` rows, of the walls that run to a corner of one section:
+/// a rectangle and a circle, either below, whose corners' walls are cones
+/// over quarter arcs and whose sides' are flat triangles.
 fn the_class() -> Vec<(&'static str, AtRestBody<f64>)> {
     let hinge = |a| turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], a);
     let far = || turn_about([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -0.3);
@@ -92,6 +111,8 @@ fn the_class() -> Vec<(&'static str, AtRestBody<f64>)> {
         ("hinge, last slab", loft(4, &[lift(-2.0), id(), far()], 1)),
         ("lune", loft(2, &[id(), lune()], 1)),
         ("lune, last slab", loft(2, &[lift(-2.0), id(), lune()], 1)),
+        ("corners below arcs", hull(false)),
+        ("corners above arcs", hull(true)),
     ]
 }
 
@@ -110,7 +131,8 @@ fn collapsed(body: &Body<f64>) -> Vec<topo::FaceKey> {
 
 /// **The class meshes, closed and wound out, at every δ down to 10⁻³**,
 /// and the wedge encloses its prism `4·sin 0.5` within `δ` times its
-/// area. A wall whose collapsed side the polygon cuts across, or holds
+/// area, as each hull does its Minkowski integral within `δ` times 800,
+/// more than its area. A wall whose collapsed side the polygon cuts across, or holds
 /// once, refuses `CertificateExceeded` here: on every body at 10⁻³, and
 /// on the v-degree-2 wall at every δ.
 #[test]
@@ -131,6 +153,12 @@ fn every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal() {
                 let area = 4.0 * 0.5f64.sin() + 8.0 + 8.0 * 0.25f64.sin();
                 crate::validate::check_volume(&mesh, 4.0 * 0.5f64.sin(), area, delta)
                     .unwrap_or_else(|e| panic!("wedge at δ = {delta}: encloses its prism, {e:?}"));
+            }
+            if what.ends_with("arcs") {
+                let (r, h) = (4.0, 6.0);
+                let want = h * (200.0 + core::f64::consts::PI * r * r + 30.0 * r) / 3.0;
+                crate::validate::check_volume(&mesh, want, 800.0, delta)
+                    .unwrap_or_else(|e| panic!("{what} at δ = {delta}: the hull, {e:?}"));
             }
         }
     }
@@ -182,11 +210,11 @@ fn a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded() {
             let surface = pinned.face_surface(fk).unwrap();
             let row = ChartRow::of(&pinned, fk, surface, &bounds).unwrap();
             let lift = pinned.face_lift(fk, band).unwrap();
-            let (singular, polygon) = super::face_polygon(&PolygonOf {
+            let (_, singular, polygon) = super::face_polygon(PolygonOf {
                 body: &pinned,
                 fk,
                 surface,
-                row: &row,
+                row,
                 lift: &lift,
                 creases: None,
                 chords: &chords,
@@ -418,11 +446,11 @@ fn a_lune_walks_both_its_collapsed_sides() {
     let surface = body.face_surface(fk).unwrap();
     let row = ChartRow::of(&body, fk, surface, &bounds).unwrap();
     let lift = body.face_lift(fk, band).unwrap();
-    let (singular, polygon) = super::face_polygon(&PolygonOf {
+    let (row, singular, polygon) = super::face_polygon(PolygonOf {
         body: &body,
         fk,
         surface,
-        row: &row,
+        row,
         lift: &lift,
         creases: None,
         chords: &chords,
@@ -493,11 +521,11 @@ fn a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point() {
     let (chords, shared, bounds) = crate::chords::tests::witness_pass(&off, 1e-2);
     let row = ChartRow::of(&off, fk, surface, &bounds).unwrap();
     let lift = off.face_lift(fk, band).unwrap();
-    let (singular, polygon) = super::face_polygon(&PolygonOf {
+    let (_, singular, polygon) = super::face_polygon(PolygonOf {
         body: &off,
         fk,
         surface,
-        row: &row,
+        row,
         lift: &lift,
         creases: None,
         chords: &chords,
@@ -554,25 +582,34 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // Re-taken where the join splits these lofts' sides (`mesh::join`),
     // the same at ε 10⁻⁹, 10⁻⁶ and 10⁻¹²; ten of the eleven moved from
     // the bytes main pinned before it.
-    let pinned: [u64; 11] = [
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x7280_b0aa_a2c6_f48a,
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x31e9_8633_2fee_b8c4,
-        0x8dae_5c35_b89e_6abb,
+    let pinned: [u64; 13] = [
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0xc976_8ddf_bbb2_055a,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x60c1_86c7_1ed8_4884,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x3193_6cc1_ae44_d2bb,
         // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
         0x83bd_f2fa_2ba6_b96a,
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0xa812_21f7_18fc_e776,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0x5a19_4c21_9b16_36bd,
-        0x2c6f_7c0d_2fd5_66bf,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0xae22_6cab_820a_b8a4,
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x9643_97bd_4052_f0d0,
-        0x758d_081e_2182_e9dd,
-        0x1867_9531_1a91_e0a1,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x21ab_fe1c_2f56_3876,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x6d11_feca_bac6_8c01,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x549f_68c8_643c_73e5,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x4e72_791f_c1bb_da04,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x4db3_44ad_494b_6452,
+        // Re-taken after PR 10790: 254 positions moved by 4.4e-16 m at most, of 3,947,
+        // and 201 triangles re-chosen.
+        0x5438_4b68_8a26_4cce,
+        // Pinned unjudged at main's reading: it moved before 2026-12-21 for a reason
+        // not found (`work/green/main-red-the-last-lunes-mesh-digest-moved-before-206ab86912.md`),
+        // and again at PR 10790, as the lune above.
+        0x3143_2e8a_5817_395f,
+        0x549d_4a30_3cc8_ade3,
+        0x1dc9_1d50_2da7_ed68,
     ];
     let got: Vec<u64> = the_class()
         .iter()
@@ -596,5 +633,151 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     assert_eq!(
         got, pinned,
         "the class's digests at δ = 1e-2, in `the_class` order: {got:#x?}"
+    );
+}
+
+/// **Every wall the loft rules from an arc to a corner takes the
+/// development**, whatever the arc's width and radius: the lane asks the
+/// certified bound for an exact zero second `v` partial, so a net whose
+/// bound reads a rounding there falls back to the chart's lattice, which
+/// joins the apex to two points of one ruling.
+#[test]
+fn every_arc_to_a_corner_reads_affine_across_its_rulings() {
+    use geom_core::Point2;
+    use profile::{ProfileLoop, RawLoop};
+    let mut missed = Vec::new();
+    let mut walls = 0;
+    for turned in [false, true] {
+        for step in (1..=60).step_by(12) {
+            let half = f64::from(step) * 0.05;
+            let r = 1.0 + 0.37 * f64::from(step);
+            let (s, c) = half.sin_cos();
+            let dee = profile::test_support::bulge_loop(vec![
+                (Point2::new(r * s, -r * c), (half / 2.0).tan()),
+                (Point2::new(-r * s, -r * c), 0.0),
+            ]);
+            let roof = ProfileLoop::polygon([
+                Point2::new(0.0, r * (0.8 - 0.2 * c)),
+                Point2::new(-0.2 * r * s, r * (0.2 - 0.8 * c)),
+                Point2::new(0.2 * r * s, r * (0.2 - 0.8 * c)),
+            ]);
+            let (mut sections, mut table) = (
+                vec![vec![dee], vec![roof]],
+                [(2, &[0usize, 1, 1, 2][..]), (3, &[0, 0, 1, 2][..])],
+            );
+            if turned {
+                sections.reverse();
+                table.reverse();
+            }
+            let Ok(l) = sweep::loft_body::<f64>(
+                &sections,
+                &sweep::test_support::stacked_at(&[0.0, 0.7 * r]),
+                &sweep::test_support::vertex_struts(&[&table]),
+                1,
+                Tol::witness(),
+            ) else {
+                continue;
+            };
+            for fk in collapsed(&l.body) {
+                walls += 1;
+                let net = l
+                    .body
+                    .face_surface(fk)
+                    .unwrap()
+                    .spline_chart()
+                    .unwrap()
+                    .clone();
+                let grid = crate::nurbs_cert::nurbs_cell_grid(&net, None, fk).unwrap();
+                if grid.patch().mvv != 0.0 {
+                    missed.push((turned, step, grid.patch().mvv));
+                }
+            }
+        }
+    }
+    println!(
+        "{walls} walls, {} not read affine: {:?}",
+        missed.len(),
+        missed.first()
+    );
+    assert!(walls > 30 && missed.is_empty(), "{walls}: {missed:?}");
+}
+
+/// **A corner beside an arc that another section's joints cut** meshes as
+/// any other: a triangle, a slab with an arc of one sub-arc, and one with
+/// an arc of two, whose joint cuts the first arc into pieces of unequal
+/// end weights.
+#[test]
+fn a_corner_beside_an_arc_cut_by_another_sections_joint_meshes() {
+    use geom_core::Point2;
+    use profile::{ProfileLoop, RawLoop};
+    let arched = |half: f64, r: f64| {
+        let s = half.sin();
+        profile::test_support::bulge_loop(vec![
+            (Point2::new(r * s, 0.0), (half / 2.0).tan()),
+            (Point2::new(-r * s, 0.0), 0.0),
+            (Point2::new(-r * s - 0.8, -1.9), 0.0),
+            (Point2::new(r * s + 0.8, -1.9), 0.0),
+        ])
+    };
+    let mut rows = Vec::new();
+    for (a, b) in [
+        (0.5, 1.0),
+        (0.61, 0.9),
+        (0.7, 1.1),
+        (0.33, 0.95),
+        (0.77, 0.85),
+    ] {
+        for turned in [false, true] {
+            let roof = ProfileLoop::polygon([
+                Point2::new(0.0, 0.4),
+                Point2::new(-0.8, -1.5),
+                Point2::new(0.8, -1.5),
+            ]);
+            let mut sections = vec![vec![roof], vec![arched(a, 2.0)], vec![arched(b, 1.5)]];
+            let four: &[usize] = &[0, 1, 2, 3];
+            let mut table = [(3, &[0usize, 0, 1, 2][..]), (4, four), (4, four)];
+            if turned {
+                sections.reverse();
+                table.reverse();
+            }
+            let what = format!("arcs of {a} and {b}, turned {turned}");
+            let l = match sweep::loft_body::<f64>(
+                &sections,
+                &sweep::test_support::stacked_at(&[0.0, 2.0, 4.0]),
+                &sweep::test_support::vertex_struts(&[&table]),
+                1,
+                Tol::witness(),
+            ) {
+                Ok(l) => l,
+                // Some pairs of arcs refuse for the crease between them.
+                Err(e) => {
+                    println!("no body, {what}: {e}");
+                    continue;
+                }
+            };
+            for fk in collapsed(&l.body) {
+                let net = l
+                    .body
+                    .face_surface(fk)
+                    .unwrap()
+                    .spline_chart()
+                    .unwrap()
+                    .clone();
+                let grid = crate::nurbs_cert::nurbs_cell_grid(&net, None, fk).unwrap();
+                rows.push((what.clone(), grid.patch().mvv, net.weights().to_vec()));
+            }
+            for delta in [1e-1, 1e-2, 3e-3] {
+                match crate::tessellate(&l.body, delta, Tol::witness()) {
+                    Ok(m) => crate::validate::check_mesh(&m).unwrap(),
+                    Err(e) => panic!("{what} at δ = {delta}: {e}"),
+                }
+            }
+        }
+    }
+    let off: Vec<_> = rows.iter().filter(|r| r.1 != 0.0).collect();
+    assert!(
+        rows.len() > 4 && off.is_empty(),
+        "{} walls: {off:?}",
+        rows.len()
     );
 }

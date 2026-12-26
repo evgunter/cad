@@ -142,6 +142,12 @@ fn words_ui(
             followed = followed.take().or(link);
         });
     };
+    if let RowStatus::Underway {
+        said: Some(line), ..
+    } = &row.status
+    {
+        said(ui, &mut pieces, ("underway", String::new()), 0, line);
+    }
     if let RowStatus::Unfinished { line } = &row.status {
         said(ui, &mut pieces, ("unfinished", String::new()), 0, line);
     }
@@ -326,6 +332,7 @@ fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) 
             }
         }
         RowStatus::Unevaluated
+        | RowStatus::Underway { .. }
         | RowStatus::Unfinished { .. }
         | RowStatus::Poisoned { .. }
         // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
@@ -1353,6 +1360,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(HEIGHT),
+                slide: pncad::document::straight(),
             },
             tol,
         );

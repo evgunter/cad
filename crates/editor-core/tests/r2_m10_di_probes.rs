@@ -177,12 +177,12 @@ impl Fnv {
                 self.s(radius.get());
                 self.v3(&u_ref);
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(half_angle.get());
+                self.s(slope.get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {
@@ -545,6 +545,7 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let puck = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: fixture::len(0.5),
+        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on_frame(
         &r.doc,

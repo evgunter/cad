@@ -515,6 +515,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let slab = r.insert(Node::Extrude {
         profile: plate.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let boss_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
@@ -524,6 +525,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let boss = r.insert(Node::Extrude {
         profile: boss_profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let placed = r.against(slab, boss, &editor_core::Frame::IDENTITY);
     let fused = r.insert(Node::Union {

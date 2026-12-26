@@ -45,6 +45,7 @@
 //! reaches a boundary any other way is not glued: the stage that meets
 //! the pair refuses it on its own reading.
 
+use geom_core::k_stats::{CandidateRead, SearchSite};
 use geom_core::{Band, Margin, MarginDiag, Point3, Sign};
 
 use super::{BooleanError, Operand};
@@ -85,7 +86,7 @@ pub(in crate::boolean) enum Where {
     AtVertex(Operand, VertexKey),
 }
 
-pub(super) const PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+pub(super) const PAIRS: SearchSite = SearchSite::new(
     "bool_point_touch_pairs",
     "the sphere, plane and spline face pairs whose boxes meet, read for a point touch",
 );
@@ -252,7 +253,7 @@ impl<T: geom_core::Real> Bend<T> {
     fn length(&self, above: impl Fn(Point3<T>, T) -> f64, band: Band) -> f64 {
         match *self {
             Self::Sphere((center, radius), _) => {
-                let m = 2.0 * band.escalate();
+                let m = geom_brep::wall_touch::near_height(band);
                 2.0 * (2.0 * above(center, radius) * m).sqrt() + m
             }
             Self::Arc(arc) => arc,
@@ -270,7 +271,7 @@ impl<T: geom_core::Real> Bend<T> {
 fn placed<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
-    (at, sphere): (Point3<T>, Option<Operand>),
+    (at, sphere): (Point3<T::Value>, Option<Operand>),
     near: f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
@@ -300,6 +301,11 @@ fn placed<T: geom_brep::ScalarLanes>(
 /// the pair reads it. `above` bounds a ball's radius from above, for the
 /// near band's reach.
 ///
+/// Beside the touch, whether the pair stands: it is clear where a reading
+/// decided against a touch, or the pair is off the lanes, and unread where
+/// one did not decide. It stands where the carriers do touch, wherever
+/// the point lies.
+///
 /// # Errors
 ///
 /// The placement's, for a torn face.
@@ -312,15 +318,15 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     (b, fb): (&Body<T>, FaceKey),
     above: impl Fn(Point3<T>, T) -> f64,
     band: Band,
-) -> Result<Option<PointTouch>, BooleanError> {
+) -> Result<(CandidateRead, Option<PointTouch>), BooleanError> {
     let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
     let Some(read) = read((&sa, sense_a), (&sb, sense_b), band) else {
-        return Ok(None);
+        return Ok((CandidateRead::Clear, None));
     };
     // Each reading that does not decide leaves the pair to the stage
     // that meets it, so what it asked is not the outcome's.
-    let (margin, asked) = geom_core::k_stats::detached(|| {
+    let asked = geom_core::k_stats::sealed(|| {
         if let Form::OnPlane { height, .. } = &read.form
             && !matches!(
                 decide(PairTouchRead::Side, Margin::of(*height), band),
@@ -345,19 +351,27 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
         }
         Some(gap.margin)
     });
-    let Some(margin) = margin else {
-        geom_core::k_stats::splice_superseded(asked);
-        return Ok(None);
+    let quiet = asked.recorded().escalations.is_empty();
+    let Some(margin) = asked.splice_where(Option::is_some) else {
+        let read = if quiet {
+            CandidateRead::Clear
+        } else {
+            CandidateRead::Unread
+        };
+        return Ok((read, None));
     };
-    geom_core::k_stats::splice(asked);
-    let point = (read.form.at(), read.form.sphere_on_plane());
+    let point = (
+        read.form.at().map(T::without_tangent),
+        read.form.sphere_on_plane(),
+    );
     let at = placed((a, fa), (b, fb), point, read.bend.length(above, band), band)?;
-    Ok(at.map(|at| PointTouch {
+    let touch = at.map(|at| PointTouch {
         a: fa,
         b: fb,
         margin,
         at,
-    }))
+    });
+    Ok((CandidateRead::Stands, touch))
 }
 
 /// **A given point touch against a fold step's own faces** `fa` and
@@ -378,7 +392,10 @@ pub(super) fn given<T: geom_brep::ScalarLanes>(
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
     match read((&sa, sense_a), (&sb, sense_b), band) {
         Some(read) => {
-            let point = (read.form.at(), read.form.sphere_on_plane());
+            let point = (
+                read.form.at().map(T::without_tangent),
+                read.form.sphere_on_plane(),
+            );
             placed((a, fa), (b, fb), point, read.bend.length(above, band), band)
         }
         None => Ok(None),
@@ -445,5 +462,34 @@ mod tests {
         assert!(read((&ball(1.0), false), (&plane, true), band()).is_none());
         assert!(read((&ball(1.0), true), (&ball(3.0), false), band()).is_none());
         assert!(read((&ball(1.0), true), (&ball(3.0), true), band()).is_some());
+    }
+
+    /// **A touch is held by a face that holds all of its near part**, and
+    /// by none that ends inside it, though the point itself stands well
+    /// clear of the edge at the plain band.
+    #[test]
+    fn a_touch_is_held_where_the_whole_near_part_is() {
+        let tol = geom_core::Tol::witness();
+        let brick =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = brick
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(brick.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                    if frame.origin().z > 0.5 && frame.axis().z.abs() > 0.5)
+            })
+            .unwrap();
+        let near = 0.1;
+        for (off, want) in [
+            (0.5, Some(Where::Held)),
+            (0.11, Some(Where::Held)),
+            (0.09, None),
+        ] {
+            let at = Point3::new(off, 0.5, 1.0);
+            let here = (&brick, top);
+            let got = placed(here, here, (at, None), near, band()).unwrap();
+            assert_eq!(got, want, "{off} from the edge");
+        }
     }
 }

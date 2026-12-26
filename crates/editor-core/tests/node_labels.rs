@@ -53,6 +53,7 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, [RecipeNodeId; 2]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, [profile, extrude])
@@ -638,6 +639,7 @@ fn an_inline_refusal_speaks_host_nodes_from_the_host_and_part_nodes_from_the_par
                 editor_core::VarName::new("h").expect("a name"),
                 editor_core::Dimension::Length,
             ),
+            slide: editor_core::straight(),
         },
     );
     let (part_doc, _) = crate::fixture::place(part_doc, body);
@@ -1223,6 +1225,7 @@ fn a_memoized_refusals_inner_nodes_are_spoken_and_its_subject_named_once() {
                 constraint,
                 editor_core::ConstraintId(editor_core::MintId::new(9, 0x9)),
             ],
+            finer: None,
             free: 0,
         })));
     let line = fixed_twice.line_at(body, Speaker::of(&doc));

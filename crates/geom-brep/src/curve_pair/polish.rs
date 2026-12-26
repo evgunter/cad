@@ -12,30 +12,33 @@
 //! window is read (`Found::read_with`). A polish that ran from another
 //! meeting into that ring would lose the other, and what stops it is how
 //! far a step may move the pair (`walk`'s `step_taken`), not a reading
-//! (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//!
+//! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
+//! leaves it with a tangent that is not true: its callers read it through
+//! `super::tangent::closest_pair`, which hands the pair out on that channel
+//! too, and `super::tangent` gives a meeting the tangents of what it solves.
 //!
 //! **At an enclosing scalar the search is `f64` structure**
 //! (`geom::projection_policy`'s "f64 structure + T payload"): a step
 //! whose value is an enclosure moves the iterate by its bracket midpoint
-//! ([`geom::bracket_mid`]), and the iterate enters `T` again through
+//! ([`geom::bracket_mid`]), and the iterate enters the scalar again through
 //! `Real::from_computed`, a point. A step read from a whole enclosure
 //! would be a step from every point of it, which grows the iterate by
 //! the box's spread each step rather than closing on the pair. **A step
-//! whose value is a point is taken at `T`**: at `f64`, and at `Sym` or
-//! `Dual` over `f64`, the iterate keeps what it carries, its symbols or
-//! its tangent, and the search is main's. At `f64` the two are the same
-//! bits.
+//! whose value is a point is taken as it is**: at `f64`, and at `Sym`
+//! over `f64`, where the iterate keeps its symbols. At `f64` the two are
+//! the same bits.
 //!
-//! **A selection that moves with the inputs** where it is structure, so
-//! at `Dual` or `Sym` over an enclosure the polished pair carries no
-//! tangent of its own, or is a literal: #874's class
-//! (`geom::projection_policy`'s `mid`). At `Sym` over `f64` it is not:
+//! **No dual reaches the search** (it is bounded `Decide<Value = T>`), and
+//! at `Sym` over an enclosure the polished pair is structure, an unknown of
+//! its own over which no identity is proved. At `Sym` over `f64` it is not:
 //! `editor-core`'s coincidence door reads the pair's symbols through a
 //! vertex's residual (`coincidence_door::two_copies_on_one_axis_glue_their_walls_on_one_axis`
 //! names the recourse that residual's form gives). What a consumer reads
 //! at the pair (its points, `contact`'s certified parameter) is
-//! evaluated at `T` there, and a meeting's own tangent is read after the
-//! search, from the equations it solves (`super::tangent`).
+//! evaluated at the body's scalar there, and a meeting's own tangent is read
+//! after the search, from the equations it solves (`super::tangent`).
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::prove;
@@ -54,6 +57,7 @@ geom_core::decisions! {
 }
 
 /// The steps each polish takes.
+// work-bound: construction — the pair of parameters reached is the meeting
 const STEPS: usize = 4;
 
 /// A parameter run a polish is held to, `None` for none.
@@ -62,8 +66,8 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// **Gauss–Newton from `(s, t)` toward the closest pair of the carriers
 /// `a` and `b`, held to the parameter runs `hold` names**, one per
 /// carrier (`None` holds nothing), a step taken where `keep` accepts the
-/// metres it moves the pair (read at `T` at the iterate): the pair. A
-/// step whose value is a point is taken at `T`; one that is an enclosure
+/// metres it moves the pair (read at the iterate): the pair. A
+/// step whose value is a point is taken as it is; one that is an enclosure
 /// moves the iterate by its middle, and the search is `f64` structure
 /// from there on (module docs). **Where the normal system is singular, or
 /// so near it that `keep` refuses its step, the step is the least-norm one
@@ -88,7 +92,7 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// stops exactly at the run's end and the next step starts there. A held
 /// end is the run's own parameter, bit for bit, which the walk's and the
 /// pose's one-sided windows read (`walk::held`).
-pub(super) fn pair_held<T: Decide>(
+pub(super) fn pair_held<T: Decide<Value = T>>(
     a: impl Fn(T) -> (Point3<T>, Vec3<T>),
     b: impl Fn(T) -> (Point3<T>, Vec3<T>),
     (mut s, mut t): (T, T),
@@ -135,10 +139,7 @@ pub(super) fn pair_held<T: Decide>(
             let (Some(s0), Some(t0)) = (mid(s), mid(t)) else {
                 break;
             };
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — pair_held: a
-            //   Gauss-Newton iterate re-centred at an enclosure scalar; Decide, so a Dual<Interval>
-            //   takes a zero tangent
-            (s, t) = (T::from_computed(s0 + ms), T::from_computed(t0 + mt));
+            (s, t) = (recentred(s0 + ms), recentred(t0 + mt));
         } else {
             (s, t) = (s + ds, t + dt);
         }
@@ -147,6 +148,12 @@ pub(super) fn pair_held<T: Decide>(
     #[cfg(test)]
     let (s, t) = (wild::drawn(s, hold_a), wild::drawn(t, hold_b));
     (s, t)
+}
+
+/// An iterate re-centred on its step's middle, read at and stepped from.
+fn recentred<T: Decide<Value = T>>(x: f64) -> T {
+    // from_computed: found — polish::recentred: a Gauss-Newton iterate at an enclosure scalar
+    T::from_computed(x)
 }
 
 /// **Every held polish answering a place drawn at random**, on a test

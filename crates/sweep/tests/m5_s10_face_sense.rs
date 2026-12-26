@@ -250,10 +250,7 @@ fn assembly_flip_is_wrong_but_nonzero() {
         .unwrap();
     let cuboid = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 3.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(3.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -313,10 +310,7 @@ fn tier_three_refusal_is_surgical() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -368,10 +362,7 @@ fn mixed_turn_arcs() -> sweep::Extruded<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -765,10 +756,7 @@ fn washer() -> Body<f64> {
         .expect("the washer profile validates");
     extrude(
         &prof,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the washer extrudes")
@@ -842,10 +830,7 @@ fn notched_slab() -> Body<f64> {
         .expect("the notched profile validates");
     extrude(
         &prof,
-        Extrusion::Distance {
-            depth: 0.1,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.1, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the notched slab extrudes")
@@ -1043,16 +1028,9 @@ fn a_convex_arc_c_shape_extrude_and_loft_caps_point_out_and_certify() {
     let prof = Profile::new(SketchPlane::xy(), c_shape(0.0))
         .validate(tol)
         .expect("the C-shape is a valid counterclockwise profile");
-    let extruded = extrude(
-        &prof,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect("extrude builds the C-shape")
-    .body;
+    let extruded = extrude(&prof, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .expect("extrude builds the C-shape")
+        .body;
     let lofted = sweep::loft_body::<f64>(
         &[c_shape(0.0), c_shape(0.0)],
         &crate::common::stacked(&[0.0, 1.0], 1.0),
@@ -1148,16 +1126,9 @@ fn a_convex_arc_c_shape_caps_point_out_against_the_normal_and_reversed() {
     let prof = Profile::new(SketchPlane::xy(), c_shape(0.0))
         .validate(tol)
         .expect("the C-shape is a valid counterclockwise profile");
-    let body = extrude(
-        &prof,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Against,
-        },
-        tol,
-    )
-    .expect("extrude builds the C-shape against the normal")
-    .body;
+    let body = extrude(&prof, Extrusion::straight(1.0, ExtrudeSide::Against), tol)
+        .expect("extrude builds the C-shape against the normal")
+        .body;
     let caps = planar_caps(&body);
     assert_eq!(caps.len(), 2, "two arc-bearing caps");
     for &(face, _, z, nz) in &caps {

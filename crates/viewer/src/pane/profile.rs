@@ -643,8 +643,8 @@ pub(crate) fn edit_door_ui(
     };
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
-    // document does not, or the run that answers the document is owed.
-    let ahead = edit.differs_from_base() || session.busy();
+    // document does not, or the run has no result of the profile's yet.
+    let ahead = edit.differs_from_base() || session.is_behind(node);
     // Told as the node's own failure is (`Failure::notation`): in
     // the units its values were written in, the working notation
     // for the rest, so the preview and the run say one refusal alike.
@@ -1394,8 +1394,6 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
-        Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
-        Step::TangentArcTo(end) if on_start(end) => Step::TangentArcTo(Target::Start),
         Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
@@ -1589,10 +1587,13 @@ impl StepRow {
 /// ([`StepRow::Blank`]) has none: it is no step of the program, so the
 /// rows after it keep the numbers the program gives their steps.
 ///
-/// **`Add step` makes the chain's next step** ([`next_step`]): the last
-/// step's verb again, else a line, where the tip takes it, its numbers
-/// placed as a picked verb's are; its first number takes the keyboard.
-/// Where neither verb can follow, it adds a row with no verb.
+/// **`Add step` makes the chain's next step** ([`next_steps`]): an
+/// outline's last verb again, else a line, where the tip takes it, and a
+/// path's way on along its heading, which is two steps in one edit at a
+/// leg's end. Its numbers are placed as a picked verb's are, and the last
+/// step's first number takes the keyboard. Where nothing can follow, it
+/// adds a row with no verb. A path has [`ADD_BEND`] beside it, two steps
+/// in one edit.
 ///
 /// **Insert adds a row with no verb yet**, and picking its verb makes
 /// it a step whose numbers are placed where the row stands
@@ -1947,6 +1948,15 @@ pub(crate) fn step_rows_ui(
         .last()
         .is_some_and(StepRow::is_blank)
         .then_some(STEP_WAITS_FOR_A_VERB);
+    let tip = (viewed.len() == steps_held)
+        .then(|| tips.last().copied().flatten())
+        .flatten();
+    let no_bend = waits.map(str::to_owned).or_else(|| match tip {
+        None => Some(NO_END_TO_BEND.to_owned()),
+        Some(tip) => {
+            (sketch::admits_at(Some(tip), Verb::Tangent).err()).map(|_| ADD_A_LEG_FIRST.to_owned())
+        }
+    });
     let foot = super::hold::block(ui, (salt, "foot"), |ui| {
         own_row(ui, (salt, "foot"), |ui| {
             // `Clear` first and never missing, so that neither a chain that
@@ -1958,32 +1968,41 @@ pub(crate) fn step_rows_ui(
                 });
                 let added = open
                     && crate::widgets::gated_button(ui, egui::Button::new(ADD_STEP), waits, None);
-                (cleared, added)
+                let bent = read == ReadAs::Path
+                    && crate::widgets::gated_button(
+                        ui,
+                        egui::Button::new(ADD_BEND),
+                        no_bend.as_deref(),
+                        Some(ADD_BEND_HOVER),
+                    );
+                (cleared, added, bent)
             })
             .inner
         })
     });
     let foot = match foot {
-        (true, _) => Some(RowEdit::Clear),
-        (false, true) => {
-            let step = (viewed.len() == steps_held)
-                .then(|| {
-                    let tip = tips.last().copied().flatten();
-                    next_step((&viewed, read), tip, within, args.next_notation(), tol)
-                })
-                .flatten();
-            Some(match step {
-                Some(step) => {
+        (true, ..) => Some(RowEdit::Clear),
+        (false, true, _) => {
+            let next = next_steps((&viewed, read), tip, within, args.next_notation(), tol);
+            Some(match next {
+                Some(next) => {
                     if edit.is_none() {
-                        rows.focus = Some(steps_held);
+                        rows.focus = Some(steps_held + next.len() - 1);
                     }
-                    let at = steps.len();
-                    RowEdit::Insert { at, step }
+                    RowEdit::Append(next)
                 }
                 None => RowEdit::Blank(steps.len()),
             })
         }
-        (false, false) => None,
+        (false, false, true) => {
+            // The arc's radius takes the keyboard.
+            if edit.is_none() {
+                rows.focus = Some(steps_held + 1);
+            }
+            let bend = sketch::bend(&viewed, within, args.next_notation(), tol);
+            Some(RowEdit::Append(bend.to_vec()))
+        }
+        (false, false, false) => None,
     };
     edit.or(foot)
 }
@@ -2014,43 +2033,59 @@ fn adds_step(rows: &[Row]) -> bool {
     rows.last() != Some(&Row::Blank)
 }
 
-/// **The step that [`ADD_STEP`] writes after `steps`**, whose tip is `tip`,
-/// placed as a picked verb's is: one of the last step's own verb, so a
-/// polygon's corner is one press and its two numbers; else a line to a
-/// point, which is what follows a start. The line is also what follows
-/// where the last verb's step would be refused and the line would not.
+/// **The steps that [`ADD_STEP`] writes after `steps`**, whose tip is
+/// `tip`, as one edit, placed as a picked verb's are.
+///
+/// **An outline's is one step**: of the last step's own verb where the tip
+/// takes it, so a polygon's corner is one press and its two numbers; else
+/// a line to a point, which is what follows a start and a leg by a length.
+/// The line is also what follows where the last verb's step would be
+/// refused and the line would not.
 ///
 /// **A path goes on along its heading**, by a length or an angle and to
-/// no point, so an edit of an earlier leg carries the later ones along: a
-/// straight leg from the leg it ends at, and an arc after the step that
-/// says it goes on smoothly, which a straight leg does without it. It
-/// turns a corner only where its author turns one.
+/// no point, so an edit of an earlier leg carries the later ones along: at
+/// a leg's end on smoothly by a length ([`sketch::straight_on`], two
+/// steps), and an arc after a step its author wrote to say that the path
+/// goes on smoothly. It runs to a point only where the tip has no heading
+/// to go on along, and turns a corner only where its author turns one.
 ///
-/// `None` where the tip takes neither, or is not known (a step before it
-/// is refused): the person picks.
-fn next_step(
+/// `None` where the tip takes none of these, or is not known (a step
+/// before it is refused): the person picks.
+fn next_steps(
     (steps, read): (&[Step<f64>], ReadAs),
     tip: Option<TipState>,
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
     tol: Tol,
-) -> Option<Step<f64>> {
+) -> Option<Vec<Step<f64>>> {
     let tip = tip?;
     let last = steps.last()?.verb();
-    let verbs: &[Verb] = match read {
-        ReadAs::Loops => &[last, Verb::LineTo],
-        ReadAs::Path if last == Verb::Tangent => &[Verb::ArcTo],
-        ReadAs::Path => &[Verb::Line, Verb::LineTo],
+    let takes = |verb| sketch::admits_at(Some(tip), verb).is_ok();
+    let placed = |verb| {
+        let verb = (verb, Some(tip), read);
+        sketch::placed_step(verb, None, (steps, &[]), within, notation, tol)
     };
-    let ways: Vec<Step<f64>> = (verbs.iter())
-        .filter(|&&verb| sketch::admits_at(Some(tip), verb).is_ok())
-        .map(|&verb| {
-            let verb = (verb, Some(tip), read);
-            sketch::placed_step(verb, None, (steps, &[]), within, notation, tol)
-        })
+    if read == ReadAs::Path {
+        if takes(Verb::Tangent) {
+            return Some(sketch::straight_on(steps, within, notation, tol).to_vec());
+        }
+        let on = [Verb::Line, Verb::LineTo]
+            .into_iter()
+            .find(|&verb| takes(verb));
+        let verb = if last == Verb::Tangent {
+            Some(Verb::ArcTo)
+        } else {
+            on
+        };
+        return verb.map(|verb| vec![placed(verb)]);
+    }
+    let ways: Vec<Step<f64>> = ([last, Verb::LineTo].into_iter())
+        .filter(|&verb| takes(verb))
+        .map(placed)
         .collect();
     let clean = |step: &&Step<f64>| sketch::stands_clean(&[steps, &[**step]].concat(), tol);
-    ways.iter().find(clean).or(ways.first()).copied()
+    let way = ways.iter().find(clean).or(ways.first());
+    way.map(|&step| vec![step])
 }
 
 /// **The step a verb picked in row `index`'s menu makes**: a fresh
@@ -2325,6 +2360,22 @@ struct RowDrag {
 /// The button that adds a chain's next step, under its last row.
 pub(crate) const ADD_STEP: &str = "Add step";
 
+/// The button that adds a path's bend, under its last row
+/// ([`sketch::bend`]): live where the path ends at the end of a leg.
+pub(crate) const ADD_BEND: &str = "Add bend";
+
+/// What [`ADD_BEND`] says on hover.
+const ADD_BEND_HOVER: &str = "goes on smoothly from the last leg into an arc of a quarter turn";
+
+/// Why [`ADD_BEND`] is not live where the path does not end at the end of
+/// a leg.
+const ADD_A_LEG_FIRST: &str = "add a leg first";
+
+/// Why [`ADD_BEND`] is not live where the rows do not say where the path
+/// ends.
+const NO_END_TO_BEND: &str = "a step above is refused, or runs against a trace, so where the path \
+     ends is not known here";
+
 /// Why [`ADD_STEP`] is not live under a row with no verb.
 const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
 
@@ -2473,15 +2524,19 @@ mod tests {
                         continue;
                     }
                     let notation = Notation::DEFAULT;
-                    if let Some(step) =
-                        super::next_step((&next, sketch::ReadAs::Loops), after, None, notation, tol)
-                    {
+                    if let Some(added) = super::next_steps(
+                        (&next, sketch::ReadAs::Loops),
+                        after,
+                        None,
+                        notation,
+                        tol,
+                    ) {
                         tried += 1;
-                        let with = |step| [&next[..], &[step]].concat();
+                        let with = |steps: &[Step<f64>]| [&next[..], steps].concat();
                         let line = sketch::admits_at(after, Verb::LineTo).is_ok()
-                            && review_stands(&with(place(Verb::LineTo, after, &next))) == 0;
-                        if review_stands(&with(step)) != 0 && line {
-                            bad.push(format!("{:?}", with(step)));
+                            && review_stands(&with(&[place(Verb::LineTo, after, &next)])) == 0;
+                        if review_stands(&with(&added)) != 0 && line {
+                            bad.push(format!("{:?}", with(&added)));
                         }
                     }
                     grown.push(next);
@@ -2518,7 +2573,10 @@ mod tests {
         use pncad::geom_core::ArcSweep;
         use pncad::profile::{ArcData, ArcSide};
         let tol = Tol::witness();
-        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        // A leg's end, and the same end with a bearing: a verb that takes
+        // one is picked there.
+        let leg_end = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let headed = [leg_end[0], leg_end[1], Step::Tangent];
         let target = Target::Point(Point2::new(0.02, 0.02));
         let mut turned = Vec::new();
         for spec in [
@@ -2561,14 +2619,24 @@ mod tests {
                     Verb::FilletArc,
                     Verb::ArcFilletArc,
                 ] {
-                    let state = sketch::tip_state_at(&before, before.len(), tol);
-                    if verb == was.verb() || sketch::admits_at(state, verb).is_err() {
+                    if verb == was.verb() {
                         continue;
                     }
+                    let by_radius = matches!(spec, ArcData::Radius { .. });
+                    let before: &[Step<f64>] = match verb {
+                        Verb::FilletArc => &headed,
+                        Verb::ArcFillet | Verb::ArcFilletArc if by_radius => &headed,
+                        _ => &leg_end,
+                    };
+                    let state = sketch::tip_state_at(before, before.len(), tol);
+                    assert!(
+                        sketch::admits_at(state, verb).is_ok(),
+                        "{verb} at {state:?}"
+                    );
                     let now = sketch::placed_step(
                         (verb, state, crate::sketch::ReadAs::Loops),
                         Some(&was),
-                        (&before, &[]),
+                        (before, &[]),
                         None,
                         Notation::DEFAULT,
                         tol,
@@ -2748,7 +2816,7 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -3278,9 +3346,10 @@ mod tests {
             let mut steps = vec![
                 Step::At(Point2::new(0.0, 0.0)),
                 line_to(0.04, 0.0),
+                Step::Tangent,
                 Step::Fillet { radius },
             ];
-            crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 2)], |ui| {
+            crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 3)], |ui| {
                 let _ = path_steps_ui(
                     ui,
                     "probe",
@@ -3465,8 +3534,8 @@ mod tests {
 
     /// **A chain with an unclosable tip draws the legs before it, and
     /// the editor says that tip's own sentence, quietly** — at every
-    /// state no `line_to` leaves, as the lattice table lists them. What
-    /// is painted under the step list is the end-of-program refusal at
+    /// state no straight close is aimed from
+    /// ([`test_support::tips_no_close_is_aimed_from`]). What is painted under the step list is the end-of-program refusal at
     /// the tip, in the weak voice; never a close the tip cannot take.
     ///
     /// A tip whose side is written draws that side too, to its anchor.
@@ -3476,11 +3545,17 @@ mod tests {
     /// or if that refusal is said loud.
     #[test]
     fn an_unclosable_tip_draws_its_legs_and_says_its_own_sentence_quietly() {
-        let census = test_support::unclosable_tips();
-        assert!(
-            census.contains(&TipState::RadiusArrival),
-            "the census reads the table: {census:?}"
-        );
+        let census = test_support::tips_no_close_is_aimed_from();
+        for state in [
+            TipState::RadiusArrival,
+            TipState::DirectedPlain,
+            TipState::DirectedIncoming,
+        ] {
+            assert!(
+                census.contains(&state),
+                "the census has {state:?}: {census:?}"
+            );
+        }
         let legs = two_legs(0.0, 0.0);
         let Ok(open) = path(legs.clone()) else {
             panic!("the legs alone draw")
@@ -3690,6 +3765,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -4474,6 +4550,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -5810,6 +5887,7 @@ mod tests {
                 at,
                 l(0.03, 0.0),
                 l(0.03, 0.02),
+                Some(Step::Tangent),
                 Some(Step::Fillet { radius: 1.0 }),
             ],
             // A blank row past the first refusal.
@@ -5947,8 +6025,8 @@ mod tests {
         );
         // A trailing fillet: nothing says how big it may be until the side
         // after it is written, so it counts as built.
-        assert_eq!(sketch::replayable_prefix(&steps(&lists[1]), tol), 4);
-        assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(4));
+        assert_eq!(sketch::replayable_prefix(&steps(&lists[1]), tol), 5);
+        assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(5));
         eprintln!(
             "a trailing fillet too big for the close previews as {:?}",
             sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4)
@@ -6216,8 +6294,11 @@ mod tests {
             Step::Line(_) => Step::Line(HUGE),
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
-            Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
-            Step::TangentArcTo(Target::Point(_)) => Step::TangentArcTo(Target::Point(far)),
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => Step::ArcTo(ArcData::End {
+                target: Target::Point(far),
+            }),
             Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
@@ -6267,8 +6348,9 @@ mod tests {
         kinds.extend([
             Step::LineTo(Target::Start),
             Step::LineTo(Target::StartArriving),
-            Step::ContinueTo(Target::Start),
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
             Step::ArcOnto(Target::Start),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
@@ -6425,23 +6507,25 @@ mod tests {
     }
 
     /// **A repair whose rows end on a refusal only the written row
-    /// settles is offered.** `start at, line to (30, 20) mm, cusp, line
-    /// 10 mm`, then `line to (30, 0) mm` written: the open replay of the
-    /// four rows refuses the cusp's leg, doubling back over the leg
-    /// before it, at their end, and the written row takes it off again.
-    /// Swapping `line 10 mm` and the cusp the other way round is the
-    /// list, refused at the written row (4), its repair building 6. The
-    /// open end's refusal is not counted, so the repair is not greyed.
+    /// settles is offered.** `start at, line to (30, 0) mm, cusp, line
+    /// 10 mm, line to (20, 20) mm`, then `line to (20, 30) mm` written:
+    /// the list is refused at the written row (5), which runs straight on
+    /// from the row before it. Moving that row up before the cusp repairs
+    /// it, building 7, though the open replay of the five moved rows
+    /// refuses the cusp's leg, doubling back over the leg before it, at
+    /// their end, and the written row takes it off again. The open end's
+    /// refusal is not counted, so the repair is not greyed.
     #[test]
     fn a_repair_ending_on_a_refusal_the_written_row_settles_is_offered() {
         let tol = Tol::witness();
         let p = Point2::new;
         let rows: Vec<Option<Step<f64>>> = [
             Step::At(p(0.0, 0.0)),
-            line_to(0.03, 0.02),
-            Step::Line(0.01),
-            Step::Cusp,
             line_to(0.03, 0.0),
+            Step::Cusp,
+            Step::Line(0.01),
+            line_to(0.02, 0.02),
+            line_to(0.02, 0.03),
             Step::Angle(core::f64::consts::FRAC_PI_2),
         ]
         .into_iter()
@@ -6449,32 +6533,32 @@ mod tests {
         .collect();
         let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
         let whole_now = sketch::replayable_prefix(&whole, tol);
-        let after = sketch::replayable_prefix(&moved(&rows, (2, 3)), tol);
+        let after = sketch::replayable_prefix(&moved(&rows, (4, 2)), tol);
         assert_eq!(
             (whole_now, after),
-            (4, 6),
+            (5, 7),
             "premise: the move repairs the path"
         );
-        let before = &rows[..4];
+        let before = &rows[..5];
         let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
         let now = sketch::open_prefix(&open, tol).min(whole_now);
         assert_eq!(
-            super::move_refused(before, (2, 3), (now, sketch::open_prefix), tol),
+            super::move_refused(before, (4, 2), (now, sketch::open_prefix), tol),
             None,
             "the repair is offered"
         );
     }
 
-    /// **A move ending the rows before a written one on a leg doubling
-    /// back is let through, in the README's open-end class.** `start at,
-    /// line to (0, 20) mm, line to (30, 20) mm, line to (0, 0) mm, line
-    /// to (0, 20) mm`, then `line 10 mm` written. Moving the second row a
-    /// place later leaves the last row before the written one doubling
-    /// straight back over the leg before it: the whole path builds 7,
-    /// then 4. The open replay raises that refusal at its last row,
-    /// where it cannot tell it from one the written row would settle,
-    /// so the move is offered, and its break is that class's: the row
-    /// before the written one, refused on its geometry at the open end.
+    /// **A move ending the rows before a written one on a leg doubling back
+    /// is let through, in the README's open-end class.** `start at, line to
+    /// (0, 20) mm, line to (30, 20) mm, line to (0, 0) mm, line to (0, 20)
+    /// mm`, then `tangent` and `line 10 mm` written. Moving the second row
+    /// a place later leaves the last row before the written one doubling
+    /// straight back over the leg before it: the whole path builds 9, then
+    /// 4. The open replay raises that refusal at its last row, where it
+    /// cannot tell it from one the written row would settle, so the move is
+    /// offered, and its break is that class's: the row before the written
+    /// one, refused on its geometry at the open end.
     #[test]
     fn a_leg_doubling_back_before_a_written_row_is_let_through_at_the_open_end() {
         let tol = Tol::witness();
@@ -6484,7 +6568,9 @@ mod tests {
             line_to(0.03, 0.02),
             line_to(0.0, 0.0),
             line_to(0.0, 0.02),
+            Step::Tangent,
             Step::Line(0.01),
+            Step::Tangent,
             Step::Fillet { radius: 0.004 },
         ]
         .into_iter()
@@ -6498,7 +6584,7 @@ mod tests {
         );
         assert_eq!(
             (whole_now, after),
-            (7, 4),
+            (9, 4),
             "premise: the move breaks the path at 4"
         );
         let w = 5;
@@ -6524,16 +6610,18 @@ mod tests {
         );
     }
 
-    /// The delta-5 review's pool: [`pool`] widened with a leg that runs
-    /// straight on, a tangent arc, a heading by direction, a second
+    /// The delta-5 review's pool: [`pool`] widened with a leg that may
+    /// run straight on, a tangent arc, a heading by direction, a second
     /// anchor and a short leg by length, so the zone test meets more
     /// ways a written row can decide a step before it.
     fn reviewer5_pool() -> Vec<Option<Step<f64>>> {
         let p = Point2::new;
         let mut pool = pool();
         pool.extend([
-            Some(Step::ContinueTo(Target::Point(p(0.05, 0.0)))),
-            Some(Step::TangentArcTo(Target::Point(p(0.0, 0.03)))),
+            Some(Step::LineTo(Target::Point(p(0.05, 0.0)))),
+            Some(Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.0, 0.03)),
+            })),
             Some(Step::Toward { dx: 0.0, dy: 1.0 }),
             Some(Step::At(p(0.0, 0.02))),
             Some(Step::Line(0.002)),
@@ -6661,20 +6749,21 @@ mod tests {
 
     /// **delta-5 review (claim 1): a move before a row shown as written
     /// that keeps what the whole path builds is not greyed.** `start at,
-    /// line to (30, 0) mm, fillet 4 mm, anchor side at (30, 10) mm`, then
-    /// `line to (30, 20) mm` shown as written. The whole path is refused
-    /// at the fillet (step 2): its arrival, which the written row ends,
-    /// starts past where the fillet would meet it. Moving the fillet a
-    /// place later leaves the path refused at step 2, building just as
+    /// line to (30, 0) mm, tangent, fillet 4 mm, anchor side at (30, 10)
+    /// mm`, then `line to (30, 20) mm` shown as written. The whole path is
+    /// refused at the fillet (step 3): its arrival, which the written row
+    /// ends, starts past where the fillet would meet it. Moving the fillet
+    /// a place later leaves the path refused at step 3, building just as
     /// much (the rule offers it), yet the rows before the written one,
-    /// replayed open, build all four as they stand and the check greys
-    /// the move.
+    /// replayed open, build all five as they stand and the check greys the
+    /// move.
     #[test]
     fn reviewer5_a_move_keeping_the_whole_paths_prefix_before_a_written_row_is_offered() {
         let tol = Tol::witness();
         let rows: Vec<Option<Step<f64>>> = vec![
             Some(Step::At(Point2::new(0.0, 0.0))),
             Some(line_to(0.03, 0.0)),
+            Some(Step::Tangent),
             Some(Step::Fillet { radius: 0.004 }),
             Some(Step::At(Point2::new(0.03, 0.01))),
             Some(line_to(0.03, 0.02)),
@@ -6682,17 +6771,17 @@ mod tests {
         let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
         let (now, after) = (
             sketch::replayable_prefix(&whole, tol),
-            sketch::replayable_prefix(&moved(&rows, (2, 3)), tol),
+            sketch::replayable_prefix(&moved(&rows, (3, 4)), tol),
         );
         assert!(
             after >= now,
             "premise: the whole path builds {now} then {after}"
         );
-        let before = &rows[..4];
+        let before = &rows[..5];
         let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
         let got = super::move_refused(
             before,
-            (2, 3),
+            (3, 4),
             (
                 sketch::open_prefix(&open, tol).min(now),
                 sketch::open_prefix,

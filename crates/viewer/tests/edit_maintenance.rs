@@ -89,6 +89,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -436,6 +437,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
     if filleted {
         steps.extend([
             ProgramStep::Line(common::len(1.0)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(common::len(0.5)),
             toward(0.0, 1.0),
             ProgramStep::At(common::len2([2.0, 0.5])),
@@ -474,8 +476,9 @@ fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     };
     let base = viewer::sketch::written_program(&doc, base);
     let mut ids = base.kept_in_place();
-    ids[0].insert(3, None);
-    ids[0].insert(5, None);
+    // The `tangent`, the fillet and its arrival `at`.
+    ids[0].splice(3..3, [None, None]);
+    ids[0].insert(6, None);
     let mut session = DocSession::inline(doc, Tol::witness());
     let counted = session
         .edit_profile_report(profile, &base, vec![corner(true)], ids.clone())

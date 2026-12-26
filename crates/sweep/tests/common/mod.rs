@@ -172,6 +172,10 @@ pub mod census;
 /// corpus cuts against. Body authoring, so it routes here.
 pub mod operands;
 
+/// Two bars at rest across each other whose seat holds an arc, and the
+/// prism they are made of. Body authoring, so it routes here.
+pub mod arc_seats;
+
 /// The `Surface::Approx` surgery vocabulary — the pulled-back base,
 /// the fixtures the OFF-C rows convert, and the surface + carrier +
 /// pcurve surgery itself. Body authoring, so it routes here.
@@ -671,10 +675,7 @@ pub fn tilted_cut_upper() -> Body<f64> {
         .expect("the disc profile validates");
     let cylinder = sweep::extrude::<f64>(
         &disc,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the cylinder extrudes")
@@ -787,10 +788,7 @@ pub fn bulged_extrusion() -> Body<f64> {
         .expect("the profile validates");
     sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")
@@ -937,14 +935,14 @@ pub fn stacked(z: &[f64], s: f64) -> Vec<SketchPlane<f64>> {
 /// at the door, which takes the pair. What a suite drives a door WITH,
 /// so it routes here.
 pub fn to_offset(d: f64) -> sweep::Extrusion<f64> {
-    sweep::Extrusion::Distance {
-        depth: d.abs(),
-        side: if d < 0.0 {
+    sweep::Extrusion::straight(
+        d.abs(),
+        if d < 0.0 {
             sweep::ExtrudeSide::Against
         } else {
             sweep::ExtrudeSide::Along
         },
-    }
+    )
 }
 
 /// **The session box's recourse** where the body or its cover reaches

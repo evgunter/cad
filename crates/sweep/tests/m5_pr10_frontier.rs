@@ -97,10 +97,7 @@ fn tier_three_certifies_the_kind_and_refuses_the_geometry() {
     .expect("the square validates");
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrudes");

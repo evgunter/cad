@@ -1,6 +1,6 @@
 //! **A spline wall's cover, drawn in**: the control net of the wall with
-//! every knot span cut, whose hull stands off the wall by the square of
-//! the cut's share of what the wall's own net does. A wall bulged toward
+//! every knot span cut, whose hull holds the wall and stands much nearer it
+//! than the wall's own net does. A wall bulged toward
 //! a plane stands nearer it than its net, by centimetres on a round
 //! barrel of a metre, so the net's own hull crosses planes the wall is
 //! clear of. [`super::face_cover_toward`] meets it into the cover.

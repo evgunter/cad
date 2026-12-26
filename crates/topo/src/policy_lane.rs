@@ -223,7 +223,7 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(T::from_f64(0.5))),
             },
-            carrier: Curve3::Nurbs(Arc::new(carrier)),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
             param_start: T::zero(),
             param_end: T::one(),
         };

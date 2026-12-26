@@ -193,6 +193,12 @@ fn builds_what_is_there_or_refuses_by_name(off: &[f64]) {
         }
         let meet = topo::intersect(&barrel, &slab, tol());
         let less = topo::subtract(&barrel, &slab, tol());
+        // The far poses cost minutes an operation, and the union reads the
+        // pair as the other two do.
+        if d.abs() < 10.0 {
+            let union = topo::union(&barrel, &slab, tol());
+            assert_eq!(union.is_ok(), meet.is_ok(), "{what}: ∪ {:?}", union.err());
+        }
         let (meet, less) = match (meet, less) {
             (Ok(meet), Ok(BooleanResult::Body(less))) => (meet, less),
             (Err(a), Err(b)) => {
@@ -223,7 +229,9 @@ fn builds_what_is_there_or_refuses_by_name(off: &[f64]) {
         };
         match meet {
             BooleanResult::Empty => {
-                assert!(d > -10.0, "{what}: a crossing missed");
+                // At one ε the pose is on the band's edge, and either
+                // side of it is rounding.
+                assert!(d >= -1.0, "{what}: a crossing missed");
                 measures(&what, &less.body, whole);
             }
             BooleanResult::Body(lens) => {
@@ -246,8 +254,18 @@ fn a_few_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() 
 }
 
 #[test]
-fn many_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
-    builds_what_is_there_or_refuses_by_name(&[30.0, -30.0, 1e3, -1e3, 1e6, -1e6]);
+fn thirty_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
+    builds_what_is_there_or_refuses_by_name(&[30.0, -30.0]);
+}
+
+#[test]
+fn a_thousand_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
+    builds_what_is_there_or_refuses_by_name(&[1e3, -1e3]);
+}
+
+#[test]
+fn a_million_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
+    builds_what_is_there_or_refuses_by_name(&[1e6, -1e6]);
 }
 
 /// **A slab that ends inside the near arc is not a point touch**, and the

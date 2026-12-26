@@ -114,10 +114,7 @@ fn turned(pts: &[(f64, f64)]) -> AtRestBody<f64> {
 
 /// `loops` in the xy plane, extruded `depth`.
 fn plate(loops: Vec<ProfileLoop<f64>>, depth: f64) -> AtRestBody<f64> {
-    let extrusion = sweep::Extrusion::Distance {
-        depth,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let extrusion = sweep::Extrusion::straight(depth, sweep::ExtrudeSide::Along);
     sweep::extrude(&validated(loops), extrusion, Tol::witness())
         .expect("the plate extrudes")
         .body
@@ -453,6 +450,54 @@ fn the_lens_finds_no_point_on_faces_that_mesh_right() {
                 Vec::<usize>::new(),
                 "{what} at δ {delta}: the cuts"
             );
+        }
+    }
+}
+
+/// **A half pinched at a touch meshes**: a bored block split by a plane that
+/// touches the bore's bottom rim at one point and leans into the bore. The
+/// half that holds the rim has two vertices at that point, one per cone, and
+/// faces that pass both; the mesh keeps both. *Breaks if* a chord that starts
+/// at one reads the other in its lens, which no cut clears, or adds a point
+/// beside it.
+#[test]
+fn a_half_pinched_at_a_touched_bore_rim_meshes_right() {
+    let bored = plate(
+        vec![
+            ProfileLoop::polygon(
+                [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]
+                    .map(|(x, y)| Point2::new(x, y)),
+            ),
+            circle(0.0, 0.0, 0.5, -1.0),
+        ],
+        1.0,
+    );
+    for (lean, azimuth) in [(0.05_f64, 0.4_f64), (0.3, 0.4), (0.3, 4.0), (0.7, 2.2)] {
+        let ((sl, cl), (sa, ca)) = (lean.sin_cos(), azimuth.sin_cos());
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.5 * ca, 0.5 * sa, 0.0),
+            geom_core::Vec3::new(cl * ca, cl * sa, sl),
+            Tol::witness(),
+        );
+        let split = topo::splitting::split(&bored, &plane, Tol::witness()).expect("it splits");
+        for (part, side, at_the_touch) in [(split.above, "above", 1), (split.below, "below", 2)] {
+            let topo::splitting::SplitPart::Body(half) = part else {
+                panic!("the {side} half is empty");
+            };
+            for delta in [0.05, 0.004] {
+                let what = format!("{side}, lean {lean} at {azimuth}");
+                let mesh = right(&what, &half, delta);
+                let touch = Point3::new(0.5 * ca, 0.5 * sa, 0.0);
+                let stored = half
+                    .vertex_points()
+                    .map(|(_, p)| p)
+                    .min_by(|p, q| (*p - touch).norm().total_cmp(&(*q - touch).norm()))
+                    .expect("the half has vertices");
+                let bits = |p: Point3<f64>| p.to_array().map(f64::to_bits);
+                let there = |p: &&Point3<f64>| bits(**p) == bits(stored);
+                let held = mesh.positions.iter().filter(there).count();
+                assert_eq!(held, at_the_touch, "{what}: a mesh vertex per cone");
+            }
         }
     }
 }

@@ -74,6 +74,7 @@ fn slab(r: &mut Recorder, width: Formula, depth: Formula) -> (RecipeNodeId, Reci
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: depth,
+        slide: editor_core::straight(),
     });
     (profile, extrude)
 }

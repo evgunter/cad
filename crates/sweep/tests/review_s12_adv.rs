@@ -54,10 +54,7 @@ fn disc2(r: f64, phi: f64, z0: f64, len: f64) -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(len, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

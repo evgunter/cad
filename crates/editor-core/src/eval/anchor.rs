@@ -34,6 +34,7 @@
 //! (`profile::ReplayStructure::pieces`), and the written address map
 //! ([`crate::WrittenAt`]) names the written step that drew it.
 
+use crate::mate::reach::Reached;
 use profile::ValidatedProfile;
 
 use crate::names::{PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, SectionCircle, to_u32};
@@ -446,7 +447,7 @@ pub(crate) use super::wire::trace::DrawnFrame;
 pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
     validated: &profile::ValidatedProfile<T>,
     profile: crate::RecipeNodeId,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     crate::mate::reach::lever_reach(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
             .map(|r| r.unwrap_or_else(T::zero)),
@@ -506,9 +507,9 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
         }
     }
 
-    /// **A body swept from this profile, lifted `by` along its `z`**:
-    /// built in the profile's own coordinates, and standing `by` along
-    /// the profile's `z` in the frame it is drawn on, carrying the lifted
+    /// **A body swept from this profile, lifted by `by`**: built in the
+    /// profile's own coordinates, and standing `by` from there, in the
+    /// profile's axes, in the frame it is drawn on, carrying the lifted
     /// body over its reach, or its own. `sweep` is the sweep's node.
     ///
     /// # Errors
@@ -518,19 +519,17 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
     pub(crate) fn lifted(
         &self,
         body: std::sync::Arc<T::Leaf>,
-        by: T,
+        by: geom_core::Vec3<T>,
         sweep: crate::RecipeNodeId,
         tol: geom_core::Tol,
     ) -> Result<super::Framed<T>, super::NodeErrorKind> {
         let motion = super::NodeErrorKind::Motion;
-        let lift =
-            geom_core::RigidMotion::translation(geom_core::Vec3::new(T::zero(), T::zero(), by))
-                .map_err(motion)?;
+        let lift = geom_core::RigidMotion::translation(by).map_err(motion)?;
         let map = match &self.frame {
             Some(drawn) => {
                 // The lifted body's reach from the frame's origin: the
                 // body's from the point the lift carries there.
-                let about = geom_core::Point3::new(T::zero(), T::zero(), -by);
+                let about = geom_core::Point3::origin() - by;
                 let reach = swept_reach(&body, about, sweep, tol)?;
                 match drawn.carry(reach, tol)?.map() {
                     Some(on) => on.compose(lift).map_err(motion)?,
@@ -553,7 +552,7 @@ fn swept_reach<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     about: geom_core::Point3<T>,
     sweep: crate::RecipeNodeId,
     tol: geom_core::Tol,
-) -> Result<Result<f64, crate::mate::LeverRefusal>, super::NodeErrorKind> {
+) -> Result<Result<Reached, crate::mate::LeverRefusal>, super::NodeErrorKind> {
     let band = super::wire::band(tol)?;
     Ok(
         crate::mate::reach::lever_reach(crate::mate::part_reach_from(body, about, band)).map_err(

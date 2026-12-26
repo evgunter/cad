@@ -49,7 +49,7 @@ fn read_as(wall: &NurbsSurface<f64>, same_sense: bool, level: f64, up: f64) -> O
 /// the point is the wall's lowest, both on a lattice about the point that
 /// covers `spread` times the arc.
 fn holds(wall: &NurbsSurface<f64>, level: f64, touch: WallTouch, spread: f64) {
-    let m = 2.0 * band().escalate();
+    let m = near_height(band());
     let foot = wall.eval(touch.at.0, touch.at.1);
     let mut outside = 0;
     for i in -40..=40 {
@@ -76,7 +76,7 @@ fn holds(wall: &NurbsSurface<f64>, level: f64, touch: WallTouch, spread: f64) {
 /// bend `a`.
 #[test]
 fn a_bulged_wall_stands_on_a_plane_at_its_lowest_point() {
-    let m = 2.0 * band().escalate();
+    let m = near_height(band());
     for (a, b, c) in [
         (1.0, 1.0, 0.0),
         (1.0, 1e-2, 0.0),
@@ -106,7 +106,7 @@ fn a_bulged_wall_stands_on_a_plane_at_its_lowest_point() {
 /// wide for is the reader's, which places the arc.
 #[test]
 fn a_slight_bulge_is_read_with_a_wide_arc() {
-    let m = 2.0 * band().escalate();
+    let m = near_height(band());
     let wall = graph(quadric(1e-6, 1e-6, 0.0), EVEN);
     let touch = read(&wall, 0.0).expect("bulged");
     assert!(touch.arc >= (m / 1e-6).sqrt().min(1.0), "{touch:?}");
@@ -202,5 +202,100 @@ fn a_chart_of_many_knots_is_read_as_one_of_few() {
     let many = wall.refine_knots_u(&ks).unwrap();
     let many = many.refine_knots_v(&ks).unwrap();
     let touch = read(&many, 0.0).expect("bulged");
+    holds(&many, 0.0, touch, 3.0);
+}
+
+/// `Σ c_k·x^k` as its Bernstein row on `[−1, 1]`: the coefficient `j` is
+/// the polar form at `j` ones and the rest `−1`.
+fn row(c: &[f64]) -> Vec<f64> {
+    let n = c.len() - 1;
+    (0..=n)
+        .map(|j| {
+            // The elementary symmetric functions of the arguments.
+            let mut e = vec![0.0; n + 1];
+            e[0] = 1.0;
+            for i in 0..n {
+                let x = if i < j { 1.0 } else { -1.0 };
+                for k in (1..=n).rev() {
+                    e[k] += x * e[k - 1];
+                }
+            }
+            let mut choose = 1.0;
+            let mut sum = 0.0;
+            for k in 0..=n {
+                sum += c[k] * e[k] / choose;
+                choose *= (n - k) as f64 / (k + 1) as f64;
+            }
+            sum
+        })
+        .collect()
+}
+
+/// The graph of `p(x) + q(y)` over `[−1, 1]²`, each by its powers.
+fn sum_graph(p: &[f64], q: &[f64]) -> NurbsSurface<f64> {
+    let (rp, rq) = (row(p), row(q));
+    let knots = |r: &[f64]| KnotVector::bezier(r.len() - 1, (-1.0, 1.0)).unwrap();
+    let at = |i: usize, r: &[f64]| -1.0 + 2.0 * i as f64 / (r.len() - 1) as f64;
+    let mut control = Vec::new();
+    for (i, a) in rp.iter().enumerate() {
+        for (j, b) in rq.iter().enumerate() {
+            control.push(Point3::new(at(i, &rp), at(j, &rq), a + b));
+        }
+    }
+    let weights = vec![1.0; control.len()];
+    NurbsSurface::new(knots(&rp), knots(&rq), control, weights).unwrap()
+}
+
+/// **A wall that comes near twice is none**, though its second low point
+/// stands off the plane, by less than `m`; where that one is clear, the
+/// first is read. `(2x² − ½)²` is low at `x = ±½`, and tilted by `t`
+/// stands `t` higher at `½`.
+#[test]
+fn a_wall_that_comes_near_twice_is_none() {
+    let m = near_height(band());
+    let wells = |t: f64| sum_graph(&[0.25 + 0.5 * t, t, -2.0, 0.0, 4.0], &[0.0, 0.0, 1.0]);
+    for t in [0.0, 0.3 * m, 0.7 * m] {
+        assert_eq!(read(&wells(t), 0.0), None, "{t:e}");
+    }
+    // The tilt draws the low point down by about `t²/16`, far less than `m`.
+    let t = 1e2 * m;
+    let touch = read(&wells(t), 0.0).expect("the second low point is clear");
+    assert!((touch.at.0 + 0.5).abs() < 1e-2, "{touch:?}");
+    holds(&wells(t), 0.0, touch, 3.0);
+}
+
+/// **The arc is read in the wall's own lengths, on a chart whose ways are
+/// nearly one**: along the way both parameters grow the wall runs farther
+/// than either alone, and there it bends least. The arc is close to the
+/// near part here, so one read short of it is seen.
+#[test]
+fn the_arc_of_a_skewed_chart_holds_its_near_part() {
+    // The chart's ways at 26° to one another, as long as each other.
+    let (c, s) = (0.9_f64, 0.19_f64.sqrt());
+    // `(x − y)² + (x + y)²/100`.
+    let flat = graph(quadric(1.01, 1.01, -1.98), EVEN);
+    let skewed = flat.control().iter();
+    let skewed = skewed.map(|p| Point3::new(p.x + c * p.y, s * p.y, p.z));
+    let wall = NurbsSurface::new(
+        KnotVector::bezier(2, (-1.0, 1.0)).unwrap(),
+        KnotVector::bezier(2, (-1.0, 1.0)).unwrap(),
+        skewed.collect(),
+        vec![1.0; 9],
+    )
+    .unwrap();
+    let touch = read(&wall, 0.0).expect("bulged");
+    // Its near part ends at `x = y`, `(2x)²/100 = m`.
+    let own = 5.0 * near_height(band()).sqrt() * (2.0 + 2.0 * c).sqrt();
+    assert!(touch.arc > own && touch.arc < 1.1 * own, "{touch:?} {own}");
     holds(&wall, 0.0, touch, 3.0);
+}
+
+/// **A wall whose chart ends short of its lowest point is none**, though
+/// it ends near the plane: there it is still coming down.
+#[test]
+fn a_chart_that_ends_short_of_the_lowest_point_is_none() {
+    let short = (0.3 * near_height(band())).sqrt();
+    let low = 1.0 + short;
+    let wall = sum_graph(&[low * low, -2.0 * low, 1.0], &[0.0, 0.0, 1.0]);
+    assert_eq!(read(&wall, 0.0), None);
 }

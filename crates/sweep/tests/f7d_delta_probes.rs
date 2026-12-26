@@ -82,16 +82,9 @@ fn d6_built_cone_operand_door_measured() {
         let vp = Profile::new(SketchPlane::xy(), vec![loop_])
             .validate(tol)
             .unwrap();
-        extrude(
-            &vp,
-            Extrusion::Distance {
-                depth: 0.4,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap()
-        .body
+        extrude(&vp, Extrusion::straight(0.4, ExtrudeSide::Along), tol)
+            .unwrap()
+            .body
     };
     let c = sweep::test_support::finished("the cone", c, tol);
     let b = sweep::test_support::finished("the brick", b, tol);

@@ -54,6 +54,7 @@ fn cut_twice(corners: [(f64, f64); 4], half: f64, h: f64, (z, x): (f64, f64)) ->
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     );
     let tool = plane_on(&doc, slab, [0.0, 0.0, z], [0.0, 0.0, 1.0]);

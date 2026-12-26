@@ -230,15 +230,18 @@ pub fn mutant(site: &str) -> bool {
 /// The Newton steps a projection takes at most, a fixed number (D9 — never
 /// data-dependent).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a projection that spends them answers with the best iterate it held,
+/// A projection that spends them answers with the best iterate it held,
 /// stopped as [`ProjectionStop::Budget`], and that iterate is the foot its
 /// callers read against the band.
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — the best iterate held is the foot
 pub const PROJECT_MAX_ITERS: usize = 32;
 
 /// Fixed seed count per span **per parameter direction** (each half's
 /// module docs carry its seeding rule): a curve span gets this many
 /// seeds, a surface span cell gets this many squared.
+// work-bound: unspendable — every seed is read, and which foot the steps reach turns on how many
 pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
 /// **Why a run stopped** (module docs, "Where Newton stops"). It says

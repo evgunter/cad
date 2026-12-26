@@ -29,6 +29,7 @@ fn block(seed: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, extrude)
@@ -116,6 +117,7 @@ fn an_insert_reports_its_outputs_and_a_delete_takes_them_with_its_node() {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance: len(2.0),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -503,8 +505,9 @@ fn every_node_shape_states_its_signature() {
 
 /// **A pose kind's symmetry** (D10, A11 (1)): a frame is known
 /// outright, a plane up to in-plane motion, an axis up to slide and
-/// spin, a point up to rotation about it, a direction up to translation
-/// and spin about it; a scalar or a shape is no pose.
+/// spin, a pivot up to spin, a flag up to slide along its line, a point
+/// up to rotation about it, a direction up to translation and spin about
+/// it; a scalar or a shape is no pose.
 #[test]
 fn a_pose_kind_names_its_subgroup_family() {
     use editor_core::SubgroupFamily;
@@ -514,6 +517,8 @@ fn a_pose_kind_names_its_subgroup_family() {
         (VarKind::Axis, Some(SubgroupFamily::Cylindrical)),
         (VarKind::Point, Some(SubgroupFamily::Spherical)),
         (VarKind::Direction, Some(SubgroupFamily::Parallel)),
+        (VarKind::Pivot, Some(SubgroupFamily::Revolute)),
+        (VarKind::Flag, Some(SubgroupFamily::Prismatic)),
         (VarKind::Length, None),
         (VarKind::Angle, None),
         (VarKind::Scalar, None),
@@ -568,6 +573,7 @@ fn instance_named_bracket(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(2.0),
+                slide: editor_core::straight(),
             },
         );
         doc = fixture::place(next, second).0;

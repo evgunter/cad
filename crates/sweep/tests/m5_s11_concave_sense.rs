@@ -137,10 +137,7 @@ fn holed_loops() -> Vec<ProfileLoop<f64>> {
 fn notched() -> sweep::Extruded<f64> {
     extrude(
         &validated(notched_loops()),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -233,10 +230,7 @@ fn downward_extrusion_keeps_the_same_senses() {
 fn hole_walls_mint_sense_false_and_the_door_reads_the_hole_as_void() {
     let t = extrude(
         &validated(holed_loops()),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -585,10 +579,7 @@ fn loft_pair(loops: &[ProfileLoop<f64>], h: f64) -> Lofted<f64> {
 fn extruded_twin(loops: &[ProfileLoop<f64>], h: f64) -> Body<f64> {
     extrude(
         &validated(loops.to_vec()),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -849,10 +840,7 @@ fn a_lofted_operand_keeps_the_pellet_in_its_notch() {
         .unwrap();
     let pellet = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 0.4,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.4, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

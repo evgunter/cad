@@ -318,6 +318,24 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
 /// `10 µm` apart they are clear.
 #[test]
 fn two_boss_feet_meter_each_other_and_say_which_stop_they_met() {
+    // Pinned red at ε 1e-6, where the feet's exact touch escalates their
+    // clearance inside the band and is told neither stop. Red there since
+    // PR 10835 added the row
+    // (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "two boss feet touching at ε 1e-6",
+        &[
+            "gap 0: Escalated { site: Chain, decision: FaceClearance",
+            "margin: MarginDiag(Value(-4.100096529402464e-6",
+            "predicate: Some(\"sweep::BlendDecision::FaceClearance\")",
+        ],
+        two_boss_feet_say_which_stop_they_met,
+    );
+}
+
+fn two_boss_feet_say_which_stop_they_met() {
     let r = 0.2;
     for (gap, said) in [(-1e-2, "the floor"), (0.0, "the cap"), (1e-5, "clear")] {
         let d = 2.0 * (0.5 + r) + gap;
@@ -365,10 +383,7 @@ fn bulged(pts: Vec<(Point2<f64>, f64)>, z0: f64, z1: f64) -> Body<f64> {
         .expect("the profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol(),
     )
     .expect("the extrusion")

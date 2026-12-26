@@ -10,9 +10,13 @@
 # a place is handed to an evaluator as an `f64`, data is built at `T`,
 # a constant enters by where it comes from, and a solved value the body
 # stores enters through a door that runs its check at `T`
-# (`geom_core::solved`). So `from_computed` is called by the door and by
-# a scalar's own impl; every other call is a re-entry some open work
-# item still owes, marked at the site until it lands. A place enters
+# (`geom_core::solved`). So `from_computed` is called by the door, by a
+# scalar's own impl, and by an evaluator's private step for a value found
+# by iteration and only read at; every other call is a re-entry some open
+# work item still owes, marked at the site until it lands. No dual comes out
+# of a call, which the type holds and this gate does not: the method
+# answers at `Real::Value`. What is left to the gate is every other
+# scalar, where a caller could take the number for data. A place enters
 # through a method of its own, `from_place` (at `Sym` a node that reads
 # as its point over the box that chose it), so it is no class of
 # `from_computed`: the place step a place-taking evaluator keeps
@@ -116,8 +120,19 @@
 #     gave each production hit lifting an `f64` value a disposition and
 #     found none lifting a fit; a new one is review's to catch.
 #
+# THE ROOT DOOR'S CENSUS. `geom::StoresFoot::found` stands a number found
+# on the value channel at the build's scalar, with the tangent of a step
+# that its caller writes. A step that hands back what it was given claims
+# that the number stands still, and no type can tell. So every production
+# mention of `::found` is in a function FOUND_CALLERS names, where review
+# has read which equation the number solves. No other associated function
+# is called `found`, so the word after a path is the trait's. A definition
+# (`fn found`) is no mention.
+#
 # WHAT REDS, each with its own tag:
 #
+#   ROOT      a mention of `::found` outside the functions FOUND_CALLERS
+#             names, or a listed function that calls it nowhere;
 #   ENTRY     outside `solved`, a mention of `admit_net` that is not a
 #             call in a function NET_ENTRY_CALLERS names, a mention of
 #             `net_certificate_roster` that is not an impl for a type
@@ -165,8 +180,8 @@
 #   - A marker covers its statement: a new site written into a statement
 #     that already carries one, below it, is covered by it unread.
 #   - A helper that passes an `f64` through: a function taking an `f64`
-#     and returning `T` by way of a marked site (`computed_foot`) adds no
-#     site when a new caller hands it a value.
+#     and returning `T` by way of a marked site (`measured_foot`)
+#     adds no site when a new caller hands it a value.
 #   - What the door cannot hold, all of it the caller's: a residual that
 #     does not depend on the value the door hands it, a band of the
 #     caller's choosing (`Band::new(1e6, 1e7)` admits anything), and a
@@ -191,11 +206,12 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 FROM_COMPUTED_MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
-FROM_COMPUTED_RULES=(ENTRY UNMARKED PLACE STALE CLASS WHERE)
+FROM_COMPUTED_RULES=(ENTRY ROOT UNMARKED PLACE STALE CLASS WHERE)
 
 from_computed_rule_message() {
   case "$1" in
     ENTRY) printf '%s' "the net entry's census (geom_core::solved::admit_net): a call of the entry, or an implementor of its certificate seal, that the gate's NET_ENTRY_CALLERS or NET_CERTIFICATES does not name, or a named entry that matches nothing. A fitted net enters T only where review has read its check: add the caller or the certificate type there, by path, in the change that writes it" ;;
+    ROOT) printf '%s' "the root door's census (geom::StoresFoot::found): a caller that the gate's FOUND_CALLERS does not name, or a named one that calls it nowhere. The door gives a number found on the value channel the tangent of the caller's step, so the caller owes the equation that the number solves: the step is that equation's Newton step from the number held fixed, or, for a number read off a root, that reading at the root's own tangent. A step that hands back its argument claims that the number stands still. Say the equation at the call, and add the function there, by path, in the change that writes it" ;;
     UNMARKED) printf '%s' "a from_computed site outside the admitting door(s) and a scalar's impl, and not marked. A stored solved value enters through geom_core::solved::decide_admit; a place goes to a place-taking evaluator as an f64, whose private step enters it through from_place; a bound decides at f64 (crates/geom-core/README.md, DL5.2). A re-entry an open work item owns is marked '// from_computed: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
     PLACE) printf '%s' "a from_place site outside a scalar's own fn from_place and the crate-private place steps FROM_PLACE_STEPS names, or a listed step that calls it nowhere. Only a number the code chose to evaluate at is a place (crates/geom-core/README.md, DL5.2): at Sym it reads as its point over the box, so a value standing for a moving quantity entered there would read as a constant. A new place-taking evaluator's private step is added to the list, by path, in the change that writes it" ;;
     STALE) printf '%s' "a '// from_computed:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
@@ -225,9 +241,10 @@ from_computed_sites() {
       # `pub extern`) or crate-private (`pub(crate)`, `pub(super)` or
       # none). A `fn` named for the embed of a scalar (`from_computed`,
       # `from_place`) is that embed only as the method of an impl of
-      # `Real` (`fn NAME(x: f64) -> Self`, which no free function can
-      # be); any other is read as `NAME!free`. The view holds no braces,
-      # so where an impl ends is not read.
+      # `Real` (`fn NAME(x: f64) -> Self`, or `-> Self::Value` where the
+      # embed leaves the tangent off, which no free function can be); any
+      # other is read as `NAME!free`. The view holds no braces, so where
+      # an impl ends is not read.
       if (GR_FILE != file) { file = GR_FILE; fn = "-"; vis = "-"; under = 0 }
       if (t ~ /^[ \t]*(#!?\[|macro_rules!|(pub([ \t]*[(][^)]*[)])?[ \t]+)?(static|const|struct|enum|impl|trait|mod|type|use|unsafe[ \t]+impl)([ \t<]|$))/ && t !~ /(^|[^A-Za-z0-9_])fn[ \t]/) { fn = "-"; vis = "-" }
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
@@ -235,7 +252,7 @@ from_computed_sites() {
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); head = substr(t, 1, RSTART)
         sub(/^.*fn[ \t]+/, "", decl); fn = decl
-        if ((fn == "from_computed" || fn == "from_place") && !(under && t ~ /^[ \t]*fn[ \t]+[a-z_]+[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self[ \t]*$/)) fn = fn "!free"
+        if ((fn == "from_computed" || fn == "from_place") && !(under && t ~ /^[ \t]*fn[ \t]+[a-z_]+[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self(::Value)?[ \t]*$/)) fn = fn "!free"
         vis = (head ~ /(^|[^A-Za-z0-9_])pub([ \t]+(const|async|unsafe|extern([ \t]*"[^"]*")?))*[ \t]*$/) ? "pub" : "private"
       }
       at = GR_FILE "\t" GR_LINE
@@ -277,7 +294,8 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
-  crates/geom-brep/src/pair_section/ruling.rs:half_width
+  crates/geom-brep/src/pair_section.rs:run_window
+  crates/geom-brep/src/pair_section/ruling.rs:cell_end
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/geom-brep/src/wall_touch.rs:place
@@ -294,10 +312,10 @@ FROM_PLACE_STEPS=(
 # each crate-private.
 FROM_COMPUTED_FOUND_STEPS=(
   crates/geom/src/places.rs:at_place
-  crates/geom-brep/src/carrier_image.rs:point
+  crates/geom-brep/src/curve_pair/polish.rs:recentred
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
-  crates/topo/src/spline_trim/side.rs:at_place
+  crates/topo/src/spline_trim/side.rs:at_a_searched_point
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )
 
@@ -307,6 +325,7 @@ NET_ENTRY_CALLERS=(
   crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
   crates/geom-brep/src/edge_nurbs.rs:pair_limbs
   crates/geom-brep/src/pcurve_cache.rs:admit_fit
+  crates/geom-brep/src/pcurve_cache.rs:admit_line
 )
 NET_CERTIFICATES=(
   crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence
@@ -315,14 +334,26 @@ NET_CERTIFICATES=(
   crates/geom-core/src/test_support.rs:TestCertificate
 )
 
+# The callers of the root door `StoresFoot::found`, `path:fn`.
+FOUND_CALLERS=(
+  crates/geom-brep/src/curve_face/store.rs:stored_beside
+  crates/geom-brep/src/curve_pair/tangent.rs:meeting
+  crates/geom-brep/src/curve_pair/tangent.rs:beside_a_point
+  crates/geom-brep/src/curve_pair/tangent.rs:placed
+  crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
+  crates/geom-brep/src/pair_section.rs:polished
+  crates/topo/src/link.rs:lowest_on
+)
+
 # The self-test's fixture tree holds none of the files above: it reads
-# its own roster, one caller and one certificate it plants, and one
-# place step.
+# its own roster, one caller and one certificate it plants, one place
+# step and one caller of the root door.
 if [ "${FROM_COMPUTED_NET_FIXTURE:-}" = 1 ]; then
   NET_ENTRY_CALLERS=(crates/geom/src/net.rs:admitted)
   NET_CERTIFICATES=(crates/geom/src/net.rs:Limbs)
   FROM_PLACE_STEPS=(crates/geom/src/places.rs:at_place)
   FROM_COMPUTED_FOUND_STEPS=(crates/geom/src/found.rs:at_foot)
+  FOUND_CALLERS=(crates/geom/src/root.rs:rooted)
 fi
 
 # The net entry's census over the statement view on stdin, outside the
@@ -390,6 +421,38 @@ net_entry_verdicts() {
   done
 }
 
+# The root door's census over the statement view on stdin: one
+# `file:fn<TAB>line<TAB>text` per mention of `found` after a path.
+root_door_sites() {
+  gate_record_awk '
+    {
+      if (!gate_record_split($0)) next
+      t = GR_TEXT
+      if (GR_FILE != file) { file = GR_FILE; fn = "-" }
+      if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
+        decl = substr(t, RSTART, RLENGTH); sub(/^.*fn[ \t]+/, "", decl); fn = decl
+      }
+      if (t ~ /::[ \t]*found([^A-Za-z0-9_]|$)/) print GR_FILE ":" fn "\t" GR_LINE "\t" t
+    }'
+}
+
+# ROOT verdicts: each site against FOUND_CALLERS, and each entry against
+# the sites.
+root_door_verdicts() {
+  local sites=$1 entry line text
+  local -a seen=()
+  while IFS=$'\t' read -r entry line text; do
+    [ -n "$entry" ] || continue
+    seen+=("$entry")
+    gate_contains "$entry" "${FOUND_CALLERS[@]}" ||
+      printf 'ROOT %s (line %s) is on no list: %s\n' "$entry" "$line" "$text"
+  done <<< "$sites"
+  for entry in "${FOUND_CALLERS[@]}"; do
+    gate_contains "$entry" ${seen[@]+"${seen[@]}"} ||
+      printf 'ROOT %s is listed and calls it nowhere\n' "$entry"
+  done
+}
+
 # Every `fn` the view declares: `DECL<TAB>file:name<TAB>text`.
 fn_decls() {
   gate_record_awk '
@@ -447,7 +510,7 @@ gate() {
   # the walks below read. (`fn_decls` reads declarations of the listed
   # place steps, each of which spells `from_place` or reds.)
   local -a spelled=()
-  mapfile -t spelled < <(gate_files_spelling "from_computed|from_place|$NET_ENTRY_WORDS" "${files[@]}")
+  mapfile -t spelled < <(gate_files_spelling "from_computed|from_place|found|$NET_ENTRY_WORDS" "${files[@]}")
   local view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
   if ! (gate_rust_code --skip-cfg-test --statements ${spelled[@]+"${spelled[@]}"}) > "$view" ||
     ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lines"; then
@@ -474,6 +537,10 @@ gate() {
   status=0
   net=$(net_entry_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the net entry's census" "$status" "What it did not read is unknown."
+  local roots
+  status=0
+  roots=$(root_door_sites < "$view") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the root door's census" "$status" "What it did not read is unknown."
   local verdicts
   status=0
   verdicts=$(printf '%s\n' "$marked" | awk -F'\t' \
@@ -513,7 +580,7 @@ gate() {
   # file under `work/` with a `status:` line that is not `closed`.
   # `parked` and `deferred` still own it (the debt is scheduled, not
   # gone); an item with no status says nothing, and owns nothing.
-  verdicts=$(printf '%s\n%s\n%s' "$verdicts" "$(net_entry_verdicts "$net")" "$places")
+  verdicts=$(printf '%s\n%s\n%s\n%s' "$verdicts" "$(net_entry_verdicts "$net")" "$(root_door_verdicts "$roots")" "$places")
   local owed row entry item
   owed=$(printf '%s\n' "$verdicts" | sed -n 's/^OWED //p' | sort -u)
   while IFS=$'\t' read -r row entry; do
@@ -544,7 +611,7 @@ gate() {
   local listed owed_n
   read -r listed owed_n < <(printf '%s\n' "$verdicts" | sed -n 's/^COUNT //p')
   GATE_SCAN_FILES=${#files[@]}
-  gate_ok "every from_computed in crates/*/src and demos/*/src production code carries its marker ($listed): the admitting door(s), a scalar's impl, and $owed_n re-entries still owed to open work items; every from_place is a scalar's impl or one of the ${#FROM_PLACE_STEPS[@]} place steps; the net entry's ${#NET_ENTRY_CALLERS[@]} callers and ${#NET_CERTIFICATES[@]} certificates are its roster's"
+  gate_ok "every from_computed in crates/*/src and demos/*/src production code carries its marker ($listed): the admitting door(s), a scalar's impl, and $owed_n re-entries still owed to open work items; every from_place is a scalar's impl or one of the ${#FROM_PLACE_STEPS[@]} place steps; the net entry's ${#NET_ENTRY_CALLERS[@]} callers and ${#NET_CERTIFICATES[@]} certificates are its roster's; the root door's ${#FOUND_CALLERS[@]} callers are listed"
 }
 
 # --- SELF-TEST ---------------------------------------------------------
@@ -553,6 +620,7 @@ door_file=crates/geom-core/src/solved.rs
 step_file=crates/geom/src/places.rs
 found_file=crates/geom/src/found.rs
 net_file=crates/geom/src/net.rs
+root_file=crates/geom/src/root.rs
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
@@ -562,7 +630,7 @@ gate_plant_clean() {
   printf 'fn at_foot<T: Real>(x: f64) -> T {\n    // from_computed: found — a foot, read at\n    T::from_computed(x)\n}\n' > "$1/$found_file"
   {
     printf 'pub fn f<T: Real>(foot: P) -> T {\n    // A note about the foot.\n    // from_computed: owed(owed-row) — a foot, owed\n    T::from_computed(\n        foot.x,\n    )\n}\n'
-    printf 'impl Real for X {\n    fn from_computed(x: f64) -> Self {\n        // from_computed: scalar — the impl forwards\n        X(Y::from_computed(x))\n    }\n    fn from_place(x: f64) -> Self {\n        X(Y::from_place(x))\n    }\n}\n'
+    printf 'impl Real for X {\n    fn from_computed(x: f64) -> Self::Value {\n        // from_computed: scalar — the impl forwards\n        X(Y::from_computed(x))\n    }\n    fn from_place(x: f64) -> Self {\n        X(Y::from_place(x))\n    }\n}\n'
     printf 'pub fn g() {\n    // from_computed: owed(owed-row) — a point-free lift, owed\n    let _ = v.map(T::from_computed);\n}\n'
     printf 'pub fn pair<T: Real>(a: f64, b: f64) -> (T, T) {\n    (\n        // from_computed: owed(owed-row) — the first\n        T::from_computed(a),\n        // from_computed: owed(other-row) — the second, owed elsewhere\n        T::from_computed(b),\n    )\n}\n'
     printf '#[cfg(test)]\nmod tests {\n    fn t() { let _ = T::from_computed(x.lo()); }\n}\n'
@@ -570,6 +638,7 @@ gate_plant_clean() {
   printf -- '---\nid: owed-row\nstatus: open\n---\n' > "$1/work/geom/owed-row.md"
   printf -- '---\nid: other-row\nstatus: open\n---\n' > "$1/work/geom/other-row.md"
   printf 'pub struct Limbs;\nimpl net_certificate_roster::Listed for Limbs {}\npub fn admitted<T: Certifies>(c: &N) -> Limbs {\n    let (_, b) = admit_net(c, enter, |n| check(n))?.into_parts();\n    b\n}\n' > "$1/$net_file"
+  printf 'fn rooted<T: StoresFoot>(t: T::Value, q: P) -> [T; 1] {\n    T::found([t], |[t]| [step(t, q)])\n}\n' > "$1/$root_file"
 }
 
 plant_unlisted() { printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_computed(r.root)\n}\n' >> "$1/$fixture_file"; }
@@ -635,6 +704,10 @@ plant_aliased_roster() { printf 'use geom_core::solved::net_certificate_roster a
 plant_imported_listed() { printf 'use geom_core::solved::net_certificate_roster::Listed;\npub struct Nothing;\nimpl Listed for Nothing {}\n' >> "$1/$net_file"; }
 plant_entry_pointer() { printf 'pub fn door() {\n    let d = geom_core::solved::admit_net::<f64, N, M, B, E>;\n}\n' >> "$1/$net_file"; }
 plant_entry_reexport() { printf 'pub use geom_core::solved::admit_net;\n' >> "$1/$net_file"; }
+plant_unlisted_root() { printf 'fn still<T: StoresFoot>(t: T::Value) -> [T; 1] {\n    T::found([t], |t| t)\n}\n' >> "$1/$root_file"; }
+plant_unlisted_root_wrapped() { printf 'fn still<T: StoresFoot>(t: T::Value) -> [T; 1] {\n    <T as geom::StoresFoot>::found::<1>(\n        [t],\n        |t| t,\n    )\n}\n' >> "$1/$root_file"; }
+plant_root_pointer() { printf 'fn still<T: StoresFoot>() {\n    let door = T::found;\n}\n' >> "$1/$root_file"; }
+plant_root_caller_gone() { sed -i 's/T::found(/T::sought(/' "$1/$root_file"; }
 plant_empty_reason() { sed -i 's/ — a foot, owed$/ —/' "$1/$fixture_file"; }
 plant_no_dash() { sed -i 's/ — a foot, owed$/ a foot, owed/' "$1/$fixture_file"; }
 plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$fixture_file"; }
@@ -648,6 +721,7 @@ plant_near_misses() {
     printf '/// a `// from_computed: caller` marker quoted in prose is not one\n'
     printf 'pub const WHY: &str = "T::from_computed(x.lo())";\n'
     printf 'pub fn k<T: Real>() -> T { T::from_computedx(1.0) }\n'
+    printf 'fn found(found: Vec<T>) -> usize { found.found(self.found) }\n'
     printf 'impl Real for Z {\n    fn from_computed(x: f64) -> Self { Z(x) }\n}\n'
   } >> "$1/$fixture_file"
 }
@@ -665,6 +739,11 @@ gate_selftest() {
   gate_selftest_case "FROM-COMPUTED PLACE: crates/topo/src/lib.rs:2: " plant_alone 'T::from_place(c.root)'
   gate_selftest_case "FROM-COMPUTED ENTRY: CALL crates/topo/src/lib.rs:alone " plant_alone 'admit_net(c, enter, check)'
   gate_selftest_case "FROM-COMPUTED ENTRY: NAME crates/topo/src/lib.rs:2: " plant_alone 'use geom_core::solved::net_certificate_roster as seal;'
+  gate_selftest_case "FROM-COMPUTED ROOT: crates/topo/src/lib.rs:alone " plant_alone 'T::found([c.root], step)'
+  from_computed_case ROOT plant_unlisted_root
+  from_computed_case ROOT plant_unlisted_root_wrapped
+  from_computed_case ROOT plant_root_pointer
+  from_computed_case ROOT plant_root_caller_gone
   from_computed_case ENTRY plant_unlisted_entry_caller
   from_computed_case ENTRY plant_unlisted_entry_turbofish
   from_computed_case ENTRY plant_unlisted_certificate
@@ -712,9 +791,9 @@ gate_selftest() {
   from_computed_case CLASS plant_closed_row
   from_computed_case CLASS plant_statusless_row
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
-  gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, a longer name and a definition in a marked file" \
+  gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, a longer name, a function and a method named found, and a definition in a marked file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl of each method, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door or scalar; PLACE on a public place step (bare, const and unsafe), a from_place call or a point-free use outside the listed step, a second fn in the step file and a second impl method of the listed name, a static and an exported macro after the step, a free fn and a trait default named from_place, a step returning a closure, and a listed step that calls it nowhere; WHERE on a found marker outside its list, a public found step and a listed found step that marks nothing; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, the retired place-step class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; each of the four words alone in its file; ENTRY on a net entry caller or a certificate off the roster (a turbofish call included), on a rostered caller or certificate that is gone, and on any other mention of either name (an aliased door, an aliased roster module, an imported Listed, a function pointer, a re-export); and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl of each method, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door or scalar; PLACE on a public place step (bare, const and unsafe), a from_place call or a point-free use outside the listed step, a second fn in the step file and a second impl method of the listed name, a static and an exported macro after the step, a free fn and a trait default named from_place, a step returning a closure, and a listed step that calls it nowhere; WHERE on a found marker outside its list, a public found step and a listed found step that marks nothing; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, the retired place-step class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; each of the five words alone in its file; ROOT on a caller of StoresFoot::found off its list (called, called by its trait with a turbofish, taken as a pointer) and on a listed caller that calls it nowhere; ENTRY on a net entry caller or a certificate off the roster (a turbofish call included), on a rostered caller or certificate that is gone, and on any other mention of either name (an aliased door, an aliased roster module, an imported Listed, a function pointer, a re-export); and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -39,15 +39,19 @@
 //!   direction it runs no farther than [`INVERT_FLOOR`] of the radius or
 //!   is no wider in the chart than feet are told apart
 //!   ([`INVERT_SAME_FOOT`]), or it is [`INVERT_DEPTH`] deep. There it is
-//!   answered by Newton alone: a foot
-//!   reached within the cell stands for whatever feet the cell holds,
-//!   which lie that near it. Nothing proves it is the only one.
+//!   answered by Newton alone, proved to hold one foot or not: a foot
+//!   reached in the cell, or outside it by no more than feet are told
+//!   apart, stands for whatever feet the cell holds, which lie that near
+//!   it. Nothing proves it is the only one. The margin is what a foot on
+//!   the cell's edge needs: Newton's parameter is rounded, and can fall
+//!   just past the edge of the one cell that holds the foot.
 //!
 //! **What an answer establishes.** The cells that survive the discard
 //! and touch one another in the chart are a **patch**: one stretch of the
 //! surface within the radius of the point. With
 //! [`SurfaceInversion::unsettled`] empty, every foot within the radius
-//! that lies in a proved cell is among the feet, each floor cell has its
+//! that lies in a cell proved above the floor is among the feet, each
+//! floor cell has its
 //! foot or lies in a patch one was read in, and every patch a floor cell
 //! lies in holds a foot. So no stretch of the surface within the radius
 //! goes unanswered, and an empty answer means no foot is within the
@@ -74,15 +78,20 @@ use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceProjectionRun, Sur
 /// (D9). Each cut goes across the direction the cell runs farther
 /// along.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a cell that deep is answered by Newton alone, as one at
+/// A cell that deep is answered by Newton alone, as one at
 /// [`INVERT_FLOOR`] is.
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — the cell is answered by Newton alone
 pub const INVERT_DEPTH: u32 = 64;
 
 /// The most cells one inversion keeps (D9): the blocks and cells that
 /// survive the discard. A radius wide enough to hold more of the surface
 /// than this many resolve is refused
 /// ([`SurfaceInversionRefusal::Budget`]).
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — a section's branch is marched in place of the carrier whose image has no entry; everywhere else it refuses as `SurfaceInversionRefusal::Budget`
 pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one
@@ -585,13 +594,10 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1 && run_v > small;
             let floor = depth >= INVERT_DEPTH || !(cuts_u || cuts_v);
             if what == Proved::One || floor {
-                // A proved cell's foot lies in it; a floor cell's within
-                // what the chart tells apart of it.
-                let slack = if what == Proved::One {
-                    (0.0, 0.0)
-                } else {
-                    same
-                };
+                // At the floor a foot lies within what the chart tells
+                // apart of its cell. Above it a proved cell's lies in it,
+                // and one just past an edge can be the next cell's.
+                let slack = if floor { same } else { (0.0, 0.0) };
                 let within =
                     |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
                 let landed = foot(self.project_from_seed(p, mu, mv)).filter(|foot| {

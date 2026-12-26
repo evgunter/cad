@@ -36,10 +36,7 @@ fn face_pose_reads_an_extruded_cap_plane() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -63,10 +60,7 @@ fn vertex_point_reads_every_corner_of_a_block() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -87,10 +81,7 @@ fn edge_pose_reads_a_line_without_inventing_a_perpendicular() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -111,10 +102,7 @@ fn both_extrusion_caps_read_off_the_result_s_own_handles() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
