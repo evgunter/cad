@@ -734,10 +734,10 @@ pub fn jig_study(tol: Tol) -> Plate {
 }
 
 /// The jig study's leaf budget. The driver halves the box towards the
-/// floor, and 41 leaves are the fewest at which a whole leaf of the
+/// floor, and these are the fewest leaves at which a whole leaf of the
 /// corner lies under it. A larger budget moves mass out of the
 /// unresolved column and changes no answer.
-const JIG_LEAVES: usize = 48;
+const JIG_LEAVES: usize = 41;
 
 /// The web that the RSS's 3σ figure reaches down to.
 fn three_sigma_low(report: &Stackup) -> f64 {

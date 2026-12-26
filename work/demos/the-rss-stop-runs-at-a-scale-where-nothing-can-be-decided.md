@@ -46,7 +46,7 @@ The stop is `tolerance::rss_against_worst_case`, over `tolerance::jig_study`:
 σ = 0.01 mm on each radius, ±0.005 mm on each hole's centre, and a floor of
 0.550 mm. By hand the web's worst case is 0.530 mm and the RSS's 3σ figure
 0.554 mm, so the floor stands between them. The drive finds the corner under
-it in 48 leaves.
+it in 41 leaves.
 
 The first study's own tolerances cannot carry the point, which this row did
 not see. Its spacing is a uniform ±0.05 mm on each centre and leads, and a
