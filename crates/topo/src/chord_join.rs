@@ -8828,6 +8828,56 @@ mod pending_ring_tests {
         assert_eq!(face_of(&body, strut), top, "and still where it was");
     }
 
+    /// **A tied ring is placed by the division of the piece with area, on
+    /// whichever it was left** ([`ChordJoiner::settle_ties`]): a hexagon cut
+    /// across its middle, a ring in one half put on the other's face and tied
+    /// between them. The next chord divides the half it lies in, and it moves
+    /// there and into the right part. *Breaks if* the ring stays where it was
+    /// left.
+    #[test]
+    fn a_tied_ring_goes_to_the_piece_a_chord_divides() {
+        let corners = [
+            (2.0, 0.0),
+            (1.0, 2.0),
+            (-1.0, 2.0),
+            (-2.0, 0.0),
+            (-1.0, -2.0),
+            (1.0, -2.0),
+        ];
+        for (at, part) in [((0.0, 1.8), 0), ((0.5, 0.2), 1)] {
+            let p = prism_z::<f64>(&corners, 0.0, 1.0, tol());
+            let (mut body, top, c) = (p.body, p.top_face, p.top);
+            let mut j = joiner();
+            let half = divide(&mut j, &mut body, top, (c[0], c[3])).unwrap();
+            let ys = |body: &Body<f64>, f| {
+                let outer = body.get_face(f).unwrap().outer;
+                let points = loop_points(body, outer).unwrap();
+                points.iter().map(|p| p.y).sum::<f64>()
+            };
+            let (upper, lower) = if ys(&body, half) > 0.0 {
+                (half, top)
+            } else {
+                (top, half)
+            };
+            let ring = empty_ring(&mut body, lower, Point3::new(at.0, at.1, 1.0));
+            let waits = Pending::Tied {
+                between: vec![lower, upper],
+                unread: None,
+            };
+            j.pending.insert(ring, waits);
+            // The chord from (2, 0) to (-1, 2): the ring at (0, 1.8) is above
+            // it, and the one at (0.5, 0.2) below.
+            let new = divide(&mut j, &mut body, upper, (c[0], c[2])).unwrap();
+            let above = if ys(&body, new) > ys(&body, upper) {
+                [new, upper]
+            } else {
+                [upper, new]
+            };
+            assert_eq!(body.get_loop(ring).unwrap().face, above[part], "{at:?}");
+            assert!(j.finish(&body).is_ok(), "nothing pending");
+        }
+    }
+
     /// **A strut still pending when a sweep is done refuses**: the
     /// check both sweeps end with.
     #[test]

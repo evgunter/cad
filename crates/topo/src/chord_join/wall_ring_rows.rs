@@ -735,6 +735,26 @@ fn a_piece_that_runs_back_along_itself_holds_no_ring() {
     assert_eq!(side(sliver, on), RingSide::Undecided);
 }
 
+/// **A tied ring stays tied where a division shows no area, and refuses when
+/// the joins are done** ([`ChordJoiner::settle_ties`]): both pieces are slivers.
+#[test]
+fn a_ring_no_division_unties_refuses() {
+    let (mut body, face, sliver, [ring]) = sliver_beside([at(0.8, 0.5)]);
+    let mut joiner = ChordJoiner::new(band());
+    let waits = Pending::Tied {
+        between: vec![face, sliver],
+        unread: None,
+    };
+    joiner.pending.insert(ring, waits);
+    let pieces = (sliver, sliver);
+    joiner.settle_ties(&mut body, pieces, tol()).unwrap();
+    assert_eq!(body.get_loop(ring).unwrap().face, face, "it is not moved");
+    assert!(matches!(
+        joiner.finish(&body),
+        Err(JoinError::RingHomingAmbiguous { ring: named }) if named == ring
+    ));
+}
+
 /// **A path read in the escalation band leaves the side to the width**: the
 /// ring stands past the end of a piece of no width, an in-band hair off its
 /// line. *Breaks if* a ladder stops at its first undecided reading.

@@ -263,18 +263,26 @@ fn drilled_then_split(turn: f64) -> [f64; 2] {
 /// A wedge from the axis out past the ball and both its poles, from azimuth
 /// `from` through `width` degrees, however wide.
 fn past_both_poles(from: f64, width: f64) -> Solid {
+    wedge_past_the_ball((0.0, 0.0), from, width)
+}
+
+/// [`past_both_poles`] with its edge moved off the axis, to `(radius,
+/// azimuth)`.
+fn wedge_past_the_ball((radius, azimuth): (f64, f64), from: f64, width: f64) -> Solid {
     let sketch = sketch_from_axes(
         Point3::new(0.0, -2.0, 0.0),
         Vec3::unit_x(),
         -Vec3::unit_z(),
         tol(),
     );
+    let (s, c) = azimuth.to_radians().sin_cos();
+    let (x, y) = (radius * c, radius * s);
     let steps = (width / 50.0).ceil();
     let rim = (0..=steps as u32).map(|k| {
         let (s, c) = (from + width * f64::from(k) / steps).to_radians().sin_cos();
-        (Point2::new(3.0 * c, 3.0 * s), 0.0)
+        (Point2::new(x + 3.0 * c, y + 3.0 * s), 0.0)
     });
-    let outline = core::iter::once((Point2::new(0.0, 0.0), 0.0)).chain(rim);
+    let outline = core::iter::once((Point2::new(x, y), 0.0)).chain(rim);
     let made = extruded(sketch, vec![bulge_loop(outline.collect())], 4.0, tol());
     at_rest(&made, tol())
 }
@@ -320,30 +328,24 @@ fn a_wedge_over_both_poles_of_a_ball_cuts_alike() {
     }
 }
 
-/// **Two wedges over both poles, one after the other**, the seam along a side
-/// of the second, or of both.
+/// **A tool of two wedges cuts alike**: one from pole to pole with a side
+/// along the ball's seam, and one across the ball beside the axis, whose
+/// chords divide the same piece.
 #[test]
-fn two_wedges_over_both_poles_of_a_ball_cut_alike() {
-    let cut = |turn: f64| {
-        let what = format!("turned {turn}");
-        let once = less(&what, &ball_with_holes(turn), &past_both_poles(turn, 30.0));
-        let next = past_both_poles(turn + 100.0, 20.0);
-        volume(&what, BooleanOp::Subtract, &once, &next)
-    };
-    let clear = cut(23.0);
-    for turn in [0.0, -30.0, -100.0, -120.0] {
-        let got = cut(turn);
-        assert!((got - clear).abs() < 1e-6, "turned {turn}: {got}");
-    }
-}
-
-/// **A drilled ball splits through its seam as it does clear of it.**
-#[test]
-fn a_drilled_ball_splits_through_its_seam_as_clear_of_it() {
-    let split = |turn: f64| halves(&format!("turned {turn}"), &ball_with_holes(turn), turn);
-    let clear = split(23.0);
-    for turn in [0.0, 180.0] {
-        for (got, clear) in split(turn).into_iter().zip(clear) {
+fn two_wedges_in_one_tool_cut_a_ball_alike() {
+    for op in [BooleanOp::Subtract, BooleanOp::Intersect] {
+        let cut = |turn: f64| {
+            let what = format!("{op:?}, turned {turn}");
+            let beside = wedge_past_the_ball((0.3, turn + 180.0), turn + 160.0, 40.0);
+            let both = topo::union(&past_both_poles(turn, 20.0), &beside, tol());
+            let Ok(BooleanResult::Body(both)) = both else {
+                panic!("{what}: two wedges apart are one body");
+            };
+            volume(&what, op, &ball_with_holes(turn), &both.body)
+        };
+        let clear = cut(23.0);
+        for turn in [0.0, -20.0] {
+            let got = cut(turn);
             assert!((got - clear).abs() < 1e-6, "turned {turn}: {got}");
         }
     }
@@ -363,43 +365,6 @@ fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
         topo::validate_geometric(&half, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
         topo::test_support::pinned_volume(what, &half, tol()).volume
     })
-}
-
-/// The volumes of the halves of a pipe, drilled at azimuths 40 to 50, 127 to
-/// 147 and 175 to 185, on either side of the plane through its axis at
-/// azimuth 0, all turned on by `turn` degrees against the seam.
-fn drilled_then_split(turn: f64) -> [f64; 2] {
-    let what = format!("a split turned {turn:e}");
-    let reach = [0.3, 1.5];
-    let holes = [
-        sector([40.0 + turn, 50.0 + turn], [1.6, 1.7], reach),
-        sector([127.0 + turn, 147.0 + turn], [1.3, 1.35], reach),
-        sector([175.0 + turn, 185.0 + turn], [0.4, 0.5], reach),
-    ];
-    let wall = holes.iter().fold(pipe(0.55), |w, h| less(&what, &w, h));
-    let (s, c) = turn.to_radians().sin_cos();
-    let across = Vec3::new(s, 0.0, c);
-    let plane = topo::test_support::split_plane(Point3::origin(), across, tol());
-    let halves = topo::split(&wall, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
-    [halves.above, halves.below].map(|half| {
-        let topo::SplitPart::Body(half) = half else {
-            panic!("{what}: an empty half");
-        };
-        topo::validate_geometric(&half, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        topo::test_support::pinned_volume(&what, &half, tol()).volume
-    })
-}
-
-/// **A wedge from pole to pole of a drilled ball cuts alike** whether the
-/// seam is in what it takes, in what it leaves, or on its far side.
-#[test]
-fn a_wedge_over_both_poles_of_a_ball_cuts_alike() {
-    let cut = |turn| holed_then_cut(&ball(), [-0.1, 0.1], [-2.0, 2.0], turn);
-    let clear = cut(60.0);
-    for turn in [-10.0, 5.0, -20.0] {
-        let got = cut(turn);
-        assert!((got - clear).abs() < 1e-6, "turned {turn}: {got}");
-    }
 }
 
 /// **A drilled pipe splits along its seam as it does clear of it**: the

@@ -855,3 +855,23 @@ fn a_width_in_band_is_passed_for_the_other_pieces() {
     assert!(matches!(read([lune, lune]), Err(PathRefusal::Band(_))));
     assert_eq!(read([lune, face]), Ok(true));
 }
+
+/// **A ring tied to a piece whose division was not decided refuses with that
+/// reading** ([`ChordJoiner::finish`]), where no later one places it.
+#[test]
+fn a_tied_ring_refuses_with_the_width_that_was_in_band() {
+    let (f, r) = (frames()[0], 1.0);
+    let hair = (band().zero() * band().escalate()).sqrt();
+    let (mut body, [face, lune], ring, _) = lune_off_a_sheet(Sph { f, r }, hair);
+    let mut joiner = ChordJoiner::new(band());
+    let waits = Pending::Tied {
+        between: vec![face, lune],
+        unread: None,
+    };
+    joiner.pending.insert(ring, waits);
+    joiner.settle_ties(&mut body, (lune, lune), tol()).unwrap();
+    assert!(matches!(
+        joiner.finish(&body),
+        Err(JoinError::Escalated { .. })
+    ));
+}
