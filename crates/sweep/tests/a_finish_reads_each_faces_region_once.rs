@@ -57,7 +57,7 @@ fn moved_rows(alone: &Recorded, covers: Recorded) -> Recorded {
     out.verdicts.extend(alone.verdicts.iter().cloned());
     out.escalations.extend(alone.escalations.iter().cloned());
     out.marks.extend(alone.marks.iter().map(|mark| {
-        let mut mark = mark.clone();
+        let mut mark = *mark;
         mark.before += at;
         mark
     }));
