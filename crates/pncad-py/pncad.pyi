@@ -6638,7 +6638,6 @@ class PlacedInstance:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
 
-@final
 class PassedOver:
     """One thing that a STEP file states and the import did not read.
     What is known to make the body returned wrong refuses instead."""
@@ -6668,7 +6667,6 @@ class PassedOver:
         the importer does not know, so it cannot say that `body` is
         right without it)."""
 
-@final
 class HeldBy:
     """One placement of an assembly that holds an instance
     (`PlacedInstance.within`), as the file's own records of it."""
