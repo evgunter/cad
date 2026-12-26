@@ -343,7 +343,7 @@ fn chain_miss(carrier: &Curve3<f64>, l: f64, wall: &NurbsSurface<f64>) -> f64 {
         wall.eval(p.x, p.y) - carrier.eval(t)
     };
     // The chain's feet.
-    let nodes: Vec<f64> = image.knots().greville_abscissae().collect();
+    let nodes: Vec<f64> = image.knot_values().greville_abscissae().collect();
     nodes
         .windows(2)
         .map(|w| (gap(0.5 * (w[0] + w[1])) - (gap(w[0]) + gap(w[1])) * 0.5).norm())
