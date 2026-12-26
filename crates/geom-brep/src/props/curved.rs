@@ -1411,9 +1411,7 @@ fn rim_dir(s: NonzeroSign, forward: bool) -> NonzeroSign {
 /// another on another, so a table keyed by name could not say which.
 ///
 /// `check` comes LAST, after the decide's own `(name, margin, band)`,
-/// because it is about the REFUSAL and not the decision — and because
-/// `tools/k-lint`'s `predicate_roster` reads a mint's margin as the
-/// funnel call's second argument, deliberately by spelling.
+/// because it is about the REFUSAL and not the decision.
 fn classify_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
