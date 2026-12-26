@@ -200,7 +200,7 @@ pub use path::words::ReadAs;
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent, AtX, AtY, Bulge, Center,
     ChainShape, Closer, CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal,
-    CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, End, EscalatedAt, FormLowered,
+    CornerWindow, Course, Deferral, DirectionBoundBy, EllipseLeg, End, EscalatedAt, FormLowered,
     FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
     Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
     PathNoCornerReason, PlanarChain, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault,
@@ -685,6 +685,11 @@ pub(crate) struct BuiltArc<T: Real> {
     /// stored arc that reads as a line is a line as authored, and the
     /// door does not read it back.
     pub(crate) bulge_authored: bool,
+    /// The arc's own data fix its tangents, and a check held them to a
+    /// direction already bound, so the turn between the directions of its
+    /// joints is its sweep only to the tolerance over its arm
+    /// ([`path::Course`]). Otherwise the two are equal over the reals.
+    pub(crate) turn_checked: bool,
 }
 
 impl<T: Real> BuiltArc<T> {
@@ -697,6 +702,7 @@ impl<T: Real> BuiltArc<T> {
             through: None,
             sense: None,
             bulge_authored: false,
+            turn_checked: false,
         }
     }
 
@@ -737,6 +743,14 @@ impl<T: Real> BuiltArc<T> {
     pub(crate) fn authored_as_bulge(self) -> Self {
         Self {
             bulge_authored: true,
+            ..self
+        }
+    }
+
+    /// The same arc, its tangents held to a joint's direction by a check.
+    pub(crate) fn turn_checked(self) -> Self {
+        Self {
+            turn_checked: true,
             ..self
         }
     }
