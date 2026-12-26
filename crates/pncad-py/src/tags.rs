@@ -621,6 +621,27 @@ pub fn pose2_fault_tag(fault: &pncad::document::Pose2Fault) -> &'static str {
     }
 }
 
+/// The stable tag for why a step's point is none it may read off a drawn
+/// piece (`PointFault`).
+pub fn point_fault_tag(fault: &pncad::document::PointFault) -> &'static str {
+    use pncad::document::PointFault as F;
+    match fault {
+        F::Unminted { .. } => "unminted",
+        F::NoSuchStep { .. } => "no_such_step",
+        F::OtherProfile { .. } => "other_profile",
+        F::NoSuchPiece { .. } => "no_such_piece",
+        F::NoCentre { .. } => "no_centre",
+        F::NoEntry { .. } => "no_entry",
+        F::Copy { .. } => "copy",
+        F::NotBefore { .. } => "not_before",
+        F::ClosesByRead { .. } => "closes_by_read",
+        F::SeamMovesStart { .. } => "seam_moves_start",
+        F::Dropped { .. } => "dropped",
+        F::NoSuchCopy { .. } => "no_such_copy",
+        F::NotYetDrawn { .. } => "not_yet_drawn",
+    }
+}
+
 /// The stable tag for what is wrong with an admitted node's inputs
 /// (`InputFault`).
 pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
@@ -1233,7 +1254,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PieceShape { .. } => None,
         NodeErrorKind::UnresolvedRead { .. } => None,
         NodeErrorKind::AxisPiece { .. } => None,
-        NodeErrorKind::PointRead(refusal) => Some(refusal.fault.tag()),
+        NodeErrorKind::PointRead(refusal) => Some(point_fault_tag(&refusal.fault)),
         NodeErrorKind::LoftStrut { fault, .. } => Some(strut_fault_tag(fault)),
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
@@ -1382,7 +1403,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::DefinitionUnknownVarName { .. } => None,
         EditError::DefinitionUnresolvedVar { .. } => None,
         EditError::PointElsewhere { .. } => None,
-        EditError::PointRead { refusal, .. } => Some(refusal.fault.tag()),
+        EditError::PointRead { refusal, .. } => Some(point_fault_tag(&refusal.fault)),
         EditError::PointCoordinate { .. } => None,
         EditError::DefinitionVarKind { .. } => None,
         EditError::VarValueKindMismatch { .. } => None,

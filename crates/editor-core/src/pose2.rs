@@ -892,26 +892,6 @@ pub enum PointFault {
 }
 
 impl PointFault {
-    /// The word a program reads it by.
-    #[must_use]
-    pub fn tag(&self) -> &'static str {
-        match self {
-            Self::Unminted { .. } => "unminted",
-            Self::NoSuchStep { .. } => "no_such_step",
-            Self::OtherProfile { .. } => "other_profile",
-            Self::NoSuchPiece { .. } => "no_such_piece",
-            Self::NoCentre { .. } => "no_centre",
-            Self::NoEntry { .. } => "no_entry",
-            Self::Copy { .. } => "copy",
-            Self::NotBefore { .. } => "not_before",
-            Self::ClosesByRead { .. } => "closes_by_read",
-            Self::SeamMovesStart { .. } => "seam_moves_start",
-            Self::Dropped { .. } => "dropped",
-            Self::NoSuchCopy { .. } => "no_such_copy",
-            Self::NotYetDrawn { .. } => "not_yet_drawn",
-        }
-    }
-
     /// What to do about it.
     #[must_use]
     pub fn recourse(&self) -> &'static str {
