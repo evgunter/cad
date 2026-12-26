@@ -24,3 +24,4 @@
 
 - Byte 186, so A is R1 and B is R2. `A.md` and `B.md` are the reports with paths
   that name a lane taken out.
+- Coder: a fresh Opus 5.6 agent that read only the two files, 67,667 ms, 81,020 tokens. Result in `coding.md`.
