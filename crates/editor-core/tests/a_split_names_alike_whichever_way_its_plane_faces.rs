@@ -54,7 +54,7 @@ fn rod(doc: ProfileDoc, radius: f64, height: f64) -> (ProfileDoc, RecipeNodeId) 
         radius: len(radius),
     };
     let profile = Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     });
