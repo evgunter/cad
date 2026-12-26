@@ -78,6 +78,8 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_block_an_epsilon_off_an_oblique_cut;
 #[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
 mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
+#[path = "a_body_cut_in_two_unites_again.rs"]
+mod a_body_cut_in_two_unites_again;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]

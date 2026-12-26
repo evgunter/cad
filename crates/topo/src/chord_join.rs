@@ -6420,10 +6420,10 @@ impl ChordJoiner {
         // surgery moves loops.
         if let Some(chord) = &plan.second {
             let owner = he_face(body, h2)?;
-            let ChordSite::Mef(site) = chord.site else {
+            let ChordSite::Mef(site @ MefSite::Chords { he2: outside, .. }) = chord.site else {
                 return Err(JoinError::SectionInvariant {
                     face: owner,
-                    what: "a second chord planned as a mekr",
+                    what: "a second chord planned at a site that is not two halves of one loop",
                 });
             };
             let spec = curve.running_from(chord.from, owner)?;
@@ -6445,6 +6445,12 @@ impl ChordJoiner {
                 .map_err(JoinError::LineageRow)?;
             made.push((created.edge, owner));
             second = Some(created.face);
+            // The segment's own edge stands in for the first chord: the
+            // sliver between it and its copy is what is left of `owner`,
+            // and the new face is the region beyond.
+            if plan.first.is_none() {
+                newf = Some((created.face, outside));
+            }
         }
         let minted: Vec<EdgeKey> = made.iter().map(|&(e, _)| e).collect();
         // A lone site's strut (no carrier) keeps the re-homing below.
@@ -6473,17 +6479,11 @@ impl ChordJoiner {
             return Ok(minted);
         }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
-        // site): whenever the FIRST mef divided a face that still owns
-        // rings. PR 3 shipped this call *inside* the second-chord
-        // guard (Program 14.10's literal placement) and flagged the
-        // skip window as a watch item; the re-homing need depends only
-        // on the first mef having divided the face, not on whether the
-        // second chord was minted, so the call now runs unconditionally
-        // on `newf` (M3 PR 5 — the boolean joining reaches face-
-        // dividing joins with unrelated rings present). The book never
-        // re-homes after the second mef alone (its face is the sliver
-        // between the two chords, which bounds no ring-holding region);
-        // that placement is kept.
+        // site): whenever a mef divided a face that still owns rings.
+        // `newf` is the face of the first chord minted, whichever of the
+        // plan's two it is. A second chord minted after a first walls off
+        // the sliver between the two, which bounds no ring-holding
+        // region, and re-homes nothing.
         if let Some((newf, outside)) = newf {
             let remainder = body
                 .get_half_edge(outside)

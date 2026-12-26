@@ -1,7 +1,7 @@
 ---
 id: along-edge-ring-on-a-curved-face-has-no-join-arm
 kind: issue
-title: A segment along an edge of both solids that closes a ring on a curved face has no join arm (CurvedBooleanUnsupported in choose_roles)
+title: A segment along an edge that closes a ring on a spline face has no join arm (CurvedBooleanUnsupported in choose_roles)
 status: open
 opened: 2026-10-04
 priority: P3
@@ -49,3 +49,16 @@ INTENT closed on 2026-10-30 with D10's umbrella row (#6103,
 `docs/doc-ledger/intent-leaves-the-tracker.md`), so the hold named above
 no longer stands. What is left is the reach: no public pose reaches the
 case yet, as the row says.
+
+## Reached, and built where the match lies across its own edge (2026-12-25)
+
+A body cut in two reaches it: the union of the halves runs along the rim
+they share, and the rim is a ring of the wall where the wrap edge misses
+it (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`). There the
+match's two halves lie either side of the segment's own edge, and the
+join decides it by which chords it mints. That reads no winding, so it
+asks for no closing and holds on a face of any kind.
+
+**What is left** is a match on a curved face whose halves lie otherwise,
+where the island's winding has to be read. It still refuses
+`CurvedBooleanUnsupported`. No body tried has reached it.

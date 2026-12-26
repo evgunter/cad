@@ -4,7 +4,7 @@ kind: issue
 title: A path reading offers no detour round run vertices on a sphere, a torus or a spline wall, nor from an outer-loop point to an island's closing chord
 status: open
 opened: 2026-11-20
-priority: P2
+priority: P1
 cost: E
 refs: [a-union-of-two-axis-placed-revolves-refuses-ring-homing-ambiguous-since-rehome-by-path]
 ---
@@ -80,3 +80,22 @@ zero band)" }))`. Typed, no body. Run by 10120's reviewer with geom-brep's
 debug assertions off. That the missing detour is the cause is read off
 the message, not traced: two arcs stand within a few ε of each other
 there, so a detour may meet the band as well.
+
+## The island's winding is reached by plain bodies (2026-12-26, SECTARMS)
+
+Raised to P1. On main at 0eb957ea38, with the ball poled on `z` and the
+other body turned about `y`, these refuse the same `SectionInvariant` at
+ε 1e-9:
+
+- the unit ball about the origin and the cone of base radius `√0.91` at
+  `y` = 0.3 with its apex at 1.1: union, difference and meet;
+- the drum of radius 0.8 from 0.2 to 0.7 and the ball of radius
+  0.806225774829855 about `(0, 0.1, 0)`: difference and meet;
+- the same drum bored along its axis (radius 0.3) and the ball of that
+  radius about `y` = 0.6 or 0.8: all three.
+
+Poled on `x`, on `y` or aslant, the ball and the cone unite and meet. That
+the missing detour is the cause is read off the message, not traced.
+
+A ball cut in three re-homes a ring on the sphere past a chord, and builds
+at every pole (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
