@@ -355,12 +355,11 @@ fn a_slot_that_refuses_at_the_nominal_refuses_its_node() {
 fn the_probe_document_carries_the_parameter_only_in_the_profile() {
     let doc = doc_at(0.0);
     let var = doc.var_named(p().as_str()).expect("the profile's variable");
-    let Some(Node::Profile(program)) = doc.node(profile(&doc)).map(|n| n.written(&doc)) else {
-        panic!("a profile first");
-    };
     let mut program_refs = Vec::new();
-    for formula in Node::Profile(program).own_exprs() {
-        formula.var_reads(&mut program_refs);
+    for slot in doc.slots(profile(&doc)) {
+        let read = doc.slot(profile(&doc), slot).expect("a held slot");
+        doc.written(&editor_core::Expr::var(read, Dimension::Length))
+            .var_reads(&mut program_refs);
     }
     assert!(
         program_refs.iter().any(|(v, _)| *v == var),
