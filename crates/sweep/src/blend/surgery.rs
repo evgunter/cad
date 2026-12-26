@@ -3270,10 +3270,12 @@ fn strip_clearance<T: Decide + Bounds>(
             }
             // Or an arc's circle goes round the whole strip.
             if let Some(circle) = carrier.as_circle() {
-                let far = (corners.iter())
-                    .map(|p| (*p - circle.center()).norm())
-                    .fold(T::zero(), T::max);
-                margin = margin.max(circle.radius() - far);
+                // At `x` radii from the centre the level is `x² − 1`, and
+                // half of it never overstates the room `1 − x`.
+                let level = (corners.iter())
+                    .map(|&p| circle.level_at(p).0)
+                    .fold(-T::one(), T::max);
+                margin = margin.max(-circle.radius() * level / T::from_f64(2.0));
             }
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
@@ -3322,7 +3324,9 @@ fn parting<T: Decide + Bounds>(
         (Curve3::Line(_), _) => [chord(), None],
         (_, Some(c)) => {
             let [a, b, x, y] = corners;
-            [chord(), unit(c.center() - a.mid(*b).mid(x.mid(*y)))]
+            let (_, (along_u, along_v)) = c.level_at(a.mid(*b).mid(x.mid(*y)));
+            let (u, v) = c.plane_basis();
+            [chord(), unit(u * along_u + v * along_v)]
         }
         (_, None) => [None, None],
     };

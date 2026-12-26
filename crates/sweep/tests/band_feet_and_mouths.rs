@@ -1,5 +1,4 @@
-//! **The foot of a boss and the mouth of a pocket, whole, over straight
-//! outlines**: the shared face lies round the outline and points in at every
+//! **The foot of a boss and the mouth of a pocket, whole**: the shared face lies round the outline and points in at every
 //! corner that points out of the boss. The face's other edges run aslant to
 //! most of the outline's, and are far off.
 //!
@@ -8,7 +7,8 @@
 //! The section a height `h` from the face is the outline moved out by `w(h)`
 //! with its corners mitred: it gains `P·w + w²·Σ tan(θᵢ/2)`, `P` the perimeter
 //! and `θᵢ` the turn at each corner, less than nothing at one that points in.
-//! `w = s − h` for a chamfer, `s − √(s² − (s − h)²)` for a fillet.
+//! `w = s − h` for a chamfer, `s − √(s² − (s − h)²)` for a fillet. Where a side
+//! is an arc the outline's offsets are integrated ([`moves_round`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,14 +17,16 @@ test_utils::gated_to![
     "crates/sweep/tests/band_round_turn.rs",
 ];
 
-use core::f64::consts::PI;
+use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Point3, Vec3};
 use sweep::blend::BlendError;
 use sweep::test_support::{at_rest, sketch_from_axes};
 use topo::{AtRestBody, ContactRecords, validate_geometric, validate_pseudomanifold};
 
-use super::band_round_turn::{Outline, VERBS, Verb, at_height, edges_where, prism, tol, volume};
+use super::band_round_turn::{
+    Outline, VERBS, Verb, at_height, edges_where, inset, prism, tol, volume,
+};
 
 /// `∫w` and `∫w²` over a band's height, at size 1.
 fn profile(verb: Verb) -> (f64, f64) {
@@ -50,9 +52,36 @@ fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
     round * once * s.powi(2) + turns * twice * s.powi(3)
 }
 
+/// [`moves`] for an outline with arcs, by Gauss's three nodes on ten panels:
+/// at the angle `t` of `[0, π/2]` a fillet's height is `s − s·sin t` and its
+/// `w` is `s − s·cos t`.
+fn moves_round(verb: Verb, o: &Outline, s: f64) -> f64 {
+    const PANELS: u32 = 10;
+    let gained = |w: f64| inset(o, &|_| true, -w).0 - inset(o, &|_| true, 0.0).0;
+    let slab = |x: f64| match verb {
+        Verb::Chamfer => gained(s * x) * s,
+        Verb::Fillet => {
+            let cos = (FRAC_PI_2 * x).cos();
+            gained(s - s * cos) * s * cos * FRAC_PI_2
+        }
+    };
+    let half = 0.5 / f64::from(PANELS);
+    (0..PANELS)
+        .flat_map(|k| {
+            let mid = f64::from(2 * k + 1) * half;
+            [(-0.6_f64.sqrt(), 5.0), (0.0, 8.0), (0.6_f64.sqrt(), 5.0)]
+                .map(|(x, weight)| weight / 9.0 * slab(mid + half * x) * half)
+        })
+        .sum()
+}
+
+/// An outline of straight sides: what it is, its corners, and the size up to
+/// which its bands stand apart round it.
+type Straight = (&'static str, Vec<(f64, f64)>, f64);
+
 /// The outlines, each with the size up to which its bands stand apart round
 /// it, where a corner that points in closes them.
-fn outlines() -> Vec<(&'static str, Vec<(f64, f64)>, f64)> {
+fn outlines() -> Vec<Straight> {
     let square = |c: [f64; 4]| {
         // Clipped by `c` at each corner, from the lower right round.
         let mut o = Vec::new();
@@ -119,9 +148,23 @@ fn outlines() -> Vec<(&'static str, Vec<(f64, f64)>, f64)> {
     ]
 }
 
-/// The boss or the pocket over `o`, on a block 13 by 11 that stands askew of
-/// it by `askew`, its face at height 1 of the frame `(foot, u, v)`.
-fn holds(what: &str, (o, boss): (&[(f64, f64)], bool), askew: f64, turned: bool, sizes: &[f64]) {
+/// The outline of straight sides through `o`.
+fn drawn(o: &[(f64, f64)]) -> Outline {
+    o.iter().map(|&(x, y)| (x, y, 0.0)).collect()
+}
+
+/// A block 13 by 11 that stands askew by `askew`.
+fn block(askew: f64) -> Outline {
+    let (sin, cos) = askew.sin_cos();
+    [(-6.0, -5.0), (7.0, -5.0), (7.0, 6.0), (-6.0, 6.0)]
+        .into_iter()
+        .map(|(x, y): (f64, f64)| (x * cos - y * sin, x * sin + y * cos, 0.0))
+        .collect()
+}
+
+/// The boss or the pocket over `o` on the block of outline `block`, whose
+/// face stands at height 1 of the frame `(foot, u, v)`.
+fn holds(what: &str, (o, boss): (&Outline, bool), block: &Outline, turned: bool, sizes: &[f64]) {
     let (foot, u, v) = if turned {
         let n = Vec3::new(0.3, -0.5, 0.8).normalize();
         let u = n.cross(Vec3::new(0.2, 1.0, 0.1)).normalize();
@@ -138,23 +181,17 @@ fn holds(what: &str, (o, boss): (&[(f64, f64)], bool), askew: f64, turned: bool,
         let plane = sketch_from_axes(foot + n * from, u, v, tol());
         at_rest(&prism::<f64>(o, plane, to - from), tol())
     };
-    let (sin, cos) = askew.sin_cos();
-    let block: Outline = [(-6.0, -5.0), (7.0, -5.0), (7.0, 6.0), (-6.0, 6.0)]
-        .into_iter()
-        .map(|(x, y): (f64, f64)| (x * cos - y * sin, x * sin + y * cos, 0.0))
-        .collect();
-    let o_: Outline = o.iter().map(|&(x, y)| (x, y, 0.0)).collect();
-    let block = slab(&block, -2.0, 1.0);
+    let block = slab(block, -2.0, 1.0);
     let made = if boss {
-        topo::boolean::union(&block, &slab(&o_, 0.0, 4.0), tol())
+        topo::boolean::union(&block, &slab(o, 0.0, 4.0), tol())
     } else {
-        topo::boolean::subtract(&block, &slab(&o_, -3.0, 2.0), tol())
+        topo::boolean::subtract(&block, &slab(o, -3.0, 2.0), tol())
     };
     let body: AtRestBody<f64> = at_rest(&made.unwrap().body().expect("a body").body, tol());
     let rim = edges_where(&body, |p| {
         ((p - foot).dot(n) - 1.0).abs() < 1e-9
             && o.iter()
-                .any(|&(x, y)| (p - (foot + u * x + v * y + n)).norm() < 1e-9)
+                .any(|&(x, y, _)| (p - (foot + u * x + v * y + n)).norm() < 1e-9)
     });
     assert_eq!(rim.len(), o.len(), "FIXTURE: {what}'s rim");
     for verb in VERBS {
@@ -166,7 +203,13 @@ fn holds(what: &str, (o, boss): (&[(f64, f64)], bool), askew: f64, turned: bool,
             validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
                 .unwrap_or_else(|e| panic!("{what}: {e:?}"));
             let ((v0, w0), (v1, w1)) = (volume::<f64>(&body), volume::<f64>(&out.body));
-            let truth = moves(verb, o, size);
+            let straight = o.iter().all(|&(_, _, bulge)| bulge == 0.0);
+            let truth = if straight {
+                let o: Vec<_> = o.iter().map(|&(x, y, _)| (x, y)).collect();
+                moves(verb, &o, size)
+            } else {
+                moves_round(verb, o, size)
+            };
             assert!(
                 ((v1 - v0).abs() - truth).abs() <= w0 + w1 + 1e-9,
                 "{what}, {verb:?} {size}: moved {}, not {truth}",
@@ -179,10 +222,133 @@ fn holds(what: &str, (o, boss): (&[(f64, f64)], bool), askew: f64, turned: bool,
 #[test]
 fn a_whole_foot_and_a_whole_mouth_build_over_any_outline() {
     for (what, o, limit) in outlines() {
+        let o = drawn(&o);
         for boss in [true, false] {
             let what = format!("{what}, {}", if boss { "a boss" } else { "a pocket" });
-            holds(&what, (&o, boss), 0.0, false, &[0.02, 0.1, 0.9 * limit]);
+            holds(
+                &what,
+                (&o, boss),
+                &block(0.0),
+                false,
+                &[0.02, 0.1, 0.9 * limit],
+            );
         }
+    }
+}
+
+/// **A clip beside an arc of its own outline, or across from one.**
+#[test]
+fn a_clip_and_an_arc_build_in_one_foot_and_one_mouth() {
+    let across = |bulge| {
+        vec![
+            (0.0, 0.0, 0.0),
+            (1.8, 0.0, 0.0),
+            (2.0, 0.2, 0.0),
+            (2.0, 2.0, bulge),
+            (0.0, 2.0, 0.0),
+        ]
+    };
+    let beside = |bulge| {
+        vec![
+            (0.0, 0.0, 0.0),
+            (2.0, 0.0, 0.0),
+            (2.0, 1.8, 0.0),
+            (1.8, 2.0, bulge),
+            (0.0, 2.0, 0.0),
+        ]
+    };
+    for (what, o) in [
+        ("across from an arch", across(0.5)),
+        ("across, bowed in", across(-0.3)),
+        ("beside an arch", beside(0.2)),
+        ("beside, bowed in", beside(-0.2)),
+    ] {
+        holds(what, (&o, true), &block(0.0), false, &[0.25]);
+        holds(what, (&o, false), &block(0.0), false, &[0.1]);
+    }
+}
+
+/// A post 2 across with one corner clipped, turned by `by` about its middle
+/// at `at`.
+fn clipped_post(at: (f64, f64), by: f64) -> Outline {
+    let (sin, cos) = by.sin_cos();
+    [
+        (-1.0, -1.0),
+        (0.8, -1.0),
+        (1.0, -0.8),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+    ]
+    .into_iter()
+    .map(|(x, y): (f64, f64)| (at.0 + x * cos - y * sin, at.1 + x * sin + y * cos, 0.0))
+    .collect()
+}
+
+/// A round flange of radius 4.
+fn flange() -> Outline {
+    vec![(-4.0, 0.0, 1.0), (4.0, 0.0, 1.0)]
+}
+
+/// **A block with an arc in its rim, far from the post**, that overlaps some
+/// strip of the foot along both of the strip's sides. Each is told apart by
+/// one reading alone: on a flange the arc's circle goes round the strip; on a
+/// D the strip stands past the arc's chord; beside a bite it stands outside
+/// the bite's circle.
+#[test]
+fn a_foot_builds_on_a_block_with_an_arc_in_its_rim() {
+    let dee = vec![
+        (-3.0, -3.0, 0.0),
+        (3.0, -3.0, 1.0),
+        (3.0, 3.0, 0.0),
+        (-3.0, 3.0, 0.0),
+    ];
+    let bitten = vec![
+        (-4.0, -4.0, 0.0),
+        (4.0, -4.0, 0.0),
+        (4.0, -3.0, -0.5),
+        (4.0, 3.0, 0.0),
+        (4.0, 4.0, 0.0),
+        (-4.0, 4.0, 0.0),
+    ];
+    for (what, block, at, by) in [
+        ("a flange", flange(), (0.3, -0.2), 0.4),
+        ("a D", dee, (-0.02, -1.37), 4.19),
+        ("a bite", bitten, (0.96, 1.2), 4.01),
+    ] {
+        let post = clipped_post(at, by);
+        for boss in [true, false] {
+            holds(what, (&post, boss), &block, false, &[0.02, 0.1]);
+        }
+    }
+}
+
+/// **An arc that does cut the strip refuses still**: a post on a flange, one
+/// corner 0.05 from its rim.
+#[test]
+fn an_arc_that_cuts_the_strip_refuses() {
+    let corner = (3.95_f64.powi(2) - 1.0).sqrt();
+    let post = clipped_post((corner - 1.0, 0.0), 0.0);
+    let slab = |o: &Outline, from: f64, to: f64| {
+        at_rest(&prism::<f64>(o, at_height(from), to - from), tol())
+    };
+    let made = topo::boolean::union(&slab(&flange(), -2.0, 1.0), &slab(&post, 0.0, 4.0), tol());
+    let body = at_rest(&made.unwrap().body().expect("a body").body, tol());
+    let foot = edges_where(&body, |p| {
+        (p.z - 1.0).abs() < 1e-9
+            && post
+                .iter()
+                .any(|&(x, y, _)| (p.x - x).hypot(p.y - y) < 1e-9)
+    });
+    assert_eq!(foot.len(), post.len(), "FIXTURE: the post's foot");
+    for verb in VERBS {
+        verb.apply::<f64>(&body, &foot, 0.01).expect("clear of it");
+        assert!(
+            matches!(
+                verb.apply::<f64>(&body, &foot, 0.1),
+                Err(BlendError::FaceClearanceUncertified { .. })
+            ),
+            "{verb:?}"
+        );
     }
 }
 
@@ -190,13 +356,13 @@ fn a_whole_foot_and_a_whole_mouth_build_over_any_outline() {
 /// changes that.
 #[test]
 fn a_clipped_foot_builds_on_a_block_at_any_angle_and_turned() {
-    let clipped = &outlines()[0].1;
+    let clipped = &drawn(&outlines()[0].1);
     for askew in [0.3, 0.785, 1.2] {
-        holds("askew", (clipped, true), askew, false, &[0.1, 0.4]);
-        holds("askew", (clipped, false), askew, false, &[0.1, 0.4]);
+        holds("askew", (clipped, true), &block(askew), false, &[0.1, 0.4]);
+        holds("askew", (clipped, false), &block(askew), false, &[0.1, 0.4]);
     }
-    holds("turned", (clipped, true), 0.3, true, &[0.1, 0.4]);
-    holds("turned", (clipped, false), 0.3, true, &[0.1, 0.4]);
+    holds("turned", (clipped, true), &block(0.3), true, &[0.1, 0.4]);
+    holds("turned", (clipped, false), &block(0.3), true, &[0.1, 0.4]);
 }
 
 /// **An edge that does cut what the blend takes refuses still**, and the
