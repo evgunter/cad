@@ -7,7 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-branch: ovoid/spheroid-face-measure
+branch: ovoid/spheroid-measure
 ---
 
 `crates/geom-brep/src/props/curved/spheroid.rs` measures an iso
