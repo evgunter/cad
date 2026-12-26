@@ -21,7 +21,7 @@
 
 **2.** `two_sides_of_one_cylinder` (a half rod under a block grooved by the same rod) and `two_sides_by_one_turning` (two nappes; two sides of a ball). The kernel's operations gave the two faces separate records each time, so the fixtures put them on one with `Rechart::shared`; the result finishes. With the guard dropped the cylinder and the nappes answer Proven, and both are doubled. The ball was not reached under the mutant, since the row stops at the nappes.
 
-**3, 4.** The same draws held each witness at its ends and on 108 lines within its reach. An early run flagged some; the fault was my oracle's fixed step in thin material, and none remained once it stepped geometrically.
+**3, 4.** The same draws held each witness at its ends and on 108 lines within its reach. My first oracle flagged some (88 readings on seed 22, all of one kind: no material found past an end). The fault was its fixed step in thin material: the same draws read by geometric steps give none.
 
 **5.** 60 cone walls at drawn pulls, with steepest lines traced numerically: no wrong answer at three tolerances. A drafted boss with a round foot and rim, turned and drawn, at 0.5 to 10 degrees and three sizes, posed two ways: every wall, torus and round held at its own angle.
 
@@ -85,7 +85,7 @@ Questions exercised: Q1 to Q7. Q8 in part: I read the three modules and their te
 
 ## What I ran
 - The PR's 14 rows, debug build, at ε = 1e-9, 1e-6 and 1.37e-12: all pass.
-- Drawn booleans, final oracle: seeds 1 and 2 at 1e-9 and 1e-6, 70 bodies and three pulls each: no wrong answer. Seed 11 at 1e-9, 60 bodies, on the earlier oracle: none either.
+- Drawn booleans, final oracle: seeds 1 and 2 at 1e-9 and 1e-6, 70 bodies and three pulls each, and seed 22 at 1e-9, 60 bodies: no wrong answer. Seed 11 at 1e-9, 60 bodies, on the earlier oracle: none either.
 - The slit, two-sides, boss and traced probes at all three tolerances. The cut boss at 1e-9 and 1e-6; at 1.37e-12 it hit its time limit.
 - Mutants, each against the PR's rows at 1e-9. Of the survivors, only four were also run to the end on my drawn booleans: the curvature term (caught), and the cone's doubled bend, the landing check and the sign at the entry (all survive).
 
