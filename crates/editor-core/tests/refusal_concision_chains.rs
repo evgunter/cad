@@ -6114,10 +6114,31 @@ fn uncovered_face() -> topo::FaceUncovered {
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")
 }
 
-/// A loop a profile holds of its own face, refusing each way it can at an
-/// evaluation.
+/// A loop a profile holds of its own face, refusing each way it has, and a
+/// joint of it each way that one has.
 fn face_loop() -> Vec<(String, NodeErrorKind)> {
-    use editor_core::{FaceLoopFault as F, FaceLoopKind, FaceLoopRefusal};
+    use editor_core::{
+        CapEnd, EntityKind, FaceLoopFault as F, FaceLoopKind, FaceLoopRefusal, RoleSeg, StableName,
+    };
+    use topo::LoopJointRefusal as J;
+    let rim = |step| {
+        let piece = editor_core::ProfileEdgeRef::Piece {
+            step: editor_core::StepId::new(0, step),
+            role: profile::PieceRole::Leg,
+            member: Vec::new(),
+        };
+        StableName {
+            kind: EntityKind::Edge,
+            node: RecipeNodeId::new(0, 1),
+            path: vec![RoleSeg::RimEdge(CapEnd::End, piece.into())],
+        }
+    };
+    let joint = |why| F::Joint {
+        read: editor_core::VarId::new(0, 3),
+        between: [rim(1).into(), rim(2).into()],
+        why,
+    };
+    let (vertex, edge) = (topo::VertexKey::default(), topo::EdgeKey::default());
     let faults = vec![
         ("NotOnAFace", F::NotOnAFace),
         ("OtherBody", F::OtherBody),
@@ -6135,11 +6156,39 @@ fn face_loop() -> Vec<(String, NodeErrorKind)> {
         ),
         ("Unread", F::Unread(topo::ReadbackError::NoCarrier)),
         (
-            "Joint",
-            F::Joint(topo::LoopJointRefusal::PassedTwice {
+            "Joint/Valence",
+            joint(J::Valence {
+                vertex,
+                arriving: edge,
+                leaving: edge,
+                valence: 4,
+            }),
+        ),
+        (
+            "Joint/PassedTwice",
+            joint(J::PassedTwice {
                 r#loop: topo::LoopKey::default(),
-                vertex: topo::VertexKey::default(),
-                edge: topo::EdgeKey::default(),
+                vertex,
+                edge,
+            }),
+        ),
+        (
+            "Joint/Undecided",
+            joint(J::Undecided {
+                vertex,
+                arriving: edge,
+                leaving: edge,
+                between: edge,
+                class: geom_brep::WedgeClass::Lamina,
+            }),
+        ),
+        (
+            "Joint/Unread",
+            joint(J::Unread {
+                vertex,
+                arriving: edge,
+                leaving: edge,
+                between: edge,
             }),
         ),
         (

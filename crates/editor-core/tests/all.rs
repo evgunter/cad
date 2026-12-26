@@ -1000,6 +1000,8 @@ mod a_face_leans_against_a_pull;
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 #[path = "a_faces_loop_as_a_reader_meets_it.rs"]
 mod a_faces_loop_as_a_reader_meets_it;
+#[path = "a_faces_loop_on_any_body.rs"]
+mod a_faces_loop_on_any_body;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
