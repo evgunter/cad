@@ -88,7 +88,7 @@ use crate::names::role::{
     ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
     StableName, fragment_tail_start,
 };
-use crate::node::{RecipeNodeId, SectionId};
+use crate::node::{RecipeNodeId, SectionId, StepId};
 use crate::spoken::Carry;
 use crate::spoken::{Placed, Say, SiteSpeaker, Speaker};
 use profile::PieceRole;
@@ -1010,7 +1010,7 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
             }
         )),
         ProfileEdgeRef::Edge { step, edge } => {
-            let side = by.name(edge);
+            let side = sentence!(by.here().name(edge));
             match own_step(*step, feature, by) {
                 Some(step) => sentence!(side, ", in ", step),
                 None => side,

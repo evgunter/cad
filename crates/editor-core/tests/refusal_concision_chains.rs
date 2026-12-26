@@ -729,7 +729,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, FaceLoop, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
@@ -4016,9 +4016,10 @@ fn drawn(n: u64) -> editor_core::ProfilePieces {
     editor_core::ProfilePieces {
         vertices: edges
             .iter()
-            .map(|loop_| loop_.iter().map(ProfileEdgeRef::start).collect())
+            .map(|loop_| loop_.iter().filter_map(ProfileEdgeRef::start).collect())
             .collect(),
         reversed: vec![false; edges.len()],
+        joined: std::collections::BTreeMap::new(),
         edges,
     }
 }

@@ -5115,7 +5115,7 @@ impl<S: crate::expr::Slot> LoopEntry<S> {
     pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
-        read: &mut dyn FnMut(&S::Read) -> Result<S2::Read, E>,
+        read: &mut impl FnMut(&S::Read) -> Result<S2::Read, E>,
     ) -> Result<LoopEntry<S2>, E> {
         Ok(match self {
             LoopEntry::Drawn(drawn) => LoopEntry::Drawn(drawn.try_map_slots(f)?),

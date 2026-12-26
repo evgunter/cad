@@ -138,8 +138,8 @@ pub struct ProfilePieces {
     pub reversed: Vec<bool>,
     /// Per side of a loop of a face, the sides that a wall over it is
     /// named by: itself, or each of those that an operation joined into it
-    /// (`crate::face_loop::FaceSide`).
-    pub(crate) joined: std::collections::BTreeMap<ProfileEdgeRef, Vec<ProfileEdgeRef>>,
+    /// (`names/README.md`, N1 "a face's own loop"). No other side is here.
+    pub joined: std::collections::BTreeMap<ProfileEdgeRef, Vec<ProfileEdgeRef>>,
 }
 
 /// Where `of` is in `loops`, by loop and place along it.

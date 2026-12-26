@@ -8,8 +8,9 @@
 
 use crate::doc::Doc;
 use crate::names::{ProfileEdgeRef, ProfileVertexRef};
+use crate::pose::PoseDef;
 use crate::var::VarDef;
-use crate::{OperandSlot, PoseDef, VarId};
+use crate::{OperandSlot, VarId};
 use profile::Step;
 
 geom_core::decisions! {

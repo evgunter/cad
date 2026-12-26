@@ -28,8 +28,9 @@ use crate::eval::{Frame, NodeErrorKind};
 use crate::expr::VarEnv;
 use crate::face_loop::{FaceLoopFault, FaceLoopRead, FaceLoopRefusal, FaceLoopSteps, FaceSide};
 use crate::names::{self, NameRef, NameTable, ProfileEdgeRef, ProfileVertexRef};
+use crate::pose::PoseDef;
 use crate::program::{ProfileProgram, program_index};
-use crate::{FaceLoop, OperandSlot, PoseDef, VarDef, VarId};
+use crate::{FaceLoop, OperandSlot, VarDef, VarId};
 
 /// **The loops `program` holds of the face it is drawn on**, one entry per
 /// written loop: the face's loop as steps in the coordinates of `sketch`,
@@ -89,7 +90,6 @@ pub(super) fn face_loops<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     let face = Read {
         body: framed.body(),
         face: key,
-        of: ent.body,
         band,
         map,
         cited: Cited::read(framed.body(), key, ent.body, &table)?,
@@ -180,8 +180,6 @@ fn left_of(
 struct Read<'a, T: geom_core::Real> {
     body: &'a topo::Body<T>,
     face: FaceKey,
-    /// Which of the value's bodies `body` is.
-    of: u32,
     band: Band,
     /// The body's coordinates into the sketch's.
     map: geom_core::RigidMotion<T>,
@@ -307,11 +305,7 @@ impl<T: topo::AtRestPolicy + Decide> Read<'_, T> {
                     a: major,
                     b: minor,
                 },
-                Carrier::Line => {
-                    return Err(FaceLoopFault::Curve {
-                        kind: geom::CurveKind::Line,
-                    });
-                }
+                Carrier::Line => unreachable!("a straight edge meets itself nowhere"),
             };
             return Ok(FaceLoopSteps {
                 steps: vec![whole],

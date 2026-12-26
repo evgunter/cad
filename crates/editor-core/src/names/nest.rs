@@ -1887,7 +1887,7 @@ pub(super) mod tests {
             };
             vec![
                 R::Lateral(side(a).into()),
-                R::Lateral(PieceRun::ordered(vec![side(b), side(a)]).unwrap()),
+                R::Lateral(PieceRun::new(vec![side(b), side(a)]).unwrap()),
                 R::RimEdge(CapEnd::End, side(b).into()),
                 R::LateralEdge(corner()),
                 R::CapVertex(CapEnd::Start, corner()),

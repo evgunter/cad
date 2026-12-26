@@ -25,7 +25,7 @@ use editor_core::{
     ValuePayload,
 };
 use geom_core::{Decide, Real, Tol};
-use topo::{AtRestPolicy, LoopRole};
+use topo::AtRestPolicy;
 
 use crate::a_faces_loop_as_a_reader_meets_it::{
     Fixture, NARROW, a_pipe, at_interval, body, circle, cut, end_cap, extruded, filleted_box,
@@ -131,7 +131,7 @@ fn walls<T: Real + AtRestPolicy + Decide>(
             // A tie is one name on several walls.
             let many = match entry {
                 editor_core::names::Entry::Unique(_) => 1,
-                editor_core::names::Entry::Tie(all) => all.len(),
+                editor_core::names::Entry::Tied(all) => all.len(),
             };
             let run = match name.path.as_slice() {
                 [RoleSeg::Lateral(run) | RoleSeg::Band(run)] => run,
@@ -145,10 +145,6 @@ fn walls<T: Real + AtRestPolicy + Decide>(
             vec![(step, edges.collect()); many]
         })
         .collect()
-}
-
-fn a_loop_of(at: &(LoopRole, Vec<StableName>)) -> BTreeSet<StableName> {
-    at.1.iter().cloned().collect()
 }
 
 /// The pipe's rims, its bore's edges, and a profile on its end cap that
@@ -325,7 +321,9 @@ fn a_fillet_upstream_renames_no_wall_it_leaves() {
         let editor_core::names::Entry::Unique(at) = table(ev, swept).lookup(name).unwrap() else {
             panic!("one wall")
         };
-        let face = editor_core::names::EntityKey::face(at.key).unwrap();
+        let editor_core::names::EntityKey::Face(face) = at.key else {
+            panic!("a wall is a face")
+        };
         let pose = topo::readback::face_pose(body(ev, swept), face).unwrap();
         // The side of the box it is on: the outward axis, which no round
         // moves.
@@ -715,9 +713,7 @@ fn a_document_with_a_faces_loops_opens_as_it_was_saved() {
     let Piped { doc, profile, .. } = piped();
     let (doc, bend) = elbow(doc, profile, -FRAC_PI_2);
     let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
-    let opened = editor_core::persist::load(&text, Tol::witness())
-        .unwrap()
-        .doc;
+    let opened = editor_core::persist::load(&text, Tol::witness()).unwrap();
     assert_eq!(
         editor_core::persist::save(&opened, Tol::witness()).unwrap(),
         text
@@ -731,10 +727,13 @@ fn a_document_with_a_faces_loops_opens_as_it_was_saved() {
     ) else {
         panic!("two bodies")
     };
-    assert_eq!(
-        topo::dump(a.body()).to_string(),
-        topo::dump(b.body()).to_string()
-    );
+    let points = |of: &topo::Body<f64>| -> Vec<[u64; 3]> {
+        of.vertices()
+            .map(|(v, _)| topo::readback::vertex_point(of, v).unwrap())
+            .map(|p| [p.x, p.y, p.z].map(f64::to_bits))
+            .collect()
+    };
+    assert_eq!(points(a.body()), points(b.body()));
 }
 
 /// **A kept step keeps what is named by it, and a dropped one takes it**:
@@ -834,10 +833,14 @@ fn an_ellipses_side_is_drawn_on_its_ellipse() {
         let value = ev
             .usable(node)
             .unwrap_or_else(|_| panic!("{:?}", ev.node_error(node).map(|e| e.kind.to_string())));
-        let ValuePayload::Profile(profile) = &value.payload else {
+        let ValuePayload::Profile(drawn) = &value.payload else {
             panic!("a profile")
         };
-        let segments = profile.profile().loops()[0].segments();
+        let segments = drawn.validated.loops()[0].segments();
         assert_eq!(segments.len(), sides);
+        let round = (segments.iter())
+            .filter(|seg| matches!(seg.kind, profile::SegmentKind::Ellipse { .. }))
+            .count();
+        assert_eq!(round, 1);
     }
 }

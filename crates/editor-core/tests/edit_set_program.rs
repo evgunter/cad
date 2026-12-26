@@ -2326,7 +2326,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
 /// The roles each authored step of `entry` can draw (`profile::RoleList`),
 /// a split's pieces up to its count: the only roles a name on that
 /// step can denote, so the only ones the sweep below hangs.
-fn drawable_roles<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> Vec<Vec<PieceRole>> {
+fn drawable_roles<S: editor_core::Slot>(entry: &LoopEntry<S>) -> Vec<Vec<PieceRole>> {
     let LoopEntry::Drawn(lp) = entry else {
         panic!("the sweep authors no block")
     };

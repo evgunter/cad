@@ -13,7 +13,7 @@
 //! so that a downstream name EMBEDS this table's row rather than a
 //! copy of it. An emitter reading an operand wants the `_ref` twin.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use topo::{EdgeKey, FaceKey, VertexKey};
 

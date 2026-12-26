@@ -35,6 +35,7 @@ all_classes! {
     ProfileReplay,
     ProfileLaneReplay,
     Trace,
+    FaceLoop,
     Extrude,
     Revolve,
     Tube,

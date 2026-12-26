@@ -3364,9 +3364,10 @@ mod tests {
 
     /// The vertex where a drawn piece starts.
     fn start_of(piece: &ProfileEdgeRef) -> super::ProfileVertexRef {
-        piece
-            .start()
-            .expect("a drawn piece starts at its own vertex")
+        let Some(start) = piece.start() else {
+            unreachable!("a drawn piece starts at its own vertex")
+        };
+        start
     }
 
     /// The two locator forms every pin below is written at: an
