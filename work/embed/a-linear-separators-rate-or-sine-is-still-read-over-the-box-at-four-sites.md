@@ -54,9 +54,11 @@ it. In `crates/topo/src/injective.rs`:
   through the carrier's frame on an analytic chart. Answered there. On a
   spline chart `rate_on` reads the world jets dotted, as the box did:
   the centred form it met them with there is gone. A spline face is
-  presented in its own chart coordinates (every affine presentation is
-  a plane's), where the middle reads the whole rectangle's jet, so the
-  centred form held the direct reading and could not narrow it.
+  presented in its own chart coordinates (so it was on 2026-12-20; a
+  spline quadrant is now presented by an affine map, and the row that
+  this one merged into says what that leaves unmeasured), where the
+  middle reads the whole rectangle's jet, so the centred form held the
+  direct reading and could not narrow it.
   Instrumented over the topo and sweep fast sets, it ran 19 times in
   topo and 60 in sweep, and never narrowed it.
 - `sign_on`'s `Zero::Corner` arm reads its numerator `n·Φ_xy`, and

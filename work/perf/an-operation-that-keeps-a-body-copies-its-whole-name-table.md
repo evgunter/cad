@@ -4,7 +4,8 @@ kind: issue
 title: an operation that continues a body copies the body's whole name table
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P4
+cost: H
 ---
 
 **A cut, a fillet, a chamfer and a shell each write a new table that
@@ -28,3 +29,27 @@ did not touch, and the walk of the body that finds them.
   Whether `topo`'s booleans can promise it is the first thing to find out.
 - The record of shortened edges is already written this way
   (`EdgeDescent`): an edge left whole has no entry.
+
+## Measured: it is small
+
+Counted in instructions on `fb0b155c24e` (callgrind, one thread, `f64`,
+assertions off), through `evaluate_kept`: the run that adds one more hole
+to a plate drilled one hole at a time.
+
+| holes before the cut | 24 | 99 | 199 |
+|---|---:|---:|---:|
+| the whole step | 396M | 1,520M | 3,059M |
+| all of a cut's naming | 1.64% | 1.80% | 1.85% |
+| of it, writing the two maps | 0.17% | 0.23% | 0.22% |
+
+The two maps are 2.3% of what the step holds in memory at 99 holes. So
+this is P4 for now: a delta that saves only the writes saves 0.2%.
+
+- **Look again when the rest of a cut is local.** Naming becomes 10% of
+  the step once a cut of the 99-hole plate costs about 270M.
+- **The saving is then in not walking the body**: the naming passes would
+  read the operation's record of what it changed.
+- In this chain every row passed on kept its arena key, and each cut made
+  13 new rows. It is one shape only, with no merge, join, glue or divided
+  face. `OperandKeys::Direct` states that surviving entities of the first
+  operand keep their keys.

@@ -2,10 +2,12 @@
 id: a-critical-points-value-reads-past-the-band-from-an-upper-bound
 kind: issue
 title: a critical point's value is decided past the band from an upper bound alone, which costs the sweep cells and loses no node
-status: open
+status: closed
 priority: P3
 cost: E
 opened: 2026-12-24
+closed: 2026-12-26
+pr: 11476
 ---
 
 `read_point` (`crates/geom-brep/src/ssi/node.rs:505`) decides a critical
@@ -28,3 +30,11 @@ run, in PR 10279 (closed, not merged) and again by its review; no pose is known 
 
 Say `Past` from a lower bound at the box, and `Undecided` or `Unsettled` where
 only the upper one is past.
+
+## Closed (PR 11476, 2026-12-26)
+
+The same finding as `a-charts-critical-point-is-read-past-the-band-on-its-greatest-value`
+(SSI), closed there. As this row says, no reader takes the answer for an
+exclusion. So the variant is renamed `NotWithin`, which is what the reading
+shows, and no answer changes. Reading it undecided, as **Next** proposes,
+would make the sweep decline a cell that it halves today.

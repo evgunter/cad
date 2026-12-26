@@ -62,3 +62,18 @@ Rule 10's lines for single-reviewed units.
   and a marker whose site had gone. The review did not raise it, and the
   orchestrator merged on a compile check, with `scripts/run-gates.sh` not
   run.
+- **2026-12-26, PR 11129** (SCALAR, M). Its gate refused sound unions of plain
+  solids whose joined faces share a rim and no area, where one of them passes a
+  point of that rim twice: 30 of 11,520 random orders, until PR 11305. Three
+  slow rows were red on main from its merge: two of `sweep`'s notch, for the
+  same reason, and a seat's row in `topo` whose own expectation was wrong. The
+  review asked whether anything sound newly refuses, and found another class
+  that did; its grid had no face that meets a point twice. Nobody ran the slow
+  rows. Four lint gates were red as well, until PR 11269.
+- **2026-12-26, PR 11219** (SCALAR, M). It refused sound bodies that rest on a
+  plate at one point beside a corner on record, with nothing left to record: a
+  disc on its rim, a ball, a leaning ring, until PR 11319. No row went red,
+  because the rows' helper dropped every undecided pair. The first review
+  found one sound body newly refused, a ring on its lowest circle, and none of
+  these. The count that found them had been promised in the PR's body, and was
+  taken after the merge.

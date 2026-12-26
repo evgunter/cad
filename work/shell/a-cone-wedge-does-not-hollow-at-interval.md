@@ -21,7 +21,7 @@ Both shapes the unit reads refuse so, as stated and off the dyadic grid (each di
 - `sf2b_r2_probes`' wedge: `r0 = 4/64`, `r1 = 2/64`, `h = 8/64`, a quarter turn, `t = 1/128`;
 - `shell7_seam_corner`'s frustum: `r0 = 1`, `r1 = 0.5`, `h = 2`, three quarters of a turn, `t = 0.05`.
 
-Each cavity's meridian caps lie off the axis, so each meets the cavity's cone in a hyperbola, a rational quadratic; an enclosure the width of the whole wedge suggests that arc read at a wide parameter (`work/nurbs/nurbs-curve-interval-eval-loses-the-partition-of-unity-over-a-wide-t.md`), not traced.
+Each cavity's meridian caps lie off the axis, so each meets the cavity's cone in a hyperbola, a rational quadratic; an enclosure the width of the whole wedge suggests that arc read at a wide parameter (`work/curve/nurbs-curve-interval-eval-loses-the-partition-of-unity-over-a-wide-t.md`), not traced.
 
 ## Pinned
 

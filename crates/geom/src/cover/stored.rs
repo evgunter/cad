@@ -28,7 +28,7 @@ use crate::{Curve3, Surface};
 /// **What a stored point is**, for the refusal that names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoredPoint {
-    /// A sphere's, a torus's, a spindle's, a circle's, an ellipse's or a
+    /// A sphere's, a spheroid's, a torus's, a spindle's, a circle's, an ellipse's or a
     /// spiric's torus's stored centre.
     Centre,
     /// A cylinder's stored axis point.
@@ -130,6 +130,10 @@ impl<T: Real> Surface<T> {
             Self::Cone { .. } => StoredExtent::NONE,
             Self::Sphere { frame, radius } => {
                 StoredExtent::one(Centre, frame.origin(), radius.get())
+            }
+            // The ball about the centre that holds it.
+            Self::Spheroid { frame, radii } => {
+                StoredExtent::one(Centre, frame.origin(), radii.greatest())
             }
             Self::Torus { frame, ring } => StoredExtent::one(
                 Centre,
