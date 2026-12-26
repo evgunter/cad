@@ -221,6 +221,7 @@ pub mod euler_ring;
 pub(crate) mod euler_theorem;
 pub(crate) mod face_balls;
 pub(crate) mod face_boundary;
+pub(crate) mod gate_measure;
 pub mod face_boxes;
 pub mod face_normal;
 pub(crate) mod face_reach;
