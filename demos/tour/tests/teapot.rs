@@ -19,6 +19,19 @@ use pncad::select::{face_carrier_kind, face_frame, select};
 use pncad::topo::readback::euler_counts;
 use pncad::topo::{AtRestBody, ShellRole, WedgeReach, edge_faces};
 
+/// The scene's document without its union, and without the spout where
+/// `spout` is false, since the spout is most of what an evaluation costs.
+fn parts(spout: bool, tol: Tol) -> Recipe {
+    let mut r = build_doc(tol);
+    let dropped = [r.teapot, r.spout, r.spout_loft];
+    for id in &dropped[..if spout { 1 } else { 3 }] {
+        r.doc = apply(&r.doc, &DocEdit::DeleteNode { id: *id }, tol)
+            .expect("nothing left reads the node")
+            .doc;
+    }
+    r
+}
+
 /// `body`'s volume and area at the tour's printed precision, and the
 /// volume's half-width.
 fn measured(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64, f64) {
@@ -81,12 +94,18 @@ fn pot_inside(d: f64) -> (f64, f64) {
 /// The pot, sealed and opened: the wall and the cavity at their closed
 /// forms, one shell once it is open, and the sealed one's cavity kept
 /// through STEP.
-fn the_pot_is_a_wall_about_a_cavity(
-    r: &Recipe,
-    sealed: RecipeNodeId,
-    ev: &Evaluation<f64>,
-    tol: Tol,
-) {
+#[test]
+fn the_pot_is_a_wall_about_a_cavity_and_opens_at_its_mouth() {
+    let tol = Tol::witness();
+    let mut r = parts(false, tol);
+    let wall = Formula::literal(WALL, Dimension::Length).expect("a length");
+    let sealed = insert(
+        &mut r.doc,
+        Node::shell(Operand::output(r.solid_pot, 0), wall, Vec::new()),
+        tol,
+    );
+    let ev = &eval(&r.doc, tol);
+
     let mouth = mouth(&r.doc, r.solid_pot, tol);
     assert_eq!(
         face_carrier_kind(ev, r.solid_pot, &mouth),
@@ -130,7 +149,12 @@ fn the_pot_is_a_wall_about_a_cavity(
 
 /// The lid at its closed form before its rims are rolled, and each roll
 /// the torus whose tube is a ball resting on the rim's two walls.
-fn the_lid_rolls_its_three_rims(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
+#[test]
+fn the_lid_rolls_its_three_rims() {
+    let tol = Tol::witness();
+    let r = parts(false, tol);
+    let ev = &eval(&r.doc, tol);
+
     let dome_r = (R_NECK).hypot(Y_FLANGE - DOME_C);
     let skirt = frustum(R_FLANGE, R_NECK, Y_FLANGE - LID_BASE);
     let dome = zone(dome_r, DOME_C, Y_FLANGE, Y_KNOB);
@@ -209,6 +233,22 @@ fn the_spout_stands_on_its_spine(r: &Recipe, ev: &Evaluation<f64>, bend: f64) {
     }
 }
 
+/// The spout stands on its spine at its own bend and at another one: one
+/// edit of `spout_bend` moves every section.
+#[test]
+fn one_edit_bends_the_spout() {
+    let tol = Tol::witness();
+    let r = parts(true, tol);
+    the_spout_stands_on_its_spine(&r, &eval(&r.doc, tol), SPOUT_BEND);
+    let bend = PI / 3.0;
+    let edit = DocEdit::SetVarValue {
+        var: VarName::from_static("spout_bend").into(),
+        value: FreeValue::Continuous(bend),
+    };
+    let bent = apply(&r.doc, &edit, tol).expect("the bend is edited").doc;
+    the_spout_stands_on_its_spine(&r, &eval(&bent, tol), bend);
+}
+
 /// The kernel's enclosure of the spout's volume holds the volume read
 /// off its own walls by a dense quadrature, and that is the straightened
 /// spout's to the loft's fit.
@@ -216,7 +256,12 @@ fn the_spout_stands_on_its_spine(r: &Recipe, ev: &Evaluation<f64>, bend: f64) {
 /// Bending a tube about a spine through its sections' centroids changes
 /// no volume, so the straight spout is a cone frustum less its bore. The
 /// loft's walls are cubic between sections, and miss the bent tube.
-fn the_spout_holds_its_walls_volume(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
+#[test]
+fn the_spout_holds_its_walls_volume() {
+    let tol = Tol::witness();
+    let r = parts(true, tol);
+    let ev = &eval(&r.doc, tol);
+
     let spout = body_at(ev, r.spout, tol);
 
     let annulus = |r: f64| PI * r * r * (1.0 - SPOUT_BORE * SPOUT_BORE);
@@ -231,26 +276,34 @@ fn the_spout_holds_its_walls_volume(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) 
     // Two reference points agree where the shell the rule walks is closed.
     let walls = |order| {
         let about = [[0.0; 3], [0.3, 0.5, -0.4]];
-        let v = demo_tour::patch_quadrature::measure(&spout, order, &about, cap).volume;
+        let m = demo_tour::patch_quadrature::measure(&spout, order, &about, cap);
+        let v = &m.volume;
         close("the volume about another point", v[1], v[0], 1e-9 * v[0]);
-        v[0]
+        (v[0], m.area)
     };
-    let (coarse, own) = (walls(12), walls(24));
+    let ((v_coarse, a_coarse), (own, own_area)) = (walls(12), walls(24));
 
-    let bracket = pncad::topo::validate_geometric_certificate(&spout, tol)
+    let m = pncad::topo::validate_geometric_certificate(&spout, tol)
         .expect("tier 3")
         .measure(demo_tour::printed())
         .expect("the spout measures")
-        .enclosure
-        .enclosure()
-        .volume
-        .expect("a certified volume");
-    let err = (own - coarse).abs();
+        .enclosure;
+    close(
+        "the spout's volume, against its own walls'",
+        own,
+        m.volume,
+        m.volume_pad + (own - v_coarse).abs(),
+    );
+    close(
+        "the spout's area, against its own walls'",
+        own_area,
+        m.surface_area,
+        m.area_pad + (own_area - a_coarse).abs(),
+    );
     assert!(
-        bracket.lo() - err <= own && own <= bracket.hi() + err,
-        "the walls' own volume {own} (to {err:e}) is outside [{}, {}]",
-        bracket.lo(),
-        bracket.hi()
+        m.volume_pad < 1e-3 * own,
+        "the volume's enclosure is narrow: ± {:e} of {own}",
+        m.volume_pad
     );
 
     // A cubic spline over steps `h` misses a circle by `5/384 h^4` of its
@@ -290,7 +343,12 @@ fn handle_overlap() -> f64 {
 /// The handle at its closed form, each root wholly inside the pot's
 /// wall: its end under the belly's outside all over, and no point of it
 /// in the cavity.
-fn the_handles_roots_end_inside_the_wall(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
+#[test]
+fn the_handles_roots_end_inside_the_wall() {
+    let tol = Tol::witness();
+    let r = parts(false, tol);
+    let ev = &eval(&r.doc, tol);
+
     let sweep = PI + 2.0 * HANDLE_OVER;
     let (v, a, _) = measured("the handle", &body_at(ev, r.handle, tol), tol);
     let disc = PI * HANDLE_TUBE * HANDLE_TUBE;
@@ -311,37 +369,6 @@ fn the_handles_roots_end_inside_the_wall(r: &Recipe, ev: &Evaluation<f64>, tol: 
             "the root reaches the cavity at {phi}"
         );
     }
-}
-
-/// Each part at its closed form, and the spout again at another bend: one
-/// edit of `spout_bend` moves every one of its sections.
-#[test]
-fn each_part_holds_its_closed_form_and_one_edit_bends_the_spout() {
-    let tol = Tol::witness();
-    let mut r = build_doc(tol);
-    r.doc = apply(&r.doc, &DocEdit::DeleteNode { id: r.teapot }, tol)
-        .expect("nothing reads the union")
-        .doc;
-    let wall = Formula::literal(WALL, Dimension::Length).expect("a length");
-    let sealed = insert(
-        &mut r.doc,
-        Node::shell(Operand::output(r.solid_pot, 0), wall, Vec::new()),
-        tol,
-    );
-    let ev = eval(&r.doc, tol);
-    the_pot_is_a_wall_about_a_cavity(&r, sealed, &ev, tol);
-    the_lid_rolls_its_three_rims(&r, &ev, tol);
-    the_handles_roots_end_inside_the_wall(&r, &ev, tol);
-    the_spout_holds_its_walls_volume(&r, &ev, tol);
-    the_spout_stands_on_its_spine(&r, &ev, SPOUT_BEND);
-
-    let bend = PI / 3.0;
-    let edit = DocEdit::SetVarValue {
-        var: VarName::from_static("spout_bend").into(),
-        value: FreeValue::Continuous(bend),
-    };
-    let bent = apply(&r.doc, &edit, tol).expect("the bend is edited").doc;
-    the_spout_stands_on_its_spine(&r, &eval(&bent, tol), bend);
 }
 
 /// The farthest of `stations` from the points of `carrier` at 4001
@@ -365,10 +392,19 @@ fn sampled_run(carrier: &Curve3<f64>, (t0, t1): (f64, f64), stations: &[Point3<f
 /// Each run of the spout's walls from a seam that the pot's wall cut
 /// short is read off the seam's whole curve, and not off the piece that
 /// is left: at most what the walls' stations show sampled against the
-/// whole curve, and at least 98 hundredths of it. In 8 of the 44 runs
+/// whole curve, and at least 98 hundredths of it. In 8 of the 32 runs
 /// the piece alone reads over a twentieth more.
-fn seams_run_from_their_whole_curves(joined: &AtRestBody<f64>, tol: Tol) {
-    let geometric = pncad::topo::geometric(joined, tol).expect("tier 3");
+///
+/// A seam is cut short by a length. The join's section curves end within
+/// a rounding of their domains, and are not counted.
+#[test]
+fn the_spouts_seams_run_from_their_whole_curves() {
+    let tol = Tol::witness();
+    let mut r = parts(true, tol);
+    let members = Bodies::spelled(vec![r.pot.into(), r.spout.into()]);
+    let joined = insert(&mut r.doc, Node::Union { members }, tol);
+    let joined = body_at(&eval(&r.doc, tol), joined, tol);
+    let geometric = pncad::topo::geometric(&joined, tol).expect("tier 3");
     let (mut short, mut over) = (0, 0);
     let body = geometric.body();
     let wedges = WedgeReach::for_runs(body);
@@ -380,7 +416,10 @@ fn seams_run_from_their_whole_curves(joined: &AtRestBody<f64>, tol: Tol) {
             continue;
         };
         let domain = spline.domain();
-        if span == domain {
+        let cut = [(domain.0, span.0), (span.1, domain.1)]
+            .into_iter()
+            .any(|(a, b)| (carrier.eval(b) - carrier.eval(a)).norm() > 1e-6);
+        if !cut {
             continue;
         }
         let faces = edge_faces(body, edge);
@@ -405,7 +444,7 @@ fn seams_run_from_their_whole_curves(joined: &AtRestBody<f64>, tol: Tol) {
     }
     assert_eq!(
         (short, over),
-        (44, 8),
+        (32, 8),
         "runs from a seam cut short, and those its piece alone over-reads"
     );
 }
@@ -470,6 +509,4 @@ fn the_pot_joins_its_spout_and_its_handle() {
         v + s - pot,
         all_pad + pad + s_pad + 1e-12 * all,
     );
-
-    seams_run_from_their_whole_curves(&body_at(&ev, with_spout, tol), tol);
 }

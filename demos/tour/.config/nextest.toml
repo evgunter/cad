@@ -25,6 +25,7 @@ not (
     test(=rim_tangent_loft::the_loft_is_valid_meshes_and_round_trips) |
     test(=rim_tangent_loft::volume_grid::the_lofts_volume_holds_its_own_quadrature_whatever_its_knots_degree_or_place) |
     test(=teapot::the_pot_joins_its_spout_and_its_handle) |
+    test(=teapot::the_spouts_seams_run_from_their_whole_curves) |
     test(=tolerance::tests::the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing) |
     test(=wall_jets::the_rim_tangent_lofts_walls_hold_against_themselves)
   )

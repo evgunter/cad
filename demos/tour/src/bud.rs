@@ -189,8 +189,7 @@ pub fn bud(tol: Tol) -> Body<f64> {
 
 /// Every edge of `body` whose two incident faces carry the surface
 /// kinds `a` and `b`, in either order — the selection said BY
-/// DESCRIPTION through the kernel query seat (finding 2;
-/// `klein::corner_edges` is the same call).
+/// DESCRIPTION through the kernel query seat (finding 2).
 pub fn rims_between(body: &Body<f64>, a: SurfaceKind, b: SurfaceKind) -> Vec<EdgeKey> {
     query::all_edges(body)
         .into_iter()

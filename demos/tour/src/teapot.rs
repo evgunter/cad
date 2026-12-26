@@ -157,7 +157,11 @@ fn pot_meridian(tol: Tol) -> ClosedLoop<f64> {
         .expect("the axis")
 }
 
-/// Which segment of [`pot_meridian`] is the mouth.
+/// Which segment of [`pot_meridian`] is the mouth, counted from 0 in the
+/// order they are drawn.
+//
+// GAP (work/profile/a-drawn-steps-segment-has-no-name-its-author-gives.md):
+// a step cannot be given a name as it is drawn, so the author counts.
 const MOUTH: usize = 3;
 
 /// The lid's meridian: underside, skirt, dome, knob, and back down the
@@ -186,7 +190,7 @@ fn lid_meridian(tol: Tol) -> ClosedLoop<f64> {
 }
 
 /// The vertices of [`lid_meridian`] whose rims are rolled: the flange's
-/// edge, the dome's foot and the knob's top.
+/// edge, the dome's foot and the knob's top, counted as [`MOUTH`] is.
 pub const LID_RIMS: [usize; 3] = [1, 2, 4];
 
 /// The scene's document, and the nodes its bodies are read off.
@@ -227,7 +231,7 @@ pub fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> Re
 /// The variables the document declares.
 const SPOUT_VARS: [(&str, Dimension, f64); 2] = [
     ("spout_bend", Dimension::Angle, SPOUT_BEND),
-    ("spout_arc", Dimension::Length, SPOUT_LEN / SPOUT_BEND),
+    ("spout_radius", Dimension::Length, SPOUT_LEN / SPOUT_BEND),
 ];
 
 /// A formula that may read [`SPOUT_VARS`].
@@ -289,7 +293,7 @@ pub fn pieces_of(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId, tol: Tol) -> 
         .expect("the meridian replays")
 }
 
-/// The pot's mouth, by name.
+/// The name of the pot's mouth.
 pub fn mouth(doc: &Doc<ProfileProgram>, solid_pot: RecipeNodeId, tol: Tol) -> StableName {
     let piece = pieces_of(doc, solid_pot, tol)
         .edge(0, MOUTH)
@@ -297,7 +301,7 @@ pub fn mouth(doc: &Doc<ProfileProgram>, solid_pot: RecipeNodeId, tol: Tol) -> St
     band(solid_pot, piece)
 }
 
-/// The lid's rim at `vertex` of its meridian, by name.
+/// The name of the lid's rim at `vertex` of its meridian.
 pub fn lid_rim(
     doc: &Doc<ProfileProgram>,
     sharp_lid: RecipeNodeId,
@@ -315,13 +319,14 @@ pub fn lid_rim(
 /// bends toward its `y`.
 ///
 /// Section `i` is the first one turned `i/6` of `spout_bend` about the
-/// arc's centre, which lies `spout_arc` up the first section's `y`:
+/// arc's centre, which lies `spout_radius` up the first section's `y`:
 /// slide the centre to the origin, spin, and slide back. So an edit of
-/// `spout_bend` runs the spout further round the same arc, or less far.
-///
-/// The arc's radius is the variable and the spine's length is not,
-/// because a formula divides by a plain number only, and the radius for
-/// a given length would be that length over an angle.
+/// `spout_bend` runs the spout further round the same arc, and makes it
+/// longer.
+//
+// GAP (work/doctail/a-formula-divides-by-a-plain-number-only.md): a spout
+// of one length however it bends has the radius `spout_length` over
+// `spout_bend`, which no formula says, so the radius is the variable.
 pub fn spout_loft(doc: &mut Doc<ProfileProgram>, tol: Tol) -> RecipeNodeId {
     for (name, dim, value) in SPOUT_VARS {
         let declare = DocEdit::DeclareVar {
@@ -349,12 +354,12 @@ pub fn spout_loft(doc: &mut Doc<ProfileProgram>, tol: Tol) -> RecipeNodeId {
             id: None,
             profile: annulus(doc, i).into(),
             station: vec![
-                slide("-spout_arc"),
+                slide("-spout_radius"),
                 StationMove::Spin {
                     about: Axis3::X,
                     by: over_spout_vars(&format!("-spout_bend * {i}/{SPOUT_STEPS}")),
                 },
-                slide("spout_arc"),
+                slide("spout_radius"),
             ],
         })
         .collect();
@@ -521,9 +526,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 The spout is a loft that bends, tapers and thins, the handle a bent tube \
                 with its roots set into the wall, and one union joins all three. The lid is \
                 drawn lifted: an exploded view, and no mate",
-        ops: "Profile -> Revolve -> Shell(the mouth, by name) for the pot; Profile x7 -> Loft \
+        ops: "Profile -> Revolve -> Shell(the mouth) for the pot; Profile x7 -> Loft \
               for the spout and Tube for the handle, each placed against the pot; \
-              Union(pot, spout, handle). Profile -> Revolve -> Fillet(three rims, by name) \
+              Union(pot, spout, handle). Profile -> Revolve -> Fillet(three rims) \
               for the lid",
         delta: DELTA,
         note: Some(format!(

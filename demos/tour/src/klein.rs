@@ -3,8 +3,8 @@
 //!
 //! - **The bulb** is the neck, the flare, the wide rim that the surface
 //!   turns back on, and the straight tube that comes up through the
-//!   rim's hole. It is one solid of revolution less another, the same
-//!   outline drawn on the two sides of the wall.
+//!   rim's hole. It is the section of its wall, turned once about the
+//!   axis.
 //! - **The loop** carries the neck over the top and down to the tube's
 //!   end: a ring swept along two arcs, each tangent to the next piece.
 //!   One arc cannot do it, since a circle is tangent to the bottle's
@@ -14,10 +14,9 @@
 //! and their union is one body. On its way down the loop passes through
 //! the flare, which any Klein bottle in space has to do somewhere.
 //!
-//! The corner between the neck and the flare is rounded in the outline
+//! The corner between the neck and the flare is rounded in the section
 //! and not by a fillet afterwards: a blend between two surfaces about
-//! one axis is itself a surface about that axis. `tests/klein.rs` holds
-//! the fillet to the same body.
+//! one axis is itself a surface about that axis.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -28,7 +27,7 @@ use pncad::geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3, Vec3};
 use pncad::prelude::{ConstructedLoop, Open, Start, circle};
 use pncad::profile::{End, SketchPlane};
 use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
-use pncad::topo::AtRestBody;
+use pncad::topo::{AtRestBody, Body};
 
 use crate::booleans::finished;
 use crate::{SceneBody, TourStop, View};
@@ -59,73 +58,88 @@ pub const ZTUBE: f64 = ZTOP - 2.0 * RLOOP;
 /// The stop's mesh tolerance.
 const DELTA: f64 = 2e-3;
 
-/// The bulb's outline as `(radius, height)`, drawn `out` from the middle
-/// of the wall: from the tube's end down the bore, round the wide rim, up
-/// the flare and the neck.
+/// The bulb's wall in section, as `(radius, height)`: from the neck's top
+/// down the wall's inside to the tube's end, and back up its outside.
 ///
-/// The rim is tangent to the bore and to the flare, so it leaves each of
-/// them the same distance below the corner that the two would meet in.
-fn outline(out: f64, flare: f64, rim: f64, tol: Tol) -> ConstructedLoop<f64> {
+/// The wide rim is tangent to the flare and to the straight tube, so it
+/// leaves each of them the same distance below the corner that the two
+/// would meet in. The surface turns inside out there: the flare's inside
+/// runs on as the tube's outside.
+fn section(flare: f64, rim: f64, tol: Tol) -> ConstructedLoop<f64> {
+    let half = WALL / 2.0;
     let low = ZNECK - rim / (flare / 2.0).tan();
     let (sin, cos) = flare.sin_cos();
-    let to_flare = End {
-        p: p2(R + rim + (rim + out) * cos, low + (rim + out) * sin),
-    };
-    Open.at(p2(0.0, ZTUBE))
-        .line_to(p2(R - out, ZTUBE), tol)
+    // Where the flare meets a rim of radius `r`.
+    let foot = |r: f64| p2(R + rim + r * cos, low + r * sin);
+    Open.at(p2(RI, ZTOP))
+        .toward(0.0, -1.0, tol)
+        .expect("down the neck")
+        .fillet(RF + half, tol)
+        .expect("the corner under the neck")
+        .toward(sin, -cos, tol)
+        .expect("down the flare")
+        .to(foot(rim - half), tol)
+        .expect("the flare's foot")
+        .tangent()
+        .arc_to(End { p: p2(RO, low) }, tol)
+        .expect("round the wide rim")
+        .line_to(p2(RO, ZTUBE), tol)
+        .expect("up the tube")
+        .line_to(p2(RI, ZTUBE), tol)
         .expect("across the tube's end")
-        .line_to(p2(R - out, low), tol)
+        .line_to(p2(RI, low), tol)
         .expect("down the bore")
         .tangent()
-        .arc_to(to_flare, tol)
-        .expect("round the wide rim")
+        .arc_to(
+            End {
+                p: foot(rim + half),
+            },
+            tol,
+        )
+        .expect("back round the rim")
         .tangent()
-        .fillet(RF - out, tol)
+        .fillet(RF - half, tol)
         .expect("the corner under the neck")
         .toward(0.0, 1.0, tol)
         .expect("up the neck")
-        .to(p2(R + out, ZTOP), tol)
+        .to(p2(RO, ZTOP), tol)
         .expect("the neck's top")
-        .line_to(p2(0.0, ZTOP), tol)
-        .expect("across the neck's top")
         .line_to(Start, tol)
-        .expect("down the axis")
+        .expect("across the neck's top")
         .into()
 }
 
-/// The solid inside [`outline`], turned about ẑ.
-pub fn turned(out: f64, flare: f64, rim: f64, tol: Tol) -> AtRestBody<f64> {
+/// The bulb, its wide rim of radius `rim` and its flare `flare` from the
+/// axis: the wall's section turned about ẑ.
+//
+// GAP: this is one solid, shelled open at the neck's top and at the tube's
+// end, with the wall's thickness said once. The shell refuses twice, and
+// `tests/klein.rs` pins both: where the rim runs smoothly into its
+// neighbours
+// (work/shell/a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding.md),
+// and at the tube's end, whose wall stands outside the face that is opened
+// (work/shell/a-wall-does-not-end-square-at-an-opening.md).
+pub fn bulb(flare: f64, rim: f64, tol: Tol) -> AtRestBody<f64> {
+    finished("the bulb", turned(section(flare, rim, tol), tol), tol)
+}
+
+/// `outline`, drawn as `(radius, height)`, turned about ẑ.
+pub fn turned(outline: ConstructedLoop<f64>, tol: Tol) -> Body<f64> {
     // The sketch's x runs along x̂ and its y up ẑ.
     let upright = SketchPlane::from_frame(RigidMotion::turned(
         Point3::origin(),
         UnitVec3::exact_x(),
         Turns::quarters(1),
     ));
-    let profile = validated(upright, vec![outline(out, flare, rim, tol)], tol)
-        .expect("the outline validates");
+    let profile = validated(upright, vec![outline], tol).expect("the outline validates");
     let axis = RevolveAxis {
         origin: p2(0.0, 0.0),
         dir: v2(0.0, 1.0),
     };
-    let solid = revolve(&profile, axis, Revolution::Full, tol).expect("the outline revolves");
-    finished("the turned outline", solid.body, tol)
-}
-
-/// The bulb, its wide rim of radius `rim` and its flare `flare` from the
-/// axis: what the outline drawn on the wall's outside holds, less what
-/// the one on its inside does.
-///
-/// GAP: this is one solid, shelled open at the neck's top and at the
-/// tube's end. The shell refuses twice (`tests/klein.rs` pins both):
-/// where the rim runs smoothly into its neighbours
-/// (`work/shell/a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding.md`),
-/// and at the tube's end, whose wall stands outside the face that is
-/// opened (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
-pub fn bulb(flare: f64, rim: f64, tol: Tol) -> AtRestBody<f64> {
-    let [outside, inside] = [WALL / 2.0, -WALL / 2.0].map(|out| turned(out, flare, rim, tol));
-    let wall = pncad::topo::subtract(&outside, &inside, tol)
-        .unwrap_or_else(|e| panic!("the bulb hollows: {e:?}"));
-    wall.body().expect("the bulb is a body").body.clone()
+    revolve(&profile, axis, Revolution::Full, tol)
+        .expect("the outline revolves")
+        .body
+        .into_body()
 }
 
 /// The loop: a ring on the neck's top, turned 270° over the top about an
@@ -164,11 +178,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         montage: true,
         story: "a Klein bottle, as a thin wall round the surface, since a body here is a \
                 solid. The bulb (the neck, the flare, the wide rim it turns back on, and the \
-                straight tube that comes up through that rim's hole) is one solid of \
-                revolution less another. The loop carries the neck over the top and down to the \
+                straight tube that comes up through that rim's hole) is the section of \
+                its wall, turned. The loop carries the neck over the top and down to the \
                 tube's end, through the flare on the way. Their union is one body",
-        ops: "revolve(Full) of one outline on each side of the wall, and the subtract of the \
-              two, for the bulb; path_sweep of a ring along two tangent turns, 270° and 90°, for the \
+        ops: "revolve(Full) of the wall's section for the bulb; path_sweep of a ring along two tangent turns, 270° and 90°, for the \
               loop; union of the two",
         delta: DELTA,
         note: Some(format!(

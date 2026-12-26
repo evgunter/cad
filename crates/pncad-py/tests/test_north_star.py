@@ -2852,10 +2852,10 @@ class TestTeapot(unittest.TestCase):
     """Tour scene `teapot` (row 28, demos/tour/src/teapot.rs):
     `shell`'s designated demo, as ONE document — a revolved pot
     hollowed by `Node.shell` and OPENED at its mouth, a revolved lid
-    whose three latitude rims roll through `Node.fillet`, a revolved
-    spout placed against the pot, a `Node.tube` handle, and the two
-    unions: the handle's builds and validates, the spout's builds or
-    refuses typed
+    whose three latitude rims roll through `Node.fillet`, a lofted
+    spout placed against the pot, a `Node.tube` handle, and a union of
+    the pot with each: the handle's builds and validates, the spout's
+    builds or refuses typed
     (`test_the_handle_join_builds_and_the_spout_join_builds_or_refuses_typed`).
 
     Every selection here is a NAME the evaluation answered: the mouth
@@ -2869,9 +2869,9 @@ class TestTeapot(unittest.TestCase):
     The oracles are the scene's own closed forms, restated here from
     the same dyadic constants — never a decimal copied out of a run.
 
-    The Rust scene pins WHERE the spout's union stops (its wall 3);
-    this row does not repeat that pin. It holds the binding's half: a
-    refusal arrives as `EvaluationError` with `kind == "boolean"`
+    The Rust scene joins all three at once, and holds the joins to their
+    operands (`demos/tour/tests/teapot.rs`). This row holds the binding's
+    half: a refusal arrives as `EvaluationError` with `kind == "boolean"`
     carrying the kernel's own DISPLAY prose, never a `Debug` dump.
     """
 
@@ -3545,7 +3545,7 @@ class TestTeapot(unittest.TestCase):
         # torus loops are carried, matched and seated; and PAST the
         # result's validation, since the vessel's chorded sphere face
         # and the handle's chorded torus face measure through the
-        # rotational lane (the Rust scene retired its wall 2 on this).
+        # rotational lane.
         self.assertTrue(ev.succeeded(handle_join))
         joined_body = ev.value(handle_join).body()
         joined_body.validate()
@@ -3559,8 +3559,7 @@ class TestTeapot(unittest.TestCase):
         self.assertLess(v_join, v_cup + v_handle)
 
         # spout union vessel: the kernel's frontier, which moves as
-        # the kernel grows (the tour's wall 3 pins where it stands). The
-        # row holds what the binding owes either way: a union that
+        # the kernel grows. The row holds what the binding owes either way: a union that
         # builds is a valid body held to the bounds the handle's is,
         # and one that refuses arrives as a typed boolean `EvaluationError`
         # whose message is prose, never a panic or a `Debug` dump.

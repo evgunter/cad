@@ -2,10 +2,15 @@
 
 use core::f64::consts::{PI, TAU};
 
+use demo_tour::booleans::finished;
 use demo_tour::klein::*;
-use pncad::geom_core::Tol;
-use pncad::topo::AtRestBody;
+use pncad::authoring::p2;
+use pncad::geom::Surface;
+use pncad::geom_core::{Tol, WorkAllowance};
+use pncad::prelude::{Open, Start};
+use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
+use pncad::topo::{AtRestBody, OffsetAxialRead, ReplaceFaceError, ShellError, shell_open};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
@@ -74,9 +79,88 @@ fn the_bottle_joins_and_cuts_to_its_volumes() {
         volume(what, body, tol)
     });
     let (v, c) = volume("the loop", &top, tol);
+    let (whole, d) = volume("the bulb", &bulb, tol);
+    assert!(
+        cut < whole - b - d - 1e-6,
+        "the loop passes through the bulb's wall: {cut} of {whole} is left"
+    );
     assert!(
         (joined - cut - v).abs() <= a + b + c + 1e-12,
         "the union {joined} less the cut {cut} is the loop's {v}"
+    );
+}
+
+/// What the bulb's outside bounds, with the neck and the tube's end
+/// closed off flat: from the tube's end down the bore, round the wide
+/// rim, up the flare and the neck, and down the axis.
+fn solid_bulb(flare: f64, tol: Tol) -> AtRestBody<f64> {
+    let (low, outer) = (ZNECK - RRIM / (flare / 2.0).tan(), RRIM + WALL / 2.0);
+    let foot = p2(R + RRIM + outer * flare.cos(), low + outer * flare.sin());
+    let outline = Open
+        .at(p2(0.0, ZTUBE))
+        .line_to(p2(RI, ZTUBE), tol)
+        .expect("across the tube's end")
+        .line_to(p2(RI, low), tol)
+        .expect("down the bore")
+        .tangent()
+        .arc_to(End { p: foot }, tol)
+        .expect("round the wide rim")
+        .tangent()
+        .fillet(RF - WALL / 2.0, tol)
+        .expect("the corner under the neck")
+        .toward(0.0, 1.0, tol)
+        .expect("up the neck")
+        .to(p2(RO, ZTOP), tol)
+        .expect("the neck's top")
+        .line_to(p2(0.0, ZTOP), tol)
+        .expect("across the neck's top")
+        .line_to(Start, tol)
+        .expect("down the axis");
+    finished("the solid bulb", turned(outline.into(), tol), tol)
+}
+
+/// `shell` does not hollow the solid bulb. Where either refusal goes, the
+/// scene's `bulb` takes the shell.
+///
+/// - At the bottle's own numbers it refuses at a smooth joint
+///   (`work/shell/a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding.md`).
+/// - At a flare of 24° the joints' rounding falls well, and it refuses
+///   to open the tube's end, whose wall stands outside the opened face
+///   (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+#[test]
+fn the_solid_bulb_does_not_shell() {
+    let tol = Tol::witness();
+    let shelled = |flare: f64, at: &[f64]| {
+        let solid = solid_bulb(flare, tol);
+        let open: Vec<_> = solid
+            .faces()
+            .filter(|&(face, _)| {
+                matches!(solid.face_surface(face), Ok(Surface::Plane { frame, .. })
+                    if at.iter().any(|z| (frame.origin().z - z).abs() < 1e-9))
+            })
+            .map(|(face, _)| face)
+            .collect();
+        assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
+        shell_open(&solid, WALL, &open, tol, WorkAllowance::ONE).map(|_| ())
+    };
+    for open in [&[][..], &[ZTOP], &[ZTUBE], &[ZTOP, ZTUBE]] {
+        let refused = shelled(FLARE, open);
+        let corner = Some(OffsetAxialRead::Corner.erased());
+        assert!(
+            matches!(&refused, Err(ShellError::Face { error, .. })
+                if matches!(&**error, ReplaceFaceError::Escalated { source }
+                    if source.predicate == corner)),
+            "open at {open:?}: {refused:?}"
+        );
+    }
+    let flare = 24.0_f64.to_radians();
+    shelled(flare, &[ZTOP]).expect("the neck alone opens");
+    assert!(
+        matches!(
+            shelled(flare, &[ZTOP, ZTUBE]),
+            Err(ShellError::NotValid { .. })
+        ),
+        "the tube's end opens"
     );
 }
 
