@@ -450,7 +450,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// holds the reading, is whole in every run.
     fn pair(&mut self, a: &Read<'_, T>, b: &Read<'_, T>) -> (CandidateRead, Option<[Cell; 2]>) {
         let ends = a.shared_ends(b);
-        let (met, fault) = crate::census::meet_unlogged_past(
+        let (met, fault) = crate::census::meet_or_apart_unlogged(
             &a.span,
             &b.span,
             Some((&ends, Some(self.normal))),

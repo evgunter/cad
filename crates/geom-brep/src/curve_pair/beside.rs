@@ -27,7 +27,9 @@
 //!
 //! **An end the spans do not share is no corner's.** Each is read past the
 //! escalation first, or nothing is shown: a span that stops within the band
-//! of the other touches it there, however near a shared end that is.
+//! of the other touches it there, however near a shared end that is. An end
+//! joined to a vertex ([`Span::joined`]) may stand off its carrier's own, so
+//! the vertex is read as well ([`named_ends_clear`]); the control nets hold it.
 //!
 //! **What the spare costs.** A piece beside a cut has only the spare to be
 //! read clear in, and is as short as it; and a point's own clearance is a
@@ -119,10 +121,35 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
         [] => stand_apart(a, b, plane, band),
         ends if parted_by_lines(a, b, ends, plane, band) => true,
         _ => {
-            past_ends(a, b, shared(|pair| pair.0), plane, band)
-                && past_ends(b, a, shared(|pair| pair.1), plane, band)
+            let (on_a, on_b) = (shared(|pair| pair.0), shared(|pair| pair.1));
+            named_ends_clear(a, b, on_a, band)
+                && named_ends_clear(b, a, on_b, band)
+                && past_ends(a, b, on_a, plane, band)
+                && past_ends(b, a, on_b, plane, band)
         }
     }
+}
+
+/// **Whether each end of `a` that is not `shared` stands past the escalation
+/// from `b`, as `a` names it** ([`Span::joined`]): from every point of `b`'s
+/// carrier on its run, and from `b`'s ends as `b` names them.
+fn named_ends_clear<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    shared: [bool; 2],
+    band: Band,
+) -> bool {
+    let named = |span: &Span<'_, T>| -> [Point3<T>; 2] { span.end_points().into() };
+    let clear = |p: Point3<T>| {
+        named(b).into_iter().all(|q| {
+            let way = || (p - q).norm();
+            any_past(BesideRead::Clear, [(BesideRead::Balls, &way)], band)
+        }) && point_clear(b, p, T::zero(), band)
+    };
+    named(a)
+        .into_iter()
+        .zip(shared)
+        .all(|(p, shared)| shared || clear(p))
 }
 
 /// **Whether `a` and `b` stand past the escalation all along**, no end of
@@ -147,8 +174,13 @@ fn stand_apart<T: geom::StoresFoot>(
             )
         }
         Err(NotApart::NotShown) => false,
-        // The points of `a` past the band of `b` leave none of `b`'s in it.
-        Err(NotApart::Unread) => past_ends(a, b, [false; 2], plane, band),
+        // The points of `a` past the band of `b` leave none of `b`'s in it,
+        // but for the ends that `b` names off its carrier.
+        Err(NotApart::Unread) => {
+            named_ends_clear(a, b, [false; 2], band)
+                && named_ends_clear(b, a, [false; 2], band)
+                && past_ends(a, b, [false; 2], plane, band)
+        }
     }
 }
 

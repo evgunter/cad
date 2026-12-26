@@ -70,8 +70,8 @@ same reader. (RESTFRONT orchestrator)
 
 ## Closed: check 9 reads two loops on every carrier
 
-Arm 6 (`validate::spans_meet`) goes through RESTFRONT's door
-(`census::meet_unlogged_past`): a pair whose method is a walk is first
+Arm 5 (`validate::spans_meet`) goes through RESTFRONT's door
+(`census::meet_or_apart_unlogged`): a pair whose method is a walk is first
 asked whether it stands apart (`geom_brep::curve_pair::apart_past_ends`),
 and any other pair is asked that where its reading refused. The list of
 carriers (`validate::reads_carrier`) is gone.
@@ -80,3 +80,6 @@ The bodies above refuse on a spline as on a circle
 (`a_wall_bowed_through_the_outline_on_a_flat_cap_is_found`), and a plate
 six metres long with a tenth of a millimetre between two splines finishes
 (`a_thin_skin_between_two_splines_finishes`).
+
+What the reading leaves is refused and never passed: two long splines a few
+bands apart (`long-splines-side-by-side-a-few-bands-apart-refuse-at-check-9`).

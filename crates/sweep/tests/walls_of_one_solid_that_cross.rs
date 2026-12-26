@@ -2,8 +2,8 @@
 //! here is wrong by construction (a hole that runs out through the plate's
 //! side, or through another hole) and has an honest twin beside it.
 //!
-//! Where a crossing reaches a planar cap along lines, circles and ellipses,
-//! two of the cap's loops meet and tier 3's check 9 refuses it. Elsewhere
+//! Where a crossing reaches a planar cap, two of the cap's loops meet and
+//! tier 3's check 9 refuses it. Elsewhere
 //! only the embedding question ([`topo::clearance::embedded`]) names it; a
 //! door that refuses such a body first answers as well.
 
@@ -197,7 +197,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, half: f64) -> AtRestBody<f64> {
 /// `body` with its one cylinder wall on `sheet`, the wall's rims on the
 /// caps `z = slope·x ± 0.5` moved with it, handed to the finish.
 fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<f64>, NotFinished> {
-    let mut body = Body::clone(body);
+    let body = Body::clone(body);
     let (wall, sense) = body
         .faces()
         .find(|(k, _)| matches!(body.face_surface(*k), Ok(Surface::Cylinder { .. })))
@@ -218,75 +218,96 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             Surface::Nurbs(std::sync::Arc::new(sheet))
         }
     };
-    let chart = Rechart::new(surface, wall, sense);
-    let carried = body
-        .carried_redescriptions(std::slice::from_ref(&chart))
-        .expect("the wall's edges carry");
-    let mut specs = Vec::new();
-    for (edge, description) in carried {
-        let key = body.get_edge(edge).unwrap().curve;
-        let stored = body
-            .get_curve_geom(key)
-            .and_then(|c| c.certified())
-            .unwrap();
-        let mut spec = stored.restated_as(description);
-        if !matches!(*spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
-            specs.push((edge, Redescription::KeepsCurve(spec.description)));
-            continue;
+    let rim = |stored: &Curve3<f64>, [start, _]: [Point3<f64>; 2]| {
+        if !matches!(stored, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+            return None;
         }
-        let (start, _) = body.edge_vertices(edge).unwrap();
-        let (_, start) = body.vertex_points().find(|(k, _)| *k == start).unwrap();
         let along = start.x > 0.0;
         let cap = if start.z - slope * start.x > 0.0 {
             0.5
         } else {
             -0.5
         };
-        spec.carrier = match sheet {
+        let (carrier, params) = match sheet {
             Sheet::Spline { knot } => {
                 let mut poles = parabola(cap).to_vec();
                 if !along {
                     poles.reverse();
                 }
-                (spec.param_start, spec.param_end) = (0.0, 1.0);
                 let rim = geom::NurbsCurve3::new(knots(2), poles, vec![1.0; 3]).unwrap();
                 let rim = knot.map_or(rim.clone(), |u| rim.insert_knot(u, 1).unwrap());
-                geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(rim)))
+                (Curve3::Nurbs(std::sync::Arc::new(rim)), (0.0, 1.0))
             }
             Sheet::Cylinder => {
                 // The parameter runs from `(1, 0)` over `y = 1` to
                 // `(−1, 0)`, or back on the reversed conic.
                 let turn = if along { 1.0 } else { -1.0 };
                 let from = if along { 0.0 } else { PI };
-                (spec.param_start, spec.param_end) = (from, from + PI);
                 let centre = Point3::new(0.0, 0.0, cap);
                 let long = (1.0 + slope * slope).sqrt();
                 let axis = Vec3::new(-slope, 0.0, 1.0) / long * turn;
-                if slope == 0.0 {
-                    geom_brep::StatedCurve::new(Curve3::circle(
-                        centre,
-                        axis,
-                        Size::fixture(1.0),
-                        Vec3::unit_x(),
-                    ))
+                let carrier = if slope == 0.0 {
+                    Curve3::circle(centre, axis, Size::fixture(1.0), Vec3::unit_x())
                 } else {
                     let major = Vec3::new(1.0, 0.0, slope) / long;
-                    geom_brep::StatedCurve::new(Curve3::Ellipse(geom::Ellipse::new(
+                    Curve3::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(centre, axis, major),
                         Size::fixture(long),
                         Size::fixture(1.0),
-                    )))
-                }
+                    ))
+                };
+                (carrier, (from, from + PI))
             }
         };
+        Some(Rim {
+            carrier,
+            params,
+            witness: Point3::new(0.0, 1.0, cap),
+        })
+    };
+    rewalled(body, vec![Rechart::new(surface, wall, sense)], rim)
+}
+
+/// A moved wall's rim: its curve, the stretch of it between the edge's two
+/// ends, and a point of it between them.
+struct Rim {
+    carrier: Curve3<f64>,
+    params: (f64, f64),
+    witness: Point3<f64>,
+}
+
+/// `body` with its walls on `charts`, handed to the finish. Each edge of
+/// theirs is asked of `rim`, by its curve and its two ends, and takes the
+/// answer's curve or keeps its own.
+fn rewalled(
+    mut body: Body<f64>,
+    charts: Vec<Rechart<f64>>,
+    rim: impl Fn(&Curve3<f64>, [Point3<f64>; 2]) -> Option<Rim>,
+) -> Result<AtRestBody<f64>, NotFinished> {
+    let carried = body
+        .carried_redescriptions(&charts)
+        .expect("the walls' edges carry");
+    let mut specs = Vec::new();
+    for (edge, description) in carried {
+        let key = body.get_edge(edge).unwrap().curve;
+        let stored = body.get_curve_geom(key).and_then(|c| c.certified());
+        let mut spec = stored.unwrap().restated_as(description);
+        let (a, b) = body.edge_vertices(edge).unwrap();
+        let ends = [a, b].map(|v| body.vertex_points().find(|(k, _)| *k == v).unwrap().1);
+        let Some(rim) = rim(&spec.carrier, ends) else {
+            specs.push((edge, Redescription::KeepsCurve(spec.description)));
+            continue;
+        };
+        spec.carrier = geom_brep::StatedCurve::new(rim.carrier);
+        (spec.param_start, spec.param_end) = rim.params;
         let EdgeDescriptionSpec::Intersection { selector, .. } = &mut spec.description else {
             panic!("a rim is its wall's crossing with a cap");
         };
-        *selector = CurveSelector::Witness(Point3::new(0.0, 1.0, cap));
+        *selector = CurveSelector::Witness(rim.witness);
         specs.push((edge, Redescription::TakesCurve(spec)));
     }
-    body.set_face_surfaces_describing(vec![chart], &specs, tol())
-        .expect("the wall moves");
+    body.set_face_surfaces_describing(charts, &specs, tol())
+        .expect("the walls move");
     topo::finish(Built::of(body), tol())
 }
 
@@ -474,11 +495,7 @@ fn a_thin_skin_between_two_splines_finishes() {
     let (from, to) = (near[0], near[near.len() - 1]);
     let outline = rect((0.0, long), (-2.0, 0.0));
     let hole = poly(&[(from.x, -1.0), (to.x, -1.0), (to.x, to.y), (from.x, from.y)]);
-    let mut body = Body::clone(&extruded(vec![outline, hole], 0.5));
-    let corners = |body: &Body<f64>, edge| {
-        let (a, b) = body.edge_vertices(edge).unwrap();
-        [a, b].map(|v| body.vertex_points().find(|(k, _)| *k == v).unwrap().1)
-    };
+    let body = Body::clone(&extruded(vec![outline, hole], 0.5));
     let stands_at = |p: Point3<f64>, q: Point3<f64>| (p.x - q.x).hypot(p.y - q.y) < 1e-9;
     let mut charts = Vec::new();
     for (knots, poles) in &walls {
@@ -512,18 +529,9 @@ fn a_thin_skin_between_two_splines_finishes() {
         let sheet = Surface::Nurbs(std::sync::Arc::new(sheet));
         charts.push(Rechart::new(sheet, wall, sense));
     }
-    let carried = body
-        .carried_redescriptions(&charts)
-        .expect("the edges carry");
-    let mut specs = Vec::new();
-    for (edge, description) in carried {
-        let key = body.get_edge(edge).unwrap().curve;
-        let stored = body.get_curve_geom(key).and_then(|c| c.certified());
-        let mut spec = stored.unwrap().restated_as(description);
-        let [start, end] = corners(&body, edge);
+    let rim = |_: &Curve3<f64>, [start, end]: [Point3<f64>; 2]| {
         if stands_at(start, end) {
-            specs.push((edge, Redescription::KeepsCurve(spec.description)));
-            continue;
+            return None;
         }
         let (knots, poles) = walls
             .iter()
@@ -537,19 +545,33 @@ fn a_thin_skin_between_two_splines_finishes() {
             rim.reverse();
         }
         let rim = geom::NurbsCurve3::new(knots.clone(), rim, vec![1.0; poles.len()]).unwrap();
-        (spec.param_start, spec.param_end) = rim.domain();
-        spec.carrier = geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(rim)));
-        let EdgeDescriptionSpec::Intersection { selector, .. } = &mut spec.description else {
-            panic!("a rim is its wall's crossing with a cap");
-        };
-        *selector =
-            CurveSelector::Witness(spec.carrier.mid_point(spec.param_start, spec.param_end));
-        specs.push((edge, Redescription::TakesCurve(spec)));
-    }
-    body.set_face_surfaces_describing(charts, &specs, tol())
-        .expect("the walls move");
-    let body = topo::finish(Built::of(body), tol()).expect("a thin skin finishes");
+        let params = rim.domain();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(rim));
+        Some(Rim {
+            witness: carrier.eval(geom_core::mid_param(params.0, params.1)),
+            carrier,
+            params,
+        })
+    };
+    let body = rewalled(body, charts, rim).expect("a thin skin finishes");
     assert_eq!(body.faces().count(), 10);
+    // The area under each wave, by trapezia, and above it the straight sides'.
+    let under = |(knots, poles): &(KnotVector, Vec<Point3<f64>>)| {
+        let wave = geom::NurbsCurve3::new(knots.clone(), poles.clone(), vec![1.0; poles.len()]);
+        let wave = Curve3::Nurbs(std::sync::Arc::new(wave.unwrap()));
+        let last = knots.domain().1;
+        let at = |k: u32| wave.eval(last * f64::from(k) / 20_000.0);
+        (0..20_000)
+            .map(|k| (at(k), at(k + 1)))
+            .map(|(p, q)| (q.x - p.x) * (p.y + q.y) / 2.0)
+            .sum::<f64>()
+    };
+    let plate = long * 2.0 + under(&walls[0]);
+    let hole = (to.x - from.x) + under(&walls[1]);
+    let got = topo::test_support::pinned_volume("the thin skin", &body, tol()).volume;
+    let want = plate - hole;
+    // A hole a tenth of the skin off its place would move it by 5e-5.
+    assert!((got - want).abs() < 1e-6, "{got} where {want} is asked");
 }
 
 /// **Where a rim's knots fall does not refuse the plate**: the spline of the

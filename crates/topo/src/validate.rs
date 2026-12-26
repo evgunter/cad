@@ -12884,7 +12884,7 @@ impl<'a, T: Decide> RingEdge<'a, T> {
 /// **Check 9's arm 5**: an edge `r` of the ring and an edge `o` of the
 /// outer loop, one of them on a carrier arm 4 has no meeting point for, in
 /// the plane with `normal`, read through the census's door
-/// ([`crate::census::meet_unlogged_past`]), which asks two questions: whether
+/// ([`crate::census::meet_or_apart_unlogged`]), which asks two questions: whether
 /// the two edges meet, and whether they are shown apart
 /// ([`geom_brep::curve_pair::apart_past_ends`]). The reader of meetings gives
 /// out on long edges close beside each other. So two shown apart are
@@ -12898,9 +12898,9 @@ fn spans_meet<T: geom::StoresFoot>(
     band: Band,
 ) -> RingOuterVerdict {
     // The two share no end: a vertex of two loops is a contact itself.
-    let ends = Some((&[][..], normal));
+    let ends = Some((&[][..], Some(normal)));
     let asked = crate::census::MeetingAsked::Whether;
-    match crate::census::meet_unlogged_past(&r.span, &o.span, ends, asked, band) {
+    match crate::census::meet_or_apart_unlogged(&r.span, &o.span, ends, asked, band) {
         (Err(_), None) => RingOuterVerdict::Disjoint,
         (met, _) => met_contact(r, o, met),
     }

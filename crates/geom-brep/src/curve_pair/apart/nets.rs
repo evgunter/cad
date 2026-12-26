@@ -24,7 +24,7 @@ use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Real, SpanLocate};
 
 /// A box: each coordinate's ends.
-pub type Box<const N: usize> = [(f64, f64); N];
+pub type Extents<const N: usize> = [(f64, f64); N];
 
 /// A piece's control point in homogeneous form, `(w·x, w)`.
 #[derive(Clone, Copy, Debug)]
@@ -63,7 +63,7 @@ impl<const N: usize> Net<N> {
     }
 
     /// The box of the nodes' points; `None` where one has no value.
-    fn bounds(&self) -> Option<Box<N>> {
+    fn bounds(&self) -> Option<Extents<N>> {
         let mut held = [(f64::INFINITY, f64::NEG_INFINITY); N];
         for node in &self.0 {
             for (side, x) in held.iter_mut().zip(node.point()) {
@@ -107,7 +107,7 @@ pub fn point(x: f64) -> Interval {
 /// **A run of a chain's pieces under one box**, halved down to the pieces.
 #[derive(Clone, Debug)]
 pub struct Run<const N: usize> {
-    bounds: Box<N>,
+    bounds: Extents<N>,
     under: Under<N>,
 }
 
@@ -141,7 +141,7 @@ impl<const N: usize> Run<N> {
 
     /// The box that holds the run.
     #[must_use]
-    pub fn bounds(&self) -> &Box<N> {
+    pub fn bounds(&self) -> &Extents<N> {
         &self.bounds
     }
 
@@ -181,7 +181,7 @@ impl<const N: usize> Run<N> {
 /// **A lower bound on the way between two boxes**, each coordinate
 /// stretched by its `arms`.
 #[must_use]
-pub fn between<const N: usize>(a: &Box<N>, b: &Box<N>, arms: [f64; N]) -> f64 {
+pub fn between<const N: usize>(a: &Extents<N>, b: &Extents<N>, arms: [f64; N]) -> f64 {
     let sum = (0..N).fold(Interval::zero(), |sum, c| {
         let (a, b) = (a[c], b[c]);
         let (from, to) = if b.0 > a.1 { (a.1, b.0) } else { (b.1, a.0) };
@@ -196,7 +196,7 @@ pub fn between<const N: usize>(a: &Box<N>, b: &Box<N>, arms: [f64; N]) -> f64 {
 /// **An upper bound on the way from any point of one box to any of the
 /// other.**
 #[must_use]
-pub fn across<const N: usize>(a: &Box<N>, b: &Box<N>) -> f64 {
+pub fn across<const N: usize>(a: &Extents<N>, b: &Extents<N>) -> f64 {
     let sum = (0..N).fold(Interval::zero(), |sum, c| {
         let far = |hi: f64, lo: f64| certified_hi(point(hi) - point(lo));
         let most = far(a[c].1, b[c].0).max(far(b[c].1, a[c].0));
@@ -316,7 +316,7 @@ pub fn search<const N: usize>(
     (a, b): (&Run<N>, &Run<N>),
     need: f64,
     mut visits: usize,
-    size: impl Fn(&Box<N>) -> f64,
+    size: impl Fn(&Extents<N>) -> f64,
     mut way: impl FnMut(&Run<N>, &Run<N>, &mut usize) -> Way,
 ) -> Result<f64, Unclear> {
     let mut least = f64::MAX;

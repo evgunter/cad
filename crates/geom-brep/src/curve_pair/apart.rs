@@ -73,7 +73,7 @@ pub(super) fn least_way<T: Decide>(
         ]
     };
     let need = band.escalate();
-    let size = |b: &nets::Box<3>| {
+    let size = |b: &nets::Extents<3>| {
         b.iter()
             .fold(0.0f64, |most, side| most.max(side.1 - side.0))
     };

@@ -330,7 +330,7 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// ([`nets::search`]); `None` where one was not found.
     fn clear(&self, need: f64, a: &Run<2>, b: &Run<2>, visits: usize) -> Option<f64> {
         let (su, sv) = self.trim.domain.size();
-        let size = |&[u, v]: &nets::Box<2>| ((u.1 - u.0) / su).max((v.1 - v.0) / sv);
+        let size = |&[u, v]: &nets::Extents<2>| ((u.1 - u.0) / su).max((v.1 - v.0) / sv);
         let way =
             |a: &Run<2>, b: &Run<2>, visits: &mut usize| Way::AtLeast(self.way(need, a, b, visits));
         nets::search((a, b), need, visits, size, way).ok()
