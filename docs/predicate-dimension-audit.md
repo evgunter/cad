@@ -329,7 +329,7 @@ should know why. They live only in an `Indeterminate.predicate`:
 The two `k_stats` doors record the escalation on the open frame but
 classify nothing, so their names are outside this table for the same
 reason the twelve `predicate` names are.
-The list is `predicate: Some("…")`, `with_predicate("…")`,
+The list is `predicate: Some("…")`, `OpenSign::named`'s argument,
 `straddle("…"` and `gate_measured("…"` over every crate's production
 code, minus every name a funnel call takes; that scan cannot see a name
 passed through a variable, a `const` or a row struct's field, so each
