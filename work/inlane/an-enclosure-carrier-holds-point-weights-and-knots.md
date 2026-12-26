@@ -332,10 +332,9 @@ plain `Interval` two equal brackets are not, and count as two:
 - Under the degree limit the surface is the same, at a degree two higher.
 - **At the limit (`EXACT_WALL_DEGREE`) it is not.** A loft whose equal angles
   keep it under the limit at a point can pass it at plain `Interval`, and past
-  it a wall is another surface. Then the box does not enclose the point's
-  loft. The same where two symbols that differ meet at one value: at that
-  value alone the point's loft has one angle fewer. Whoever lets a carrier
-  hold wide weights has to settle this first.
+  it a wall is another surface. So where the members of a box could stand on
+  both sides of the limit the loft refuses (`SkinError::WallFormUndecided`),
+  and takes neither surface for all.
 
 ## Read 2026-12-26 (nothing run)
 
