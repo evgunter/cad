@@ -2,10 +2,12 @@
 id: ssi-march-reports-a-collapsed-arm-as-too-close-to-call
 kind: issue
 title: geom-brep: the SSI march reports a transversality arm decided collapsed as SsiError::Escalated, 'too close to call'
-status: open
+status: closed
 opened: 2026-10-08
 priority: P3
 cost: E
+closed: 2026-12-26
+pr: 11490
 ---
 
 (Filed by ENCL, PR 3431: the residue of the SSI half of
@@ -75,3 +77,9 @@ The section above quotes `CertCheck::TransversalityArm`'s word as "the length it
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
 
 **2026-12-24 (tracker clean-up): banded P3.** The refusal is right and its sentence is wrong.
+
+## Closed (PR 11490, 2026-12-26)
+
+`SsiError::ArmCollapsed` tells the decided arm, and it and the escalation
+compose `DIHEDRAL_ARM_CLAUSE`; `topo::validate`'s
+`the_dihedral_arm_is_told_in_one_shape` holds both.

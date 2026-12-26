@@ -2,10 +2,12 @@
 id: step-budget-curvature-recourse-advises-loosening-beside-a-domain-lever
 kind: issue
 title: STEP_BUDGET_CURVATURE_RECOURSE advises loosening the tolerance beside a geometry lever, against D4 ¶1 (i)
-status: open
+status: closed
 opened: 2026-10-21
 priority: P3
 cost: E
+closed: 2026-12-26
+pr: 11490
 ---
 
 ## What
@@ -45,3 +47,9 @@ Found by the scan in PATHS'
 (closed by NURBS build A's `nurbs/scene-resolution-recourse`).
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
+
+## Closed (PR 11490, 2026-12-26)
+
+The ending names the geometry alone: a branch that is shorter or bends
+less takes fewer steps. It names no domain, since a user of a Boolean has
+none.
