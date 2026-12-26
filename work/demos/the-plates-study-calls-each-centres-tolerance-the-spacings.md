@@ -23,3 +23,7 @@ A reader who checks the sheet's web range against its caption finds them apart.
 `tolerance.rs` says "each hole's centre". Say it so in the other two, rename the
 constant, and take the sheet's new pin (`demos/tour/tests/mcplate.rs`). It was
 left out of the change that found it because another lane held `plate.rs`.
+
+`plate.rs` also names the two studies "stop 1" (the doc of `real_study`) and
+"stop 2" (the comment on the radii's declaration). `tolerance.rs` calls them the
+shop study and the jig study.

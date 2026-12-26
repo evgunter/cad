@@ -83,7 +83,7 @@ cut: nominal Holds Holds { measured: 4558673246493684320, bound: 455775090928999
 
     /// **The plate's verdicts hold their bits** (INTENT stage 2 test 13):
     /// the web is a definition over the distance measure, and its nominal
-    /// and sampled verdicts are pinned for the study, for the plate with
+    /// and sampled verdicts are pinned for the shop study, for the plate with
     /// its holes cut, and for the jig study ([`PINNED`], [`JIG`]). What each
     /// certified leaf of the jig study answers is held to the web's own
     /// sums, in `demo-tour certified`.

@@ -45,14 +45,9 @@ to show.
 The stop is `tolerance::rss_against_worst_case`, over `tolerance::jig_study`:
 σ = 0.01 mm on each radius, ±0.005 mm on each hole's centre, and a floor of
 0.550 mm. By hand the web's worst case is 0.530 mm and the RSS's 3σ figure
-0.554 mm, so the floor stands between them. The drive finds the corner under
-it in 41 leaves.
+0.554 mm, so the floor stands between them, and the drive has to prove the
+corner under it. That takes 41 leaves, and 146 at ε = 1e-6, where the escalation
+band is 0.01 mm wide (`jig_leaves`).
 
-The first study's own tolerances cannot carry the point, which this row did
-not see. Its spacing is a uniform ±0.05 mm on each centre and leads, and a
-uniform's 3σ is wider than its box, so its RSS reaches 0.422 mm and its worst
-case 0.440 mm: the RSS is the more careful of the two there. So the stop could
-not share that study's drive, and keeps the shop's σ with a jig's centres.
-
-At ε = 1e-6 the escalation band is 0.01 mm, and the corner's leaf is 0.0025 mm
-under the floor, so the stop says there that the corner is unresolved.
+The shop study's own tolerances cannot carry the point, which this row did not
+see (`jig_study`'s doc says why). So the stop could not share that study's drive.
