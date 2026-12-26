@@ -766,7 +766,7 @@ impl<T: Real> DraftError<T> {
                 f.write_str(" ends,")?;
                 write!(
                     f,
-                    " has no length, or runs or climbs backwards. Recourse: {}",
+                    " has no length, or runs backwards. Recourse: {}",
                     Q::Sweep.lever()
                 )
             }

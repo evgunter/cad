@@ -275,7 +275,7 @@ fn a_drafted_wall_keeps_its_round_hole() {
     let (doc, base) = block();
     let disc = editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite");
     let outline = editor_core::ProfileProgram {
-        loops: vec![disc],
+        loops: vec![disc.into()],
         ..fixture::desc(Vec::new())
     };
     let (doc, disc) = fixture::insert(doc, Node::Profile(outline));
@@ -624,14 +624,15 @@ fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
 }
 
 /// **A refusal says its walls by their document names**: the pocket's
-/// wall that runs into the block's names both, as the document does, and
-/// no kernel key. The angle that fits builds.
+/// wall that carries its side into the block's names all three, as the
+/// document does, and no kernel key. The angle that fits builds.
 #[test]
 fn a_refusal_names_its_walls_as_the_document_does() {
     // A pocket 0.1 inside the block's x = 4 wall.
     let (doc, part) = pocketed_by(block(), rect((1.0, 3.9), (1.0, 2.0)), (0.5, 3.0));
     let outside = facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
     let inside = facing(&doc, part, [-1.0, 0.0, 0.0], [3.9, 1.5, 1.0]);
+    let side = facing(&doc, part, [0.0, 1.0, 0.0], [2.0, 1.0, 1.0]);
     // From the floor, 1.5 below the top, it reaches the block's wall
     // where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
@@ -639,12 +640,12 @@ fn a_refusal_names_its_walls_as_the_document_does() {
     let (doc, draft) = fixture::insert(doc, node);
     let (error, cited) = draft_refusal(&doc, draft);
     assert!(matches!(error, DraftError::Interfere { .. }), "{error:?}");
-    assert_eq!(cited, [inside.clone(), outside.clone()]);
+    assert_eq!(cited, [inside.clone(), side.clone(), outside.clone()]);
     let text = refusal(&doc, draft).to_string();
     assert_eq!(
         text,
         format!(
-            "the draft op refused: at the draft angle {inside} runs into {outside}. Recourse: \
+            "the draft op refused: at the draft angle {inside} carries {side} into {outside}. Recourse: \
              use an angle nearer to zero, or move the neutral plane closer to where the walls \
              come together"
         )
