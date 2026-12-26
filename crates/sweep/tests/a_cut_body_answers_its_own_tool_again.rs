@@ -132,16 +132,15 @@ fn holds(
 /// (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`).
 /// Red where the operation builds: hold it as the others are then.
 fn refuses_at_the_divider(r: Result<BooleanResult<f64>, BooleanError>) {
-    assert!(
-        matches!(
-            r,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::SectorSide, _),
-                ..
-            } | BooleanError::CurvedSectorSideUnsupported { .. })
+    let at_the_divider = match &r {
+        Err(BooleanError::Escalated(asked)) => matches!(
+            asked.decision(),
+            BooleanDecision::Coincidence(Coincide::SectorSide, _)
         ),
-        "{r:?}"
-    );
+        Err(BooleanError::CurvedSectorSideUnsupported { .. }) => true,
+        _ => false,
+    };
+    assert!(at_the_divider, "{r:?}");
 }
 
 /// A ball of radius 1, by a rod through it: the cut's edges are two closed
@@ -302,11 +301,12 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
         let united = topo::union(first, second, tol);
         let stops = if tol.eps() < 1e-10 {
             matches!(
-                united,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
-                    ..
-                })
+                &united,
+                Err(BooleanError::Escalated(asked))
+                    if matches!(
+                        asked.decision(),
+                        topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _)
+                    )
             )
         } else {
             matches!(united, Err(BooleanError::SeamUnspanned { .. }))
