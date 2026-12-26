@@ -1,24 +1,26 @@
-//! **A screw's wall by a plane square to its axis**
-//! ([`crate::screw_stand::ScrewStand::Row`]): the one row of its chart at
-//! the plane's height, whole, with a certificate that is read off the row
-//! and the net's own control points (`ssi::square_row`). Nothing is
-//! searched and no cell of the wall is walked.
+//! **A screw's wall by a plane square to its axis, or a cylinder about it**
+//! ([`crate::screw_stand::ScrewStand`]): the one row of its chart at the
+//! plane's height, or the columns where its section passes the radius, each
+//! whole, with a certificate that is read off the line and the wall's net
+//! (`ssi::square_row`). Nothing is searched and no cell of the wall is
+//! walked.
 
-use geom::NurbsCurve3;
+use geom::{NurbsCurve3, Surface};
 use geom_core::interval::{add_up, max_bound, min_bound};
 use geom_core::{Band, Point3};
 
-use super::SplineImplicitPose;
+use super::{KnownAt, SplineImplicitPose};
 use crate::intersect::SectionError;
 use crate::locus_certificate::LocusCertificate;
 use crate::pair_section::{
     CarriedComponent, ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components,
     PairSection, SectionComponent, TubeRun, whole_reading_refused,
 };
-use crate::ssi::square_row::KnownRow;
+use crate::ssi::SsiError;
+use crate::ssi::square_row::{AboutAxis, KnownLine};
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
-/// The row's pieces, one for each span of its knots: the span's control
+/// The line's pieces, one for each span of its knots: the span's control
 /// points hold the piece, and a point of the component stands within `pad`
 /// of it.
 fn runs(row: &NurbsCurve3<f64>, pad: f64) -> Vec<TubeRun> {
@@ -47,29 +49,65 @@ fn runs(row: &NurbsCurve3<f64>, pad: f64) -> Vec<TubeRun> {
         .collect()
 }
 
-/// The section of `pose`, a screw's wall and a square plane, whose row is
-/// `v`, along the chart's `end` where it is one.
+/// The section of `pose`, a screw's wall and a partner that meets it in the
+/// lines known of it, one component each.
 ///
 /// # Errors
 ///
-/// The row's certificate's refusal, mapped.
+/// A line's certificate's refusal, mapped.
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
-    (v, end): (f64, Option<ChartEnd>),
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    let row = KnownRow::of(pose.net(), v, end).map_err(whole_reading_refused)?;
+    let components = (pose.known.iter())
+        .map(|known| component(&pose, known, band))
+        .collect::<Result<_, _>>()
+        .map_err(whole_reading_refused)?;
+    Ok(pose.section(Components::Counted(components)))
+}
+
+/// The component along one known line.
+fn component(
+    pose: &SplineImplicitPose<f64>,
+    known: &KnownAt<f64>,
+    band: Band,
+) -> Result<SectionComponent<f64>, SsiError> {
+    let line = KnownLine::of(pose.net(), known.at, known.end)?;
     let extent = pose.ball().certified_diameter();
-    let (certificate, pad) =
-        LocusCertificate::of_row(&row, (pose.net(), pose.plane()), extent, band)
-            .map_err(whole_reading_refused)?;
-    let runs = runs(row.curve(), pad);
-    // A row inside the chart ends on the two sides across it; one along an
+    let (certificate, pad) = match (&pose.partner, known.across) {
+        (Surface::Cylinder { frame, radius }, Some(across)) => {
+            let unread = || SsiError::UnsupportedCertificate {
+                what: "a known column of a wall that is no screw's",
+            };
+            let approx = pose.wall.approx().ok_or_else(unread)?;
+            let (net, stated) = (approx.screw_net().zip(approx.screw())).ok_or_else(unread)?;
+            let about = AboutAxis {
+                radius: radius.get(),
+                apart: crate::screw_stand::axes_apart(stated, frame),
+                across,
+            };
+            LocusCertificate::of_column(
+                &line,
+                (pose.net(), &net),
+                (&pose.partner, &about),
+                extent,
+                band,
+            )?
+        }
+        _ => LocusCertificate::of_row(&line, (pose.net(), pose.plane()), extent, band)?,
+    };
+    let runs = runs(line.curve(), pad);
+    // A line inside the chart ends on the two sides across it; one along an
     // end lies on that side.
     let side = |fixed, end| ChartReach::side(ChartSide { fixed, end });
-    let on_wall = match end {
-        Some(end) => side(ChartAxis::V, end),
-        None => side(ChartAxis::U, ChartEnd::Low).or(side(ChartAxis::U, ChartEnd::High)),
+    let (fixed, _) = line.at();
+    let across = match fixed {
+        ChartAxis::U => ChartAxis::V,
+        ChartAxis::V => ChartAxis::U,
+    };
+    let on_wall = match line.end() {
+        Some(end) => side(fixed, end),
+        None => side(across, ChartEnd::Low).or(side(across, ChartEnd::High)),
     };
     let shape = ComponentShape::Open {
         ends: ComponentEnds {
@@ -79,7 +117,7 @@ pub(super) fn section(
     };
     let (carrier, span) = (certificate.carrier().clone(), certificate.span());
     let witness = carrier.mid_point(span.0, span.1);
-    let component = SectionComponent {
+    Ok(SectionComponent {
         shape,
         winds: [false, false],
         witness: Some(witness),
@@ -89,16 +127,16 @@ pub(super) fn section(
             span,
             shape,
             certificate: Some(certificate),
+            line: Some(line.at()),
             winds: [false, false],
             pad,
-            // Each column of the wall holds one point of the component,
-            // and the witness's own is within the pad of it.
+            // Each line of the wall across this one holds one point of the
+            // component, and the witness's own is within the pad of it.
             reach: pad,
             witness,
             boxes: Vec::new(),
             runs,
         }))),
         cut_ends: None,
-    };
-    Ok(pose.section(Components::Counted(vec![component])))
+    })
 }

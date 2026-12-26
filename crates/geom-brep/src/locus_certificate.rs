@@ -71,7 +71,7 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
-use crate::ssi::square_row::KnownRow;
+use crate::ssi::square_row::{AboutAxis, KnownLine};
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. Its fields are
@@ -479,18 +479,48 @@ impl LocusCertificate<f64> {
     ///
     /// The limbs' refusal.
     pub(crate) fn of_row(
-        row: &KnownRow,
+        row: &KnownLine,
         (wall, plane): (&geom::NurbsSurface<f64>, &geom::Frame<f64>),
         extent: geom_core::Lever<geom_core::Interval>,
         band: Band,
     ) -> Result<(Self, f64), SsiError> {
-        let carrier = Curve3::Nurbs(Arc::new(row.curve().clone()));
-        let (proved, recorded) = k_stats::run_replayable(|| {
-            crate::ssi::square_row::limbs(row, (wall, plane), extent, band)
-        });
+        let limbs = || crate::ssi::square_row::limbs(row, (wall, plane), extent, band);
+        Self::of_line(row, (wall, Surface::Plane { frame: *plane }), limbs, band)
+    }
+
+    /// **The certificate of a screw's wall's column on a cylinder about its
+    /// axis** (`ssi::square_row`): the column, over its whole domain, and
+    /// how far the wall's points on the cylinder stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_column(
+        column: &KnownLine,
+        (wall, net): (
+            &geom::NurbsSurface<f64>,
+            &geom::surfaces::screw_fit::ScrewNet,
+        ),
+        (cylinder, about): (&Surface<f64>, &AboutAxis),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let limbs =
+            || crate::ssi::square_row::column_limbs(column, (wall, net, about), extent, band);
+        Self::of_line(column, (wall, cylinder.clone()), limbs, band)
+    }
+
+    /// The certificate of a known line of `wall` on `partner`, by `limbs`.
+    fn of_line(
+        line: &KnownLine,
+        (wall, partner): (&geom::NurbsSurface<f64>, Surface<f64>),
+        limbs: impl FnOnce() -> Result<(SsiCertificate, f64), SsiError>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let carrier = Curve3::Nurbs(Arc::new(line.curve().clone()));
+        let (proved, recorded) = k_stats::run_replayable(limbs);
         let (limbs, pad) = proved?;
-        let plane = Surface::Plane { frame: *plane };
-        let pair = [plane, Surface::Nurbs(Arc::new(wall.clone()))];
+        let pair = [partner, Surface::Nurbs(Arc::new(wall.clone()))];
         let search = Search {
             limbs,
             region: None,

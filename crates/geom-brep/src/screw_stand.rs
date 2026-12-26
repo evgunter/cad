@@ -9,6 +9,8 @@
 //!   one at the plane's height, or passes above or below it.
 //! - **A cylinder along the axis** meets it nowhere where it keeps outside
 //!   the farthest that the section reaches, or inside the nearest.
+//! - **A cylinder about the axis** meets it in whole columns of its chart,
+//!   one wherever the section's distance from the axis passes the radius.
 //!
 //! Two bounded parts of the pair are read by their heights along the axis
 //! alone ([`screw_parts`]): a part past an end of the wall's meets it
@@ -38,6 +40,12 @@ geom_core::decisions! {
         Square,
         /// A square plane's height above an end of the wall.
         Height,
+        /// A cylinder is about the screw's axis: how far apart the two axes
+        /// stand over the wall's heights.
+        About,
+        /// How far the wall runs past a cylinder's radius at an end of its
+        /// section.
+        Side,
         /// How far past an end of the wall's heights another run of
         /// heights along the axis starts.
         Past,
@@ -45,7 +53,7 @@ geom_core::decisions! {
 }
 
 /// How a screw's wall stands to a surface (module docs).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum ScrewStand<T> {
     /// They meet nowhere.
     Clear,
@@ -56,8 +64,23 @@ pub enum ScrewStand<T> {
         /// The end of the chart that it is, where it is one.
         end: Option<ChartEnd>,
     },
-    /// Neither is decided: they may cross in any other way.
+    /// They meet in whole columns of the wall's chart, one or more, in
+    /// order along the section.
+    Columns(Vec<ScrewColumn<T>>),
+    /// None is decided: they may cross in any other way.
     Crosses,
+}
+
+/// A column of a screw's wall that a cylinder about its axis meets it in.
+#[derive(Clone, Copy, Debug)]
+pub struct ScrewColumn<T> {
+    /// The column, in the chart.
+    pub u: T,
+    /// The end of the chart that it is, where it is one.
+    pub end: Option<ChartEnd>,
+    /// Below the sine that the wall crosses the cylinder at, over the part
+    /// of the wall that meets it about this column.
+    pub across: f64,
 }
 
 /// **How the whole of `wall`, a screw's, stands to the whole of `other`**
@@ -165,6 +188,14 @@ pub fn screw_parts<T: Decide>(
     )
 }
 
+/// The farthest that a screw's axis stands from a cylinder's, over the
+/// heights of the wall that `stated` sweeps: at one of the segment's ends.
+pub(crate) fn axes_apart<T: Real>(stated: &SweptByScrew<T>, cylinder: &geom::Frame<T>) -> T {
+    let frame = &stated.screw.frame;
+    let off = |p: Point3<T>| (p - cylinder.origin()).cross(cylinder.axis()).norm();
+    off(frame.origin()).max(off(frame.origin() + frame.axis() * stated.rise))
+}
+
 struct Standing<'a, T: Real> {
     stated: &'a SweptByScrew<T>,
     net: &'a ScrewNet,
@@ -243,17 +274,55 @@ impl<T: Decide> Standing<'_, T> {
     ) -> Result<ScrewStand<T>, Indeterminate> {
         let (frame, rise) = (&self.stated.screw.frame, self.stated.rise);
         let axis = cylinder.axis();
-        let off = |p: Point3<T>| (p - cylinder.origin()).cross(axis).norm();
-        let apart = off(frame.origin()).max(off(frame.origin() + frame.axis() * rise));
+        let apart = axes_apart(self.stated, cylinder);
         let (far, near) = (Self::bound(self.far), Self::bound(self.near));
         let slack = Self::bound(self.net.height_slack());
         let within = radius - apart - far;
         let about = near * frame.axis().dot(axis).abs() - apart - radius;
         let beside = apart - rise * frame.axis().cross(axis).norm() - far - radius;
-        Ok(if self.keeps_off(within.max(about).max(beside) - slack)? {
+        if self.keeps_off(within.max(about).max(beside) - slack)? {
+            return Ok(ScrewStand::Clear);
+        }
+        match decide_magnitude(ScrewStandRead::About, Margin::of(apart), self.band)
+            .map_err(|e| e.erased())?
+        {
+            Magnitude::Positive => return Ok(ScrewStand::Crosses),
+            Magnitude::Zero => {}
+        }
+        self.columns(radius)
+    }
+
+    /// Against a cylinder about the axis, whose radius the wall comes to.
+    fn columns(&self, radius: T) -> Result<ScrewStand<T>, Indeterminate> {
+        let found = (radius.point_value())
+            .and_then(|radius| self.net.columns_at(radius, self.band.escalate()));
+        let Some(found) = found else {
+            return Ok(ScrewStand::Crosses);
+        };
+        let mut columns = Vec::with_capacity(found.len());
+        for column in found {
+            let (mut u, mut end) = (column.u, None);
+            if let Some((high, past)) = column.end {
+                let past = Margin::of(Self::bound(past));
+                match decide(ScrewStandRead::Side, past, self.band).map_err(|e| e.erased())? {
+                    // The wall stops short of the radius.
+                    Sign::Negative => continue,
+                    Sign::Zero if high => (u, end) = (1.0, Some(ChartEnd::High)),
+                    Sign::Zero => (u, end) = (0.0, Some(ChartEnd::Low)),
+                    Sign::Positive => {}
+                }
+            }
+            let u = Self::bound(u);
+            columns.push(ScrewColumn {
+                u,
+                end,
+                across: column.across,
+            });
+        }
+        Ok(if columns.is_empty() {
             ScrewStand::Clear
         } else {
-            ScrewStand::Crosses
+            ScrewStand::Columns(columns)
         })
     }
 }

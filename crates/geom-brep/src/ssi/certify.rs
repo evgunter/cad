@@ -351,10 +351,11 @@ pub enum SsiTube {
         /// The second chart's pads along `u` and `v`, in its units.
         pad_b: (f64, f64),
     },
-    /// The wall's whole chart, for a row in a plane that the wall climbs
-    /// through at every point (`ssi::square_row`): along each column the
-    /// wall meets the plane once at most, so its arc is the only one there
-    /// is.
+    /// The wall's whole chart, for a line of it that is known before any search
+    /// (`ssi::square_row`): a row in a plane that the wall climbs
+    /// through at every point, or a column on a cylinder that the wall's
+    /// section passes through once there. Across the line the wall meets the
+    /// partner once at most, so its arc is the only one there is.
     WholeChart,
 }
 
@@ -385,7 +386,7 @@ impl geom_core::solved::net_certificate_roster::Listed for SsiCertificate {}
 #[derive(Clone, Copy, Debug)]
 pub struct SsiCertificate {
     /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]); zero where
-    /// limb 2 alone bounds the residual, off the row's own control points
+    /// limb 2 alone bounds the residual, off a known line's own numbers
     /// ([`SsiTube::WholeChart`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in

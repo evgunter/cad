@@ -97,15 +97,13 @@ const HALVINGS: u32 = 48;
 pub struct RadiusColumn {
     /// The column, on the chart.
     pub u: f64,
-    /// The most that a point of the column is off the radius, in metres.
-    pub off: f64,
     /// Below the sine that the wall crosses the cylinder of that radius
     /// about its axis at, over the part of the wall about the column that
     /// may meet it.
     pub across: f64,
     /// Where that part runs to an end of the chart: whether to the high
-    /// one, and how far short of the radius the wall stops there, in metres
-    /// (negative where it goes past it).
+    /// one, and how far past the radius the wall ends there, in metres
+    /// (negative where it stops short of it).
     pub end: Option<(bool, f64)>,
 }
 
@@ -136,13 +134,14 @@ impl ScrewNet {
     /// every other part of the wall the distance from the axis is decided
     /// off the radius, and about each column it only rises or only falls.
     /// `None` where that is not shown: the section touches the radius, runs
-    /// along it, or a number that it needs is not finite.
+    /// along it, or a number that it needs is not finite. A part of the wall
+    /// within `room` of the radius counts as one that may reach it.
     ///
-    /// A column whose part runs to an end of the chart says how far the
-    /// radius is past the wall there: it is the caller's to say whether that
-    /// is the end, and one whose radius is past the end by more is none.
+    /// A column whose part runs to an end of the chart says how far the wall
+    /// goes past the radius there: it is the caller's to say whether the
+    /// column is that end, or none where the wall stops short.
     #[must_use]
-    pub fn columns_at(&self, radius: f64) -> Option<Vec<RadiusColumn>> {
+    pub fn columns_at(&self, radius: f64, room: f64) -> Option<Vec<RadiusColumn>> {
         let (p, knots) = (DEGREE, self.knots());
         let held = points(&knots);
         let series: Vec<SpanSeries> = (p..knots.len() - p - 1)
@@ -172,10 +171,10 @@ impl ScrewNet {
                 speed: (slope.0.powi(2) + slope.1.powi(2)).sqrt(),
             }
         };
-        let sign = |x: Interval| {
-            (certified_lo(x) > 0.0)
+        let sign = |x: Interval, room: f64| {
+            (certified_lo(x) > room)
                 .then_some(true)
-                .or((certified_hi(x) < 0.0).then_some(false))
+                .or((certified_hi(x) < -room).then_some(false))
         };
         // The parts that may reach the radius, in order, each rising or
         // falling all along.
@@ -185,10 +184,10 @@ impl ScrewNet {
             let mut open = vec![((lo, hi), 0)];
             while let Some((over, depth)) = open.pop() {
                 let read = against(span, over);
-                if sign(read.off).is_some() {
+                if sign(read.off, room).is_some() {
                     continue;
                 }
-                if let Some(rising) = sign(read.rate).filter(|_| depth >= 3) {
+                if let Some(rising) = sign(read.rate, 0.0).filter(|_| depth >= 3) {
                     parts.push((Part { span, over }, rising, read));
                 } else if depth < HALVINGS {
                     let mid = point(((over.0 + over.1) / point(2.0)).middle()?);
@@ -250,7 +249,7 @@ impl ScrewNet {
         let toward = |x: Interval| if *rising { x } else { Interval::zero() - x };
         let before = toward(off(first.span, first.over.0));
         let after = toward(off(last.span, last.over.1));
-        if (!low && certified_lo(before) > 0.0) || (!high && certified_hi(after) < 0.0) {
+        if !(low || certified_hi(before) < 0.0) || !(high || certified_lo(after) > 0.0) {
             return None;
         }
         let across = run
@@ -282,20 +281,29 @@ impl ScrewNet {
             .clamp(start.middle()?, stop.middle()?);
         let end = match (low, high) {
             (true, true) => return None,
-            (true, false) => Some((false, before.middle()?)),
-            (false, true) => Some((true, -after.middle()?)),
+            (true, false) => Some((false, -before.middle()?)),
+            (false, true) => Some((true, after.middle()?)),
             (false, false) => None,
         };
-        let at_u = off(
-            held.0.span,
-            point(u) - (place(held.0.span, Interval::zero())),
+        (across.is_finite() && across > 0.0).then_some(RadiusColumn { u, across, end })
+    }
+
+    /// **The most that a point of the wall's column `u` is off a cylinder
+    /// of `radius` about the axis**, in metres: not finite where a number
+    /// that it needs is not, or `u` is off the chart.
+    #[must_use]
+    pub fn off_radius(&self, u: f64, radius: f64) -> f64 {
+        let (p, knots) = (DEGREE, self.knots());
+        let Some(k) = (p..knots.len() - p - 1).find(|&k| knots[k] <= u && u <= knots[k + 1]) else {
+            return f64::INFINITY;
+        };
+        let mid = point(bracket_mid((knots[k], knots[k + 1])));
+        let q = at(
+            &piece_series(&points(&knots), k, &self.section[k - p..=k], mid),
+            point(u) - mid,
         );
-        let off = certified_hi(at_u.abs());
-        (off.is_finite() && across.is_finite() && across > 0.0).then_some(RadiusColumn {
-            u,
-            off,
-            across,
-            end,
-        })
+        let r = (q.0.powi(2) + q.1.powi(2)).sqrt() * self.turn().square_range.sqrt();
+        let slack = point(self.net_sup) + r * point(self.skew()) * point(2.0);
+        certified_hi((r - point(radius)).abs() + slack)
     }
 }
