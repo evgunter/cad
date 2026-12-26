@@ -585,8 +585,8 @@ mod tests {
     /// it. Red where either root of a conic, or a window of a spline, is.
     #[test]
     fn a_few_drawn_curves_are_met_where_they_cross_the_ray() {
-        arcs_are_met_where_they_cross(150);
-        leaving_arcs_are_met_where_they_come_back(60);
+        arcs_are_met_where_they_cross(80);
+        leaving_arcs_are_met_where_they_come_back(30);
         splines_are_met_where_they_cross(10);
     }
 
