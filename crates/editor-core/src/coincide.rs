@@ -99,7 +99,8 @@
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
-//! row is left. A node's row on a part is not replayed, and a row at
+//! row is left, and for a tangency, whose traced face may be a part's: the
+//! part's document says what swept it. A node's row on a part is not replayed, and a row at
 //! rest between two of a part's pieces is neither walked nor replayed
 //! ([`Unreplayed::ThroughAPart`]).
 

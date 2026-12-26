@@ -63,7 +63,7 @@ use pncad::document::{
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
     Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
     OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
+    RunOf, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -6590,9 +6590,11 @@ impl DocSession {
         self.require_kind(profile, NodeKindWanted::Profile)?;
         self.require_kind(path, NodeKindWanted::Path)?;
         let node = Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading,
+            section: profile.into(),
+            motion: SweepMotion::Path {
+                path: path.into(),
+                heading,
+            },
         };
         Ok(creating(move |run| run.insert(node)))
     }
