@@ -3,8 +3,9 @@
 //! **A joint at a spline net's collapsed side** (DESIGN `[extensibility]`):
 //! where the side is one stored point the channel along it is free and
 //! the element is the identity, and where its two ends are one ulp
-//! apart the side is regular and the joint's chart gap, a whole span
-//! along it, refuses.
+//! apart the side is regular: the joint's chart gap, a whole span along
+//! it, is not shown closed, nor shown open by a side that short, and the
+//! joint is undecided.
 
 use super::{ChartPeriods, DescribedChart, PinMiss, decide_plain_joint};
 use crate::joint::JointElement;
@@ -40,7 +41,7 @@ fn joint(surface: &Surface<f64>, pole: Point3<f64>) -> Result<JointElement, PinM
 
 /// The pole at (1, 1, 0); one ulp off, the column's top a ulp along `x`.
 #[test]
-fn a_joint_on_a_collapsed_side_is_the_identity_and_one_ulp_off_it_is_a_gap() {
+fn a_joint_on_a_collapsed_side_is_the_identity_and_one_ulp_off_it_is_undecided() {
     let pole = Point3::new(1.0, 1.0, 0.0);
     let one = triangle(pole, pole);
     assert!(
@@ -55,9 +56,9 @@ fn a_joint_on_a_collapsed_side_is_the_identity_and_one_ulp_off_it_is_a_gap() {
         "one ulp apart: no singular point"
     );
     assert!(
-        matches!(joint(&apart, pole), Err(PinMiss::Discontinuity)),
-        "one ulp apart: the chart gap refuses, read {:?}",
-        joint(&apart, pole).ok()
+        matches!(joint(&apart, pole), Err(PinMiss::Escalated(..))),
+        "one ulp apart: not the identity, and no gap shown, read {:?}",
+        joint(&apart, pole)
     );
 }
 
@@ -203,7 +204,7 @@ fn a_joint_along_or_across_two_adjacent_collapsed_sides_is_the_identity() {
 /// undecided, refuses as unbuilt, [`super::SingularMiss::ClosedSide`]:
 /// the turn about the point and the face's side of it have no spline
 /// reading yet
-/// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+/// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
 #[test]
 fn a_collapsed_side_along_a_closed_channel_keeps_what_its_gap_decides() {
     use crate::joint::Deck;

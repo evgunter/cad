@@ -571,7 +571,7 @@ pub(crate) fn carrier<P: crate::program::ProfilePayload>(
 
 /// **Whether `step` of the profile `sweep` sweeps is a circle form**,
 /// whose pieces are arcs of one carrier: the loops
-/// [`crate::LoopProgram::carrier_radius`] answers one radius for.
+/// [`crate::LoopEntry::carrier_radius`] answers one radius for.
 fn on_one_carrier(doc: &crate::ProfileDoc, sweep: RecipeNodeId, step: &crate::StepId) -> bool {
     let (Some(Node::Extrude { profile, .. }) | Some(Node::Revolve { profile, .. })) =
         doc.node(sweep)

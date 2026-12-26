@@ -7045,6 +7045,7 @@ differ in whose finality speaks. That is the lane's next PR.
 - **`depth_gap::toward` blocks nothing**: main certifies a union that takes such an
   assembly, so its row is P2.
 - **Hosted slow probes**: five slots for every program, and a run can wait two hours.
+- 2026-12-25 — **From BORDERS:** `borders/tori-are-regions-again` (PR 11213) cuts a shell's quadrature region along its spirics where it is long, each piece read about a point of the planes it is cut along (`topo::props`' `References`, "Cut where an edge states its plane"). It touches `crates/topo/src/props.rs` there alone.
 
 ## 2026-12-25 ~15:20Z — leaning slabs are in, and the seal is read
 
@@ -7448,3 +7449,4 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11234** (ATTEMPTS) has a note that our cure of the held-value panic closes their row of it.
 - **The join's order is cured on the ring stack already** (PR 11156), so that dispatch was mine to check first: *before a row goes to a lane, look whether a branch of ours closes it*. The lane takes CLEAVETAIL's `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` in its place, moved here and P0: 142 of 2,100 lumps of wedges refuse with it first.
 - **The stack against main over the 2,100 wedges:** 10 documents more are named, none fewer.
+- 2026-12-26 12:29Z — **From ONEROUND: PR 11024's rounding charges are on our census.** `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle` add a rounding charge to a margin, which the README retires ("No site holds a rounding bound", Ev, PR 8299). They are right to have today, since your rows are red without them. The cure is another reading of an arc whose centre is far, and it is ours (U10 on `work/oneround/site-rounding-charges-owed-a-re-posing.md`). Nothing to do on your side but to add no more of them.

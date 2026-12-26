@@ -2,10 +2,12 @@
 id: main-red-a-section-edge-in-either-sense-misses-its-volume-pad-at-1e-6
 kind: issue
 title: main red at 1e-6: an imported section edge's wedge has a volume pad wider than its row allows
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-24
+branch: importgate/section-pad-bar
 ---
 
 `a_section_edge_imports_in_either_sense`
@@ -25,3 +27,9 @@ that scales with ε (`topo::test_support::pinned_resolution`).
 
 The row's bound on the pad read off the run's ε, as the reading's target is,
 or a reading at 1e-6 that meets `1e-6` of the volume.
+
+## Closed (2026-12-24)
+
+The pad follows ε by design, and the test's bar follows it now:
+`work/importgate/a-section-edge-imports-row-is-red-at-1e-6-on-its-volume-pad.md`
+has the numbers.

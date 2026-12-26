@@ -342,11 +342,10 @@ class TestAListLeavesOutMembers(unittest.TestCase):
         doc = Doc()
         doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(2)))
         one = box(doc)
-        i = index(doc, "i", 3)
-        j = index(doc, "j", doc.parse_formula("n"), after=i)
         pitch = Formula.length_in(PITCH, m)
-        grid = doc.insert(Node.grid((i, "x", pitch), (j, "y", pitch), one, doc.space(one)))
-        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
+        grid = doc.grid(
+            (3, "x", pitch), (doc.parse_formula("n"), "y", pitch), one, doc.space(one)
+        )
         volume = mass_of(evaluate(doc), one).volume
         rows = {
             "one row": (doc.insert(Node.union([grid[1].less()])), lambda n: n),
@@ -528,6 +527,9 @@ class TestTheCountIsTheIndexs(unittest.TestCase):
 
 class TestTheGridAndTheRing(unittest.TestCase):
     def test_a_grid_is_indexed_outer_then_inner(self):
+        """The binder is written edit by edit, which is the public form
+        under `Doc.each`: `VarDecl.index`, the second `after` the first,
+        then `DocEdit.set_yields`."""
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
@@ -554,13 +556,13 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(
-            Node.circular_pattern(
-                doc, k, block, doc.space(block), (axis, axis), step=Formula.angle_in(90, deg)
-            )
+        step = Formula.angle_in(90, deg)
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(
+                Node.circular_pattern(doc, k, block, doc.space(block), (axis, axis), step=step)
+            ),
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
         group = doc.insert(Node.union(ring))
         self.assertEqual(mass_of(evaluate(doc), group).volume, 4.0)
 
@@ -568,9 +570,12 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis)))
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(
+                Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis))
+            ),
+        )
         group = doc.insert(Node.union(ring))
         ev = evaluate(doc)
         self.assertEqual(len(ev.value(ring).bodies()), 4)
@@ -582,16 +587,19 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), axis))
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), axis)),
+        )
         group = doc.insert(Node.union(ring))
         ev = evaluate(doc)
         self.assertEqual(len(ev.value(ring).bodies()), 4)
         self.assertEqual(mass_of(ev, group).volume, 4.0)
         self.assertEqual(doc.recognise(ring).kind, "circular")
         with self.assertRaises(TypeError):
-            Node.circular_pattern(doc, k, block, doc.space(block), axis, count=4, slide=1 * m)
+            Node.circular_pattern(
+                doc, VarName("k"), block, doc.space(block), axis, count=4, slide=1 * m
+            )
 
     def test_a_ring_takes_exactly_one_spacing(self):
         doc = Doc()
@@ -627,17 +635,13 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         frame = own_frame(doc, block, (2.0, -0.5, 0.0), (3.0, -0.5, 0.0))
-        k = index(doc, "k", COUNT)
-        row = doc.insert(
-            Node.linear_pattern(
-                k,
-                block,
-                doc.space(block),
-                [(RoleRead(frame, "x"), Formula.length_in(PITCH, m))],
-                across=["y", "z"],
-            )
+        row = doc.linear_pattern(
+            COUNT,
+            block,
+            doc.space(block),
+            [(RoleRead(frame, "x"), Formula.length_in(PITCH, m))],
+            across=["y", "z"],
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(row)]))
         group = doc.insert(Node.union(row))
         self.assertEqual(mass_of(evaluate(doc), group).volume, float(COUNT))
         seen = doc.recognise(row)
@@ -650,9 +654,12 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis)))
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(
+                Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis))
+            ),
+        )
         seen = doc.recognise(ring)
         self.assertEqual(seen.kind, "circular")
         self.assertEqual(seen.steps, [])
@@ -661,21 +668,17 @@ class TestTheReadSide(unittest.TestCase):
     def test_a_grid_is_recognised_as_a_grid(self):
         doc = Doc()
         cube = box(doc)
-        i = index(doc, "i", 2)
-        j = index(doc, "j", 3, after=i)
-        grid = doc.insert(
-            Node.grid(
-                (i, "x", Formula.length_in(PITCH, m)),
-                (j, "y", Formula.length_in(PITCH, m)),
-                cube,
-                doc.space(cube),
-            )
+        grid = doc.grid(
+            (2, "x", Formula.length_in(PITCH, m)),
+            (3, "y", Formula.length_in(PITCH, m)),
+            cube,
+            doc.space(cube),
+            name=VarName("i"),
         )
-        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
         seen = doc.recognise(grid)
         self.assertEqual(seen.kind, "grid")
         self.assertEqual(doc.var_name(seen.index), VarName("i"))
-        self.assertEqual(doc.var_name(seen.inner_index), VarName("j"))
+        self.assertEqual(doc.var_name(seen.inner_index), VarName("i1"))
         self.assertEqual([axis for axis, _ in seen.steps], ["x"])
         self.assertEqual([axis for axis, _ in seen.inner_steps], ["y"])
         self.assertIsNone(seen.step)

@@ -16,6 +16,7 @@ use topo::{
     ValidationError, VertexKey,
 };
 
+use crate::census_asks_support;
 use crate::line_contact_support::circle;
 
 fn tol() -> Tol {
@@ -200,14 +201,163 @@ fn a_ball_on_a_slab_edge_is_read_at_its_touch_point() {
     assert_eq!(reads(&body, &balls, Cell::Edge(edge)), ["Confirmed"]);
 }
 
-/// Tier 3′'s findings on `body` beside `pairs`' records, but for the
-/// curved faces in reach that it leaves undecidable whatever the records.
-fn findings(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<ValidationError> {
-    let mut found = topo::validate_pseudomanifold(body, &records(body, pairs), tol())
+/// Tier 3′'s findings on `body` beside `pairs`' records.
+fn all_findings(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<ValidationError> {
+    topo::validate_pseudomanifold(body, &records(body, pairs), tol())
         .err()
-        .unwrap_or_default();
-    found.retain(|e| !matches!(e, ValidationError::CensusUndecidable { .. }));
-    found
+        .unwrap_or_default()
+}
+
+/// [`all_findings`], but for the pairs in reach that it leaves unread, which
+/// [`unread`] names.
+fn findings(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<ValidationError> {
+    census_asks_support::read(all_findings(body, pairs))
+}
+
+/// The pairs that [`all_findings`] leaves unread.
+fn unread(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<String> {
+    census_asks_support::unread(body, &all_findings(body, pairs))
+}
+
+/// How far along a curve that bends as a half-unit circle a touch can be from
+/// a point of it that stands within ε: from on the point to nearly the
+/// farthest, as the point's height.
+fn heights_within() -> [f64; 5] {
+    let e = tol().eps();
+    [0.0, 6.0 * e * e, 60.0 * e * e, 0.1 * e, 0.9 * e]
+}
+
+/// **A touch beside a corner on record is that corner's for the whole gate**
+/// (C5's end rule): a disc on its rim, whose lowest point is up to a few
+/// hundred ε from the rim's corner, is asked for the corner's record alone and
+/// is sound with it. Past the band the touch is the edge's own, and its
+/// corner's record clears nothing. The two solids are left unread with their
+/// faces and are read once those are: no reading of their own holds them.
+///
+/// Mutant: the edge's record is asked for unless the lowest point is at the
+/// corner itself, red: two faces and the solids are left unread, and a record
+/// of the edge would be stale.
+#[test]
+fn a_disc_beside_its_corner_is_sound_with_the_corner_on_record() {
+    let faces = ["Cylinder-Plane", "Plane-Plane", "Solid-Solid"];
+    for height in heights_within() {
+        let (body, _, end) = disc_on_its_rim(|_| (2.0, 2.0), height);
+        let corner = (Cell::Vertex(end), Cell::Face(top(&body, 1.0)));
+        let asked: Vec<_> = (all_findings(&body, &[]).iter())
+            .filter_map(topo::census_contact_row)
+            .collect();
+        assert_eq!(asked.len(), 1, "{height:e}: {asked:?}");
+        assert!(!unread(&body, &[]).is_empty(), "{height:e}: off the record");
+        assert_eq!(all_findings(&body, &[corner]), [], "{height:e}");
+    }
+    let (body, arc, end) = disc_on_its_rim(|_| (2.0, 2.0), End::Off.height());
+    let top = Cell::Face(top(&body, 1.0));
+    assert_eq!(unread(&body, &[(Cell::Vertex(end), top)]), faces);
+    assert_eq!(all_findings(&body, &[(Cell::Edge(arc), top)]), []);
+}
+
+/// A ball standing on the slab's top, its pole `height` over its lowest point
+/// and towards `(x, y)` of it, and the pole.
+fn ball_beside_its_pole(height: f64, (x, y): (f64, f64)) -> (Body<f64>, VertexKey) {
+    // The pole stands r·(1 − cos) over the lowest point.
+    let lean = 2.0 * height.sqrt();
+    let pole = Vec3::new(lean * x, lean * y, 1.0);
+    let centre = Vec3::new(2.0, 2.0, 1.5);
+    let ball = sweep::test_support::ball_poled(0.5, centre, pole, tol());
+    let (body, _) = graft(slab(), &ball);
+    let low = Point3::new(2.0 - 0.5 * lean * x, 2.0 - 0.5 * lean * y, 1.0);
+    let near = |p: Point3<f64>| (p - low).norm();
+    let (end, _) = (body.vertex_points())
+        .min_by(|a, b| near(a.1).total_cmp(&near(b.1)))
+        .unwrap();
+    (body, end)
+}
+
+/// **So is a touch inside a face beside its corner**: a ball whose pole is
+/// up to a few hundred ε from its lowest point.
+///
+/// Mutant: a lowest point inside the face is never on record, red.
+#[test]
+fn a_ball_beside_its_pole_is_sound_with_the_pole_on_record() {
+    let e = tol().eps();
+    // A half-unit ball is `along²` over its lowest point, `along` from it.
+    let steps = [1.0, 5.0, 50.0].map(|along: f64| (along * e).powi(2));
+    for height in heights_within().into_iter().chain(steps) {
+        for towards in [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8)] {
+            let (body, end) = ball_beside_its_pole(height, towards);
+            let corner = (Cell::Vertex(end), Cell::Face(top(&body, 1.0)));
+            let what = format!("{height:e} towards {towards:?}");
+            let off = unread(&body, &[]);
+            assert_eq!(off, ["Plane-Sphere", "Solid-Solid"], "{what}: no record");
+            assert_eq!(all_findings(&body, &[corner]), [], "{what}");
+        }
+    }
+}
+
+/// **A corner on record holds no touch that the band does not join to it, and
+/// none with another face**: a ball whose pole is on record and past the band,
+/// and one whose pole is on record with the slab's bottom.
+///
+/// Mutant: a lowest point is held wherever anything is on record, red: the
+/// ball is read with its pole past the band.
+#[test]
+fn a_ball_is_not_held_by_a_corner_past_the_band_or_of_another_face() {
+    let left = ["Plane-Sphere", "Solid-Solid"];
+    let (body, end) = ball_beside_its_pole(End::Off.height(), (0.0, 1.0));
+    let far = (Cell::Vertex(end), Cell::Face(top(&body, 1.0)));
+    assert_eq!(unread(&body, &[far]), left, "past the band");
+    let (body, end) = ball_beside_its_pole(End::On.height(), (0.0, 1.0));
+    let floor = body.faces().map(|(f, _)| f).find(|&f| {
+        matches!(body.face_surface(f).unwrap(), geom::Surface::Plane { frame, .. }
+            if frame.origin().z.abs() < 1e-9 && frame.axis().z.abs() > 0.9)
+    });
+    let other = (Cell::Vertex(end), Cell::Face(floor.unwrap()));
+    assert_eq!(unread(&body, &[other]), left, "with the slab's bottom");
+}
+
+/// **A corner on record clears its own touch and no other of the same face**:
+/// a plate on two round feet, leaning, the one foot's lowest point beside a
+/// corner and the other's far from any.
+///
+/// Mutant: a corner on record holds every lowest point of the wall, red.
+#[test]
+fn a_corner_holds_the_touch_beside_it_and_not_the_next_foots() {
+    let r = 0.4;
+    // How far past the corner the first foot's lowest point is, in radians.
+    let past = angle_past_the_end(End::On.height());
+    let up = Vec3::new(0.0, 0.6, 0.8);
+    let plane = sketch_from_axes(
+        Point3::new(2.0, 2.0, 1.0) + up * r,
+        Vec3::unit_x(),
+        up,
+        tol(),
+    );
+    let half = core::f64::consts::FRAC_PI_2;
+    let on_foot = |a: f64| (-0.5 + r * a.cos(), r * a.sin());
+    let outline = [
+        ((-0.9, 0.0), 0.0),
+        (on_foot(-half - past), ((half + past) / 4.0).tan()),
+        ((-0.1, 0.0), 0.0),
+        ((0.1, 0.0), 1.0),
+        ((0.9, 0.0), 0.0),
+        ((0.9, 1.0), 0.0),
+        ((-0.9, 1.0), 0.0),
+    ]
+    .map(|((x, y), b)| (Point2::new(x, y), b));
+    let feet = extruded(plane, vec![bulge_loop(outline.to_vec())], 0.25, tol());
+    let (body, _) = graft(slab(), &feet);
+    let at = |(x, y): (f64, f64)| Point3::new(2.0, 2.0, 1.0) + up * (r + y) + Vec3::unit_x() * x;
+    let slab = Cell::Face(top(&body, 1.0));
+    let corner = (
+        Cell::Vertex(vertex_at(&body, at(on_foot(-half - past)))),
+        slab,
+    );
+    let next = edge_between(&body, at((0.1, 0.0)), at((0.9, 0.0)));
+    let next = (Cell::Edge(next), slab);
+    let wall_and_end = ["Cylinder-Plane", "Plane-Plane", "Solid-Solid"];
+    assert_eq!(unread(&body, &[corner]), wall_and_end, "the next foot's");
+    assert_eq!(unread(&body, &[next]), wall_and_end, "the corner's");
+    assert_eq!(all_findings(&body, &[corner, next]), []);
 }
 
 fn vertex_at(body: &Body<f64>, p: Point3<f64>) -> VertexKey {
@@ -316,12 +466,36 @@ fn a_touch_joined_to_an_edges_end_is_the_end_vertexs() {
         let on_ball = (vertex_at(&body, near), line, body);
         let (body, arc, end) = disc_on_its_rim(|_| (2.0, 2.0), at.height());
         let top = top(&body, 1.0);
-        for (what, (vertex, (edge, face), body)) in
-            [("the ball", on_ball), ("the disc", (end, (arc, top), body))]
+        for (disc, (vertex, (edge, face), body)) in
+            [(false, on_ball), (true, (end, (arc, top), body))]
         {
-            let what = format!("{what}, its end {at:?}");
-            let of_vertex = findings(&body, &[(Cell::Vertex(vertex), Cell::Face(face))]);
-            let of_edge = findings(&body, &[(Cell::Edge(edge), Cell::Face(face))]);
+            let by_vertex = [(Cell::Vertex(vertex), Cell::Face(face))];
+            let by_edge = [(Cell::Edge(edge), Cell::Face(face))];
+            let of_vertex = findings(&body, &by_vertex);
+            let of_edge = findings(&body, &by_edge);
+            // What is left unread, which `findings` drops: nothing about the
+            // disc with the touch on record. The ball leans over the slab's
+            // edge, and is read against the plane of the top beside it.
+            let (what, curved) = if disc {
+                ("the disc", "Cylinder-Plane")
+            } else {
+                ("the ball", "Plane-Sphere")
+            };
+            let left = |curved_pairs: usize| {
+                let mut left = vec![curved; curved_pairs];
+                left.extend(disc.then_some("Plane-Plane"));
+                left.extend(["Solid-Solid"]);
+                left
+            };
+            let (vertexs, edges) = match (at, disc) {
+                (End::On, true) => (vec![], left(2)),
+                (End::Gap, true) => (left(2), left(2)),
+                (End::Off, true) => (left(1), vec![]),
+                (End::On | End::Gap, false) => (left(3), left(3)),
+                (End::Off, false) => (left(2), left(2)),
+            };
+            assert_eq!(unread(&body, &by_vertex), vertexs, "{what}, its end {at:?}");
+            assert_eq!(unread(&body, &by_edge), edges, "{what}, its end {at:?}");
             let stale = |e: &ValidationError| {
                 matches!(e, ValidationError::StaleContactDeclaration {
                     declaration: StaleDeclaration::EdgeFace { edge: k, face: f },
@@ -329,6 +503,7 @@ fn a_touch_joined_to_an_edges_end_is_the_end_vertexs() {
             };
             let in_band =
                 |e: &ValidationError| matches!(e, ValidationError::CensusEscalated { .. });
+            let what = format!("{what}, its end {at:?}");
             match at {
                 End::On => {
                     assert_eq!(of_vertex, [], "{what}: the vertex's record");
@@ -366,6 +541,10 @@ fn a_touch_whose_run_passes_over_the_faces_edge_is_that_edges() {
         let bound = edge_between(&body, p, q);
         let edges = (Cell::Edge(arc), Cell::Edge(bound));
         assert_eq!(findings(&body, &[edges]), [], "the touch {what} the face");
+        // A record of two edges says nothing of the faces beside them.
+        let mut left = vec!["Cylinder-Plane"; 4];
+        left.extend(["Plane-Plane", "Plane-Plane", "Solid-Solid"]);
+        assert_eq!(unread(&body, &[edges]), left, "the touch {what} the face");
         let stale = ValidationError::StaleContactDeclaration {
             declaration: StaleDeclaration::EdgeFace {
                 edge: arc,
@@ -670,13 +849,22 @@ fn a_join_that_lengthens_an_arc_gives_its_touch_to_its_end() {
             ];
             // The gate takes the records, and names the split alone.
             let split = ValidationError::JoinableVertexAtRest { vertex };
-            assert_eq!(findings(&body, &held), [split], "{what}: before");
+            assert_eq!(all_findings(&body, &held), [split], "{what}: before");
             let held = records(&body, &held);
             let (_, carried) = merged(&mut body, vertex, &held);
             let at_end = (Cell::Vertex(end), on);
             let want = topo::Contact::new(&body, at_end.0, at_end.1).unwrap();
             assert_eq!(pairs(&carried), [want], "{what}");
             assert_eq!(findings(&body, &[at_end]), [], "{what}: after");
+            // On the slab's edge the disc leans out over its side, and the
+            // record of two edges' cells says nothing of the faces beside them:
+            // two walls and an end against the slab's top and its side.
+            let (wall, end, solids) = ("Cylinder-Plane", "Plane-Plane", "Solid-Solid");
+            let left = match on {
+                Cell::Face(_) => vec![],
+                _ => vec![wall, wall, wall, wall, end, end, solids],
+            };
+            assert_eq!(unread(&body, &[at_end]), left, "{what}: after");
         }
     }
 }
@@ -725,6 +913,8 @@ fn a_touch_restated_on_an_arc_that_meets_the_edge_twice_stands() {
         let stale =
             |e: &ValidationError| matches!(e, ValidationError::StaleContactDeclaration { .. });
         assert!(!of_end.iter().any(stale), "the end at {x}: {of_end:?}");
+        let left = [["Cylinder-Plane"; 2], ["Plane-Plane"; 2]].concat();
+        assert_eq!(unread(&body, &[(end, line)]), left, "the end at {x}");
     }
 }
 

@@ -24,9 +24,8 @@ point's parameter):
 
 No body that goes wrong by either is known. The corner is on the edge by the
 caller's reading, and the ends are near the touch, so a settled foot is the
-expected case. Found by the list of seed readers in
-`crates/geom/src/curves/on_carrier/rows.rs`
-(`a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`).
+expected case. Each read's `#[expect(clippy::disallowed_methods)]` names this
+row.
 
 **Cure**: take the parameter from the span's certificate (`OnCarrier::On`'s
 `t` with its `reach`) and refuse as `Undecided` where there is none, and ask
