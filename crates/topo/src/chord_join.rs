@@ -2392,7 +2392,7 @@ fn open_conic_arc<T: Decide>(
     face: FaceKey,
     (p1, p2): (Point3<T>, Point3<T>),
     band: Band,
-) -> Result<(geom::Curve3<T>, T, T), JoinError> {
+) -> Result<(StatedCurve<T>, T, T), JoinError> {
     let carrier = section
         .branch_at(p1, band)
         .and_then(|branch| branch.arc(p1, p2, band))
@@ -2401,7 +2401,7 @@ fn open_conic_arc<T: Decide>(
         unreachable!("an open conic's arc is minted as a NURBS curve")
     };
     let (t0, t1) = net.knot_values().domain();
-    Ok((carrier, t0, t1))
+    Ok((StatedCurve::new(carrier), t0, t1))
 }
 
 /// The join's refusal of an open conic's branch or arc on `face`: an
@@ -4370,7 +4370,7 @@ pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
             ..
         }) => WallClosing::Ruling,
         Some(WallSection {
-            case: SectionCase::Loops { .. },
+            case: SectionCase::Open(_) | SectionCase::Loops { .. },
             ..
         })
         | None => unreachable!("{face:?}: a plane cuts a cylinder in a conic or in rulings"),

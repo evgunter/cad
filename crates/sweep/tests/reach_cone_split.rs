@@ -357,6 +357,16 @@ fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
     }
 }
 
+/// A turn about an axis askew to all three and a step off the origin.
+fn askew() -> geom_core::Affine3<f64> {
+    geom_core::Affine3::translation(Vec3::new(3.1, -1.7, 2.3))
+        * geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            Vec3::new(0.48, 0.6, 0.64),
+            0.83,
+        )
+}
+
 /// `body` cut by the plane through `at` of normal `(sin φ, cos φ, 0)`,
 /// both first carried by `pose`: the halves are valid at every tier and
 /// their volumes are `oracle` and the rest of `volume`.
@@ -370,7 +380,7 @@ fn splits_open(
     let tol = Tol::witness();
     let rigid = geom_core::test_support::rigid(&pose, tol);
     let placed = topo::transform_rigid(body, &rigid).unwrap();
-    let normal = pose.transform_vector(Vec3::new(phi.sin(), phi.cos(), 0.0));
+    let normal = pose.transform_vec(Vec3::new(phi.sin(), phi.cos(), 0.0));
     let cut = SplitPlane {
         origin: pose.transform_point(at),
         normal: unit(normal),
@@ -389,12 +399,7 @@ fn splits_open(
 /// an axis askew to all three and moved off the origin.
 #[test]
 fn an_open_conics_split_holds_moved_and_turned() {
-    let pose = geom_core::Affine3::translation(Vec3::new(3.1, -1.7, 2.3))
-        * geom_core::Affine3::rotation_about_axis(
-            Point3::origin(),
-            Vec3::new(0.48, 0.6, 0.64),
-            0.83,
-        );
+    let pose = askew();
     for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
         for (phi, qy) in [(FRAC_PI_2 - alpha(), 0.5), (1.3, 0.5)] {
             let what = format!("{name}, phi {phi}, through y = {qy}, moved");
@@ -454,6 +459,79 @@ fn a_tilt_near_the_parabola_splits() {
             slice_oracle(f.r, phi, 0.5),
         );
     }
+}
+
+/// The part past `x = d(y)` of the pocket `x > from`, `y` in `heights`,
+/// `z > out` in the solid of revolution `r(y)`.
+fn pocket_past(
+    r_of: fn(f64) -> f64,
+    (from, heights, out): (f64, (f64, f64), f64),
+    d_of: impl Fn(f64) -> f64,
+) -> f64 {
+    let slice = |y: f64| {
+        let r = r_of(y);
+        let end = (r * r - out * out).sqrt();
+        let under = |x: f64| f64::midpoint(x * (r * r - x * x).sqrt(), r * r * (x / r).asin());
+        let start = d_of(y).max(from).min(end);
+        under(end) - under(start) - out * (end - start)
+    };
+    let (n, h) = (2_000, (heights.1 - heights.0) / 2_000.0);
+    (0..n)
+        .map(|k| heights.0 + f64::from(k) * h)
+        .map(|y| h / 6.0 * (slice(y) + 4.0 * slice(y + h / 2.0) + slice(y + h)))
+        .sum()
+}
+
+/// The widening frustum less the pocket [`pocket_past`] reads, `bite`,
+/// cut by the plane through `at` of tilt `phi`, as it stands and moved.
+fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Point3<f64>, f64)) {
+    let (tol, f) = (Tol::witness(), widening());
+    let (from, heights, out) = bite;
+    let pocket = sweep::test_support::brick::<f64>((from, 3.0), heights, (out, 3.0), tol);
+    let pocket = sweep::test_support::finished("the pocket", pocket, tol);
+    let wall = sweep::test_support::finished("the operand", f.body, tol);
+    let topo::BooleanResult::Body(bitten) = topo::subtract(&wall, &pocket, tol).unwrap() else {
+        panic!("{what}: the pocket leaves a solid");
+    };
+    let d_of = |y: f64| at.x + (at.y - y) * phi.cos() / phi.sin();
+    let volume = FRUSTUM_VOLUME - pocket_past(f.r, bite, |_| -3.0);
+    let oracle = past_line(f.r, d_of) - pocket_past(f.r, bite, d_of);
+    for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+        let what = format!("{what}{how}");
+        splits_open(&what, (&bitten.body, volume), (at, phi), pose, oracle);
+    }
+}
+
+/// **A cone face an open conic crosses four times is cut in two chords**:
+/// a pocket bitten out of the wall holds the middle of the arc, so the
+/// section runs into the face, out into the pocket, in again and out at
+/// the rim, on a hyperbola and on a parabola. Red where the crossings are
+/// paired in any order but the curve's own.
+#[test]
+fn a_pocket_across_the_arc_leaves_two_chords() {
+    let heights = (0.35, 0.42);
+    let along = (Point3::new(0.62, 0.0, 0.0), FRAC_PI_2);
+    splits_a_bitten_wall("a pocket across a hyperbola", (0.5, heights, 0.1), along);
+    let along = (Point3::new(0.0, 0.5, 0.0), FRAC_PI_2 - alpha());
+    splits_a_bitten_wall("a pocket across a parabola", (-0.3, heights, 0.1), along);
+}
+
+/// **An open conic through a pocket's corner is cut there**: the arc
+/// touches the pocket at that one point and lies in the face on either
+/// side, so the chord that ends there and the one that starts there meet.
+/// Red where the two crossings at the corner are taken in the order they
+/// were met.
+#[test]
+fn a_pockets_corner_on_the_arc_parts_two_chords() {
+    let (x, top) = (0.62, 0.42);
+    let r = (widening().r)(top);
+    let out = (r * r - x * x).sqrt();
+    let along = (Point3::new(x, 0.0, 0.0), FRAC_PI_2);
+    splits_a_bitten_wall(
+        "a pocket's corner on a hyperbola",
+        (0.5, (0.35, top), out),
+        along,
+    );
 }
 
 /// A tilt within a few ε of the parabola escalates on the conic-type
