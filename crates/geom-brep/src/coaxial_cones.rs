@@ -185,7 +185,7 @@ mod tests {
         }
         let off = cone((3.0 * band().zero(), 0.0, 4.0), up, 0.5);
         for circle in circle(&one, &off, (1.0, 2.0)) {
-            let predicate = circle.err().and_then(|e| e.predicate);
+            let predicate = circle.err().map(|e| e.predicate);
             assert_eq!(predicate, Some(CoaxialConesRead::Axes.erased()));
         }
     }

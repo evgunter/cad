@@ -15,25 +15,48 @@ body.
 
 ## Seen
 
-A square loft of half-widths 1, 1.3, 1, with a second on it slid by `d` along a
-side, or a boss whose foot ends `d` short of the corner. By `d`:
+On main `ae5e92e514`, four distances a decade up to 0.1, from 0.3 ε at the two
+coarser ε and from 1e-11 at 1.37e-12, both orders: 594 unions. Each that builds holds the two volumes' sum to 4e-15. The plinth is
+the square loft of half-widths 1, 1.3, 1 at `z` 0, 0.5, 1. On it stands
 
-| `d` | ε 1e-9 | ε 1e-6 | ε 1e-12 |
-|---|---|---|---|
-| to 0.3 ε | unites | unites | unites |
-| 0.9 ε | refuses | refuses | refuses |
-| 5 ε | `Escalated`, `Containment` | the same | the same |
-| 1000 ε | crossing, `Floor` | crossing, `Exhausted` | crossing, `Floor` |
-| 1e-6 | crossing, `Floor` | in the band | crossing, `Exhausted` |
-| 1e-5 | crossing, `Exhausted` | not tried | not tried |
-| 1e-3 | boss: crossing, `Exhausted`; slid: unites | crossing, `Exhausted` | not tried |
-| 2.4e-3 | unites | crossing, `Exhausted` | unites |
-| 0.01 | not tried | unites | not tried |
+- **slid**: a square loft of half-widths 1, 1.2, 1 at `z` 1, 1.5, 2, moved by
+  `d` along `y`;
+- **short** and **past**: a boss whose foot is `[0, 1] × [0.2, 1 ∓ d]`, and whose
+  middle section is `[0, 1.2]` by the foot's `y` range widened by a tenth of it
+  at each end, at the same `z`.
 
-"Crossing" is `SplineCrossingUnsettled`, from the count of an edge's crossings
-with a face, and comes before the interior-loop guard. To ten ε the corners are
-in the band, and a refusal is right. Past it they are plainly apart, and up to
-about 2e-3 the walk runs out of floor or budget: its reach is a length that does
-not follow ε.
+Where each stops refusing, by `d`:
 
-The walk's own reason was not traced.
+| pose | ε | unites below | in the band | `SplineCrossingUnsettled` | then |
+|---|---|---|---|---|---|
+| slid | 1e-9 | 5.6e-10 | 1e-9 to 1e-8 | 1.8e-8 to 1.8e-4 | unites from 3.2e-4 |
+| slid | 1e-6 | 5.6e-7 | 1e-6 to 1e-5 | 1.8e-5 to 5.6e-3 | unites from 1e-2 |
+| slid | 1.37e-12 | not reached | 1e-11 to 1.8e-11 | 1.8e-11 to 5.6e-6 | unites from 1e-5 |
+| short | 1e-9 | 3.2e-10 | 5.6e-10 to 1e-8 | 1.8e-8 to 1e-3 | unites from 1.8e-3 |
+| short | 1e-6 | 5.6e-7 | 1e-6 to 1e-5 | 1.8e-5 to 1e-3 | unites from 1.8e-3 |
+| short | 1.37e-12 | not reached | 1e-11 | 1.8e-11 to 1e-3 | unites from 1.8e-3 |
+| past, plinth first | 1e-9 | 3.2e-10 | 5.6e-10 to 1e-8 | 1.8e-8 to 3.2e-3 | `CurvedPairUnsupported` to 0.1 |
+| past, plinth first | 1e-6 | 3.2e-7 | 5.6e-7 to 1e-5 | 1.8e-5 to 3.2e-3 | `CurvedPairUnsupported` to 0.1 |
+| past, plinth first | 1.37e-12 | not reached | 1e-11 to 3.2e-11 | 5.6e-11 to 3.2e-3 | `CurvedPairUnsupported` to 0.1 |
+
+"In the band" takes in the refusals `CurvedPairUnsupported`, `Escalated`,
+`CurvedPierceEscalated` and `CrossingInsertion`, and one unsettled crossing at 1 ε.
+Slid and short read alike in either order, but at the band's edge. Past, boss
+first, the pair refuses `CurvedPairUnsupported` from 1.8e-4 at the two finer ε,
+and `GermSectionUnbuilt` from 1e-5 to 1e-4 at 1.37e-12.
+
+`SplineCrossingUnsettled` is the reading of an edge against a spline face
+(`crates/topo/src/boolean/reduce.rs`, `spline_interior`), and comes before the
+interior-loop guard. It says `Floor` or `Spent` in all but five of its refusals,
+which say `Refused` (1.37e-12). To ten ε the corners are in the band, and a
+refusal is right. Past it they are plainly apart, and where the refusals end
+is a length that follows ε weakly or not at all.
+
+The reading's own docs name one case that refuses by design: a meeting on
+an open chart's domain edge, inside the span
+(`crates/geom-brep/src/curve_face/spline_face.rs`, "The span's ends"). The
+plinth's rim passes the foot of the boss's wall so. That this is the
+case here is read off the pose, and was not traced.
+
+A boss that hangs over the corner by more than 3.2e-3 is another question: the
+guard refuses it as far as was tried.
