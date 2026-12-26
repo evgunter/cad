@@ -314,7 +314,13 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
     };
     let got = refusal(r1, PI / 6.0);
     assert!(
-        matches!(got, topo::ReplaceFaceError::MovedCornersPass { .. }),
+        matches!(
+            got,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::UsedUp(_),
+                ..
+            }
+        ),
         "conical wedge a 1/12 turn: an edge whose corners pass, got {got_at}",
         got_at = got.render(geom_brep::recourse::Reading::Build)
     );

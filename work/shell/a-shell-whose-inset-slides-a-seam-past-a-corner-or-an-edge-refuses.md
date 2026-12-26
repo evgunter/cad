@@ -19,7 +19,7 @@ wall, or a round wall turned so that its seam stands clear) work round a limit o
 the topology that the kernel chose. Runs below have radius 10 mm.
 
 - **Past the other pipe's seam** (`ReplaceFaceError::MovedCornersPass`, read by
-  `turned_over`; `shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses`).
+  `corners_in_order`; `shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses`).
   A branch of radius 6 mm, its axis 2 mm off the run's and its seam turned 0.4 rad,
   shelled by 1 mm. The branch's seam meets the loop at `y = 2 − 6·sin 0.4 = −0.34`
   mm, and the inset branch's at `2 − 5·sin 0.4 = +0.05` mm. The run's seam is at

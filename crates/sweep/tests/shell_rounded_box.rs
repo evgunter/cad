@@ -27,6 +27,7 @@ enum Rounded {
     VerticalAndBottom,
     Bottom,
     TwoBottomThatMeet,
+    ThreeBottom,
     OneBottom,
     OneVertical,
 }
@@ -37,10 +38,12 @@ impl Rounded {
         let bottom = on([a.z, b.z]);
         let vertical = (a.z - b.z).abs() > 1e-9;
         let (front, left) = (on([a.y, b.y]), on([a.x, b.x]));
+        let along = (a.x - b.x).abs() < 1e-9;
         match self {
             Self::VerticalAndBottom => vertical || bottom,
             Self::Bottom => bottom,
             Self::TwoBottomThatMeet => bottom && (front || left),
+            Self::ThreeBottom => bottom && (front || along),
             Self::OneBottom => bottom && front,
             Self::OneVertical => vertical && front && left,
         }
@@ -66,6 +69,7 @@ impl Rounded {
                 }
                 Self::Bottom => 2.0 * (along(w, 2.0) + along(d, 2.0)) + 4.0 * mitred,
                 Self::TwoBottomThatMeet => along(w, 1.0) + along(d, 1.0) + mitred,
+                Self::ThreeBottom => along(w, 2.0) + 2.0 * along(d, 1.0) + 2.0 * mitred,
                 Self::OneBottom => along(w, 0.0),
                 Self::OneVertical => along(h, 0.0),
             }
@@ -222,7 +226,7 @@ fn used_up(
         panic!("{at}: {says}")
     };
     assert!(
-        matches!(*error, topo::ReplaceFaceError::MovedCornersPass { used_up: Some(gone), .. } if gone.face == face),
+        matches!(*error, topo::ReplaceFaceError::MovedCornersPass { cause: topo::PassCause::UsedUp(gone), .. } if gone.face == face),
         "{at}: {says}"
     );
     assert!(
@@ -256,6 +260,7 @@ fn a_flat_beside_a_round_that_the_wall_uses_up_is_named() {
         Rounded::OneBottom,
         Rounded::OneVertical,
         Rounded::TwoBottomThatMeet,
+        Rounded::ThreeBottom,
     ] {
         for d in [0.0045, 0.0055] {
             let block = [w, d, h];
@@ -344,4 +349,165 @@ fn a_round_beside_a_crease_that_the_wall_uses_up_is_named() {
         body.face_surface(face),
         Ok(geom::Surface::Cylinder { .. })
     ));
+}
+
+/// The kind of cause and the sentence of a refusal where two corners pass.
+fn passed(
+    got: Result<topo::Shelled<f64>, topo::ShellError<f64>>,
+    at: &str,
+) -> (topo::PassCause<f64>, String) {
+    let refused = got.map(|_| ()).expect_err(at);
+    let says = refused.to_string();
+    match refused {
+        topo::ShellError::Face { error, .. } => match *error {
+            topo::ReplaceFaceError::MovedCornersPass { cause, .. } => (cause, says),
+            _ => panic!("{at}: {says}"),
+        },
+        _ => panic!("{at}: {says}"),
+    }
+}
+
+/// **The side that runs out is named, and not the end face it shares its
+/// short edge with**: a shaft of radius 10 cut to a D whose corner is cut
+/// off, 4 long. The end's three corners go round the other way too, and
+/// its long round side leaves it most of its area. Both orders of the two
+/// cuts store the faces beside that edge either way round.
+#[test]
+fn a_cut_corner_of_a_d_shaft_is_named_and_not_its_end() {
+    let tol = Tol::witness();
+    let c = 40.0_f64.to_radians();
+    let (x, y) = (10.0 * c.cos(), 10.0 * c.sin());
+    // Slabs wide enough to hold what they cut off.
+    let flat = [[-30.0, 8.0], [30.0, 8.0], [30.0, 30.0], [-30.0, 30.0]];
+    let (dx, dy) = (x - 4.0, y - 8.0);
+    let at = |k: f64, out: f64| [4.0 + k * dx - out * dy, 8.0 + k * dy + out * dx];
+    let slant = [at(-4.0, 0.0), at(5.0, 0.0), at(5.0, 8.0), at(-4.0, 8.0)];
+    let cutter = |ps: [[f64; 2]; 4]| {
+        let ps = ps.map(|[x, y]| (Point2::new(x, y), 0.0)).to_vec();
+        let bar = sweep::test_support::prism_at(ps, -10.0, 70.0, tol);
+        finished("the cutter", bar, tol)
+    };
+    let cut = |body: &topo::AtRestBody<f64>, ps| match topo::subtract(body, &cutter(ps), tol) {
+        Ok(topo::BooleanResult::Body(cut)) => cut.body,
+        other => panic!("the cut builds: {other:?}"),
+    };
+    let rod = vec![
+        (Point2::new(-10.0, 0.0), 1.0),
+        (Point2::new(10.0, 0.0), 1.0),
+    ];
+    let rod = finished("the rod", prism(rod, 50.0, tol), tol);
+    for (label, first, then) in [("flat first", flat, slant), ("slant first", slant, flat)] {
+        let shaft = cut(&cut(&rod, first), then);
+        let shelled = |t| topo::shell_open(&shaft, t, &[], tol, geom_core::WorkAllowance::ONE);
+        shelled(7.4).unwrap_or_else(|e| panic!("{label}: a thinner wall: {e}"));
+        let face = used_up(shelled(7.6), "the flat face, 3.98", label);
+        let p = middle(&shaft, face);
+        let want = [0.5 * (x + 4.0), 0.5 * (y + 8.0)];
+        assert!(
+            (p.x - want[0]).abs() < 1e-9 && (p.y - want[1]).abs() < 1e-9,
+            "{label}: {p:?}"
+        );
+    }
+}
+
+/// **The width is the strip's own, though its ends lean**: a flat 2 wide
+/// behind a chamfer, its ends at 45 degrees.
+#[test]
+fn a_leaning_flat_is_named_with_its_width() {
+    let tol = Tol::witness();
+    let section = [[0.0, 0.0], [60.0, 0.0], [72.0, 12.0], [12.0, 12.0]]
+        .map(|[x, y]| (Point2::new(x, y), 0.0));
+    let sharp = finished("the bar", prism(section.to_vec(), 30.0, tol), tol);
+    let at = |v| sharp.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+    let edge = sharp.edges().map(|(k, _)| k).find(|&e| {
+        let (a, b) = sharp.edge_vertices(e).unwrap();
+        let (a, b) = (at(a), at(b));
+        a.y.abs() + b.y.abs() + a.z.abs() + b.z.abs() < 1e-9
+    });
+    let body = sweep::blend::chamfer_edges(&sharp, &[edge.unwrap()], 10.0, tol).unwrap();
+    let body = finished("the chamfered bar", topo::Body::clone(&body.body), tol);
+    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    shelled(1.0).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
+    used_up(shelled(1.6), "the flat face, 2 m across", "past the flat");
+}
+
+/// **A top whose four walls all pass each other is named**, though its
+/// corners go round it the same way as before: a square block's, its sides
+/// drafted by 20 degrees. The one-face door says so of a top moved out,
+/// where the sides stand.
+#[test]
+fn a_drafted_top_that_runs_out_both_ways_is_named() {
+    use geom_core::{Angle, UnitVec3};
+    use topo::{Draft, NeutralPlane};
+    let tol = Tol::witness();
+    let cube = finished("the cube", block::<f64>(40.0, 40.0, 40.0, tol), tol);
+    let walls: Vec<FaceKey> = cube
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| matches!(cube.face_surface(f), Ok(geom::Surface::Plane { frame, .. }) if frame.axis().z.abs() < 0.5))
+        .collect();
+    let draft = Draft {
+        pull: UnitVec3::exact_z(),
+        neutral: NeutralPlane {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            normal: UnitVec3::exact_z(),
+        },
+        angle: Angle::radians(20.0_f64.to_radians()),
+    };
+    let body = topo::draft_faces(&cube, &walls, draft, tol).unwrap().body;
+    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    // The top is `40 - 80·tan 20°` wide, and the walls take
+    // `2t(1/cos 20° - tan 20°)` off it.
+    let (sin, cos) = 20.0_f64.to_radians().sin_cos();
+    let gone = 0.5 * (40.0 - 80.0 * sin / cos) * cos / (1.0 - sin);
+    shelled(0.9 * gone).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
+    let face = used_up(shelled(1.1 * gone), "the flat face, 10.88", "past the top");
+    assert!((middle(&body, face).z - 40.0).abs() < 1e-9);
+    // Moved out by itself, the top runs out where the sides meet.
+    let mut alone = topo::Body::clone(&body);
+    let far = 0.5 * (40.0 - 80.0 * sin / cos) * cos / sin;
+    let got = topo::replace_face_offset(
+        &mut alone,
+        face,
+        1.1 * far,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    );
+    let says = got
+        .map(|_| ())
+        .expect_err("past where the sides meet")
+        .to_string();
+    assert!(
+        says.contains("the flat face, 10.88")
+            && says.contains("meet across it")
+            && says.contains("Recourse: use a smaller offset"),
+        "{says}"
+    );
+}
+
+/// **A body with no seam is not told to turn one**: a flat that is wider
+/// at one end runs out at the other first, which leaves it some width, so
+/// no face is named, and a thinner wall is the way out.
+#[test]
+fn a_tapered_flat_is_not_told_to_turn_a_seam() {
+    let tol = Tol::witness();
+    let section =
+        [[0.0, 0.0], [60.0, 0.0], [60.0, 6.0], [0.0, 5.5]].map(|[x, y]| (Point2::new(x, y), 0.0));
+    let sharp = finished("the bar", prism(section.to_vec(), 30.0, tol), tol);
+    let at = |v| sharp.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+    let edge = sharp.edges().map(|(k, _)| k).find(|&e| {
+        let (a, b) = sharp.edge_vertices(e).unwrap();
+        let (a, b) = (at(a), at(b));
+        a.y.abs() + b.y.abs() + a.z.abs() + b.z.abs() < 1e-9
+    });
+    let body = fillet_edges(&sharp, &[edge.unwrap()], 4.0, tol).unwrap();
+    let body = finished("the rounded bar", topo::Body::clone(&body.body), tol);
+    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    shelled(1.45).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
+    let (cause, says) = passed(shelled(1.55), "past the narrow end");
+    assert_eq!(cause, topo::PassCause::Unnamed, "{says}");
+    assert!(
+        says.contains("thinner wall") && !says.contains("seam"),
+        "{says}"
+    );
 }
