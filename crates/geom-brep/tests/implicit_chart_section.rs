@@ -408,7 +408,7 @@ fn pair_section_components(
 /// not the re-posing. The section read whole on the
 /// world operands is no door of these: only its march is read about the
 /// anchor, and its one-arc walk refuses here
-/// (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`).
+/// (`work/ssi/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`).
 /// At 5e-12 both readings certify.
 #[test]
 fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
@@ -494,7 +494,7 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
     assert_eq!(door.branches.len(), 2, "plane_nurbs_ssi");
     // The section read whole re-poses its march alone and certifies on
     // the world operands, which refuse the one-arc walk at the least ε
-    // (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`);
+    // (`work/ssi/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`);
     // its re-posing reads the origin at any ε, so it is read at 1e-9.
     let read = whole_at(&plane, &wall, d);
     assert_eq!(read.branches.len(), 2, "the section read whole");

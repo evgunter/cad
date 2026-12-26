@@ -2,12 +2,14 @@
 id: an-ops-made-cells-are-read-once-against-the-other-pieces
 kind: unit
 title: A shell, a split and a blend of an assembly read the cells they made once against the other pieces: a touch is recorded, an overlap from added material is a finding
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: H
 parent: an-op-over-an-assembly-answers-only-for-what-it-made
 branch: bypiece/made-cells
+closed: 2026-12-26
+pr: 11151
 ---
 
 Pieces (B) and (D) of
