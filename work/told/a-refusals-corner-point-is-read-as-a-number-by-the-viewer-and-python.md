@@ -65,3 +65,9 @@ takes any two quantities of any dimension: a later crate with a tight
 word budget can reach for it to drop a unit. Whichever answer the
 positions get should also say whether `position` stays public, takes a
 point, or goes.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so: `CornerRefusal::at` is a public `Point2<T>`; the viewer's `drawn` collects it into `Construction::refused_corners`, and `path_err` in `pncad-py` exposes `c.at.x`, `c.at.y`.
+- The only non-test reader found of `refused_corners` is the loop in `pane/viewport.rs` that draws them.
+- On `Told::position`: its one caller outside `told.rs` is `told_point` (`path.rs`), which passes two lengths of one point. So making it take a point, or narrowing it, changes one call site.

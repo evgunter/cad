@@ -189,6 +189,29 @@ class TestConstantsAreExact(unittest.TestCase):
         self.assertEqual(turn.text, "turn")
         right = self.doc.eval(self.doc.parse_formula("turn/4"))
         self.assertEqual(right.radians, math.pi / 2)
+        self.assertEqual(self.doc.eval(Formula.turn_over(4)).radians, right.radians)
+
+    def test_a_turn_over_out_of_range_refuses(self):
+        """`turn_over` reads its denominator as `ratio` does: every int
+        it cannot hold refuses typed, never an `OverflowError`. One that
+        no float holds (`10**400`) reports zero."""
+        for den, value in [
+            (0, 0.0),
+            (-4, -4.0),
+            (2**54, 2.0**54),
+            (2**64, 2.0**64),
+            (2**200, 2.0**200),
+            (10**400, 0.0),
+        ]:
+            with self.subTest(den=den):
+                with self.assertRaises(LiteralError) as caught:
+                    Formula.turn_over(den)
+                self.assertEqual(caught.exception.kind, "constant_out_of_range")
+                self.assertEqual(caught.exception.value, value)
+
+    def test_a_turn_over_what_is_not_an_int_is_a_type_error(self):
+        with self.assertRaises(TypeError):
+            Formula.turn_over(4.0)
 
 
 class TestTheTextDoorRefusesTyped(unittest.TestCase):
