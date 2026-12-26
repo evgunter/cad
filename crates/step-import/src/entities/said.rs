@@ -50,7 +50,7 @@ pub(super) struct Read<'a> {
 /// [`StepImportError::Structure`] for a body that is in no representation,
 /// and [`uses::matched`]'s.
 pub(super) fn unread(read: &Read<'_>) -> Result<(), StepImportError> {
-    let ties = uses::Ties::of(read.file);
+    let ties = uses::Ties::of(read.file, read.edges);
     let standing = Standing::of(read.edges);
     items(read, &ties, &standing)?;
     uses::matched(read, &ties, &standing)

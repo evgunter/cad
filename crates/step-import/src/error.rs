@@ -670,8 +670,8 @@ pub enum StepImportError {
     /// **The file uses a part more often than it places it.** Each
     /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, or as many as the
     /// quantity that it states, and one that no
-    /// placement is stated for has nowhere to stand, so the assembly would
-    /// come back with a part missing.
+    /// placement is stated for has nowhere to stand. A placement that the
+    /// file links to another use is that one's, however many it has.
     UsesUnplaced {
         /// The first occurrence that no placement answers for.
         id: u64,
@@ -943,9 +943,9 @@ impl StepImportError {
                 unplaced,
             } => write!(
                 f,
-                "step import: the assembly uses part #{part} {uses} times and states no \
-                 placement for {unplaced} of them, the first being occurrence #{id} — the \
-                 assembly would come back with a part missing"
+                "step import: the assembly uses part #{part} {uses} times, and {unplaced} of \
+                 those uses have no place, the first being occurrence #{id} — each needs a \
+                 placement of its own, and one that is linked to another use is that one's"
             ),
             Self::AssemblySpent { id, out } => {
                 write!(

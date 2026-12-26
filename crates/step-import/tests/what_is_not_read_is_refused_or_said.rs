@@ -9,7 +9,8 @@
 use crate::common;
 use geom_core::Tol;
 use step_import::PassedOverWhy::{
-    Linked, NoMaterial, NoShapeRead, NotThePartsShape, Restated, StatesNoPlace, Unheld, Unknown,
+    Linked, NoMaterial, NoShapeRead, NotThePartsShape, PlacedMoreOften, Restated, StatesNoPlace,
+    Unheld, Unknown,
 };
 use step_import::{
     ImportOptions, PassedOver, PassedOverWhy, StepImport, StepImportError, import_step,
@@ -42,7 +43,8 @@ fn import(text: &str) -> Result<(Vec<f64>, Vec<PassedOver>), StepImportError> {
         } => {
             assert_eq!(body.solids().count(), instances.len());
             let at = |i: &step_import::PlacedInstance| {
-                i.placement.map_or(0.0, |m| (m.translation.x * 1e3).round())
+                i.placement
+                    .map_or(0.0, |m| (m.to_affine().translation.x * 1e3).round())
             };
             Ok((instances.iter().map(at).collect(), passed_over))
         }
@@ -343,15 +345,7 @@ fn a_part_used_more_often_than_it_is_placed_refuses() {
 #752 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#750,$);
 #753 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('c','','',#750,#31,$);
 ";
-    match refuses(nested) {
-        StepImportError::UsesUnplaced {
-            id: 751,
-            part: 750,
-            uses: 2,
-            unplaced: 2,
-        } => {}
-        other => panic!("{}", other.render()),
-    }
+    unplaced(nested, (753, 2, 2));
     // Parts that no shape in the file is of are missing, and said.
     let empty = nested.replace("#750,#31,$", "#750,#750,$");
     says(&empty, &[751, 752, 753].map(|id| (id, None, NoShapeRead)));
@@ -784,6 +778,19 @@ fn a_mapped_copy_of_a_part_that_is_placed_elsewhere_refuses() {
         said.iter().map(|p| (p.id, p.why)).collect::<Vec<_>>(),
         [(900, Restated)]
     );
+    // One that a representation which the assembly moves holds: a copy of the
+    // part stands where the map has it, but the one that is mapped does not.
+    let at = |id, reps: &str| place(id, None).replace("#36,#10)", reps);
+    let held = format!(
+        "{}{}{}#960 = REPRESENTATION_MAP(#{ORIGIN},#{CUBE});\n\
+         #900 = MAPPED_ITEM('',#960,#{ORIGIN});\n{}",
+        at(800, "#36,#10)"),
+        at(810, "#36,#940)"),
+        at(820, "#940,#10)"),
+        held(OF_A_SHAPE, 900)
+    );
+    let held = held.replacen("(5,0.,0.)", "(0.,0.,0.)", 1);
+    refuses_900(&held, "MAPPED_ITEM");
 }
 
 /// Two products that one representation is shown as: one placement is one's.
@@ -818,8 +825,132 @@ fn a_placement_answers_for_one_use_of_one_product() {
         assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]), "{links:?}");
     }
     // A second link to one use is not the other's.
-    let twice = uses(2) + &place(800, Some(700)) + &place(810, Some(700));
-    unplaced(&twice, (701, 2, 1));
+    let linked = place(800, Some(700)) + &place(810, Some(700));
+    unplaced(&(uses(2) + &linked), (701, 2, 1));
+    // Where it is the only use, one copy is more than the uses say.
+    let (cubes, said) = import(&beside(&(uses(1) + &linked))).unwrap();
+    assert_eq!(cubes, [5.0, 10.0]);
+    let said: Vec<_> = said.iter().map(|p| (p.id, p.why)).collect();
+    assert_eq!(said, [(700, PlacedMoreOften)]);
+}
+
+/// A placement of one part answers for no use of another, whatever it is
+/// linked to.
+#[test]
+fn a_placement_of_one_part_is_no_place_for_another() {
+    let records = uses(1)
+        + "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#751 = PRODUCT_DEFINITION_SHAPE('','',#750);
+#752 = SHAPE_DEFINITION_REPRESENTATION(#751,#753);
+#753 = SHAPE_REPRESENTATION('',(#11,#760),#187);
+#754 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('s','','',#5,#750,$);
+";
+    let other = |id, link| place(id, link).replace("#36,#10)", "#753,#10)");
+    // The other part is a cube too, whose records are the first one's.
+    let solid = common::freecad_fixture("twobody_importexport");
+    let solid = solid
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("#37 = "))
+        .unwrap()
+        .to_owned();
+    let records = format!("{records}#760 = {solid}\n");
+    let right = records.clone() + &place(800, Some(700)) + &other(810, Some(754));
+    let (cubes, said) = import(&beside(&right)).unwrap();
+    assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]));
+    let wrong = records + &place(800, Some(754)) + &other(810, Some(754));
+    unplaced(&wrong, (700, 1, 1));
+}
+
+/// A part's copies are counted however the file says whose the shape is, and
+/// a placement linked to a use of it says so where no record does.
+#[test]
+fn a_lost_copy_refuses_however_the_parts_shape_is_stated() {
+    let shows = "SHAPE_DEFINITION_REPRESENTATION(#30,#36)";
+    let shape = "PRODUCT_DEFINITION_SHAPE('','',#31)";
+    let read = |from: &str, to: &str, records: &str| {
+        let text = beside(records);
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        import(&text.replace(from, to))
+    };
+    let stated = [
+        (
+            shows,
+            "( PROPERTY_DEFINITION_REPRESENTATION(#30,#36) SHAPE_DEFINITION_REPRESENTATION() )",
+        ),
+        (
+            shape,
+            "( PRODUCT_DEFINITION_SHAPE() PROPERTY_DEFINITION('','',#31) )",
+        ),
+        (shows, "PROPERTY_DEFINITION_REPRESENTATION(#30,#36)"),
+    ];
+    // Stated by a record that is not read, and so by the link alone.
+    let unread = (shows, "ID_ATTRIBUTE('',#36)");
+    let lost = |from, to, records: &str| match read(from, to, records) {
+        Err(StepImportError::UsesUnplaced {
+            uses: 2,
+            unplaced: 1,
+            ..
+        }) => {}
+        other => panic!("{to}\n{other:?}"),
+    };
+    let both = uses(2) + &place(800, Some(700)) + &place(810, Some(701));
+    for (from, to) in stated.into_iter().chain([unread]) {
+        lost(from, to, &(uses(2) + &place(800, Some(700))));
+        let (cubes, said) = read(from, to, &both).unwrap();
+        assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]), "{to}");
+    }
+    for (from, to) in stated {
+        lost(from, to, &(uses(2) + &place(800, None)));
+    }
+    // Used by another definition of the same part.
+    let view = |records: String| {
+        records.replace("#5,#31,$", "#5,#790,$") + "#790 = PRODUCT_DEFINITION('view','',#6,#9);\n"
+    };
+    unplaced(&view(uses(2) + &place(800, Some(700))), (701, 2, 1));
+    let (cubes, said) = import(&beside(&view(both))).unwrap();
+    assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]));
+}
+
+/// A sub-assembly that no representation is of has nothing to place: its
+/// parts are placed into what holds it, once for each use of it.
+#[test]
+fn a_sub_assembly_of_no_representation_is_its_parts() {
+    let nested = "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#751 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#750,$);
+#753 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('c','','',#750,#31,$);
+";
+    let again = "#752 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#750,$);\n";
+    // Another between the two.
+    let deep = nested.replace("#750,#31,$", "#760,#31,$")
+        + "#760 = PRODUCT_DEFINITION('design','',#6,#9);\n\
+           #761 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('d','','',#750,#760,$);\n";
+    for records in [nested, &deep] {
+        for link in [Some(753), None] {
+            let one = records.to_owned() + &place(800, link);
+            let (cubes, said) = import(&beside(&one)).unwrap();
+            assert_eq!((cubes, said), (vec![5.0], vec![]), "{one}");
+            unplaced(&(one.clone() + again), (753, 2, 1));
+            let two = one + again + &place(810, link);
+            let (cubes, said) = import(&beside(&two)).unwrap();
+            assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]), "{two}");
+        }
+        says(records, &[(753, None, StatesNoPlace)]);
+    }
+    // Into a product that does not hold it.
+    let elsewhere = "\
+#770 = PRODUCT_DEFINITION('design','',#6,#9);
+#771 = PRODUCT_DEFINITION_SHAPE('','',#770);
+#772 = SHAPE_DEFINITION_REPRESENTATION(#771,#773);
+#773 = SHAPE_REPRESENTATION('',(#11),#187);
+";
+    let placed = place(800, Some(753)).replace("#36,#10)", "#36,#773)");
+    unplaced(&format!("{nested}{elsewhere}{placed}"), (753, 1, 1));
+    // One that holds itself ends.
+    let itself = nested.replace("#5,#750,$", "#750,#750,$");
+    let said = import(&beside(&itself)).unwrap().1;
+    assert!(!said.is_empty());
 }
 
 /// A placement into one product's representation is no other's.
@@ -866,12 +997,7 @@ fn a_placement_that_fits_two_uses_goes_to_the_one_that_lacks_it() {
             into(810, reps[1])
         ));
         let (cubes, said) = import(&text).unwrap();
-        let said: Vec<_> = said.iter().map(|p| (p.id, p.why)).collect();
-        assert_eq!(
-            (cubes.len(), said),
-            (2, vec![(751, StatesNoPlace)]),
-            "{reps:?}"
-        );
+        assert_eq!((cubes.len(), said), (2, vec![]), "{reps:?}");
     }
     unplaced(&format!("{records}{}", into(800, 756)), (753, 2, 1));
 }

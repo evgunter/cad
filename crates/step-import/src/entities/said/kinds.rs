@@ -452,6 +452,30 @@ pub(super) fn of(instance: &Instance) -> Option<Of> {
     (kind != Of::Shape || !unknown).then_some(kind)
 }
 
+/// The definition, a product's or a use's, that `instance` is the shape of
+/// (`PRODUCT_DEFINITION_SHAPE`, whose attributes a complex record has under
+/// its supertype).
+pub(super) fn shape_of(instance: &Instance) -> Option<u64> {
+    let is = |(kw, _): &(String, Vec<Value>)| kw == "PRODUCT_DEFINITION_SHAPE";
+    instance.records.iter().any(is).then_some(())?;
+    (instance.records.iter()).find_map(|(kw, args)| match (kw.as_str(), args.as_slice()) {
+        ("PRODUCT_DEFINITION_SHAPE" | "PROPERTY_DEFINITION", [_, _, Value::Ref(of)]) => Some(*of),
+        _ => None,
+    })
+}
+
+/// The property that `instance` states and the representation that it states
+/// it by, a shape's among them.
+pub(super) fn stated_by(instance: &Instance) -> Option<(u64, u64)> {
+    (instance.records.iter()).find_map(|(kw, args)| match (kw.as_str(), args.as_slice()) {
+        (
+            "SHAPE_DEFINITION_REPRESENTATION" | "PROPERTY_DEFINITION_REPRESENTATION",
+            [Value::Ref(property), Value::Ref(rep)],
+        ) => Some((*property, *rep)),
+        _ => None,
+    })
+}
+
 /// What a relationship says of the assembly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Relation {

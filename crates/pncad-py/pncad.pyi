@@ -6660,8 +6660,11 @@ class PassedOver:
         `not_the_parts_shape` (its representation is of something else),
         `unheld` (a surface or a face that no representation holds),
         `states_no_place` (the one use of a part, with no placement
-        stated), `no_shape_read` (a use of a part whose shape the file
-        does not have: `body` is without it), or `unknown` (a kind that
+        stated), `no_shape_read` (a use of a part that no shape read is
+        known to be of: `body` is without it, or may have fewer copies of
+        it than the file uses), `placed_more_often` (a use that more
+        placements are linked to than it is uses: `body` has a copy for
+        each), or `unknown` (a kind that
         the importer does not know, so it cannot say that `body` is
         right without it)."""
 

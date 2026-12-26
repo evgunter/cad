@@ -236,7 +236,7 @@
 //!   often than it places it ([`StepImportError::UsesUnplaced`]).
 //! - **What is not read is said**: a surface, a tessellated body or one more
 //!   copy of a part, stated beside the shapes that are read, refuses. What
-//!   changes nothing in the shape returned is reported ([`PassedOver`]).
+//!   is not known to make the shape returned wrong is reported ([`PassedOver`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
@@ -985,10 +985,16 @@ pub enum PassedOverWhy {
     /// The one use that an assembly makes of a part, with no placement
     /// stated: the part is returned where its own representation has it.
     StatesNoPlace,
-    /// A use of a part of which the file states no shape that was read, as
-    /// of one whose shape is in a file of its own. The shape returned is
-    /// without that part.
+    /// A use of a part that no shape read is known to be of, as of one whose
+    /// shape is in a file of its own: the shape returned is then without
+    /// that part. Where the file has the shape and says whose it is in a way
+    /// that this importer does not follow, the shape returned may have fewer
+    /// copies of it than the file uses.
     NoShapeRead,
+    /// A use that more placements are linked to than it is uses. Each
+    /// placement came back as a copy, so the shape returned has more copies
+    /// of the part than the file's uses say.
+    PlacedMoreOften,
     /// It is of a kind that this importer does not know, so whether the
     /// shape returned is right without it is not known either.
     Unknown,
@@ -1086,8 +1092,10 @@ pub enum StepImport {
         /// finding where a document reads it (D7, D10).
         coincidences: Vec<topo::OwnRow>,
         /// What the file states beside its shape that this import did not
-        /// read ([`PassedOver`]), and that changes nothing in what is
-        /// returned: in the file's order, and empty where it was all read.
+        /// read ([`PassedOver`]), each with why, and that is not known to make what
+        /// is returned wrong; empty where it was all read. The reasons
+        /// [`PassedOverWhy::NoShapeRead`], [`PassedOverWhy::PlacedMoreOften`] and
+        /// [`PassedOverWhy::Unknown`] leave open whether it is right.
         passed_over: Vec<PassedOver>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no

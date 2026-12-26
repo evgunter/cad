@@ -2794,8 +2794,8 @@ pub fn promoted_curve_kind_tag(kind: &PromotedCurveKind) -> &'static str {
     }
 }
 
-/// The stable tag for why a record that the import passed over changes
-/// nothing in the shape returned (`PassedOver::why`).
+/// The stable tag for why a shape was returned without a record that the
+/// import passed over (`PassedOver::why`).
 pub fn passed_over_tag(why: PassedOverWhy) -> &'static str {
     match why {
         PassedOverWhy::Restated => "restated",
@@ -2805,6 +2805,7 @@ pub fn passed_over_tag(why: PassedOverWhy) -> &'static str {
         PassedOverWhy::Unheld => "unheld",
         PassedOverWhy::StatesNoPlace => "states_no_place",
         PassedOverWhy::NoShapeRead => "no_shape_read",
+        PassedOverWhy::PlacedMoreOften => "placed_more_often",
         PassedOverWhy::Unknown => "unknown",
     }
 }

@@ -3394,6 +3394,7 @@ fn import_report_row_tags_are_stable() {
         (PassedOverWhy::Unheld, "unheld"),
         (PassedOverWhy::StatesNoPlace, "states_no_place"),
         (PassedOverWhy::NoShapeRead, "no_shape_read"),
+        (PassedOverWhy::PlacedMoreOften, "placed_more_often"),
         (PassedOverWhy::Unknown, "unknown"),
     ] {
         assert_eq!(passed_over_tag(why), word);

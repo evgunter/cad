@@ -3,10 +3,15 @@
 //! A use answers to a placement of its own: one that puts a representation
 //! of the part into a representation of the product that uses it, and that
 //! the file links to this use or to none. A link to another use is that
-//! one's, however many it has. A use with none is a copy that the shape
-//! returned lacks, so it refuses, except where it is the part's one use and
-//! nothing moves the part: then the copy returned is that use, and what the
-//! report says of it is that no place is stated.
+//! one's, however many it has, and one that has more than it is uses is
+//! said. A product that no representation is of has nothing to place: each
+//! of its uses is one of its parts', by the product that holds it.
+//!
+//! A use with none is a copy that the shape returned lacks, so it refuses,
+//! with two exceptions, which are said. Where it is the part's one use and
+//! nothing moves the part, the copy returned is that use, with no place
+//! stated. And of a part that no shape read is known to be of, nothing can
+//! be counted.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -24,14 +29,7 @@ use crate::{PassedOver, PassedOverWhy};
 /// a placement is of. The link is description, so a file that omits it or
 /// writes it in another form links nothing, and does not refuse.
 fn links(file: &StepFile) -> BTreeMap<u64, u64> {
-    let of = |shape: u64| {
-        (file.data.get(&shape)?.records.iter()).find_map(|(kw, args)| {
-            match (kw.as_str(), args.as_slice()) {
-                ("PRODUCT_DEFINITION_SHAPE", [_, _, Value::Ref(of)]) => Some(*of),
-                _ => None,
-            }
-        })
-    };
+    let of = |shape: u64| file.data.get(&shape).and_then(kinds::shape_of);
     let mut links = BTreeMap::new();
     for (kw, args) in file.data.values().flat_map(|i| &i.records) {
         if let ("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION", [Value::Ref(rel), Value::Ref(shape)]) =
@@ -64,6 +62,12 @@ fn relates(file: &StepFile, id: u64) -> Option<Relation> {
 /// a part's own shape to another statement of it, and as well a part's to
 /// that of the assembly that holds it, so it carries a product's name only
 /// onto representations that are shown as no product's.
+///
+/// Where no record shows a shape of a part, a placement linked to a use of it
+/// does: what it places is that part's. That holds however else the file
+/// says it, as by another definition of the same part. In the same way it
+/// shows which representation is the holder's, if that one is shown as no
+/// other's.
 pub(super) struct Ties {
     /// The least id of the tied representations that each unshown one is
     /// of.
@@ -72,42 +76,65 @@ pub(super) struct Ties {
     beside: BTreeMap<u64, BTreeSet<u64>>,
     /// The product definitions that each group is of.
     products: BTreeMap<u64, BTreeSet<u64>>,
+    /// The product definitions that some representation is of.
+    showing: BTreeSet<u64>,
 }
 
 impl Ties {
-    pub(super) fn of(file: &StepFile) -> Self {
-        let mut shape_of: BTreeMap<u64, u64> = BTreeMap::new();
-        let mut shows: Vec<(u64, u64)> = Vec::new();
+    pub(super) fn of(file: &StepFile, edges: &[Edge]) -> Self {
+        let mut shown: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
         let mut tied: Vec<(u64, u64)> = Vec::new();
-        for (&id, instance) in &file.data {
+        for instance in file.data.values() {
+            if let Some((shape, rep)) = kinds::stated_by(instance)
+                && let Some(product) = file.data.get(&shape).and_then(kinds::shape_of)
+            {
+                shown.entry(rep).or_default().insert(product);
+            }
             let moves = (instance.records.iter())
                 .any(|(kw, _)| kw == "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION");
             let ties = !moves && kinds::relation(instance) == Some(Relation::Tie);
-            for (kw, args) in &instance.records {
-                match (kw.as_str(), args.as_slice()) {
-                    ("PRODUCT_DEFINITION_SHAPE", [_, _, Value::Ref(of)]) => {
-                        shape_of.insert(id, *of);
-                    }
-                    ("SHAPE_DEFINITION_REPRESENTATION", [Value::Ref(shape), Value::Ref(rep)]) => {
-                        shows.push((*shape, *rep));
-                    }
-                    (_, [_, _, Value::Ref(one), Value::Ref(other)]) if ties => {
-                        tied.push((*one, *other));
-                    }
-                    _ => {}
+            for (_, args) in &instance.records {
+                if let [_, _, Value::Ref(one), Value::Ref(other)] = args.as_slice()
+                    && ties
+                {
+                    tied.push((*one, *other));
                 }
             }
         }
-        let mut shown: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
-        for (shape, rep) in shows {
-            if let Some(&product) = shape_of.get(&shape) {
-                shown.entry(rep).or_default().insert(product);
+        let by_record = Self::by(&shown, &tied);
+        let links = links(file);
+        let mut by_link = Vec::new();
+        for edge in edges {
+            let Some((whole, part)) = (links.get(&edge.id))
+                .and_then(|of| file.data.get(of))
+                .filter(|of| kinds::relation(of) == Some(Relation::Use))
+                .and_then(ends)
+            else {
+                continue;
+            };
+            if !by_record.shows(part) {
+                by_link.push((edge.rep, part));
+            }
+            if !by_record.shows(whole) && by_record.products(edge.into).is_none() {
+                by_link.push((edge.into, whole));
             }
         }
+        if by_link.is_empty() {
+            return by_record;
+        }
+        for (rep, product) in by_link {
+            shown.entry(rep).or_default().insert(product);
+        }
+        Self::by(&shown, &tied)
+    }
+
+    /// The ties `tied` between representations, of which `shown` are shown
+    /// as these products'.
+    fn by(shown: &BTreeMap<u64, BTreeSet<u64>>, tied: &[(u64, u64)]) -> Self {
         // The unshown ones that are tied through one another are one group,
         // and each shown one is a group of its own.
         let mut among: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
-        for &(one, other) in &tied {
+        for &(one, other) in tied {
             if !shown.contains_key(&one) && !shown.contains_key(&other) {
                 among.entry(one).or_default().push(other);
                 among.entry(other).or_default().push(one);
@@ -127,8 +154,9 @@ impl Ties {
             group,
             beside: BTreeMap::new(),
             products: shown.clone(),
+            showing: BTreeSet::new(),
         };
-        for (one, other) in tied {
+        for &(one, other) in tied {
             let (a, b) = (ties.group_of(one), ties.group_of(other));
             let one_shape = match (shown.get(&one), shown.get(&other)) {
                 (Some(a), Some(b)) => !a.is_disjoint(b),
@@ -144,6 +172,7 @@ impl Ties {
                 }
             }
         }
+        ties.showing = shown.values().flatten().copied().collect();
         ties
     }
 
@@ -162,11 +191,75 @@ impl Ties {
         self.products.get(&self.group_of(rep))
     }
 
+    /// Whether some representation is `product`'s.
+    fn shows(&self, product: u64) -> bool {
+        self.showing.contains(&product)
+    }
+
     /// Whether `rep` can be `product`'s: it is, or it is shown as no
     /// product's.
     fn may_be(&self, rep: u64, product: u64) -> bool {
         self.products(rep).is_none_or(|of| of.contains(&product))
     }
+}
+
+/// The entries that [`holders`] makes in all.
+// work-bound: cap — past it the products left are read as holding their own parts, whose uses then lack a place and refuse
+const HOLDERS: usize = 1 << 16;
+
+/// **Which products hold what each product with no representation holds**,
+/// and how many times each does: up from it by its uses, through any that
+/// have none either. Nothing can be placed into such a product, so what
+/// places its parts places them into one of these. `uses` are the uses, each as many as is said beside it.
+///
+/// A product that nothing uses is a top, and one that is used within itself
+/// has no top above it: neither is here.
+fn holders(uses: &[(Use, usize)], ties: &Ties) -> BTreeMap<u64, BTreeMap<u64, usize>> {
+    let mut used_by: BTreeMap<u64, Vec<(u64, usize)>> = BTreeMap::new();
+    let mut parts_of: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for (of, many) in uses {
+        if !ties.shows(of.part) {
+            used_by.entry(of.part).or_default().push((of.whole, *many));
+            parts_of.entry(of.whole).or_default().push(of.part);
+        }
+    }
+    // Each once all that use it are done.
+    let mut waits: BTreeMap<u64, usize> = (used_by.iter())
+        .map(|(&part, by)| {
+            let bare = by.iter().filter(|(whole, _)| used_by.contains_key(whole));
+            (part, bare.count())
+        })
+        .collect();
+    let mut left: Vec<u64> = (waits.iter())
+        .filter(|(_, waits)| **waits == 0)
+        .map(|(&part, _)| part)
+        .collect();
+    let mut holders: BTreeMap<u64, BTreeMap<u64, usize>> = BTreeMap::new();
+    let mut made = 0_usize;
+    while let Some(part) = left.pop() {
+        let mut above: BTreeMap<u64, usize> = BTreeMap::new();
+        for &(whole, many) in used_by.get(&part).into_iter().flatten() {
+            let own = BTreeMap::from([(whole, 1)]);
+            for (&top, &times) in holders.get(&whole).unwrap_or(&own) {
+                let sum = above.entry(top).or_default();
+                *sum = sum.saturating_add(many.saturating_mul(times));
+                made += 1;
+            }
+            if made > HOLDERS {
+                return holders;
+            }
+        }
+        holders.insert(part, above);
+        for below in parts_of.get(&part).into_iter().flatten() {
+            if let Some(waits) = waits.get_mut(below) {
+                *waits -= 1;
+                if *waits == 0 {
+                    left.push(*below);
+                }
+            }
+        }
+    }
+    holders
 }
 
 /// One use of `part` by `whole`.
@@ -292,7 +385,8 @@ fn say(r: &Resolver<'_>, id: u64, instance: &Instance, why: PassedOverWhy) {
 /// **Matches every use to its placements** (module docs).
 ///
 /// A use is as many as the quantity that it states ([`quantity()`]), and one
-/// where it states none. A `SPECIFIED_HIGHER_USAGE_OCCURRENCE` is none: it
+/// where it states none. Those of a product with no representation are its
+/// parts' ([`holders`]). A `SPECIFIED_HIGHER_USAGE_OCCURRENCE` is none: it
 /// picks one use out of a sub-assembly, by the use of the sub-assembly and
 /// the one in it, and both are counted already. A placement of its own would
 /// move that one use from where the other two put it, which is no more
@@ -326,18 +420,55 @@ pub(super) fn matched(
     }
     let with_content = uses.with_content(read, ties);
 
+    let mut counted: Vec<(Use, usize)> = Vec::new();
+    for &of in &uses.all {
+        if with_content.contains(&of.part) {
+            let many = of.quantity.map_or(Ok(1), |q| quantity(r, of.id, q))?;
+            counted.push((of, many));
+        } else {
+            let part = r.instance(of.part, of.id)?;
+            say(r, of.id, part, PassedOverWhy::NoShapeRead);
+        }
+    }
+    let holders = holders(&counted, ties);
+    let mut wanted: Vec<(Use, usize)> = Vec::new();
+    for (of, many) in counted {
+        if holders.contains_key(&of.part) {
+            continue;
+        }
+        let Some(above) = holders.get(&of.whole) else {
+            wanted.push((of, many));
+            continue;
+        };
+        wanted.extend(
+            (above.iter())
+                .map(|(&whole, &times)| (Use { whole, ..of }, many.saturating_mul(times))),
+        );
+    }
+
     // Each use's own links first. The rest of its number is left over to
     // the placements that are linked to no use.
-    let by_id: BTreeMap<u64, Use> = uses.all.iter().map(|u| (u.id, *u)).collect();
-    let mut answered: BTreeMap<u64, usize> = BTreeMap::new();
+    let every: BTreeSet<u64> = uses.all.iter().map(|of| of.id).collect();
+    let mut by_id: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+    for (at, (of, _)) in wanted.iter().enumerate() {
+        by_id.entry(of.id).or_default().push(at);
+    }
+    let mut answered = vec![0_usize; wanted.len()];
     let mut unlinked: Vec<&Edge> = Vec::new();
     for edge in edges {
-        let Some(&of) = links.get(&edge.id).and_then(|of| by_id.get(of)) else {
+        let Some(of) = links.get(&edge.id).filter(|of| every.contains(of)) else {
             unlinked.push(edge);
             continue;
         };
-        if ties.may_be(edge.rep, of.part) && ties.may_be(edge.into, of.whole) {
-            *answered.entry(of.id).or_default() += 1;
+        let fits = |at: &usize| {
+            let (of, _) = wanted[*at];
+            ties.may_be(edge.rep, of.part) && ties.may_be(edge.into, of.whole)
+        };
+        let fitting = || by_id.get(of).into_iter().flatten().copied().filter(fits);
+        // One that lacks a place still, if any does.
+        let lacks = fitting().find(|&at| answered[at] < wanted[at].1);
+        if let Some(at) = lacks.or_else(|| fitting().next()) {
+            answered[at] += 1;
         }
     }
     // A relationship with no transform says that the part stands in its
@@ -350,20 +481,15 @@ pub(super) fn matched(
     let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
     let mut lacking: Vec<(Use, usize)> = Vec::new();
     let mut spare = Spare::default();
-    for &of in &uses.all {
-        if !with_content.contains(&of.part) {
-            say(
-                r,
-                of.id,
-                r.instance(of.part, of.id)?,
-                PassedOverWhy::NoShapeRead,
-            );
-            continue;
-        }
-        let many = of.quantity.map_or(Ok(1), |q| quantity(r, of.id, q))?;
+    let mut over: BTreeSet<u64> = BTreeSet::new();
+    for (&(of, many), &answered) in wanted.iter().zip(&answered) {
         let total = counts.entry(of.part).or_default();
         *total = total.saturating_add(many);
-        let left = many.saturating_sub(answered.get(&of.id).copied().unwrap_or(0));
+        if answered > many && over.insert(of.id) {
+            let part = r.instance(of.part, of.id)?;
+            say(r, of.id, part, PassedOverWhy::PlacedMoreOften);
+        }
+        let left = many.saturating_sub(answered);
         if left > 0 {
             spare.wants(of, left);
             lacking.push((of, left));
