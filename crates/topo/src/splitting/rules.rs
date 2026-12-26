@@ -193,6 +193,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     star: &Star<T>,
+    stands: &super::wall_runs::WallStands,
     classes: &mut [PlaneSide],
     band: Band,
 ) -> Result<Vec<WallReading<T>>, SplitReduceError> {
@@ -288,9 +289,22 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // contact — never guess); in-band escalates (F6:
                     // an osculating pair is a sliver at this ε).
                     // A spline wall has no implicit form to read the bend
-                    // off, so its contact is under-determined here.
+                    // off. One shown to stand on one side of the plane off
+                    // its own edges bends to that side; any other's contact
+                    // is under-determined here.
                     if matches!(sector.carrier, SectorCarrier::Spline(_)) {
-                        return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                        let Some(&side) = stands.get(face) else {
+                            return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                        };
+                        let (material, _) = parallel.material_side().map_err(sliver)?;
+                        if material != side {
+                            return Err(SplitReduceError::KnifeEdge(KnifeEdge {
+                                wall: face,
+                                at: knife_at(),
+                            }));
+                        }
+                        readings.push(WallReading::Grazed(Graze::Wall(parallel)));
+                        continue;
                     }
                     let surface = body.proven_face(face).expect_described();
                     let p_base = body.resolve_vertex_point(vertex, Proven);
@@ -864,9 +878,15 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let (sides, _) = crate::vertex_sides(&operand, &plane, tol).unwrap();
         let tips = crate::sector_shape::SlitTips::of(&fx.body);
-        let hood =
-            super::super::neighborhood::classify(&fx.body, &plane, &sides, base, &tips, band)
-                .unwrap();
+        let hood = super::super::neighborhood::classify(
+            &fx.body,
+            &plane,
+            &sides,
+            base,
+            (&tips, &Default::default()),
+            band,
+        )
+        .unwrap();
         let n = hood.classes.len();
         let k = hood
             .star
@@ -1165,6 +1185,7 @@ mod tests {
             &body,
             &corner_plane((0.0, 0.0, 1.0)),
             &star,
+            &Default::default(),
             &mut [PlaneSide::On; 3],
             band,
         );
@@ -1239,6 +1260,7 @@ mod tests {
                 &body,
                 &corner_plane(n),
                 &star,
+                &Default::default(),
                 &mut [PlaneSide::On; 3],
                 band,
             ) {

@@ -42,17 +42,21 @@
 //! through its nodes, and a node inside a face refuses alike
 //! ([`WallSectionFault::Node`]).
 //!
+//! A wall that stands on one side of the plane, touching it only along its
+//! own edges ([`WallStands`]), holds no such loop: one would lie within the
+//! band of those edges, whose own reading against the plane is the split's.
+//!
 //! A wall surface no crossing stands on is asked for its loops alone, off
 //! the section's classification, so a wall the plane only touches at a
 //! corner carries nothing.
 
 use std::collections::BTreeMap;
 
-use geom_core::{Band, Decide, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, NonzeroSign, Point3, Real, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use super::join::SplitJoinRead;
-use super::{NullEdgeRecord, SplitPlane, SplitReduceError};
+use super::{NullEdgeRecord, PlaneSide, SplitPlane, SplitReduceError};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, on_carrier_by_value};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
@@ -215,6 +219,35 @@ struct Foot<T: Real> {
     up: bool,
 }
 
+/// **The spline walls that stand on one side of the plane, touching it only
+/// along edges of their own**, each with its side
+/// ([`crate::census::stands_on::stands_beside`]): one answer for the split,
+/// which rule (a) and [`read`] both take.
+pub(super) type WallStands = SecondaryMap<FaceKey, PlaneSide>;
+
+/// The [`WallStands`] among `faces` of `body`, which holds no null edge yet.
+pub(super) fn stands<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    faces: impl IntoIterator<Item = FaceKey>,
+    band: Band,
+) -> WallStands {
+    let over = (plane.origin, plane.normal);
+    faces
+        .into_iter()
+        .filter_map(|f| {
+            let side = crate::census::stands_on::stands_beside(body, f, over, band)?;
+            Some((
+                f,
+                match side {
+                    NonzeroSign::Positive => PlaneSide::Above,
+                    NonzeroSign::Negative => PlaneSide::Below,
+                },
+            ))
+        })
+        .collect()
+}
+
 /// Reads the runs of every spline wall the plane may reach (module docs),
 /// on the reduced `body` with `null_edges` inserted, each half's germ in
 /// `germs`.
@@ -227,6 +260,7 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
     plane: &SplitPlane<T>,
     null_edges: &[NullEdgeRecord],
     germs: &SecondaryMap<HalfEdgeKey, Vec3<T>>,
+    stands: &WallStands,
     band: Band,
 ) -> Result<WallRuns<T>, SplitReduceError> {
     let mut walls: BTreeMap<SurfaceKey, Vec<FaceKey>> = BTreeMap::new();
@@ -248,10 +282,17 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
             .into_iter()
             .filter(|&f| {
                 on_walls.contains_key(f)
-                    || !super::classify::reach_clears(
-                        crate::census::face_reach_toward(body, f, plane.origin, plane.normal, band),
-                        band,
-                    )
+                    || !(stands.contains_key(f)
+                        || super::classify::reach_clears(
+                            crate::census::face_reach_toward(
+                                body,
+                                f,
+                                plane.origin,
+                                plane.normal,
+                                band,
+                            ),
+                            band,
+                        ))
             })
             .collect();
         if !reached.is_empty() {

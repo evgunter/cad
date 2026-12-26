@@ -56,8 +56,10 @@
 
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartEnd, ChartSide};
-use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3};
+use geom_core::k_stats::{self, AttemptEnd, Ended, Wanting, one_sided};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, Sign, SizedPass, UnitVec3, Vec3,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::body::Body;
@@ -78,6 +80,9 @@ geom_core::decisions! {
         /// The face stands on the plane's outward side and touches it on
         /// record alone.
         Stands,
+        /// Which side of a plane a spline face stands on, touching it only
+        /// along its own edges ([`stands_beside`]).
+        Beside,
         /// The height of a point of the face over the plane.
         Height,
         /// Whether a crest is on a spindle's sheet at all.
@@ -243,6 +248,97 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         origin: frame.origin(),
         up,
     };
+    stands((x, w), over, held, band)
+}
+
+/// **Which side of the plane through `origin` with unit `normal` the spline
+/// face `w` stands on, touching it only along edges of its own that lie in
+/// it**: `Positive` the side `normal` points to. `None` where that is not
+/// shown, where no edge of `w` lies in the plane, or where `w` lies in it.
+///
+/// It is the module's reading with the edges that lie in the plane as the
+/// record, so what it shows of a point of `w` within the band's zero of the
+/// plane is that a way on `w` joins it to such an edge and stays within three
+/// zeros of the plane:
+///
+/// - **The strip.** A wall tangent to the plane leaves it slowly, and stands
+///   within the band for `√(2rz)` beside its edge at a bend of radius `r`.
+///   The strip has no width asked of it. It ends inside the wall: every cell
+///   it enters is decided off the plane at its far side ([`rises`]).
+/// - **What else could stand in it.** A vertex of `w`'s boundary that reads
+///   on the plane and ends no edge lying in it is off the record, a hole's
+///   corner in the strip say, and the wall is not shown. A second edge that
+///   lies in the plane is on the record as the first is.
+///
+/// A refusal leaves nothing on the record: a caller that is not told a side
+/// reads the wall as it would have.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a caller told no side reads the wall by its own reading, past what is undecided here"
+)]
+pub(crate) fn stands_beside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    w: FaceKey,
+    (origin, normal): (Point3<T>, UnitVec3<T>),
+    band: Band,
+) -> Option<NonzeroSign> {
+    if body.proven_face(w).surface().ok()?.kind() != geom::SurfaceKind::Nurbs {
+        return None;
+    }
+    k_stats::sealed(|| beside(body, w, (origin, normal.get()), band))
+        .splice_where(|side| side.is_some())
+}
+
+/// [`stands_beside`]'s reading: the two sides asked in turn, of which one at
+/// most can be shown, since some point of `w` is decided off the plane.
+fn beside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    w: FaceKey,
+    (origin, up): (Point3<T>, Vec3<T>),
+    band: Band,
+) -> Option<NonzeroSign> {
+    let over = Over { origin, up };
+    let mut held = Held::default();
+    for member in body.proven_face(w).boundary() {
+        if let BoundaryMember::Edge { edge, .. } = member
+            && ends(body, edge.key())
+                .iter()
+                .all(|&(_, p)| matches!(over.sign(p, band), Ok(Sign::Zero)))
+            && matches!(level_least(body, edge.key(), over, band), Ok(Some(_)))
+        {
+            held.edges.insert(edge.key());
+        }
+    }
+    if held.is_empty() {
+        return None;
+    }
+    let sides = [
+        (Sign::Positive, over),
+        (Sign::Negative, Over { origin, up: -up }),
+    ];
+    let read = k_stats::read_in_turn(StandsOnRead::Beside, sides, |(side, over)| {
+        Ok::<_, core::convert::Infallible>(match stands((body, w), over, &held, band) {
+            Ok(()) => Ok(side),
+            Err(why) => Err(Ended {
+                ending: why.ending(),
+                report: (),
+            }),
+        })
+    });
+    match read {
+        Ok(Ok(Sign::Positive)) => Some(NonzeroSign::Positive),
+        Ok(Ok(Sign::Negative)) => Some(NonzeroSign::Negative),
+        Ok(Ok(Sign::Zero) | Err(_)) => None,
+    }
+}
+
+/// [`touches_as_recorded`], over any plane.
+fn stands<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    held: &Held,
+    band: Band,
+) -> Shown {
     let (on, rises) = boundary(x, w, over, held, band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);

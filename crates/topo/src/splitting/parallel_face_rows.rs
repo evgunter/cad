@@ -365,7 +365,15 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
     );
     let mut classes = vec![PlaneSide::Above; n];
     classes[short] = PlaneSide::On;
-    let readings = apply_rule_a(&body, &plane, &star, &mut classes, band).unwrap();
+    let readings = apply_rule_a(
+        &body,
+        &plane,
+        &star,
+        &Default::default(),
+        &mut classes,
+        band,
+    )
+    .unwrap();
     assert_eq!(readings.len(), n, "one reading a sector");
     for (k, reading) in readings.iter().enumerate() {
         // Sector `k` lies between bounds `k` and `k + 1`.

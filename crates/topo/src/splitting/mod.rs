@@ -1241,12 +1241,13 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         tol,
     )?;
 
+    let stands = wall_runs::stands(&body, plane, body.face_views().map(|f| f.key()), band);
     let mut null_edges = Vec::new();
     let mut section_germs = SecondaryMap::new();
     let mut coincidences = Vec::new();
     let mut one_run = Vec::new();
     for &v in &on_vertices {
-        let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
+        let hood = neighborhood::classify(&body, plane, &sides, v, (&tips, &stands), band)?;
         let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
         let runs = crate::star::runs(&members);
         // An operand vertex decided ON whose neighbourhood leaves two or
@@ -1279,7 +1280,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         )?;
     }
 
-    let wall_runs = wall_runs::read(&body, plane, &null_edges, &section_germs, band)?;
+    let wall_runs = wall_runs::read(&body, plane, &null_edges, &section_germs, &stands, band)?;
 
     body.sweep_and_close();
     Ok(SplitReduction {

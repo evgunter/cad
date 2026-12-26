@@ -63,7 +63,7 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
-use geom_core::{Band, Real};
+use geom_core::{Band, NonzeroSign, Real};
 
 use super::Operand;
 use crate::body::Body;
@@ -211,6 +211,9 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
+    /// Which side of a planar face's plane a spline wall stands on that
+    /// touches it only along edges of its own ([`Self::stands`]).
+    stands: BTreeMap<(FaceKey, FaceKey), NonzeroSign>,
 }
 
 /// **The table's one reader**: it reads pairs into a table at the band
@@ -230,6 +233,7 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             region: None,
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
+            stands: BTreeMap::new(),
         }
     }
 }
@@ -275,6 +279,26 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             .pairs
             .entry(PairKey { a: ka, b: kb })
             .or_insert_with(|| Held::new((sa, sb), None, band));
+    }
+
+    /// Reads which side of the plane A's face `fa` or B's `fb` lies in the
+    /// other, a spline wall, stands on, as [`SectionTable::stands`] answers.
+    /// The door asks it of the operands, before any surgery moves an edge.
+    pub(super) fn read_stand(
+        &mut self,
+        (a, fa): (&Body<T>, FaceKey),
+        (b, fb): (&Body<T>, FaceKey),
+    ) {
+        let side = |(plane, f): (&Body<T>, FaceKey), (wall, w)| {
+            let geom::Surface::Plane { frame } = *plane.proven_face(f).expect_described() else {
+                return None;
+            };
+            let up = crate::separating::planar_axis(plane, f, self.band)?;
+            crate::census::stands_on::stands_beside(wall, w, (frame.origin(), up), self.band)
+        };
+        if let Some(side) = side((a, fa), (b, fb)).or_else(|| side((b, fb), (a, fa))) {
+            self.table.stands.insert((fa, fb), side);
+        }
     }
 
     /// The table read.
@@ -332,6 +356,16 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         self.pairs
             .get(&Self::key(a, b))
             .is_some_and(|h| h.read(self.lane).is_none())
+    }
+
+    /// **Which side of the planar one of A's face `fa` and B's `fb` the
+    /// other, a spline wall, stands on**, `Positive` its outward side, where
+    /// the wall is shown to touch the plane only along edges of its own
+    /// ([`crate::census::stands_on::stands_beside`]): one answer, read at the
+    /// glue door, which the vertex pass and the interior-loop guard both take.
+    /// `None` where it is not shown.
+    pub(super) fn stands(&self, fa: FaceKey, fb: FaceKey) -> Option<NonzeroSign> {
+        self.stands.get(&(fa, fb)).copied()
     }
 
     /// The section held for A's face `fa` against B's `fb`, by their

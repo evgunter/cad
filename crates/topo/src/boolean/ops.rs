@@ -3050,7 +3050,13 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let clears = || super::faces_first::clears((a, fa), (b, fb), band);
     let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
-        if clears() {
+        // Where the wall stands on one side of the plane, a loop inside both
+        // faces is joined on the wall to an edge the two share by a way that
+        // stays within three zeros of the plane. So it is that edge's own
+        // meeting, or the way leaves the planar face across an edge of its
+        // that near the wall; the sweep records or refuses either (S′,
+        // [`super::section_cert`]).
+        if sections.stands(fa.face, fb.face).is_some() || clears() {
             return faces();
         }
         return surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &|| false);

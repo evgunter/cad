@@ -644,6 +644,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
         if geom_brep::SplineImplicitPose::of(&sa, &sb).is_some() {
             table.hold((ka, &sa), (kb, &sb));
+            table.read_stand((a, fa), (b, fb));
             continue;
         }
         // The door asks a pair for its coincidences, and one with none is

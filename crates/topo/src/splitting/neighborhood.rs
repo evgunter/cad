@@ -238,7 +238,13 @@ pub fn classify_neighborhood<T: crate::props::AtRestPolicy>(
     vertex: VertexKey,
     band: Band,
 ) -> Result<Vec<BoundClass>, SplitReduceError> {
-    let hood = classify(body, plane, sides, vertex, &SlitTips::of(body), band)?;
+    let walls = body
+        .get_vertex(vertex)
+        .map(|_| body.faces_of_vertex_linked(vertex))
+        .unwrap_or_default();
+    let stands = super::wall_runs::stands(body, plane, walls, band);
+    let tips = SlitTips::of(body);
+    let hood = classify(body, plane, sides, vertex, (&tips, &stands), band)?;
     Ok(hood
         .star
         .bounds
@@ -253,13 +259,13 @@ pub fn classify_neighborhood<T: crate::props::AtRestPolicy>(
 }
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
-/// tips.
+/// tips and `stands` its walls that stand on one side of the plane.
 pub(super) fn classify<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
     vertex: VertexKey,
-    tips: &SlitTips,
+    (tips, stands): (&SlitTips, &super::wall_runs::WallStands),
     band: Band,
 ) -> Result<Classified<T>, SplitReduceError> {
     if body.get_vertex(vertex).is_none() {
@@ -290,7 +296,7 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
         unresolved.push(tie);
     }
     let in_plane: Vec<bool> = classes.iter().map(|&c| c == PlaneSide::On).collect();
-    let readings = rules::apply_rule_a(body, plane, &star, &mut classes, band)?;
+    let readings = rules::apply_rule_a(body, plane, &star, stands, &mut classes, band)?;
     rules::apply_rule_b(body, &star, (&mut classes, &unresolved), &readings, band)?;
     Ok(Classified {
         star,

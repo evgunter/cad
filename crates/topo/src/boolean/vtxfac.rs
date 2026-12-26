@@ -1362,6 +1362,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             tangent[k] = true;
             continue;
         }
+        // A spline wall that stands on one side of the pierced plane, touching
+        // it only along its own edges, is a tangent sector on that side.
+        let (fa, fb) = super::glue::written_first((piercing, s.face), contact.face);
+        if pierced_kind == geom::SurfaceKind::Plane
+            && let Some(side) = declared.sections.stands(fa, fb)
+        {
+            let lump = match side {
+                geom_core::NonzeroSign::Positive => SideCode::Out,
+                geom_core::NonzeroSign::Negative => SideCode::In,
+            };
+            tangent_lumps.push((k, lump));
+            tangent[k] = true;
+            continue;
+        }
         let rel = match declared.glued_use(
             (piercing, piercing_body, s.face),
             (pierced_op, pierced_body, contact.face),
