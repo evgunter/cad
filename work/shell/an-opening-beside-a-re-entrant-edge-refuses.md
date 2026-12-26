@@ -30,7 +30,7 @@ so is a hole that an arm stands in.
 
 *Measured on 2026-12-26.* Of the 142, 79 open, at tier 3 and meshed: all that
 main refused at the rim. The other 63 stop earlier, while the walls are moved
-in, with the refusals that 129 openings beside no re-entrant edge stop at too:
+in, with the refusals that 101 openings beside no re-entrant edge stop at too:
 57 where a corner finds no place on an edge beside it, 4 where a corner of three
 surfaces has no offset point, and 2 where two edges move one corner to
 different places. The 1,622 that opened are unchanged, volume for volume.

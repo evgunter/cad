@@ -949,6 +949,12 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
         let ev = eval::<f64>(&doc);
         let bad = failures(&ev);
         assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
+        let certified = failures(&eval::<geom_core::Interval>(&doc));
+        assert!(
+            certified.is_empty(),
+            "{what} (interval):\n{}",
+            certified.join("\n")
+        );
         let body = body_of(&ev, shell);
         assert_eq!(
             topo::validate_geometric(&body, Tol::witness()),
