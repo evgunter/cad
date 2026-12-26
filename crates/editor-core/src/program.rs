@@ -199,10 +199,12 @@ pub enum ProgramTarget<S: crate::expr::Slot = crate::VarId> {
         /// Which crossing (structural).
         crossing: TraceCrossing,
     },
-    /// The point along the heading whose sketch `x` is as written: a
-    /// line runs on until it reaches it.
+    /// The point along the heading whose sketch `x` is as written, ahead
+    /// of the pen and inside the session box: a line runs on until it
+    /// reaches it ([`profile::Step::LineToCoordinate`]). Its end has that
+    /// `x`, to the bit. Only a line takes one.
     AtX(S),
-    /// The point along the heading whose sketch `y` is as written.
+    /// The same for the sketch's `y`.
     AtY(S),
 }
 
@@ -2725,7 +2727,10 @@ fn res_target<T: Decide>(
         ProgramTarget::StartArriving => profile::Target::StartArriving,
         ProgramTarget::Point(p) => profile::Target::Point(res.point(p)?),
         ProgramTarget::OnTrace { .. } | ProgramTarget::AtX(_) | ProgramTarget::AtY(_) => {
-            unreachable!("a step reading a trace resolves through `crate::trace`")
+            unreachable!(
+                "a step found from the pen resolves through `crate::trace`, and `line_to` a \
+                 coordinate is a step of its own"
+            )
         }
     })
 }
@@ -2749,6 +2754,14 @@ fn res_step<T: Decide>(s: &ProgramStep, res: &Leaf<'_, T>) -> Result<Step<T>, (S
         ProgramStep::Cusp => Step::Cusp,
         ProgramStep::Turn(e) => Step::Turn(res.number(e)?),
         ProgramStep::Line(e) => Step::Line(res.number(e)?),
+        ProgramStep::LineTo(ProgramTarget::AtX(x)) => Step::LineToCoordinate {
+            axis: profile::CoordinateAxis::X,
+            at: res.number(x)?,
+        },
+        ProgramStep::LineTo(ProgramTarget::AtY(y)) => Step::LineToCoordinate {
+            axis: profile::CoordinateAxis::Y,
+            at: res.number(y)?,
+        },
         ProgramStep::LineTo(t) => Step::LineTo(res_target(t, res)?),
         ProgramStep::ArcTo(spec) => Step::ArcTo(res_spec(spec, res)?),
         ProgramStep::EllipseTo {
@@ -3467,9 +3480,9 @@ impl ProfileProgram {
         self.loops.iter().any(LoopProgram::reads_a_trace)
     }
 
-    /// **Whether a step of this program lowers against the pen**: a
-    /// trace, or a written coordinate along a heading
-    /// ([`crate::trace`]). Such a program resolves only in an
+    /// **Whether a step of this program lowers against the pen**
+    /// ([`crate::pen_run`]): it reads a trace, or ends an arc at a written
+    /// coordinate, which no run does. Such a program resolves only in an
     /// evaluation, which replays the prefix; the doors, which resolve
     /// nothing, judge only that the profile holds each trace it reads
     /// ([`ProfileProgram::trace_fault`]).
@@ -5576,6 +5589,13 @@ impl LoopProgram<Formula> {
                 Step::Turn(delta) => ProgramStep::Turn(ang_lit(*delta)?),
                 Step::Line(len) => ProgramStep::Line(len_lit(*len)?),
                 Step::LineTo(t) => ProgramStep::LineTo(target_lit(t)?),
+                Step::LineToCoordinate { axis, at } => {
+                    let at = len_lit(*at)?;
+                    ProgramStep::LineTo(match axis {
+                        profile::CoordinateAxis::X => ProgramTarget::AtX(at),
+                        profile::CoordinateAxis::Y => ProgramTarget::AtY(at),
+                    })
+                }
                 Step::ArcTo(spec) => ProgramStep::ArcTo(spec_lit(spec)?),
                 Step::EllipseTo {
                     c,

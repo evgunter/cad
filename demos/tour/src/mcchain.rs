@@ -19,12 +19,12 @@
 //! # What is actually drawn, and what is not
 //!
 //! **Every polygon on the sheet is the outline of a bar the kernel
-//! built**, walked off that body's own cap face: its outer loop's
-//! half-edges in traversal order, each half-edge's start vertex read
-//! back through `topo::readback::vertex_point`, projected to the
-//! sketch plane. Not the placement the parameters imply, and not a
-//! re-derivation of the forward kinematics — if the placement chain
-//! moved a link somewhere else, the sheet would draw it there.
+//! built**: the corners of that bar's start cap, the face said by name
+//! and its boundary read back in order (`select::boundary_corners`),
+//! projected to the sketch plane. Not the placement the parameters
+//! imply, and not a re-derivation of the forward kinematics — if the
+//! placement chain moved a link somewhere else, the sheet would draw it
+//! there.
 //! Likewise every pin is a `Surface::Cylinder` read off the body that
 //! sample built, exactly as [`crate::mcplate`]'s holes are.
 //!
@@ -81,27 +81,16 @@
 //!
 //! Per `memories/demo-purpose.md`:
 //!
-//! 1. **A link's outline has no read-back door.** There is
-//!    `readback::face_pose` for a face's frame and
-//!    `readback::vertex_point` for a vertex, and nothing in between:
-//!    "give me this planar face's boundary points" is assembled here
-//!    out of `face.outer`, `Body::get_loop`, `LoopBoundary::Cycle`,
-//!    `Body::loop_cycle`, `Body::get_half_edge` and the vertex door —
-//!    six calls and a hand-written traversal, at the demo layer, to
-//!    ask a solid modeller where the corners of a rectangle went.
-//!    [`crate::uvdump`] walks the same six for its chart images.
-//! 2. **Which face is the cap is the consumer's problem.** The bars
-//!    are placed by rotations about `+z`, so a cap's normal is `±z`
-//!    and every side's lies in the sketch plane — two classes that are
-//!    exactly known, not measured. The cell separates them at `|n_z| >
-//!    1/2`, which is a classification of a known dichotomy rather than
-//!    a tolerance decision, and says so here because an unexplained
-//!    float threshold in a demo is indistinguishable from one.
-//! 3. **A per-sample replay is a full rebuild** — [`crate::mcplate`]'s
+//! 1. **A face's corners come back as edges.** `boundary_corners`
+//!    answers with each edge's two ends, not said to run the way the
+//!    boundary does, so the outline's corners are the ends that
+//!    neighbouring edges share
+//!    (`work/refs/boundary-corners-gives-an-edges-two-ends-in-no-stated-direction.md`).
+//! 2. **A per-sample replay is a full rebuild** — [`crate::mcplate`]'s
 //!    note, with a longer document under it: a changed joint angle
 //!    changes the content key of every node below it, which for this
 //!    chain is most of the chain.
-//! 4. **The advisory lane carries no census.** `monte_carlo` reduces
+//! 3. **The advisory lane carries no census.** `monte_carlo` reduces
 //!    each draw to measures and assertion verdicts, and the `⊔`
 //!    census — the door that says two links interpenetrate — is not
 //!    among them, so this cell replays every draw and runs the check
@@ -118,10 +107,12 @@ use pncad::analysis::{
 use pncad::document::{
     CancelToken, EvalOptions, Evaluation, RecipeNodeId, ValuePayload, VarId, evaluate,
 };
-use pncad::geom::Surface;
 use pncad::geom_core::Tol;
+use pncad::select::{
+    BoundaryEdge, CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, boundary_corners, select,
+};
 use pncad::tolerance::DEFAULT_EPS;
-use pncad::topo::{Body, LoopBoundary};
+use pncad::topo::Body;
 
 use crate::chain::{
     CERTIFIED_PIN_BOX, Chain, JOINT_SIGMA, JointCensus, LINK_HEIGHT, LINK_LENGTH, LINKS,
@@ -202,8 +193,8 @@ const PIN_DOT_PX: f64 = 1.3;
 /// One sample, as the sheet needs it: the bars and pins the kernel
 /// built, and the tip position it measured.
 struct Sample {
-    /// Per link, its cap face's corners in the sketch plane, in the
-    /// loop's own traversal order.
+    /// Per link, its start cap's corners in the sketch plane, in the
+    /// boundary's own order.
     bars: Vec<Vec<(f64, f64)>>,
     /// Per joint pin (base first, tip last), its centre — the stored
     /// `Cylinder`'s axis point of the body that sample built.
@@ -227,47 +218,34 @@ fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
     }
 }
 
-/// **The bar's outline, walked off the body it was built into.** The
-/// cap face — the one whose normal is `±z`, at the lower `z` of the
-/// two — then its outer loop's cycle, then each half-edge's start
-/// vertex, projected to the sketch plane.
-fn bar_outline(body: &Body<f64>) -> Vec<(f64, f64)> {
-    let mut cap: Option<(f64, Vec<(f64, f64)>)> = None;
-    for (fk, face) in body.faces() {
-        let Ok(Surface::Plane { frame, .. }) = body.face_surface(fk) else {
-            continue;
-        };
-        let (origin, normal) = (frame.origin(), frame.axis());
-        // The caps' normal is `+z` or `-z` and every side's lies in the
-        // sketch plane, so this separates two exactly-known classes.
-        if normal.z.abs() <= 0.5 {
-            continue;
-        }
-        let lp = body.get_loop(face.outer).expect("the face's outer loop");
-        let LoopBoundary::Cycle { first } = lp.boundary else {
-            panic!("a bar's cap face bounds a cycle, not a lone vertex");
-        };
-        let cycle = body.loop_cycle(first).expect("the cap's loop closes");
-        let corners: Vec<(f64, f64)> = cycle
-            .iter()
-            .map(|hek| {
-                let he = body.get_half_edge(*hek).expect("a live half-edge");
-                let p = pncad::topo::readback::vertex_point(body, he.start)
-                    .expect("a corner vertex has a stored point");
-                (p.x, p.y)
-            })
-            .collect();
-        if cap.as_ref().is_none_or(|(z, _)| origin.z < *z) {
-            cap = Some((origin.z, corners));
-        }
-    }
-    let (_, corners) = cap.expect("an extruded bar has a cap face");
+/// **The bar's outline, read off the body it was built into**: the
+/// corners of its start cap, in the boundary's own order, projected to
+/// the sketch plane.
+fn bar_outline(ev: &Evaluation<f64>, bar: RecipeNodeId) -> Vec<(f64, f64)> {
+    let start_cap =
+        NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start));
+    let caps = select(ev, bar, &Selector::of(start_cap));
+    let [cap] = &caps[..] else {
+        panic!("an extruded bar has one start cap, got {caps:?}");
+    };
+    let edges = boundary_corners(ev, bar, &[], cap).expect("the cap's corners read back");
     assert_eq!(
-        corners.len(),
+        edges.len(),
         4,
-        "the bar's cap is the extruded rectangle, four corners"
+        "the bar's cap is the extruded rectangle, four edges"
     );
-    corners
+    // Each corner is the end that an edge shares with the one before it.
+    let shared = |before: &BoundaryEdge<f64>, edge: &BoundaryEdge<f64>| {
+        let (_, at) = edge
+            .ends
+            .iter()
+            .find(|(name, _)| before.ends.iter().any(|(other, _)| other == name))
+            .expect("neighbouring edges of a boundary share a corner");
+        (at.x, at.y)
+    };
+    (0..4)
+        .map(|k| shared(&edges[(k + 3) % 4], &edges[k]))
+        .collect()
 }
 
 /// The whole replay: sample `i`'s draws placed by an ordinary value
@@ -301,11 +279,7 @@ fn replay(base: &Chain, samples: usize, config: &McConfig, tol: Tol) -> Vec<Samp
                 })
                 .collect();
             let (doc, ev) = bent(base, &joints, tol);
-            let bars = base
-                .bars
-                .iter()
-                .map(|id| bar_outline(&body_at(&ev, *id, tol)))
-                .collect();
+            let bars = base.bars.iter().map(|&bar| bar_outline(&ev, bar)).collect();
             let pins = base
                 .pins
                 .iter()

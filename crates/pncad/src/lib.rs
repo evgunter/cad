@@ -18,7 +18,7 @@
 //!    `sweep::blend::BlendError`, `topo::boolean::ContainError`,
 //!    `mesh::validate::MeshError`) — a longer path, never a second
 //!    crate — and it required **zero kernel edits**, which is the
-//!    ruling other crates cite when they need a payload type and find
+//!    rule other crates cite when they need a payload type and find
 //!    its owner does not re-export it: the answer is a direct edge on
 //!    the owning crate, never a new re-export added to somebody
 //!    else's root. `tests/all.rs` is the pin: it matches on the

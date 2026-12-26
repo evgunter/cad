@@ -77,6 +77,7 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::Turn(_)
             | Step::Line(_)
             | Step::LineTo(_)
+            | Step::LineToCoordinate { .. }
             | Step::EllipseTo { .. }
             | Step::ArcOnto(_)
             | Step::Fillet { .. }

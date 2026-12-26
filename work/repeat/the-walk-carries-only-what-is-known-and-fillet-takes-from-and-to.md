@@ -43,7 +43,7 @@ Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev,
 - **Verbs.** `fillet(from, r, to)`, with `Ahead`, replaces `fillet`, `fillet_arc`, `arc_fillet`, `arc_fillet_arc`, `FarEndTo`, `CloseTo` and the arrival binders. Its arrival is `Line::along(dp)`, `Line::ends_at(p, dir)` or `Arc::Center | Radius | Via`. `arc_onto(target, dir)` takes the direction inside the target.
   - **Removed states:** the arrival and onto states (`RadiusArrival*`, `ViaArrival*`, `ArcOnto*`).
   - **Removed refusals:** `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival` and `SeamRetrimsArcFirstSide`. `FarEndAnchorWithoutFillet` went with `the-entry-is-one-value-start-p`.
-  - **The seam fillet** `along(Start)` draws its own straight to the entry vertex.
+  - **The seam fillet** `ends_at(StartArrivesTangent)` draws its own straight to the entry vertex.
 - **Checked rows.**
   - `line_to(q)` is allowed from any tip whose outgoing bearing is bound.
   - `Bulge`, `Via` and `Center` arcs, `arc_onto` and a fused incoming arc are allowed at a bound bearing and refuse with `DepartureOffDirection`.
@@ -51,7 +51,7 @@ Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev,
     seam's too, off its two drawn pieces over the lesser of their arms
     (Ev, PR 11353).
 - **Pieces.**
-  - `along` draws RunIn and Arc. `ends_at`, the arc arrivals and `along(Start)` draw RunIn, Arc and RunOut.
+  - `along` draws RunIn and Arc. `ends_at` and the arc arrivals draw RunIn, Arc and RunOut.
   - Every piece is filled at its own step. `RoleList` is keyed on the step's written form.
   - `continues` is read off after the close by the whole-loop lowering; its one reader is `ProfilePartition::add_loop`.
 - **Editor.** `AlongTrace` names its own face and crossing (`trace.rs` stops carrying `reached`). `Start`'s direction after a plain-point entry is the §1b read `Heading { first piece }`.

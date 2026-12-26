@@ -20,9 +20,9 @@
 //!
 //! The keyhole through the arm is the 3-D counterpart: extruded sharp,
 //! then its two convex disc/slot creases are rounded by `fillet_edges`
-//! on the solid, selected by description (a line between a cylinder
-//! and a plane) and checked against the closed form for the section a
-//! convex ruled crease's rolling ball removes.
+//! on the solid, selected by description (a convex line between a
+//! cylinder and a plane) and checked against the closed form for the
+//! section a convex ruled crease's rolling ball removes.
 //!
 //! Constructors are generic over [`Scalar`] (M4 PR 8b): the f64 tour
 //! and the Probe K-telemetry sweep build the SAME geometry.
@@ -30,7 +30,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use pncad::prelude::{
-    Body, CurveKind, CurveKindSet, EdgeKey, SurfaceKind, SurfaceKindSet, fillet_edges,
+    Body, CurveKind, CurveKindSet, EdgeKey, EdgeTurn, SurfaceKind, SurfaceKindSet, fillet_edges,
     mass_properties, query, validate_geometric,
 };
 use pncad::profile::{
@@ -39,6 +39,7 @@ use pncad::profile::{
 };
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extruded, Extrusion, extrude};
+use pncad::topo::FinishedBody;
 use pncad::topo::readback::euler_counts;
 
 use crate::booleans::finished;
@@ -325,50 +326,23 @@ fn plate<S: Scalar>(tol: Tol) -> Extruded<S> {
     .expect("extrude rocker")
 }
 
-/// Whether `e` is a line between a cylinder and a plane — the
-/// kind-pair description of a disc-meets-slot crease, said with the
-/// kernel's own query predicates.
-fn cylinder_plane_line<S: Scalar>(body: &Body<S>, e: EdgeKey) -> bool {
-    query::edge_carrier_matches(body, e, CurveKindSet::just(CurveKind::Line))
-        && query::edge_adjacent_matches(
-            body,
-            e,
-            SurfaceKindSet::just(SurfaceKind::Cylinder),
-            SurfaceKindSet::just(SurfaceKind::Plane),
-        )
-}
-
-/// Every edge of the plate the kind-pair description matches: the
-/// keyhole's two creases, and the six vertical seams where a profile
-/// fillet meets a straight side — which are TANGENT, so the
-/// description alone over-selects (see [`stops`]).
-fn cylinder_plane_lines<S: Scalar>(body: &Body<S>) -> Vec<EdgeKey> {
-    query::all_edges(body)
+/// The keyhole's convex creases: the lines where a cylinder meets a plane
+/// in a convex edge. The outline's lines between the same two kinds are
+/// where a profile fillet runs into a straight side, and they are smooth.
+fn keyhole_creases<B: FinishedBody>(plate: &B) -> Vec<EdgeKey> {
+    let (cylinder, plane) = (
+        SurfaceKindSet::just(SurfaceKind::Cylinder),
+        SurfaceKindSet::just(SurfaceKind::Plane),
+    );
+    query::all_edges(plate)
         .into_iter()
-        .filter(|&e| cylinder_plane_line(body, e))
-        .collect()
-}
-
-/// The keyhole's convex creases: the kind-pair description, scoped to
-/// the struts the extrude stood up along the keyhole loop. Of its four
-/// struts, the two where the disc meets a slot wall match; the slot
-/// end's two corners are plane×plane.
-///
-/// **Why the extrude's provenance localises here, not a distance.**
-/// The Python mirror (`TestRocker`) localises with `pose_distance` to
-/// an axis at the keyhole's centre, because the document selector has
-/// no pattern for "the struts of this loop". At this seat the extrude
-/// answers that question itself: the struts of the loop the author
-/// wrote, by the loop's identity. A distance would need a cut-off
-/// radius fitted to clear every other matching edge — a number about
-/// this plate's layout, not about the keyhole — and at the body seat an
-/// axis datum built from a decided unit direction and a band. The kind
-/// atoms are the same on both seats; only the scoping differs.
-fn keyhole_creases<S: Scalar>(plate: &Extruded<S>) -> Vec<EdgeKey> {
-    plate.walls[PlateLoop::Keyhole.index()]
-        .iter()
-        .map(|wall| wall.strut)
-        .filter(|&e| cylinder_plane_line(&plate.body, e))
+        .filter(|&e| {
+            query::edge_carrier_matches(plate, e, CurveKindSet::just(CurveKind::Line))
+                && query::edge_adjacent_matches(plate, e, cylinder, plane)
+                && query::edge_turn(plate, e)
+                    .unwrap_or_else(|why| panic!("which way {e:?} turns is not known: {why}"))
+                    == EdgeTurn::Convex
+        })
         .collect()
 }
 
@@ -376,9 +350,10 @@ fn keyhole_creases<S: Scalar>(plate: &Extruded<S>) -> Vec<EdgeKey> {
 /// rounded at [`R_CREASE`] by `fillet_edges` — the rendered body.
 pub fn build<S: Scalar>(tol: Tol) -> (Extruded<S>, Body<S>) {
     let plate = plate::<S>(tol);
+    let operand = finished("plate.body", plate.body.clone(), tol);
     let rounded = fillet_edges(
-        &finished("plate.body", plate.body.clone(), tol),
-        &keyhole_creases(&plate),
+        &operand,
+        &keyhole_creases(&operand),
         S::from_f64(R_CREASE),
         tol,
     )
@@ -483,25 +458,9 @@ fn crease_narration(plate: &Extruded<f64>, rounded: &Body<f64>, tol: Tol) -> Str
             .volume
     };
 
-    // The kind-pair description alone also matches the six vertical
-    // seams where a profile fillet meets a straight side. Those are
-    // smooth — the two faces continue one another — so the door leaves
-    // them as they are, silently, and rounds the two creases.
     let operand = finished("plate.body", plate.body.clone(), tol);
-    let described = cylinder_plane_lines(&plate.body);
-    assert_eq!(
-        described.len(),
-        8,
-        "the description matches the keyhole's two creases and the outline's six tangent seams"
-    );
-    let creases = keyhole_creases(plate);
+    let creases = keyhole_creases(&operand);
     assert_eq!(creases.len(), 2, "the keyhole's two disc/slot creases");
-    let over = fillet_edges(&operand, &described, R_CREASE, tol)
-        .unwrap_or_else(|e| panic!("the description rounds its creases, got {e:?}"));
-    assert!(
-        (volume(&over.body) - volume(rounded)).abs() < 1e-12,
-        "the described request rounds what the creases alone do"
-    );
 
     // The ball rolls outside the disc's wall, which bends away from
     // it, and the sliver each cap loses ends at the slot wall's foot
@@ -540,9 +499,8 @@ fn crease_narration(plate: &Extruded<f64>, rounded: &Body<f64>, tol: Tol) -> Str
     format!(
         "The keyhole is rounded on the SOLID: after the extrude, `fillet_edges` at \
          r = {R_CREASE}, the outline's own blend radius, on its two convex disc/slot \
-         creases. Selected as `Line` edges between a `Cylinder` and a `Plane`, scoped to the keyhole loop's struts — the \
-         description alone also matches the outline's six tangent seams, whose faces \
-         continue one another, and the door leaves those as they are, which changes nothing. Each crease \
+         creases. Selected as the convex `Line` edges between a `Cylinder` and a `Plane`: the \
+         outline's six seams between the same two kinds are smooth. Each crease \
          removes A = {cut:.6e} m² of section, so ΔV = −2·A·{DEPTH} = {want:.6e} m³, \
          measured {dv:.6e}. Smaller radii carve at their closed forms too, down to the \
          eye tip's ({R_EYE})."
@@ -570,8 +528,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 arc at the eye slot's rounded tip; then a keyhole whose two convex \
                 disc/slot creases are filleted on the solid",
         ops: "PATHS fillet doors on line/arc carriers -> validated \
-              -> extrude(Distance) -> query (Line, Cylinder|Plane) on the keyhole's \
-              struts -> fillet_edges, genus 2",
+              -> extrude(Distance) -> query (Line, Cylinder|Plane, convex) \
+              -> fillet_edges, genus 2",
         delta: 5e-3,
         note: Some(note),
         // A plan-leaning camera on purpose: the fillets ARE the stop,

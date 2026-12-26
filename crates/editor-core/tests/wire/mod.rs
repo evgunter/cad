@@ -40,7 +40,7 @@ pub mod up_to_ids;
 pub fn doctored(text: &str, edit: impl FnOnce(&mut serde_json::Value)) -> String {
     let (header, mut wire) = split_body(text);
     edit(&mut wire);
-    let out = format!("{header}{wire}");
+    let out = format!("{header}\n{wire}");
     assert_ne!(out, text, "the corruption really landed");
     out
 }
@@ -63,11 +63,29 @@ pub fn wire_body(text: &str) -> serde_json::Value {
     split_body(text).1
 }
 
-/// The id header and the parsed body — the one place a save's two
-/// parts are told apart.
+/// **A saved document's id line and its body, as text** — the one
+/// place a save's two parts are told apart. The id line comes without
+/// its newline, so a caller that puts the file back together writes
+/// `"{header}\n{body}"`.
+///
+/// The cut is at the first newline because that is where the load door
+/// cuts (`persist::parse_id_line`).
+///
+/// It answers text for the rows that [`doctored`] and [`wire_body`]
+/// cannot serve: a repeated key, which `serde_json::Value` cannot hold,
+/// a line and column of the body, or one body doctored several ways.
+///
+/// # Panics
+///
+/// When `text` is one line.
+pub fn header_and_body(text: &str) -> (&str, &str) {
+    text.split_once('\n')
+        .expect("a save is an id line, then its body")
+}
+
+/// The id line and the parsed body.
 fn split_body(text: &str) -> (&str, serde_json::Value) {
-    let split = text.find('{').expect("the JSON body follows the id header");
-    let (header, body) = text.split_at(split);
+    let (header, body) = header_and_body(text);
     (header, serde_json::from_str(body).expect("the body parses"))
 }
 
