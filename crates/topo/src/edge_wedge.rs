@@ -273,6 +273,36 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     ))
 }
 
+/// Which way the corner of `edge` turns beside its `end`
+/// ([`geom_brep::WedgeWalk::turn_beside`]), as [`edge_end_stands`] reads.
+pub(crate) fn edge_turn_beside<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (edge, end): (EdgeKey, geom_brep::EdgeEnd),
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<geom_brep::Convexity> {
+    walk_of(body, edge, band, is_arc_rim)?
+        .walk
+        .turn_beside(end, reach, band)
+}
+
+/// How the faces of `edge` stand at the first place inside it where its
+/// corner turns and they do not lie flat; `None` where none is decided
+/// ([`geom_brep::WedgeWalk::changes`]).
+pub(crate) fn edge_folds<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<geom_brep::ChangeKind> {
+    let changes = walk_of(body, edge, band, is_arc_rim)?
+        .walk
+        .changes(reach, band)?
+        .ok()?;
+    let mut kinds = changes.into_iter().map(|change| change.kind);
+    kinds.find(|&kind| kind != geom_brep::ChangeKind::Flat)
+}
+
 /// How the faces of `edge` stand at its `end`
 /// ([`geom_brep::WedgeWalk::stands_at`]), read over the walk check 4
 /// reads and at the `reach` it read; `None` where no reader forms both

@@ -93,7 +93,8 @@
 mod change;
 
 pub(crate) use change::{
-    ChangeThere, NormalThere, at_vertex, changes_over, faces_at_end, place_at, reach_past,
+    ChangeThere, NormalThere, at_vertex, changes_over, crossing_beside, faces_at_end, place_at,
+    reach_past,
 };
 
 use std::borrow::Cow;

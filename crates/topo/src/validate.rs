@@ -1524,6 +1524,15 @@ pub enum ValidationError {
         /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
+    /// Tier 3, check 4: inside an edge whose class was not read along its
+    /// whole length, the corner turns from convex to concave where its faces
+    /// do not lie flat ([`geom_brep::WedgeWalk::changes`]).
+    EdgeTurnFolds {
+        /// The edge.
+        edge: EdgeKey,
+        /// How the faces stand there: a fold or a pinch.
+        kind: geom_brep::ChangeKind,
+    },
     /// Tier 3, check 4 at a vertex: two edges between the same two faces
     /// meet there and nothing else does, the corner between the faces turns
     /// from convex on one to concave on the other, and the faces close at
@@ -5916,18 +5925,21 @@ impl ValidationError {
                     stations.ending(lever, defect).to_string()
                 }))
             ),
-            Self::TurnFolds { kind, .. } => write!(
+            Self::EdgeTurnFolds { kind, .. } => write!(
                 f,
-                "{TURNED_VERTEX}, the faces {}{}",
-                match kind {
-                    geom_brep::ChangeKind::Fold => {
-                        "fold back on each other and pass through each other past it"
-                    }
-                    geom_brep::ChangeKind::Pinch => "pinch to nothing",
-                    geom_brep::ChangeKind::Flat => "lie flat",
-                },
+                "along an edge, where the corner between its faces turns from convex to concave, \
+                 the faces {}{}",
+                turned(*kind),
                 tail(&TURN_FLAT)
             ),
+            Self::TurnFolds { kind, .. } => {
+                write!(
+                    f,
+                    "{TURNED_VERTEX}, the faces {}{}",
+                    turned(*kind),
+                    tail(&TURN_FLAT)
+                )
+            }
             Self::TurnUndecidedAtRest { check, cause, .. } => write!(
                 f,
                 "{TURNED_VERTEX}, {}{}",
@@ -6967,6 +6979,7 @@ impl ValidationError {
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::TurnFolds { .. }
+            | Self::EdgeTurnFolds { .. }
             | Self::ScaffoldAtRest { .. }
             | Self::JoinableVertexAtRest { .. }
             | Self::MergeableFacesAtRest { .. }
@@ -7574,10 +7587,12 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    kind, and escalated edges report only their `SliverDihedral`. An
 ///    edge transverse at one station and smooth at its neighbour is
 ///    refused ([`ValidationError::MixedDihedral`]).
-///    A vertex where two creases of opposite turn meet alone, between the
+///    A vertex where two edges of opposite turn meet alone, between the
 ///    same two faces, is asked how the faces stand there, and one where
 ///    they do not lie flat is refused ([`ValidationError::TurnFolds`],
 ///    [`ValidationError::TurnUndecidedAtRest`]; vertices, arena order).
+///    An edge whose class is not read along its whole length is asked the
+///    same of each turn inside it ([`ValidationError::EdgeTurnFolds`]).
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
@@ -9988,6 +10003,18 @@ pub(crate) fn tier3_local_checks_marked<
         facts.keep_wedge(edge_key, verdict);
         let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
         errors.extend(finding);
+        // An edge left with no class, and no finding, may hold a stretch by
+        // its end that the class was not read through. A fold that is decided
+        // there refuses, and nothing else is said of it.
+        if let geom_brep::WedgeVerdict::InBand(escalation) = verdict
+            && escalation.rung() == geom_brep::WedgeRung::Span
+            && let Some(kind) = crate::edge_wedge::edge_folds(body, edge_key, reach, band)
+        {
+            errors.push(ValidationError::EdgeTurnFolds {
+                edge: edge_key,
+                kind,
+            });
+        }
         if mark == ContactMark::Tangent
             && conventional
             && geom_brep::tangent_certificate_lane(curve.carrier(), s_plus, s_minus)
@@ -10974,13 +11001,23 @@ pub(crate) fn tier3_local_checks_marked<
 const TURNED_VERTEX: &str = "at a vertex where the corner between two faces turns from convex to \
      concave";
 
+/// How two faces stand where their corner turns, in words.
+const fn turned(kind: geom_brep::ChangeKind) -> &'static str {
+    match kind {
+        geom_brep::ChangeKind::Fold => "fold back on each other and pass through each other",
+        geom_brep::ChangeKind::Pinch => "pinch to nothing",
+        geom_brep::ChangeKind::Flat => "lie flat",
+    }
+}
+
 /// What moves a turn that is not flat.
 const TURN_FLAT: &str =
     geom_core::move_recourse!("so the faces lie flat there, or so the corner does not turn");
 
 /// **Check 4 at a vertex** (`docs/DESIGN.md` `[topology.conventions]`): every
-/// vertex where two creases of opposite turn meet and nothing else does,
-/// both between the same two faces, whose faces do not lie flat there
+/// vertex where two edges between the same two faces meet and nothing else
+/// does, the corner turned one way beside it on the one and the other way on
+/// the other, whose faces do not lie flat there
 /// ([`crate::edge_wedge::edge_end_stands`]), in vertex-arena order. Each
 /// face has one normal at the vertex, since its chart holds no crease
 /// (check 1), so a corner that turns there closes there. At a cone's or a
@@ -10989,7 +11026,7 @@ const TURN_FLAT: &str =
 /// not read; nor is a pair whose normals no reader forms.
 fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    facts: &Tier3Facts<T>,
+    facts: &crate::Tier3Facts<T>,
     reaches: &SecondaryMap<EdgeKey, crate::wedge_reach::EdgeReach<'_, '_, '_, T>>,
     band: Band,
 ) -> Vec<ValidationError> {
@@ -11024,9 +11061,14 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
             .is_some_and(|surface| matches!(surface, Surface::Sphere { .. }));
         !sphere && facts.singular(face).contains(&vertex)
     };
-    let turn = |edge| match facts.class(edge) {
+    // An edge that check 4 gave no class still turns one way beside its end.
+    let turn = |end: (EdgeKey, EdgeEnd)| match facts.class(end.0) {
         Some(crate::EdgeClass::Crease(turn)) => Some(turn),
-        _ => None,
+        Some(_) => None,
+        None => {
+            let reach = reaches.get(end.0)?.bounds();
+            crate::edge_wedge::edge_turn_beside(body, end, reach, band)
+        }
     };
     let mut errors = Vec::new();
     for vertex in body.vertices.keys() {
@@ -11034,14 +11076,16 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
             continue;
         };
         let edges = [one.0, other.0];
-        let turns = edges.map(turn);
-        if turns.contains(&None) || turns[0] == turns[1] || faces(edges[0]) != faces(edges[1]) {
-            continue;
-        }
         let Some((f, g)) = faces(edges[0]) else {
             continue;
         };
-        if [f, g].into_iter().any(|face| without_normal(face, vertex)) {
+        if faces(edges[1]) != Some((f, g))
+            || [f, g].into_iter().any(|face| without_normal(face, vertex))
+        {
+            continue;
+        }
+        let turns = [one, other].map(turn);
+        if turns.contains(&None) || turns[0] == turns[1] {
             continue;
         }
         let finding = [one, other].into_iter().find_map(|end| {

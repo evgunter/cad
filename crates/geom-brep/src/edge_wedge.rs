@@ -2354,7 +2354,7 @@ mod tests {
         };
         let touch = geom::Curve3::line(
             Point3::new(2.0, 0.0, 0.0),
-            geom::stated_direction(Vec3::new(0.0, 1.0, 1.0)),
+            geom::stated_direction(Vec3::new(0.0, 1.0, 1.0).normalize()),
         );
         for (sense, kind) in [
             (crate::FaceSense::ALONG, ChangeKind::Flat),

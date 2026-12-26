@@ -3586,6 +3586,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::PlanarBoundaryEscalated { .. } => "planar_boundary_escalated",
         ValidationError::SliverDihedral { .. } => "sliver_dihedral",
         ValidationError::MixedDihedral { .. } => "mixed_dihedral",
+        ValidationError::EdgeTurnFolds { .. } => "edge_turn_folds",
         ValidationError::TurnFolds { .. } => "turn_folds",
         ValidationError::TurnUndecidedAtRest { .. } => "turn_undecided_at_rest",
         ValidationError::NoDihedralArm { .. } => "no_dihedral_arm",

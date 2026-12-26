@@ -2,18 +2,19 @@
 //! stand there** (C7, "A crease changes sign at a vertex"): the reading
 //! that decides, before an edge is cut, whether it may be.
 
+use geom::{Curve3, Surface};
 use geom_core::k_stats::Magnitude;
 use geom_core::scalar_map::MapScalar;
-use geom_core::{Band, Lever, Margin};
+use geom_core::{Band, Lever, Margin, Real};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
     ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, NormalThere, at_vertex,
-    changes_over, faces_at_end, place_at, reach_past,
+    changes_over, crossing_beside, faces_at_end, place_at, reach_past,
 };
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
-use crate::{Convexity, MaterialPairing, ScalarLanes};
+use crate::{Convexity, MaterialPairing, Pcurve, ScalarLanes};
 
 /// **How two faces stand where a crease of one sign meets a crease of
 /// the other along their edge.** The dihedral's sine is zero there in
@@ -56,12 +57,70 @@ pub enum EdgeEnd {
     Finish,
 }
 
+/// The edge on its scalar's value channel, where its changes are read.
+struct OnValues<T: Real> {
+    /// The two faces, plus's first, each with its image where a certificate
+    /// holds one and is decided.
+    surfaces: [(Surface<T>, Option<Pcurve<T>>); 2],
+    carrier: Curve3<T>,
+    span: (T, T),
+}
+
+impl<T: Real> OnValues<T> {
+    fn faces(&self) -> [(&Surface<T>, Option<HeldImage<'_, T>>); 2] {
+        self.surfaces
+            .each_ref()
+            .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values)))
+    }
+}
+
 impl<T: ScalarLanes> WedgeWalk<'_, T> {
+    /// The two faces, plus's first, each with the image that a certificate
+    /// holds of the edge on its chart.
+    fn held_faces(&self) -> [(&Surface<T>, Option<HeldImage<'_, T>>); 2] {
+        let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::held);
+        [(self.plus.surface, 0), (self.minus.surface, 1)]
+            .map(|(surface, k)| (surface, image(k).map(HeldImage::of)))
+    }
+
+    /// The edge as its changes are read.
+    fn on_values(&self) -> OnValues<T::Value> {
+        let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::held);
+        OnValues {
+            surfaces: [(self.plus.surface, 0), (self.minus.surface, 1)]
+                .map(|(surface, k)| (surface.projected(), image(k).and_then(HeldImage::values))),
+            carrier: self.carrier.projected(),
+            span: (self.span.0.without_tangent(), self.span.1.without_tangent()),
+        }
+    }
+
+    /// **Which way the corner turns beside an end of the edge**, past what
+    /// lies within the band of that end: for an edge whose whole length has
+    /// no one class. `None` where nothing decides it, or no reader follows the
+    /// crease along the edge ([`Self::changes`]).
+    pub fn turn_beside(
+        &self,
+        end: EdgeEnd,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Option<Convexity> {
+        let on = self.on_values();
+        let extent = reach.below().projected();
+        let arms = ContactArms {
+            crossing: LazyArm::known(extent),
+            touching: crate::ReachBounds::exact(extent),
+        };
+        crossing_beside(on.faces(), &on.carrier, on.span, arms, end, band)?
+            .map(|sign| self.convexity_of(sign))
+    }
+
     /// **How the two faces stand at an end of the edge**, read as
     /// [`Self::changes`] reads them at a change: for a vertex past which the
     /// same two faces meet along another edge, their corner turned the other
     /// way. A face has one normal on both sides of such a vertex, so the
-    /// corner that turns there closes there. `None` where no reader forms
+    /// corner that turns there closes there. It is asked of such a vertex
+    /// alone: at any other the two normals say how wide the corner is. `None`
+    /// where no reader forms
     /// both faces' normals: a spline face whose chart does not run along the
     /// edge as a certified row, or one beside an analytic face that is no
     /// plane.
@@ -75,33 +134,19 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Option<Result<ChangeKind, WedgeEscalation>> {
-        let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::held);
-        let faces = [
-            (self.plus.surface, image(0)),
-            (self.minus.surface, image(1)),
-        ];
-        let values =
-            faces.map(|(surface, row)| (surface.projected(), row.and_then(HeldImage::values)));
-        let carrier = self.carrier.projected();
-        let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
-        let t = match end {
-            EdgeEnd::Start => span.0,
-            EdgeEnd::Finish => span.1,
-        };
-        let point = carrier.eval(t);
-        let analytic = values
-            .iter()
-            .all(|(surface, _)| surface.spline_chart().is_none());
-        let there = if analytic {
-            values.each_ref().map(|(surface, _)| NormalThere {
+        let on = self.on_values();
+        let mut surfaces = on.surfaces.iter();
+        let there = if surfaces.all(|(surface, _)| surface.spline_chart().is_none()) {
+            let point = on.carrier.eval(match end {
+                EdgeEnd::Start => on.span.0,
+                EdgeEnd::Finish => on.span.1,
+            });
+            on.surfaces.each_ref().map(|(surface, _)| NormalThere {
                 normal: crate::implicit_gradient(surface, point).normalize(),
                 run: None,
             })
         } else {
-            let on_values = values
-                .each_ref()
-                .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values)));
-            match faces_at_end(on_values, &carrier, span, end, band)? {
+            match faces_at_end(on.faces(), &on.carrier, on.span, end, band)? {
                 Ok(there) => there,
                 Err(cause) => return Some(Err(WedgeEscalation::at(WedgeRung::Span, cause))),
             }
@@ -148,22 +193,12 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Option<Result<Vec<Change<T>>, WedgeEscalation>> {
-        let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::held);
-        let faces = [
-            (self.plus.surface, image(0)),
-            (self.minus.surface, image(1)),
-        ];
-        let values =
-            faces.map(|(surface, row)| (surface.projected(), row.and_then(HeldImage::values)));
-        let faces = faces.map(|(surface, row)| (surface, row.map(HeldImage::of)));
-        let carrier = self.carrier.projected();
-        let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
+        let on = self.on_values();
+        let (carrier, span) = (&on.carrier, on.span);
         let extent = reach.below().projected();
         let on_values = super::EdgeContact {
-            faces: values
-                .each_ref()
-                .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values))),
-            carrier: &carrier,
+            faces: on.faces(),
+            carrier,
             span,
             arm_reader: Some(T::arm_reader()),
         };
@@ -178,15 +213,15 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             crossing: LazyArm::known(extent),
             touching: crate::ReachBounds::exact(extent),
         };
-        let read = changes_over(on_values.faces, &carrier, span, arms, band)?;
+        let read = changes_over(on_values.faces, carrier, span, arms, band)?;
         let unread = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
         Some(read.map_err(unread).and_then(|changes| {
             let place = |change: &ChangeThere<T::Value>| {
-                place_at(on_values.faces, &carrier, span, change.place, band).and_then(Result::ok)
+                place_at(on_values.faces, carrier, span, change.place, band).and_then(Result::ok)
             };
-            let on_edge = changes.iter().filter(|change| {
-                !place(change).is_some_and(|t| at_vertex(&carrier, span, t, band))
-            });
+            let on_edge = changes
+                .iter()
+                .filter(|change| !place(change).is_some_and(|t| at_vertex(carrier, span, t, band)));
             let read = on_edge.map(|change| (change, self.stand(&change.faces, extent, band)));
             let ends_within = |change: &ChangeThere<T::Value>| {
                 let past = place(change).zip(change.beside);
@@ -205,11 +240,17 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             })
             .map(|(change, kind)| {
                 let kind = kind?;
-                let t = place_at(faces, self.carrier, self.span, change.place, band)
-                    .unwrap_or_else(|| {
-                        unreachable!("the cover at a scalar is its value channel's, cut for cut")
-                    })
-                    .map_err(unread)?;
+                let t = place_at(
+                    self.held_faces(),
+                    self.carrier,
+                    self.span,
+                    change.place,
+                    band,
+                )
+                .unwrap_or_else(|| {
+                    unreachable!("the cover at a scalar is its value channel's, cut for cut")
+                })
+                .map_err(unread)?;
                 Ok(Change {
                     t,
                     kind,

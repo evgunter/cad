@@ -1841,6 +1841,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 smooth: 4,
             },
         },
+        ValidationError::EdgeTurnFolds {
+            edge,
+            kind: geom_brep::ChangeKind::Fold,
+        },
         ValidationError::TurnFolds {
             vertex,
             edges: [edge, edge],

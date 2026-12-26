@@ -77,6 +77,50 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) beside: Option<EdgeEnd>,
 }
 
+/// **Which way the faces cross beside an end of the edge**: the crossing of
+/// the piece nearest that end that decides one, in the faces' chart normals
+/// and the carrier's direction. What lies within the band of the end along
+/// the edge is the vertex's ([`at_vertex`]), and a piece no farther than
+/// that is passed over. `None` as [`changes_over`]; `Some(None)` where no
+/// piece decides.
+pub(crate) fn crossing_beside<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arms: ContactArms<T>,
+    end: EdgeEnd,
+    band: Band,
+) -> Option<Option<NonzeroSign>> {
+    if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
+        return None;
+    }
+    let Ok(cover) = row_pieces(faces, carrier, span, band)? else {
+        return Some(None);
+    };
+    let first_cuts = cover.clone();
+    let read = explore(cover, arms, None, END_DEPTH, band);
+    // A piece's own end that is farther from the edge's.
+    let far = |piece: &Piece<T>| {
+        let (origin, part) = match end {
+            EdgeEnd::Start => piece.end_key(),
+            EdgeEnd::Finish => piece.key(),
+        };
+        let cut = first_cuts.iter().find(|cut| cut.origin == origin)?;
+        Some(
+            cut.map
+                .at(T::integer(part) / T::integer(1_u64 << END_DEPTH)),
+        )
+    };
+    let decides = |(piece, got): &(Piece<T>, PieceRead)| {
+        let sign = got.crossing()?;
+        (!far(piece).is_some_and(|t| at_vertex(carrier, span, t, band))).then_some(sign)
+    };
+    Some(match end {
+        EdgeEnd::Start => read.iter().find_map(decides),
+        EdgeEnd::Finish => read.iter().rev().find_map(decides),
+    })
+}
+
 /// **The two faces at an end of the edge**, the plus face first, read off
 /// the directions of the cut that reaches it; `None` as [`changes_over`],
 /// and where no cut reads there.

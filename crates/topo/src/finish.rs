@@ -2840,6 +2840,7 @@ impl ValidationError {
             | Self::PlanarBoundaryResidual { .. }
             | Self::PlanarBoundaryEscalated { .. } => F::Planar,
             Self::SliverDihedral { .. }
+            | Self::EdgeTurnFolds { .. }
             | Self::TurnFolds { .. }
             | Self::TurnUndecidedAtRest { .. }
             | Self::MixedDihedral { .. }

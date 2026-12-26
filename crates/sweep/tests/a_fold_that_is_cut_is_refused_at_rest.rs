@@ -31,15 +31,18 @@ fn cut(phase: f64, at: f64, off: f64) -> (Vec<ValidationError>, Vec<(VertexKey, 
         .collect();
     let mut cuts = Vec::new();
     for strut in struts {
-        let (t0, t1) = {
+        let (t0, t1, long) = {
             let view = built.body.edge(strut).expect("a strut");
-            view.certified().expect("certified").params()
+            let curve = view.certified().expect("certified");
+            let (t0, t1) = curve.params();
+            let ends = [t0, t1].map(|t| curve.carrier().eval(t));
+            (t0, t1, (ends[1] - ends[0]).norm())
         };
-        let t = t0 + (t1 - t0) * at + off;
+        let t = t0 + (t1 - t0) * (at + off / long);
         let made = built.body.split_edge(strut, t, tol).expect("it cuts");
         cuts.push((made.vertex, [strut, made.new_edge]));
     }
-    let body = built.body.clone().into_body();
+    let body = built.body;
     (
         topo::validate_geometric(&body, tol)
             .err()
@@ -104,27 +107,42 @@ fn a_crease_and_a_flat_turn_cut_by_hand_are_no_fold() {
     assert_eq!(turns(&findings), [], "a flat turn: {findings:?}");
 }
 
+/// **A cut that misses the fold is refused too, however near it**: the edge
+/// that holds the fold has a short folded stretch at its end, through which
+/// check 4 reads no class. It is said of the edge, by whichever of check 4's
+/// two readings tells it, the stations' or the turn's.
 #[test]
-fn scratch_gap() {
+fn a_strut_cut_beside_its_fold_is_refused_at_rest() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let mut passed = Vec::new();
     for by in [
-        0.0, 0.5, 2.0, 10.0, 50.0, 200.0, 1e3, 1e4, 1e5, 1e6, 4e6, 1e7, 3e7, 1e8,
+        2.0 * zero,
+        10.0 * zero,
+        1e3 * zero,
+        1e-4,
+        1e-3,
+        1e-2,
+        0.1,
+        0.5,
     ] {
-        for sign in [1.0, -1.0] {
-            let off = sign * by * zero;
-            if off.abs() > 1.0 {
-                continue;
-            }
+        for off in [by, -by] {
             let (findings, _) = cut(45.0, 15.0 / 22.0, off);
-            let kinds: Vec<String> = findings
-                .iter()
-                .map(|f| format!("{f:?}").chars().take(60).collect())
-                .collect();
-            println!(
-                "PG by {by:e} off {off:e}: {} {:?}",
-                findings.len(),
-                kinds.first()
-            );
+            let said = |finding: &ValidationError| {
+                matches!(
+                    finding,
+                    ValidationError::EdgeTurnFolds {
+                        kind: ChangeKind::Fold,
+                        ..
+                    } | ValidationError::MixedDihedral { .. }
+                )
+            };
+            if !findings.iter().any(said) {
+                passed.push(off);
+            }
         }
     }
+    assert!(
+        passed.is_empty(),
+        "passed when cut off the fold by {passed:?}"
+    );
 }
