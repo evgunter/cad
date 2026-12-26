@@ -335,8 +335,7 @@ fn plain(ovals: &[Oval; 2], band: Band, swap: bool) -> Option<Vec<Said>> {
 
 /// **An arc ends as far off as its curve gets**, where that is less than
 /// twice the escalation: a circle within one whose radius is short of that
-/// ends at its far side. One whose far side is in the band has no end and is no
-/// touch: red where an end is not proved.
+/// ends at its far side.
 #[test]
 fn an_arc_ends_as_far_off_as_its_curve_gets() {
     for eps in [1e-6, 1e-9] {
@@ -350,9 +349,28 @@ fn an_arc_ends_as_far_off_as_its_curve_gets() {
             };
             let within = [round(0.65 * e, left), round(1.7 * e, true)];
             assert_eq!(judge(&within, eps, &plain), 1);
-            let tiny = [round(0.4 * e, left), round(1.7 * e, true)];
-            assert_eq!(judge(&tiny, eps, &plain), 0);
         }
+    }
+}
+
+/// **A circle that never leaves the band is no touch**: less than the
+/// escalation across, whole, inside a round one or outside it. In one order the
+/// pose refuses its far side, and in the other nothing is decided of the
+/// meeting. Red where a circle's end is not proved.
+#[test]
+fn a_circle_within_the_band_is_no_touch() {
+    let (eps, e) = (1e-9, 1e-8);
+    let band = Band::new(eps, e).unwrap();
+    for (r, far) in [(0.4 * e, 1.7 * e), (0.45 * e, -3.0 * e), (0.3 * e, -1.0)] {
+        let [tiny, round] =
+            [(r, r), (far.abs(), far)].map(|(r, at)| circle([-at, 0.0, 0.0], [0.0, 0.0, 1.0], r));
+        let [tiny, round] = [&tiny, &round].map(|c| Span::new(c, (0.5, 0.5 + TAU)).endless());
+        assert!(meet(&tiny, &round, band).is_err(), "{r:e}, {far:e}");
+        let points = meet(&round, &tiny, band).unwrap().points;
+        assert!(
+            matches!(points[..], [m] if matches!(m.kind, MeetingKind::Undecided)),
+            "{r:e}, {far:e}: {points:?}"
+        );
     }
 }
 
