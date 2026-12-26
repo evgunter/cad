@@ -250,7 +250,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);
     };
-    let joined = low_in_one_piece(surface) && !on.points().is_empty();
+    let joined = !on.points().is_empty() && low_in_one_piece(surface, over, band)?;
     match surface {
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
@@ -472,24 +472,38 @@ fn trough_held<T: geom_brep::ScalarLanes>(
     show(decide(StandsOnRead::Trough, Margin::of(off), band)? == Sign::Positive)
 }
 
-/// Whether a carrier of `surface`'s kind has the points at or below any height
-/// in one piece, whichever way is up: a property of the whole carrier, and of
-/// no face on it.
-fn low_in_one_piece<T: Real>(surface: &Surface<T>) -> bool {
-    match surface {
+/// Whether the points of `surface` at or below any height are in one piece and
+/// its lowest is one point: a property of the whole carrier, and of no face on
+/// it.
+fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) -> Shown<bool> {
+    Ok(match surface {
         // A cap.
         Surface::Sphere { .. } => true,
-        // A plane, a cylinder and a cone have no crest that is one point; a
-        // torus that is nearly level is low along nearly a circle, whose touch
-        // is a line's; and nothing is said of a spindle or a spline.
+        // A ring whose axis leans has one lowest point, one highest and two
+        // saddles. A piece of what is below a height has a lowest point of its
+        // own, so there is one piece. A level ring is lowest along a circle,
+        // whose touch is a line's ([`circle_between`]).
+        Surface::Torus { .. } => leans(surface, over, band)?,
+        // A plane, a cylinder and a cone have no crest that is one point, a
+        // spindle meets itself at its axis, and nothing is said of a spline.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone { .. }
-        | Surface::Torus { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => false,
-    }
+    })
+}
+
+/// Whether the axis of a torus or a spindle is decided off the plane's normal,
+/// by how far its tilt lifts the larger of its two circles.
+fn leans<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) -> Shown<bool> {
+    let (Surface::Torus { frame, .. } | Surface::Spindle { frame, .. }) = surface else {
+        return Err(Unshown::No);
+    };
+    let (major, minor) = surface.revolved_radii();
+    let lean = frame.axis().cross(over.up).norm() * major.abs().max(minor.abs());
+    Ok(decide(StandsOnRead::Lean, Margin::of(lean), band)? != Sign::Zero)
 }
 
 /// That every crest of `face`'s carrier toward the plane is above it, off
@@ -577,13 +591,10 @@ fn circle_between<T: geom_brep::ScalarLanes>(
         return Err(Unshown::No);
     };
     let (major, minor) = surface.revolved_radii();
-    let lean = frame.axis().cross(over.up).norm() * major.abs().max(minor.abs());
     let centre = frame.origin() - over.up * minor;
     // Where it is above the plane or below it, the crests and the edges read
     // what the face has of it.
-    if decide(StandsOnRead::Lean, Margin::of(lean), band)? != Sign::Zero
-        || over.sign(centre, band)? != Sign::Zero
-    {
+    if leans(surface, over, band)? || over.sign(centre, band)? != Sign::Zero {
         return Ok(());
     }
     show(!matches!(surface, Surface::Spindle { .. }))?;
