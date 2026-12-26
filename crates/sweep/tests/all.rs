@@ -334,6 +334,8 @@ mod a_seam_region_carrying_both_poles;
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_section_a_few_eps_wide_is_cut.rs"]
 mod a_section_a_few_eps_wide_is_cut;
+#[path = "a_section_of_few_spans_measures_as_finely.rs"]
+mod a_section_of_few_spans_measures_as_finely;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]

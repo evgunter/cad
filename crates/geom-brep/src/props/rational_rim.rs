@@ -1058,6 +1058,27 @@ mod tests {
         }
     }
 
+    /// **A power form rounds as its row's own differences do**: over the
+    /// span, a row of numbers near one reads within `2ᵖ` of a sum's
+    /// rounding of its `p + 1` points. Red where the form is taken about an
+    /// end of the span and shifted to the middle, `3ᵖ`: seven times that at
+    /// degree 5, and eighty at 11.
+    #[test]
+    fn a_power_form_rounds_as_its_rows_differences_do() {
+        for p in 3..=POWER_DEGREE_MAX {
+            #[allow(clippy::cast_precision_loss)]
+            let row: Vec<Interval> = (0..=p).map(|i| pt(1.0 + 0.1 * (i as f64).sin())).collect();
+            let over_the_span: f64 = (centred_power(&row).iter().zip(0..))
+                .map(|(c, j)| c.width() * 0.5f64.powi(j))
+                .sum();
+            #[allow(clippy::cast_precision_loss)]
+            let sum = (p + 1) as f64 * f64::EPSILON;
+            let factor = over_the_span / sum / 2f64.powi(i32::try_from(p).unwrap());
+            println!("degree {p}: {factor}");
+            assert!(factor <= 4.0, "degree {p}: {factor} times 2^p of a sum's");
+        }
+    }
+
     /// **A rim of degree past 3, or of weights spread over decades, holds
     /// its 40-digit truth at every resolution, and narrows** (the truths:
     /// mpmath at 40 digits on the carrier's own Cox–de Boor evaluation,

@@ -6822,6 +6822,54 @@ mod tests {
         }
     }
 
+    /// **A chart window's span is hulled in its own points too**: the
+    /// quarter circle as a pcurve, a rational one beside it. Each hull holds
+    /// its span's arc and is no wider than a tenth past it. Red against the
+    /// hull of the span's window of control points.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_pcurve_spans_hull_is_as_long_as_its_own_span() {
+        use geom::NurbsCurve2;
+        let of = quarter_circle();
+        let flat: Vec<_> = (of.control().iter())
+            .map(|p| geom_core::Point2::new(p.x, p.y))
+            .collect();
+        let uneven: Vec<f64> = (0..flat.len()).map(|i| [1.0, 1.1, 0.9][i % 3]).collect();
+        for weights in [vec![1.0; flat.len()], uneven] {
+            let pcurve = NurbsCurve2::new(of.knot_values().clone(), flat.clone(), weights).unwrap();
+            let (_, hulls) = super::span_hulls(&pcurve).unwrap();
+            assert_eq!(hulls.len(), 8);
+            for span in &hulls {
+                let (a, b) = span.ends;
+                let arc: Vec<_> = (0..=32)
+                    .map(|k| pcurve.eval(a + (b - a) * f64::from(k) / 32.0))
+                    .collect();
+                for (what, held, at) in [
+                    (
+                        "u",
+                        span.hull.u,
+                        arc.iter().map(|p| p.x).collect::<Vec<_>>(),
+                    ),
+                    ("v", span.hull.v, arc.iter().map(|p| p.y).collect()),
+                ] {
+                    let lo = at.iter().copied().fold(f64::INFINITY, f64::min);
+                    let hi = at.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                    assert!(
+                        held.0 <= lo + 1e-15 && hi <= held.1 + 1e-15,
+                        "{:?} {what}: {held:?} holds {lo}..{hi}",
+                        span.ends
+                    );
+                    // A flat stretch's hull is its sag's, a hundredth.
+                    assert!(
+                        held.1 - held.0 <= 1.1 * (hi - lo) + 0.01,
+                        "{:?} {what}: {held:?} over {lo}..{hi}",
+                        span.ends
+                    );
+                }
+            }
+        }
+    }
+
     /// **The narrow rung's links are short however long the spans are**,
     /// each a part of its own span, the parts end to end; and a node end's
     /// link is its cube's, so it stays whole. On [`quarter_circle`], whose
