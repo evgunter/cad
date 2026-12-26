@@ -601,7 +601,7 @@ class TessellateError(PncadError):
 
     `variant` is the refusing arm's tag —
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
-    `unsupported_surface`, `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
     `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
@@ -6557,11 +6557,27 @@ class PlacedInstance:
     @property
     def transform(self) -> Optional[int]: ...
     @property
+    def within(self) -> list[HeldBy]:
+        """The placements of the assemblies that hold this occurrence,
+        the nearest first; empty where nothing holds it. Two copies of
+        one sub-assembly hold the one `occurrence`, and differ here."""
+    @property
     def placement(self) -> Optional[Frame]: ...
     @property
     def eps_in(self) -> float:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
+
+class HeldBy:
+    """One placement of an assembly that holds an instance
+    (`PlacedInstance.within`), as the file's own records of it."""
+
+    @property
+    def relationship(self) -> int: ...
+    @property
+    def transform(self) -> int: ...
+    @property
+    def occurrence(self) -> Optional[int]: ...
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own

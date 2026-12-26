@@ -53,6 +53,7 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 mod euler_cube_support;
+mod flat_parts;
 mod mate2_common;
 mod reversal_contract;
 mod revolve_common;
@@ -1219,6 +1220,8 @@ mod s393_start_frame_door;
 mod s49_census_jurisdiction;
 #[path = "shell_cavity_embedded.rs"]
 mod shell_cavity_embedded;
+#[path = "shell_flat_parts.rs"]
+mod shell_flat_parts;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
 #[path = "straight_lofts_stacked_on_a_shared_rim.rs"]

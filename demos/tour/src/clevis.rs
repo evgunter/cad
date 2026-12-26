@@ -153,7 +153,7 @@ fn profile(
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         }),
@@ -270,7 +270,7 @@ fn document(tol: Tol) -> Recipe {
         &doc,
         ear.into(),
         outer,
-        vec![about_the_pin(HUB_R)],
+        vec![about_the_pin(HUB_R).into()],
         OnFace::nearest(),
         &EvalOptions::default(),
         &CancelToken::new(),
