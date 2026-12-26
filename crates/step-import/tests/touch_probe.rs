@@ -530,3 +530,47 @@ fn cmp_onblock() {
 fn cmp_blocks() {
     compare("blocks");
 }
+
+/// dm1's findings by kind.
+#[test]
+fn dm1_kinds() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/wild/stepcode/dm1-id-214.stp");
+    let text = std::fs::read_to_string(path).unwrap();
+    let kind = |f: &topo::ValidationError| {
+        let s = format!("{f:?}");
+        s.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == ' ' || c == '{' || c == ':'))
+            .next()
+            .unwrap()
+            .chars()
+            .take(70)
+            .collect::<String>()
+    };
+    let (body, list) = match import_step(&text, &ImportOptions::default(), tol()) {
+        Ok(StepImport::Solid { body, findings, .. }) => (Some(body), findings),
+        Err(StepImportError::TierInvalid { solid, errors, .. }) => {
+            println!("REFUSES solid={solid:?}");
+            (None, errors)
+        }
+        other => panic!(
+            "{}",
+            format!("{other:?}").chars().take(300).collect::<String>()
+        ),
+    };
+    let mut n = std::collections::BTreeMap::<String, usize>::new();
+    for f in &list {
+        *n.entry(kind(f)).or_default() += 1;
+    }
+    println!("dm1 eps {:e}: {} findings {n:#?}", tol().eps(), list.len());
+    if let Some(b) = body {
+        println!(
+            "imports: solids={} f={} e={} v={} records={} bar={:?}",
+            b.solids().count(),
+            b.faces().count(),
+            b.edges().count(),
+            b.vertices().count(),
+            b.records().rows().len(),
+            b.bar()
+        );
+    }
+}
