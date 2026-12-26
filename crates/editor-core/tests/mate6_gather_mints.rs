@@ -496,9 +496,6 @@ fn cap_vertex(
     instance: RecipeNodeId,
     end: CapEnd,
 ) -> NamedCell {
-    fn minted(name: &StableName) -> &StableName {
-        name
-    }
     let input = doc
         .output(instance, 0)
         .expect("an instance defines its copies");
@@ -509,7 +506,7 @@ fn cap_vertex(
         .map(|(name, _)| name)
         .find(|name| {
             name.kind == EntityKind::Vertex
-                && matches!(minted(name).path.as_slice(), [RoleSeg::CapVertex(e, _)] if *e == end)
+                && matches!(fixture::unmarked(name).path.as_slice(), [RoleSeg::CapVertex(e, _)] if *e == end)
         })
         .expect("the copy names its cap's vertices")
         .clone();

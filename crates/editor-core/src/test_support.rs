@@ -1135,7 +1135,7 @@ pub enum VerbatimKind {
     Drafted,
     /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
     Continued,
-    /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
+    /// `VerbatimEdge::Copied`: a placement's copy.
     Copied,
 }
 

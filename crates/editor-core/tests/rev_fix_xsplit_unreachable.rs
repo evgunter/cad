@@ -115,9 +115,10 @@ fn sweep_every_cut((doc, o): &(ProfileDoc, EvalOptions), label: &str) -> Sweep {
             .filter(|(i, _)| mask & (1 << i) != 0)
             .map(|(_, &id)| id)
             .collect();
+        let whole = with_world(doc, &cut);
         let Ok(out) = split(
             doc,
-            &with_world(doc, &cut),
+            &whole,
             DocumentId::derive(&format!("{label}-part-{mask}")),
             Tol::witness(),
             o.resolver.as_ref(),
@@ -142,7 +143,7 @@ fn sweep_every_cut((doc, o): &(ProfileDoc, EvalOptions), label: &str) -> Sweep {
                 // The nodes this document spells in a name: what stands
                 // under an instance's mark is its part's.
                 let inside =
-                    |(_, name): &(RecipeNodeId, StableName)| own_nodes(name).is_subset(&cut);
+                    |(_, name): &(RecipeNodeId, StableName)| own_nodes(name).is_subset(&whole);
                 if inside(&on) == inside(&to) {
                     continue;
                 }
@@ -207,9 +208,10 @@ fn three_shapes() -> (ProfileDoc, EvalOptions) {
 
 /// The adversary the four-cut sample cannot reach: a family head whose
 /// MASTER was read in a FOREIGN instance. `c` is an instance of the same
-/// block part as `a`, and its mark on the name says that it is `c`'s, so
-/// the head names nothing in the family over `a`: it resolves to no
-/// member, and no cut leaves it straddling.
+/// block part as `a`, and its mark on the name says that it is `c`'s. The
+/// member walk reads the family and its index off the name, so the head
+/// resolves to the family's member, and only a cut that takes both `a`'s
+/// family and `c` has the name inside it.
 fn foreign_master() -> (ProfileDoc, EvalOptions) {
     let o = blocks_reach(&["rev-xs-f-a", "rev-xs-f-c", "rev-xs-f-d"]);
     let doc = ProfileDoc::empty(DocumentId::derive("rev-xs-foreign"), Tol::witness());
@@ -259,16 +261,17 @@ fn every_cut_mints_exactly_its_straddling_member_edges() {
 }
 
 /// INVARIANT: the same, for a head whose master was read in a foreign
-/// instance. The D-2 closure rule ties the family to its source, which
-/// is what keeps "the name is inside the cut" and "the member is inside
-/// the cut" in step.
+/// instance: it crosses where the cut takes the instance too, and no
+/// record is minted of a name that the cut holds a part of.
 #[test]
-fn a_family_head_whose_master_names_a_foreign_instance_still_cannot_cross() {
+fn a_family_head_whose_master_names_a_foreign_instance_crosses_whole_or_not_at_all() {
     let seen = sweep_every_cut(&foreign_master(), "foreign");
     assert!(seen.accepted > 0, "the sweep accepted nothing: vacuous");
-    assert_eq!(
-        seen.crossings, 0,
-        "the family over `a` has no member that is `c`'s, so nothing crosses"
+    assert!(
+        seen.crossings > 0 && seen.crossings < seen.accepted,
+        "it crosses with the foreign instance, and only then: {} of {}",
+        seen.crossings,
+        seen.accepted
     );
     eprintln!(
         "foreign: {} accepted, {} refused, {} straddling remainder constraints, {} crossings",

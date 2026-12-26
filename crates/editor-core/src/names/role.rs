@@ -1988,34 +1988,31 @@ pub enum VerbatimEdge<'a> {
     },
     /// Every entity of the source, copied (D10 `[placement.placement]`):
     /// a [`Node::Place`](crate::node::Node::Place)'s copy of its
-    /// `source`, or an instance's copy of its part's product, whose
-    /// names are spelled in the part's ids and which no walk of this
-    /// document follows (`source` is `None`). The copy's own body row
-    /// is minted at the copying node.
+    /// `source`. The copy's own body row is minted at the copying node. An
+    /// instance's copy is none: it marks every name itself.
     Copied {
-        /// The source's read, `None` for an instance.
-        source: Option<crate::VarId>,
+        /// The source's read.
+        source: crate::VarId,
     },
 }
 
 impl VerbatimEdge<'_> {
     /// **The body read whose names the edge carries**: the split's
     /// target, the mirror's body, the body a draft's walls are selected
-    /// in, the body an operation continues, the copy's source. `None` for an instance, whose names are its
-    /// part's and are read in no body here, and for a draft whose walls
-    /// are no selection the document holds.
+    /// in, the body an operation continues, the copy's source. `None` for a
+    /// draft whose walls are no selection the document holds.
     #[must_use]
     pub fn carried_read(&self) -> Option<crate::VarId> {
         match *self {
             Self::Intact { target } => Some(target),
             Self::Reflected { body, .. } => Some(body),
             Self::Drafted { body, .. } | Self::Continued { body } => body,
-            Self::Copied { source } => source,
+            Self::Copied { source } => Some(source),
         }
     }
 }
 
-/// **The name-carrying edge `node` of `doc` is, if any**: a part's projection,
+/// **The name-carrying edge `node` of `doc` is, if any**: a placement's copy,
 /// a split's intact entities, a mirror's image, a drafted body's cells,
 /// what a cut, a blend or a shell keeps of its body
 /// (N1's pass-through ops). Every other node
@@ -2069,9 +2066,10 @@ pub fn verbatim_edge<'n, P>(
             body: Some(from.read),
         }),
         Node::Place { source, .. } => Some(VerbatimEdge::Copied {
-            source: Some(source.read),
+            source: source.read,
         }),
-        Node::InstantiatePart { .. } => Some(VerbatimEdge::Copied { source: None }),
+        // It marks every name of its copy with its own id.
+        Node::InstantiatePart { .. } => None,
         // A datum's frame has no cells to name.
         Node::Datum { .. } => None,
         Node::Profile(_)

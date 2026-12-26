@@ -148,9 +148,8 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             name = of;
             continue;
         }
-        // A placement's copy, an instance's or a `Place`'s, carries its
-        // source's names verbatim: the member the solve poses, whoever
-        // minted the name.
+        // A placement's copy, an instance's or a `Place`'s: the member the
+        // solve poses, whoever minted the name.
         if matches!(
             doc.node(at),
             Some(node) if node.makes_a_copy()

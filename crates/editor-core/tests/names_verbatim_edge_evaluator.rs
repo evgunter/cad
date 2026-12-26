@@ -19,12 +19,11 @@
 //! | `Some(Copied)`   | at least one foreign row                 |
 //! | `None`           | no foreign row                           |
 //!
-//! A part mints nothing, so one own row there is a partial re-mint
-//! the walks would carry a name across wrongly. A split publishes its intact entities under their original minters and its
+//! A split publishes its intact entities under their original minters and its
 //! cut faces under its own id, so it carries both. A drafted body carries
-//! every cell's name and its own body row. A copy (a placement's,
-//! or an instance's of its part's product) carries its source's names
-//! and, where it is one body, its own body row. A family's copy carries
+//! every cell's name and its own body row. A placement's copy carries its
+//! source's names and, where it is one body, its own body row; an
+//! instance's marks every name with its own id, and so carries none. A family's copy carries
 //! them member by member: read whole, its table wraps each member's row
 //! in that member's `Member`, which this row reads through.
 //!

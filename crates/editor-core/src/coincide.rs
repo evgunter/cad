@@ -2221,16 +2221,10 @@ fn walk<P: crate::program::ProfilePayload>(
         if at != name.node {
             read = match crate::names::verbatim_edge(doc, node(at)?) {
                 // A copy carries its source's names verbatim.
-                Some(VerbatimEdge::Copied {
-                    source: Some(source),
-                }) => {
+                Some(VerbatimEdge::Copied { source }) => {
                     copied.get_or_insert_with(|| (read, name.clone()));
                     maps.push(Map::World(at));
                     doc.through_sources(source).read
-                }
-                // An instance names all that its copy holds itself.
-                Some(VerbatimEdge::Copied { source: None }) => {
-                    return Err(Unwalked::Through(at));
                 }
                 Some(VerbatimEdge::Intact { target }) => target,
                 Some(VerbatimEdge::Reflected { body, plane }) => {
@@ -2357,8 +2351,10 @@ fn piece<P: crate::program::ProfilePayload>(
             }
             let at = doc.operation_of(read).ok_or(Unwalked::Unread(read))?;
             let node = doc.node(at).ok_or(Unwalked::Absent(at))?;
+            if let crate::Node::InstantiatePart { .. } = node {
+                return Err(Unwalked::InAPart(at));
+            }
             if let Some(VerbatimEdge::Copied { source }) = crate::names::verbatim_edge(doc, node) {
-                let source = source.ok_or(Unwalked::InAPart(at))?;
                 maps.push(Map::World(at));
                 read = doc.through_sources(source).read;
                 continue;

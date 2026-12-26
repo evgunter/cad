@@ -619,7 +619,9 @@ fn a_placed_parts_names_are_the_copys() {
     let more = run.tool(2.0, 2.0, 0.2);
     let again = run.cut(&[far, more]);
     let ev = fixture::run(&run.doc, &opts);
-    let theirs = names_at(&ev, run.plate);
+    let theirs: BTreeSet<StableName> = (names_at(&ev, run.plate).iter())
+        .filter_map(|name| in_the_part(run.plate, name))
+        .collect();
     for node in [cut, again] {
         let mut marked = 0;
         for (name, entry) in ev.table_at(node).expect("it builds").iter() {

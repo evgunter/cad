@@ -280,7 +280,7 @@ fn a_carried_contact_is_quiet_by_the_parts_assertion_alone() {
     let piece = |at: &SitedRef| {
         Operand::select(
             Operand::pick(Operand::Node(ids[0]), vec![copy(at)]),
-            vec![at.name.clone()],
+            vec![crate::fixture::marked(ids[0], at.name.clone())],
         )
     };
     let (doc, assertion) = gap_zero(&doc, piece(&top), piece(&bottom));

@@ -898,7 +898,9 @@ fn a_name_written_for_the_copy_strands_nothing() {
         .iter()
         .find_map(|(name, _)| match name.path.as_slice() {
             [RoleSeg::From { read, of }]
-                if *read == of_the_copy && of.node == result && of.kind == EntityKind::Edge =>
+                if *read == of_the_copy
+                    && bare(of).node == result
+                    && of.kind == EntityKind::Edge =>
             {
                 Some((name.clone(), StableName::clone(of)))
             }
@@ -1065,7 +1067,7 @@ fn a_name_handed_over_stops_at_the_part() {
         .map(|(name, _)| name.clone())
         .find(|name| {
             matches!(name.path.as_slice(), [RoleSeg::From { read, of }]
-                if *read == of_the_copy && of.kind == EntityKind::Edge && of.node == its_cut)
+                if *read == of_the_copy && of.kind == EntityKind::Edge && bare(of).node == its_cut)
         })
         .expect("the premise: the ids collide");
     let (host, fillet) = rounded(host, union, vec![edge]);
@@ -1099,7 +1101,8 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
     let opts = with_resolver(store);
     let placed = host.output(stood, 0).unwrap();
     let carried = carried_upright(&host, &opts, copy);
-    let of_the_fillet = |name: &StableName| name.node == fillet && name.kind == EntityKind::Face;
+    let of_the_fillet =
+        |name: &StableName| bare(name).node == fillet && name.kind == EntityKind::Face;
     let round = fixture::run(&host, &opts)
         .table_at(copy)
         .unwrap()
@@ -1152,7 +1155,7 @@ fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
         host,
         Node::Fillet {
             radius: len(0.1),
-            selection: Operand::select(pick, vec![edge]),
+            selection: Operand::select(pick, vec![fixture::marked(copy, edge)]),
         },
     );
     assert_eq!(failure(&doc, &opts, fillet), None, "the premise");
@@ -1461,7 +1464,7 @@ mod review_b {
     }
 
     /// **Two copies of one part: inlining one leaves the other's names**,
-    /// which are spelled as the first's and as the host's.
+    /// whose marks stand over the same names of the part's.
     #[test]
     fn an_inline_of_one_copy_leaves_the_other_copys_names() {
         let (doc, [plate, copy, _, over, _], mut store) = worked_as(true, false);
@@ -1471,7 +1474,7 @@ mod review_b {
         let (doc, twin) = with_copy(doc, part, "pin 2");
         let opts = with_resolver(store.clone());
         let edge = upright(&doc, &opts, twin);
-        let cap = end_cap(plate);
+        let cap = fixture::marked(twin, end_cap(plate));
         let more = [paint(&doc, twin, &cap)];
         let (doc, _) = edited(doc, more);
         let (doc, on_twin) = rounded(doc, twin, vec![edge.clone()]);
