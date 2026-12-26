@@ -259,9 +259,9 @@ class TestDraft(unittest.TestCase):
         self.assertEqual((refusal.kind, refusal.inner_kind), ("draft", "interfere"))
         # The wall carries the pocket's side into the block's wall.
         self.assertRegex(str(refusal), " carries .* into ")
-        # Both walls are said as the document says them, and no kernel
+        # All three are said as the document says them, and no kernel
         # key is.
-        self.assertEqual(str(refusal).count("side wall"), 2)
+        self.assertEqual(str(refusal).count("side wall"), 3)
         self.assertNotRegex(str(refusal), r"Key|\d+v\d+")
         self.assertIn("Recourse: use an angle nearer to zero", str(refusal))
         doc.apply(
