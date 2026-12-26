@@ -29,7 +29,7 @@ test_utils::gated_to![
 use geom_brep::Certified;
 use geom_brep::locus_certificate::counts;
 use geom_core::k_stats::Bracket;
-use geom_core::{CertifiedEnclosure, Interval, Point2, RigidMotion, Tol, Vec3};
+use geom_core::{CertifiedEnclosure, Dual64, Interval, Point2, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, brick, extruded, sketch_at};
 use topo::{AtRestPolicy, Body, BooleanResult, FinishedBody};
@@ -78,7 +78,7 @@ enum Tool {
 /// The tool that cuts `kind` at the place `n`.
 fn tool<T>(kind: Tool, n: u32) -> T::Finished
 where
-    T: AtRestPolicy + geom_core::Bounds + CertifiedEnclosure,
+    T: AtRestPolicy,
     T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let (f, x) = (T::from_f64, f64::from(n));
@@ -95,7 +95,7 @@ where
 
 fn cut<T>(a: &T::Finished, b: &T::Finished) -> T::Finished
 where
-    T: AtRestPolicy + geom_core::Bounds + CertifiedEnclosure,
+    T: AtRestPolicy + geom_core::Bounds,
 {
     match topo::subtract(a, b, tol()).unwrap() {
         BooleanResult::Body(cut) => cut.body,
@@ -126,10 +126,10 @@ fn both_ways(what: &str, op: impl Fn() -> String) -> u64 {
     read
 }
 
-fn logs<T>(cuts: &[(Tool, u32)])
+/// [`both_ways`] over the finish of every body of the certification corpus.
+fn finishes<T>()
 where
     T: AtRestPolicy + geom_core::Bounds + CertifiedEnclosure,
-    T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let mut read = 0;
     for (what, body) in cert_corpus::corpus::<T>() {
@@ -139,53 +139,70 @@ where
         });
     }
     assert!(read > 0, "the premise: a finish reads a held contact");
+}
+
+/// [`both_ways`] over a first cut of each plate and a second beside it, and
+/// how many contacts they read off an edge.
+fn cuts<T>(cuts: &[(Tool, u32)]) -> u64
+where
+    T: AtRestPolicy + geom_core::Bounds,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
+{
+    let mut read = 0;
     for &(kind, n) in cuts {
-        let (plate, tool) = (plate::<T>(n), tool::<T>(kind, n));
-        let once = cut::<T>(&plate, &tool);
-        for (what, on) in [("first", &plate), ("again", &once)] {
-            let what = format!("{kind:?} {n} {what}");
-            let read = both_ways(&what, || {
-                format!(
-                    "{:?}",
-                    topo::subtract(on, &tool, tol()).map(|r| match r {
-                        BooleanResult::Body(b) => b.body.edges().count(),
-                        _ => 0,
-                    })
-                )
+        let (plate, first) = (plate::<T>(n), tool::<T>(Tool::Hole, n));
+        let once = cut::<T>(&plate, &first);
+        for (what, on, at) in [("first", &plate, n), ("next", &once, n + 1)] {
+            let tool = tool::<T>(kind, at);
+            read += both_ways(&format!("{kind:?} {n} {what}"), || {
+                format!("{:?}", cut::<T>(on, &tool).edges().count())
             });
-            assert!(what.ends_with("again") || read > 0, "{what}");
         }
     }
+    read
 }
 
 /// The logs at `f64`.
 #[test]
 fn a_held_contact_logs_what_reading_it_again_does() {
-    logs::<f64>(&[(Tool::Hole, 3), (Tool::Ball, 2), (Tool::Corner, 2)]);
+    finishes::<f64>();
+    assert!(cuts::<f64>(&[(Tool::Hole, 3), (Tool::Ball, 2), (Tool::Corner, 2)]) > 0);
 }
 
 /// The logs at `Interval`.
 #[test]
 fn a_held_contact_logs_what_reading_it_again_does_at_interval() {
-    logs::<Interval>(&[(Tool::Hole, 1), (Tool::Ball, 1)]);
+    finishes::<Interval>();
+    assert!(cuts::<Interval>(&[(Tool::Hole, 1), (Tool::Corner, 1)]) > 0);
 }
 
-/// **A cut reads afresh the contacts it makes, and not the plate's**: as
-/// many in a plate of three holes as in one of twelve, while the contacts
-/// read off the edges grow with them. The plate has been cut before: the
-/// first cut after an extrusion reads two afresh for each hole. *Breaks if*
-/// no edge holds its contact, or a door on the way drops it.
+/// The logs at a dual, whose finish runs at its base values.
 #[test]
-fn a_cut_reads_no_standing_edges_contact_again() {
+fn a_held_contact_logs_what_reading_it_again_does_at_a_dual() {
+    println!(
+        "DUAL {}",
+        cuts::<Dual64>(&[(Tool::Hole, 1), (Tool::Corner, 1)])
+    );
+}
+
+/// **A cut reads afresh the contacts it makes, and of the plate's its
+/// seams' alone**: a cut of a plate that has been cut before reads as many
+/// afresh at twelve holes as at three, but for the two seams of each hole.
+/// A seam lies between two halves of one cylinder and is described by its
+/// chart, so no certificate of it states how they meet, and the pass that
+/// describes a boolean's edges reads it at every cut
+/// (`work/perf/a-holes-seams-are-asked-at-every-cut-how-they-meet.md`).
+/// *Breaks if* no edge holds its contact, or a door on the way drops it.
+#[test]
+fn a_cut_reads_no_standing_rims_contact_again() {
     for kind in [Tool::Hole, Tool::Ball, Tool::Corner] {
-        let counted = [3, 12].map(|n| {
-            let (first, next) = (tool::<f64>(Tool::Hole, n), tool::<f64>(kind, n + 1));
-            let (one, once) = contacts(|| cut::<f64>(&plate::<f64>(n), &first));
-            (one, contacts(|| cut::<f64>(&once, &next)).0)
+        let [few, many] = [3, 12].map(|n| {
+            let once = cut::<f64>(&plate::<f64>(n), &tool::<f64>(Tool::Hole, n));
+            let next = tool::<f64>(kind, n + 1);
+            contacts(|| cut::<f64>(&once, &next)).0
         });
-        println!("COUNT {kind:?} {counted:?}");
-        let [(_, few), (_, many)] = counted;
-        assert_eq!(few.1, many.1, "{kind:?} reads afresh");
+        println!("COUNT {kind:?} {few:?} {many:?}");
+        assert_eq!(many.1, few.1 + 2 * 9, "{kind:?} reads afresh");
         assert!(many.0 > few.0, "{kind:?} reads off the edges");
     }
 }

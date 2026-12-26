@@ -57,3 +57,33 @@ description of an edge that stands is about 5%, and is the row
 
 **Review tier: dual, letter M**: a proof held against the wrong support is
 a wrong verdict that nobody sees, and the form follows one that exists.
+
+## Built: check 2 and the description
+
+`crates/geom-brep/src/contact_certificate.rs`. Item 1 landed apart, as the
+second half of
+`a-bernstein-product-allocates-ten-vectors-and-recomputes-its-binomials`: a
+third of a reading was the heap, and the rest is mostly arithmetic.
+
+Millions of instructions, one thread, release, both on main `0f02009a3cc`
+with that fix:
+
+| operation | before | after | change |
+|---|---:|---:|---:|
+| one more hole, 24, first cut | 313.9 | 253.9 | -19.1% |
+| one more hole, 99, first cut | 1,196.8 | 967.4 | -19.2% |
+| one more hole, 199, first cut | 2,417.1 | 1,963.0 | -18.8% |
+| one more hole, 24, second cut | 326.2 | 264.8 | -18.8% |
+| one more hole, 99, second cut | 1,208.8 | 979.4 | -19.0% |
+| one more dimple, 24 | 537.1 | 464.7 | -13.5% |
+| the finish of an extrusion, 99 holes | 749.1 | 636.1 | -15.1% |
+| one more hole, 9, at `Interval` | 1,195.9 | 1,064.0 | -11.0% |
+| the finish, 9 holes, at `Interval` | 488.8 | 435.8 | -10.8% |
+
+It holds about 400 bytes for each edge at `f64`, 5.7% of a 199-hole plate
+(8.92 MB against 8.44 MB, 1,212 edges after a cut). Copies of an edge share
+it: an operand and its result, alive together, hold 10 KB more of it than the
+result alone.
+
+**Left: item 3, check 4**, which is still 12% of a cut at 99 holes (116M of
+979M).

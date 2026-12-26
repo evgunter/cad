@@ -136,8 +136,7 @@ fn same_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
 
 /// Whether two carriers state every number alike, as [`same_surface`].
 fn same_carrier<T: Real>(a: &Curve3<T>, b: &Curve3<T>) -> bool {
-    let frame = |c: &Curve3<T>| c.conic().map(|conic| conic.frame());
-    a.same_content_by(b, T::same_value) && same_second_axis(frame(a), frame(b))
+    a.same_content_by(b, T::same_value) && same_second_axis(a.frame(), b.frame())
 }
 
 fn same_second_axis<T: Real>(a: Option<geom::Frame<T>>, b: Option<geom::Frame<T>>) -> bool {
@@ -279,6 +278,25 @@ mod tests {
         Curve3::circle(at_height(0.0), Vec3::unit_z(), size, Vec3::unit_x())
     }
 
+    /// `frame` with its second axis alone moved, the least one number can.
+    fn skewed(frame: &Frame<f64>) -> Frame<f64> {
+        let moved = (0..12).map(|k| {
+            let n = core::cell::Cell::new(0);
+            frame.fixture_at(|x: f64| {
+                let here = n.replace(n.get() + 1) == k;
+                if here { x + f64::EPSILON } else { x }
+            })
+        });
+        moved
+            .filter(|f| {
+                f.origin() == frame.origin()
+                    && f.axis() == frame.axis()
+                    && f.u_ref() == frame.u_ref()
+            })
+            .find(|f| f.v_ref() != frame.v_ref())
+            .unwrap()
+    }
+
     fn lever(x: f64) -> Lever<f64> {
         geom_core::test_support::fixture_lever(x)
     }
@@ -329,6 +347,17 @@ mod tests {
         let next = 1.0 + f64::EPSILON;
         let (raised, turned) = (floor(1e-300, Vec3::unit_x()), floor(0.0, Vec3::unit_y()));
         let (wide, wide_rim) = (pipe(next), rim(next));
+        let skewed_floor = Surface::Plane {
+            frame: skewed(&plane.frame().unwrap()),
+        };
+        let skewed_wall = Surface::Cylinder {
+            frame: skewed(&wall.frame().unwrap()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let skewed_rim = Curve3::Circle(geom::Circle::new(
+            skewed(&circle.frame().unwrap()),
+            Size::fixture(1.0),
+        ));
         let cover = Far(0.5, core::cell::Cell::new(0));
         let least = ReachBounds::below_only(lever(0.5));
         let wider = Band::linear_at(Tol::witness(), 2.0 * Tol::witness().eps()).unwrap();
@@ -351,6 +380,27 @@ mod tests {
                 "a plane's seam",
                 ContactSupport {
                     faces: [&turned, &wall],
+                    ..own
+                },
+            ),
+            (
+                "a plane's second axis",
+                ContactSupport {
+                    faces: [&skewed_floor, &wall],
+                    ..own
+                },
+            ),
+            (
+                "a wall's second axis",
+                ContactSupport {
+                    faces: [&plane, &skewed_wall],
+                    ..own
+                },
+            ),
+            (
+                "the carrier's second axis",
+                ContactSupport {
+                    carrier: &skewed_rim,
                     ..own
                 },
             ),
