@@ -10,3 +10,10 @@
 - B: opened faces do not move, rims flat; a smooth neighbour refuses, with the recourses to open it too or to cut. Likely. Framing rejected: y ("where do the walls end" assumes ends). Changes ratified text: y.
 - C: a wall is the part of the body within t along its normals: flat where the mouth widens, square where it narrows or is smooth. Likely. Framing rejected: in part. Changes ratified text: y.
 - Agreement: all three leave square ends everywhere; three different final states.
+- A, first report: 167,039 tokens, 400 s.
+
+## Round 2 (each shown the other two first reports and R2.md; 07:22-07:27Z)
+- A holds. B moves to A (its recourse fails on the box opened at its side, whose outline moves with t; the body already holds which edges are smooth). C moves to A (its own answer silently gives a rim nobody asked for on narrowing mouths, and a refusal is loud).
+- Agreed: opened faces do not move, flat rims at creases, a strip t high along the shared normal at a smooth edge. What would move them: a count showing that ordinary parts meet the opened face at shallow creases more often than their mouths narrow. Fallback if Ev dislikes the strip: A says refuse at a smooth edge, B says C's first answer, C says refuse.
+- B and C both corrected A's wording ("the two do not meet again" is false beside a concave round, or a flat wall under an opened round): the reason is local to the edge.
+- Tokens after round 2 (cumulative, as reported): A 186,949; C 165,627; B in its notification.
