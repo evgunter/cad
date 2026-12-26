@@ -423,16 +423,17 @@ for the pair, loud, which nothing quiets.
 
 **Quiet is an assertion about this very row:**
 
-- **A contact or a flush pair** is quieted by a holding `Gap = 0` whose
+- **A contact or a flush pair** is quieted by a holding `offset = 0`, or
+  the `min` or `max offset` that touches (DESIGN `[assertions.quiet]`), whose
   two selections are the row's two cells, each at the read its arrival
   came through. It matches cells, so another contact of the same two
   copies stays loud.
-- **An interference** is quieted by a holding `Gap ≤ b` or `Gap = b`,
+- **An interference** is quieted by a holding `offset ≤ b` or `offset = b`,
   `b` decided negative, over an opposed pair of faces that bound the
   overlap, where the overlap lies between their carriers, which the
   kernel's own boolean decides. An undecided pair beside it keeps it
   loud, unless that pair bounds the overlap too: a pin pressed into one
-  bore and slipped into another is not all said by one gap.
+  bore and slipped into another is not all said by one offset.
 
 **Across the seam, a part's findings stay the part's.** A part crosses
 as one copy, and its own censuses decided its insides.
@@ -453,7 +454,7 @@ as one copy, and its own censuses decided its insides.
   so (DESIGN `[failure]`). Today: one could-not-look finding for each node
   that a cap refused, `AtRestEvidence::CapReached`.
 - They are quiet only as the part's own assertions quiet them. A host's
-  `Gap` quiets none, since a finding belongs to the door that decided
+  assertion quiets none, since a finding belongs to the door that decided
   it. A loud unproven row still takes the host's severity.
 
 *Not yet:* a cut or a union of an instance's copy censuses the part's

@@ -38,3 +38,19 @@ does an arc's. It stays a proposal: `probe_pick` selects it and
 `certify_side_row` decides it. The guard already reads a side that stops inside
 the other's (`PairLane::end_caps`), and `stretches` cuts an edge that runs past
 the other's end.
+
+## Read 2026-12-26 (nothing run)
+
+Does the cause still hold, now that `spline_known.rs` hands in whole sides
+(`whole_sides`, `whole_side`)? By reading, yes.
+
+- `side_image_of` (`crates/topo/src/pcurves/mint.rs`) still offers a carrier
+  other than a circle only rows and columns over the chart's whole domain.
+- `whole_side` takes one wall's side over its whole length and asks the same
+  `side_image_of` for it on the other wall. The boss's whole side is half of
+  the loft's, and the loft's whole side runs past the boss's, so neither order
+  should give an image, and nothing is handed in from there either.
+- So the change stays in `side_image_of`'s non-circle branch. Both `whole_side`
+  and the edges' own reading go through it. `whole_side` would then also take
+  a side that is part of the other's, which its doc (both walls hold it over
+  its whole length) does not describe.

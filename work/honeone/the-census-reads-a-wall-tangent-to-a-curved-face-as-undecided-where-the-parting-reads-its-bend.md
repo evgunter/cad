@@ -66,3 +66,13 @@ the carrier identity or the `Tangent` table along the line. So a wall
 bending away along a ruling rests at both doors. What this row still owes
 is the one shared function: `slit.rs` `walls_inside` spells its own first
 and second order (`bool_rider_wall_side`, `bool_rider_wall_bend_across`).
+
+## Read 2026-12-26 (nothing run)
+
+How far apart are the two readers now, for the one shared function owed? `census::wall_beside` and `slit::walls_inside` differ in more than spelling:
+- **The first order.** `walls_inside` levers the lean at `wedge_reach` of the wall alone. `wall_beside` levers at the lesser run of the wall and the face, square to the line. So one lean can be Zero at one and decided at the other.
+- **A lean that is not Zero.** `walls_inside` stops there and answers. `wall_beside` goes on to weigh the lean against the bend that turns the wall back (`WallParts`), and asks `wall_comes_back`.
+- **A lean of Zero.** `walls_inside` decides the difference of the two bends across the line at the reach, only on a `Line` edge. `wall_beside` leaves it to `wall_along_face`, which reads one carrier or the `Tangent` table.
+- **On a curved floor**, `walls_inside` refuses `Tangent` where the bends are alike or go in. `wall_along_face` can answer for a wall on the same carrier.
+
+`wall_beside` is the fuller reading. The code to settle first is the lever, since a shared function has one.

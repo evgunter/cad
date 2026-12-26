@@ -117,7 +117,7 @@ fn a_block_an_epsilon_over_an_oblique_cut_refuses_the_union() {
     }
     let answer = topo::union(&cut, &block, tol);
     assert!(
-        matches!(answer, Err(BooleanError::Escalated { .. })),
+        matches!(answer, Err(BooleanError::Escalated(..))),
         "the union escalates: {answer:?}"
     );
 }
@@ -183,7 +183,7 @@ fn a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed() {
     }
     let answer = topo::union(&loft, &block, tol);
     assert!(
-        matches!(answer, Err(BooleanError::Escalated { .. })),
+        matches!(answer, Err(BooleanError::Escalated(..))),
         "the union escalates: {answer:?}"
     );
 }

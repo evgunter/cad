@@ -60,3 +60,21 @@ PR 10036's head `cb69f0cc21` alike:
 - The pinned square's reds are the collapsed corner's.
 
 So this row no longer holds up the refusal at rest.
+
+## Read 2026-12-26 (nothing run)
+
+Would a green run of `a_twisted_loft_holds_along_its_seams_at_both_scalars`
+show a finished body? No. The test
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`) builds through
+`sweep::test_support::loft_body_construction`, which leaves the body in
+construction state, and asks `pair_report` for `Holds` on its four seams. It
+never asks for a finish. Its operand is lifted from f64 literals
+(`lift_sections`, `lift_places`), so its boxes likely start as points. Its
+seams turn by about 51° by its own doc, so they are not smooth.
+`loft_body_construction`'s doc also says that at `Interval` check 7's
+quadrature refuses a NURBS wall "whose pcurve endpoints are not exact
+structure". `a_loft_over_a_box_finishes_at_its_taker`
+(`a_lofts_chart_ends_read_as_placed.rs`) does ask for a finished volume over a
+box about 1.2, so that sentence does not hold of every boxed loft.
+So the first half of "Done when" needs a test of its own: that taker's route,
+with a loft whose strut or rim is smooth.

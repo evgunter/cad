@@ -44,13 +44,13 @@
 
 use geom_core::{Band, Decide, Sign, Vec3};
 
-use super::refusal_routes::RAY_COLLINEAR;
+use super::refusal_routes::{AskedReading, Flanks, RAY_COLLINEAR};
 use super::sectors::{
     BoolSector, BoundSupport, FaceShape, Flank, PairRecord, crossing_flank, pair_codes,
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
-use super::{BooleanError, BooleanOp, Coincide, DeclarationRead, Operand, SideCode, SlitLineGap};
+use super::{BooleanError, BooleanOp, Operand, SideCode, SlitLineGap};
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
@@ -187,11 +187,9 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // reach where they meet only on it or the door kept none. No
         // Eq. 15.3 lump: nothing here is a coincident-sector identity.
         // Neighbours take each shared bound's own code below.
-        let read = declared.read(
-            &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-            Coincide::TangentSide,
-            &[],
-        );
+        let pair = (super::Operand::A, sa.face, super::Operand::B, sb.face);
+        let class = declared.class_of(pair.0, pair.1, pair.2, pair.3);
+        let read = declared.declared_read(&[pair]);
         // Declared-`Junction` (two faces ending on one rim, their
         // interiors meeting nowhere near it): the all-on reading is the
         // rim's shared tangent plane, and each bound reads the junction's
@@ -199,8 +197,8 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // the rim stays `On`, every other lies outside the other operand.
         // Nothing curves here: a junction claims no touch.
         use crate::contact::GlueClass;
-        let codes = match read {
-            DeclarationRead::Spent(class @ (GlueClass::Tangent | GlueClass::Junction)) => {
+        let codes = match class {
+            Some(class @ (GlueClass::Tangent | GlueClass::Junction)) => {
                 let p = a_body.half_edge_start_point(sa.he).ok_or(
                     BooleanError::ClassificationInvariant {
                         what: "v-v site lost its point",
@@ -295,9 +293,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                     ))
                 }
             }
-            DeclarationRead::Spent(GlueClass::Rest | GlueClass::Continuation)
-            | DeclarationRead::Settles(_)
-            | DeclarationRead::Moot => None,
+            Some(GlueClass::Rest | GlueClass::Continuation) | None => None,
         };
         if let Some((ca, cb)) = codes {
             // Per-bound propagation, the Rest loop's shape with the
@@ -695,8 +691,8 @@ fn mark_germ(rec: &mut PairRecord) -> Result<(), BooleanError> {
 /// `held` is each solid's face through the point that the other's
 /// vertex touches ([`HeldFace`]), read with every edge-edge meeting of
 /// that solid's wedges, as a folded face is; `beside` is each solid's
-/// plane faces at its other vertices at the point ([`BesideFace`]), which a
-/// touch's reading takes in where one holds the event's line.
+/// sectors at its other vertices at the point, which a touch's reading takes
+/// in where they hold the event's line ([`EdgeEdge::touch`]).
 ///
 /// A group is every mention the first one reads on its ray; three or
 /// more must read so pairwise too, or the event refuses.
@@ -710,10 +706,9 @@ fn mark_germ(rec: &mut PairRecord) -> Result<(), BooleanError> {
 /// other flanker, folding the edge into the run on its Out side
 /// ([`Reversed`]).
 ///
-/// An edge-edge event whose two edges both stay on the result's boundary
-/// ([`edges_survive`]), and not as the one edge its germ crosses, puts
-/// its two half-edges at this vertex, A's then B's, on `touches`, for
-/// the reduction's edge-edge row.
+/// An edge-edge event whose two edges touch in the result
+/// ([`EdgeEdge::touch`]) puts its two half-edges at this vertex, A's then
+/// B's, on `touches`, for the reduction's edge-edge row.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     records: &mut Vec<PairRecord>,
@@ -727,7 +722,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     band: Band,
     reversed: &Reversed,
     held: [Option<HeldFace<T>>; 2],
-    beside: [&[BesideFace<T>]; 2],
+    beside: [&[&[BoolSector<T>]]; 2],
     touches: &mut Vec<[crate::entity::HalfEdgeKey; 2]>,
     tips: &[crate::sector_shape::SlitTips; 2],
 ) -> Result<(), BooleanError> {
@@ -871,51 +866,35 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         };
         // One wedge of each solid by the edge-edge rule
         // ([`resolve_edge_edge`]): its germ, an edge in `reversed` folded
-        // to its other flanker; and, between two edges that the op keeps
-        // apart from each other, a touch. Each solid's material is its
-        // wedge with a plane face of its own holding the line, held,
-        // folded or beside, but blind to its other edges' wedges: a touch's other
-        // end may be a lone pair that holds no more (`touch_rows` takes
-        // it only where both ends read it), and where another edge's
-        // wedge swallows an edge, the carry drops it (`ops::Descendants`).
+        // to its other flanker; and whether its two edges touch in the
+        // result, which `touch_rows` takes only where both ends of the
+        // touch read it.
         let mut meet = |aw: Wedge, bw: Wedge, faces: [&[Folded<T>]; 2], fallback| {
-            let (read, flanks) = resolve_edge_edge(
-                a_sectors, b_sectors, a_body, b_body, op, declared, band, held, faces, aw, bw,
-                fallback,
+            let EdgeEdge {
+                germ,
+                inside,
+                touch,
+            } = resolve_edge_edge(
+                a_sectors, b_sectors, a_body, b_body, op, declared, band, held, faces, beside, aw,
+                bw, fallback,
             )
             .map_err(&on_slit)?;
             let edge =
                 |secs: &[BoolSector<T>], w: Wedge| w.edge.then(|| bound(secs, w.flankers[0]));
             let (ha, hb) = (edge(a_sectors, aw), edge(b_sectors, bw));
-            let germ = match read {
-                EdgeEdge::Germ(mut germ) => {
-                    if ha.is_some_and(|h| reversed.a.contains(&h)) {
-                        (germ.a, germ.sa) = reflank(germ.a, germ.sa, n_a);
-                    }
-                    if hb.is_some_and(|h| reversed.b.contains(&h)) {
-                        (germ.b, germ.sb) = reflank(germ.b, germ.sb, n_b);
-                    }
-                    Some(germ)
+            let germ = germ.map(|mut germ| {
+                if ha.is_some_and(|h| reversed.a.contains(&h)) {
+                    (germ.a, germ.sa) = reflank(germ.a, germ.sa, n_a);
                 }
-                EdgeEdge::Apart => None,
-            };
-            if let (Some(ha), Some(hb)) = (ha, hb) {
-                let cut = |[before, after]: [bool; 2]| before != after;
-                let one_edge = germ.is_some() && flanks.into_iter().all(cut);
-                let (_, line) = common_line(a_sectors, b_sectors, aw, bw, fallback)?;
-                let whole = under_beside(
-                    flanks,
-                    ([a_body, b_body], [a_sectors, b_sectors]),
-                    [aw, bw],
-                    (beside, line),
-                    (op, declared),
-                    band,
-                )?;
-                if !one_edge && edges_survive(op, whole) {
-                    touches.push([ha, hb]);
+                if hb.is_some_and(|h| reversed.b.contains(&h)) {
+                    (germ.b, germ.sb) = reflank(germ.b, germ.sb, n_b);
                 }
+                germ
+            });
+            if touch && let (Some(ha), Some(hb)) = (ha, hb) {
+                touches.push([ha, hb]);
             }
-            Ok::<_, BooleanError>((germ, flanks))
+            Ok::<_, BooleanError>((germ, inside))
         };
 
         let germs: Vec<usize> = if a_ms.len() > 1 || b_ms.len() > 1 {
@@ -1292,14 +1271,19 @@ fn reflank(idx: usize, codes: (SideCode, SideCode), n: usize) -> (usize, (SideCo
 /// other's material, A's wedge's then B's ([`resolve_edge_edge`]).
 pub(super) type FlankRead = [[bool; 2]; 2];
 
-/// What an edge-edge event reads ([`resolve_edge_edge`]).
+/// **What an edge-edge event reads** ([`resolve_edge_edge`]).
 #[derive(Clone, Copy, Debug)]
-pub(super) enum EdgeEdge {
-    /// The boundaries cross along the common line: its germ, on the
-    /// fold flanker's record with the edge On at its bound.
-    Germ(PairRecord),
-    /// The boundaries do not cross there.
-    Apart,
+pub(super) struct EdgeEdge {
+    /// Where the two wedges' boundaries cross along the common line, the
+    /// germ, on the fold flanker's record with the edge On at its bound.
+    pub(super) germ: Option<PairRecord>,
+    /// Each wedge's two flanks' membership in the material that the other
+    /// solid has about the line at its vertex.
+    pub(super) inside: FlankRead,
+    /// **Whether the two edges touch in the result**: both stay on its
+    /// boundary ([`edges_survive`]), and not as the one edge that the germ
+    /// crosses.
+    pub(super) touch: bool,
 }
 
 /// Where an on-edge event's germ goes.
@@ -1371,11 +1355,11 @@ fn place_germ(
 type Rep<T> = (Vec3<T>, BoundSupport<T>);
 
 /// A wedge's two flankers with their representatives.
-type Flanks<T> = [(usize, Rep<T>); 2];
+type FlankPair<T> = [(usize, Rep<T>); 2];
 
 /// A boundary of a solid's about a line that crosses the other solid's
 /// material: its two flankers, and which of them lie in it.
-type Crossing<T> = (Flanks<T>, [bool; 2]);
+type Crossing<T> = (FlankPair<T>, [bool; 2]);
 
 /// **A face of one solid's through a vertex pair's point**: the face
 /// the other solid's vertex there touches (`vtxfac`'s pierce read
@@ -1452,39 +1436,6 @@ impl<T: Decide> HeldFace<T> {
     }
 }
 
-/// **A plane face of one solid's at another of its vertices at a vertex
-/// pair's point**: a sector of a vertex beside the pair's own, which the
-/// other solid's vertex pairs with too. A solid that touches its own face
-/// has one where the face's boundary runs through the point, as it has a
-/// face its vertex lies on ([`HeldFace`]) where the point is inside the
-/// face. Where it holds the line it is part of the solid's material about
-/// the line, so a touch along the line is read alike at both its ends. What
-/// crosses the face is its own vertex's pair to read.
-#[derive(Clone, Debug)]
-pub(super) struct BesideFace<T: geom_core::Real> {
-    /// The face's datum at the point.
-    datum: super::vtxfac::PierceDatum<T::Value>,
-    /// Its sector there, which has to hold the line.
-    sector: BoolSector<T>,
-}
-
-impl<T: crate::props::AtRestPolicy> BesideFace<T> {
-    /// The face of `sector`, `None` for a curved one, which is met on its
-    /// own as one of the vertex's own is ([`Folded`]).
-    pub(super) fn of(sector: &BoolSector<T>) -> Option<Self> {
-        plane_datum(sector).map(|datum| Self {
-            datum,
-            sector: sector.clone(),
-        })
-    }
-
-    /// Whether the face holds the line inside it.
-    fn holds(&self, (axis, reach): Rep<T>, band: Band) -> Result<bool, BooleanError> {
-        Ok(self.datum.holds_line(axis, reach, band)?
-            && super::sectors::face_holds_ray(&self.sector, (axis, reach), band)?)
-    }
-}
-
 /// **Whether both edges of an edge-edge event stay on the result's
 /// boundary.** An edge does where the op keeps both of its flanks, or keeps
 /// one, the other solid's boundary crossing it there. `inside` is each
@@ -1497,80 +1448,47 @@ fn edges_survive(op: BooleanOp, inside: FlankRead) -> bool {
         .all(|(operand, flanks)| flanks.into_iter().any(|i| kept_by(op, operand, i)))
 }
 
-/// **An edge-edge event's flanks read against each solid's faces beside
-/// the pair's vertices too** ([`BesideFace`]), from what they read against
-/// its material at the pair's own (`inside`).
-///
-/// A solid's face that holds the line bounds a half-turn of it, and its
-/// wedge at the pair's vertex lies to one side. Over the face, the wedge is
-/// material beside the half-turn, so a flank is inside where it is in
-/// either. Under it, the wedge's complement is a void in the half-turn, so a
-/// flank is inside where it is in both. A plane flank on the face lies as
-/// the two faces lump (Eq. 15.3); a curved one keeps its first reading.
+/// **How the sectors of one vertex of a solid's hold a line**, the ray
+/// `axis` from the point: each of its edges on the line by the two sectors it
+/// bounds, and each plane face by the sector it runs inside, or by the two
+/// that a bisector on it parts. A curved face holding the line inside it is
+/// left out whole, as a wedge's own cone leaves it ([`Folded`]). What is left
+/// closes about the line.
 ///
 /// # Errors
 ///
-/// [`BooleanError::ClassificationInvariant`] where a solid's wedge lies
-/// across its own face; a side read in band; and [`require_same`]'s.
-fn under_beside<T: crate::props::AtRestPolicy>(
-    mut inside: FlankRead,
-    (bodies, sectors): ([&Body<T>; 2], [&[BoolSector<T>]; 2]),
-    wedges: [Wedge; 2],
-    (beside, line): ([&[BesideFace<T>]; 2], Rep<T>),
-    (op, declared): (BooleanOp, &super::GluedPairs<T>),
+/// A sector's reading in band, where no other decides that it does not hold
+/// the line.
+fn line_sheets<T: Decide>(
+    secs: &[BoolSector<T>],
+    (axis, reach): Rep<T>,
+    arm: Lever<T>,
     band: Band,
-) -> Result<FlankRead, BooleanError> {
-    let rd = crate::link::metric::Reading::plain(band);
-    for (slot, faces) in beside.into_iter().enumerate() {
-        let other = 1 - slot;
-        for face in faces {
-            // question-mark: not-a-search — a solid holds a line inside one face at most (`resolve_edge_edge`), so each face that does not hold it is read.
-            if !face.holds(line, band)? {
-                continue;
-            }
-            let side = |(_, (dir, reach)): &(usize, Rep<T>)| face.datum.side(*dir, *reach, rd);
-            let [before, after] = flanks_of(sectors[slot], wedges[slot]);
-            let void = match (side(&before)?, side(&after)?) {
-                (SideCode::Out, SideCode::Out) => false,
-                (SideCode::In, SideCode::In) => true,
-                _ => {
-                    return Err(BooleanError::ClassificationInvariant {
-                        what: "a solid's wedge about a line lies across or on its own face \
-                               holding the line",
-                    });
-                }
-            };
-            for (k, flank) in flanks_of(sectors[other], wedges[other]).iter().enumerate() {
-                let own = &sectors[other][flank.0];
-                let under = match side(flank)? {
-                    SideCode::In => true,
-                    SideCode::Out => false,
-                    SideCode::On => match sheet_side(flank.1, &face.sector, rd) {
-                        (_, Some(read)) if own.bend.shape() == FaceShape::Plane => {
-                            let (own_op, face_op) = (Operand::BOTH[other], Operand::BOTH[slot]);
-                            let rel = require_same(
-                                bodies[other],
-                                own_op,
-                                own,
-                                bodies[slot],
-                                face_op,
-                                &face.sector,
-                                declared,
-                                read.corner_on(band),
-                                band,
-                            )?;
-                            eq15_3_lump(op, own_op, rel) == SideCode::In
-                        }
-                        _ => continue,
-                    },
-                };
-                let blind = inside[other][k];
-                inside[other][k] = if void { blind && under } else { blind || under };
-            }
-            break;
+) -> Result<Vec<super::sectors::LineSheet>, BooleanError> {
+    use super::sectors::{LineSheet, every_holds, face_holds_ray};
+    let mut sheets = Vec::new();
+    for (i, s) in secs.iter().enumerate() {
+        let along = |dir| parallel_same_as(dir, axis, arm.min(s.arm), RAY_COLLINEAR, band);
+        let datum = plane_datum(s);
+        // question-mark: not-a-search — every sector that holds the line is a sheet of the cone.
+        let (start, end) = (along(s.start)?, along(s.end)?);
+        if start && (s.start_edge() || datum.is_some()) {
+            sheets.push(LineSheet::Start(i));
+        }
+        if end && (s.end_edge() || datum.is_some()) {
+            sheets.push(LineSheet::End(i));
+        }
+        let Some(datum) = datum.filter(|_| !start && !end) else {
+            continue;
+        };
+        // question-mark: not-a-search — every sector that holds the line is a sheet of the cone.
+        if every_holds([&|| datum.holds_line(axis, reach, band), &|| {
+            face_holds_ray(s, (axis, reach), band)
+        }])? {
+            sheets.push(LineSheet::Across(i));
         }
     }
-    Ok(inside)
+    Ok(sheets)
 }
 
 /// The datum of a sector's plane face, `None` for a curved one: read as a
@@ -1603,14 +1521,25 @@ impl<T: Decide> Folded<T> {
 }
 
 /// **What a sector of a solid's line cone is read from**
-/// ([`resolve_edge_edge`]): one of its sectors at the vertex (a flank, or
-/// a half of a face holding the line), or a face its vertex lies on that
-/// the other solid's vertex touches, whose whole plane it is.
+/// ([`resolve_edge_edge`]): one of its sectors at a vertex of its at the
+/// point (a flank, or a half of a face holding the line), or a face its
+/// vertex lies on that the other solid's vertex touches, whose whole plane
+/// it is.
 #[derive(Clone, Copy)]
-enum Sheet<T: geom_core::Real> {
-    Sector(usize),
+enum Sheet<'a, T: geom_core::Real> {
+    Sector(&'a BoolSector<T>),
     Held(HeldFace<T>),
 }
+
+/// A solid's line cone ([`resolve_edge_edge`]), and what each of its sectors
+/// is read from.
+type LineCone<'a, T> = (
+    crate::link::Cone<
+        <T as geom_core::Real>::Value,
+        crate::link::Dir<<T as geom_core::Real>::Value>,
+    >,
+    Vec<Sheet<'a, T>>,
+);
 
 /// **A wedge of one solid's material about a common line**
 /// ([`resolve_edge_edge`]): its two flankers `[before, after]`, the first's
@@ -1649,7 +1578,7 @@ impl Wedge {
 }
 
 /// A wedge's two flanks: each flanker's bound off the line.
-fn flanks_of<T: geom_core::Real>(secs: &[BoolSector<T>], w: Wedge) -> Flanks<T> {
+fn wedge_flanks<T: geom_core::Real>(secs: &[BoolSector<T>], w: Wedge) -> FlankPair<T> {
     let [before, after] = w.flankers;
     [
         (before, (secs[before].end, secs[before].end_reach)),
@@ -1743,22 +1672,29 @@ fn line_unread_of<T: Decide>(
 /// solid touches itself there ([`super::LineUnread::Along`]). A reading
 /// that refuses refuses by its cause ([`crate::link::Unread`]): the
 /// representative on a flank's plane, where in it in band, the
-/// membership tie between the two flanks ([`Coincide::FlankSense`]); its
-/// side of a face's plane in band, that side ([`Coincide::SectorSide`]);
+/// membership tie between the two flanks ([`super::Coincide::FlankSense`]); its
+/// side of a face's plane in band, that side ([`super::Coincide::SectorSide`]);
 /// the parity arc in band, the sectors' coincidence; and where no gate's
 /// margin refused (no reference to read by, an arc's crossing left
 /// unplaced), the faces about the line too close to place it
 /// ([`super::LineUnread::Unplaced`]).
 ///
-/// Whether the two edges touch in the result is read off the flanks
-/// ([`edges_survive`]).
+/// **Whether the two edges touch in the result ([`EdgeEdge::touch`]) is read
+/// off the whole of each solid about the line**: one more line cone, of every
+/// sector that holds the line at any of the solid's vertices at the point
+/// ([`line_sheets`]: the pair's own, then `beside`), and its held face. A solid
+/// that touches itself along the line has several, and an edge is inside the
+/// result's material by any of them. Both ends of a touch read it, and the
+/// vertices of one end need not be split as the other's are. The germ is not
+/// read so: it is this vertex's own boundary that it cuts, and what crosses
+/// the solid at another of its vertices is that vertex's pair to cut.
 ///
-/// Returns the reading with each wedge's two flanks' membership in the
-/// other's material, A's then B's.
+/// In that cone a flank inside two sheets runs where the solid rests on
+/// itself, face to face, and has its material on both sides: it is inside.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
-    a_sectors: &[BoolSector<T>],
-    b_sectors: &[BoolSector<T>],
+pub(super) fn resolve_edge_edge<'s, T: crate::props::AtRestPolicy>(
+    a_sectors: &'s [BoolSector<T>],
+    b_sectors: &'s [BoolSector<T>],
     a_body: &Body<T>,
     b_body: &Body<T>,
     op: BooleanOp,
@@ -1766,10 +1702,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     band: Band,
     held: [Option<HeldFace<T>>; 2],
     faces: [&[Folded<T>]; 2],
+    beside: [&[&'s [BoolSector<T>]]; 2],
     aw: Wedge,
     bw: Wedge,
     fallback: Option<(usize, Rep<T>)>,
-) -> Result<(EdgeEdge, FlankRead), BooleanError> {
+) -> Result<EdgeEdge, BooleanError> {
     use super::sectors::LineSheet;
     use crate::link::Material;
     let (line_of, (axis, axis_reach)) = common_line(a_sectors, b_sectors, aw, bw, fallback)?;
@@ -1794,10 +1731,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     let body_of = |slot: usize| if slot == 0 { a_body } else { b_body };
     let operand_of = |slot: usize| Operand::BOTH[slot];
     let wedges = [aw, bw];
-    let a_fl = flanks_of(a_sectors, aw);
-    let b_fl = flanks_of(b_sectors, bw);
+    let a_fl = wedge_flanks(a_sectors, aw);
+    let b_fl = wedge_flanks(b_sectors, bw);
     for slot in 0..2 {
-        let bounds = flanks_of(secs_of(slot), wedges[slot]).map(|(_, rep)| rep);
+        let bounds = wedge_flanks(secs_of(slot), wedges[slot]).map(|(_, rep)| rep);
         // A face of a solid's holding the line beside its wedge lies to
         // one side of it, read off the wedge's own bounds as the touch
         // reads its partners' (`vtxfac::PierceDatum::side`).
@@ -1839,9 +1776,6 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     };
     let point_of = |slot: usize| corner_of(body_of(slot), &secs_of(slot)[wedges[slot].flankers[0]]);
     let points = [point_of(0), point_of(1)];
-    // Each solid's line cone, read about the other's point, and what
-    // each of its sectors is read from: a flank's or a face's sector, or
-    // the held face's whole plane, last.
     let sheets_of = |w: Wedge| match w.flankers {
         [i, j] if i == j => vec![LineSheet::Across(i)],
         [i, j] => vec![LineSheet::Start(i), LineSheet::End(j)],
@@ -1853,56 +1787,72 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     let unreached = |why: crate::bound_side::NoReach| BooleanError::ClassificationInvariant {
         what: why.what(),
     };
-    let mut cones = Vec::with_capacity(2);
-    for slot in 0..2 {
-        let mut sheets = sheets_of(wedges[slot]);
-        for face in faces[slot] {
-            sheets.extend(sheets_of(face.wedge));
+    // A solid's line cone, read about the other's point, and what each of
+    // its sectors is read from: a flank's or a face's sector, of the
+    // vertices `sheets` names (the pair's own first), or the held face's
+    // whole plane, last.
+    let line_cone = |slot: usize,
+                     sheets: &[(&'s [BoolSector<T>], Vec<LineSheet>)]|
+     -> Result<LineCone<'s, T>, BooleanError> {
+        let (mut from, mut fans) = (Vec::new(), Vec::new());
+        for (k, (secs, sheets)) in sheets.iter().enumerate() {
+            // A fan of a cone's rulings is no half-plane: the line cone has
+            // no arm for it, and refuses by name (`BoolSector::plane`).
+            for &sheet in sheets {
+                let (LineSheet::Start(i) | LineSheet::End(i) | LineSheet::Across(i)) = sheet;
+                secs[i].plane(operand_of(slot))?;
+            }
+            // The line leaves its own solid's vertex, and parts a face of
+            // another vertex about that vertex.
+            let line = crate::link::Dir::of_bound(axis, axis_reach).map_err(unreached)?;
+            let (at, line) = if slot == line_of && k == 0 {
+                (points[slot], line)
+            } else {
+                let at = if k == 0 {
+                    points[slot]
+                } else {
+                    corner_of(body_of(slot), &secs[0])
+                };
+                (at, line.moved(points[line_of], at))
+            };
+            for (i, fan) in super::sectors::line_fans(secs, sheets, at, line).map_err(unreached)? {
+                from.push(Sheet::Sector(&secs[i]));
+                fans.push(geom_core::scalar_map::MapScalar::projected(&fan));
+            }
         }
-        // A fan of a cone's rulings is no half-plane: the line cone has
-        // no arm for it, and refuses by name (`BoolSector::plane`).
-        for &sheet in &sheets {
-            let (LineSheet::Start(i) | LineSheet::End(i) | LineSheet::Across(i)) = sheet;
-            secs_of(slot)[i].plane(operand_of(slot))?;
-        }
-        let at = points[slot];
-        // The line leaves its own solid's vertex, and parts a face of the
-        // other's about the other's.
-        let line = crate::link::Dir::of_bound(axis, axis_reach).map_err(unreached)?;
-        let line = if slot == line_of {
-            line
-        } else {
-            line.moved(points[line_of], at)
-        };
-        let (mut from, fans): (Vec<Sheet<T>>, Vec<_>) =
-            super::sectors::line_fans(secs_of(slot), &sheets, at, line)
-                .map_err(unreached)?
-                .into_iter()
-                .map(|(i, fan)| (Sheet::Sector(i), fan))
-                .unzip();
         from.extend(holding[slot].map(Sheet::Held));
         // Read on the value channel, where a held face's datum is.
         let cone = crate::link::Cone::gathered(
             points[1 - slot].map(geom_core::Real::without_tangent),
-            fans.into_iter()
-                .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
+            fans,
             holding[slot].map(|face| face.datum.normal.vec()),
         )
         .map_err(|_| BooleanError::ClassificationInvariant {
             what: "a solid's line cone holds no face",
         })?;
-        cones.push((cone, from));
+        Ok((cone, from))
+    };
+    let own_sheets = [0, 1].map(|slot| {
+        let folded = faces[slot].iter().map(|face| face.wedge);
+        core::iter::once(wedges[slot])
+            .chain(folded)
+            .flat_map(sheets_of)
+            .collect::<Vec<_>>()
+    });
+    let mut cones = Vec::with_capacity(2);
+    for (slot, sheets) in own_sheets.iter().enumerate() {
+        cones.push(line_cone(slot, &[(secs_of(slot), sheets.clone())])?);
     }
-    // A representative on the other solid's face `oi`, inside it:
+    // A representative on the other solid's face `other_sec`, inside it:
     // overlapping coplanar flanks, the glue door's record's to lump, or
     // refused on `on`, what put the representative there.
     let coplanar = |own: usize,
                     own_idx: usize,
-                    oi: usize,
+                    other_sec: &BoolSector<T>,
                     on: super::CornerOn|
      -> Result<bool, BooleanError> {
         let other = 1 - own;
-        let (own_sec, other_sec) = (&secs_of(own)[own_idx], &secs_of(other)[oi]);
+        let own_sec = &secs_of(own)[own_idx];
         let (own_body, other_body) = (body_of(own), body_of(other));
         let (own_op, other_op) = (operand_of(own), operand_of(other));
         // Declared-`Tangent` flanking pairs (distinct carriers touching
@@ -1910,11 +1860,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // descent — which side the OWN sector's carrier curves to
         // relative to the other face's material — not carrier identity
         // (whose Same± question is ill-posed across distinct carriers).
-        let read = declared.read(
-            &[(own_op, own_sec.face, other_op, other_sec.face)],
-            Coincide::TangentSide,
-            &[],
-        );
+        let class = declared.class_of(own_op, own_sec.face, other_op, other_sec.face);
+        let read = declared.declared_read(&[(own_op, own_sec.face, other_op, other_sec.face)]);
         let site = || {
             own_body.half_edge_start_point(own_sec.he).ok_or(
                 BooleanError::ClassificationInvariant {
@@ -1922,7 +1869,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 },
             )
         };
-        let lump = if read == DeclarationRead::Spent(crate::contact::GlueClass::Junction) {
+        let lump = if class == Some(crate::contact::GlueClass::Junction) {
             // A junction lumps on its certificate: outside the other
             // operand wherever the site is on the rim
             // ([`super::sectors::junction_lump`]).
@@ -1938,7 +1885,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 read,
                 band,
             )?
-        } else if read == DeclarationRead::Spent(crate::contact::GlueClass::Tangent) {
+        } else if class == Some(crate::contact::GlueClass::Tangent) {
             let s_own = own_body
                 .proven_face(own_sec.face)
                 .expect_described()
@@ -1977,36 +1924,34 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         };
         Ok(lump == SideCode::In)
     };
-    // A representative on the other solid's face `oi`'s plane, where in
+    // A representative on the other solid's face `sheet`'s plane, where in
     // it in band: whether the two flanks overlap or only touch. No
     // declaration the door verifies settles it: two planar flanks are
     // conformal, and its screen refuses `Tangent` there, while `Rest`
     // changes nothing here; a curved flank goes on, on either sense, to a
     // face pair the Boolean cannot yet meet.
-    let flank_sense = |own: usize, own_idx: usize, oi: usize, diag| {
+    let flanks_of = |own: usize, own_idx: usize, sheet: &BoolSector<T>| {
         let other = 1 - own;
-        let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
+        let (own_face, other_face) = (secs_of(own)[own_idx].face, sheet.face);
         let planar = [(body_of(own), own_face), (body_of(other), other_face)]
             .iter()
             .all(|&(body, face)| {
                 FaceShape::of_kind(body.proven_face(face).expect_described().kind())
                     == FaceShape::Plane
             });
-        let which = if planar {
-            Coincide::FlankSense
+        let flanks = if planar {
+            Flanks::Plane
         } else {
-            Coincide::CurvedFlankSense
+            Flanks::Curved
         };
-        let read = declared.read(
-            &[(operand_of(own), own_face, operand_of(other), other_face)],
-            which,
-            &[],
-        );
-        BooleanError::coincidence(which, read, diag)
+        let read =
+            declared.declared_read(&[(operand_of(own), own_face, operand_of(other), other_face)]);
+        (flanks, read)
     };
     // Membership of one flanker's representative in the other solid's
-    // material, read through its line cone.
-    let membership = |own_is_a: bool,
+    // material, read through its line cone: of its own vertex, or `whole`.
+    let membership = |(cones, whole): (&[LineCone<'s, T>], bool),
+                      own_is_a: bool,
                       own_idx: usize,
                       which: super::sectors::Which,
                       (dir, reach): Rep<T>|
@@ -2027,8 +1972,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         for (k, sheet) in from.iter().enumerate() {
             let rd = cone.given_reading(k, band);
             let side = match sheet {
-                Sheet::Sector(oi) => {
-                    let sheet = &secs_of(other)[*oi];
+                Sheet::Sector(sheet) => {
                     let own_sec = &secs_of(own)[own_idx];
                     // The one rule past first order, across a glued
                     // touch where there is one
@@ -2092,18 +2036,19 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // The cone left the representative on, or in band of, a sheet
         // whose glued touch abstained: that touch does not decide the
         // bound, and no cell beside it did.
-        let abstained_on = |k: usize, diag: Option<geom_core::Indeterminate>| {
-            let Sheet::Sector(oi) = from[k] else {
+        let abstained_on = |k: usize, cause: Option<&crate::link::Unread<T::Value>>| {
+            let Sheet::Sector(sheet) = from[k] else {
                 unreachable!("only a sheet of the other solid's sectors abstains")
             };
-            let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
-            let read = declared.read(
-                &[(operand_of(own), own_face, operand_of(other), other_face)],
-                Coincide::TangentSide,
-                &[],
-            );
-            match diag {
-                Some(diag) => BooleanError::coincidence(Coincide::TangentSide, read, diag),
+            let (own_face, other_face) = (secs_of(own)[own_idx].face, sheet.face);
+            let read = declared.declared_read(&[(
+                operand_of(own),
+                own_face,
+                operand_of(other),
+                other_face,
+            )]);
+            match cause.and_then(|cause| AskedReading::of_abstained(cause, band, read)) {
+                Some(asked) => asked.raise(),
                 None => BooleanError::ClassificationInvariant {
                     what: "a line cone read a representative on a sheet whose glued touch does \
                            not decide it, and no cell beside it decided it",
@@ -2113,25 +2058,22 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let unread_of = |cause: crate::link::Unread<T::Value>| {
             use crate::link::Unread;
             if let Some(k) = cause.sector().filter(|k| abstained.contains(k)) {
-                return abstained_on(k, cause.escalation_as(band));
+                return abstained_on(k, Some(&cause));
             }
             let sheet = cause.sector().map(|k| from[k]);
-            let escalation = cause.escalation_as(band);
-            if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
+            if let Some(why) = line_unread_of(&cause, cause.in_band()) {
                 return unread(why);
             }
-            match (cause, sheet, escalation) {
-                (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
-                    flank_sense(own, own_idx, oi, diag)
+            let flanks = match (&cause, sheet) {
+                (Unread::Place { .. }, Some(Sheet::Sector(sheet))) => {
+                    Some(flanks_of(own, own_idx, sheet))
                 }
-                (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
-                    BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-                }
-                (_, _, Some(diag)) => {
-                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-                }
-                (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
-            }
+                _ => None,
+            };
+            // A zero the gate lets pass on a second reading names no margin:
+            // the crossing is unplaced, as `line_unread_of` has it.
+            AskedReading::of_line_cone(&cause, band, flanks)
+                .map_or_else(|| unread(super::LineUnread::Unplaced), AskedReading::raise)
         };
         let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),
@@ -2142,6 +2084,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             Ok(Material::On(k)) if abstained.contains(&k) => Err(abstained_on(k, None)),
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
+            // Inside two sheets, not on the line, which no flank is along:
+            // the solid rests on itself there.
+            Ok(Material::Boundary) if whole => Ok(true),
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
             Ok(Material::On(k)) => match from[k] {
                 // The representative's own reading of the face is what
@@ -2151,8 +2096,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 // nothing (`link::Cone::reads_given`: a given side the
                 // cone agrees with, or a departure's, is that side; one
                 // it decides against is `Unsettled::Contradicted`).
-                Sheet::Sector(oi) => match on[k] {
-                    Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
+                Sheet::Sector(sheet) => match on[k] {
+                    Some(read) => coplanar(own, own_idx, sheet, read.corner_on(band)),
                     None => Err(BooleanError::ClassificationInvariant {
                         what: "a line cone read a representative on a sheet its departure \
                                or its own reading decided it off",
@@ -2164,20 +2109,23 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         }
     };
     let (end, start) = (super::sectors::Which::End, super::sectors::Which::Start);
-    let a_in = [
-        membership(true, a_fl[0].0, end, a_fl[0].1)?,
-        membership(true, a_fl[1].0, start, a_fl[1].1)?,
-    ];
-    let b_in = [
-        membership(false, b_fl[0].0, end, b_fl[0].1)?,
-        membership(false, b_fl[1].0, start, b_fl[1].1)?,
-    ];
+    let read_flanks = |cones: (&[LineCone<'s, T>], bool)| -> Result<FlankRead, BooleanError> {
+        let read = |own_is_a: bool, fl: &FlankPair<T>| {
+            Ok::<_, BooleanError>([
+                membership(cones, own_is_a, fl[0].0, end, fl[0].1)?,
+                membership(cones, own_is_a, fl[1].0, start, fl[1].1)?,
+            ])
+        };
+        Ok([read(true, &a_fl)?, read(false, &b_fl)?])
+    };
+    let inside = read_flanks((&cones, false))?;
+    let [a_in, b_in] = inside;
     // Each solid's boundary about the line that crosses the other's
     // material: its wedge's flanks, and each face of its own folded in.
     // A held face bounds none of it that the other crosses: the other's
     // vertex only touches it, so its flanks lie on one side of the face.
     let crossings = |own_is_a: bool,
-                     fl: Flanks<T>,
+                     fl: FlankPair<T>,
                      inside: [bool; 2]|
      -> Result<Vec<Crossing<T>>, BooleanError> {
         let mut crossing = Vec::new();
@@ -2185,10 +2133,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             crossing.push((fl, inside));
         }
         for face in faces[usize::from(!own_is_a)] {
-            let fl = flanks_of(secs_of(usize::from(!own_is_a)), face.wedge);
+            let fl = wedge_flanks(secs_of(usize::from(!own_is_a)), face.wedge);
             let rays = [
-                membership(own_is_a, fl[0].0, end, fl[0].1)?,
-                membership(own_is_a, fl[1].0, start, fl[1].1)?,
+                membership((&cones, false), own_is_a, fl[0].0, end, fl[0].1)?,
+                membership((&cones, false), own_is_a, fl[1].0, start, fl[1].1)?,
             ];
             if rays[0] != rays[1] {
                 crossing.push((fl, rays));
@@ -2196,7 +2144,6 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         }
         Ok(crossing)
     };
-    let flank_read: FlankRead = [a_in, b_in];
     let cross_a = crossings(true, a_fl, a_in)?;
     let cross_b = crossings(false, b_fl, b_in)?;
     if cross_a.len() > 1 || cross_b.len() > 1 {
@@ -2210,8 +2157,41 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             what: "edge-edge membership disagreement between the two solids",
         });
     }
+    // Whether the two edges touch in the result, by the whole of each solid
+    // about the line. Two edges that are the germ's one are not asked.
+    let touches = |germ: bool| -> Result<bool, BooleanError> {
+        let one_edge = germ && [a_in, b_in].iter().all(|[before, after]| before != after);
+        if !(aw.edge && bw.edge) || one_edge {
+            return Ok(false);
+        }
+        let line = (axis, axis_reach);
+        let mut whole = Vec::with_capacity(2);
+        let mut more = false;
+        for slot in 0..2 {
+            let mut sheets = Vec::with_capacity(1 + beside[slot].len());
+            for secs in core::iter::once(secs_of(slot)).chain(beside[slot].iter().copied()) {
+                let held = line_sheets(secs, line, arm, band)?;
+                more |= !sheets.is_empty() && !held.is_empty();
+                sheets.push((secs, held));
+            }
+            more |= sheets[0].1.len() > own_sheets[slot].len();
+            whole.push(sheets);
+        }
+        // Where the pair's own wedges and faces are all of it, they are read.
+        let inside = if more {
+            let cones = [line_cone(0, &whole[0])?, line_cone(1, &whole[1])?];
+            read_flanks((&cones, true))?
+        } else {
+            inside
+        };
+        Ok(edges_survive(op, inside))
+    };
     if cross_a.is_empty() {
-        return Ok((EdgeEdge::Apart, flank_read));
+        return Ok(EdgeEdge {
+            germ: None,
+            inside,
+            touch: touches(false)?,
+        });
     }
     // The one fold rule per solid, on that solid's own membership keys:
     // the common edge joins the run `fold_on_bound` names, so the
@@ -2241,7 +2221,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         coincident: None,
         ray: None,
     };
-    Ok((EdgeEdge::Germ(germ), flank_read))
+    Ok(EdgeEdge {
+        germ: Some(germ),
+        inside,
+        touch: touches(true)?,
+    })
 }
 
 /// **Which flanker an edge-sector crossing is recorded on**
@@ -2334,13 +2318,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     } else {
         (super::Operand::B, super::Operand::A)
     };
-    let tangent_read = |face| {
-        declared.read(
-            &[(own_op, face, ref_op, ref_sector.face)],
-            Coincide::TangentSide,
-            &[],
-        )
-    };
+    let tangent_read = |face| declared.declared_read(&[(own_op, face, ref_op, ref_sector.face)]);
     let site_point = |sec: &BoolSector<T>| {
         own_body
             .half_edge_start_point(sec.he)
@@ -2578,7 +2556,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::BooleanSiteRead;
+    use crate::boolean::{BooleanSiteRead, Coincide, DeclarationRead};
     use crate::bound_side::BoundSideRead;
     use crate::contact::GlueClass;
     use crate::link::LinkRead;
@@ -2914,11 +2892,11 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
+            [&[], &[]],
             Wedge::at_bound(&a, 0),
             Wedge::at_bound(&b, 0),
             None,
-        )
-        .map(|(read, _)| read);
+        );
         assert!(
             matches!(
                 got,
@@ -2939,7 +2917,7 @@ mod tests {
         a: &[BoolSector<f64>],
         b: &[BoolSector<f64>],
         bw: Wedge,
-    ) -> Result<(EdgeEdge, FlankRead), BooleanError> {
+    ) -> Result<EdgeEdge, BooleanError> {
         use crate::boolean::{Glue, GluedPairs};
         use crate::test_support_fixtures::prism_z;
         let tol = geom_core::Tol::witness();
@@ -2973,6 +2951,7 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
+            [&[], &[]],
             Wedge::at_bound(&a, 0),
             bw,
             None,
@@ -2981,11 +2960,9 @@ mod tests {
 
     /// The predicate an escalated refusal names, if the site refused on
     /// one.
-    fn refused_on(
-        got: &Result<(EdgeEdge, FlankRead), BooleanError>,
-    ) -> Option<geom_core::Predicate> {
+    fn refused_on(got: &Result<EdgeEdge, BooleanError>) -> Option<geom_core::Predicate> {
         match got {
-            Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+            Err(BooleanError::Escalated(diag)) => diag.predicate,
             _ => None,
         }
     }
@@ -3033,10 +3010,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3091,10 +3065,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3129,6 +3100,7 @@ mod tests {
                         above: lever(2e-3),
                     }),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(Vec3::new(0.0, 40.0, 0.0), z * 40.0)
             },
@@ -3150,10 +3122,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3179,6 +3148,7 @@ mod tests {
                     arm: geom_core::test_support::fixture_lever(40.0),
                     reach: DividerReach::Without(NoReach::CutWithoutFarSide),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(z * 40.0, Vec3::new(-40.0, 0.0, 0.0))
             },
@@ -3475,10 +3445,8 @@ mod tests {
             Some(0),
         );
         let log = bracket.finish();
-        let Err(BooleanError::Escalated {
-            decision: crate::boolean::BooleanDecision::BisectorSide,
-            diag,
-        }) = got
+        let Some((crate::boolean::BooleanDecision::BisectorSide, diag)) =
+            got.as_ref().err().and_then(BooleanError::escalated)
         else {
             panic!(
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
@@ -3590,27 +3558,44 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
+                [&[], &[]],
                 Wedge::at_bound(&half_turn, 0),
                 Wedge::at_bound(&b, 0),
                 None,
             )
-            .map(|(read, inside)| (read, edges_survive(BooleanOp::Union, inside)))
         };
         let inside = resolve(200.0, 250.0);
         assert!(
-            matches!(inside, Ok((EdgeEdge::Apart, false))),
+            matches!(
+                inside,
+                Ok(EdgeEdge {
+                    germ: None,
+                    touch: false,
+                    ..
+                })
+            ),
             "B within A's half-turn is dropped: {inside:?}"
         );
         let outside = resolve(30.0, 80.0);
         assert!(
-            matches!(outside, Ok((EdgeEdge::Apart, true))),
+            matches!(
+                outside,
+                Ok(EdgeEdge {
+                    germ: None,
+                    touch: true,
+                    ..
+                })
+            ),
             "B outside A's half-turn touches its face: {outside:?}"
         );
         let across = resolve(150.0, 250.0);
         assert!(
             matches!(
                 across,
-                Ok((EdgeEdge::Germ(PairRecord { a: 0, b: 1, .. }), true))
+                Ok(EdgeEdge {
+                    germ: Some(PairRecord { a: 0, b: 1, .. }),
+                    ..
+                })
             ),
             "B across A's face crosses it, on A's 0° half and B's 150° face: {across:?}"
         );
@@ -3625,11 +3610,11 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
+            [&[], &[]],
             Wedge::at_bound(&half_turn, 0),
             Wedge::at_bound(&half_turn, 0),
             None,
-        )
-        .map(|(read, _)| read);
+        );
         assert!(
             matches!(
                 neither,
@@ -3746,11 +3731,11 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
+                [&[], &[]],
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
             )
-            .map(|(read, _)| read)
         };
         let mid = (band.zero() + band.escalate()) / 2.0;
         let arms = [
@@ -3804,11 +3789,11 @@ mod tests {
                 let err =
                     run((&pa.body, fa), (&pb.body, fb), arm, class).expect_err("the tie refuses");
                 let log = bracket.finish();
-                let BooleanError::Escalated { decision, diag } = &err else {
+                let Some((decision, diag)) = err.escalated() else {
                     panic!("{label}, {class:?}: an escalation: {err:?}");
                 };
                 assert_eq!(
-                    *decision,
+                    decision,
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
@@ -3873,11 +3858,11 @@ mod tests {
         );
         for (arm, label) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
-            let BooleanError::Escalated { decision, .. } = &err else {
+            let Some((decision, _)) = err.escalated() else {
                 panic!("{label}: an escalation: {err:?}");
             };
             assert_eq!(
-                *decision,
+                decision,
                 BooleanDecision::Coincidence(Coincide::CurvedFlankSense, DeclarationRead::Moot),
                 "{label}"
             );
@@ -3955,11 +3940,11 @@ mod tests {
             &Default::default(),
         )
         .expect_err("the sense at an in-band arm refuses");
-        let BooleanError::Escalated { decision, diag } = &err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("an escalation: {err:?}");
         };
         assert_eq!(
-            *decision,
+            decision,
             BooleanDecision::DirectionSense,
             "{err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)
@@ -4074,7 +4059,11 @@ mod tests {
         }
         // The edge-edge site: the same reading, handed to each line cone.
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
-        let (read, [a_in, b_in]) = resolve_edge_edge(
+        let EdgeEdge {
+            germ,
+            inside: [a_in, b_in],
+            ..
+        } = resolve_edge_edge(
             &sa,
             &sb,
             &pa,
@@ -4083,6 +4072,7 @@ mod tests {
             &declared,
             band,
             [None, None],
+            [&[], &[]],
             [&[], &[]],
             Wedge::at_bound(&sa, 0),
             Wedge::at_bound(&sb, 0),
@@ -4100,8 +4090,8 @@ mod tests {
             "the flanks decided at first order lie outside"
         );
         assert!(
-            matches!(read, EdgeEdge::Germ(_)),
-            "each solid crosses the other along the line: {read:?}"
+            germ.is_some(),
+            "each solid crosses the other along the line"
         );
     }
 
@@ -4113,7 +4103,8 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to a parity arc read in band. Dipped
+    /// material, and the pass goes on to the parity arcs, which read nothing:
+    /// halfway along either sheet the two are one within the band. Dipped
     /// `1.2·zero` at one point, in band, the reading hands no side and the
     /// cone reads the flank in band of A's face: its side. With the tie
     /// `0.9·zero`, the band decides the dip and the tie as slack does
@@ -4136,36 +4127,43 @@ mod tests {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
-        let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
-        let (pb, fb) = face_on(crate::test_support_fixtures::plane(&[o, o + z, o + x], tol));
-        let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
-            carried: None,
-            he: crate::entity::HalfEdgeKey::default(),
-            start,
-            end,
-            start_reach: BoundSupport::Chord {
-                base,
-                far: base + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base,
-                far: base + end,
-            },
-            face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                start.cross(end).normalize(),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
+        // A under the plane `y = 0` and B over it, each with a face on it.
+        let block = |y: [f64; 2]| {
+            let corners = [(0.0, y[0]), (1.0, y[0]), (1.0, y[1]), (0.0, y[1])];
+            crate::test_support::prism_z::<f64>(&corners, 0.0, 1.0, tol)
         };
-        let sa = [sector(o, z, x, fa), sector(o, -y, z, fa)];
+        let (pa, pb) = (block([-1.0, 0.0]), block([0.0, 1.0]));
+        let (fa, fb) = (pa.side_faces[2], pb.side_faces[0]);
+        let (pa, pb) = (pa.body, pb.body);
+        let sector =
+            |body: &crate::Body<f64>, base: Point3<f64>, start: Vec3<f64>, end, face| BoolSector {
+                carried: None,
+                he: body.half_edges.keys().next().unwrap(),
+                start,
+                end,
+                start_reach: BoundSupport::Chord {
+                    base,
+                    far: base + start,
+                },
+                end_reach: BoundSupport::Chord {
+                    base,
+                    far: base + end,
+                },
+                face,
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    start.cross(end).normalize(),
+                    geom_brep::FaceSense::ALONG,
+                )),
+                arm: geom_core::test_support::fixture_lever(1.0),
+                bend: crate::bound_side::FaceBend::Plane,
+            };
+        let sa = [sector(&pa, o, z, x, fa), sector(&pa, o, -y, z, fa)];
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let run = |tie: f64, d: f64| {
             let at = o + z * tie;
             let flank = Vec3::new(1.0, -d, 0.0).normalize();
-            let sb = [sector(at, z, -x, fb), sector(at, flank, z, fb)];
-            match resolve_edge_edge(
+            let sb = [sector(&pb, at, z, -x, fb), sector(&pb, at, flank, z, fb)];
+            resolve_edge_edge(
                 &sa,
                 &sb,
                 &pa,
@@ -4175,18 +4173,24 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
+                [&[], &[]],
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
-            ) {
-                Err(BooleanError::Escalated { decision, diag }) => (decision, diag),
-                other => panic!("a typed escalation: {other:?}"),
-            }
+            )
+            .expect_err("a typed refusal")
         };
         // The corner's own reading: its predicate, and the sign it rejected.
-        let corner = |(d, diag): &(BooleanDecision, geom_core::Indeterminate)| {
-            matches!(d, BooleanDecision::Coincidence(Coincide::CornerBound, _))
+        let corner = |read: &BooleanError| match read {
+            BooleanError::Escalated(asked) => {
+                let diag = asked.reading();
+                matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::CornerBound, _)
+                )
                 .then(|| (diag.predicate, diag.margin.rejected_sign()))
+            }
+            _ => None,
         };
         let flush = run(0.0, 0.0);
         assert_eq!(
@@ -4202,8 +4206,11 @@ mod tests {
         let in_band = run(0.0, 1.2 * zero);
         assert!(
             matches!(
-                in_band.0,
-                BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                &in_band,
+                BooleanError::Escalated(asked) if matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                )
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
@@ -4227,9 +4234,12 @@ mod tests {
         // way: the flank dips under A's face, `d = −1.5·zero` as the side
         // is read, so `[d − s, d + s] = [−2.4·zero, −0.6·zero]`, whose upper end
         // the band reads Zero.
-        let geom_core::ErrorTextReading::Enclosure { lo, hi } =
-            slack.1.margin.diagnostic_f64_for_error_text()
-        else {
+        let geom_core::ErrorTextReading::Enclosure { lo, hi } = (match &slack {
+            BooleanError::Escalated(asked) => {
+                asked.reading().margin.diagnostic_f64_for_error_text()
+            }
+            other => panic!("an escalation: {other:?}"),
+        }) else {
             panic!("an enclosure: {slack:?}");
         };
         assert!(
@@ -4318,14 +4328,16 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
+                [&[], &[]],
                 Wedge::at_bound(&sa, 0),
                 Wedge::in_sector(0),
                 None,
             ) {
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(which, _),
-                    ..
-                }) => which,
+                Err(BooleanError::Escalated(asked))
+                    if let BooleanDecision::Coincidence(which, _) = asked.decision() =>
+                {
+                    which
+                }
                 other => panic!("a coincidence: {other:?}"),
             }
         };
@@ -4425,11 +4437,12 @@ mod tests {
                 at.band,
                 [None, None],
                 [&[], &[]],
+                [&[], &[]],
                 Wedge::in_sector(0),
                 Wedge::at_bound(&wedge, 0),
                 None,
             )
-            .map(|(_, inside)| inside)
+            .map(|read| read.inside)
         };
         let short = run(at.short);
         assert!(
@@ -4623,388 +4636,275 @@ mod tests {
         }
     }
 
-    /// **A solid with an edge and a face on one line holds the half-turn
-    /// under the face as well as its edge's wedge**
-    /// (`work/tang/an-edge-along-a-partners-ray-through-a-touch-has-no-record.md`).
-    /// A's corner is a wedge above the plane `y = 0` about the line `z`
-    /// (a pyramid lying on a plate), and A's face on that plane holds the
-    /// line, its material below; B's corner is a wedge below the plane
-    /// about the same line (a pyramid hanging in the plate). Read by the
-    /// edges' wedges alone, each lies outside the other, so `A − B`
-    /// drops B's flanks and `A ∪ B` keeps them all; under the face, B's
-    /// flanks are in A, so `A − B` keeps them, a touch along the line,
-    /// and `A ∪ B` swallows them. A face the line leaves at a definite
-    /// slope holds nothing of it, and one the line leaves within the band
-    /// refuses as the side of a bound does.
-    ///
-    /// Where A's link lies under the face instead (a void below the top
-    /// whose ray lies on it), A's wedge is the void's complement, and its
-    /// material about the line is what the face and the wedge's flanks
-    /// bound together: B's corner in the void lies outside A, as the
-    /// wedges alone read it.
-    ///
-    /// A flank of B's on the face is a face of the touching vertex's
-    /// lying on it, and refuses `PartnerAlongFace { Flush }`: a guard
-    /// only, since the touch's own reading refuses that first
-    /// (`vtxfac::partner_side`, `AlongFace::Flush`). A curved face holding
-    /// the line refuses `PartnerAlongFace { Curved }`.
-    ///
-    /// Where the face is one of A's own at its vertex, parted by a
-    /// bisector on the line beside A's edge, the edge's wedge reads it
-    /// as it reads the held face, so a touch along the line reads alike
-    /// at its two ends (`touch_rows`). A corner of B's straddling the
-    /// face's plane crosses A's material along the face's half-turn, and
-    /// its germ goes on the face's flanker, where the half-turn read
-    /// alone places it. A's edge, which is not the one crossed, touches
-    /// B's there where the op keeps it.
-    ///
-    /// Where the face is A's at another vertex at the point, as on the
-    /// boundary of a face that A touches itself on, it reads as the held
-    /// face does.
-    #[test]
-    fn a_solid_with_an_edge_and_a_face_on_the_line_holds_the_half_turn_under_the_face() {
-        use super::super::sectors::{BoundSupport, PierceLever};
-        use super::super::vtxfac::PierceDatum;
-        use crate::boolean::{BooleanDecision, Glue, GluedPairs};
-        use geom_brep::OutwardNormal;
-        use geom_core::{Point3, Tol};
-        let band = Band::linear(Tol::witness()).unwrap();
-        let o = Point3::new(0.0, 0.0, 0.0);
-        let z = Vec3::new(0.0, 0.0, 1.0);
-        let h = std::f64::consts::FRAC_1_SQRT_2;
-        let (u, v) = (1.0 / 5f64.sqrt(), 2.0 / 5f64.sqrt());
-        let sector = |start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
-            carried: None,
-            he: crate::entity::HalfEdgeKey::default(),
-            start,
-            end,
-            start_reach: BoundSupport::Chord {
-                base: o,
-                far: o + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base: o,
-                far: o + end,
-            },
-            face: crate::entity::FaceKey::default(),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                normal,
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
-        };
-        // Each corner's two faces through the line, each counterclockwise
-        // about its outward normal: the wedge clockwise about +z from `p`
-        // to `q` its material.
-        let corner = |p: Vec3<f64>, q: Vec3<f64>, np: Vec3<f64>, nq: Vec3<f64>| {
-            [sector(z, p, np), sector(q, z, nq)]
-        };
-        let above = corner(
-            Vec3::new(-u, v, 0.0),
-            Vec3::new(u, v, 0.0),
-            Vec3::new(-v, -u, 0.0),
-            Vec3::new(v, -u, 0.0),
-        );
-        let below = corner(
-            Vec3::new(h, -h, 0.0),
-            Vec3::new(-h, -h, 0.0),
-            Vec3::new(h, h, 0.0),
-            Vec3::new(-h, h, 0.0),
-        );
-        // A void's complement: everything about the line but the quarter
-        // turn below between `(h, -h)` and `(-h, -h)`; and a narrow wedge
-        // inside the void.
-        let reflex = corner(
-            Vec3::new(-h, -h, 0.0),
-            Vec3::new(h, -h, 0.0),
-            Vec3::new(h, -h, 0.0),
-            Vec3::new(-h, -h, 0.0),
-        );
-        let (s, c) = (0.3 / 1.09f64.sqrt(), 1.0 / 1.09f64.sqrt());
-        let in_void = corner(
-            Vec3::new(s, -c, 0.0),
-            Vec3::new(-s, -c, 0.0),
-            Vec3::new(c, s, 0.0),
-            Vec3::new(-c, s, 0.0),
-        );
-        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
-        let body = crate::body::Body::<f64>::new();
-        // A's face through the point, its outward normal `n`.
-        let face = |n: Vec3<f64>| HeldFace {
-            datum: PierceDatum {
-                normal: OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
+    /// Solids about a line through the origin, along `+z`, at one vertex of
+    /// each: the fixtures of the rows that read a solid's faces on the line
+    /// with its wedge.
+    mod on_a_line {
+        use super::*;
+        use crate::boolean::sectors::{BoundSupport, NO_CURVATURE, PierceLever};
+        use crate::boolean::vtxfac::PierceDatum;
+        use geom_brep::{FaceSense, OutwardNormal};
+        use geom_core::Point3;
+
+        /// The origin.
+        pub(super) fn origin() -> Point3<f64> {
+            Point3::new(0.0, 0.0, 0.0)
+        }
+
+        /// The unit direction at `deg` degrees about the line from `+x`.
+        pub(super) fn at(deg: f64) -> Vec3<f64> {
+            let (s, c) = deg.to_radians().sin_cos();
+            Vec3::new(c, s, 0.0)
+        }
+
+        /// A plane sector from `start` to `end`, unit chords, counterclockwise
+        /// about its outward `normal`.
+        pub(super) fn sector(
+            start: Vec3<f64>,
+            end: Vec3<f64>,
+            normal: Vec3<f64>,
+        ) -> BoolSector<f64> {
+            let chord = |v| BoundSupport::Chord {
+                base: origin(),
+                far: origin() + v,
+            };
+            BoolSector {
+                carried: None,
+                he: crate::entity::HalfEdgeKey::default(),
+                start,
+                end,
+                start_reach: chord(start),
+                end_reach: chord(end),
+                face: crate::entity::FaceKey::default(),
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    normal,
+                    FaceSense::ALONG,
+                )),
+                arm: geom_core::test_support::fixture_lever(1.0),
                 bend: crate::bound_side::FaceBend::Plane,
-                lever: PierceLever::Everywhere(super::super::sectors::NO_CURVATURE()),
-            },
-            operand: Operand::B,
-            vertex: crate::entity::VertexKey::default(),
-            face: crate::entity::FaceKey::default(),
-            partner: crate::entity::VertexKey::default(),
-        };
-        let meet =
-            |a: &[BoolSector<f64>], b: &[BoolSector<f64>], op, held, beside: &[BesideFace<f64>]| {
-                let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
-                let mut first_read = records.clone();
-                let mut touches = Vec::new();
-                recl_edges(
-                    &mut records,
-                    &mut first_read,
-                    a,
-                    b,
-                    &body,
-                    &body,
-                    op,
-                    &declared,
-                    band,
-                    &Reversed::default(),
-                    [held, None],
-                    [beside, &[]],
-                    &mut touches,
-                    &Default::default(),
-                )
-                .map(|()| touches.len())
-            };
-        let run = |op, held| meet(&above, &below, op, held, &[]);
-        let flat = face(Vec3::new(0.0, 1.0, 0.0));
-        for (op, wedges, under) in [(BooleanOp::Subtract, 0, 1), (BooleanOp::Union, 1, 0)] {
-            assert_eq!(run(op, None).unwrap(), wedges, "{op:?} by the wedges");
-            assert_eq!(run(op, Some(flat)).unwrap(), under, "{op:?} under the face");
-            // Tipped so the line rises off the face at a definite slope.
-            let tipped = face(Vec3::new(0.0, 0.8, 0.6));
-            assert_eq!(
-                run(op, Some(tipped)).unwrap(),
-                wedges,
-                "{op:?} off the face"
-            );
-        }
-        let mid = (band.zero() + band.escalate()) / 2.0;
-        let err = run(
-            BooleanOp::Subtract,
-            Some(face(Vec3::new(0.0, (1.0 - mid * mid).sqrt(), mid))),
-        )
-        .expect_err("a line within the band of the face refuses");
-        let BooleanError::Escalated { decision, .. } = &err else {
-            panic!("an escalation: {err:?}");
-        };
-        assert_eq!(
-            *decision,
-            BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
-            "{err_at}",
-            err_at = err.render(geom_brep::recourse::Reading::Build)
-        );
-        let along = |err: BooleanError| match err {
-            BooleanError::PartnerAlongFace { along, .. } => along,
-            other => panic!("a partner along the face: {other:?}"),
-        };
-        // B's corner below the face, one flank on it.
-        let flush = corner(
-            Vec3::new(1.0, 0.0, 0.0),
-            Vec3::new(-h, -h, 0.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            Vec3::new(-h, h, 0.0),
-        );
-        for op in [BooleanOp::Subtract, BooleanOp::Union] {
-            let err = meet(&above, &flush, op, Some(flat), &[]).expect_err("a flank on the face");
-            assert_eq!(along(err), super::super::AlongFace::Flush, "{op:?}");
-            let curved = HeldFace {
-                datum: PierceDatum {
-                    bend: crate::bound_side::FaceBend::cylinder(Vec3::new(0.0, 1.0, 0.0), z, 1.0),
-                    ..flat.datum
-                },
-                ..flat
-            };
-            let err = run(op, Some(curved)).expect_err("a curved face holding the line");
-            assert_eq!(along(err), super::super::AlongFace::Curved, "{op:?}");
-        }
-        // The same material read where the face is one of A's own: A's
-        // vertex there has its edge's wedge and the face's two halves,
-        // parted by a bisector on the line. Its edge's wedge reads the
-        // face with it, so the line's two ends read alike.
-        let x = Vec3::new(1.0, 0.0, 0.0);
-        let (plane_body, plane) = face_on(crate::test_support_fixtures::plane(
-            &[o, o + x, o + z],
-            Tol::witness(),
-        ));
-        let half = |start: Vec3<f64>, end: Vec3<f64>, bisector_first: bool| BoolSector {
-            carried: None,
-            start_reach: if bisector_first {
-                BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0))
-            } else {
-                BoundSupport::Chord {
-                    base: o,
-                    far: o + start,
-                }
-            },
-            end_reach: if bisector_first {
-                BoundSupport::Chord {
-                    base: o,
-                    far: o + end,
-                }
-            } else {
-                BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0))
-            },
-            face: plane,
-            ..sector(start, end, Vec3::new(0.0, 1.0, 0.0))
-        };
-        let own = [
-            above[0].clone(),
-            above[1].clone(),
-            half(z, x, true),
-            half(-x, z, false),
-        ];
-        // And where the face is A's at another of its vertices at the
-        // point ([`BesideFace`]): its sector there has to hold the line,
-        // inside it or along a bisector.
-        let at_beside =
-            |a: &[BoolSector<f64>], b: &[BoolSector<f64>], op, there: &[BoolSector<f64>]| {
-                let faces: Vec<_> = there.iter().filter_map(BesideFace::of).collect();
-                assert_eq!(faces.len(), there.len(), "a plane sector is a face beside");
-                meet(a, b, op, None, &faces).unwrap()
-            };
-        let slant = |x: f64, z: f64| Vec3::new(x * h, 0.0, z * h);
-        let holds_z = [sector(slant(-1.0, 1.0), slant(1.0, 1.0), Vec3::unit_y())];
-        let parted = [half(z, x, true), half(-x, z, false)];
-        let holds_down = [sector(slant(1.0, -1.0), slant(-1.0, -1.0), Vec3::unit_y())];
-        for op in [BooleanOp::Subtract, BooleanOp::Union] {
-            for (there, held) in [
-                (&holds_z[..], Some(flat)),
-                (&parted[..], Some(flat)),
-                (&holds_down[..], None),
-            ] {
-                let label = format!("{op:?}, held {}", held.is_some());
-                assert_eq!(
-                    at_beside(&above, &below, op, there),
-                    run(op, held).unwrap(),
-                    "{label}"
-                );
-                // The void's corner, and one of B's above the face, which
-                // the void's complement alone would hold inside A.
-                for b in [&in_void, &above] {
-                    assert_eq!(
-                        at_beside(&reflex, b, op, there),
-                        meet(&reflex, b, op, held, &[]).unwrap(),
-                        "{label}, at the void"
-                    );
-                }
             }
         }
-        let at_own_against = |b: &[BoolSector<f64>], op| {
-            let mut records = vec![
-                rec(0, 0, (On, Out), (On, Out)),
-                rec(2, 0, (On, Out), (On, Out)),
-            ];
+
+        /// The wedge of material from `lo` to `hi` degrees about the line, an
+        /// edge on it.
+        pub(super) fn wedge(lo: f64, hi: f64) -> [BoolSector<f64>; 2] {
+            let z = Vec3::unit_z();
+            [
+                sector(z, at(hi), at(hi + 90.0)),
+                sector(at(lo), z, at(lo - 90.0)),
+            ]
+        }
+
+        /// The sector that holds the line inside a plane face whose outward
+        /// normal is `n`, square to the line; or, `down`, the opposite ray.
+        pub(super) fn face_across(n: Vec3<f64>, down: bool) -> [BoolSector<f64>; 1] {
+            let h = std::f64::consts::FRAC_1_SQRT_2;
+            let (p, z) = (n.cross(Vec3::unit_z()), Vec3::unit_z());
+            [if down {
+                sector((p - z) * h, (-p - z) * h, n)
+            } else {
+                sector((z - p) * h, (z + p) * h, n)
+            }]
+        }
+
+        /// The two halves of the face `y = 0` on `face`, `+y` outward, parted
+        /// by a bisector on the line.
+        pub(super) fn face_parted(face: crate::entity::FaceKey) -> [BoolSector<f64>; 2] {
+            let bisector =
+                BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0));
+            let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+            [
+                BoolSector {
+                    start_reach: bisector,
+                    face,
+                    ..sector(z, x, Vec3::unit_y())
+                },
+                BoolSector {
+                    end_reach: bisector,
+                    face,
+                    ..sector(-x, z, Vec3::unit_y())
+                },
+            ]
+        }
+
+        /// A face of outward normal `n` that a vertex of the other solid,
+        /// `operand`'s, touches.
+        pub(super) fn held(operand: Operand, n: Vec3<f64>) -> HeldFace<f64> {
+            HeldFace {
+                datum: PierceDatum {
+                    normal: OutwardNormal::from_chart(n, FaceSense::ALONG),
+                    bend: crate::bound_side::FaceBend::Plane,
+                    lever: PierceLever::Everywhere(NO_CURVATURE()),
+                },
+                operand,
+                vertex: crate::entity::VertexKey::default(),
+                face: crate::entity::FaceKey::default(),
+                partner: crate::entity::VertexKey::default(),
+            }
+        }
+
+        /// The band the rows read at.
+        pub(super) fn band() -> Band {
+            Band::linear(geom_core::Tol::witness()).unwrap()
+        }
+
+        /// How many touches [`recl_edges`] reads where `a` and `b`, in the
+        /// bodies given, meet along the line, and what it makes of `records`.
+        pub(super) fn read_in(
+            bodies: [&Body<f64>; 2],
+            [a, b]: [&[BoolSector<f64>]; 2],
+            mut records: Vec<PairRecord>,
+            op: BooleanOp,
+            held: [Option<HeldFace<f64>>; 2],
+            beside: [&[&[BoolSector<f64>]]; 2],
+        ) -> Result<(usize, Vec<PairRecord>), BooleanError> {
+            use crate::boolean::{Glue, GluedPairs};
+            let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
             let mut first_read = records.clone();
             let mut touches = Vec::new();
             recl_edges(
                 &mut records,
                 &mut first_read,
-                &own,
+                a,
                 b,
-                &plane_body,
-                &body,
+                bodies[0],
+                bodies[1],
                 op,
                 &declared,
-                band,
+                band(),
                 &Reversed::default(),
-                [None, None],
-                [&[], &[]],
+                held,
+                beside,
                 &mut touches,
                 &Default::default(),
             )
             .map(|()| (touches.len(), records))
+        }
+
+        /// How many touches two wedges read ([`read_in`]).
+        pub(super) fn touches(
+            [a, b]: [&[BoolSector<f64>]; 2],
+            op: BooleanOp,
+            held: [Option<HeldFace<f64>>; 2],
+            beside: [&[&[BoolSector<f64>]]; 2],
+        ) -> Result<usize, BooleanError> {
+            let body = Body::new();
+            let records = vec![rec(0, 0, (On, Out), (On, Out))];
+            read_in([&body, &body], [a, b], records, op, held, beside).map(|(touches, _)| touches)
+        }
+    }
+
+    /// `A − B`, `A ∪ B` and `A ∩ B`.
+    const OPS: [BooleanOp; 3] = [BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect];
+
+    /// A face that `PartnerAlongFace` refuses a line on, and how.
+    fn along_face(err: BooleanError) -> super::super::AlongFace {
+        match err {
+            BooleanError::PartnerAlongFace { along, .. } => along,
+            other => panic!("a partner along the face: {other:?}"),
+        }
+    }
+
+    /// **A face that a solid holds the line in is its material's half-turn**,
+    /// read with its edge's wedge. A's wedge stands on its face `y = 0`, B's
+    /// lies under it. By the wedges alone each is outside the other; under the
+    /// face B is in A, so `A − B` keeps both edges, a touch, and `A ∪ B` drops
+    /// B's. A face that the line leaves at a definite slope holds nothing of
+    /// it, and one that it leaves within the band refuses as a bound's side
+    /// does.
+    #[test]
+    fn a_wedge_on_a_held_face_has_the_half_turn_under_it() {
+        use crate::boolean::BooleanDecision;
+        use on_a_line::{band, held, touches, wedge};
+        let (above, below) = (wedge(63.0, 117.0), wedge(225.0, 315.0));
+        let run = |op, n: Option<Vec3<f64>>| {
+            let face = n.map(|n| held(Operand::B, n));
+            touches([&above, &below], op, [face, None], [&[], &[]])
         };
-        let at_own = |op| at_own_against(&below, op).map(|(touches, _)| touches);
-        for (op, touch) in [(BooleanOp::Subtract, 1), (BooleanOp::Union, 0)] {
-            assert_eq!(run(op, Some(flat)).unwrap(), touch, "{op:?} at the touch");
-            assert_eq!(
-                at_own(op).unwrap(),
-                touch,
-                "{op:?} at the face's own vertex"
-            );
+        for (op, wedges, under) in [(BooleanOp::Subtract, 0, 1), (BooleanOp::Union, 1, 0)] {
+            assert_eq!(run(op, None).unwrap(), wedges, "{op:?} by the wedges");
+            let flat = run(op, Some(Vec3::unit_y())).unwrap();
+            assert_eq!(flat, under, "{op:?} under the face");
+            let tipped = run(op, Some(Vec3::new(0.0, 0.8, 0.6))).unwrap();
+            assert_eq!(tipped, wedges, "{op:?} off the face");
         }
-        // B's corner straddling the face's plane about the line, over
-        // 330°..30°: A's material's boundary crosses B's along
-        // the face's half-turn, not along A's edge's wedge, and the germ
-        // goes on the face's flanker, as the face's half-turn read alone
-        // places it.
-        let (s30, c30) = 30f64.to_radians().sin_cos();
-        let straddle = corner(
-            Vec3::new(c30, s30, 0.0),
-            Vec3::new(c30, -s30, 0.0),
-            Vec3::new(-0.5, c30, 0.0),
-            Vec3::new(-0.5, -c30, 0.0),
+        let mid = (band().zero() + band().escalate()) / 2.0;
+        let slight = Vec3::new(0.0, (1.0 - mid * mid).sqrt(), mid);
+        let err = run(BooleanOp::Subtract, Some(slight))
+            .expect_err("a line within the band of the face refuses");
+        let Some((decision, _)) = err.escalated() else {
+            panic!("an escalation: {err:?}");
+        };
+        assert_eq!(
+            decision,
+            BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
         );
-        for op in [BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect] {
-            let (touches, records) = at_own_against(&straddle, op).unwrap();
-            // B's edge stays, crossing the face, and A's stays beside it
-            // where the op keeps A outside B: two edges along one line.
-            let both = usize::from(op != BooleanOp::Intersect);
-            assert_eq!(touches, both, "{op:?} across the face");
-            assert!(
-                records.iter().any(|r| r.a == 3 && r.b == 0 && r.intersect),
-                "{op:?}: the germ on the face's flanker, {records:?}"
-            );
-        }
-        // The void's corners are disjoint, under the face as by the
-        // wedges.
-        let top = face(Vec3::new(0.0, 1.0, 0.0));
+    }
+
+    /// **A void under a solid's face stays a void**: A is the half-turn under
+    /// `y = 0` less a quarter-turn, its wedge the void's complement, and B a
+    /// narrow wedge in the void, outside A with the face as without it.
+    #[test]
+    fn a_wedge_in_a_void_under_a_held_face_is_outside() {
+        use on_a_line::{held, touches, wedge};
+        let (reflex, in_void) = (wedge(-45.0, 225.0), wedge(253.0, 287.0));
         for (op, disjoint) in [(BooleanOp::Subtract, 0), (BooleanOp::Union, 1)] {
-            for held in [None, Some(top)] {
-                assert_eq!(
-                    meet(&reflex, &in_void, op, held, &[]).unwrap(),
-                    disjoint,
-                    "{op:?} in the void, the face {held:?}"
-                );
+            for face in [None, Some(held(Operand::B, Vec3::unit_y()))] {
+                let got = touches([&reflex, &in_void], op, [face, None], [&[], &[]]);
+                assert_eq!(got.unwrap(), disjoint, "{op:?}, the face {face:?}");
             }
         }
-        // A corner over `lo°..hi°` about the line, counterclockwise.
-        let wedge = |lo: f64, hi: f64| {
-            let at = |deg: f64| {
-                let (s, c) = deg.to_radians().sin_cos();
-                Vec3::new(c, s, 0.0)
+    }
+
+    /// **A flank on the other solid's held face, and a curved held face, each
+    /// refuse along the face**: guards only, since the touch's own reading
+    /// refuses them first (`vtxfac::partner_side`).
+    #[test]
+    fn a_flank_on_a_held_face_and_a_curved_one_refuse_along_it() {
+        use super::super::AlongFace;
+        use on_a_line::{held, touches, wedge};
+        let above = wedge(63.0, 117.0);
+        let flat = held(Operand::B, Vec3::unit_y());
+        let mut curved = flat;
+        curved.datum.bend =
+            crate::bound_side::FaceBend::cylinder(Vec3::unit_y(), Vec3::unit_z(), 1.0);
+        for op in [BooleanOp::Subtract, BooleanOp::Union] {
+            let along = |b: &[BoolSector<f64>], face| {
+                along_face(
+                    touches([&above, b], op, [Some(face), None], [&[], &[]])
+                        .expect_err("a line along the face"),
+                )
             };
-            corner(at(hi), at(lo), at(hi + 90.0), at(lo - 90.0))
-        };
-        // Each solid holding the line in a face the other's vertex
-        // touches: A's wedge over 80°..100° with its face's half-turn
-        // under y = 0, B's over 120°..140° with its face's half-turn over
-        // 225°..405°. The two faces cross along the line, which neither
-        // touch reads: it refuses as a vertex read twice.
-        let b_face = HeldFace {
-            datum: PierceDatum {
-                normal: OutwardNormal::from_chart(
-                    Vec3::new(
-                        (135f64).to_radians().cos(),
-                        (135f64).to_radians().sin(),
-                        0.0,
-                    ),
-                    geom_brep::FaceSense::ALONG,
-                ),
-                ..flat.datum
-            },
-            operand: Operand::A,
-            ..flat
-        };
-        let (wa, wb) = (wedge(80.0, 100.0), wedge(120.0, 140.0));
-        for op in [BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect] {
-            let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
-            let mut first_read = records.clone();
-            let err = recl_edges(
-                &mut records,
-                &mut first_read,
-                &wa,
-                &wb,
-                &body,
-                &body,
+            assert_eq!(
+                along(&wedge(225.0, 360.0), flat),
+                AlongFace::Flush,
+                "{op:?}"
+            );
+            assert_eq!(
+                along(&wedge(225.0, 315.0), curved),
+                AlongFace::Curved,
+                "{op:?}"
+            );
+        }
+    }
+
+    /// **Two faces that cross along the line, each touched by the other
+    /// solid's vertex, refuse as a vertex read twice**: A's wedge over
+    /// 80°..100° stands on `y = 0`, and B's over 120°..140° on a face whose
+    /// half-turn is 225°..405°. Neither touch reads the crossing.
+    #[test]
+    fn two_held_faces_crossing_along_the_line_refuse() {
+        use on_a_line::{at, held, touches, wedge};
+        let faces = [
+            Some(held(Operand::B, Vec3::unit_y())),
+            Some(held(Operand::A, at(135.0))),
+        ];
+        for op in OPS {
+            let err = touches(
+                [&wedge(80.0, 100.0), &wedge(120.0, 140.0)],
                 op,
-                &declared,
-                band,
-                &Reversed::default(),
-                [Some(flat), Some(b_face)],
+                faces,
                 [&[], &[]],
-                &mut Vec::new(),
-                &Default::default(),
             )
             .expect_err("the faces cross along the line");
             assert!(
@@ -5012,41 +4912,159 @@ mod tests {
                 "{op:?}: {err:?}"
             );
         }
-        // Each solid's face at another of its vertices is read, the two
-        // faces' crossing being those vertices' own: A's wedge over
-        // 80°..100° lies in B's half-turn over -20°..160°, and B's wedge
-        // over 260°..280° in A's under y = 0.
-        let (s250, c250) = 250f64.to_radians().sin_cos();
-        let besides = [Vec3::unit_y(), Vec3::new(c250, s250, 0.0)].map(|n| {
-            let p = n.cross(z);
-            [BesideFace::of(&sector((z - p) * h, (z + p) * h, n)).unwrap()]
-        });
-        for (op, want) in [
-            (BooleanOp::Subtract, 0),
-            (BooleanOp::Union, 0),
-            (BooleanOp::Intersect, 1),
-        ] {
-            let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
-            let mut first_read = records.clone();
-            let mut touches = Vec::new();
-            recl_edges(
-                &mut records,
-                &mut first_read,
-                &wa,
-                &wedge(260.0, 280.0),
-                &body,
-                &body,
+    }
+
+    /// A's wedge over 63°..117° and its face on `y = 0`, both at one vertex,
+    /// the face parted by a bisector on the line, against `b`: what
+    /// `on_a_line::read_in` answers.
+    fn at_the_faces_own_vertex(
+        b: &[BoolSector<f64>],
+        op: BooleanOp,
+    ) -> Result<(usize, Vec<PairRecord>), BooleanError> {
+        let o = on_a_line::origin();
+        let (body, plane) = face_on(crate::test_support_fixtures::plane(
+            &[o, o + Vec3::unit_x(), o + Vec3::unit_z()],
+            geom_core::Tol::witness(),
+        ));
+        let [w0, w1] = on_a_line::wedge(63.0, 117.0);
+        let [f0, f1] = on_a_line::face_parted(plane);
+        let records = vec![
+            rec(0, 0, (On, Out), (On, Out)),
+            rec(2, 0, (On, Out), (On, Out)),
+        ];
+        on_a_line::read_in(
+            [&body, &Body::new()],
+            [&[w0, w1, f0, f1], b],
+            records,
+            op,
+            [None, None],
+            [&[], &[]],
+        )
+    }
+
+    /// **A face of the solid's own vertex reads as a held one does**, so a
+    /// touch along the line reads alike at its two ends (`touch_rows`).
+    #[test]
+    fn a_face_at_the_wedges_own_vertex_reads_as_a_held_one() {
+        for (op, touch) in [(BooleanOp::Subtract, 1), (BooleanOp::Union, 0)] {
+            let (touches, _) =
+                at_the_faces_own_vertex(&on_a_line::wedge(225.0, 315.0), op).unwrap();
+            assert_eq!(touches, touch, "{op:?}");
+        }
+    }
+
+    /// **A wedge across a solid's own face crosses it on the face's flanker**:
+    /// B's, over 330°..30°, crosses A's boundary along the face's half-turn and
+    /// not along A's edge's wedge, and the germ goes where the half-turn read
+    /// alone places it. A's edge, which is not the one crossed, touches B's
+    /// where the op keeps it.
+    #[test]
+    fn a_wedge_across_a_solids_face_crosses_it_and_touches_its_edge() {
+        for op in OPS {
+            let (touches, records) =
+                at_the_faces_own_vertex(&on_a_line::wedge(-30.0, 30.0), op).unwrap();
+            let both = usize::from(op != BooleanOp::Intersect);
+            assert_eq!(touches, both, "{op:?} across the face");
+            assert!(
+                records.iter().any(|r| r.a == 3 && r.b == 0 && r.intersect),
+                "{op:?}: the germ on the face's flanker, {records:?}"
+            );
+        }
+    }
+
+    /// **A face at another of the solid's vertices at the point reads as a
+    /// held one does** ([`EdgeEdge::touch`]), whether the line runs inside a
+    /// sector of it or along a bisector, and holds nothing where it leaves the
+    /// point the other way; over a void too.
+    #[test]
+    fn a_face_beside_the_vertex_reads_as_a_held_one() {
+        use on_a_line::{face_across, face_parted, held, touches, wedge};
+        let y = Vec3::unit_y();
+        let face = held(Operand::B, y);
+        let (inside, down) = (face_across(y, false), face_across(y, true));
+        let parted = face_parted(crate::entity::FaceKey::default());
+        let (above, below) = (wedge(63.0, 117.0), wedge(225.0, 315.0));
+        let (reflex, in_void) = (wedge(-45.0, 225.0), wedge(253.0, 287.0));
+        for op in [BooleanOp::Subtract, BooleanOp::Union] {
+            for (there, as_held) in [
+                (&inside[..], Some(face)),
+                (&parted[..], Some(face)),
+                (&down[..], None),
+            ] {
+                for (a, b) in [(&above, &below), (&reflex, &in_void), (&reflex, &above)] {
+                    assert_eq!(
+                        touches([a, b], op, [None, None], [&[there], &[]]).unwrap(),
+                        touches([a, b], op, [as_held, None], [&[], &[]]).unwrap(),
+                        "{op:?}, held {}",
+                        as_held.is_some()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **Each solid's face at another of its vertices is read at once**, the
+    /// two faces' crossing being those vertices' own to read: A's wedge over
+    /// 80°..100° lies in B's half-turn over -20°..160°, and B's over
+    /// 260°..280° in A's under `y = 0`.
+    #[test]
+    fn faces_beside_both_vertices_are_read_together() {
+        use on_a_line::{at, face_across, touches, wedge};
+        let of_a = face_across(Vec3::unit_y(), false);
+        let of_b = face_across(at(250.0), false);
+        for (op, want) in OPS.into_iter().zip([0, 0, 1]) {
+            let got = touches(
+                [&wedge(80.0, 100.0), &wedge(260.0, 280.0)],
                 op,
-                &declared,
-                band,
-                &Reversed::default(),
                 [None, None],
-                [&besides[0], &besides[1]],
-                &mut touches,
-                &Default::default(),
-            )
-            .unwrap();
-            assert_eq!(touches.len(), want, "{op:?}, each in the other's half-turn");
+                [&[&of_a], &[&of_b]],
+            );
+            assert_eq!(got.unwrap(), want, "{op:?}");
+        }
+    }
+
+    /// **A solid that rests on its own face, a flank of its wedge on that
+    /// face, has its material on both sides there**: A's block over 0°..90°
+    /// rests on its wall `y = 0`. B's wedge is in the air, in the wall or in the
+    /// block.
+    ///
+    /// Red, a kernel fault, where the wedge has to lie to one side of the face.
+    #[test]
+    fn a_wedge_resting_on_its_solids_own_face_is_read_with_it() {
+        use on_a_line::{face_across, touches, wedge};
+        let wall = face_across(Vec3::unit_y(), false);
+        for (name, (lo, hi), want) in [
+            ("in the air", (110.0, 160.0), [0, 1, 0]),
+            ("in the wall", (225.0, 315.0), [1, 0, 0]),
+            ("in the block", (25.0, 65.0), [1, 0, 0]),
+        ] {
+            for (op, want) in OPS.into_iter().zip(want) {
+                let got = touches(
+                    [&wedge(0.0, 90.0), &wedge(lo, hi)],
+                    op,
+                    [None, None],
+                    [&[&wall], &[]],
+                );
+                assert_eq!(got.unwrap(), want, "{name}, {op:?}");
+            }
+        }
+    }
+
+    /// **An edge that the other solid's second wedge holds stays in a meet**:
+    /// A's narrow wedge stands on its wall `y = 0`. B has a wide wedge over
+    /// that one at another vertex, and a narrow one in the wall at this. The
+    /// meet is the two narrow wedges, touching along the line.
+    ///
+    /// Red where a solid's wedge at another vertex is not read.
+    #[test]
+    fn a_wedge_beside_the_vertex_holds_the_others_edge() {
+        use on_a_line::{face_across, touches, wedge};
+        let (narrow, below) = (wedge(72.0, 108.0), wedge(252.0, 288.0));
+        let wall = face_across(Vec3::unit_y(), false);
+        let wide = wedge(58.0, 122.0);
+        for (op, want) in OPS.into_iter().zip([0, 0, 1]) {
+            let got = touches([&narrow, &below], op, [None, None], [&[&wall], &[&wide]]);
+            assert_eq!(got.unwrap(), want, "{op:?}");
         }
     }
 

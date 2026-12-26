@@ -24,7 +24,7 @@ use pncad::document::{
     SlotId, StepArg, StepId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{ArcData, ArcMode, Step, Target, TargetKind, Verb};
+use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind, Verb};
 use viewer::props::Notation;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
@@ -720,13 +720,10 @@ fn a_typed_zero_is_held_as_a_number() {
     );
 }
 
-/// **A profile with a step that runs to a written coordinate opens,
-/// and its other steps edit.** `line_to(at_x)` lowers against the pen
-/// its prefix leaves, which only an evaluation replays, so the editor
-/// has no view of it at plain numbers and holds it as written; the
-/// steps beside it are views like any other. Two corners moved, the
-/// edit is one `SetProgram` keeping every step, the pen step among them as
-/// it was written.
+/// **A step that runs to a written coordinate is a view like any other**:
+/// it reads no trace, so it lowers with no evaluation. Its number and two
+/// corners moved, the edit is one `SetProgram` keeping every step, and the
+/// step still runs to an `x`.
 #[test]
 fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let len = common::len;
@@ -741,14 +738,17 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let mut session = session(Tol::witness());
     let profile = session_insert(&mut session, SessionOp::AddProfile { loops: vec![chain] });
     let mut held = held(&session, profile);
-    let pen = &held[0][2];
-    assert!(
-        matches!(pen.step(&|_| None, Tol::witness()), Err(HeldStepFault::Pen)),
-        "the pen step has no view outside an evaluation"
+    let to_x = |at| Step::LineToCoordinate {
+        axis: CoordinateAxis::X,
+        at,
+    };
+    let seen = held[0][2].step(&|_| None, Tol::witness());
+    assert_eq!(
+        format!("{:?}", seen.expect("the step is read")),
+        format!("{:?}", to_x(0.01))
     );
-    let words = pen.words(session.doc(), &[], Notation::CANONICAL);
-    assert!(words.starts_with("line to"), "{words}");
     let canonical = Notation::CANONICAL;
+    set(&mut held, (0, 2), to_x(0.012), canonical);
     set(
         &mut held,
         (0, 3),
@@ -777,8 +777,8 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         panic!("a chain")
     };
     assert!(
-        matches!(&steps[2], ProgramStep::LineTo(ProgramTarget::AtX(x)) if x.literal_value() == Some(0.01)),
-        "the pen step is kept as written: {:?}",
+        matches!(&steps[2], ProgramStep::LineTo(ProgramTarget::AtX(x)) if x.literal_value() == Some(0.012)),
+        "the step runs to the x it was moved to: {:?}",
         steps[2]
     );
     let far_y = SlotId::Profile {
