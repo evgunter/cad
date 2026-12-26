@@ -774,6 +774,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: clippy (viewer app feature)
         run: cargo clippy -p viewer --features app --all-targets -- -D warnings
+      # Every call into the system libm, whatever attribute sits over it.
+      # The lint job's census leaves the viewer out of an unscoped run, and
+      # never checks it under `app`.
+      - name: system-libm census (viewer, app feature)
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          cargo clippy -p viewer --features app --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 scripts/system_libm_census.py --check --scope "-p viewer"
       - name: install a software Vulkan adapter (lavapipe)
         if: '!cancelled()'
         timeout-minutes: 8
@@ -820,6 +829,12 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo clippy -p viewer --features app --target wasm32-unknown-unknown -- -D warnings
+      - name: system-libm census (the browser entry point)
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo clippy -p viewer --features app --target wasm32-unknown-unknown --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 scripts/system_libm_census.py --check --scope "-p viewer"
 
   python:
     name: python suite (wheel + guide + north-star)

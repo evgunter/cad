@@ -81,3 +81,11 @@ The first ten results carry this row's reading of the march's exit. That the
 seven with a cone are this row's too is inferred from their readings and was
 not traced. At ε 1e-9 the rods of the first row and the chamfered shafts come
 back. At 1.37e-12 only the first row's union was run, and it comes back.
+
+## A drilled rod at the default band
+
+`shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
+default band: a run of radius 10 mm less a through hole of radius 1.5 mm
+crossing it at 25 degrees, both seams at 0, written to STEP and read back,
+refuses on one edge with a margin of -9.5e-9 inside (1e-9, 1e-8). The same
+part at 28 and at 30 degrees, and with a hole of 3 mm at 25, reads back.

@@ -509,15 +509,21 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
 /// # Panics
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
-pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64>, FaceKey) {
+pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    z: f64,
+    frame: geom::Frame<T>,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
+    let c = geom_core::test_support::fixture::<T>;
     let r = (1.0 - z.powi(2)).sqrt();
-    let on = |u: f64| Point3::new(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
-    let mut body = Body::<f64>::new();
+    let at = |x: f64, y: f64, z: f64| Point3::new(x, y, z).map(c);
+    let on = |u: f64| at(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
+    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(at(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
     });
     body.set_face_surface(
         seed.face,
@@ -529,7 +535,7 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
         frame,
-        radius: geom::Radius::fixture(1.0, tol),
+        radius: geom::Radius::fixture(T::one(), tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -537,13 +543,13 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
         carrier: geom_brep::StatedCurve::new(Curve3::circle(
-            Point3::new(0.0, 0.0, z),
+            at(0.0, 0.0, z),
             Vec3::unit_z(),
-            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(c(r)),
             Vec3::unit_x(),
         )),
-        param_start: u0,
-        param_end: u0 + PI,
+        param_start: c(u0),
+        param_end: c(u0 + PI),
     };
     let e = body
         .mev(
@@ -2555,6 +2561,107 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
             *surface = surface.fixture_at(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }
+}
+
+/// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
+/// spheres centred there restated as the spheroids they become, with its
+/// topology and its pcurves kept: a sphere's images are its spheroid's, the
+/// stretch being affine in the chart's own terms. Its curves are circles
+/// round the axis, circles through it whose seam is on or square to it, and
+/// lines on or square to it; its other surfaces are planes on or square to
+/// it, whose images are left as found and may be stale. Nothing is
+/// certified, so the result is a body for the mesher and not at rest.
+///
+/// # Panics
+///
+/// On a curve or a surface that is none of these.
+#[cfg(feature = "test-support")]
+#[allow(clippy::panic)] // a fixture's own misuse
+pub fn stretched_along<T: geom_core::Decide>(
+    body: &Body<T>,
+    (o, k): (Point3<f64>, Vec3<f64>),
+    ratio: f64,
+    tol: Tol,
+) -> Body<T> {
+    use geom::Curve3;
+    use geom_core::test_support::RawEnds as _;
+    let at = geom_core::test_support::fixture::<T>;
+    let o = Point3::new(at(o.x), at(o.y), at(o.z));
+    let k = Vec3::new(at(k.x), at(k.y), at(k.z));
+    let ratio = at(ratio);
+    let mut out = body.clone();
+    let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
+    let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
+    let on = |x: T| off(x, 1.0) < 1e-12;
+    let square = |x: T| off(x, 0.0) < 1e-12;
+    for (_, p) in &mut out.points {
+        *p = *p + lift(*p);
+    }
+    for (_, curve) in &mut out.curves {
+        let crate::CurveGeom::Certified(edge) = curve else {
+            continue;
+        };
+        let (t0, t1) = edge.params();
+        let restated = match edge.carrier().clone() {
+            Curve3::Circle(c) if on(c.axis().dot(k)) => {
+                let by = lift(c.frame().origin());
+                (Curve3::Circle(c.translated(by)), (t0, t1))
+            }
+            Curve3::Circle(c) => {
+                let r = c.radius();
+                let (u, v) = if on(c.u_ref().dot(k)) {
+                    (ratio * r, r)
+                } else {
+                    assert!(
+                        square(c.u_ref().dot(k)),
+                        "a meridian's seam is a principal one, and not {:?}",
+                        c.u_ref()
+                    );
+                    (r, ratio * r)
+                };
+                let size = |x| geom_core::Size::fixture(x);
+                let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
+                (Curve3::Ellipse(ellipse), (t0, t1))
+            }
+            Curve3::Line(l) => {
+                let along = if on(l.dir.get().dot(k)) {
+                    ratio
+                } else {
+                    assert!(
+                        square(l.dir.get().dot(k)),
+                        "a line on or square to the axis"
+                    );
+                    T::one()
+                };
+                let origin = l.origin + lift(l.origin);
+                (Curve3::line(origin, l.dir), (along * t0, along * t1))
+            }
+            other => panic!("no such curve is stretched: {other:?}"),
+        };
+        edge.restate_on(restated.0, restated.1);
+    }
+    let keys: Vec<_> = out.surfaces.keys().collect();
+    for key in keys {
+        let restated = match *body.get_surface(key).unwrap() {
+            Surface::Sphere { frame, radius } => {
+                assert!(on(frame.axis().dot(k)) && square((frame.origin() - o).norm()));
+                let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
+                Surface::Spheroid { frame, radii }
+            }
+            Surface::Plane { frame } => {
+                assert!(on(frame.axis().dot(k)) || square(frame.axis().dot(k)));
+                let at = frame.origin() + lift(frame.origin());
+                Surface::Plane {
+                    frame: geom::Frame::new(at, frame.axis(), frame.u_ref()),
+                }
+            }
+            ref other => panic!("no such surface is stretched: {:?}", other.kind()),
+        };
+        assert!(crate::test_support::restate_surface(
+            &mut out, key, restated
+        ));
+    }
+    out
 }
 
 /// The first half-edge of `lk`'s cycle; `None` for a lone vertex.

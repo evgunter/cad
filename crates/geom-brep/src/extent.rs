@@ -623,7 +623,11 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
-fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
+pub(crate) fn cover_far<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    pivot: Point3<T>,
+) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
@@ -1458,12 +1462,10 @@ impl<T: Real> From<PlacedReach<T>> for SideLength<T> {
     }
 }
 
-/// Whether two points are the same, coordinate by coordinate, as their
-/// scalar reads them.
+/// Whether two points are one, coordinate by coordinate
+/// ([`Real::same_number`]).
 pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
-    a.x.told_reading() == b.x.told_reading()
-        && a.y.told_reading() == b.y.told_reading()
-        && a.z.told_reading() == b.z.told_reading()
+    a.x.same_number(b.x) && a.y.same_number(b.y) && a.z.same_number(b.z)
 }
 
 impl<T: SpanLocate> EdgeReach<T> {

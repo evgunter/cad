@@ -64,7 +64,7 @@
 use std::collections::BTreeMap;
 use topo::construction::Construct;
 
-use topo::{Body, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
+use topo::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
 use topo::construction::{MefSite, MekrSite, MevSite};
 
@@ -72,6 +72,7 @@ use crate::adopt;
 use crate::build::Shell;
 use crate::entities::{SolidRecord, SolidSpec};
 use crate::error::StepImportError;
+use crate::origin::{Divided, EdgeOrigin, FaceOrigin, SolidOrigins, shell_origins};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 use geom_core::{FileCoincidence, Tol};
 
@@ -806,7 +807,7 @@ fn assemble_solid(
     tol: Tol,
     band: geom_core::Band,
     file: FileCoincidence,
-) -> Result<BTreeMap<FaceKey, u64>, StepImportError> {
+) -> Result<Realized, StepImportError> {
     let target = Target::build(solid)?;
     // Root: the first non-self-loop edge's start vertex (so the seed
     // grows by `mev`), else the first edge's vertex (an all-self-loop
@@ -892,22 +893,74 @@ fn assemble_solid(
         })
         .collect::<Result<_, _>>()?;
     let assembled = Assembled { target, use_he };
-    // Each body face's `ADVANCED_FACE`: the join the build ends with
-    // reports against the file's faces.
-    let keys = adopt::finish(body, solid, &assembled, tol, band, file)?;
-    Ok(keys
-        .into_iter()
-        .zip(solid.faces.iter().map(|f| f.id))
-        .collect())
+    let faces = adopt::finish(body, solid, &assembled, tol, band, file)?;
+    let Assembled { target, use_he } = assembled;
+    let half = |u: usize| {
+        body.get_half_edge(use_he[u])
+            .ok_or(StepImportError::Topology {
+                id: solid.id,
+                what: "internal: a realized half-edge does not resolve after adoption",
+            })
+    };
+    let mut edges = BTreeMap::new();
+    let mut vertices = BTreeMap::new();
+    for (u, use_) in target.uses.iter().enumerate() {
+        let half = half(u)?;
+        edges.insert(half.edge, use_.edge);
+        vertices.insert(half.start, target.start_vertex[u]);
+    }
+    Ok(Realized {
+        faces,
+        edges,
+        vertices,
+    })
 }
 
-/// A built body, its ledger, and the curves whose promotion it does not
-/// carry (`build::CurveHolders`).
-pub(crate) type Built = (
-    Body<f64>,
-    Vec<StructureNormalization>,
-    crate::build::CurveHolders,
-);
+/// The body cells that one assembled shell is, by the shell's own ids.
+struct Realized {
+    /// The body face of each of the shell's faces, in its order.
+    faces: Vec<FaceKey>,
+    edges: BTreeMap<EdgeKey, u64>,
+    vertices: BTreeMap<VertexKey, u64>,
+}
+
+impl Realized {
+    /// What each body cell is of the file ([`crate::origin`]), and what the
+    /// import divided to make them.
+    fn origins(&self, solid: &SolidSpec) -> Result<(SolidOrigins, Divided), StepImportError> {
+        let of = shell_origins(solid)?;
+        let origins = SolidOrigins {
+            faces: self
+                .faces
+                .iter()
+                .copied()
+                .zip(of.faces.into_iter().map(FaceOrigin::Of))
+                .collect(),
+            edges: self
+                .edges
+                .iter()
+                .map(|(&key, id)| (key, EdgeOrigin::Of(of.edges[id].clone())))
+                .collect(),
+            vertices: self
+                .vertices
+                .iter()
+                .map(|(&key, id)| (key, of.vertices[id].clone()))
+                .collect(),
+        };
+        Ok((origins, of.divided))
+    }
+}
+
+/// A built body.
+pub(crate) struct Built {
+    pub(crate) body: Body<f64>,
+    /// What each of its cells is of the file.
+    pub(crate) origins: SolidOrigins,
+    /// Its ledger.
+    pub(crate) moves: Vec<StructureNormalization>,
+    /// The curves whose promotion it does not carry.
+    pub(crate) holders: crate::build::CurveHolders,
+}
 
 /// The assembly proper: one solid record into a body of its OWN. Its
 /// outer shell and each void shell are assembled alike (phase A +
@@ -934,29 +987,32 @@ pub(crate) fn build_one_solid(
             crate::build::widened(refused, later, tol)
         })
     };
-    let (mut body, mut joins, mut held) = one(&record.outer, &record.voids)?;
-    let Some((keeper, _)) = body.solids().next() else {
+    let mut built = one(&record.outer, &record.voids)?;
+    let Some((keeper, _)) = built.body.solids().next() else {
         unreachable!("an assembled shell stands under the solid its mvfs minted")
     };
     for (at, void) in record.voids.iter().enumerate() {
-        let (cavity, void_joins, void_held) = one(void, &record.voids[at + 1..])?;
-        joins.extend(void_joins);
-        held.extend(void_held);
-        let donor = topo::graft_disjoint(&mut body, &cavity).unwrap_or_else(|e| {
-            unreachable!(
-                "a one-solid source grafts: the disjoint graft refuses only a source \
-                 without exactly one solid ({e:?})"
-            )
-        });
-        body.fold_solid_into(donor, keeper).unwrap_or_else(|e| {
-            unreachable!("both solids were just minted in this body and resolve ({e:?})")
-        });
+        let cavity = one(void, &record.voids[at + 1..])?;
+        built.moves.extend(cavity.moves);
+        built.holders.extend(cavity.holders);
+        let keys =
+            topo::graft_disjoint_all_keyed(&mut built.body, &cavity.body).unwrap_or_else(|e| {
+                unreachable!("a graft refuses only a source without a solid, not a shell ({e:?})")
+            });
+        for &donor in keys.solids() {
+            built
+                .body
+                .fold_solid_into(donor, keeper)
+                .unwrap_or_else(|e| {
+                    unreachable!("both solids were just minted in this body and resolve ({e:?})")
+                });
+        }
+        built.origins.absorb(cavity.origins.grafted(&keys));
     }
-    Ok((body, joins, held))
+    Ok(built)
 }
 
-/// One shell into a body of its own, its ledger, and the curves whose
-/// promotion it does not carry (`build::CurveHolders`).
+/// One shell into a body of its own.
 fn build_one_shell(
     solid: &SolidSpec,
     tol: Tol,
@@ -984,10 +1040,17 @@ fn build_one_shell(
     // it used to cost one per mint. The guard owns the borrow, so a
     // refusal part-way closes the scope by dropping it.
     let mut door = body.begin_surgery();
-    let faces = assemble_solid(&mut door, &shell, tol, band, file)?;
+    let realized = assemble_solid(&mut door, &shell, tol, band, file)?;
     door.sweep_and_close();
-    moves.extend(merge(&mut body, solid.id, &faces, tol, file)?);
-    Ok((body, moves, shell.holders))
+    let (mut origins, divided) = realized.origins(solid)?;
+    moves.extend(merge(&mut body, solid.id, &mut origins, tol, file)?);
+    origins.settle(&divided)?;
+    Ok(Built {
+        body,
+        origins,
+        moves,
+        holders: shell.holders,
+    })
 }
 
 /// **The import ends with the merge** every door that can leave two
@@ -1018,7 +1081,7 @@ fn build_one_shell(
 fn merge(
     body: &mut Body<f64>,
     solid: u64,
-    faces: &BTreeMap<FaceKey, u64>,
+    origins: &mut SolidOrigins,
     tol: Tol,
     file: FileCoincidence,
 ) -> Result<Vec<StructureNormalization>, StepImportError> {
@@ -1036,25 +1099,16 @@ fn merge(
                 file,
             },
         })?;
-    // A merged region is named by the least `ADVANCED_FACE` the file
-    // states in it, whichever record names it: its kept face stands for
-    // all of them.
-    let mut region: BTreeMap<FaceKey, u64> = BTreeMap::new();
-    let least = |keys: &mut dyn Iterator<Item = FaceKey>, region: &BTreeMap<FaceKey, u64>| {
-        keys.filter_map(|f| region.get(&f).or_else(|| faces.get(&f)).copied())
-            .min()
-            .ok_or(StepImportError::Topology {
-                id: solid,
-                what: "internal: a merged run or a joined edge holds no assembled face",
-            })
+    let unassembled = StepImportError::Topology {
+        id: solid,
+        what: "internal: a merged run or a joined edge holds no assembled face",
     };
     let mut moves = Vec::new();
     for group in &outcome.groups {
-        let face = least(
-            &mut core::iter::once(group.kept).chain(group.absorbed.iter().copied()),
-            &region,
-        )?;
-        region.insert(group.kept, face);
+        origins.merge(solid, group)?;
+        let Some(face) = origins.least_face([group.kept]) else {
+            return Err(unassembled);
+        };
         moves.push(StructureNormalization {
             face,
             kind: NormalizationKind::MergedFaces,
@@ -1075,15 +1129,16 @@ fn merge(
         // A later join may kill this one's kept edge (a chain of joins
         // along one carrier): the record is keyed by the edge that
         // survives them all.
+        origins.join(solid, j)?;
         let survivor = topo::joined_edge(&joins[i + 1..], j.kept);
-        let face = least(
-            &mut body
-                .get_edge(survivor)
-                .into_iter()
-                .flat_map(|e| [e.he_plus, e.he_minus])
-                .filter_map(|h| body.face_of_half_edge(h)),
-            &region,
-        )?;
+        let sides = body
+            .get_edge(survivor)
+            .into_iter()
+            .flat_map(|e| [e.he_plus, e.he_minus])
+            .filter_map(|h| body.face_of_half_edge(h));
+        let Some(face) = origins.least_face(sides) else {
+            return Err(unassembled);
+        };
         moves.push(StructureNormalization {
             face,
             kind: NormalizationKind::JoinedEdges,

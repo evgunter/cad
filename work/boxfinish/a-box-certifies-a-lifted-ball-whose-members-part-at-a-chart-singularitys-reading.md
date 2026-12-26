@@ -1,0 +1,21 @@
+---
+id: a-box-certifies-a-lifted-ball-whose-members-part-at-a-chart-singularitys-reading
+kind: issue
+title: A box certifies a ball lifted off a rod though its members' records part at a chart singularity's reading
+status: open
+opened: 2026-12-26
+priority: P2
+cost: M
+---
+
+**Found by the review of PR 11685, on main too** (ε 1e-9). A full ball stands on a rod of
+its radius, lifted 0.4 ε and moved aside by −0.1 to 0.1 ε, the move being the box. The
+box's union certifies, and a member's record is not the witness's. The first reading at
+which they part is `ChartSingularityRead::InSpan` or `OnBoundary`. The shape is the same.
+
+**Pose:** `elbow_box box` of `probes/review-edges-end-on-the-rim/elbow_box.rs` on
+`review/edges-end-on-the-rim`, 600 box rows with six members each, 28 of which certify.
+This is the only one of those with a member that differs.
+
+**Not read:** why the box leaves no reading open where two of its members read a chart's
+singular point differently.

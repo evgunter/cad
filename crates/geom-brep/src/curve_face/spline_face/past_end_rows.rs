@@ -186,6 +186,7 @@ fn a_box_past_an_end_settles_only_past_the_band_of_that_ends_point() {
     let pair = Pair {
         path: Path::of(&carrier).unwrap(),
         boxes: NurbsBoxes::new(&chart),
+        cover: None,
         speeds: [R, 1.0, 1.0],
     };
     let span = (FRAC_PI_2 - 0.5, FRAC_PI_2 - 0.25);

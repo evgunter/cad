@@ -164,7 +164,9 @@ pub use march::{
     SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
     StepperMode, Unsettled,
 };
-pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
+pub use pair::{
+    AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
@@ -1489,12 +1491,12 @@ impl SsiError {
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
-    /// escalation's own where it carries one, else the decision's row.
-    /// `None` for every other refusal.
+    /// escalation's own where the reading was undecided, and the
+    /// decision's row where it was refused. `None` for every other refusal.
     #[must_use]
     pub fn tangency(&self) -> Option<geom_core::Predicate> {
         let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
-            BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
+            BandVerdict::Undecided(cause) => cause.predicate,
             BandVerdict::Refused(_) => row,
         };
         match self {
@@ -1581,7 +1583,7 @@ impl SsiError {
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
-            E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
+            E::Escalated(diag) if tangency.contains(&diag.predicate) => {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
@@ -2211,7 +2213,7 @@ mod counter_rows {
         let ((), record) = run_replayable(derive);
         let once = marches();
         assert_eq!(once, before + 1, "the premise");
-        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        let got = replay_or_derive(Some(((), &record)), derive);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
         assert_eq!(marches(), once);
@@ -4461,6 +4463,7 @@ fn past_the_gap(
             verdict: Refused::Zero(crate::recourse::Classified {
                 margin: zero.margin,
                 band,
+                predicate: zero.decision.name(),
             }),
         });
     }
@@ -5287,7 +5290,7 @@ mod ending_tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let decision = super::SsiDecision::Trace(TraceDecision::BoundarySection);
@@ -5314,7 +5317,7 @@ mod ending_tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -5391,6 +5394,7 @@ mod ending_tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(5e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             }
             .to_string();
@@ -5498,6 +5502,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-9),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
@@ -5650,6 +5655,7 @@ mod ending_tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -5710,6 +5716,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let death = SsiError::TransversalityBand {
             sin_theta: 5e-10,
@@ -6188,6 +6195,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
         let stalled = || {
