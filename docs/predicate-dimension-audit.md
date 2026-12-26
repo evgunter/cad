@@ -510,7 +510,7 @@ which is what actually moves the number.
 | props/closure.rs (`require_axis_inside`: the cylinder once at its least rim's radius; the torus once at its minor radius and at each parallel's own) | props_chart_axis_inside | `radius`, bare (metres) | m | OK (the premise `curved::about_axis` and the tube's analogue are read under: a circle whose centre the parse holds within `ε` of the axis has the axis inside it once its radius is definite, at least `Kε` — the least radius the parse's axis class admits a rim at — so the turn carrying its stored turn to the axis stays under a quarter turn, clear of the branch cut. Positive passes; Zero or Negative refuses `NotIsoRectangle`, a circle within its own band; in band escalates. Each call reads a circle's own radius, so the axis class subsumes it on every face the parse admits; the cylinder's read the surface radius until `flux/e-bundle-lane-honesty` and escalated a cylinder narrower than `Kε` with rims the class admits (`tests/periodic_chart_closure.rs::a_cylinder_under_k_eps_with_admitted_rims_measures`)) |
 | props/curved.rs (`cylinder_material_sign`) | props_chart_area_side | `2·R·A_chart / P` — the chart area in m² over the boundary length, the mean width (F4) | m | OK (`over_lever`; the planar loop-winding comparand on the wall's chart) |
 | props/curved.rs (`torus_lift`, per rim of a torus loop) | props_torus_lift_turns | `Margin::metered(g − (k ± ½)·τ, InfSpeed(minor))` at the half-turn marks (`Period::decide`), `g` the running tube angle less the rim's own | m | OK (a branch decided as structure, an integer: every junction is decided closed and every edge's turn whole first (`closure::closed_form_windings`), so `g` is a whole number of turns to within `≈ Kε/minor`, half a turn clear of each mark, and the marks decide; the lift's shift `k·τ` is a literal at every scalar. Replaces `(at − angle).periodic_branch(τ)`, a floor opaque at `Sym`. Zero (on a mark) refuses `NotIsoRectangle`; in band escalates. Pinned by `props::curved::torus_lift_rows` at `Sym<Interval>` over a box, `k ∈ {−1, 0, 1, 2}`, red under a floor-restoring and a constant-branch mutant) |
-| props/curved.rs (`torus_chart`, `torus_material_sign`) | props_chart_area_side / props_ring_winding | `2·A / P` — the torus chart area (m², `−Σ∮ G(v) du`) over the boundary length | m | OK (`over_lever`; the cylinder's comparand on the torus chart) |
+| props/curved.rs (`torus_chart`, `TorusChart::is_the_rest`, `TorusChart::require_a_rest`) | props_chart_area_side / props_ring_winding | `2·A / P` — the torus chart area (m², `−Σ∮ G(v) du`) over the boundary length | m | OK (`over_lever`; the cylinder's comparand on the torus chart) |
 | props/curved.rs (`cone_loops`) | props_loop_closed | — | m | RETIRED — the cone's junctions are the periodic-chart closure's (`props_chart_junction_closed`, against its `3ε` slack), on every loop of every cone face, at the flux arm and the gate (FLUX `the-cone-closure-decide-is-a-fifth-spelling-of-the-periodic-chart-question`) |
 | props/curved.rs (`cone_loops`, signed by the nappe — the flux arm and the gate; `require_holes_against` for rings) | props_cone_area_side / props_ring_winding | `2·A / P` — the cone area `−ν·axis·A⃗ / sin α` (m², signed by the traversal and the nappe) over an upper bound on the boundary length | m | OK (`over_lever`; the hole meter the cylinder and torus share. A face of no width encodes no side and is degenerate) |
 | props/curved.rs (`cone_loop_winding`, a ring's) | props_cone_ring_off_apex | the radial distance from the axis of an edge's nearer end, bare | m | OK (where the azimuth is defined) |
@@ -3818,3 +3818,27 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::steer(.., "F93")`**, at `Band::least()`. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F94** (added by PERF's searches unit) the making of a body's face
+  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::boxes`):
+  every decision a face's cover takes. Every row keeps its own dimension.
+  - What keeps its verdicts and marks off the log is that **the finish
+    decides nothing by them**. Check 7 sizes its rays by the covers
+    inside the side reader's attempts, whose verdicts reach no frame; the
+    boxes are made for the finished body to hold. The first operation
+    that asks the finished body for its boxes logs their making, replayed
+    from the record held with them (`k_stats::replay_or_derive`), as if
+    it had read them itself.
+  - What it **leaves undecided is on the record**: an attempt that
+    answers hands on its escalations, so that no leaf certifies on the
+    answer, and check 7's rests on the covers. So each reading of the
+    boxes records them (`k_stats::undecided_in`, `Undecided::stand`),
+    whichever attempt made the boxes, as a reading of the covers would.
+
+  **Kind: search.** Any cover that holds its face sizes a ray that reaches
+  past it, and the side the ray reads is decided on its own.
+
+  **Carried as `k_stats::unlogged("F94", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
+  `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
+  `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
