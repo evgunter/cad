@@ -17,7 +17,7 @@ use topo::{Body, FaceKey, LoopBoundary, RingContact, RingPairContact, Validation
 
 use crate::one_region_rows::{
     Frame, Scalar, donut, is_cone, is_cylinder, is_sphere, is_torus, pt, revolved, revolved_disc,
-    same_face, tol, wall,
+    revolved_polygon, same_face, tol, wall,
 };
 
 /// The side of a walk on `frame`'s wall from `a` to `b`, which share their
@@ -192,8 +192,9 @@ fn a_window_across_the_walls_own_edge<T: Scalar>() {
     } in round_walls::<T>()
     {
         let (mid, by) = (0.5 * (room.0 + room.1), 0.2 * (room.1 - room.0));
-        // Beside the edge, by a few times what the band leaves undecided.
-        let gap = 8.0 * Band::linear(tol()).unwrap().escalate();
+        // Beside the edge, past the escalation: an azimuth, on walls of a
+        // radius from half to two.
+        let gap = 3.0 * Band::linear(tol()).unwrap().escalate();
         let mut beside = body.clone();
         plant(
             &mut beside,
@@ -451,7 +452,7 @@ fn an_outer_loop_across_its_own_seam<T: Scalar>() {
     for wall in round_walls::<T>().into_iter().filter(seamed) {
         let low = if wall.name == "cone" { 1.0 } else { 0.0 };
         let top = 0.5 * (wall.room.0 + wall.room.1);
-        let gap = 8.0 * Band::linear(tol()).unwrap().escalate();
+        let gap = 3.0 * Band::linear(tol()).unwrap().escalate();
         let short = notched(&wall, low, (wall.bound - 0.6, wall.bound - gap), top);
         assert_eq!(
             topo::validate_geometric_structural(&short, tol()),
@@ -482,4 +483,33 @@ fn an_outer_loop_across_its_own_seam_refuses() {
 #[test]
 fn an_outer_loop_across_its_own_seam_refuses_at_the_certified_scalar() {
     an_outer_loop_across_its_own_seam::<geom_core::Interval>();
+}
+
+/// **A seam beside its own narrow rim is decided wherever the body builds**:
+/// a turned part whose cone, or whose cylinder, runs down to a rim of a few
+/// times the band's escalation, its seam ending on that rim. The profile's
+/// own gates refuse a narrower one.
+#[test]
+fn a_seam_beside_a_rim_a_few_eps_wide_finishes() {
+    let escalate = Band::linear(tol()).unwrap().escalate();
+    for (rise, run, times) in [
+        (1.0, 0.0, 1.2),
+        (0.866, 0.5, 2.0),
+        (0.5, 0.866, 4.0),
+        (0.17, 0.985, 10.0),
+    ] {
+        let r = times * escalate;
+        let foot = r + run;
+        let mut profile = vec![(0.0, 0.0), (r, 0.0), (foot, rise)];
+        profile.extend([(foot, 2.0), (0.0, 2.0)].iter().filter(|_| run > 0.0));
+        if run == 0.0 {
+            profile.push((0.0, rise));
+        }
+        let body = revolved_polygon(&profile);
+        assert_eq!(
+            topo::validate_geometric_structural(&body, tol()),
+            Ok(()),
+            "a rise of {rise} from a rim of radius {r}"
+        );
+    }
 }

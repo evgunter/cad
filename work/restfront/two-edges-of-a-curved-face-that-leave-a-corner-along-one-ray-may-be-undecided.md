@@ -27,5 +27,18 @@ What would close it: the side read about the surface's normal along the
 stretch, on a stretch short enough that the surface is flat within the band,
 or the two edges' images in the chart, which lie in one plane.
 
-A row: two edges on a cylinder that leave a vertex along one ray, one a
-tilted section's ellipse and the other a spline a little more bent.
+**Measured on the pair alone** (2026-12-26, ε 1e-9), two spans on a unit
+cylinder that leave one vertex along one ray, a metre long:
+
+| pair | bend between them | read |
+|---|---|---|
+| a ruling and a fitted cubic | 1 /m | apart |
+| a ruling and a fitted cubic | 0.1 to 1e-6 /m | undecided (`MeetRead::Stretch`, a margin from 3e-13 up to 5e-8 at a bend of 0.1) |
+| a section's ellipse and a fitted cubic | 1 to 1e-4 /m | only the shared vertex |
+| the same | 1e-6 /m | undecided (`Exhausted`) |
+
+So a cusp on a cylinder wall between a ruling and a gently bent spline is
+the honest face that is refused. No such body has been built. On a plane
+the same two edges are read by the side that the spline keeps to.
+
+A row: a wall with that cusp, which finishes.

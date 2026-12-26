@@ -4143,3 +4143,115 @@ fn a_long_ellipses_end_stands_apart_from_its_chord() {
     let halves = past_ends(&left, &right, &[(Stop, Start)]);
     assert_eq!((with_chord, halves), (true, true));
 }
+
+/// **From which rim on a seam is settled beside it**, on each kind of wall:
+/// the two spans are shown apart past the end they share, or
+/// [`meet`] finds that end alone. A line that rises steeply out of a
+/// conic's plane is settled beside any rim. Every other pair waits until
+/// the rim is as wide as the band's escalation, and a line that lies close
+/// to the rim's plane, a flat cone's, until three times that.
+#[test]
+fn a_seam_is_settled_beside_a_rim_from_a_width_on_each_kind_of_wall() {
+    use super::SpanEnd::{Start, Stop};
+    use core::f64::consts::{FRAC_1_SQRT_2, TAU};
+    let spline = |at: Vec<Point3<f64>>| {
+        let fitted = geom::NurbsCurve3::interpolate(&at, 3).unwrap();
+        (Curve3::Nurbs(std::sync::Arc::new(fitted)), (0.0, 1.0))
+    };
+    // A rim round the axis of radius `r`, waved along it as a rod's is where
+    // it meets another.
+    let waved = |r: f64| {
+        let at = (0..=16).map(|k| {
+            let a = TAU * f64::from(k % 16) / 16.0;
+            Point3::new(r * a.cos(), r * a.sin(), 0.3 * r * (2.0 * a).sin())
+        });
+        spline(at.collect())
+    };
+    let ring = |c: [f64; 3], n: [f64; 3], r: f64| {
+        let [c, n] = [c, n].map(Vec3::from_array);
+        let u = Vec3::new(1.0, 0.0, 0.0);
+        let round = Curve3::circle(Point3::origin() + c, n, geom_core::Size::fixture(r), u);
+        (round, (0.0, TAU))
+    };
+    let (up, back) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    let flat = |r: f64| ring([0.0; 3], up, r);
+    let rise = |r: f64, z: f64, along: [f64; 3]| {
+        let from = Point3::new(r, 0.0, z);
+        segment(from, from + Vec3::from_array(along))
+    };
+    let steep = [FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2];
+    let shallow = [0.985, 0.0, 0.17];
+    let bowed = |r: f64| {
+        let t = |k: i32| f64::from(k) / 6.0;
+        spline(
+            (0..=6)
+                .map(|k| Point3::new(r + 0.1 * t(k) * t(k), 0.0, t(k)))
+                .collect(),
+        )
+    };
+    let tilted = |r: f64| {
+        let across = [-FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2];
+        let rim = ellipse([0.0; 3], across, steep, r / FRAC_1_SQRT_2, r);
+        (rim, (0.0, TAU))
+    };
+    let pole = |r: f64| {
+        let (great, _) = ring([0.0; 3], back, 1.0);
+        (
+            (great, (r.asin(), 1.5)),
+            ring([0.0, 0.0, (1.0 - r * r).sqrt()], up, r),
+        )
+    };
+    let tube = |r: f64| {
+        let (equator, _) = ring([0.0; 3], up, 1.0 + r);
+        ((equator, (0.0, 1.5)), ring([1.0, 0.0, 0.0], back, r))
+    };
+    let cut_tube = |r: f64| {
+        let (u, axis) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let torus = geom::RingTorus::fixture(3.0, r, geom_core::Tol::witness());
+        let mint = Band::new(1e-11, 1e-10).unwrap();
+        let oval = Curve3::spiric(Point3::origin(), axis, u, torus, 0.5, mint).unwrap();
+        let from = oval.eval(0.0) - Point3::origin();
+        let size = geom_core::Size::fixture(from.norm());
+        let equator = Curve3::circle(Point3::origin(), axis, size, from.normalize());
+        ((equator, (0.0, 1.5)), (oval, (0.0, TAU)))
+    };
+    type Pair<'a> = &'a dyn Fn(f64) -> (Carried, Carried);
+    let walls: [(&str, f64, Pair<'_>); 11] = [
+        ("a cylinder, a circle", 1.0, &|r| {
+            (rise(r, 0.0, up), flat(r))
+        }),
+        ("a cylinder, an ellipse", 1.0, &|r| {
+            (rise(r, r, up), tilted(r))
+        }),
+        ("a cylinder, a spline", 10.0, &|r| {
+            (rise(r, 0.0, up), waved(r))
+        }),
+        ("a cone, a circle", 1.0, &|r| (rise(r, 0.0, steep), flat(r))),
+        ("a cone, a spline", 10.0, &|r| {
+            (rise(r, 0.0, steep), waved(r))
+        }),
+        ("a flat cone, a circle", 30.0, &|r| {
+            (rise(r, 0.0, shallow), flat(r))
+        }),
+        ("a sphere, a circle", 10.0, &pole),
+        ("a torus, a circle", 10.0, &tube),
+        ("a torus, a spiric", 10.0, &cut_tube),
+        ("a spline wall, a circle", 10.0, &|r| (bowed(r), flat(r))),
+        ("a spline wall, a spline", 10.0, &|r| (bowed(r), waved(r))),
+    ];
+    let shared = |m: &super::Meeting<f64>| matches!((m.on_a, m.on_b), (Hit::End(_), Hit::End(_)));
+    for (wall, from, pair) in walls {
+        let wide = [
+            1.0, 2.0, 5.0, 10.0, 12.0, 20.0, 30.0, 50.0, 100.0, 300.0, 1e4, 1e6, 1e8,
+        ];
+        for width in wide.into_iter().filter(|&width| width >= from) {
+            let (seam, rim) = pair(width * ZERO);
+            let (a, b) = (Span::new(&seam.0, seam.1), Span::new(&rim.0, rim.1));
+            let ends = [(Start, Start), (Start, Stop)];
+            let settled = super::apart_past_ends(&a, &b, &ends, None, band())
+                || meet(&a, &b, band())
+                    .is_ok_and(|m| m.undecided.is_none() && m.points.iter().all(shared));
+            assert!(settled, "{wall}: a rim of radius {width} eps");
+        }
+    }
+}
