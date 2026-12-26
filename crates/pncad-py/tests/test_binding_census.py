@@ -3489,6 +3489,8 @@ NOT_BOUND = {
     "ProfileProgram": INTERIOR,
     "ProfileVertexRef": INTERIOR,
     "ProgramArcData": INTERIOR,
+    "ProgramDirectedTarget": INTERIOR,
+    "ProgramDirection": INTERIOR,
     "ProgramStep": INTERIOR,
     "ProgramTarget": INTERIOR,
     "Revolution": INTERIOR,
