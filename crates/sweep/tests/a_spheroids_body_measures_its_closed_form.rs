@@ -61,9 +61,11 @@ fn bodies() -> Vec<Case> {
     ]
 }
 
-/// **Every body's certified enclosure holds its closed form** and is no
-/// wider than a nanometre over its surface, at home, and turned and moved
-/// 600 m.
+/// **Every body's certified enclosure holds its closed form** to the
+/// rounding of its stored points, and is no wider than a nanometre over its
+/// surface, at home, and turned and moved 600 m. The enclosure is of the
+/// body as stored, whose points stand an ulp of their place off the ideal
+/// body's, so the closed form is allowed `miss` outside it.
 ///
 /// Mutant: a spheroid's ellipse meridians routed to the quadrature
 /// (`topo::props::takes_quadrature`), which refuses its chart.
