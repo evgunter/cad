@@ -739,20 +739,33 @@ fn a_piece_that_runs_back_along_itself_holds_no_ring() {
 /// the joins are done** ([`ChordJoiner::settle_ties`]): both pieces are slivers.
 #[test]
 fn a_ring_no_division_unties_refuses() {
-    let (mut body, face, sliver, [ring]) = sliver_beside([at(0.8, 0.5)]);
+    let (body, face, sliver, [ring]) = sliver_beside([at(0.8, 0.5)]);
     let mut joiner = ChordJoiner::new(band());
-    let waits = Pending::Tied {
-        between: vec![face, sliver],
-        unread: None,
-    };
-    joiner.pending.insert(ring, waits);
-    let pieces = (sliver, sliver);
-    joiner.settle_ties(&mut body, pieces, tol()).unwrap();
+    joiner.tie(ring, vec![face, sliver]);
+    joiner.settle_ties(&body, (sliver, sliver)).unwrap();
     assert_eq!(body.get_loop(ring).unwrap().face, face, "it is not moved");
     assert!(matches!(
         joiner.finish(&body),
         Err(JoinError::RingHomingAmbiguous { ring: named }) if named == ring
     ));
+}
+
+/// **A face bounded by one edge up and back is all round it, and no piece of
+/// no width** ([`LoopLegs::sliver_width`]), as a whole ball's is by its seam:
+/// here a wall's strut, its ring made a face's outline. The same strut closed
+/// by a copy of itself walls off a piece between two edges, which is one.
+/// *Breaks if* two halves of one edge are read as two edges on one curve.
+#[test]
+fn an_edge_up_and_back_alone_bounds_no_sliver() {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+    let strut = ring_at(&mut body, face, at(0.0, 0.2), &[at(0.0, 0.8)]);
+    let all_round = body.mfkrh_piece_minting(strut, tol()).unwrap().face;
+    let width = |body: &Body<f64>, f| LoopLegs::of(body, f).unwrap().sliver_width(band());
+    assert_eq!(width(&body, all_round), Ok(None), "one edge, both sides");
+    let (body, _, sliver, []) = sliver_beside([]);
+    assert!(matches!(width(&body, sliver), Ok(Some(_))), "two edges");
 }
 
 /// **A path read in the escalation band leaves the side to the width**: the

@@ -334,10 +334,10 @@ pub enum JoinError {
     /// ill-conditioned operand put there), or, on a curved face, no
     /// path from a vertex is decided. A pierce ring on a plane with every
     /// vertex on the run is deferred instead ([`ChordJoiner`]'s pending
-    /// rings), as is a ring between two pieces nothing tells apart, and refuses this way only if its join cannot place it
-    /// either: it meets a pending ring in another face, a polygon
-    /// completes inside it, or it is still pending when either sweep is
-    /// done. A pierce ring on a curved face no path decides is read by
+    /// rings), as is a ring between two pieces nothing tells apart. It
+    /// refuses this way only if it is never placed: it meets a pending
+    /// ring in another face, a polygon completes inside it, or it is still
+    /// pending when either sweep is done. A pierce ring on a curved face no path decides is read by
     /// its point against the new face, and refuses this way where that
     /// reading lands on the face's boundary, in band, or reads nothing.
     RingHomingAmbiguous {
@@ -1500,18 +1500,28 @@ impl ChordJoiner {
         })
     }
 
-    /// **Places the rings tied between `oldf` and other pieces**
+    /// **Frees the rings tied between `oldf` and other pieces**
     /// ([`Pending::Tied`]), now that a chord has divided `oldf` into itself and
     /// `newf`. Where one of the two is decided no sliver, `oldf` had area and
-    /// is the piece the rings lie in: they move there, and the division homes
-    /// them as any ring. Where both are slivers, or neither is decided
-    /// otherwise, `newf` is one more piece they may lie in. No division shows
-    /// a piece empty, so dividing the empty one places nothing.
-    fn settle_ties<T: geom_brep::ScalarLanes>(
+    /// is the piece the rings lie in: the division homes them as any ring.
+    /// Where both are slivers, or neither is decided otherwise, `newf` is one
+    /// more piece they may lie in. No division shows a piece empty, so dividing
+    /// the empty one frees nothing.
+    ///
+    /// **A ring waits on the piece it lies in.** It ties where a chord closes
+    /// an edge by its copy: the edge stands in for one of the section's two
+    /// chords ([`JoinPlan`]'s `stands_in`), and the other's `mef` walls off
+    /// that edge alone. So the new face is the sliver between the section's
+    /// two chords and has no area, and the ring stays on the old one.
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::SectionInvariant`] where a ring waits on another piece than
+    /// the one with area.
+    fn settle_ties<T: Decide>(
         &mut self,
-        body: &mut Body<T>,
+        body: &Body<T>,
         (oldf, newf): (FaceKey, FaceKey),
-        tol: Tol,
     ) -> Result<(), JoinError> {
         let tied = |waits: &Pending| matches!(waits, Pending::Tied { between, .. } if between.contains(&oldf));
         let rings = self.pending.iter().filter(|(_, waits)| tied(waits));
@@ -1527,7 +1537,10 @@ impl ChordJoiner {
             if area == Ok(true) {
                 self.pending.remove(ring);
                 if body.get_loop(ring).is_some_and(|l| l.face != oldf) {
-                    body.ring_move_minting(ring, oldf, tol)?;
+                    return Err(JoinError::SectionInvariant {
+                        face: oldf,
+                        what: "a ring waiting between two pieces is on the one with no area",
+                    });
                 }
             } else if let Some(Pending::Tied { between, unread }) = self.pending.get_mut(ring) {
                 between.push(newf);
@@ -5078,9 +5091,9 @@ impl<T: Decide> Leg<T> {
 /// length.
 ///
 /// On a sphere such a loop may as well bound all the rest: a whole ball's face
-/// has one, its seam up and back. An edge the face has on both sides, clear of
-/// the others by more than the loop is wide, tells: a disc about its middle is
-/// the face's but for the edge, so the face is not what lies between.
+/// has one, its seam up and back. An edge the face has on both sides, alone or
+/// clear of the others by more than the loop is wide, tells: a disc about its
+/// middle is the face's but for the edge, so the face is not what lies between.
 struct LoopLegs<T: Real>(Vec<Leg<T>>);
 
 impl<T: Decide> LoopLegs<T> {
@@ -5143,6 +5156,16 @@ impl<T: Decide> LoopLegs<T> {
         let wide =
             decide(RingPathRead::RunsBack, Margin::of(width), band).map_err(Escalation::erased)?;
         if wide == Sign::Positive {
+            return Ok(None);
+        }
+        // One edge up and back, both halves of it, has the face on either
+        // side and nothing else on its outline: the face is all round it, a
+        // whole ball's or a lemon's. A chord's sliver is not one: it runs back
+        // along the chord, another edge. A cone's or a torus's one face has
+        // more edges than its seam on its outline.
+        if let [out, back] = &self.0[..]
+            && out.edge == back.edge
+        {
             return Ok(None);
         }
         let twice = self.0.iter().enumerate().filter(|&(i, leg)| {
@@ -6620,7 +6643,7 @@ impl ChordJoiner {
         remainder: LoopKey,
         tol: Tol,
     ) -> Result<(), JoinError> {
-        self.settle_ties(body, (oldf, newf), tol)?;
+        self.settle_ties(body, (oldf, newf))?;
         let mut rings = body
             .get_face(oldf)
             .ok_or_else(|| corrupt_face(oldf))?
@@ -6655,15 +6678,16 @@ impl ChordJoiner {
                 Homing::Path => path_ring_side(body, (oldf, newf), ring, self.band)?,
             };
             match side {
-                // A pending ring is a plane strut whose every vertex was
+                // A pinch's ring is a plane strut whose every vertex was
                 // decided ON an earlier run, so its point lies on the
                 // boundary of the face holding it, and a run walled off
                 // that face never holds it strictly: only its own
                 // polygon's join moves it. Only the plane lane reads
-                // `OnRun`, and a division keeps the face's carrier, so a
-                // pending ring always sits on a plane: the path lane
-                // never meets one.
-                RingSide::In if self.pending.contains_key(ring) => {
+                // `OnRun`, and a division keeps the face's carrier, so such
+                // a ring always sits on a plane: the path lane never meets
+                // one. A tied ring, on a curved face, is not among `rings`
+                // here: `settle_ties` freed it, or it still waits.
+                RingSide::In if matches!(self.pending.get(ring), Some(Pending::Pinch)) => {
                     return Err(JoinError::SectionInvariant {
                         face: oldf,
                         what: "a pending pierce ring reads inside a later run of the face \
@@ -6915,8 +6939,10 @@ enum Pending {
     /// edge a null edge.
     Pinch,
     /// A ring clear of pieces that nothing tells apart
-    /// ([`RingSide::Tied`]). It lies in the one of `between` that has area,
-    /// and is left in one of them; no reader takes it as placed there. A later
+    /// ([`RingSide::Tied`]). The joiner's other records of pieces
+    /// (`slivers`, `fragments`) say how a face came to be, and no one of
+    /// `between` is known to be empty. It lies in the one of `between` that has area,
+    /// and is left where it was; no reader takes it as placed there. A later
     /// division of one of them into pieces of some width says which
     /// ([`ChordJoiner::settle_ties`]).
     Tied {
@@ -8843,14 +8869,13 @@ mod pending_ring_tests {
         assert_eq!(face_of(&body, strut), top, "and still where it was");
     }
 
-    /// **A tied ring is placed by the division of the piece with area, on
-    /// whichever it was left** ([`ChordJoiner::settle_ties`]): a hexagon cut
-    /// across its middle, a ring in one half put on the other's face and tied
-    /// between them. The next chord divides the half it lies in, and it moves
-    /// there and into the right part. *Breaks if* the ring stays where it was
-    /// left.
+    /// **A tied ring is homed by the division of the piece with area, and one
+    /// left on another piece refuses** ([`ChordJoiner::settle_ties`]): a
+    /// hexagon cut across its middle, a ring in its upper half tied by hand
+    /// between the two halves. The next chord divides that half. *Breaks if* a
+    /// ring on the lower half's face is taken as homed there.
     #[test]
-    fn a_tied_ring_goes_to_the_piece_a_chord_divides() {
+    fn a_tied_ring_is_homed_by_the_division_of_its_piece() {
         let corners = [
             (2.0, 0.0),
             (1.0, 2.0),
@@ -8859,37 +8884,46 @@ mod pending_ring_tests {
             (-1.0, -2.0),
             (1.0, -2.0),
         ];
-        for (at, part) in [((0.0, 1.8), 0), ((0.5, 0.2), 1)] {
-            let p = prism_z::<f64>(&corners, 0.0, 1.0, tol());
-            let (mut body, top, c) = (p.body, p.top_face, p.top);
-            let mut j = joiner();
-            let half = divide(&mut j, &mut body, top, (c[0], c[3])).unwrap();
-            let ys = |body: &Body<f64>, f| {
-                let outer = body.get_face(f).unwrap().outer;
-                let points = loop_points(body, outer).unwrap();
-                points.iter().map(|p| p.y).sum::<f64>()
-            };
-            let (upper, lower) = if ys(&body, half) > 0.0 {
-                (half, top)
-            } else {
-                (top, half)
-            };
-            let ring = empty_ring(&mut body, lower, Point3::new(at.0, at.1, 1.0));
-            let waits = Pending::Tied {
-                between: vec![lower, upper],
-                unread: None,
-            };
-            j.pending.insert(ring, waits);
-            // The chord from (2, 0) to (-1, 2): the ring at (0, 1.8) is above
-            // it, and the one at (0.5, 0.2) below.
-            let new = divide(&mut j, &mut body, upper, (c[0], c[2])).unwrap();
-            let above = if ys(&body, new) > ys(&body, upper) {
-                [new, upper]
-            } else {
-                [upper, new]
-            };
-            assert_eq!(body.get_loop(ring).unwrap().face, above[part], "{at:?}");
-            assert!(j.finish(&body).is_ok(), "nothing pending");
+        // The chord from (2, 0) to (-1, 2) leaves the first point above it and
+        // the second below.
+        let poses = [((0.0, 1.8), true), ((0.5, 0.2), false)];
+        for ((x, y), is_above) in poses {
+            for left_astray in [false, true] {
+                let p = prism_z::<f64>(&corners, 0.0, 1.0, tol());
+                let (mut body, top, c) = (p.body, p.top_face, p.top);
+                let mut j = joiner();
+                let half = divide(&mut j, &mut body, top, (c[0], c[3])).unwrap();
+                let height = |body: &Body<f64>, f| {
+                    let outer = body.get_face(f).unwrap().outer;
+                    let points = loop_points(body, outer).unwrap();
+                    points.iter().map(|p| p.y).sum::<f64>()
+                };
+                let (upper, lower) = if height(&body, half) > 0.0 {
+                    (half, top)
+                } else {
+                    (top, half)
+                };
+                let on = if left_astray { lower } else { upper };
+                let ring = empty_ring(&mut body, on, Point3::new(x, y, 1.0));
+                j.tie(ring, vec![lower, upper]);
+                let divided = divide(&mut j, &mut body, upper, (c[0], c[2]));
+                if left_astray {
+                    assert!(
+                        matches!(
+                            divided,
+                            Err(JoinError::SectionInvariant { face, what })
+                                if face == upper && what.contains("with no area")
+                        ),
+                        "{divided:?}"
+                    );
+                    continue;
+                }
+                let new = divided.unwrap();
+                let new_is_above = height(&body, new) > height(&body, upper);
+                let home = if new_is_above == is_above { new } else { upper };
+                assert_eq!(body.get_loop(ring).unwrap().face, home, "({x}, {y})");
+                assert!(j.finish(&body).is_ok(), "nothing pending");
+            }
         }
     }
 

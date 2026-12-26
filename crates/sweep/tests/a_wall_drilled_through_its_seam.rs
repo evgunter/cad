@@ -353,6 +353,41 @@ fn two_wedges_in_one_tool_cut_a_ball_alike() {
     }
 }
 
+/// **A wedge whose sides are flush with holes of a ball cuts alike**, in each
+/// order and wherever the seam stands. The wedge's chords meet the holes, so
+/// the ball's face may be divided by a loop that leaves the whole seam to the
+/// piece that is left. *Breaks if* a face bounded by one edge up and back is
+/// read as a piece of no width: it is the whole ball.
+#[test]
+fn a_wedge_flush_with_a_balls_holes_cuts_alike() {
+    let ops = |turn: f64| {
+        let holes = [
+            sector([40.0 + turn, 48.0 + turn], [0.31, 0.44], [0.3, 1.6]),
+            sector([turn, 7.0 + turn], [-0.4, -0.32], [0.3, 1.6]),
+        ];
+        let drilled = holes.iter().fold(ball(), |b, h| less("a ball", &b, h));
+        let wedge = past_both_poles(turn, 40.0);
+        let of = |what: &str, op, a: &Solid, b: &Solid| {
+            volume(&format!("{what}, turned {turn}"), op, a, b)
+        };
+        [
+            of("ball less wedge", BooleanOp::Subtract, &drilled, &wedge),
+            of("wedge less ball", BooleanOp::Subtract, &wedge, &drilled),
+            of("ball and wedge", BooleanOp::Intersect, &drilled, &wedge),
+            of("wedge and ball", BooleanOp::Intersect, &wedge, &drilled),
+            of("ball with wedge", BooleanOp::Union, &drilled, &wedge),
+            of("wedge with ball", BooleanOp::Union, &wedge, &drilled),
+        ]
+    };
+    let clear = ops(23.0);
+    assert!((clear[4] - clear[5]).abs() < 1e-6, "the union's two orders");
+    for turn in [0.0, -40.0] {
+        for (k, (got, clear)) in ops(turn).into_iter().zip(clear).enumerate() {
+            assert!((got - clear).abs() < 1e-6, "op {k}, turned {turn}: {got}");
+        }
+    }
+}
+
 /// The volumes of the halves of `solid` on either side of the plane through
 /// the axis at azimuth `turn`.
 fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
