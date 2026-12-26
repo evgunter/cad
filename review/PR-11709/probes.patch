@@ -1,0 +1,410 @@
+diff --git a/crates/step-import/Cargo.toml b/crates/step-import/Cargo.toml
+index ea78ca07e..2dfc9f19b 100644
+--- a/crates/step-import/Cargo.toml
++++ b/crates/step-import/Cargo.toml
+@@ -92,3 +92,7 @@ slotmap = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_11709"
++path = "tests/review_11709.rs"
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index e1cd74f11..13049fb91 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -1587,6 +1587,9 @@ fn served_pair(
+             },
+         )
+     };
++    if std::env::var_os("OWN").is_some() {
++        eprintln!("OWN edge {id} named");
++    }
+     let refused = match on_built(file.band())
+         .and_then(|carrier| Ok((on_description(id, spec, &carrier, file)?, carrier)))
+     {
+@@ -1653,23 +1656,37 @@ fn own_piece(
+         Curve3::Nurbs(n) => n.clone(),
+         _ => return None,
+     };
++    let dbg = std::env::var_os("OWN").is_some();
++    let clock = std::time::Instant::now();
+     let tube = |curve: &geom::NurbsCurve3<f64>, trim| {
+-        geom_brep::analytic_tube_radius(curve, trim, sa, sb, file.band()).ok()
++        let r = geom_brep::analytic_tube_radius(curve, trim, sa, sb, file.band());
++        if dbg {
++            eprintln!("OWN tube {r:?} at {:?}", clock.elapsed());
++        }
++        r.ok()
+     };
+     let beside = tube(printed, (spec.t0, spec.t1))?;
+-    let round_built = tube(&turn, turn.domain())?;
++    let round_built = match std::env::var_os("NOTB") {
++        Some(_) => f64::INFINITY,
++        None => tube(&turn, turn.domain())?,
++    };
+     let turn = Curve3::Nurbs(turn);
+-    let within = lies_within(spec, &turn, printed_on(spec, &turn, file))?;
+-    // Read once more at a band of its own size, which settles how loose
+-    // the bound is.
++    let first = printed_on(spec, &turn, file);
++    if dbg {
++        eprintln!("OWN off {first:?} at {:?}", clock.elapsed());
++    }
++    let within = lies_within(spec, &turn, first)?;
+     let off = crate::on_built::printed_within(spec, &turn, within)
+         .sup
+         .min(within);
+-    // The printed middle is `off` from the built curve at most, so the ball
+-    // about it stays in both tubes.
+     let shared = beside.min(-geom_core::interval::add_up(-round_built, off));
+     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
+-    if !(off <= beside && geom_brep::section_point_within(middle, shared, sa, sb)) {
++    let on = |k: &str| std::env::var_os(k).is_some();
++    let point = on("NOPT") || geom_brep::section_point_within(middle, shared, sa, sb);
++    if dbg {
++        eprintln!("OWN off {off:e} beside {beside:e} round {round_built:e} point {point} at {:?}", clock.elapsed());
++    }
++    if !(off <= beside && point) {
+         return None;
+     }
+     let zero = max_bound(off, file.band().zero());
+@@ -2360,6 +2377,13 @@ fn read_back(
+     }
+     let window = Some((spec.t0, spec.t1));
+     let past = beside.unwrap_or_else(|| file.band().escalate());
++    let past = if beside.is_some() && std::env::var_os("NOBACK").is_some() { f64::INFINITY } else { past };
++    if let (Some(a), true) = (off, beside.is_some() && std::env::var_os("FIX").is_some()) {
++        let a = max_bound(a, file.band().zero());
++        let on = crate::stand_off::stand_off((&spec.carrier, (spec.t0, spec.t1)), built.0, Some(built.1), a);
++        eprintln!("OWN edge {id} printed off the cut trim at {a:e}: {on:?}");
++        proved_off(id, if on.proved > a { on.proved } else { 0.0 }, file, || AgreesAt::NotOffered)?;
++    }
+     // A copy of the built spline to the digits printed, read at the same
+     // parameters: no farther than the move already certified by it.
+     if let (Curve3::Nurbs(on), Curve3::Nurbs(printed)) = (built.0, &spec.carrier)
+@@ -2375,6 +2399,10 @@ fn read_back(
+     let apart = beside
+         .and(off)
+         .map(|off| max_bound(off, file.band().zero()));
++    if let (Some(a), true) = (apart, std::env::var_os("OWN").is_some()) {
++        let b = crate::stand_off::stand_off(built, &spec.carrier, window, a);
++        eprintln!("OWN edge {id} back at {a:e}: {b:?}, off {off:?}");
++    }
+     let back = apart
+         .map(|apart| crate::stand_off::stand_off(built, &spec.carrier, window, apart))
+         .filter(|back| back.sup <= past)
+@@ -4058,6 +4086,94 @@ mod tests {
+         assert!(own(-1.0).is_none(), "the other piece");
+     }
+ 
++    /// REVIEW PROBE: a printed curve the long way round a loop, its ends
++    /// `gap` apart, which runs back on itself for `fold` at its middle.
++    #[test]
++    fn review_the_long_way_round_with_a_fold_at_its_middle() {
++        let tol = geom_core::Tol::witness();
++        let narrow: f64 = std::env::var("R").map_or(0.49, |r| r.parse().unwrap());
++        let eps: f64 = std::env::var("EIN").map_or(1e-6, |r| r.parse().unwrap());
++        let about = |axis, radius| Surface::Cylinder {
++            frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
++            radius: geom::Radius::fixture(radius, tol),
++        };
++        let walls = (about(Vec3::unit_y(), 0.5), about(Vec3::unit_x(), narrow));
++        let at = |a: f64| {
++            let (z, y) = a.sin_cos();
++            let (z, y) = (narrow * z, narrow * y);
++            Point3::new((0.25 - z * z).sqrt(), y, z)
++        };
++        let tau = core::f64::consts::TAU;
++        let ring: Vec<_> = (0..1024).map(|k| at(tau * f64::from(k) / 1024.0)).collect();
++        let built = Curve3::Periodic(std::sync::Arc::new(
++            geom::PeriodicNurbs3::interpolate(&ring).unwrap(),
++        ));
++        for start in [0.3, 1.2] {
++            for gap in [3e-2, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4] {
++                for fold in [0.0, 1e-5, 1e-4] {
++                    let (from, to) = (start + gap, start + tau);
++                    let mid = 0.5 * (from + to);
++                    let h = tau / 1024.0;
++                    let mut half = vec![];
++                    let mut x = 1.0 * h;
++                    while fold > 0.0 && x > 4.0 * fold {
++                        half.push(x);
++                        x *= 0.6;
++                    }
++                    let n = ((mid - from) / h) as u32;
++                    let mut ts: Vec<f64> = (0..n)
++                        .map(|k| from + (mid - h * 1.5 - from) * f64::from(k) / f64::from(n - 1))
++                        .collect();
++                    ts.extend(half.iter().map(|x| mid - x));
++                    if fold > 0.0 {
++                        ts.extend([mid + fold, mid - fold]);
++                    } else {
++                        ts.push(mid);
++                    }
++                    let mirror: Vec<f64> = ts
++                        .iter()
++                        .rev()
++                        .map(|t| 2.0 * mid - t)
++                        .skip(if fold > 0.0 { 2 } else { 1 })
++                        .collect();
++                    ts.extend(mirror);
++                    let points: Vec<_> = ts.iter().map(|&t| at(t)).collect();
++                    let printed = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
++                    let mut spec = arc_edge(0.0, 1.0);
++                    (spec.t0, spec.t1) = printed.domain();
++                    spec.carrier = Curve3::Nurbs(std::sync::Arc::new(printed));
++                    let file = FileBand::test(eps);
++                    let same = matches!(spec.start == spec.end, true);
++                    let own = own_piece(&spec, (&walls.0, &walls.1), &built, file);
++                    let Some(own) = own else {
++                        let c = match &spec.carrier { Curve3::Nurbs(n) => n.clone(), _ => unreachable!() };
++                        let why = geom_brep::analytic_tube_radius(&c, (spec.t0, spec.t1), &walls.0, &walls.1, file.band());
++                        println!("start {start} gap {gap:e} fold {fold:e}: not own ({why:?})");
++                        continue;
++                    };
++                    let run = running_within(7, built.clone(), &spec, (file, own.feet)).unwrap();
++                    let Curve3::Periodic(p) = run else { panic!() };
++                    let turn = opened(7, &p, &spec, (file, own.feet, crate::stand_off::tubes)).unwrap();
++                    let turn = Curve3::Nurbs(std::sync::Arc::new(turn));
++                    let ends = (spec.carrier.eval(spec.t0), spec.carrier.eval(spec.t1));
++                    let cut = params(7, turn, ends, false, false, (tol, file));
++                    let (c, t0, t1) = match cut {
++                        Ok(c) => c,
++                        Err(e) => { println!("start {start} gap {gap:e} fold {fold:e} same {same}: params {}", e.render()); continue; }
++                    };
++                    let len: f64 = (0..1000).map(|k| {
++                        let at = |k: u32| c.eval(t0 + (t1 - t0) * f64::from(k) / 1000.0);
++                        at(k).distance(at(k + 1))
++                    }).sum();
++                    let new = read_back(7, &spec, (&c, (t0, t1)), (Some(own.off), Some(own.beside)), file);
++                    let old = read_back(7, &spec, (&c, (t0, t1)), (Some(own.off), None), file);
++                    println!("start {start} gap {gap:e} fold {fold:e}: off {:e} tube {:e} built length {len:.6} new {:?} old {:?}",
++                        own.off, own.beside, new.map_err(|e| e.render()), old.is_ok());
++                }
++            }
++        }
++    }
++
+     /// **A marched loop is cut clear of its edge, and not at all where the
+     /// search for the edge's ends ran out**: the turn that holds an arc
+     /// across the loop's start starts half round from it. Red if a search
+diff --git a/crates/step-import/tests/review_11709.rs b/crates/step-import/tests/review_11709.rs
+new file mode 100644
+index 000000000..a6ee6a942
+--- /dev/null
++++ b/crates/step-import/tests/review_11709.rs
+@@ -0,0 +1,212 @@
++//! Review probes for PR 11709. Driven by env: see each test.
++#![allow(clippy::all, clippy::pedantic, warnings)]
++use geom::Curve3;
++use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
++use step_import::{ImportOptions, NormalizationKind, StepImport, import_step};
++use sweep::Revolution;
++use sweep::test_support as ts;
++use topo::{AtRestBody, Body, BooleanResult};
++
++fn tol() -> Tol { Tol::witness() }
++fn at_rest(b: &Body<f64>) -> AtRestBody<f64> {
++    topo::test_support::finished("probe", b.clone(), tol())
++}
++fn var(k: &str) -> Option<String> { std::env::var(k).ok() }
++fn solid(r0: f64, r1: f64, half: f64) -> AtRestBody<f64> {
++    let outline = [(0.0, -half), (r0, -half), (r1, half), (0.0, half)];
++    let corners = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
++    at_rest(&ts::revolved_about_y(corners, Revolution::Full, tol()))
++}
++fn moved(b: &AtRestBody<f64>, axis: Vec3<f64>, deg: f64) -> AtRestBody<f64> {
++    if deg == 0.0 { return b.clone(); }
++    let t = Affine3::rotation_about_axis(Point3::origin(), axis, deg.to_radians());
++    let t = geom_core::test_support::rigid(&t, tol());
++    at_rest(&topo::transform_rigid(b, &t).unwrap())
++}
++fn shifted(b: &AtRestBody<f64>, z: f64) -> AtRestBody<f64> {
++    if z == 0.0 { return b.clone(); }
++    let t = Affine3::translation(Vec3::new(0.0, 0.0, z));
++    let t = geom_core::test_support::rigid(&t, tol());
++    at_rest(&topo::transform_rigid(b, &t).unwrap())
++}
++fn vol(b: &Body<f64>) -> (f64, f64) {
++    let r = topo::test_support::pinned_volume("probe", &at_rest(b), tol());
++    (r.volume, r.volume_pad)
++}
++/// CASE="r0a r1a r0b r1b angle offset spinA spinB", OUT=file: unite, export.
++#[test]
++fn make() {
++    let Some(case) = var("CASE") else { return };
++    let v: Vec<f64> = case.split_whitespace().map(|x| x.parse().unwrap()).collect();
++    let y = Vec3::new(0.0, 1.0, 0.0);
++    let z = Vec3::new(0.0, 0.0, 1.0);
++    let a = moved(&solid(v[0], v[1], 1.5), y, v[6]);
++    let b = shifted(&moved(&moved(&solid(v[2], v[3], 1.5), y, v[7]), z, v[4]), v[5]);
++    let op = var("OP").unwrap_or("union".into());
++    let t = std::time::Instant::now();
++    let got = match op.as_str() {
++        "cut" => topo::subtract(&a, &b, tol()),
++        "meet" => topo::intersect(&a, &b, tol()),
++        _ => topo::union(&a, &b, tol()),
++    };
++    match got {
++        Ok(BooleanResult::Body(r)) => {
++            let body = (*r.body).clone();
++            let text = step_export::step_string(&at_rest(&body), &step_export::StepOptions::default(), tol()).unwrap();
++            std::fs::write(var("OUT").unwrap(), text).unwrap();
++            let (vv, p) = vol(&body);
++            println!("MADE {:.1?} edges {} verts {} vol {vv:.17e} pad {p:e}", t.elapsed(), body.edges().count(), body.vertices().count());
++        }
++        Ok(o) => println!("MADE-NONE {:.80}", format!("{o:?}")),
++        Err(e) => println!("MADE-ERR {:.200}", format!("{e:?}")),
++    }
++}
++/// FILES="a b c": read each.
++#[test]
++fn readall() {
++    let Some(files) = var("FILES") else { return };
++    for f in files.split_whitespace() {
++        let text = std::fs::read_to_string(f).unwrap();
++        let t = std::time::Instant::now();
++        let got = import_step(&text, &ImportOptions::default(), tol());
++        let el = t.elapsed();
++        match got {
++            Ok(StepImport::Solid { body, normalizations, .. }) => {
++                let body = body.into_body();
++                let m = normalizations.iter().filter_map(|n| match n.kind {
++                    NormalizationKind::CarrierBuilt { moved_by } => Some(moved_by), _ => None }).fold(0.0, f64::max);
++                let (vv, p) = vol(&body);
++                println!("READ {f} OK {el:.1?} edges {} verts {} vol {vv:.17e} pad {p:e} moved {m:e}", body.edges().count(), body.vertices().count());
++            }
++            Ok(o) => println!("READ {f} OTHER {:.80}", format!("{o:?}")),
++            Err(e) => println!("READ {f} REFUSED {el:.1?} {}", e.render().replace('\n', " ")),
++        }
++    }
++}
++/// OUT, OFF, FOLD, PLUG: a rod of 0.5 about y united with one of 0.4 about x,
++/// `OFF` up, so the walls meet in one loop; a plug cut out at a point of the
++/// loop, so the loop is left as one long edge with its ends a few
++/// millimetres apart. Written as it is, and with the long edge printed to
++/// run back on itself for `FOLD` metres at its middle.
++#[test]
++fn plugged() {
++    let Some(out) = var("OUT") else { return };
++    let num = |k: &str, d: f64| var(k).map_or(d, |x| x.parse().unwrap());
++    let (off, fold, plug) = (num("OFF", 0.1001), num("FOLD", 1e-5), num("PLUG", 0.0065));
++    let (ra, rb) = (0.5, 0.4);
++    let y = Vec3::new(0.0, 1.0, 0.0);
++    let z = Vec3::new(0.0, 0.0, 1.0);
++    // The seam of the wide rod crosses the loop twice, `2·HALF` apart, about
++    // the loop's lowest point.
++    let h = num("HALF", 0.005);
++    let zt = off - (rb * rb - h * h).sqrt();
++    let xt = (ra * ra - zt * zt).sqrt();
++    let a = moved(&solid(ra, ra, 1.5), y, (-zt / ra).asin().to_degrees());
++    let b = shifted(&moved(&moved(&solid(rb, rb, 1.5), y, -90.0), z, 90.0), off);
++    let BooleanResult::Body(u) = topo::union(&a, &b, tol()).unwrap() else { panic!() };
++    let at = Point3::new(xt, 0.0, zt);
++    let t = geom_core::test_support::rigid(&Affine3::translation(at - Point3::origin()), tol());
++    let tool = at_rest(&topo::transform_rigid(&solid(plug, plug, plug), &t).unwrap());
++    let body = if plug > 0.0 {
++        match topo::subtract(&at_rest(&u.body), &tool, tol()) {
++            Ok(BooleanResult::Body(r)) => (*r.body).clone(),
++            other => { println!("PLUG {:.300}", format!("{other:?}")); return; }
++        }
++    } else { (*u.body).clone() };
++    let (vv, p) = vol(&body);
++    println!("MADE edges {} verts {} vol {vv:.15e} pad {p:e}", body.edges().count(), body.vertices().count());
++    let text = step_export::step_string(&at_rest(&body), &step_export::StepOptions::default(), tol()).unwrap();
++    std::fs::write(&out, &text).unwrap();
++    let mut best = (0.0, None);
++    for (_, e) in body.edges() {
++        if let Some(topo::CurveGeom::Certified(c)) = body.get_curve_geom(e.curve)
++            && let Curve3::Nurbs(n) = c.carrier()
++        {
++            let (lo, hi) = c.params();
++            let l: f64 = (0..4000).map(|k| {
++                let at = |k: usize| n.eval(lo + (hi - lo) * k as f64 / 4000.0);
++                at(k).distance(at(k + 1))
++            }).sum();
++            println!("EDGE length {l:.6} controls {} ends {:?} {:?}", n.control().len(), n.eval(lo), n.eval(hi));
++            if l > best.0 { best = (l, Some((n.clone(), lo, hi))); }
++        }
++    }
++    let (_, Some((n, lo, hi))) = best else { return };
++    // Points of the exact section, thrice a span of the carrier's.
++    let onto = |mut p: Point3<f64>| {
++        for _ in 0..6 {
++            let f = [p.x * p.x + p.z * p.z - ra * ra, p.y * p.y + (p.z - off).powi(2) - rb * rb];
++            let g = [[2.0 * p.x, 0.0, 2.0 * p.z], [0.0, 2.0 * p.y, 2.0 * (p.z - off)]];
++            let d = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
++            let (m, k, q) = (d(g[0], g[0]), d(g[0], g[1]), d(g[1], g[1]));
++            let det = m * q - k * k;
++            let s = [(f[0] * q - f[1] * k) / det, (m * f[1] - k * f[0]) / det];
++            let s = |i: usize| s[0] * g[0][i] + s[1] * g[1][i];
++            p = Point3::new(p.x - s(0), p.y - s(1), p.z - s(2));
++        }
++        p
++    };
++    let mut knots: Vec<f64> = n.knot_values().breakpoints().filter(|&k| lo < k && k < hi).collect();
++    knots.insert(0, lo);
++    knots.push(hi);
++    let mut us: Vec<f64> = vec![];
++    for w in knots.windows(2) {
++        for k in 0..3 { us.push(w[0] + (w[1] - w[0]) * f64::from(k) / 3.0); }
++    }
++    us.push(hi);
++    let mut run = vec![0.0];
++    for w in us.windows(2) { run.push(run[run.len() - 1] + n.eval(w[0]).distance(n.eval(w[1]))); }
++    let half = run[run.len() - 1] / 2.0;
++    let i = run.iter().position(|&r| r > half).unwrap();
++    let mid = us[i - 1] + (us[i] - us[i - 1]) * (half - run[i - 1]) / (run[i] - run[i - 1]);
++    let speed = (run[i] - run[i - 1]) / (us[i] - us[i - 1]);
++    let h = (us[i] - us[i - 1]);
++    let mut ts: Vec<f64> = us.iter().copied().filter(|&u| u < mid - 1.2 * h).collect();
++    let f = fold / speed;
++    if f > 0.0 {
++        let mut x = h;
++        let mut near = vec![];
++        while x > 4.0 * f { near.push(x); x *= 0.6; }
++        ts.extend(near.iter().map(|x| mid - x));
++        ts.extend([mid + f, mid - f]);
++        ts.extend(near.iter().rev().map(|x| mid + x));
++    } else { ts.extend([mid - h / 2.0, mid, mid + h / 2.0]); }
++    ts.extend(us.iter().copied().filter(|&u| u > mid + 1.2 * h));
++    let last = ts.len() - 1;
++    let points: Vec<_> = ts.iter().enumerate().map(|(k, &t)| {
++        let p = n.eval(t);
++        if k == 0 || k == last { p } else { onto(p) }
++    }).collect();
++    let new = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
++    // Swapped into the file for the spline of as many controls and one start.
++    let c0 = n.control()[0];
++    let start = format!("({:?}, {:?}, {:?})", c0.x, c0.y, c0.z);
++    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
++    let k = lines.iter().position(|l| {
++        l.contains("B_SPLINE_CURVE_WITH_KNOTS") && {
++            let from = l.find("(#").unwrap() + 1;
++            let to = from + l[from..].find(')').unwrap();
++            let ids: Vec<&str> = l[from..to].split(", ").collect();
++            ids.len() == n.control().len()
++                && text.lines().any(|q| q.starts_with(&format!("{} = CARTESIAN_POINT", ids[0])) && q.contains(&start[1..start.len() - 1]))
++        }
++    }).expect("the edge's spline");
++    let id = lines[k].split(" = ").next().unwrap().to_owned();
++    let mut ids = vec![];
++    let mut extra = vec![];
++    for (j, c) in new.control().iter().enumerate() {
++        extra.push(format!("#{} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));", 900000 + j, c.x, c.y, c.z));
++        ids.push(format!("#{}", 900000 + j));
++    }
++    let raw = new.knots_f64_interim().knots().to_vec();
++    let (mut ks, mut ms): (Vec<f64>, Vec<u32>) = (vec![], vec![]);
++    for u in raw {
++        if ks.last() == Some(&u) { *ms.last_mut().unwrap() += 1; } else { ks.push(u); ms.push(1); }
++    }
++    let list = |v: Vec<String>| v.join(", ");
++    lines[k] = format!("{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), .UNSPECIFIED.);",
++        list(ids), list(ms.iter().map(u32::to_string).collect()), list(ks.iter().map(|k| format!("{k:?}")).collect()));
++    lines.splice(k..k, extra);
++    std::fs::write(format!("{out}.fold"), lines.join("\n") + "\n").unwrap();
++    println!("FOLDED {} controls", new.control().len());
++}
