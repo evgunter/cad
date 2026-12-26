@@ -308,10 +308,12 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
     let face = final_table
         .iter()
         .find_map(|(n, e)| {
-            (n.kind == EntityKind::Face && matches!(e, editor_core::names::Entry::Unique(_)))
-                .then(|| n.clone())
+            (n.kind == EntityKind::Face
+                && n.node == d.final_node
+                && matches!(e, editor_core::names::Entry::Unique(_)))
+            .then(|| n.clone())
         })
-        .expect("final die table has a unique face");
+        .expect("the final node mints a face");
     let doc = set(
         d.doc,
         body.clone(),
