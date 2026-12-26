@@ -492,7 +492,7 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a section across its face a hole lies on",
     ),
     (
-        crate::splitting::SplitFinishRead::ShellSide.erased(),
+        crate::rows::SplitFinishRead::ShellSide.erased(),
         "which side of the splitting plane a part lies on",
     ),
     (

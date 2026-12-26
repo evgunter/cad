@@ -119,20 +119,10 @@ use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
 use crate::live::{BoundaryMember, proven};
+use crate::rows::SplitFinishRead;
 use crate::unresolved::Unresolved;
 use geom::Surface;
 use geom_core::Tol;
-
-geom_core::decisions! {
-    /// Which side of the split plane a curved edge is on.
-    pub enum SplitFinishRead {
-        /// Which side the edge's middle is on.
-        EdgeSide,
-        /// Which side of the plane a shell that no section touches lies on,
-        /// asked of its vertices and curved edges together.
-        ShellSide,
-    }
-}
 
 /// One side of a split result: a real body, or the typed empty side
 /// (the plane missed the material on that side entirely — never an
@@ -4135,7 +4125,7 @@ mod whole_body_side_rows {
         };
         assert_eq!(
             diag.predicate,
-            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.erased()),
+            Some(crate::rows::SplitFinishRead::EdgeSide.erased()),
             "{diag:?}"
         );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);

@@ -564,6 +564,17 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
+    /// Which side of the split plane what no section touches is on.
+    pub enum SplitFinishRead {
+        /// Which side the edge's middle is on.
+        EdgeSide,
+        /// Which side of the plane a shell that no section touches lies on,
+        /// asked of its vertices and curved edges together.
+        ShellSide,
+    }
+}
+
+geom_core::decisions! {
     /// How an edge riding a face is cut into it.
     pub enum SlitRead {
         /// Which side of a pole a cut closes on.
