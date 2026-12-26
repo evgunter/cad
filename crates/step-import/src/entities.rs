@@ -3692,7 +3692,8 @@ const ASSEMBLY_COPIES: Cap = Cap::new(
 /// A copy has one placement for each level above it, so few copies far
 /// down cost as many copies near the root do. Each is composed, in some 100
 /// ns (a release build), and is held in the copy's record in 32 bytes
-/// ([`crate::PlacedInstance::within`]), so the size is 128 MB of them. No
+/// ([`crate::PlacedInstance::within`]), which the import holds once, so the
+/// size is 128 MB of them. No
 /// assembly that is worth reading nears it: 2¹⁶ copies reach it at 64
 /// levels.
 // work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)

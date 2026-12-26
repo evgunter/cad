@@ -72,7 +72,7 @@ use crate::adopt;
 use crate::build::Shell;
 use crate::entities::{SolidRecord, SolidSpec};
 use crate::error::StepImportError;
-use crate::origin::{EdgeOrigin, FaceOrigin, SolidOrigins, shell_origins};
+use crate::origin::{Divided, EdgeOrigin, FaceOrigin, SolidOrigins, shell_origins};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 use geom_core::{FileCoincidence, Tol};
 
@@ -925,10 +925,11 @@ struct Realized {
 }
 
 impl Realized {
-    /// What each body cell is of the file ([`crate::origin`]).
-    fn origins(&self, solid: &SolidSpec) -> Result<SolidOrigins, StepImportError> {
+    /// What each body cell is of the file ([`crate::origin`]), and what the
+    /// import divided to make them.
+    fn origins(&self, solid: &SolidSpec) -> Result<(SolidOrigins, Divided), StepImportError> {
         let of = shell_origins(solid)?;
-        Ok(SolidOrigins {
+        let origins = SolidOrigins {
             faces: self
                 .faces
                 .iter()
@@ -945,7 +946,8 @@ impl Realized {
                 .iter()
                 .map(|(&key, id)| (key, of.vertices[id].clone()))
                 .collect(),
-        })
+        };
+        Ok((origins, of.divided))
     }
 }
 
@@ -1040,8 +1042,9 @@ fn build_one_shell(
     let mut door = body.begin_surgery();
     let realized = assemble_solid(&mut door, &shell, tol, band, file)?;
     door.sweep_and_close();
-    let mut origins = realized.origins(solid)?;
+    let (mut origins, divided) = realized.origins(solid)?;
     moves.extend(merge(&mut body, solid.id, &mut origins, tol, file)?);
+    origins.settle(&divided)?;
     Ok(Built {
         body,
         origins,
@@ -1102,7 +1105,7 @@ fn merge(
     };
     let mut moves = Vec::new();
     for group in &outcome.groups {
-        origins.merge(group);
+        origins.merge(solid, group)?;
         let Some(face) = origins.least_face([group.kept]) else {
             return Err(unassembled);
         };
@@ -1126,7 +1129,7 @@ fn merge(
         // A later join may kill this one's kept edge (a chain of joins
         // along one carrier): the record is keyed by the edge that
         // survives them all.
-        origins.join(j);
+        origins.join(solid, j)?;
         let survivor = topo::joined_edge(&joins[i + 1..], j.kept);
         let sides = body
             .get_edge(survivor)

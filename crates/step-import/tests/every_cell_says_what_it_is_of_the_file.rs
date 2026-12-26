@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use geom_core::{Point3, Tol, Vec3};
 use step_import::{
     CellOrigins, Division, EdgeOrigin, EdgeSource, FaceOrigin, FaceSource, ImportOptions,
-    KnotDirection, KnotSide, PlacedInstance, SingularPoint, StepImport, VertexOrigin, WholeEdge,
-    import_step,
+    KnotDirection, KnotLine, KnotSide, PlacedInstance, SingularPoint, SolidCopy, StepImport,
+    VertexOrigin, WholeEdge, import_step,
 };
 use topo::Body;
 
@@ -203,6 +203,28 @@ impl Tally {
     }
 }
 
+/// The ends that `sources` leave open on each edge they are of, where a
+/// piece ends and no other of the same edge goes on: none for a whole edge.
+/// So it is the same however many pieces a run of the edge is told in.
+type Open = BTreeMap<WholeEdge, [BTreeSet<VertexOrigin>; 2]>;
+
+fn open_ends<'a>(sources: impl Iterator<Item = &'a EdgeSource>) -> Open {
+    let mut all = Open::new();
+    for source in sources {
+        let [starts, ends] = all.entry(source.whole().clone()).or_default();
+        if let EdgeSource::Piece { ends: said, .. } = source {
+            starts.insert(said[0].clone());
+            ends.insert(said[1].clone());
+        }
+    }
+    for [starts, ends] in all.values_mut() {
+        let met: BTreeSet<_> = starts.intersection(ends).cloned().collect();
+        starts.retain(|v| !met.contains(v));
+        ends.retain(|v| !met.contains(v));
+    }
+    all
+}
+
 /// One imported file, judged.
 struct Judge<'a> {
     file: &'a Entities,
@@ -291,6 +313,41 @@ impl Judge<'_> {
         }
     }
 
+    /// An edge that divides another ends on the point where it does.
+    fn divided_by(&self, vertex: topo::VertexKey, at: &Division) {
+        let ends_here = |edge: &topo::Edge| {
+            [edge.he_plus, edge.he_minus]
+                .iter()
+                .any(|&half| self.body.get_half_edge(half).unwrap().start == vertex)
+        };
+        let divides = |of: &WholeEdge| match (at, of) {
+            (Division::Seam { face }, WholeEdge::Seam { face: seamed }) => face == seamed,
+            (
+                Division::Wrap { face, to },
+                WholeEdge::Wrap {
+                    face: wrapped,
+                    to: point,
+                },
+            ) => (face, to) == (wrapped, point),
+            (Division::KnotLine { line, .. }, WholeEdge::KnotLine { line: along, .. }) => {
+                line == along
+            }
+            _ => false,
+        };
+        assert!(
+            matches!(at, Division::CurveKnot { .. })
+                || self
+                    .body
+                    .edges()
+                    .filter(|(_, edge)| ends_here(edge))
+                    .any(|(key, _)| {
+                        let origin = &self.origins.edge(key).unwrap().origin;
+                        origin.sources().any(|source| divides(source.whole()))
+                    }),
+            "nothing of {at:?} ends where it divides an edge"
+        );
+    }
+
     fn vertices(&mut self) {
         for (key, _) in self.body.vertices() {
             let placed = self.origins.vertex(key).expect("answered");
@@ -324,6 +381,7 @@ impl Judge<'_> {
                     self.tally.count("vertex singular");
                 }
                 VertexOrigin::Division { edge, at } => {
+                    self.divided_by(key, at);
                     if let WholeEdge::Stated(id) = *edge {
                         let curve = references(&self.file.0[&id].args)[2];
                         self.lies_on(i, curve, &[p], "division measured");
@@ -364,7 +422,7 @@ impl Judge<'_> {
             let ends = [end(edge.he_plus), end(edge.he_minus)];
             let inside = samples(self.body, edge.curve);
             for source in placed.origin.sources() {
-                let (EdgeSource::Whole(of) | EdgeSource::Piece { of, .. }) = source;
+                let of = source.whole();
                 self.whole(i, of);
                 if let WholeEdge::Stated(id) = *of
                     && matches!(placed.origin, EdgeOrigin::Of(_))
@@ -386,8 +444,20 @@ impl Judge<'_> {
                         said.reverse();
                     }
                     let turned = [said[1].clone(), said[0].clone()];
-                    assert!(ends == said || ends == turned, "edge #{id}");
+                    // A closed edge that import divided and joined again can
+                    // close at the division, its own vertex gone.
+                    let closed_elsewhere = said[0] == said[1]
+                        && ends[0] == ends[1]
+                        && matches!(&ends[0], VertexOrigin::Division { edge, .. }
+                            if *edge == WholeEdge::Stated(*id));
+                    assert!(
+                        ends == said || ends == turned || closed_elsewhere,
+                        "edge #{id}"
+                    );
                     self.tally.count("edge stated");
+                    if closed_elsewhere {
+                        self.tally.count("a closed edge that closes at a division");
+                    }
                 }
                 EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::KnotLine { ends: said, .. })) => {
                     assert_eq!(&ends, &**said);
@@ -425,6 +495,36 @@ impl Judge<'_> {
         }
     }
 
+    /// `borders` and `keeps`, what the piece `face` is told by, are all that
+    /// lies round it, and nothing else.
+    fn all_round(
+        &self,
+        face: topo::FaceKey,
+        borders: &BTreeSet<(KnotLine, KnotSide)>,
+        keeps: &BTreeSet<EdgeSource>,
+    ) {
+        let mut round = BTreeSet::new();
+        for (lk, _, _) in self.body.face(face).unwrap().loops() {
+            let topo::LoopBoundary::Cycle { first } = self.body.get_loop(lk).unwrap().boundary
+            else {
+                continue;
+            };
+            for half in self.body.loop_cycle(first).unwrap() {
+                let edge = self.body.get_half_edge(half).unwrap().edge;
+                round.extend(self.origins.edge(edge).unwrap().origin.sources().cloned());
+            }
+        }
+        let line = |source: &EdgeSource| match source.whole() {
+            WholeEdge::KnotLine { line, .. } => Some(*line),
+            _ => None,
+        };
+        let lines: BTreeSet<KnotLine> = round.iter().filter_map(line).collect();
+        let said: BTreeSet<KnotLine> = borders.iter().map(|&(line, _)| line).collect();
+        assert_eq!(said, lines, "the lines round a piece");
+        let edges = open_ends(round.iter().filter(|source| line(source).is_none()));
+        assert_eq!(open_ends(keeps.iter()), edges, "the edges round a piece");
+    }
+
     fn faces(&mut self) {
         for (key, _) in self.body.faces() {
             let placed = self.origins.face(key).expect("answered");
@@ -456,8 +556,10 @@ impl Judge<'_> {
                         assert_eq!(end, knots[line.knot], "{line:?} {side:?} {held:?}");
                         self.tally.count("side of a knot line measured");
                     }
-                    for kept in keeps {
-                        let (EdgeSource::Whole(edge) | EdgeSource::Piece { of: edge, .. }) = kept;
+                    if matches!(placed.origin, FaceOrigin::Of(_)) {
+                        self.all_round(key, borders, keeps);
+                    }
+                    for edge in keeps.iter().map(EdgeSource::whole) {
                         self.whole(i, edge);
                         assert!(self.bounds(edge, *of), "{edge:?} of #{of}");
                     }
@@ -476,7 +578,7 @@ impl Judge<'_> {
                     let answer = self.origins.edge(edge).unwrap();
                     assert_eq!(answer.instance, i, "a face and its edge");
                     for source in answer.origin.sources() {
-                        let (EdgeSource::Whole(of) | EdgeSource::Piece { of, .. }) = source;
+                        let of = source.whole();
                         assert!(
                             records.iter().any(|&id| self.bounds(of, id)),
                             "{of:?} round {records:?}"
@@ -580,6 +682,8 @@ fn judge(text: &str, options: &ImportOptions, tally: &mut Tally) -> Option<()> {
     judge.vertices();
     judge.edges();
     judge.faces();
+    let copies: BTreeSet<SolidCopy> = instances.iter().map(PlacedInstance::copy).collect();
+    assert_eq!(copies.len(), instances.len(), "one copy, one scope");
     let counts = topo::test_support::arena_counts(&body);
     assert_eq!(
         (counts.faces, counts.edges, counts.vertices),
@@ -603,6 +707,18 @@ fn judge(text: &str, options: &ImportOptions, tally: &mut Tally) -> Option<()> {
         None
     );
     Some(())
+}
+
+/// What `text` imports to: the origins and the instances of its solids.
+fn solid(text: &str) -> (CellOrigins, Vec<PlacedInstance>) {
+    let read = import_step(text, &ImportOptions::default(), Tol::witness()).unwrap();
+    let StepImport::Solid {
+        origins, instances, ..
+    } = read
+    else {
+        panic!("a solid")
+    };
+    (origins, instances)
 }
 
 /// Every STEP file under `dir`.
@@ -662,6 +778,66 @@ fn a_body_divided_at_its_knots_is_answered() {
     );
 }
 
+/// A face whose knot lines each cross one of its edges twice. Both of its
+/// lines and all of its stretches tell its pieces apart: the cap below the
+/// first line, the band between, and the two corners above the second.
+#[test]
+fn a_piece_states_every_line_and_every_stretch() {
+    let [path] = fixtures(["c0-knot/line_crosses_twice.step"]);
+    sweep(
+        std::slice::from_ref(&path),
+        &["face a piece", "a line's later crossing"],
+    );
+    let (origins, _) = solid(&std::fs::read_to_string(path).unwrap());
+    let mut pieces: Vec<(Vec<usize>, usize)> = origins
+        .faces()
+        .filter_map(|(_, o)| match &o.origin {
+            FaceOrigin::Of(FaceSource::Piece { borders, keeps, .. }) => {
+                Some((borders.iter().map(|(l, _)| l.knot).collect(), keeps.len()))
+            }
+            _ => None,
+        })
+        .collect();
+    pieces.sort();
+    let both = vec![1, 2];
+    assert_eq!(
+        pieces,
+        [(vec![1], 1), (both, 5), (vec![2], 2), (vec![2], 2)]
+    );
+}
+
+/// A bore's rim that import divides where a neighbour's seam ends on it, and
+/// joins again across the vertex the file states: it is the file's edge.
+#[test]
+fn an_edge_divided_and_joined_again_is_the_files_edge() {
+    let [path] = fixtures(["band/band_a180.stp"]);
+    let (origins, _) = solid(&std::fs::read_to_string(path).unwrap());
+    for id in [117, 127] {
+        let whole = EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::Stated(id)));
+        let so = origins.edges().filter(|(_, o)| o.origin == whole);
+        assert_eq!(so.count(), 1, "#{id}");
+    }
+}
+
+/// The part's representation is placed by #418 in one that #445 and #454
+/// place, in one that #459 and #468 place. Each copy says its holders from
+/// the nearest out.
+#[test]
+fn holders_are_the_nearest_first() {
+    let [path] = fixtures(["nested/two_levels.step"]);
+    let (_, instances) = solid(&std::fs::read_to_string(path).unwrap());
+    let held: BTreeSet<Vec<u64>> = instances
+        .iter()
+        .map(PlacedInstance::copy)
+        .filter(|copy| copy.solid == 162 && copy.relationship == Some(418))
+        .map(|copy| copy.within)
+        .collect();
+    let through = [[445, 459], [445, 468], [454, 459], [454, 468]];
+    let mut want = BTreeSet::from(through.map(Vec::from));
+    want.insert(vec![477]);
+    assert_eq!(held, want);
+}
+
 /// Every STEP file in the tree.
 #[test]
 fn every_cell_of_every_file_is_answered() {
@@ -716,13 +892,14 @@ fn sweep(files: &[PathBuf], kinds: &[&str]) {
 }
 
 /// The kinds of answer that the tree's files give between them.
-const KINDS: [&str; 19] = [
+const KINDS: [&str; 21] = [
     "side of a knot line measured",
     "face stated",
     "face a piece",
     "face merged",
     "face measured",
     "edge stated",
+    "a closed edge that closes at a division",
     "edge a piece",
     "edge joined",
     "edge a seam",
@@ -734,6 +911,7 @@ const KINDS: [&str; 19] = [
     "vertex singular",
     "division at a curve's knot",
     "division at a knot line",
+    "a line's later crossing",
     "division at a seam",
     "division at a wrap edge",
 ];
