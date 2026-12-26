@@ -23,7 +23,12 @@ main refuses now build, each at its closed-form volume and passing tier 3.
   trees. The integral was wrong: it missed the height where the slab's side
   crosses the tube. With that height in, all seven poses agree to the digits
   printed (`plane-ring-volumes.py`).
-- MAJOR 1's two poses build at every offset that I had named.
+- MAJOR 1's two poses build in every draw (522 results): misses of 3 and 9 ε,
+  axes 3 ε apart, and offsets between and past those.
+- Two other poses whose faces stand clear still refuse, as on main: a ball by
+  the upper part of a cone it would sit in, and some half rings by a ball.
+  Where main said `Escalated` at the glue door, 78 results at 1e-9 now reach a
+  later step and refuse there.
 
 **2. Nested tori: holds.** The circle lies on one wall and within the miss of
 the other, 0.95 ε at most, in both orders at the three ε. Tubes ran from 0.5 m
@@ -54,13 +59,14 @@ that a ring's radius away.
 ## NOTE
 
 1. **One kind of new build is not in the body.** A plane that cuts through a
-   ring and is turned off square by 1 to 9 ε refused on main and builds now,
+   ring and is turned off square by 1 or 3 ε, or has the ring's axis 3 ε off its
+   own, refused on main and builds now,
    since the ring's top is not at the plane. The volumes are right.
 2. **"Stand apart by more than the band" holds only for a pair near touching**
    (`boolean/mod.rs`, `both_reach_a_touch`; `coaxial.rs`,
    `coaxial_touch_sites`). A pair undecided for its axes alone can cross far
    from every site: axes 3 ε apart, walls 1e4 ε into each other, 26 sampled
-   points of about 1.6 million at 1e-6. Nothing goes wrong, because the
+   points of about 1.8 million at 1e-6. Nothing goes wrong, because the
    section then reads the crossing. DEMONSTRATED, sure.
 3. **`touch_inside` now asks whether a stretch holds an end also where no
    curve was glued** (`reduce.rs:3175`). Main went straight to asking whether

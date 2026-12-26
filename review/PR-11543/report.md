@@ -117,7 +117,7 @@ None from the row. NOTE 1 is a gain that the body leaves out.
 
 ## What I executed
 
-A unit probe of `iso_of_wall` (62 pairs of walls, 1e-9); 64 lofts with curved
+A unit probe of `iso_of_wall` (59 readings, 1e-9); 64 lofts with curved
 middle rings (1e-9); the moved and re-timed files (three ε); the cut prisms on
 both trees (1e-9); the 147 committed files on both trees; the suites in the
 table. Not run: mutants, clippy, the other crates. Straight sides moved were
