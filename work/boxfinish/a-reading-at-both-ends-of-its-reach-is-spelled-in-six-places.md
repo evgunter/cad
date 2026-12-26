@@ -70,7 +70,7 @@ lies in a side of the band whose two edges answer differently.
   slack hides that answer. Its slack is no reach that goes to none, so nothing
   under it is final.
 
-`within_span` and `clear_of` read two meters, and `curve_pair::arcs_run`
+`within_span` and `clear_of` read two meters, and `curve_pair::runs_along`
 `run_of` two lengths, one from below and one from above. None is one value at
 both its ends. (`run_of` was also final on the first of those lengths alone,
 which grows on a smaller box; its own lane cures that as it rewrites it.)

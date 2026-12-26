@@ -264,10 +264,10 @@ fn a_moved_body_and_its_mirror_image_turn_the_same() {
     let (doc, copy) = fixture::in_world(
         doc,
         pocket,
-        &editor_core::Frame {
-            columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-            translation: [310.3, -120.7, 77.1],
-        },
+        &editor_core::test_support::pose(
+            [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+            [310.3, -120.7, 77.1],
+        ),
     );
     let ev = eval::<f64>(&doc);
     for at in [pocket, image, copy] {
@@ -288,11 +288,11 @@ fn a_box_scalar_answers_as_f64_does() {
     }
 }
 
-/// **A box scalar's leaf is finished once for the question**, not once an
-/// edge.
+/// **The question finishes nothing at a box scalar**: the body that the
+/// value holds is finished, and keeps each edge's class.
 #[test]
 #[cfg(debug_assertions)]
-fn a_box_scalars_leaf_is_finished_once() {
+fn a_turn_asked_at_a_box_scalar_finishes_nothing() {
     let (doc, cube) = extruded(vec![LoopProgram::rectangle(0.0, 0.0, 1.0, 1.0).unwrap()]);
     let boxed = eval::<Interval>(&doc);
     let before = topo::finishes_on_this_thread();
@@ -303,7 +303,7 @@ fn a_box_scalars_leaf_is_finished_once() {
         &[turning([EdgeTurn::Convex])],
     );
     assert_eq!(convex.unwrap().len(), 12);
-    assert_eq!(topo::finishes_on_this_thread() - before, 1);
+    assert_eq!(topo::finishes_on_this_thread() - before, 0);
 }
 
 /// **A query for no turn at all refuses**, whatever it is asked of.

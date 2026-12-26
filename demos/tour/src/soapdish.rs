@@ -257,7 +257,9 @@ pub fn dish_of(
     }
     let value = ev.value(recipe.dish).ok_or("the dish has no value")?;
     let body = value.payload.one_body().flatten().ok_or("no one body")?;
-    Ok(crate::world::in_its_space(body, tol).at_f64().clone())
+    Ok(std::sync::Arc::unwrap_or_clone(crate::world::in_its_space(
+        body, tol,
+    )))
 }
 
 /// **What a dish of `slots` slots and `rows` rows of pegs is**, from the

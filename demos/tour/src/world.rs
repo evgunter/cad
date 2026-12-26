@@ -414,7 +414,7 @@ pub fn held_of<S: crate::scalar::Scalar>(
     ev: &Evaluation<S>,
     node: RecipeNodeId,
     tol: Tol,
-) -> pncad::document::Held<S> {
+) -> std::sync::Arc<pncad::topo::AtRestBody<S>> {
     let value = ev
         .value(node)
         .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));

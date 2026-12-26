@@ -44,7 +44,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
 fn united(r: &mut Recorder) -> RecipeNodeId {
     let a = block(r, 0.0);
     let b = block(r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     r.insert(Node::Union {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     })
@@ -60,7 +60,7 @@ fn united(r: &mut Recorder) -> RecipeNodeId {
 pub(crate) fn touching_and_its_cutter(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let a = block(r, 0.0);
     let b = block(r, 0.0);
-    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    let b = r.against(a, b, &editor_core::test_support::shift([0.01, 0.002, 0.01]));
     let touching = r.insert(Node::Assemble {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     });
@@ -68,7 +68,7 @@ pub(crate) fn touching_and_its_cutter(r: &mut Recorder) -> (RecipeNodeId, Recipe
     let corner = r.against(
         a,
         cutter,
-        &editor_core::Frame::translation([-0.008, -0.008, 0.002]),
+        &editor_core::test_support::shift([-0.008, -0.008, 0.002]),
     );
     let cut = r.insert(Node::Subtract {
         from: touching.into(),
@@ -87,7 +87,7 @@ fn touching(r: &mut Recorder) -> RecipeNodeId {
 fn touching_assembly(r: &mut Recorder) -> RecipeNodeId {
     let a = block(r, 0.0);
     let b = block(r, 0.0);
-    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    let b = r.against(a, b, &editor_core::test_support::shift([0.01, 0.002, 0.01]));
     r.insert(Node::Assemble {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     })

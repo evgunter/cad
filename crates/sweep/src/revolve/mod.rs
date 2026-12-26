@@ -1658,7 +1658,7 @@ mod tests {
         let diag = |name| Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let errors = [

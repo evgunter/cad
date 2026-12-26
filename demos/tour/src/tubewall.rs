@@ -183,9 +183,7 @@ fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
         tol,
     );
     let ev = crate::world::evaluated(&placed.doc, tol);
-    crate::world::held_of(&ev, placed.placement, tol)
-        .at_f64()
-        .clone()
+    std::sync::Arc::unwrap_or_clone(crate::world::held_of(&ev, placed.placement, tol))
 }
 
 /// Every torus wall's stored minor radius, as the body holds it.

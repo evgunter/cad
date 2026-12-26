@@ -386,7 +386,7 @@ fn part_volume(foot: f64) -> f64 {
 /// stop reads at its closed form for a foot `foot` high.
 fn checked(r: &Recipe, doc: &Doc<ProfileProgram>, foot: f64, tol: Tol) -> Evaluation<f64> {
     let ev = evaluated(doc, tol);
-    let read = |id| volume(held_of(&ev, id, tol).at_f64(), tol);
+    let read = |id| volume(&held_of(&ev, id, tol), tol);
     // Alone, since an ear sunk into the foot makes the same half.
     assert_volume("the ear", read(r.ear), ear_volume(foot));
     assert_volume("the half", read(r.half), half_volume(foot));
