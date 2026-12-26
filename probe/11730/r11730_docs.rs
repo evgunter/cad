@@ -46,6 +46,13 @@ fn doc(kind: &str, v: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         "bulge" => (vec![start(), ProgramStep::LineTo(to(2.0, 0.0)),
             ProgramStep::ArcTo(ProgramArcData::Bulge { target: to(3.0, 1.0), b: Formula::add(scl((std::f64::consts::FRAC_PI_8).tan()), s()).unwrap() }),
             ProgramStep::LineTo(to(0.0, 1.0)), ProgramStep::LineTo(ProgramTarget::Start)], 1.0),
+        // the closed row's own document: a 3 m square, one corner a tangent arc of 1 m
+        "tangent_arc" => {
+            let to_go = || Formula::sub(len(2.0), s()).unwrap();
+            (vec![start(), ProgramStep::LineTo(to(3.0, 0.0)), ProgramStep::LineTo(ProgramTarget::Point([len(3.0), to_go()])), ProgramStep::Tangent,
+                ProgramStep::ArcTo(ProgramArcData::End { target: ProgramTarget::Point([to_go(), len(3.0)]) }),
+                ProgramStep::Tangent, ProgramStep::Line(to_go()), ProgramStep::LineTo(ProgramTarget::Start)], 1.0)
+        }
         // the walls' points reach `k` radii from the seam's middle
         near => {
             let k: f64 = near.strip_prefix("near").unwrap().parse().unwrap();
@@ -61,8 +68,9 @@ fn doc(kind: &str, v: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
     (doc, body)
 }
 
-fn show(kind: &str, h: f64, leaves: usize) {
-    let (d, node) = doc(kind, 0.0, h);
+fn show(kind: &str, h: f64, leaves: usize) { show_at(kind, 0.0, h, leaves) }
+fn show_at(kind: &str, v: f64, h: f64, leaves: usize) {
+    let (d, node) = doc(kind, v, h);
     let ev = evaluate::<f64>(&d, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
     let steps = match ev.stand(node) {
         Ok(s) => { let v = s.verdicts(); let n = |k: &str| v.iter().filter(|v| v.predicate.name().contains(k)).count();
@@ -87,7 +95,9 @@ fn show(kind: &str, h: f64, leaves: usize) {
 #[test] fn d1_table() { for (k, h) in [("corner45", 2e-5), ("corner45", 1e-3), ("corner135", 1e-4), ("corner135", 1e-2), ("square_turned", 1e-5), ("square_turned", 1e-3)] { show(k, h, 64); } }
 #[test] fn d2_plane_and_cylinder() { for h in [1e-6, 1e-5, 1e-4, 1e-3] { show("plane_cylinder", h, 64); } }
 #[test] fn d3_radius_near_the_reach() { for k in ["near0.9", "near1.0", "near1.1", "near2.0"] { for h in [1e-6, 1e-3] { show(k, h, 32); } } }
-#[test] fn d4_tangent_at_one_member_only() { for h in [1e-10, 1e-8, 1e-5, 1e-3] { show("bulge", h, 16); } }
+// The witness crosses; the box holds the tangent member (s = 0) where h passes v.
+#[test] fn d4_tangent_at_one_member_only() { for (v, h) in [(1e-3, 5e-4), (1e-3, 2e-3), (1e-5, 5e-6), (1e-5, 2e-5)] { println!("at s = {v:e}"); show_at("bulge", v, h, 32); } }
+#[test] fn d6_the_closed_rows_document() { for h in [5e-6, 1e-5, 1e-3] { show("tangent_arc", h, 64); } }
 #[test] fn d5_rounds_at_f64() {
     let mut state = 0x1173_0117_3011_7301u64;
     let mut next = || { state ^= state << 13; state ^= state >> 7; state ^= state << 17; (state >> 11) as f64 / (1u64 << 53) as f64 };
@@ -108,5 +118,33 @@ fn show(kind: &str, h: f64, leaves: usize) {
             };
             println!("F64 {kind} {v:+.6}: {said}");
         }
+    }
+}
+/// `R_CASES="kind:h[:leaves] …"`: one drive each, for parts run beside each other.
+#[test] fn cases() {
+    for case in std::env::var("R_CASES").unwrap_or_default().split_whitespace() {
+        let f: Vec<&str> = case.split(':').collect();
+        show(f[0], f[1].parse().unwrap(), f.get(2).map_or(1, |n| n.parse().unwrap()));
+    }
+}
+/// `R_CASES="kind:h …"`: where the box's record leaves its nominal's.
+#[test] fn parts() {
+    for case in std::env::var("R_CASES").unwrap_or_default().split_whitespace() {
+        let (kind, h) = case.split_once(':').unwrap();
+        let (d, node) = doc(kind, 0.0, h.parse().unwrap());
+        let whole = analysis::ParamBox::of(&analyzed_box(&d, &AnalysisPolicy::default()));
+        let opts = |b| EvalOptions { param_box: Some(std::sync::Arc::new(b)), ..EvalOptions::default() };
+        let near = evaluate::<f64>(&d, None, &CancelToken::new(), &opts(whole.at_nominal()), Tol::witness());
+        let dials = editor_core::drive::SymbolicDials::default();
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            let wide = evaluate::<geom_core::Sym<geom_core::Interval>>(&d, None, &CancelToken::new(), &opts(whole.clone()), Tol::witness());
+            let (Ok(a), Ok(b)) = (near.stand(node), wide.stand(node)) else { println!("PARTS {case}: a run refused: {:?}", wide.node_error(node).map(|e| format!("{:?}", e.kind).chars().take(300).collect::<String>())); return };
+            let say = |v: &geom_core::k_stats::Verdict| format!("{} {:?} {:?}", v.predicate.name(), v.sign, v.role);
+            let (a, w): (Vec<_>, Vec<_>) = (a.verdicts().iter().map(say).collect(), b.verdicts().iter().map(say).collect());
+            let k = a.iter().zip(&w).position(|(x, y)| x != y).unwrap_or(a.len().min(w.len()));
+            println!("PARTS {case}: nominal {} steps, box {}, box escalations {}, first difference at {k}", a.len(), w.len(), b.escalations().len());
+            for e in b.escalations().iter().take(3) { println!("   open > {} {:?}", e.predicate().name(), e.source.margin); }
+            for (who, log) in [("nominal", &a), ("box", &w)] { for (i, s) in log.iter().enumerate().skip(k.saturating_sub(4)).take(16) { println!("   {who} {i}{} {s}", if i == k { " >" } else { "" }); } }
+        });
     }
 }
