@@ -192,10 +192,15 @@ impl Piece {
                  `Piece` is one piece",
             )
         })?;
+        Self::of_drawn(&piece)
+    }
+
+    /// The piece `piece` names.
+    pub(crate) fn of_drawn(piece: &d::DrawnPiece) -> PyResult<Self> {
         Self::of_edge(&pncad::select::ProfileEdgeRef::Piece {
             step: piece.step,
             role: piece.role,
-            member: piece.member,
+            member: piece.member.clone(),
         })
     }
 
