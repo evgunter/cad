@@ -52,7 +52,7 @@ fn any_wall(rng: &mut Rng, turns: f64) -> (Surface<f64>, SweptByScrew<f64>) {
     let line = |a: (f64, f64, f64), b: (f64, f64, f64)| {
         let (a, b) = (frame.at_local(a), frame.at_local(b));
         let d = b - a;
-        (Curve3::line(a, UnitVec3::squared(d)), (0.0, d.norm()))
+        (Curve3::line(a, UnitVec3::along(d)), (0.0, d.norm()))
     };
     let size = climb.abs() * rng.range(0.1, 0.45);
     let (curve, span) = match rng.below(5) {
@@ -121,7 +121,7 @@ fn any_line(rng: &mut Rng, surface: &Surface<f64>, s: &SweptByScrew<f64>) -> geo
     };
     geom::Line {
         origin: jet.point + any_way(rng) * rng.log_uniform(1.0e-9, 1.0e-3),
-        dir: UnitVec3::squared(dir),
+        dir: UnitVec3::along(dir),
     }
 }
 
@@ -454,7 +454,7 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
         frame.at_local((3.0e-3, 0.0, 1.25e-4)),
         frame.at_local((2.458_734_123e-3, 0.0, 4.375e-4)),
     );
-    let flank = Curve3::line(a, UnitVec3::squared(b - a));
+    let flank = Curve3::line(a, UnitVec3::along(b - a));
     let (surface, _) = walled(screw, flank, (0.0, (b - a).norm()), 40.0);
     let band = Band::linear_at(Tol::witness(), 1.0e-6).unwrap();
     let (mut crossed, mut cost) = (0, Measure::default());
@@ -469,7 +469,7 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
                 rng.range(-1.0e-3, 1.0e-3),
                 rng.range(-1.0e-3, 1.0e-3),
             ),
-            dir: UnitVec3::squared(Vec3::new(
+            dir: UnitVec3::along(Vec3::new(
                 lean.cos(),
                 lean.sin() * turn.cos(),
                 lean.sin() * turn.sin(),
@@ -570,7 +570,7 @@ fn any_reach(rng: &mut Rng) -> Option<(Surface<f64>, SweptByScrew<f64>, f64)> {
     let line = |a: (f64, f64, f64), b: (f64, f64, f64)| {
         let (a, b) = (frame.at_local(a), frame.at_local(b));
         let d = b - a;
-        (Curve3::line(a, UnitVec3::squared(d)), (0.0, d.norm()))
+        (Curve3::line(a, UnitVec3::along(d)), (0.0, d.norm()))
     };
     let size = (climb.abs() * rng.range(0.1, 0.45)).min(0.8 * far);
     let (curve, span) = match rng.below(5) {
@@ -686,7 +686,7 @@ fn a_part_that_a_line_comes_near_is_listed() {
             };
             let line = geom::Line {
                 origin,
-                dir: UnitVec3::squared(d),
+                dir: UnitVec3::along(d),
             };
             let near = kept(&line, over, &surface, within);
             asked += 1;
