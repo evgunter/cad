@@ -2773,7 +2773,7 @@ pub fn decide_apart<T: Decide, A: FloorTerms, N: Names>(
         Sign::Zero | Sign::Negative => Apart::NotShown(ShortFloor {
             predicate: name.predicate(),
             margin: decided.margin,
-            held: A::HELD && T::WITNESS == Witness::Exact,
+            held: A::HELD && T::WITNESS == crate::Witness::Exact,
             band,
         }),
     })
