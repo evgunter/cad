@@ -522,6 +522,22 @@ impl<T: Real> Bern<T> {
         Self(self.0.windows(2).map(|w| (w[1] - w[0]) * k).collect())
     }
 
+    /// The form over `x`, or over `1 − x` where it is zero at `end`'s own
+    /// coefficient, which is not read: a degree lower, by
+    /// `C(n, k + 1)·xᵏ⁺¹ = x·C(n − 1, k)·xᵏ·n/(k + 1)`. A constant is
+    /// itself.
+    fn without_zero_at(self, end: End) -> Self {
+        let n = self.degree();
+        if n == 0 {
+            return self;
+        }
+        let scaled = |c: T, k: usize| c * T::integer(n) / T::integer(k);
+        Self(match end {
+            End::Start => (1..=n).map(|k| scaled(self.0[k], k)).collect(),
+            End::Finish => (0..n).map(|k| scaled(self.0[k], n - k)).collect(),
+        })
+    }
+
     /// The two halves at `x = 1/2`, each on its own `[0, 1]` (de Casteljau).
     /// Each step is an average, so a box's halves are no wider than it is:
     /// a step from one coefficient toward the next reads the one twice, and
@@ -3443,6 +3459,9 @@ struct PosedRow<T: Real> {
     /// numerator over the row's weight squared. How the row itself runs is
     /// not kept, since it is never read as the edge's (module docs).
     leaves: Vec<BVec<T>>,
+    /// Whether the chart leaves the row nowhere at its start and at its end
+    /// ([`one_point`]).
+    corners: [bool; 2],
     /// The row's weight over each of its knot spans.
     weights: Vec<Bern<T>>,
 }
@@ -3539,13 +3558,31 @@ impl<T: Decide> PosedRow<T> {
                 Some(bvec_minus(&bvec_times(a1, w0)?, &bvec_times(a0, w1)?))
             })
             .collect::<Option<_>>()?;
+        let across = |i: usize| {
+            let (control, nv) = (row.chart.control(), row.chart.control_counts().1);
+            one_point(&control[i * nv], &control[i * nv + 1])
+        };
+        let corners = [across(0), across(row.chart.control_counts().0 - 1)];
         Some(Ok(Self {
             row,
             run,
             breaks,
             leaves,
+            corners,
             weights: on.into_iter().map(|(_, w)| w).collect(),
         }))
+    }
+
+    /// Whether `stretch`, over the part `k` of this row, starts at the row's
+    /// start and the wall leaves it nowhere there, and whether it ends so at
+    /// its end.
+    fn corners_of(&self, k: usize, stretch: &Stretch<T>) -> [bool; 2] {
+        let part = &stretch.parts[k];
+        let [start, finish] = part.ends.map(|at| at.is_none());
+        [
+            self.corners[0] && start && part.span == 0,
+            self.corners[1] && finish && part.span + 1 == self.leaves.len(),
+        ]
     }
 
     /// Where the edge's parameter `t` lies in the row's knot span `j`.
@@ -3766,6 +3803,41 @@ struct Cut<T> {
     /// Whether the curves' spans from here to the next cut, which is the next
     /// place of one run, are laid on each other ([`cuts_along`]).
     laid: bool,
+}
+
+/// **Whether `a` and `b` are one point at every member of a box**: one
+/// stored point ([`geom_core::bit_identity::one_stored_point`]), whose
+/// coordinates' differences are exactly zero. Two equal boxes are one stored
+/// point and hold two.
+fn one_point<T: Real>(a: &geom_core::Point3<T>, b: &geom_core::Point3<T>) -> bool {
+    let off = *a - *b;
+    geom_core::bit_identity::one_stored_point(a, b)
+        && [off.x, off.y, off.z]
+            .into_iter()
+            .all(geom_core::is_exact_zero)
+}
+
+/// **The direction `D` a wall leaves the edge in over a stretch, `leaves`,
+/// with the factor that vanishes at each of `corners` divided out**
+/// ([`PosedRow::corners_of`]).
+///
+/// Where the wall's first two control points across the row are one point at
+/// an end of it, `D`'s coefficient there is nothing: `D = y·E`, `y` the place
+/// along the stretch from that end, from 0 to 1, and `E` a polynomial a
+/// degree lower. `y` is positive but at the corner, so the angle read by `E`
+/// is the one read by `D` everywhere else, and at the corner it is the
+/// angle's limit, where `D` has none. `E` keeps its length there, so how far
+/// the faces lean beside an apex is bounded by its coefficients as it is
+/// along the rest of the edge, and the bound of a piece at the corner is one
+/// of every point of it.
+fn clear_of_corners<T: Real>(leaves: BVec<T>, corners: [bool; 2]) -> BVec<T> {
+    [End::Start, End::Finish]
+        .into_iter()
+        .zip(corners)
+        .filter(|&(_, corner)| corner)
+        .fold(leaves, |leaves, (end, _)| {
+            leaves.map(|c| c.without_zero_at(end))
+        })
 }
 
 /// Whether two places on the edge are one number, not only one within the
@@ -4371,7 +4443,7 @@ fn net_pieces<T: Decide>(
             stretch.restrict_vec(k + 1, &row.leaves[stretch.parts[k + 1].span])
         };
         // `None` past the degree a product is exact at.
-        let formed = || -> Option<Forms<T>> {
+        let formed = |leaves: &dyn Fn(usize) -> BVec<T>| -> Option<Forms<T>> {
             let d_plus = leaves(0);
             let n_plus = bvec_cross(along, &d_plus)?;
             let tangent = bvec_dot(along, along)?;
@@ -4415,12 +4487,22 @@ fn net_pieces<T: Decide>(
                 },
             })
         };
-        let forms =
-            formed().ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
-        let sine = if flip {
-            forms.sine.scaled(-T::one())
+        let unformed = || crate::dihedral_side::unread(ContactRead::Crossing, band);
+        let forms = formed(&leaves).ok_or_else(unformed)?;
+        let signed = |sine: Bern<T>| if flip { sine.scaled(-T::one()) } else { sine };
+        let sine = signed(forms.sine);
+        // Beside a corner the class and the cosine are read off the walls'
+        // directions clear of it. What asks where a wall has no direction
+        // ([`Directions`]), or how a wall's height over the other grows from
+        // the corner ([`opens_from_ends`]), reads them as they are.
+        let corners: Vec<[bool; 2]> = (0..rows.len())
+            .map(|k| rows[k].corners_of(k + 1, &stretch))
+            .collect();
+        let cleared = if corners.concat().contains(&true) {
+            let clear = |k: usize| clear_of_corners(leaves(k), corners[k]);
+            Some(formed(&clear).ok_or_else(unformed)?)
         } else {
-            forms.sine
+            None
         };
         // The edge's curve has a direction on the stretch, and each wall
         // leaves it, each over its own weight there.
@@ -4446,9 +4528,17 @@ fn net_pieces<T: Decide>(
             Partner::Row(_) => flip,
             Partner::Plane { .. } => plus.row.flips,
         };
-        let facing = forms.facing.map(|form| Facing {
-            form: if turned { form.scaled(-T::one()) } else { form },
-            squares: forms.normals.clone(),
+        let (cosine, squares) = match &cleared {
+            Some(clear) => (&clear.facing, &clear.normals),
+            None => (&forms.facing, &forms.normals),
+        };
+        let facing = cosine.as_ref().map(|form| Facing {
+            form: if turned {
+                form.scaled(-T::one())
+            } else {
+                form.clone()
+            },
+            squares: squares.clone(),
         });
         let origin = u32::try_from(index).unwrap_or(u32::MAX);
         let (tangent, normals) = forms.along;
@@ -4457,11 +4547,15 @@ fn net_pieces<T: Decide>(
             tangent,
             normals,
         };
+        let read = match cleared.filter(|_| asked == Asked::Contact) {
+            Some(clear) => (signed(clear.sine), (clear.up, clear.down)),
+            None => (sine, (forms.up, forms.down)),
+        };
         pieces.push(Piece {
             open: stretch.open,
             facing,
             directions: Some(Rc::new(directions)),
-            ..Piece::first(origin, map, sine, (forms.up, forms.down), regular).over_rows()
+            ..Piece::first(origin, map, read.0, read.1, regular).over_rows()
         });
     }
     Ok(pieces)

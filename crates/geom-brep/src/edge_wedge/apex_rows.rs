@@ -2,9 +2,10 @@
 //! the wall collapsed to a point, about which its normal turns with the
 //! approach, so no arm is bounded there and none over the whole rim. The
 //! rim's class is read off the pieces clear of the point, each at its own
-//! arm, and the piece at the point is asked its lean alone.
+//! arm, and the piece at the point is asked its lean alone, with the factor
+//! that vanishes there divided out of it.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::*;
 use geom::{Curve3, NurbsSurface, Surface};
@@ -78,8 +79,30 @@ fn walked<T: Decide + geom_core::Certifies, R>(
     lane: crate::NurbsLane<T>,
     with: impl FnOnce(&WedgeWalk<'_, T>) -> R,
 ) -> R {
+    walked_at(wall, T::from_f64, lane, with)
+}
+
+/// [`walked`], each coordinate `at` of the wall's height over the plane.
+fn walked_at<T: Decide + geom_core::Certifies, R>(
+    wall: &Wall,
+    at: impl Fn(f64) -> T,
+    lane: crate::NurbsLane<T>,
+    with: impl FnOnce(&WedgeWalk<'_, T>) -> R,
+) -> R {
     let t = T::from_f64;
-    let wall = Surface::Nurbs(std::sync::Arc::new(wall.chart().fixture_at(t)));
+    let chart = wall.chart();
+    let still = chart.fixture_at(t);
+    let points = chart
+        .control()
+        .iter()
+        .map(|p| Point3::new(t(p.x), t(p.y), at(p.z)));
+    let wall = NurbsSurface::new(
+        still.knot_values_u().clone(),
+        still.knot_values_v().clone(),
+        points.collect(),
+        still.weights().to_vec(),
+    );
+    let wall = Surface::Nurbs(std::sync::Arc::new(wall.unwrap()));
     let floor = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(t(0.0), t(0.0), t(0.0)),
@@ -107,29 +130,48 @@ fn reach<T: Decide>() -> crate::ReachBounds<'static, T> {
     crate::ReachBounds::exact(Lever::curvature_radius(T::from_f64(3.0)))
 }
 
-/// The crossing's sign the rim reads, where it reads one, and its record.
-type Said = (
-    Option<NonzeroSign>,
-    Vec<(geom_core::Predicate, geom_core::Sign)>,
-);
+/// What a rim reads, and its record.
+type Said = (Class, Vec<(geom_core::Predicate, geom_core::Sign)>);
 
-fn read<T: Decide + geom_core::Certifies>(wall: &Wall, lane: crate::NurbsLane<T>) -> Said {
-    walked(wall, lane, |walk| {
-        let bracket = geom_core::k_stats::Bracket::open();
-        let got = walk.contact_read(reach(), band());
-        let log = bracket.finish();
-        let sign = match got {
-            Some(Ok(Contact::Crossing(crossed))) => Some(crossed.sign),
-            _ => None,
-        };
-        let record = log.verdicts.iter().map(|v| (v.predicate, v.sign));
-        (sign, record.collect())
-    })
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Class {
+    Crease(NonzeroSign),
+    Touch,
+    Turns,
+    Unread,
 }
 
-/// **A rim into an apex is one crease**, the apex at either end of it, a
-/// crossing alike at a point, in a box and symbolically, though the whole
-/// rim has no arm. Its folded faces open from the apex, so a body at rest
+fn read<T: Decide + geom_core::Certifies>(wall: &Wall, lane: crate::NurbsLane<T>) -> Said {
+    walked(wall, lane, said)
+}
+
+fn said<T: Decide>(walk: &WedgeWalk<'_, T>) -> Said {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let got = walk.contact_read(reach(), band());
+    let log = bracket.finish();
+    let class = match got {
+        Some(Ok(Contact::Crossing(crossed))) => Class::Crease(crossed.sign),
+        Some(Ok(Contact::Touching)) => Class::Touch,
+        Some(Ok(Contact::Mixed { .. } | Contact::Crossings)) => Class::Turns,
+        Some(Err(_)) | None => Class::Unread,
+    };
+    let record = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+    (class, record.collect())
+}
+
+/// The class of `wall`'s rim, one at a point, in a box and symbolically, over
+/// one record.
+fn class(wall: &Wall) -> Class {
+    let at_point = read(wall, crate::NurbsLane::<f64>::certified());
+    let boxed = read(wall, crate::NurbsLane::<Interval>::certified());
+    let symbolic = read(wall, crate::NurbsLane::<Sym<f64>>::certified());
+    assert_eq!(at_point, boxed);
+    assert_eq!(at_point, symbolic);
+    at_point.0
+}
+
+/// **A rim into an apex is one crease**, the apex at either end of it,
+/// though the whole rim has no arm. Its folded faces open from the apex, so a body at rest
 /// takes it. Red where every piece is levered at the arm of the whole rim.
 #[test]
 fn a_rim_into_an_apex_is_a_crease() {
@@ -139,17 +181,7 @@ fn a_rim_into_an_apex_is_a_crease() {
             walk.contact().crossing_arm(reach(), cut, walk.span).arm
         });
         assert!(whole.is_none(), "the apex bounds no arm: {whole:?}");
-        let at_point = read(&wall, crate::NurbsLane::<f64>::certified());
-        assert!(at_point.0.is_some(), "{at_point:?}");
-        assert_eq!(at_point.1.len(), 1, "one decision: {at_point:?}");
-        assert_eq!(
-            at_point,
-            read(&wall, crate::NurbsLane::<Interval>::certified())
-        );
-        assert_eq!(
-            at_point,
-            read(&wall, crate::NurbsLane::<Sym<f64>>::certified())
-        );
+        assert!(matches!(class(&wall), Class::Crease(_)));
         walked(&wall, crate::NurbsLane::<f64>::certified(), |walk| {
             let verdict = edge_wedge_over(walk, reach(), band());
             let WedgeVerdict::Crease { convexity, .. } = verdict else {
@@ -160,36 +192,61 @@ fn a_rim_into_an_apex_is_a_crease() {
     }
 }
 
-/// **A crease that turns beside its apex is none**, whichever of the two
-/// signs it has there and however near the apex it turns: past the band by
-/// ten times ε over the last `2e-8` of the rim, as by half a unit over half
-/// of it. The wall's normal vanishes at the apex, so the piece there bounds
-/// no sine from above, and its lean is conceded only where no coefficient of
-/// it leans. Red where the lean is read over the normal's length anywhere
-/// but at its least.
+/// **A rim's lean at its apex is measured there**: past the band it is no
+/// crease, however short the stretch, the last `2e-8` of the rim where it is
+/// ten times ε at the apex (unread, since the wall's arm there is too short to
+/// decide it a turn); within ε it is a crease, though the wall's normal
+/// vanishes at the apex. Red where the piece at the apex reads its sine over
+/// the normal's length anywhere else (the lean past the band is conceded),
+/// and where the factor that vanishes is left in both (no lean is bounded).
 #[test]
-fn a_rim_that_turns_beside_its_apex_is_no_crease() {
+fn a_rims_lean_at_its_apex_is_measured_there() {
     let eps = band().zero();
-    for near in [0.5, 1e-3, 10.0 * eps] {
-        for (near, far) in [(-near, 0.5), (near, -0.5)] {
-            for wall in [
-                Wall::turning(near, far),
-                Wall::turning(near, far).reversed(),
-            ] {
-                let what = format!("{near} at the apex, {far} at the other end");
-                let point = read(&wall, crate::NurbsLane::<f64>::certified());
-                let boxed = read(&wall, crate::NurbsLane::<Interval>::certified());
-                assert_eq!((point.0, boxed.0), (None, None), "{what}");
-            }
+    for side in [1.0, -1.0] {
+        let read = |near: f64, far: f64| {
+            let wall = Wall::turning(side * near, side * far);
+            let class = [class(&wall), class(&wall.clone().reversed())];
+            assert_eq!(
+                class[0], class[1],
+                "{near} at the apex, {far} past it, reversed"
+            );
+            class[0]
+        };
+        assert_eq!(read(-0.5, 0.5), Class::Turns);
+        for near in [1e-3, 1e3 * eps, 10.0 * eps] {
+            assert_eq!(read(-near, 0.5), Class::Unread, "{near}");
+        }
+        let sign = match read(0.5, 0.5) {
+            Class::Crease(sign) => sign,
+            other => panic!("one way all along: {other:?}"),
+        };
+        for near in [0.0, 1e-17, -1e-17, 0.1 * eps, -0.1 * eps] {
+            assert_eq!(read(near, 0.5), Class::Crease(sign), "{near}");
+        }
+        for near in [0.0, 1e-17, 0.1 * eps] {
+            assert_eq!(read(-near, near), Class::Touch, "{near}");
         }
     }
-    for far in [0.5, -0.5] {
-        let one_way = read(
-            &Wall::turning(far, far),
-            crate::NurbsLane::<f64>::certified(),
-        );
-        assert!(one_way.0.is_some(), "the same wall leaning one way: {far}");
-    }
+}
+
+/// **Two equal boxes are no one point**: a member of the box may hold the
+/// corner's two control points apart, where the wall leaves the edge straight
+/// down over a stretch as short as the box is wide. The box proves no crease,
+/// and nothing is divided out of it. Red where a corner is one point by its
+/// stored boxes alone.
+#[test]
+fn a_boxed_corner_is_no_apex() {
+    let wide = 0.5 * band().zero();
+    let at = |x: f64| {
+        if x == 0.0 {
+            Interval::from_bounds(-wide, wide)
+        } else {
+            Interval::from_f64(x)
+        }
+    };
+    let wall = Wall::three_sections();
+    let said = walked_at(&wall, at, crate::NurbsLane::certified(), said);
+    assert_eq!(said.0, Class::Unread);
 }
 
 /// **A piece's own arm bounds the wall's radius of curvature at each of its
