@@ -1303,6 +1303,8 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`BooleanError::JoinedTouchUnsettled`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
 fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
     operands: [&T::Finished; 2],
     inputs: &BooleanInputs,
