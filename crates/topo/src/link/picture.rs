@@ -391,8 +391,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// unit `r̂ = α·â + β·b̂` in the wedge's plane, the wedge's own rays
     /// weighted so; the cutting ray's reach does not enter. Its caller
     /// (`Link::pieces`) has decided the ray strictly inside the wedge, so
-    /// `α` and `β` are positive; where rounding leaves one of no single
-    /// sign the cut has no extent and the piece refuses ([`Dir::drawn`]).
+    /// `α` and `β` are positive; where rounding leaves one about zero, the
+    /// other carries the sum and the cut has its extent still
+    /// ([`Dir::drawn`]).
     fn cut(self, _: Point3<T>, m: Vec3<T>, (a, b): (Self, Self)) -> Option<Self> {
         let (r, ua, ub) = (self.unit().get(), a.unit().get(), b.unit().get());
         let d = ua.cross(ub).dot(m);

@@ -443,10 +443,7 @@ fn run_extrude(name: &str, loops: &[Vec<((f64, f64), f64)>], h: f64) -> Vec<Grad
     let vp = profile_of(loops);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(h), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -864,10 +861,7 @@ fn a_plate_with_a_round_hole_drops_the_cells_in_the_hole() {
     let vp = profile_of(&loops);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(0.5),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(0.5), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -1142,15 +1136,7 @@ fn an_oblique_cylinder_section_decides_beside_its_ellipse() {
     let vp = Profile::new(SketchPlane::<Interval>::xy(), vec![circle])
         .validate(tol)
         .unwrap();
-    let t = extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: iv(2.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap();
+    let t = extrude(&vp, Extrusion::straight(iv(2.0), ExtrudeSide::Along), tol).unwrap();
     let (origin, normal) = ([0.0, 0.0, 1.0], [1.0, 0.0, 2.0]);
     let mut faces = 0usize;
     for (half, side) in split_halves(t.body.into_body(), origin, normal) {

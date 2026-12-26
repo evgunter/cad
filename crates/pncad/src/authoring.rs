@@ -58,7 +58,7 @@ use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
 ///
 /// let d: f64 = real(0.75);
 /// assert_eq!(d, 0.75);
-/// let body = Extrusion::Distance { depth: real::<f64>(0.75), side: ExtrudeSide::Along };
+/// let body = Extrusion::straight(real::<f64>(0.75), ExtrudeSide::Along);
 /// assert!(matches!(body, Extrusion::Distance { .. }));
 /// ```
 #[inline]

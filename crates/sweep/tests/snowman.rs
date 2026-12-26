@@ -550,7 +550,7 @@ fn the_snowman_builds_at_the_interval_scalar() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
         let slack = 1e-9 * expected.max(1.0);
         assert!(
             v.lo() - slack <= expected && expected <= v.hi() + slack,

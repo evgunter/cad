@@ -204,7 +204,7 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
         store = Workspace(str(directory))
         part = Doc(f"{label}-part")
         build(part)
-        store.create(part)
+        store.create(part, missing="refuse")
         outer = Doc(label)
         instance = outer.insert(
             Node.instantiate_part(DocRef(part.id, pncad.content_pin(part)), outer.world)
@@ -215,11 +215,13 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
     def test_a_parts_overlap_is_reported_as_carried(self):
         part, outer, instance, ev = self.instanced("pncad-carried-overlap", sunk)
         (own,) = at_rest(part, evaluate(part))
+        census = own.census
         own = own.evidence.interference
         (finding,) = at_rest(outer, ev)
         self.assertEqual(finding.evidence.variant, "carried_interference")
         self.assertIsNone(finding.evidence.interference, "not this document's overlap")
         carried = finding.evidence.carried_interference
+        self.assertEqual(carried.census.hex, census.hex, "the part's own `⊔`")
         self.assertEqual(carried.of, part.id)
         self.assertEqual(carried.through, instance)
         self.assertEqual(carried.via, [instance])
@@ -244,6 +246,12 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
         self.assertEqual(len(carried), len(own), "one carried finding per part row")
         rows = [f.evidence.at_rest.carried for f in carried]
         self.assertEqual([row.finding for row in rows], own, "the part's own evidence")
+        self.assertEqual([f.node for f in carried], [instance] * len(own))
+        self.assertEqual(
+            [row.census.hex for row in rows],
+            [f.census.hex for f in at_rest(part, evaluate(part))],
+            "the part's own `⊔`",
+        )
         for row in rows:
             self.assertEqual(row.of, part.id)
             self.assertEqual(row.through, instance)

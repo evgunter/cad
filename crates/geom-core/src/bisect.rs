@@ -17,7 +17,10 @@
 //!
 //! **The budget is a named resource wall** (D9's "every traversal is
 //! bounded"): pieces read, counted by the core and refused typed
-//! ([`Exhausted`]) when spent. [`bisect`] walks within [`PIECE_BUDGET`].
+//! ([`Exhausted`]) when spent. [`bisect`] walks within [`PIECE_BUDGET`]
+//! past the pieces it starts from ([`Budget::past`]): those are the
+//! walk's input, a spline's knot spans for instance, thousands on a curve
+//! fitted at a fine band, and the budget walls what the walk halves.
 //! A walk whose wall is its own names it as a [`Budget`] and walks
 //! [`bisect_within`] it; one budget may span several walks, so a proof
 //! that reads many pieces spends one wall across all of them. A wall
@@ -35,7 +38,8 @@ use crate::k_stats::Wanting;
 use crate::{Margin, Real, SupSpeed};
 use std::collections::VecDeque;
 
-/// The most pieces one walk reads before it gives up. Sized from a
+/// The most pieces one walk reads, past those it starts from
+/// ([`Budget::past`]), before it gives up. Sized from a
 /// measurement taken once, on 2026-10-13, that nothing re-takes: a count
 /// is a property of the bounds and not a contract, so no row pins one
 /// and the figures are dated. The walks are not in this crate, so no
@@ -53,6 +57,7 @@ use std::collections::VecDeque;
 /// tangency's own half-length both scale with `√(K·ε)`, so the pieces a
 /// touch keeps open per level do not depend on K; the levels down to the
 /// floor grow as `½·log₂(1/(K·ε))`, a few more per decade of either.
+// work-bound: cap — the walk ends `Exhausted`, and its caller refuses or leaves its question open
 pub const PIECE_BUDGET: usize = 4096;
 
 /// What a visit makes of a piece.
@@ -89,6 +94,14 @@ impl Budget {
         Self { left: pieces }
     }
 
+    /// **[`PIECE_BUDGET`] reads past the `roots` pieces a walk starts
+    /// from**, each of which is read once: so the wall is on the halving,
+    /// and an input of many pieces is read whatever its count.
+    #[must_use]
+    pub const fn past(roots: usize) -> Self {
+        Self::new(PIECE_BUDGET.saturating_add(roots))
+    }
+
     /// **The reads a walk capped at `halvings` halvings in all can
     /// make** from `roots` pieces: each halving reads two more. A walk
     /// whose wall is its halvings, kept in its visit, passes this, which
@@ -118,16 +131,19 @@ impl Budget {
     }
 }
 
-/// [`bisect_within`] a [`PIECE_BUDGET`] of its own.
+/// [`bisect_within`] a budget of its own, [`PIECE_BUDGET`] past `roots`
+/// ([`Budget::past`]).
 ///
 /// # Errors
 ///
-/// [`Exhausted`] past [`PIECE_BUDGET`] reads.
+/// [`Exhausted`] past that many reads.
 pub fn bisect<P, R>(
     roots: impl IntoIterator<Item = P>,
     visit: impl FnMut(P) -> Step<P, R>,
 ) -> Result<Option<R>, Exhausted> {
-    bisect_within(roots, &mut Budget::new(PIECE_BUDGET), visit)
+    let roots: Vec<P> = roots.into_iter().collect();
+    let mut budget = Budget::past(roots.len());
+    bisect_within(roots, &mut budget, visit)
 }
 
 /// Walks `roots` in order, each depth first, earlier half first, until
@@ -220,7 +236,9 @@ pub fn tangency_floor<T: Real>(rho: T, escalate: crate::BandWidth) -> T {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod rows {
-    use super::{Budget, Exhausted, Step, bisect_breadth_within, bisect_within};
+    use super::{
+        Budget, Exhausted, PIECE_BUDGET, Step, bisect, bisect_breadth_within, bisect_within,
+    };
 
     /// **The two walks read the same pieces in their own order**: one
     /// root's halves named by their path, to depth two.
@@ -278,6 +296,30 @@ mod rows {
         assert!(settled && left.escalations.is_empty() && left.verdicts.is_empty());
         let (settled, left) = run(whole - 1);
         assert!(!settled && left.escalations.len() == 1 && left.verdicts.is_empty());
+    }
+
+    /// **The pieces a walk starts from are not its budget; the ones it
+    /// halves are**: a walk that settles every root reads them all, past the
+    /// budget's number too, and one that settles nothing reads exactly
+    /// [`PIECE_BUDGET`] pieces past them, from one root or from many.
+    #[test]
+    fn the_budget_walls_the_halving_and_not_the_roots() {
+        for roots in [1, 3, PIECE_BUDGET, 2 * PIECE_BUDGET] {
+            let mut read = 0;
+            let walked = bisect(vec![(); roots], |()| -> Step<(), ()> {
+                read += 1;
+                Step::Settled
+            });
+            assert!(matches!(walked, Ok(None)), "{roots} roots");
+            assert_eq!(read, roots);
+            let mut read = 0;
+            let walked = bisect(vec![(); roots], |()| -> Step<(), ()> {
+                read += 1;
+                Step::Halve([(), ()])
+            });
+            assert!(matches!(walked, Err(Exhausted)), "{roots} roots halved");
+            assert_eq!(read, PIECE_BUDGET + roots);
+        }
     }
 
     /// Walks `roots` pieces, halving every piece above `depth` and

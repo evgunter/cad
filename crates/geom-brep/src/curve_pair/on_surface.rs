@@ -52,8 +52,8 @@ use std::borrow::Cow;
 
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{Pick, choose, decide, decide_positive};
-use geom_core::solved::{Unreached, decide_reaching_signed};
+use geom_core::k_stats::{Pick, decide, decide_positive, steer};
+use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -197,10 +197,10 @@ impl<T: Decide> Section<T> {
     fn of_its_own<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         match *self {
             Self::Whole => Ok(Sign::Positive),
@@ -483,11 +483,11 @@ impl<T: Real> Charted<T> {
             },
             geom::Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
                 ..
             } => geom::Surface::Cone {
                 frame: carrier_frame.turned_onto(u_ref),
-                half_angle,
+                slope,
             },
             geom::Surface::Sphere {
                 frame: carrier_frame,
@@ -715,8 +715,8 @@ impl<T: Decide> SurfaceCurve<T> {
                 radius,
                 Section::Whole,
             ),
-            ChartArm::Cone { half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            ChartArm::Cone { slope } => {
+                let (sin, cos) = slope.sin_cos();
                 // Outward from the axis and back toward the apex, on
                 // either nappe.
                 let back = uv.y.select_le_zero(sin, -sin);
@@ -857,9 +857,7 @@ impl<T: Decide> SurfaceCurve<T> {
         let start = surface.eval(uv.x, uv.y);
         let (dir, opening) = match chart.arm() {
             ChartArm::Cylinder { .. } => (f.axis_unit(), None),
-            ChartArm::Cone { half_angle } => {
-                (Self::slope(&f, half_angle, uv.x, opening), Some(opening))
-            }
+            ChartArm::Cone { slope } => (Self::slope(&f, slope, uv.x, opening), Some(opening)),
             _ => return Err(Self::refused("ruling", surface).into()),
         };
         let dir = if outward { dir } else { -dir };
@@ -874,7 +872,7 @@ impl<T: Decide> SurfaceCurve<T> {
 
     /// **The direction of a cone's ruling at the azimuth `u`**, away from
     /// the apex on the nappe `opening`: the chart's own `∂v`, off the frame
-    /// and the half-angle. It is not read as a point of the ruling less the
+    /// and the cone's slope. It is not read as a point of the ruling less the
     /// apex: near the apex that difference is short, and the point's
     /// rounding turns it out of the ruling's plane.
     ///
@@ -883,8 +881,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// so the ruling at `u` still passes the point within `ρ` times that,
     /// a rounding. It is a ruling of the cone all the same, in its own
     /// plane, and any ruling by the point is a path from it.
-    fn slope(f: &Frame<T>, half_angle: T, u: T, opening: bool) -> UnitVec3<T> {
-        let (sin, cos) = half_angle.sin_cos();
+    fn slope(f: &Frame<T>, slope: geom::ConeSlope<T>, u: T, opening: bool) -> UnitVec3<T> {
+        let (sin, cos) = slope.sin_cos();
         let out = UnitVec3::squared(f.axis() * cos + f.radial(u) * sin);
         if opening { out } else { -out }
     }
@@ -902,11 +900,11 @@ impl<T: Decide> SurfaceCurve<T> {
     ) -> Result<Self, FamilyRefusal> {
         let surface = &on.surface;
         let chart = Self::chart(on, "generator from the apex")?;
-        let ChartArm::Cone { half_angle } = chart.arm() else {
+        let ChartArm::Cone { slope } = chart.arm() else {
             return Err(Self::refused("generator from the apex", surface).into());
         };
         let apex = surface.eval(toward.x, T::zero());
-        let dir = Self::slope(chart.frame(), half_angle, toward.x, opening);
+        let dir = Self::slope(chart.frame(), slope, toward.x, opening);
         Ok(Self::line(
             chart,
             Family::Generator,
@@ -1231,7 +1229,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // At a tie `|rise|` is comparable with `|run|`, so far from zero: the
         // sphere holds.
         let most = rise.abs() * T::lit(LEVEL);
-        if choose(
+        if steer(
             OnSurfaceRead::SquareArm,
             Margin::sign_of(run.abs() - most),
             "F60",
@@ -1293,14 +1291,14 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// # Errors
     ///
-    /// [`Unreached`]: a reading in band, or the straddle.
+    /// A reading in band, or one whose reach holds two answers.
     pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         self.section_side_as(self.section, y, reach, row, band)
     }
 
@@ -1316,10 +1314,10 @@ impl<T: Decide> SurfaceCurve<T> {
         &self,
         section: Section<T>,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         let (x, yy, h) = self.chart.frame().local(y);
         let (toward, opening) = match section {
@@ -1337,7 +1335,7 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Sphere { .. } => ChartChannels::Sphere,
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
-            ChartArm::Cone { half_angle } => {
+            ChartArm::Cone { slope } => {
                 let mirror = match decide(h)? {
                     Sign::Zero => return Ok(Sign::Positive),
                     Sign::Positive => false,
@@ -1346,7 +1344,7 @@ impl<T: Decide> SurfaceCurve<T> {
                 if opening.is_some_and(|opening| opening == mirror) {
                     return Ok(Sign::Negative);
                 }
-                let (sin, cos) = half_angle.sin_cos();
+                let (sin, cos) = slope.sin_cos();
                 ChartChannels::Cone { sin, cos, mirror }
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
@@ -1440,7 +1438,9 @@ pub struct Reached<V: Real> {
 }
 
 /// **How far from its point a meeting could stand** ([`Reached`]), by what
-/// it is measured along.
+/// it is measured along: a length at the scalar while a construction still
+/// works on it (another run added, its image on a leg), and a
+/// [`Reach`] where a reading takes it ([`Reach::of`]).
 #[derive(Clone, Copy, Debug)]
 pub enum MeetingReach<V: Real> {
     /// Metres along the curve met, the point on it, either way: a curve
@@ -1507,7 +1507,18 @@ pub enum MeetSide {
     /// the meeting's reach and another way at the other. It carries the
     /// escalation, which the caller owes where it does not drop the
     /// meeting.
-    Unread(Unreached),
+    Unread(Indeterminate),
+}
+
+/// **A touch of an edge and a curve on one surface, not decided off
+/// either** ([`Met::Touch`]).
+#[derive(Clone, Copy, Debug)]
+pub struct CoTouch<V: Real> {
+    /// The touch's point, and how far along the read curve from it the
+    /// curve is within the band's escalation of what it is read across.
+    pub at: Reached<V>,
+    /// Whether it is known to be on both curves' own sections.
+    pub side: MeetSide,
 }
 
 /// **Where an edge on a surface meets a curve on it, read by the direction
@@ -1519,8 +1530,12 @@ pub enum Met<T: Real> {
     /// the curve's own of this section ([`SurfaceCurve::section_side_as`]).
     InPlane(Section<T>),
     /// The read curve touches the plane or surface it is read across: a
-    /// double root, no crossing.
-    Touch,
+    /// double root, no crossing. A touch decided off the other curve's own
+    /// section of it is no meeting of the two, and is none of
+    /// [`Self::Meets`]. It is the read curve's one root there: each lane
+    /// that answers a touch has one double root in all, so no second
+    /// meeting is lost with it.
+    Touch(CoTouch<T::Value>),
     /// The meetings, in the read curve's order.
     Meets(Vec<CoMeeting<T>>),
 }
@@ -1541,6 +1556,9 @@ pub enum MeetRefusal<T: Real> {
         found: Vec<CoMeeting<T>>,
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
+        /// Whether an end of what was read, outside every window, was left
+        /// open ([`crate::curve_face::CrossRefusal::open_end`]).
+        open_end: bool,
     },
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
@@ -1581,7 +1599,7 @@ pub enum CoSurface<T: Real> {
     /// ([`SurfaceCurve::section_of`]) where it needs to.
     InPlane,
     /// The edge touches the curve's plane: a double root, no crossing.
-    Touch,
+    Touch(crate::curve_face::Touch<T>),
     /// The edge's meetings with the curve's plane, ascending along the
     /// edge: one is a meeting of the pair where it lies on the curve's own
     /// section of the plane ([`SurfaceCurve::section_of`]), which the
@@ -1708,15 +1726,14 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 
     /// **The plane the edge's carrier lies in**, as a frame whose axis is
     /// its unit normal: a circle's own frame, at its stored centre; an
-    /// ellipse's stored axis (its direction door, kept bit for bit, as the
-    /// held door keeps a stored frame's axis) and its
+    /// ellipse's stored axis (its direction door) and its
     /// seam squared to it, standing at the edge's point at the middle of
     /// its span, which lies on the curve it states; a spiric's cutting
-    /// plane with the spiric's `u_ref` kept bit for bit as its axis. A line
+    /// plane with the spiric's `u_ref` as its axis. A line
     /// lies in no one plane (`None`).
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn plane(&self) -> Option<Frame<T>> {
         match *self.carrier {
@@ -1939,6 +1956,36 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         }
     }
 
+    /// **Whether a touch of `curve` with the edge's plane is the edge's**:
+    /// `at` its point, and how far along the curve from it the curve is
+    /// within the band's escalation of the plane. `Negative` where the edge
+    /// is decided off it, `Zero` where nothing is told.
+    ///
+    /// An edge that stands `m` off its surface can meet the curve only
+    /// where the curve is within `m` of the edge's plane. So the reach holds
+    /// every such point where `m` is decided within the band's zero, and
+    /// only then is a side read. It is read of a spiric alone: an edge's
+    /// circle is told from its mirror at a crossing the curve makes clear
+    /// of its extreme over the plane ([`Section::Circle`]), which is where
+    /// a touch is.
+    fn touch_side<N: geom_core::decision::Names>(
+        &self,
+        curve: &SurfaceCurve<T>,
+        (point, reach): (Point3<T>, T),
+        row: N,
+        band: Band,
+    ) -> Result<Sign, Indeterminate> {
+        let own = self.own_section(curve);
+        let (Section::Oval { .. }, Some(off)) = (own, self.off_surface(curve)) else {
+            return Ok(Sign::Zero);
+        };
+        match decide(OnSurfaceRead::LegClear, Margin::of(off), band) {
+            Ok(Sign::Zero) => own.of_its_own(point, Some(Reach::of(reach + off)), row, band),
+            Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Zero),
+            Err(why) => Err(why.erased()),
+        }
+    }
+
     /// **Where the edge meets `curve`**, read in the direction the table
     /// fixes for the pair ([`direction`]): one curve across the other's
     /// plane, or the edge across the surface square to the face along the
@@ -1950,7 +1997,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// with what it said ([`CoMeeting::side`]) for the caller to place. A
     /// searched crossing's side is decided for every point within its
     /// reach ([`Reached`]): where the reach's two bounds read apart, that
-    /// is the straddle ([`Unreached::Straddle`]). It is then
+    /// is not decided. It is then
     /// placed on the edge's span by the span's own reading, and a meeting
     /// past the span is none. `span` gives the
     /// curve's span and whether it is a whole turn with no ends; it is
@@ -2041,9 +2088,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let edges = self.own_section(curve);
             let mut out = Vec::new();
             for m in meetings {
-                let section_at = |point, reach| match &square {
-                    Some(square) => curve.section_side_as(square.section, point, reach, row, band),
-                    None => edges.of_its_own(point, reach, row, band),
+                let section_at = |point, reach: Option<T>| match &square {
+                    Some(square) => {
+                        let reach = reach.map(Reach::of);
+                        curve.section_side_as(square.section, point, reach, row, band)
+                    }
+                    None => edges.of_its_own(point, reach.map(Reach::of), row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is read at its point for every point
@@ -2131,7 +2181,36 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Ok(CoSurface::InPlane) => Ok(Met::InPlane(
                 square.map_or(curve.section, |square| square.section),
             )),
-            Ok(CoSurface::Touch) => Ok(Met::Touch),
+            Ok(CoSurface::Touch(touch)) => {
+                let reach =
+                    geom::carrier_speed::length_hi(read_carrier, touch.reach.0, touch.reach.1);
+                let side = match &square {
+                    Some(square) => {
+                        let reach = Some(Reach::of(reach));
+                        curve.section_side_as(square.section, touch.point, reach, row, band)
+                    }
+                    None => self.touch_side(curve, (touch.point, reach), row, band),
+                };
+                let side = match side {
+                    Ok(Sign::Negative) => return Ok(Met::Meets(Vec::new())),
+                    Ok(Sign::Positive) => MeetSide::Own,
+                    Ok(Sign::Zero) => MeetSide::Shared,
+                    Err(why) => MeetSide::Unread(why),
+                };
+                let point = touch.point.map(T::without_tangent);
+                let reach = reach.without_tangent();
+                let reach = square.as_ref().map_or(reach, |square| {
+                    let run = read_carrier.value_view().deriv(touch.at.without_tangent());
+                    square.reach(point, run, reach)
+                });
+                Ok(Met::Touch(CoTouch {
+                    at: Reached {
+                        point,
+                        reach: Some(MeetingReach::Space(reach)),
+                    },
+                    side,
+                }))
+            }
             Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
             Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
                 found: match square {
@@ -2140,6 +2219,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 },
                 across: square.map(Box::new),
                 windows: refusal.windows,
+                open_end: refusal.open_end,
             }),
             Err(AcrossRefusal::OffRecord { edge, curve }) => {
                 Err(MeetRefusal::OffRecord { edge, curve })
@@ -2194,10 +2274,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 let d = (t - end).abs();
                 d.min((turn - d).abs())
             };
-            let clear = round(t0).min(round(t1)) - T::pi() * reach / arm.get();
+            let clear = round(t0).min(round(t1));
+            // The parameter the reach moves, metered as the clearance is.
+            let moved = Reach::of(sup.to_meters(T::pi() * reach / arm.get()));
             decide_positive(
                 OnSurfaceRead::EndClear,
-                Margin::metered_sup(clear, sup),
+                Margin::metered_sup(clear, sup).less_reach(moved),
                 band,
             )
             .map_err(|e| MeetRefusal::Place(e.erased()))?;
@@ -2229,7 +2311,7 @@ fn co_surface<T: crate::ScalarLanes>(
     let read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
-        Pose::Tangent(_) => CoSurface::Touch,
+        Pose::Tangent(touch) => CoSurface::Touch(touch),
         Pose::Apart | Pose::Isolated(_) | Pose::Through(_) => CoSurface::Roots(read.meetings),
     })
 }
@@ -2508,7 +2590,7 @@ mod tests {
     fn cone() -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         }
     }
 
@@ -2620,7 +2702,7 @@ mod tests {
             );
             let gap = read(side * 0.25 * band.escalate());
             assert!(
-                matches!(gap, Err(Unreached::InBand(_))),
+                gap.is_err_and(|why| !why.encloses_a_zero()),
                 "in the gap: {gap:?}"
             );
             assert_eq!(read(side * 0.25 * band.zero()).ok(), Some(Sign::Zero));
@@ -2885,7 +2967,7 @@ mod tests {
         let seam = Vec3::new(6.0, 2.0, -3.0) * (1.0 / 7.0);
         let surface = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::new(1.3, -2.1, 0.7), axis, seam),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         for u in [-2.0, 0.3, 1.1] {
             for opening in [true, false] {
@@ -2942,7 +3024,7 @@ mod tests {
             );
             let cone = geom::Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             };
             let sheet = geom::Surface::Spindle {
                 frame,
@@ -3158,6 +3240,48 @@ mod tests {
         }
     }
 
+    /// **A reach is taken from the end's clearance in metres, as the
+    /// clearance is**: on a circle of radius 3, a point 150 nm round from the
+    /// end of an arc, whose reach of 45 nm moves its turn by up to π times
+    /// that and leaves less than the band. Red where the reach's turn is not
+    /// metered, a third of its length here.
+    #[test]
+    fn a_reach_is_metered_as_its_edges_clearance_is() {
+        let circle = Curve3::circle(Point3::origin(), z(), geom_core::Size::fixture(3.0), x());
+        let edge = OnSurface::edge(key(), &circle, (-6.0, 0.0));
+        let place = |reach| {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            edge.place(circle.eval(-5e-8), Some(reach), band)
+        };
+        assert!(matches!(place(4.5e-8), Err(MeetRefusal::Place(_))));
+        assert!(matches!(place(1e-8), Ok(Some(_))));
+    }
+
+    /// **A point in band of an edge's end for its reach is refused, and not
+    /// finally** (E6): over a box, a point 50 nm round a unit circle from
+    /// the end of an arc, whose reach of 13 nm moves its turn by up to π
+    /// times that, into the band. A smaller box has a smaller reach. Red
+    /// where the reach is entered as a value.
+    #[test]
+    fn a_point_in_band_of_an_edges_end_for_its_reach_is_not_final() {
+        use geom_core::Interval;
+        let iv = <Interval as geom_core::Real>::from_f64;
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(iv(1.0)),
+            Vec3::unit_x(),
+        );
+        let edge = OnSurface::edge(key(), &circle, (iv(-6.0), iv(0.0)));
+        let y = circle.eval(iv(-5e-8));
+        assert!(matches!(edge.place(y, None, b()), Ok(Some(_))));
+        let got = edge.place(y, Some(iv(1.3e-8)), Band::new(1e-9, 1e-8).unwrap());
+        assert!(
+            matches!(&got, Err(MeetRefusal::Place(d)) if d.in_band() && !d.terminal_sliver),
+            "{got:?}"
+        );
+    }
+
     /// **A meeting past the edge's span is none** ([`OnSurface::meet`]'s
     /// placement): a parallel leg read across a meridian edge's plane
     /// meets the meridian's circle at its tube angle, which lands inside
@@ -3206,7 +3330,7 @@ mod tests {
         for a in [0.05, 0.1, 0.2, 0.9, 1.5] {
             let cone = geom::Surface::Cone {
                 frame: Frame::new(Point3::origin(), z(), x()),
-                half_angle: geom::HalfAngle::fixture(a),
+                slope: geom::ConeSlope::fixture_half_angle(a),
             };
             let (sin, cos) = f64::sin_cos(a);
             for v in [1.0, -1.0] {
@@ -3274,7 +3398,7 @@ mod tests {
         let (sin, cos) = half_angle.sin_cos();
         let cone = geom::Surface::Cone {
             frame: Frame::new(Point3::origin(), z(), x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture(0.124_f64),
         };
         let leg = SurfaceCurve::parallel(&on(&cone), Point2::new(0.0, 1.0), true).unwrap();
         // The edge's top over the leg's plane, and how far under the cone it
@@ -3455,7 +3579,7 @@ mod tests {
         let touch = OnSurface::edge(key(), &tangent, (-PI, PI))
             .across(&line, b())
             .unwrap();
-        assert!(matches!(touch, CoSurface::Touch), "{touch:?}");
+        assert!(matches!(touch, CoSurface::Touch(_)), "{touch:?}");
     }
 
     /// **An edge's plane is its carrier's as stored** ([`OnSurface::plane`]):

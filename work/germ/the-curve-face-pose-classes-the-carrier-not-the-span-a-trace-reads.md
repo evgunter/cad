@@ -25,3 +25,16 @@ A pose decided over the span a piece reads: a double root or an in-band rung tha
 
 `topo::boolean::trace`'s `a_graze_past_the_taken_crossing_refuses_nothing` (the torus repro) is pinned red against this row. It goes green, and its pin red, when this lands.
 
+## The boolean's pierce refuses on it too (PR 10929)
+
+The torus of radii 2 and 1 about `z`, and a wedge `(x, z)` = `(1, 0)
+(4, −1.5) (4, 1.5)` extruded along `y` from `y0` to `√8`. Its edge at
+`(1, 0)` runs on the line that touches the inner equator at `y = 0`, and
+ends on the outer equator. At `y0 = 0.3` the edge is clear of the touch,
+and every op still refuses `CurvedPierceUnsupported`.
+
+`geom_brep::curve_face::cross` on that edge answers the whole span as one
+window, `Method { door: LineRoots, fault: Unsettled(Tangency) }`, with
+nothing found, and does so for a span starting 2.5 past the touch too. So
+here it is the line's root method that reads the carrier's touch, and not
+the pose. With the line at `x = 1.05` it finds the one crossing.

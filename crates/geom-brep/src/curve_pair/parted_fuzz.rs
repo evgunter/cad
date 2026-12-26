@@ -68,7 +68,7 @@ impl Oval {
         let (z0, z1) = (p0 / a, p1 / b);
         let mut lo = z1 - 1.0;
         let mut hi = (ratio * z0).hypot(z1) - 1.0;
-        for _ in 0..80 {
+        for _ in 0..200 {
             let s = 0.5 * (lo + hi);
             let over = (ratio * z0 / (s + ratio)).powi(2) + (z1 / (s + 1.0)).powi(2) - 1.0;
             if over > 0.0 {
@@ -113,11 +113,12 @@ fn draw(rng: &mut Rng, eps: f64) -> [Oval; 2] {
     };
     let oval = |rng: &mut Rng, a: f64| {
         let round = rng.below(3) == 0;
-        let thin = if rng.below(2) == 0 { 0.01 } else { 0.3 };
+        // Down to a tenth of the zero wide.
+        let thin = [0.1 * eps / a, 0.01, 0.3][rng.below(3)];
         let b = if round {
             a
         } else {
-            (a * rng.log_uniform(thin, 0.99)).max(1.05 * eps).min(a)
+            (a * rng.log_uniform(thin, 0.99)).max(0.1 * eps)
         };
         Oval {
             at: [0.0; 2],
@@ -169,12 +170,10 @@ fn nearest(c: &Curve3<f64>, q: Point3<f64>) -> f64 {
 /// it parts after.
 type Arc = [f64; 3];
 
-/// A touch as it was read: each curve's arc, and each curve's angles at the
-/// pair's other meetings.
+/// A touch as it was read: each curve's arc.
 #[derive(Debug)]
 struct Said {
     arcs: [Arc; 2],
-    others: [Vec<f64>; 2],
 }
 
 /// The touches of two conics at a scalar, each met over a whole turn about
@@ -219,55 +218,68 @@ fn read<T: StoresFoot>(
         let [(a0, b0), (a1, b1)] = parting.ends.map(|(a, b)| (middle(a), middle(b)));
         let (b0, b1) = if parting.alike() { (b0, b1) } else { (b1, b0) };
         let [s, t] = places[i];
-        let rest = |k: usize| {
-            let rest = places.iter().enumerate().filter(|&(j, _)| j != i);
-            rest.map(|(_, p)| p[k]).collect()
-        };
         Some(Said {
             arcs: [[a0, s, a1], [b0, t, b1]],
-            others: [rest(0), rest(1)],
         })
     });
     Some(touches.collect())
 }
 
+/// The runs from a touch at which a curve is looked at: close about it, and
+/// evenly all the way round.
+fn looks() -> impl Iterator<Item = f64> {
+    let close = (0..600).map(|i| 1e-12 * 1e13_f64.powf(f64::from(i) / 600.0));
+    let even = (1..600).map(|i| TAU * f64::from(i) / 600.0);
+    let mut all: Vec<f64> = close.chain(even).filter(|r| *r < TAU).collect();
+    all.sort_by(f64::total_cmp);
+    all.into_iter()
+}
+
 /// What is wrong with one curve's arc about a touch, by each point's own
-/// distance from the other.
-fn wrong(own: &Oval, other: &Oval, [lo, at, hi]: Arc, others: &[f64], eps: f64) -> Vec<String> {
+/// distance from the other: an end that stands too near or too far off, or
+/// past a place where the arc had to end.
+fn wrong(own: &Oval, other: &Oval, [lo, at, hi]: Arc, eps: f64) -> Vec<String> {
     let mut out = Vec::new();
     let c = own.curve();
     let off = |t: f64| other.distance(c.eval(t));
-    let clear = 20.0 * eps;
+    let (escalate, clear) = (10.0 * eps, 20.0 * eps);
     if !(lo < at && at < hi && hi - lo <= TAU + 1e-9) {
         out.push("the touch is not within it, or it is past a turn".to_owned());
     }
-    // The run each way to the next meeting of the two.
-    let turn = |x: f64| x.rem_euclid(TAU);
-    let ahead = others.iter().map(|o| turn(o - at)).fold(TAU, f64::min);
-    let behind = others.iter().map(|o| turn(at - o)).fold(TAU, f64::min);
-    for (name, end, way, run) in [("before", lo, -1.0, behind), ("after", hi, 1.0, ahead)] {
+    let size = own.axes.0 + other.axes.0;
+    let near = |x: f64, y: f64| (x - y).abs() <= 1e-6 * y + 1e-14 * size;
+    for (name, end, way) in [("before", lo, -1.0), ("after", hi, 1.0)] {
         let reach = (end - at) * way;
-        if reach > run + 1e-9 {
-            out.push(format!("{name}: past another meeting"));
-        }
         let here = off(end);
-        let slack = 1e-14 * (own.axes.0 + other.axes.0);
-        if here < clear * (1.0 - 1e-9) - slack {
-            let most = (1..400).map(|i| off(at + way * run * f64::from(i) / 400.0));
-            let most = most.fold(0.0, f64::max).min(clear);
-            if here < 0.99 * most {
-                out.push(format!("{name}: {:.3}ε of {:.3}ε", here / eps, most / eps));
-            }
+        if here > clear && !near(here, clear) {
+            out.push(format!("{name}: {:.4}ε off is too far", here / eps));
         }
-        // Past the end, up to the next meeting or the other end, nothing is
-        // on the other curve.
-        let rest = run.min(TAU - (if way > 0.0 { at - lo } else { hi - at }));
-        let missed = (0..100).map(|i| reach + (rest - reach) * f64::from(i) / 100.0);
-        let near = missed
-            .map(|r| off(at + way * r))
-            .fold(f64::INFINITY, f64::min);
-        if others.is_empty() && rest > reach && near < eps {
-            out.push(format!("{name}: {:.3}ε off outside the arc", near / eps));
+        let parted = here > clear || near(here, clear);
+        if !parted && here <= escalate {
+            out.push(format!("{name}: {:.4}ε off is in the band", here / eps));
+        }
+        // Along the arc it is not clear before the end, and does not come back
+        // into the band once out of it. An end short of clear comes back
+        // before it is clear, and was the farthest off till then.
+        let (mut left, mut most) = (false, 0.0_f64);
+        for run in looks() {
+            let there = off(at + way * run);
+            if run > reach && (parted || (left && there <= escalate)) {
+                break;
+            }
+            if there > clear && !near(there, clear) {
+                out.push(format!("{name}: clear at a run of {run:e} of {reach:e}"));
+                break;
+            }
+            if left && there <= 0.999 * escalate {
+                out.push(format!("{name}: back in the band at {run:e} of {reach:e}"));
+                break;
+            }
+            left |= there > 1.001 * escalate;
+            most = most.max(there);
+        }
+        if !parted && here < 0.95 * most {
+            out.push(format!("{name}: {:.4}ε of {:.4}ε", here / eps, most / eps));
         }
     }
     out
@@ -286,7 +298,7 @@ fn judge(
     for touch in said.iter().flatten().flatten() {
         for k in 0..2 {
             let (own, other) = (&ovals[k], &ovals[1 - k]);
-            let what = wrong(own, other, touch.arcs[k], &touch.others[k], eps);
+            let what = wrong(own, other, touch.arcs[k], eps);
             assert!(
                 what.is_empty(),
                 "ε {eps:e}, curve {k}: {what:?}, {ovals:?}, {touch:?} ({})",

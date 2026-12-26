@@ -667,7 +667,10 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(
+        source,
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+    ))
 }
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
@@ -921,7 +924,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier().clone();
+        let old_carrier = curve.carrier_as_read();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -934,7 +937,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let carrier = if held {
             old_carrier.clone()
         } else {
-            mint_carrier(
+            geom_brep::StatedCurve::new(mint_carrier(
                 edge,
                 &old_carrier,
                 (t0_old, t1_old),
@@ -943,7 +946,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 cone_sections.get(&edge),
                 &frame,
                 band,
-            )?
+            )?)
         };
 
         // Both endpoints are READ onto the new carrier and metered. Two
@@ -953,7 +956,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // A hyperbola's arc was minted between the moved corners, so its
         // own domain's ends are the ends, each metered against its
         // moved corner.
-        let arc_ends = match (&carrier, cone_and_cap(ca, cb)) {
+        let arc_ends = match (carrier.curve(), cone_and_cap(ca, cb)) {
             (Curve3::Nurbs(net), Some(_)) if !held => Some(net.knot_values().domain()),
             _ => None,
         };
@@ -1246,7 +1249,7 @@ type Cap<'c, T> = (
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+    reason = "reader door, whole: a cutter's support, read once per cap and held for every pair that asks; the caller splices each run, superseded where no outcome rests on it"
 )]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1754,14 +1757,14 @@ fn classify<T: Decide>(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), apex, ALIGNMENT)? || !on_axis(apex)? {
                 return Err(not_axial("a cone that is not coaxial with the body"));
             }
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             Constraint::Generator {
                 h_apex: frame.station(apex),
                 sin_a,
@@ -2896,9 +2899,26 @@ fn rim_section_refused<T: Decide>(
             "a rim whose moved cap the kernel reads both off the torus wall's axis and \
              through it",
         ),
-        _ => refuse(
+        geom_brep::SectionError::Escalated(_)
+        | geom_brep::SectionError::ApexStandOff(_)
+        | geom_brep::SectionError::WrongLane { .. }
+        | geom_brep::SectionError::DegenerateOperand { .. }
+        | geom_brep::SectionError::ConeAtTheBand { .. }
+        | geom_brep::SectionError::NoRegion { .. }
+        | geom_brep::SectionError::CoincidentSurfaces
+        | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
+        | geom_brep::SectionError::Spiric(_)
+        | geom_brep::SectionError::Pinched { .. }
+        | geom_brep::SectionError::Unordered { .. }
+        | geom_brep::SectionError::NoMarch { .. }
+        | geom_brep::SectionError::Unaccounted { .. } => refuse(
             "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
              against",
+        ),
+        geom_brep::SectionError::Spent(cap) => unreachable!(
+            "{edge:?}: a cap's section with a sphere or a torus is a closed form, which spends \
+             no counted work, and {cap}"
         ),
     }
 }
@@ -3439,7 +3459,24 @@ fn cone_cap_section<T: Decide>(
             geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
                 source: margin.reading(),
             },
-            _ => ReplaceFaceError::TogetherAxialEdge {
+            geom_brep::SectionError::Spent(cap) => unreachable!(
+                "{edge:?}: a plane's section with a cone is a closed form, which spends no \
+                 counted work, and {cap}"
+            ),
+            geom_brep::SectionError::ApexStandOff(_)
+            | geom_brep::SectionError::WrongLane { .. }
+            | geom_brep::SectionError::DegenerateOperand { .. }
+            | geom_brep::SectionError::ConeAtTheBand { .. }
+            | geom_brep::SectionError::RoutesToGeneralRung { .. }
+            | geom_brep::SectionError::NoRegion { .. }
+            | geom_brep::SectionError::CoincidentSurfaces
+            | geom_brep::SectionError::Carrier(_)
+            | geom_brep::SectionError::Size { .. }
+            | geom_brep::SectionError::Spiric(_)
+            | geom_brep::SectionError::Pinched { .. }
+            | geom_brep::SectionError::Unordered { .. }
+            | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::Unaccounted { .. } => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \
                            cone the section refuses as an operand",
@@ -3902,7 +3939,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // double-cone reading is symmetric in it).
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let apex = carrier_frame.origin();
@@ -3911,7 +3948,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                half_angle.get(),
+                *slope,
                 None,
                 p,
             )
@@ -4010,7 +4047,7 @@ fn reauthor<T: Decide>(
                         let centre = flat(circle.centre().coordinates());
                         #[expect(
                             clippy::disallowed_methods,
-                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
                         )]
                         let about = flat(circle.frame().origin());
                         let (u, v) = (a - about, b - about);

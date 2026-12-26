@@ -33,6 +33,7 @@ fn slab(seed: &str) -> (ProfileDoc, editor_core::VarId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(DEPTH),
+            slide: editor_core::straight(),
         },
     );
     let (doc, measured) = fixture::measure(

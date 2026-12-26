@@ -14,9 +14,9 @@ These sites stood on main unread by the gate. Each is a search: any
 element that holds settles the answer, and an element in band returns
 its refusal before a later one is read. Neither is measured.
 
-- `crates/profile/src/validate.rs`, the `CKind::Touch` arm: a touch is
-  discounted where it coincides with any shared vertex. A first shared
-  vertex in band refuses, though the second may coincide.
+- *Gone (PR 11024):* `crates/profile/src/validate.rs`, the `CKind::Touch`
+  arm. It climbs the touches, and each touch's corners, under
+  `Answering::Any` (`touches_past_corners`).
 - `crates/topo/src/containment.rs`, `carrier_walk`'s boundary pass under
   `Boundary::Verdict`: any edge that holds the point answers
   `OnBoundary`. An edge whose `contact` cannot be read refuses, though a

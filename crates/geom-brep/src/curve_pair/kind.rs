@@ -47,8 +47,8 @@ pub enum MeetingKind<T: Real> {
     /// stops there, so the two neither cross nor touch as whole curves do.
     /// It does not say whether they are also tangent there: an end can lie
     /// within a touch's arc, and its tangents are then as arbitrary as an
-    /// off-extremum touch's
-    /// (`work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material`).
+    /// off-extremum touch's. A reader at an end asks the carriers
+    /// ([`super::carriers_meet`]).
     AtEnd,
     /// A point of a run the two share, which is neither.
     Along,
@@ -107,10 +107,11 @@ pub struct Parting<T: Real> {
     /// period off does. On a carrier that comes round they are never more
     /// than a whole turn apart.
     ///
-    /// Each is a place where that curve stands twice the band's escalation
-    /// or more off the other, or, where it never parts that far, as far as it
-    /// does. Each curve has its own places, solved along it: the foot of one
-    /// that stands clear need not.
+    /// Each is a place where that curve is decided past the band's escalation
+    /// off the other: the first, along it, that stands twice that far off, or,
+    /// where it comes back into the band before it gets so far, the farthest
+    /// before that. A curve that never leaves the band has no such place, and
+    /// its touch is undecided ([`MeetingKind::Undecided`]).
     /// A place may lie past an end of its span, on the carrier.
     pub ends: [(T, T); 2],
 }

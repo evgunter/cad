@@ -48,60 +48,48 @@
 //! the same circle carrier, decided on the carrier's own data.
 
 use geom_core::UnitVec3;
+#[cfg(test)]
+use geom_core::Vec3;
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real};
 
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::{Body, FaceKey};
 use geom_brep::PairSide;
 use geom_core::ladder::{
-    Answering, Differing, IdentityLadder, Rung, climb, climb_differing, read_identity,
+    Answering, IdentityLadder, Refusal, Rung, climb, climb_any, read_identity,
 };
 
 geom_core::decisions! {
     /// How two rims on one circle cover each other.
     pub enum RimWedgeRead {
+        /// The two faces end on one circle, asked of every pair of theirs.
+        RimExists,
         /// The two radii are one.
         Radius,
         /// The two centres are one.
         Center,
         /// The two axes are parallel.
         AxisParallel,
-        /// A seam's end is on a line.
-        LineCollinear,
-        /// Two stretches abut.
-        CoverAbut,
-        /// Which of two cuts comes first.
+        /// Two cuts of the rim are at one place.
+        CoverPlace,
+        /// Which of two places comes first round the rim.
         CoverOrder,
-        /// Which side a rider leaves the seam to.
-        CoverRide,
+        /// An edge that rides the rim back to where it starts goes all the
+        /// way round.
+        CoverTurn,
         /// A rim runs with its seam.
         RimTraversal,
-        /// A line runs with its seam.
-        LineTraversal,
         /// Two rims' axes point one way.
         RimAxisSense,
-        /// A point is on the seam.
-        CoverOnLocus,
-    }
-}
-
-geom_core::decisions! {
-    /// The rim's readings that no site raises: an undecided one is taken
-    /// as an answer, so the family has no question.
-    pub enum RimWedgeUnraisedRead {
-        /// A stretch between two cuts has a length: undecided, the two cuts
-        /// are one place on the locus and no stretch lies between them.
-        CoverPiece,
-        /// An edge crosses the seam: undecided, a candidate more, kept only
-        /// where it decides on the locus and inside the edge.
-        CoverCrossing,
     }
 }
 
 geom_core::decisions! {
     /// Where on a rim the touch along it runs.
     pub enum TouchExtentRead {
+        /// A junction's end is where a stretch of the touch starts or stops.
+        AtStop,
         /// A junction's end is within a stretch of the touch.
         InExtent,
     }
@@ -123,7 +111,7 @@ impl<T: Real> Rim<T> {
     /// The circle's stored centre, which the rim's readers decide on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub(crate) fn center(&self) -> Point3<T> {
         self.circle.frame().origin()
@@ -152,8 +140,32 @@ impl<T: Real> Rim<T> {
     }
 
     /// The unit reference direction where the parameter is zero.
+    #[cfg(test)]
     pub(crate) fn u_ref(&self) -> Vec3<T> {
         self.circle.u_ref()
+    }
+
+    /// **The circle's point nearest to `p`**, a point decided on it: in the
+    /// direction of `p` from the centre, square to the axis. Two points on
+    /// the rim to within the zero may stand off it to opposite sides, up to
+    /// two zeros apart, at one place of it; their nearest points are one.
+    fn nearest(&self, p: Point3<T>) -> Point3<T> {
+        let (centre, axis) = (self.center(), self.axis().get());
+        let d = p - centre;
+        centre + (d - axis * axis.dot(d)).normalize() * self.radius()
+    }
+
+    /// The circle with its seam turned to `p`, a point on it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the circle's stored frame turned about its own axis, its centre handed on and not read"
+    )]
+    fn seamed_at(&self, p: Point3<T>) -> geom::Circle<T> {
+        let toward = p - self.center();
+        geom::Circle::new(
+            self.circle.frame().turned_onto(toward),
+            self.circle.radius_size(),
+        )
     }
 
     /// The circle's point at its parameter `s`.
@@ -270,11 +282,15 @@ pub(crate) fn shared_rim<T: Decide>(
     fb: FaceKey,
     band: Band,
 ) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Escalation<RimWedgeRead>> {
-    rims(a, fa, b, fb, Answering::First, band)
+    // Which pair answers is the rim, so a pair kept ahead stays live.
+    climb(Answering::First, rim_pairs(a, fa, b, fb), |(ra, rb)| {
+        Rung::of_asked(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
+    })
+    .into_reading()
 }
 
-/// Whether `fa` and `fb` end on a common circle: [`shared_rim`]'s ladder
-/// asked only whether a rim exists ([`Answering::Any`]).
+/// Whether `fa` and `fb` end on a common circle: [`shared_rim`]'s pairs,
+/// asked only whether some pair is one ([`climb_any`]).
 ///
 /// # Errors
 ///
@@ -287,28 +303,27 @@ pub(crate) fn rim_exists<T: Decide>(
     band: Band,
 ) -> Result<bool, Escalation<RimWedgeRead>> {
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    rims(a, fa, b, fb, Answering::Any, band).map(|rim| rim.is_some())
+    climb_any(
+        RimWedgeRead::RimExists,
+        rim_pairs(a, fa, b, fb),
+        |(ra, rb)| same_circle(ra, rb, band).map(|one| one.is_some()),
+        |cause| Ok(Refusal::Margin(cause.erased())),
+    )
 }
 
-/// The rim ladder under the caller's `answering` ([`shared_rim`]'s docs).
-fn rims<T: Decide>(
+/// Every circle of `fa`'s boundary with every one of `fb`'s, `fa`'s
+/// outermost.
+fn rim_pairs<T: Decide>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    answering: Answering,
-    band: Band,
-) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Escalation<RimWedgeRead>> {
-    // A pair decided one answers whatever another pair read: the ladder
-    // whose answer is a pair decided one.
+) -> Vec<(Rim<T>, Rim<T>)> {
     let bs = face_boundary_circles(b, fb);
-    let pairs = face_boundary_circles(a, fa)
+    face_boundary_circles(a, fa)
         .into_iter()
-        .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)));
-    climb(answering, pairs, |(ra, rb)| {
-        Rung::of_asked(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
-    })
-    .into_reading()
+        .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)))
+        .collect()
 }
 
 /// Whether two circles are one, on their own data at `band`: the
@@ -384,35 +399,34 @@ impl<T: Real> Locus<T> {
     }
 }
 
-/// Which way two faces leave a locus they are tangent along, over the
+/// Which way two faces leave a rim they share, over the
 /// stretch where they touch ([`departures`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Departure {
-    /// Wherever they touch, both faces end at the locus and leave it on
+    /// Wherever they touch, both faces end at the rim and leave it on
     /// opposite sides: the π wedge of a seam.
     Opposite,
     /// Wherever they touch, they leave it on the same side: a cusp.
     Same,
     /// Opposite sides along part of the touch and the same side along
-    /// another, or a face whose boundary runs one stretch of the locus
+    /// another, or a face whose boundary runs one stretch of the rim
     /// BOTH ways (the two half-edges of one edge, a chart seam or a
     /// bridge): no one claim fits the pair.
     Mixed,
-    /// Somewhere the two faces touch along the locus, one of them has no
-    /// boundary edge there: the locus runs through its interior, so the
-    /// face does not END at the locus and leaves it on no one side.
+    /// Somewhere the two faces touch along the rim, one of them has no
+    /// boundary edge there: the rim runs through its interior, so the
+    /// face does not END at the rim and leaves it on no one side.
     NoEdge,
-    /// The two faces share no stretch of the locus, and no point of it
+    /// The two faces share no stretch of the rim, and no point of it
     /// where both END (an abutting pair is read there): the declaration
     /// meets no curve of contact.
     Untouched,
-    /// A boundary edge of one face is a curve the read does not place
-    /// against the locus (an ellipse, a spline), or a touch piece its
-    /// boundary pass does not place (its midpoint on the face's boundary,
-    /// or at an arc's end its corners disagree with): the touch is not
-    /// read, and the claim is refused as outside the envelope rather
-    /// than answered.
-    EdgeKindUnread,
+    /// The touch is not read, and the claim is refused as outside the
+    /// envelope rather than answered: where a boundary edge of one face
+    /// meets the rim is past a limit of the meeting reader ([`crossings`]),
+    /// or a face's boundary pass places no touch piece's midpoint (it is on
+    /// the face's boundary, or at an arc's end its corners disagree with).
+    Unread,
 }
 
 /// **Why [`departures`] read nothing**: a reading in band, its
@@ -423,9 +437,10 @@ pub(crate) enum Departure {
 pub(crate) enum RimUnread {
     /// A reading of this module's the band does not decide.
     InBand(Escalation<RimWedgeRead>),
-    /// A margin of a face's containment door, at a piece's midpoint, the
-    /// band does not decide.
-    MidpointInBand(MidpointMargin),
+    /// A margin of another reader that the band does not decide: a face's
+    /// containment door at a piece's midpoint, or the meeting of a face's
+    /// edge with the rim, its ends included.
+    ReaderInBand(ReaderMargin),
     /// A face's containment door gave a piece's midpoint no verdict and
     /// read no margin.
     Unplaced {
@@ -438,17 +453,20 @@ pub(crate) enum RimUnread {
     Fault(&'static str),
 }
 
-/// **The margin a face's containment door could not place a touch piece's
-/// midpoint by.** The door's readings are of families that ask other
-/// questions elsewhere, so what fixes this one's is where it was asked: at
-/// a midpoint on the rim. Its field is this module's, and only
-/// [`RimUnread::of_door`] fills it, from the door's own refusal.
+/// **A margin that another reader could not decide for the rim's**: a face's
+/// containment door, placing a touch piece's midpoint, the reader of two
+/// edges' meetings, on a face's edge and the rim, or the reader of a point on a
+/// carrier, on such an edge's end ([`on_rim`]). Those readers' readings are
+/// of families that ask other questions elsewhere, so what fixes this one's is
+/// where it was asked. Its field is this module's, and only
+/// [`RimUnread::of_door`], [`crossings`] and the end's own refusal fill it, from
+/// the reader's own refusal.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct MidpointMargin {
+pub(crate) struct ReaderMargin {
     diag: Indeterminate,
 }
 
-impl MidpointMargin {
+impl ReaderMargin {
     /// The reading.
     pub(crate) fn reading(self) -> Indeterminate {
         self.diag
@@ -465,6 +483,17 @@ pub(crate) enum Unplaced {
     Door(ContainError),
 }
 
+impl From<geom::CarrierRefusal> for RimUnread {
+    /// Whether an edge's end lies on the rim ([`on_rim`]), in band: the
+    /// question [`crossings`] asks of the rest of the edge.
+    fn from(refusal: geom::CarrierRefusal) -> Self {
+        match refusal.escalation() {
+            Ok(diag) => Self::ReaderInBand(ReaderMargin { diag }),
+            Err(_) => Self::Fault("a rim's circle was read by a spline's walk"),
+        }
+    }
+}
+
 impl From<Escalation<RimWedgeRead>> for RimUnread {
     fn from(why: Escalation<RimWedgeRead>) -> Self {
         Self::InBand(why)
@@ -472,13 +501,28 @@ impl From<Escalation<RimWedgeRead>> for RimUnread {
 }
 
 impl RimUnread {
+    /// What this refusal of one piece is to the reading of them all
+    /// ([`of_pieces`]).
+    fn standing(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
+        match self {
+            Self::InBand(why) => Ok(Refusal::Margin(why.erased())),
+            Self::ReaderInBand(margin) => Ok(Refusal::Margin(margin.diag)),
+            Self::Unplaced { why, .. } => match why {
+                Unplaced::Trim => Ok(Refusal::Limit),
+                Unplaced::Door(refusal) => refusal.refusal(),
+            },
+            Self::Fault(_) => Err(Aborts),
+        }
+    }
+
     /// The containment door's refusal of a piece's midpoint on `side`'s
     /// face, by its standing ([`ContainError::refusal`]): a margin is a
     /// reading in band, the rest leave the piece unplaced.
     fn of_door(side: PairSide, refusal: ContainError) -> Self {
         match refusal.refusal() {
             Ok(geom_core::ladder::Refusal::Margin(diag)) => {
-                Self::MidpointInBand(MidpointMargin { diag })
+                Self::ReaderInBand(ReaderMargin { diag })
             }
             _ => Self::Unplaced {
                 side,
@@ -488,47 +532,49 @@ impl RimUnread {
     }
 }
 
-/// **Which way two faces leave a locus they are tangent along, wherever
+/// **Which way two faces leave a rim they share, wherever
 /// they TOUCH**, read from the boundary half-edges that run along it:
 /// the half of the wedge a pair of operands can get wrong and a body's
 /// edge cannot.
 ///
 /// A face's interior lies to the LEFT of each of its half-edges about
 /// its outward normal (outer loops counterclockwise, rings clockwise:
-/// `entity`'s convention), so at a locus point the direction a face
+/// `entity`'s convention), so at a point of the rim the direction a face
 /// leaves along is `n × t`, with `t` its boundary's direction there.
-/// For two faces whose outward normals are ALIGNED along the locus,
-/// which the caller has verified (the rim routing, the boolean's `route_rim`;
-/// a line is read only by the unit rows here, since a line tangency
-/// routes no junction), those departures
-/// are opposite exactly when the two boundaries run the locus in
+/// For two faces whose outward normals are ALIGNED along the rim,
+/// which the caller has verified (the rim routing, the boolean's
+/// `route_rim`), those departures are opposite exactly when the two boundaries run the rim in
 /// opposite directions: the sign of each riding half-edge's direction
-/// against the locus's own tangent (`axis × (p − centre)` on a rim,
-/// `dir` on a line).
+/// against the rim's own tangent (`axis × (p − centre)`).
 ///
 /// **The read is tied to where the faces touch.** A face's edge on the
-/// locus names the face's side only where the face ENDS there; an edge
-/// elsewhere on the same line or circle says nothing about the stretch
-/// where the two faces meet. So the locus is cut, along its own
-/// parameter (the line parameter, or the rim angle), at every point
-/// where either face's membership can change: the ends of each face's
-/// riding edges, each face's vertices on the locus, and each point
-/// where one of its other boundary edges crosses the locus. Between two
-/// consecutive cuts each face either contains the locus or does not,
-/// and either rides it or does not; the piece is read at its midpoint
-/// (a riding edge's span, else the face's own containment door, whose
-/// boundary reading there places nothing: [`Departure::EdgeKindUnread`]
-/// where the other face may hold the piece). The TOUCH is the pieces
-/// both faces contain. On each touch piece both faces must ride the
-/// locus ([`Departure::NoEdge`] otherwise), and their traversals there
-/// give the piece's departure.
+/// rim names the face's side only where the face ENDS there; an edge
+/// elsewhere on the same circle says nothing about the stretch where the
+/// two faces meet. So the rim is cut at every point where
+/// either face's membership can change ([`CutOrder`]): the ends of each face's
+/// riding edges, each face's vertices on the rim, and each point
+/// where one of its other boundary edges crosses the rim. Between two
+/// consecutive cuts each face either contains the rim or does not,
+/// and either rides it or does not: it rides the pieces its edges run
+/// over from cut to cut, and any other is read at its midpoint by the
+/// face's own containment door, whose boundary reading there places
+/// nothing ([`Departure::Unread`] where the other face may hold the
+/// piece). The TOUCH is the pieces both faces contain. On each touch
+/// piece both faces must ride the rim ([`Departure::NoEdge`] otherwise),
+/// and their traversals there give the piece's departure.
+///
+/// **No piece speaks first.** Every piece is read. That one of them has a
+/// face with no edge there ([`Departure::NoEdge`]), or that two of them
+/// fit no one claim ([`Departure::Mixed`]), is true of the touch whatever
+/// the others read, so it answers past a piece left undecided. Any other
+/// answer is of the whole touch, and needs every piece ([`of_pieces`]).
 ///
 /// **A pair meeting at a point only** is read at that point when both
 /// faces END there, their riding edges abutting: a declaration over
 /// face sets pairs a half-wall with the half-cap across the rim, and
 /// the boolean reads that pair's cover where the four faces meet at the
 /// rim's vertex, so the pair is declared and must verify. Beside the
-/// point each face ends at the locus, and their traversals compare the
+/// point each face ends at the rim, and their traversals compare the
 /// banks there. A pair that shares no stretch and no such point is
 /// [`Departure::Untouched`]: the declaration meets no contact.
 ///
@@ -545,14 +591,14 @@ pub(crate) fn departures<T: geom_brep::ScalarLanes>(
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    locus: Locus<T>,
+    rim: Rim<T>,
     band: Band,
 ) -> Result<Departure, RimUnread> {
-    touch(a, fa, b, fb, locus, band).map(|(departure, _)| departure)
+    touch(a, fa, b, fb, rim, band).map(|(departure, _)| departure)
 }
 
 /// [`departures`], with the touch it was read over: each stretch (or
-/// point) of the locus both faces end on, and the way A rides it.
+/// point) of the rim both faces end on, and the way A rides it.
 ///
 /// # Errors
 ///
@@ -562,151 +608,266 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    locus: Locus<T>,
+    rim: Rim<T>,
     band: Band,
 ) -> Result<(Departure, Touch<T>), RimUnread> {
-    let mut held = Touch { pieces: Vec::new() };
-    let (Some(ra), Some(rb)) = (reach_as(a, fa, locus, band)?, reach_as(b, fb, locus, band)?)
-    else {
-        return Ok((Departure::EdgeKindUnread, held));
+    let (Some(ra), Some(rb)) = (reach_as(a, fa, rim, band)?, reach_as(b, fb, rim, band)?) else {
+        return Ok((Departure::Unread, Touch::default()));
     };
-    let tau = geom::conic_period::<T>().length();
-    let mut cuts: Vec<T> = ra.cuts.iter().chain(&rb.cuts).copied().collect();
-    if let Locus::Rim(_) = locus
-        && cuts.is_empty()
-    {
-        cuts.push(T::zero());
+    touch_of([(a, fa, ra), (b, fb, rb)], rim, band)
+}
+
+/// [`touch`], of two faces whose edges are read against the rim.
+///
+/// # Errors
+///
+/// As [`departures`].
+fn touch_of<T: geom_brep::ScalarLanes>(
+    [(a, fa, ra), (b, fb, rb)]: [(&Body<T>, FaceKey, FaceOnRim<T>); 2],
+    rim: Rim<T>,
+    band: Band,
+) -> Result<(Departure, Touch<T>), RimUnread> {
+    let mut held = Touch::default();
+    // A's cuts, then B's, so B's start past A's.
+    let cuts: Vec<_> = ra.cuts.iter().chain(&rb.cuts).copied().collect();
+    let places = CutOrder::over(rim, &cuts, band)?;
+    held.round = Some(places.round);
+    let ra_cuts = ra.cuts.len();
+    let (ra, rb) = (
+        ra.placed(&places, 0, band)?,
+        rb.placed(&places, ra_cuts, band)?,
+    );
+    let mut read = Vec::with_capacity(places.stops.len());
+    for piece in 0..places.stops.len() {
+        let covers = [
+            ra.at((a, fa, PairSide::First), &places, piece, band),
+            rb.at((b, fb, PairSide::Second), &places, piece, band),
+        ];
+        if let [Ok(Cover::Rides(x)), Ok(Cover::Rides(y))] = covers
+            && x != y
+        {
+            held.pieces.push((places.stretch(piece), x));
+        }
+        read.extend(Piece::of(covers));
     }
-    let scale = match locus {
-        Locus::Rim(rim) => rim.radius(),
-        Locus::Line(_) => T::one(),
-    };
-    // Ascending, by decided differences: the scalars carry no order.
-    sort_params(&mut cuts, scale, band)?;
-    let pieces: Vec<(T, T)> = match locus {
-        Locus::Line(_) => cuts.windows(2).map(|w| (w[0], w[1])).collect(),
-        Locus::Rim(_) => {
-            let mut out: Vec<(T, T)> = cuts.windows(2).map(|w| (w[0], w[1])).collect();
-            if let (Some(&first), Some(&last)) = (cuts.first(), cuts.last()) {
-                out.push((last, first + tau));
-            }
-            out
-        }
-    };
-    let (mut opposite, mut same, mut touched) = (false, false, false);
-    // `First` by construction, not `Any`: the pieces are read in order,
-    // the first piece whose covers settle the kind answers it, and two
-    // pieces can settle different kinds (`EdgeKindUnread`, `Mixed`,
-    // `NoEdge`). So a piece kept in band ahead may have been the answer,
-    // and its cover reads refuse there by `?`: an earlier unreadable piece
-    // blocks, which is the honest reading ([`Answering::First`]'s rule,
-    // "several can"). Do not port this to `climb(Any)`: `Any`'s
-    // keep-and-supersede would answer past a piece that may have settled
-    // another kind.
-    for (s0, s1) in pieces {
-        // A piece of no length between two cuts is a point, and so is
-        // one within the band of none: two cuts that close are one
-        // place on the locus, and no stretch a seam claims lives
-        // between them.
-        if !matches!(
-            crate::validate::decide(
-                RimWedgeUnraisedRead::CoverPiece,
-                Margin::of((s1 - s0) * scale),
-                band
-            ),
-            Ok(geom_core::Sign::Positive)
-        ) {
-            continue;
-        }
-        let mid = geom::mid_param(s0, s1);
-        // question-mark: which — the first piece whose covers settle the kind (EdgeKindUnread,
-        // Mixed, NoEdge) answers, and pieces can answer different kinds (QML T4).
-        let ca = ra.at((a, fa, PairSide::First), locus, mid, scale, band)?;
-        // question-mark: which — the first piece whose covers settle the kind (EdgeKindUnread,
-        // Mixed, NoEdge) answers, and pieces can answer different kinds (QML T4).
-        let cb = rb.at((b, fb, PairSide::Second), locus, mid, scale, band)?;
-        if !(ca.contains() && cb.contains()) {
-            continue;
-        }
-        touched = true;
-        match (ca, cb) {
-            (Cover::Unread, _) | (_, Cover::Unread) => {
-                return Ok((Departure::EdgeKindUnread, held));
-            }
-            (Cover::RidesBothWays, _) | (_, Cover::RidesBothWays) => {
-                return Ok((Departure::Mixed, held));
-            }
-            (Cover::Rides(x), Cover::Rides(y)) if x == y => same = true,
-            (Cover::Rides(x), Cover::Rides(_)) => {
+    if let Some(departure) = of_pieces(read)? {
+        return Ok((departure, held));
+    }
+    let (mut opposite, mut same) = (false, false);
+    // No stretch in common: the faces may still meet at a POINT of
+    // the rim where both END, their riding edges abutting there
+    // (a half-wall and the half-cap across the rim's vertex). Each
+    // face ends at the rim right beside that point, so their
+    // traversals there compare the two banks locally.
+    for x in &ra.rides {
+        for y in &rb.rides {
+            let at = if x.to == y.from {
+                x.to
+            } else if x.from == y.to {
+                x.from
+            } else {
+                continue;
+            };
+            if x.sign == y.sign {
+                same = true;
+            } else {
                 opposite = true;
-                held.pieces.push((s0, s1, x));
-            }
-            _ => return Ok((Departure::NoEdge, held)),
-        }
-    }
-    if !touched {
-        // No stretch in common: the faces may still meet at a POINT of
-        // the locus where both END, their riding edges abutting there
-        // (a half-wall and the half-cap across the rim's vertex). Each
-        // face ends at the locus right beside that point, so their
-        // traversals there compare the two banks locally.
-        for &(alo, ahi, sa) in &ra.rides {
-            for &(blo, bhi, sb) in &rb.rides {
-                // Either pair of ends at one point abuts ([`climb`],
-                // [`Answering::Any`]: every end pair decided at one point
-                // says the same "abut"), so one read in band refuses only
-                // where the other is not decided at one point.
-                // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-                let abut = climb(Answering::Any, [(ahi, blo), (alo, bhi)], |(x, y)| {
-                    let gap = (locus_point(locus, x) - locus_point(locus, y)).norm();
-                    Rung::asked(RimWedgeRead::CoverAbut, Margin::of(gap), band, |d| {
-                        (d.sign == geom_core::Sign::Zero).then_some(x)
-                    })
-                })
-                .into_reading()?;
-                if let Some(at) = abut {
-                    touched = true;
-                    if sa == sb {
-                        same = true;
-                    } else {
-                        opposite = true;
-                        held.pieces.push((at, at, sa));
-                    }
-                }
+                held.pieces
+                    .push((Stretch::Point(places.stops[at].at), x.sign));
             }
         }
     }
-    let departure = match (touched, opposite, same) {
-        (false, _, _) => Departure::Untouched,
-        (true, true, true) => Departure::Mixed,
-        (true, true, false) => Departure::Opposite,
-        (true, false, _) => Departure::Same,
+    let departure = match (opposite, same) {
+        (false, false) => Departure::Untouched,
+        (true, true) => Departure::Mixed,
+        (true, false) => Departure::Opposite,
+        (false, true) => Departure::Same,
     };
     Ok((departure, held))
 }
 
+/// What the two faces do over one piece of the rim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Piece {
+    /// One of them does not hold it: no part of the touch.
+    Off,
+    /// Both end on it, and leave it on opposite sides.
+    Opposite,
+    /// Both end on it, and leave it on one side.
+    Same,
+    /// The rim runs through the inside of one of them there.
+    NoEdge,
+    /// One of them ends on it from both sides.
+    BothWays,
+    /// Whether one of them holds it is not read.
+    Unread,
+}
+
+impl Piece {
+    /// What the two faces' covers of one piece say of it: one reading, or
+    /// each refusal. A face that does not hold it leaves it no part of the
+    /// touch whatever the other reads, but for a fault, which is one
+    /// anywhere.
+    fn of(covers: [Result<Cover, RimUnread>; 2]) -> Vec<Result<Self, RimUnread>> {
+        let off = covers
+            .iter()
+            .any(|cover| matches!(cover, Ok(Cover::Contains(false))));
+        let kind = match covers {
+            [Ok(a), Ok(b)] => Self::of_both(a, b),
+            covers => {
+                let mut refused: Vec<_> = covers
+                    .into_iter()
+                    .filter_map(Result::err)
+                    .filter(|why| !off || why.standing().is_err())
+                    .map(Err)
+                    .collect();
+                if off {
+                    refused.push(Ok(Self::Off));
+                }
+                return refused;
+            }
+        };
+        vec![Ok(kind)]
+    }
+
+    fn of_both(a: Cover, b: Cover) -> Self {
+        match (a, b) {
+            (Cover::Contains(false), _) | (_, Cover::Contains(false)) => Self::Off,
+            (Cover::Unread, _) | (_, Cover::Unread) => Self::Unread,
+            (Cover::RidesBothWays, _) | (_, Cover::RidesBothWays) => Self::BothWays,
+            (Cover::Rides(x), Cover::Rides(y)) if x == y => Self::Same,
+            (Cover::Rides(_), Cover::Rides(_)) => Self::Opposite,
+            (Cover::Contains(true), _) | (_, Cover::Contains(true)) => Self::NoEdge,
+        }
+    }
+}
+
+/// **What the pieces say of the whole touch**, in an order of kinds and not
+/// of pieces; `None` where no piece is part of it.
+///
+/// - A fault is one wherever it is.
+/// - [`Piece::NoEdge`] anywhere is [`Departure::NoEdge`]: the rim runs
+///   through the inside of a face there, and nothing read or left open
+///   elsewhere makes it an edge of the face at that place.
+/// - Two pieces, or one, that fit no one claim are [`Departure::Mixed`], by
+///   the same argument.
+/// - Any other answer is of every piece, so one left open refuses, and one
+///   past a limit is [`Departure::Unread`].
+///
+/// An answer given past a piece left open leaves that piece's escalation
+/// live on the record: a box that leaves it open where a member decides it
+/// holds another record than that member, and its cue is to split.
+///
+/// # Errors
+///
+/// The ranked refusal of the pieces left open
+/// ([`geom_core::ladder::Evidence`]).
+fn of_pieces(
+    read: impl IntoIterator<Item = Result<Piece, RimUnread>>,
+) -> Result<Option<Departure>, RimUnread> {
+    let mut seen = Vec::new();
+    let mut open = geom_core::ladder::Evidence::default();
+    for piece in read {
+        match piece {
+            Ok(piece) => seen.push(piece),
+            Err(why) => open.keep_or_abort(why.standing(), why)?,
+        }
+    }
+    let any = |piece: Piece| seen.contains(&piece);
+    if any(Piece::NoEdge) {
+        return Ok(Some(Departure::NoEdge));
+    }
+    let (opposite, same) = (any(Piece::Opposite), any(Piece::Same));
+    if any(Piece::BothWays) || (opposite && same) {
+        return Ok(Some(Departure::Mixed));
+    }
+    if let Some(why) = open.refusal() {
+        return Err(why);
+    }
+    Ok(if any(Piece::Unread) {
+        Some(Departure::Unread)
+    } else if opposite {
+        Some(Departure::Opposite)
+    } else if same {
+        Some(Departure::Same)
+    } else {
+        None
+    })
+}
+
 /// **Where two faces leaving a rim on opposite sides touch along it**
-/// ([`touch`]): each stretch, `lo ≤ hi` on the rim's own angle with `lo`
-/// in `[0, τ)` (a stretch across the seam runs past `τ`), or a point,
-/// `lo = hi`, where the two faces' riding edges abut; and the sign A's
-/// riding half-edge runs it with against the rim's tangent. B's runs it
-/// the other way.
+/// ([`touch`]): each stretch of it ([`Stretch`]), and the sign A's riding
+/// half-edge runs it with against the rim's tangent. B's runs it the other
+/// way.
 #[derive(Clone, Debug)]
 pub(crate) struct Touch<T: Real> {
-    pieces: Vec<(T, T, geom_core::Sign)>,
+    /// What the stretches' angles are read round; `None` where no touch was
+    /// read.
+    round: Option<RimStart<T>>,
+    pieces: Vec<(Stretch<T>, geom_core::Sign)>,
+}
+
+/// One stretch of a touch along a rim.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Stretch<T: Real> {
+    /// All the way round, with no end of its own.
+    Whole,
+    /// From one place to another, in the rim's own sense.
+    Between(Stop<T>, Stop<T>),
+    /// A place where the two faces' riding edges abut.
+    Point(Point3<T>),
+}
+
+/// A place on a rim: its point, and its angle from a [`RimStart`]'s zero.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stop<T: Real> {
+    at: Point3<T>,
+    angle: T,
 }
 
 impl<T: Real> Touch<T> {
-    /// A touch of these pieces, for the rows that read one.
+    /// A touch of these stretches of `rim`, for the rows that read one: each
+    /// from an angle of the rim's own frame to another, the first one's
+    /// start ahead of the rest.
     #[cfg(test)]
-    pub(crate) fn of(pieces: Vec<(T, T, geom_core::Sign)>) -> Self {
-        Self { pieces }
+    pub(crate) fn between(rim: Rim<T>, stretches: &[(T, T, geom_core::Sign)]) -> Self {
+        let Some(&(zero, ..)) = stretches.first() else {
+            return Self::default();
+        };
+        let stop = |s: T| Stop {
+            at: rim.point_at(s),
+            angle: s - zero,
+        };
+        Self {
+            round: Some(RimStart::from(rim, rim.point_at(zero))),
+            pieces: stretches
+                .iter()
+                .map(|&(lo, hi, sign)| (Stretch::Between(stop(lo), stop(hi)), sign))
+                .collect(),
+        }
+    }
+
+    /// A touch of this one stretch.
+    #[cfg(test)]
+    pub(crate) fn of(rim: Rim<T>, stretch: Stretch<T>, sign: geom_core::Sign) -> Self {
+        let zero = match stretch {
+            Stretch::Point(at) => at,
+            Stretch::Between(from, _) => from.at,
+            Stretch::Whole => rim.point_at(T::zero()),
+        };
+        Self {
+            round: Some(RimStart::from(rim, zero)),
+            pieces: vec![(stretch, sign)],
+        }
     }
 }
 
 impl<T: Real> Default for Touch<T> {
     fn default() -> Self {
-        Self { pieces: Vec::new() }
+        Self {
+            round: None,
+            pieces: Vec::new(),
+        }
     }
 }
 
@@ -729,50 +890,64 @@ pub(crate) enum OnTouch {
 }
 
 impl<T: Decide> Touch<T> {
-    /// **Where `p`, a point decided on `rim`, lies against the touch**
-    /// (`TouchExtentRead::InExtent`, metered along the rim): inside a
-    /// stretch, where the touch stops, or off it.
+    /// **Where `p`, a point decided on the rim, lies against the touch**:
+    /// where a stretch starts or stops (`TouchExtentRead::AtStop`, their
+    /// gap), inside one (`TouchExtentRead::InExtent`, by their order round
+    /// the rim), or off it.
     ///
     /// # Errors
     ///
-    /// The first in-band reading of where a stretch starts or stops.
+    /// The first reading of those not decided.
     pub(crate) fn holds(
         &self,
-        rim: Rim<T>,
         p: Point3<T>,
         band: Band,
     ) -> Result<OnTouch, Escalation<TouchExtentRead>> {
-        use geom_core::Sign::{Positive, Zero};
-        let tau = geom::conic_period::<T>().length();
-        let at = locus_param(Locus::Rim(rim), p);
-        let meter = |m: T| {
-            crate::validate::decide(
-                TouchExtentRead::InExtent,
-                Margin::of(m * rim.radius()),
-                band,
-            )
+        use geom_core::Sign::{Negative, Zero};
+        let Some(round) = &self.round else {
+            return Ok(OnTouch::Off);
+        };
+        let p = Rim::of_circle(&round.circle).nearest(p);
+        let is = |q: Point3<T>| {
+            let gap = Margin::norm3(p - q);
+            crate::validate::decide(TouchExtentRead::AtStop, gap, band).map(|sign| sign == Zero)
+        };
+        // Of no meaning at the zero, and read nowhere near it.
+        let angle = round.angle(p);
+        let before = |s: T, t: T| {
+            geom_core::k_stats::param_order(TouchExtentRead::InExtent, s, t)
+                .map(|sign| sign == Negative)
         };
         let (mut inside, mut starts, mut stops) = (Vec::new(), Vec::new(), Vec::new());
         let mut point = false;
-        for &(lo, hi, rides) in &self.pieces {
-            // A stretch all the way round has no end of its own.
-            if meter(tau - (hi - lo))? == Zero {
-                inside.push(rides);
-                continue;
-            }
-            let past = at - lo - tau * ((at - lo) / tau).floor();
-            let from_start = meter(past)?;
-            let to_stop = meter(hi - lo - past)?;
-            let at_start = from_start == Zero || meter(tau - past)? == Zero;
-            match (at_start, from_start, to_stop) {
-                (true, _, Zero) => {
-                    starts.push(rides);
-                    point = true;
+        for &(stretch, rides) in &self.pieces {
+            match stretch {
+                Stretch::Whole => inside.push(rides),
+                Stretch::Point(at) => {
+                    if is(at)? {
+                        starts.push(rides);
+                        point = true;
+                    }
                 }
-                (true, _, _) => starts.push(rides),
-                (false, Positive, Zero) => stops.push(rides),
-                (false, Positive, Positive) => inside.push(rides),
-                _ => {}
+                Stretch::Between(lo, hi) => {
+                    if is(lo.at)? {
+                        starts.push(rides);
+                    } else if is(hi.at)? {
+                        stops.push(rides);
+                    } else {
+                        // Clear of both its ends. A point at the zero, or in
+                        // band of it, is then in no stretch: the zero is a
+                        // cut, so inside none, and past the band from every
+                        // other.
+                        let off_zero = match is(round.zero) {
+                            Ok(at_zero) => !at_zero,
+                            Err(_) => false,
+                        };
+                        if off_zero && before(lo.angle, angle)? && before(angle, hi.angle)? {
+                            inside.push(rides);
+                        }
+                    }
+                }
             }
         }
         let Some(sign) = inside.first().or(starts.first()).or(stops.first()).copied() else {
@@ -797,38 +972,157 @@ impl<T: Decide> Touch<T> {
     }
 }
 
-/// Sort locus parameters ascending by decided differences (metered in
-/// meters: `scale` is the rim's radius, one on a line). Two that decide
-/// equal keep their order; the piece between them has no length and
-/// the caller skips it.
-///
-/// # Errors
-///
-/// [`Escalation`] where a difference lands in the band.
-fn sort_params<T: Decide>(
-    params: &mut Vec<T>,
-    scale: T,
-    band: Band,
-) -> Result<(), Escalation<RimWedgeRead>> {
-    let mut out: Vec<T> = Vec::with_capacity(params.len());
-    for &p in params.iter() {
-        let mut at = out.len();
-        for (i, &q) in out.iter().enumerate() {
-            // question-mark: not-a-search — sort_params is a sort, which needs every comparison.
-            if crate::validate::decide(RimWedgeRead::CoverOrder, Margin::of((p - q) * scale), band)?
-                == geom_core::Sign::Negative
-            {
-                at = i;
-                break;
-            }
-        }
-        out.insert(at, p);
-    }
-    *params = out;
-    Ok(())
+/// **A rim read round from one of its own points**, the zero. The order of
+/// places on a circle is cyclic, and needs no zero of the circle's frame: a
+/// point clear of the zero has its angle on the branch about half a turn
+/// from it ([`geom::Azimuth::about`]), whose cut is at the zero, where the
+/// point is not. So its angle is in `(0, τ)`, over an enclosure as at a
+/// point. A point at the zero has no angle to read: that it is there is the
+/// reader's own decision, on their gap.
+#[derive(Clone, Copy, Debug)]
+struct RimStart<T: Real> {
+    /// The rim's circle with its seam at the zero.
+    circle: geom::Circle<T>,
+    zero: Point3<T>,
 }
 
-/// What one face does at a piece of the locus.
+impl<T: Real> RimStart<T> {
+    fn from(rim: Rim<T>, zero: Point3<T>) -> Self {
+        Self {
+            circle: rim.seamed_at(zero),
+            zero,
+        }
+    }
+
+    /// The rim's point at `angle` from the zero, in the rim's own sense.
+    fn point_at(&self, angle: T) -> Point3<T> {
+        geom::Conic::point_at(&self.circle, angle)
+    }
+
+    /// The angle from the zero of `p`, a point on the rim and clear of the
+    /// zero.
+    fn angle(&self, p: Point3<T>) -> T {
+        geom::Conic::azimuth(&self.circle, p).about(geom::Quarter(2))
+    }
+}
+
+/// **The places a rim is cut at**, in order round it from the first cut:
+/// two cuts decided at one point are one place, so there are no two whose
+/// order a reading could leave open, but for an enclosure too wide to tell.
+/// The zero is the first cut of the list it is handed, so which it is
+/// rests on no reading. Between a place and the next is a piece, the last
+/// one closing the turn.
+struct CutOrder<T: Real> {
+    round: RimStart<T>,
+    stops: Vec<Stop<T>>,
+    /// The place each cut is at.
+    of_cut: Vec<usize>,
+}
+
+impl<T: Decide> CutOrder<T> {
+    /// The places of `cuts`, points decided on `rim`; one, anywhere on the
+    /// rim, where it is not cut at all. Each cut is read at the rim's point
+    /// nearest it ([`Rim::nearest`]): how far off the rim it stands, within
+    /// the zero, is nothing of where along it.
+    ///
+    /// # Errors
+    ///
+    /// Whether two cuts are one place ([`RimWedgeRead::CoverPlace`]), or
+    /// which of two places comes first ([`RimWedgeRead::CoverOrder`]), left
+    /// undecided.
+    fn over(rim: Rim<T>, cuts: &[Point3<T>], band: Band) -> Result<Self, Escalation<RimWedgeRead>> {
+        // The places in the order they are first met, and the one each cut is
+        // at. Every two cuts are read against each other, so that what is
+        // read rests on no order of theirs.
+        let cuts: Vec<_> = cuts.iter().map(|&p| rim.nearest(p)).collect();
+        let mut found: Vec<Point3<T>> = Vec::new();
+        let mut at_found: Vec<usize> = Vec::with_capacity(cuts.len());
+        for (i, &p) in cuts.iter().enumerate() {
+            let mut at = None;
+            for (&q, &there) in cuts[..i].iter().zip(&at_found) {
+                let gap = Margin::norm3(p - q);
+                // question-mark: not-a-search — every two cuts are read.
+                if crate::validate::decide(RimWedgeRead::CoverPlace, gap, band)?
+                    == geom_core::Sign::Zero
+                {
+                    at.get_or_insert(there);
+                }
+            }
+            at_found.push(at.unwrap_or_else(|| {
+                found.push(p);
+                found.len() - 1
+            }));
+        }
+        if found.is_empty() {
+            found.push(rim.point_at(T::zero()));
+        }
+        let round = RimStart::from(rim, found[0]);
+        let angles: Vec<T> = core::iter::once(T::zero())
+            .chain(found[1..].iter().map(|&p| round.angle(p)))
+            .collect();
+        // The zero is first; the rest by their angles, exactly: two places
+        // are apart, so the band has nothing to say of which comes first.
+        let mut order = vec![0];
+        for i in 1..found.len() {
+            let mut to = order.len();
+            for (k, &j) in order.iter().enumerate().skip(1) {
+                if geom_core::k_stats::param_order(RimWedgeRead::CoverOrder, angles[i], angles[j])?
+                    == geom_core::Sign::Negative
+                {
+                    to = k;
+                    break;
+                }
+            }
+            order.insert(to, i);
+        }
+        let mut place = vec![0; found.len()];
+        for (k, &i) in order.iter().enumerate() {
+            place[i] = k;
+        }
+        Ok(Self {
+            round,
+            stops: order
+                .iter()
+                .map(|&i| Stop {
+                    at: found[i],
+                    angle: angles[i],
+                })
+                .collect(),
+            of_cut: at_found.into_iter().map(|i| place[i]).collect(),
+        })
+    }
+}
+
+impl<T: Real> CutOrder<T> {
+    /// The piece from a place to the next.
+    fn stretch(&self, piece: usize) -> Stretch<T> {
+        let from = self.stops[piece];
+        match self.stops.get(piece + 1) {
+            Some(&to) => Stretch::Between(from, to),
+            None if piece == 0 => Stretch::Whole,
+            // The last piece ends at the zero, a turn on.
+            None => Stretch::Between(
+                from,
+                Stop {
+                    at: self.stops[0].at,
+                    angle: geom::conic_period::<T>().length(),
+                },
+            ),
+        }
+    }
+
+    /// The rim's point halfway along a piece.
+    fn halfway(&self, piece: usize) -> Point3<T> {
+        let from = self.stops[piece].angle;
+        let to = self
+            .stops
+            .get(piece + 1)
+            .map_or_else(|| geom::conic_period::<T>().length(), |to| to.angle);
+        self.round.point_at(geom::mid_param(from, to))
+    }
+}
+
+/// What one face does at a piece of the rim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cover {
     /// A riding edge covers the piece, run with this sign.
@@ -843,80 +1137,102 @@ enum Cover {
     Unread,
 }
 
-impl Cover {
-    /// Whether the face may hold the piece: every reading but a
-    /// definite `Out`.
-    fn contains(self) -> bool {
-        !matches!(self, Self::Contains(false))
+/// Where one face meets a rim: points of it, in no order yet
+/// ([`FaceOnRim::placed`]).
+struct FaceOnRim<T: Real> {
+    rides: Vec<Ride<T>>,
+    /// Every point where the face's membership can change.
+    cuts: Vec<Point3<T>>,
+}
+
+/// An edge that rides the rim, in the rim's own sense.
+struct Ride<T: Real> {
+    /// The cuts it starts and stops at.
+    from: usize,
+    to: usize,
+    /// The turn it runs.
+    turn: T,
+    /// The way its half-edge runs against the rim's tangent.
+    sign: geom_core::Sign,
+}
+
+/// A [`Ride`] from place to place.
+struct Placed {
+    from: usize,
+    to: usize,
+    /// It starts and stops at one place, having gone all the way round.
+    whole: bool,
+    sign: geom_core::Sign,
+}
+
+impl Placed {
+    /// Whether it runs over `piece`, one of `pieces` round the rim.
+    fn covers(&self, piece: usize, pieces: usize) -> bool {
+        let on = |place: usize| (place + pieces - self.from) % pieces;
+        self.whole || on(piece) < on(self.to)
     }
 }
 
-/// Where one face meets a locus, in the locus's own parameter.
-struct FaceOnLocus<T: Real> {
-    /// Each riding half-edge's span (`lo ≤ hi`; on a rim `lo` in
-    /// `[0, 2π)`) and its traversal sign.
-    rides: Vec<(T, T, geom_core::Sign)>,
-    /// Every parameter where the face's membership can change.
-    cuts: Vec<T>,
+/// Where one face rides a rim, from place to place.
+struct Rides {
+    rides: Vec<Placed>,
 }
 
-impl<T: Decide> FaceOnLocus<T> {
-    /// At locus parameter `s` (a piece's midpoint, never a cut): the
-    /// riding edges covering it, every one of them, else whether the
-    /// face contains the locus point there. Spans compare in meters
-    /// (`scale`, as [`sort_params`]).
-    fn at(
-        &self,
-        (body, face, side): (&Body<T>, FaceKey, PairSide),
-        locus: Locus<T>,
-        s: T,
-        scale: T,
+impl<T: Decide> FaceOnRim<T> {
+    /// The rides at the places they start and stop at, this face's cuts
+    /// those of the list `places` was made of from `first` on.
+    ///
+    /// # Errors
+    ///
+    /// Whether an edge that ends where it starts goes round
+    /// ([`RimWedgeRead::CoverTurn`]), in band.
+    fn placed(
+        self,
+        places: &CutOrder<T>,
+        first: usize,
         band: Band,
-    ) -> Result<Cover, RimUnread>
-    where
-        T: geom_brep::ScalarLanes,
-    {
-        let tau = geom::conic_period::<T>().length();
-        let wraps: &[i32] = match locus {
-            Locus::Rim(_) => &[-1, 0, 1],
-            Locus::Line(_) => &[0],
-        };
-        // A ride covers the point where it is inside both ends of its
-        // span. Two covering rides of opposite sign answer
-        // `RidesBothWays`, a theorem whatever the other rides read, so
-        // they answer past a ride kept in band (`climb_differing`); only
-        // where every ride decided does one sign, or none, stand.
-        let inside = |m: T| {
-            crate::validate::decide(RimWedgeRead::CoverRide, Margin::of(m * scale), band)
-                .map(|sign| sign == geom_core::Sign::Positive)
-        };
-        // A start in band is kept without reading the end. That gives up an
-        // answer: where the span is no longer than the band (`hi − lo ≈
-        // s − lo`), the end could read decided outside, and the ride would
-        // then not cover the point. The ride is kept instead, so it can
-        // refuse where its end alone would have passed it.
-        let ride = |&(lo, hi, sign): &(T, T, geom_core::Sign), k: i32| {
-            let s = s + tau * T::integer(k);
-            // question-mark: premise — the end (`hi - s`) is read only where the start decided
-            // inside, and is the rung's last read; the start's own refusal is an `and_then`, not a
-            // `?`.
-            let covers = inside(s - lo).and_then(|lo_in| Ok(lo_in && inside(hi - s)?));
-            Rung::of_asked(covers.map(|covers| covers.then_some(sign)))
-        };
-        let rides = self
+    ) -> Result<Rides, Escalation<RimWedgeRead>> {
+        let half = geom::conic_period::<T>().length() * T::from_f64(0.5);
+        let mut rides = Vec::with_capacity(self.rides.len());
+        for ride in self.rides {
+            let [from, to] = [ride.from, ride.to].map(|cut| places.of_cut[first + cut]);
+            // Either it is no longer than a place, or it leaves out no more
+            // than one.
+            let past_half = Margin::of((ride.turn - half) * places.round.circle.radius());
+            // question-mark: not-a-search — every ride is placed.
+            let whole = from == to
+                && crate::validate::decide(RimWedgeRead::CoverTurn, past_half, band)?
+                    == geom_core::Sign::Positive;
+            rides.push(Placed {
+                from,
+                to,
+                whole,
+                sign: ride.sign,
+            });
+        }
+        Ok(Rides { rides })
+    }
+}
+
+impl Rides {
+    /// What the face does over a piece: the riding edges that run over it,
+    /// every one of them, else whether the face holds the piece's midpoint.
+    fn at<T: geom_brep::ScalarLanes>(
+        &self,
+        face: (&Body<T>, FaceKey, PairSide),
+        places: &CutOrder<T>,
+        piece: usize,
+        band: Band,
+    ) -> Result<Cover, RimUnread> {
+        let mut signs = self
             .rides
             .iter()
-            .flat_map(|r| wraps.iter().map(move |&k| (r, k)));
-        // any-climb: pin — a_stretch_ridden_both_ways_reads_mixed
-        let seen = match climb_differing(rides, |(r, k)| ride(r, k), |a, b| a != b) {
-            Differing::Differ(_) => return Ok(Cover::RidesBothWays),
-            Differing::Undecided(cause) => return Err(cause.into()),
-            Differing::Aborted(_) => unreachable!("a ride's reading never aborts"),
-            Differing::Agreed(signs) => signs.first().copied(),
-        };
-        Ok(match seen {
-            Some(sign) => Cover::Rides(sign),
-            None => match contains((body, face, side), locus_point(locus, s), band)? {
+            .filter(|ride| ride.covers(piece, places.stops.len()))
+            .map(|ride| ride.sign);
+        Ok(match signs.next() {
+            Some(sign) if signs.all(|other| other == sign) => Cover::Rides(sign),
+            Some(_) => Cover::RidesBothWays,
+            None => match contains(face, places.halfway(piece), band)? {
                 Some(inside) => Cover::Contains(inside),
                 None => Cover::Unread,
             },
@@ -924,62 +1240,31 @@ impl<T: Decide> FaceOnLocus<T> {
     }
 }
 
-/// The locus point at parameter `s`.
-fn locus_point<T: Decide>(locus: Locus<T>, s: T) -> Point3<T> {
-    match locus {
-        Locus::Line(line) => line.at(s),
-        Locus::Rim(rim) => rim.point_at(s),
-    }
-}
-
-/// The locus parameter of a point on (or decided at) the locus. On a
-/// rim it is reduced into `[0, τ)` up to rounding, so a point at the seam
-/// reads `0` or, where its angle comes back a hair negative, a hair
-/// under `τ`. The readers are invariant under which: the cuts partition
-/// the rim cyclically (the last piece wraps to the first cut a turn on,
-/// and a piece of no length is dropped), and a ride is looked up one
-/// turn either side of the piece's midpoint. A riding arc's whole turn is
-/// its own parameter span `t1 − t0`, carried as the ride's length.
-fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
-    match locus {
-        Locus::Line(line) => line.param(p),
-        Locus::Rim(rim) => {
-            let d = p - rim.center();
-            // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
-            let th = d
-                .dot(rim.axis().get().cross(rim.u_ref()))
-                .atan2(d.dot(rim.u_ref()));
-            let tau = geom::conic_period::<T>().length();
-            th - tau * (th / tau).floor()
-        }
-    }
-}
-
 /// Whether the face holds `p`, a piece's midpoint on its carrier, as
 /// the held placement reads it ([`placement_on_carrier`]): `In` is
 /// `true`, `Out` is `false`, and a point the read does not place is
-/// `None`. The locus was decided one with the face's boundary carrier
+/// `None`. The rim was decided one with the face's boundary carrier
 /// (a decision on the carriers' data, not a construction, and no margin
-/// of the point itself is in hand), so the midpoint is held in band
-/// ([`crate::held::Held::in_band`]) and no on-plane margin is decided
+/// of the point itself is in hand), so the midpoint is settled there
+/// ([`crate::held::Held::settled`]) and no on-plane margin is decided
 /// again. A reading definitely off a curved face's carrier (a planar
 /// face's placement never says so) contradicts that decision, a fault.
 ///
 /// **A midpoint on the face's boundary is not placed.** The cut walk
-/// puts every point where the face's boundary meets the locus at a cut,
+/// puts every point where the face's boundary meets the rim at a cut,
 /// so between two cuts the face holds the whole piece or none of it, and
 /// a boundary reading at the midpoint is the door and the walk parting:
-/// a boundary edge within the band of the locus without meeting it (an
+/// a boundary edge within the band of the rim without meeting it (an
 /// arc tangent to it at a cut, a corner that barely turns off it), or,
 /// where the run's `K` is under two, a cut within the band of the
-/// midpoint. Neither says the locus runs through the face's interior,
+/// midpoint. Neither says the rim runs through the face's interior,
 /// nor that it misses the face.
 fn contains<T: geom_brep::ScalarLanes>(
     (body, face, side): (&Body<T>, FaceKey, PairSide),
     p: Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, RimUnread> {
-    let held = crate::held::Held::in_band(p);
+    let held = crate::held::Held::settled(p);
     let read = match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(read) => read,
         // The boundary pass placed the point at an arc's end and clear of
@@ -993,11 +1278,11 @@ fn contains<T: geom_brep::ScalarLanes>(
     match read {
         CurvedPlacement::Trim(Some(FaceContainment::In)) => Ok(Some(true)),
         CurvedPlacement::Trim(Some(FaceContainment::Out)) => Ok(Some(false)),
-        // The midpoint lies on the locus, which runs on the face's
+        // The midpoint lies on the rim, which runs on the face's
         // carrier: a reading definitely off the carrier contradicts that
         // construction, a fault rather than a reading in band.
         CurvedPlacement::OffCarrier => Err(RimUnread::Fault(
-            "rim wedge: a piece's midpoint on the locus read definitely off its face's carrier",
+            "rim wedge: a piece's midpoint on the rim read definitely off its face's carrier",
         )),
         CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
             Ok(None)
@@ -1009,80 +1294,76 @@ fn contains<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The face's reach along `locus`; `None` when one of its boundary
-/// edges is a curve the read does not place (neither a line nor a
-/// circle).
-fn reach_as<T: Decide>(
+/// The face's reach along `rim`: where its edges ride it, and every
+/// place one meets it; `None` where a meeting is not read ([`crossings`]).
+///
+/// The edges are read against the circle the face itself ends on, where it
+/// has one: that circle lies in the face's plane, and the rim may lean out.
+///
+/// # Errors
+///
+/// As [`crossings`], and any other reading in band.
+fn reach_as<T: geom::StoresFoot>(
     body: &Body<T>,
     face: FaceKey,
-    locus: Locus<T>,
+    rim: Rim<T>,
     band: Band,
-) -> Result<Option<FaceOnLocus<T>>, Escalation<RimWedgeRead>> {
-    let mut out = FaceOnLocus {
+) -> Result<Option<FaceOnRim<T>>, RimUnread> {
+    let mut out = FaceOnRim {
         rides: Vec::new(),
         cuts: Vec::new(),
     };
-    let tau = geom::conic_period::<T>().length();
+    let mut others = Vec::new();
+    let mut own = None;
     for (he, curve) in face_boundary_arcs(body, face) {
+        if !rides(curve, rim, band)? {
+            others.push(curve);
+            continue;
+        }
+        own = own.or_else(|| rim_of(curve.carrier()));
         let (t0, t1) = curve.params();
-        let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
-        // Each end on the locus is a cut.
-        for p in [p0, p1] {
+        let mid = geom::mid_param(t0, t1);
+        let p = curve.carrier().eval(mid);
+        let along = curve.carrier().deriv(mid) * if he { T::one() } else { -T::one() };
+        let tangent = rim.axis().get().cross(p - rim.center());
+        let cos = along.dot(tangent) / (along.norm() * tangent.norm());
+        // A riding edge runs the rim one way or the other: a
+        // traversal decided square to it has no direction to read.
+        // question-mark: not-a-search — reach reads every arc's traversal.
+        let sign: geom_core::Sign =
+            crate::validate::decide_nonzero(RimWedgeRead::RimTraversal, Margin::of(cos), band)?
+                .into();
+        // Its ends are on the rim, as all of it is: two cuts, in the rim's
+        // own sense from where the edge's own sense says it starts.
+        let ends = [t0, t1].map(|t| curve.carrier().eval(t));
+        let first = out.cuts.len();
+        out.cuts.extend(ends);
+        let (from, to) = match curve_sense(curve, rim, band)? {
+            geom_core::Sign::Negative => (first + 1, first),
+            _ => (first, first + 1),
+        };
+        out.rides.push(Ride {
+            from,
+            to,
+            turn: t1 - t0,
+            sign,
+        });
+    }
+    let own = own.unwrap_or(rim);
+    for curve in others {
+        let (carrier, params) = (curve.carrier(), curve.params());
+        for t in [params.0, params.1] {
+            let p = carrier.eval(t);
             // question-mark: not-a-search — reach reads every arc's traversal.
-            if on_locus(locus, p, band)? {
-                out.cuts.push(locus_param(locus, p));
+            if on_rim(own, p, band)? {
+                out.cuts.push(p);
             }
         }
         // question-mark: not-a-search — reach reads every arc's traversal.
-        if rides(curve, locus, band)? {
-            let mid = geom::mid_param(t0, t1);
-            let p = curve.carrier().eval(mid);
-            let along = curve.carrier().deriv(mid) * if he { T::one() } else { -T::one() };
-            let tangent = match locus {
-                Locus::Rim(rim) => rim.axis().get().cross(p - rim.center()),
-                Locus::Line(line) => line.dir.get(),
-            };
-            let cos = along.dot(tangent) / (along.norm() * tangent.norm());
-            let name = match locus {
-                Locus::Rim(_) => RimWedgeRead::RimTraversal,
-                Locus::Line(_) => RimWedgeRead::LineTraversal,
-            };
-            // A riding edge runs the locus one way or the other: a
-            // traversal decided square to it has no direction to read.
-            // question-mark: not-a-search — reach reads every arc's traversal.
-            let sign: geom_core::Sign =
-                crate::validate::decide_nonzero(name, Margin::of(cos), band)?.into();
-            let span = match locus {
-                Locus::Line(_) => {
-                    let (u, w) = (locus_param(locus, p0), locus_param(locus, p1));
-                    (u.min(w), u.max(w))
-                }
-                // The arc's span in the rim's own sense: from where the
-                // traversal against the rim's tangent says it starts.
-                Locus::Rim(_) => {
-                    let len = t1 - t0;
-                    // question-mark: not-a-search — reach reads every arc's traversal.
-                    let start = match curve_sense(curve, locus, band)? {
-                        geom_core::Sign::Negative => locus_param(locus, p1),
-                        _ => locus_param(locus, p0),
-                    };
-                    let start = start - tau * (start / tau).floor();
-                    (start, start + len)
-                }
-            };
-            out.cuts.push(span.0);
-            out.cuts.push(span.1 - tau * (span.1 / tau).floor());
-            out.rides.push((span.0, span.1, sign));
-            continue;
-        }
-        // A non-riding edge: where its interior crosses the locus.
-        // question-mark: not-a-search — reach reads every arc's traversal.
-        let Some(points) = crossings(curve, locus, band)? else {
+        let Some(points) = crossings(carrier, params, own, band)? else {
             return Ok(None);
         };
-        for q in points {
-            out.cuts.push(locus_param(locus, q));
-        }
+        out.cuts.extend(points);
     }
     Ok(Some(out))
 }
@@ -1095,11 +1376,11 @@ fn reach_as<T: Decide>(
 )]
 fn curve_sense<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
-    locus: Locus<T>,
+    rim: Rim<T>,
     band: Band,
 ) -> Result<geom_core::Sign, Escalation<RimWedgeRead>> {
-    match (locus, curve.carrier()) {
-        (Locus::Rim(rim), geom::Curve3::Circle(the_circle @ geom::Circle { .. })) => {
+    match curve.carrier() {
+        geom::Curve3::Circle(the_circle) => {
             let frame = the_circle.frame();
             let axis = frame.axis();
             crate::validate::decide(
@@ -1112,25 +1393,31 @@ fn curve_sense<T: Decide>(
     }
 }
 
-/// Whether `p` lies on `rim`: the locus test the departures read
-/// placements by ([`on_locus`]), for a junction's reader that must know
-/// its site is on the rim the junction was certified over.
+/// Whether `p` lies on `rim`, as any point is read on a carrier
+/// ([`geom::Curve3::on_carrier`]): the test the departures read
+/// placements by, and a junction's readers ask to know a site or an
+/// edge's end is on the rim the junction was certified over.
 ///
 /// # Errors
 ///
-/// The distance's [`Escalation`] in band.
-pub(crate) fn on_rim<T: Decide>(
+/// The reading's own refusal, which each caller raises under the question
+/// it asked.
+pub(crate) fn on_rim<T: geom::StoresFoot>(
     rim: Rim<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<bool, Escalation<RimWedgeRead>> {
-    on_locus(Locus::Rim(rim), p, band)
+) -> Result<bool, geom::CarrierRefusal> {
+    let on = rim.circle().on_carrier(p, T::zero(), band)?;
+    Ok(matches!(on, geom::OnCarrier::On { .. }))
 }
 
 /// Whether `circle` is `rim`, decided on the identity ladder the rim
 /// itself was found by ([`same_circle`]): the junction's reader asks it
 /// of the edge behind a sector bound, which rides the rim only where it
-/// IS the rim's edge.
+/// IS the rim's edge. The rim is `A`'s circle and the tilt is levered from
+/// the first circle's centre, so the reading of `B`'s own circle here is
+/// the glue's to second order: the two levers differ by at most the
+/// centres' gap, which moves the tilt by its product with the angle.
 ///
 /// # Errors
 ///
@@ -1146,236 +1433,74 @@ pub(crate) fn circle_is_rim<T: Decide>(
     Ok(same_circle(of, rim, band)?.is_some())
 }
 
-/// Whether `p` lies on the locus.
-fn on_locus<T: Decide>(
-    locus: Locus<T>,
-    p: Point3<T>,
+/// **Where an edge, `carrier` over `params`, meets the rim strictly inside
+/// itself**, as any two edges' meetings are read
+/// ([`crate::census::meet_unlogged_past`]), the rim a span of its whole turn:
+/// `None` where the reader reached a limit of its own
+/// ([`geom_brep::curve_pair::MeetKind::Unread`]). Where it leaves the
+/// question open and the two are shown to stand apart everywhere, they do not
+/// meet.
+///
+/// A meeting at an end of the edge is left to its reader: an end on the
+/// rim is read by its own distance ([`on_rim`]). A second meeting that the
+/// edge reaches from its end without leaving the zero is reported as the
+/// end's, and needs no cut of its own: the stretch between is on the face's
+/// boundary within the band. One at the rim's seam, which ends nothing on
+/// it, is a point of the edge like any other.
+///
+/// An edge can run along the rim for a stretch and be no part of its circle
+/// ([`geom_brep::curve_pair::Meetings::shared`], a spline): the ends of the
+/// stretch are its meetings, and the stretch between two of them is a piece
+/// whose midpoint is on the face's boundary, which [`contains`] places
+/// nowhere.
+///
+/// # Errors
+///
+/// A meeting in band ([`RimUnread::ReaderInBand`]), and a fault of the reader.
+fn crossings<T: geom::StoresFoot>(
+    carrier: &geom::Curve3<T>,
+    params: (T, T),
+    rim: Rim<T>,
     band: Band,
-) -> Result<bool, Escalation<RimWedgeRead>> {
-    let off = match locus {
-        Locus::Line(line) => line.distance(p),
-        Locus::Rim(rim) => {
-            let (h, rho) = geom::Line {
-                origin: rim.center(),
-                dir: rim.axis(),
+) -> Result<Option<Vec<Point3<T>>>, RimUnread> {
+    use geom_brep::curve_pair::{Hit, MeetKind, Meeting, Span};
+    let whole = rim.circle();
+    let (met, open) = crate::census::meet_unlogged_past(
+        &Span::new(carrier, params),
+        &Span::new(&whole, Locus::<T>::period()),
+        Some((&[], rim.axis().get())),
+        crate::census::MeetingAsked::Whole,
+        band,
+    );
+    if let Some(fault) = open {
+        return match fault.kind() {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => {
+                Err(RimUnread::ReaderInBand(ReaderMargin { diag }))
             }
-            .height_and_distance(p);
-            let radial = rho - rim.radius();
-            (h.powi(2) + radial.powi(2)).sqrt()
-        }
-    };
-    Ok(
-        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band)?
-            == geom_core::Sign::Zero,
-    )
-}
-
-/// The points where a line or circle edge's INTERIOR meets the locus
-/// (its ends are taken as vertices); `None` for an edge of any other
-/// kind, whose crossings this read does not solve. Candidates are
-/// solved in closed form, then kept where they decide on the locus and
-/// strictly inside the edge.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-fn crossings<T: Decide>(
-    curve: &geom_brep::EdgeCurve<T>,
-    locus: Locus<T>,
-    band: Band,
-) -> Result<Option<Vec<Point3<T>>>, Escalation<RimWedgeRead>> {
-    let (t0, t1) = curve.params();
-    let p0 = curve.carrier().eval(t0);
-    // The closed forms' own branch tests are lenient in the band: a
-    // datum that might be zero takes the zero branch, and one that might
-    // not takes the other, both where the band cannot tell. Each
-    // candidate either branch yields is then KEPT only where it decides
-    // on the locus and strictly inside the edge, so a lenient branch
-    // adds candidates and never a verdict.
-    let read =
-        |m: T| crate::validate::decide(RimWedgeUnraisedRead::CoverCrossing, Margin::of(m), band);
-    let maybe_zero = |m: T| {
-        !matches!(
-            read(m),
-            Ok(geom_core::Sign::Positive | geom_core::Sign::Negative)
-        )
-    };
-    let maybe_nonzero = |m: T| !matches!(read(m), Ok(geom_core::Sign::Zero));
-    let maybe_not_positive = |m: T| !matches!(read(m), Ok(geom_core::Sign::Positive));
-
-    // Strictly inside an edge: a root within the band of an end is that
-    // end, which is read as a vertex (a cut where it lies on the locus),
-    // so the band answers "not inside" here rather than escalating. A
-    // meridian tangent to the rim's plane at its end puts its double
-    // root there.
-    let inside = |m: T| matches!(read(m), Ok(geom_core::Sign::Positive));
-    let mut candidates: Vec<Point3<T>> = Vec::new();
-    match (curve.carrier(), locus) {
-        (geom::Curve3::Line(_), _) => {
-            let p1 = curve.carrier().eval(t1);
-            let w = p1 - p0;
-            match locus {
-                Locus::Line(geom::Line { origin, dir }) => {
-                    // The closest approach of the segment's line to the
-                    // locus.
-                    if maybe_nonzero(w.cross(dir.get()).norm()) {
-                        candidates.push(crate::census::segment_cross_point(
-                            (p0, p1),
-                            (origin, origin + dir.get()),
-                        ));
-                    }
-                }
-                Locus::Rim(rim) => {
-                    let nw = rim.axis().get().dot(w);
-                    let h0 = rim.axis().get().dot(p0 - rim.center());
-                    if maybe_nonzero(nw) {
-                        candidates.push(p0 + w * (-h0 / nw));
-                    }
-                    if maybe_zero(nw) && maybe_zero(h0) {
-                        // In the rim's plane: |p0 + λw − c|² = r².
-                        let d = p0 - rim.center();
-                        let (qa, qb, qc) = (
-                            w.dot(w),
-                            d.dot(w) * T::from_f64(2.0),
-                            d.dot(d) - rim.radius().powi(2),
-                        );
-                        let disc = qb.powi(2) - qa * qc * T::from_f64(4.0);
-                        if maybe_not_positive(-disc) {
-                            let root = disc.max(T::zero()).sqrt();
-                            for sgn in [-1_i32, 1] {
-                                candidates.push(
-                                    p0 + w
-                                        * ((-qb + root * T::integer(sgn))
-                                            / (qa * T::from_f64(2.0))),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            let len = w.norm();
-            let mut kept = Vec::new();
-            for q in candidates {
-                let lambda = (q - p0).dot(w) / (len.powi(2));
-                if inside(lambda * len)
-                    && inside((T::one() - lambda) * len)
-                    && on_locus(locus, q, band)?
-                {
-                    kept.push(q);
-                }
-            }
-            Ok(Some(kept))
-        }
-        (geom::Curve3::Circle(arc), _) => {
-            let (center, axis) = (arc.frame().origin(), arc.axis());
-            let radius = arc.radius();
-            let (ce, ae, re) = (center, axis, radius);
-            let e1 = {
-                let d = p0 - ce;
-                d.normalize()
-            };
-            let e2 = ae.cross(e1);
-            let at = |phi: T| {
-                let (sn, cs) = phi.sin_cos();
-                ce + (e1 * cs + e2 * sn) * re
-            };
-            match locus {
-                Locus::Line(line @ geom::Line { origin, dir }) => {
-                    let ad = ae.dot(dir.get());
-                    if maybe_nonzero(ad) {
-                        candidates.push(origin + dir.get() * (ae.dot(ce - origin) / ad));
-                    }
-                    if maybe_zero(ad) && maybe_zero(ae.dot(origin - ce)) {
-                        let foot = line.foot(ce);
-                        let h = (foot - ce).norm();
-                        if maybe_not_positive(h - re) {
-                            let half = (re.powi(2) - h.powi(2)).max(T::zero()).sqrt();
-                            candidates.push(foot - dir.get() * half);
-                            candidates.push(foot + dir.get() * half);
-                        }
-                    }
-                }
-                Locus::Rim(rim) => {
-                    // n·(p(φ) − c) = A cos φ + B sin φ + C.
-                    let n = rim.axis();
-                    let (qa, qb, qc) = (
-                        n.get().dot(e1) * re,
-                        n.get().dot(e2) * re,
-                        n.get().dot(ce - rim.center()),
-                    );
-                    let rr = (qa.powi(2) + qb.powi(2)).sqrt();
-                    if maybe_nonzero(rr) {
-                        let ratio = -qc / rr;
-                        if maybe_not_positive(ratio.abs() - T::one()) {
-                            // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
-                            let alpha = qb.atan2(qa);
-                            let delta = ratio.max(-T::one()).min(T::one()).acos();
-                            candidates.push(at(alpha + delta));
-                            candidates.push(at(alpha - delta));
-                        }
-                    }
-                    if maybe_zero(rr) && maybe_zero(qc) {
-                        // Coplanar circles: the two intersection points.
-                        let d = rim.center() - ce;
-                        let (ux, dist) = d.direction_and_length();
-                        if maybe_nonzero(dist) {
-                            let pair = geom_core::Circles::new(dist, re, rim.radius());
-                            let (x, y2) = (pair.radical(), pair.half_chord_squared());
-                            if maybe_not_positive(-y2) {
-                                let uy = ae.cross(ux);
-                                let y = y2.max(T::zero()).sqrt();
-                                candidates.push(ce + ux * x + uy * y);
-                                candidates.push(ce + ux * x - uy * y);
-                            }
-                        }
-                    }
-                }
-            }
-            // Strictly inside the arc: its angle from the start, about
-            // the edge's own axis, inside the parameter span.
-            let span = t1 - t0;
-            // The arc's own carrier's period, its circle's.
-            let tau = arc.period().length();
-            let mut kept = Vec::new();
-            for q in candidates {
-                let d = q - ce;
-                // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
-                let ang = ae.dot(e1.cross(d)).atan2(e1.dot(d));
-                let ang = ang - tau * (ang / tau).floor();
-                if inside(ang * re) && inside((span - ang) * re) && on_locus(locus, q, band)? {
-                    kept.push(q);
-                }
-            }
-            Ok(Some(kept))
-        }
-        _ => Ok(None),
+            MeetKind::Unread(_) => Ok(None),
+            MeetKind::Fault { what } => Err(RimUnread::Fault(what)),
+        };
     }
+    let Ok(met) = met else {
+        return Ok(Some(Vec::new()));
+    };
+    let inside = |m: &Meeting<T>| match m.on_a {
+        Hit::On { .. } => Some(m.point),
+        Hit::End(_) => None,
+    };
+    let all = met.points.iter().chain(&*met.beside);
+    Ok(Some(all.filter_map(inside).collect()))
 }
 
-/// Whether a boundary curve rides `locus`: a circle decided the rim's
-/// own, or a line segment whose two ends lie on the locus line.
+/// Whether a boundary curve rides `rim`: a circle decided the rim's own.
 pub(crate) fn rides<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
-    locus: Locus<T>,
+    rim: Rim<T>,
     band: Band,
 ) -> Result<bool, Escalation<RimWedgeRead>> {
-    match (locus, curve.carrier()) {
-        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => {
+    match curve.carrier() {
+        geom::Curve3::Circle(circle) => {
             same_circle(Rim::of_circle(circle), rim, band).map(|one| one.is_some())
-        }
-        // Both ends on the line, an identity: either end decided off it
-        // answers "not riding", whatever the other read
-        // ([`read_identity`]).
-        (Locus::Line(line), geom::Curve3::Line(_)) => {
-            let (t0, t1) = curve.params();
-            read_identity(
-                [t0, t1].map(|t| {
-                    let off = line.distance(curve.carrier().eval(t));
-                    (RimWedgeRead::LineCollinear, Margin::of(off))
-                }),
-                band,
-            )
-            .holds()
         }
         _ => Ok(false),
     }
@@ -1485,6 +1610,7 @@ pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
 
 /// The rim's schedule: the certification schedule's sample count, as
 /// phases round the closed circle (checked non-zero when compiled).
+// work-bound: unspendable — every station is read, and where a mixed rim is seen turns on how many
 const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_brep::CERT_SAMPLES)
 {
     Some(n) => n,
@@ -1607,7 +1733,7 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
             continue;
         };
         let curve = edge.certified()?;
-        if rides(curve, Locus::Rim(rim), band).ok()? {
+        if rides(curve, rim, band).ok()? {
             if riding.is_some() {
                 return None;
             }
@@ -1637,6 +1763,9 @@ fn rim_diameter(rim: Rim<f64>) -> geom_core::Lever<f64> {
     );
     geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).twice_lever_from(rim.center())
 }
+
+#[cfg(test)]
+mod cut_fuzz;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -1681,68 +1810,123 @@ mod cover_rows {
         assert_eq!(circle.radius(), 1.3);
     }
 
-    /// **A face that runs one stretch of the locus both ways is mixed.**
-    /// The two half-edges of one edge on the locus (a chart seam, a
+    /// **A face that runs one stretch of the rim both ways is mixed.**
+    /// The two half-edges of one edge on the rim (a chart seam, a
     /// bridge) both cover the piece, with opposite traversals; the
     /// first one found must not stand for the face. No body puts such a
-    /// face on a seam's locus through the operations, so the reach is
-    /// stated here, against a line, with the face's own containment
-    /// never asked (a riding edge answers first).
+    /// face on a seam's rim through the operations, so the rides are
+    /// stated here, round a unit rim cut in four, with the face's own
+    /// containment never asked (a riding edge answers first).
     #[test]
     fn a_stretch_ridden_both_ways_reads_mixed() {
+        use geom_core::Sign::{Negative, Positive};
         let band = Band::linear(Tol::witness()).unwrap();
         let body: Body<f64> =
             crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
         let face = body.faces().next().map(|(k, _)| k).unwrap();
-        let line = Locus::Line(geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
-        });
-        let at = |rides: Vec<(f64, f64, geom_core::Sign)>| {
-            FaceOnLocus {
-                rides,
-                cuts: Vec::new(),
+        let rim = unit_rim();
+        let cuts = [0.0, 1.0, 2.0, 3.0].map(|s| rim.point_at(s));
+        let places = CutOrder::over(rim, &cuts, band).unwrap();
+        let at = |rides: &[(usize, usize, geom_core::Sign)]| {
+            let rides = rides.iter().map(|&(from, to, sign)| Placed {
+                from,
+                to,
+                whole: false,
+                sign,
+            });
+            Rides {
+                rides: rides.collect(),
             }
-            .at((&body, face, PairSide::First), line, 0.5, 1.0, band)
+            .at((&body, face, PairSide::First), &places, 1, band)
             .unwrap()
         };
-        use geom_core::Sign::{Negative, Positive};
-        assert_eq!(at(vec![(0.0, 1.0, Positive)]), Cover::Rides(Positive));
+        assert_eq!(at(&[(1, 2, Positive)]), Cover::Rides(Positive));
         assert_eq!(
-            at(vec![(0.0, 1.0, Positive), (0.0, 1.0, Negative)]),
+            at(&[(1, 2, Positive), (1, 2, Negative)]),
             Cover::RidesBothWays
         );
         assert_eq!(
-            at(vec![(0.0, 1.0, Positive), (0.2, 0.8, Positive)]),
+            at(&[(1, 2, Positive), (0, 3, Positive)]),
             Cover::Rides(Positive),
             "two edges one way are one side"
         );
-        // A ride whose end is in band of the point is kept: two decided
-        // rides of opposite sign still answer mixed past it
-        // (`climb_differing`), and with no difference it refuses. A
-        // first-refusal loop escalated on it in both.
-        let h = 0.5 * (band.zero() + band.escalate());
-        let reads = |rides: Vec<(f64, f64, geom_core::Sign)>| {
-            FaceOnLocus {
-                rides,
-                cuts: Vec::new(),
-            }
-            .at((&body, face, PairSide::First), line, 0.5, 1.0, band)
-        };
         assert_eq!(
-            reads(vec![
-                (0.0, 0.5 + h, Positive),
-                (0.0, 1.0, Positive),
-                (0.0, 1.0, Negative)
-            ])
-            .unwrap(),
-            Cover::RidesBothWays,
-            "mixed past a ride in band"
+            at(&[(3, 2, Negative)]),
+            Cover::Rides(Negative),
+            "one across the zero"
         );
-        assert!(
-            reads(vec![(0.0, 0.5 + h, Positive), (0.0, 1.0, Positive)]).is_err(),
-            "one sign with a ride in band refuses"
-        );
+    }
+
+    /// The unit circle about `z`.
+    pub(super) fn unit_rim<T: Real>() -> Rim<T> {
+        Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(T::one()),
+        ))
+    }
+
+    /// **Cuts at one place, and two in band of each other, from every cut**:
+    /// one at the rim's seam, one given twice, one within the zero of
+    /// another, and one in the gap past it, which refuses.
+    #[test]
+    fn cuts_at_one_place_are_one_and_two_in_band_refuse() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let rim = unit_rim::<f64>();
+        for (last, places) in [
+            (2.0, Some(3)),
+            (2.0 + 0.5 * band.zero(), Some(3)),
+            (-0.5 * band.zero(), Some(3)),
+            (2.0 + 0.5 * band.escalate(), None),
+            (-0.5 * band.escalate(), None),
+        ] {
+            let mut cuts = [0.0, 2.0, 4.0, last].map(|s| rim.point_at(s));
+            for _ in 0..cuts.len() {
+                cuts.rotate_left(1);
+                let got = CutOrder::over(rim, &cuts, band).map(|order| order.stops.len());
+                match places {
+                    Some(places) => assert_eq!(got.unwrap(), places, "{last}"),
+                    None => assert_eq!(
+                        got.unwrap_err().decision(),
+                        RimWedgeRead::CoverPlace,
+                        "{last}"
+                    ),
+                }
+            }
+        }
+    }
+
+    /// **An edge that ends where it starts goes all the way round or
+    /// nowhere**: a whole circle rides every piece, and an arc within the
+    /// zero rides none.
+    #[test]
+    fn a_ride_back_to_its_start_is_a_whole_turn_or_none() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let rim = unit_rim::<f64>();
+        for (turn, covers) in [(core::f64::consts::TAU, true), (0.5 * band.zero(), false)] {
+            let cuts = [
+                rim.point_at(1.0),
+                rim.point_at(1.0 + turn),
+                rim.point_at(4.0),
+            ];
+            let places = CutOrder::over(rim, &cuts, band).unwrap();
+            let face = FaceOnRim {
+                rides: vec![Ride {
+                    from: 0,
+                    to: 1,
+                    turn,
+                    sign: geom_core::Sign::Positive,
+                }],
+                cuts: cuts.to_vec(),
+            };
+            let rides = face.placed(&places, 0, band).unwrap().rides;
+            for piece in 0..2 {
+                assert_eq!(
+                    rides[0].covers(piece, 2),
+                    covers,
+                    "turn {turn}, piece {piece}"
+                );
+            }
+        }
     }
 }
 
@@ -1778,6 +1962,60 @@ mod redfirst {
         band: Band,
     ) -> Result<bool, Escalation<RimWedgeRead>> {
         same_circle(*ra, *rb, band).map(|one| one.is_some())
+    }
+
+    /// Whether three points of `c`, a third of a turn apart, each lie on
+    /// `rim`, by a height and a radial defect spelled out here: the other
+    /// way to ask whether `c` is `rim`, three points fixing a circle.
+    fn three_points_on(c: &Rim<f64>, rim: &Rim<f64>, band: Band) -> bool {
+        (0..3).all(|k| {
+            let p = c.point_at(f64::from(k) * core::f64::consts::TAU / 3.0);
+            let (w, axis) = (p - rim.center(), rim.axis().get());
+            let height = w.dot(axis);
+            let radial = (w - axis * height).norm() - rim.radius();
+            height.hypot(radial) <= band.zero()
+        })
+    }
+
+    /// **Whether an edge's circle is the rim is the glue's own identity**
+    /// ([`circle_is_rim`]). Three sampled points on the rim say the same of
+    /// a circle that is the rim, of one half a zero off it in any one
+    /// datum, and of one past the band. They part from it within the band,
+    /// both ways: a circle the glue took for the rim, its radius and its
+    /// centre each 0.9 zeros off, has a sample 1.8 zeros off; and one whose
+    /// centre is 1.1 zeros off, which the glue does not decide, has every
+    /// sample within the zero where the offset falls between them.
+    #[test]
+    fn a_circle_is_the_rim_by_the_identity_the_glue_found_it_by() {
+        let b = band();
+        let z = b.zero();
+        let rim = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let read = |c: Rim<f64>| {
+            let is = circle_is_rim(c.circle, rim, b);
+            (is == Ok(true), three_points_on(&c, &rim, b), is.is_err())
+        };
+        let moved = |x: f64, y: f64, h: f64| circle([x, y, h], [0.0, 0.0, 1.0], 1.0);
+        let wider = |by: f64| circle([0.0; 3], [0.0, 0.0, 1.0], 1.0 + by);
+        let tilted = |by: f64| circle([0.0; 3], [0.0, by.sin(), by.cos()], 1.0);
+        for (zeros, one) in [(0.0, true), (0.5, true), (40.0, false)] {
+            let by = zeros * z;
+            for (what, c) in [
+                ("wider", wider(by)),
+                ("narrower", wider(-by)),
+                ("moved in its plane", moved(0.6 * by, 0.8 * by, 0.0)),
+                ("moved along its axis", moved(0.0, 0.0, by)),
+                ("tilted", tilted(by)),
+            ] {
+                assert_eq!(read(c), (one, one, false), "{what} by {zeros} zeros");
+            }
+        }
+        let turned_over = circle([0.0; 3], [0.0, 0.0, -1.0], 1.0);
+        assert_eq!(read(turned_over), (true, true, false), "turned over");
+        let both = circle([0.9 * z, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0 + 0.9 * z);
+        assert_eq!(read(both), (true, false, false), "two data at 0.9 zeros");
+        let (sin, cos) = core::f64::consts::FRAC_PI_6.sin_cos();
+        let between = moved(1.1 * z * cos, 1.1 * z * sin, 0.0);
+        assert_eq!(read(between), (false, true, true), "a centre 1.1 zeros off");
     }
 
     /// **MIN-3, the swallowed escalation.** A radius perturbed INTO the
@@ -2182,7 +2420,7 @@ mod arc_end_rows {
     /// read**: the boundary pass places the point at the end and clear of
     /// the corner, so `contains` has no verdict, and the seam cover
     /// refuses the claim as outside its envelope
-    /// ([`Departure::EdgeKindUnread`], the claim's `unsupported`) rather
+    /// ([`Departure::Unread`], the claim's `unsupported`) rather
     /// than reading the piece as the face's interior (`NoEdge`, a decided
     /// contradiction downstream).
     ///
@@ -2194,10 +2432,13 @@ mod arc_end_rows {
     ///   its raw chord, the distance the vertex pass reads to the corner.
     ///   The point beside the end escalates at `contains` on the end's
     ///   straddle (`geom_brep::SpanRead::EndStraddle`), and so does the touch
-    ///   piece through `departures`: a line along `x` through the point,
+    ///   piece through `departures`: a unit rim along `x` at the point,
     ///   which crosses the cap's arc just past it, and a block's top in
     ///   the cap's plane whose left edge stands the same distance before
-    ///   it, so the one touch piece's midpoint is the point.
+    ///   it, so the point is the midpoint of the piece between.
+    /// - Where the block runs on past the crossing, the rim is inside both
+    ///   faces there and no edge of either, which answers whatever the piece
+    ///   at the arc's end is; its escalation stays live on the record.
     #[test]
     fn a_touch_at_an_arc_end_clear_of_its_corners_is_not_read() {
         let tol = Tol::witness();
@@ -2225,35 +2466,41 @@ mod arc_end_rows {
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
-                Err(RimUnread::MidpointInBand(ref r)) if is_straddle(&r.reading())
+                Err(RimUnread::ReaderInBand(ref r)) if is_straddle(&r.reading())
             ),
             "the band's parting escalates: {:?}",
             contains((&body, cap, PairSide::First), q, narrow)
         );
-        // The line crosses the unit circle at `x = -sqrt(1 - y²)`, `delta`
+        // The rim, flat here, crosses the unit circle at `x = -sqrt(1 - y²)`, `delta`
         // past the point; the block's left edge stands `delta` before it.
         let delta = -(1.0 - q.y * q.y).sqrt() - q.x;
         let h = 0.1;
-        let block = prism_z::<f64>(
-            &[
-                (q.x - delta, q.y - h),
-                (q.x + h, q.y - h),
-                (q.x + h, q.y + h),
-                (q.x - delta, q.y + h),
-            ],
-            -1.0,
-            0.0,
-            tol,
-        );
-        let locus = Locus::Line(geom::Line {
-            origin: q,
-            dir: geom_core::UnitVec3::exact_x(),
-        });
-        let got = departures(&body, cap, &block.body, block.top_face, locus, narrow);
+        let (left, cross) = (q.x - delta, q.x + delta);
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(q + Vec3::unit_y(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        ));
+        let read = |right: &[(f64, f64)]| {
+            let mut outline = vec![(left, q.y + h), (left, q.y - h)];
+            outline.extend(right);
+            let block = prism_z::<f64>(&outline, -1.0, 0.0, tol);
+            departures(&body, cap, &block.body, block.top_face, rim, narrow)
+        };
+        // Notched back to the crossing: the piece at the arc's end is all of
+        // the rim that both faces may hold.
+        let got = read(&[(cross + h, q.y - h), (cross, q.y), (cross + h, q.y + h)]);
         assert!(
-            matches!(got, Err(RimUnread::MidpointInBand(ref r)) if is_straddle(&r.reading())),
+            matches!(got, Err(RimUnread::ReaderInBand(ref r)) if is_straddle(&r.reading())),
             "the touch piece at the arc's end escalates: {got:?}"
         );
+        // Running on past it, with the rim inside both faces and an edge of
+        // neither: that is so whatever the piece at the arc's end is. What
+        // that piece left open stays open on the record.
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read(&[(cross + h, q.y - h), (cross + h, q.y + h)]);
+        let open = bracket.finish().escalations;
+        assert_eq!(got, Ok(Departure::NoEdge), "past the arc's end");
+        assert_eq!(open.len(), 1, "{open:?}");
     }
 }
 
@@ -2263,14 +2510,127 @@ mod coplanar_circle_rows {
     use super::*;
     use geom_core::{Size, Tol, Vec3};
 
+    /// **A small circle that leans keeps both crossings, whichever of the
+    /// two is the rim**: an arc of a circle of radius 1 against a rim of
+    /// radius `5 µm` standing on it, and the small circle's arc against the
+    /// large one's rim. The small circle lies in the large one's plane to
+    /// within the zero at every lean here, though the large one swings far
+    /// out of the small one's.
+    #[test]
+    fn a_leaning_small_circle_keeps_both_crossings_in_either_role() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let circle = |at: Point3<f64>, lean: f64, r: f64| {
+            let (s, c) = lean.sin_cos();
+            geom::Circle::new(
+                geom::Frame::new(at, Vec3::new(s, 0.0, c), Vec3::new(c, 0.0, -s)),
+                Size::fixture(r),
+            )
+        };
+        let edge = |k: geom::Circle<f64>, (t0, t1): (f64, f64), reach: f64| {
+            let carrier = geom::Curve3::Circle(k);
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(carrier.clone()),
+                t0,
+                t1,
+            )
+            .unwrap();
+            geom_brep::EdgeCurve::certify(
+                spec,
+                carrier.eval(t0),
+                carrier.eval(t1),
+                |_| Err(crate::SurfaceMiss::Stale),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(reach)),
+                band,
+                geom_brep::NurbsLane::certified(),
+            )
+            .unwrap_or_else(|e| panic!("the arc certifies: {e:?}"))
+        };
+        for lean in [0.0, 1e-9, 1e-8, 1e-6, 5e-5, 1.8e-4, -1.8e-4] {
+            let large = circle(Point3::origin(), 0.0, 1.0);
+            let small = circle(Point3::new(1.0, 0.0, 0.0), lean, 5e-6);
+            for (on, rim, what) in [
+                (edge(large, (-0.02, 0.03), 1.0), small, "the small rim"),
+                (edge(small, (0.1, 6.1), 5e-6), large, "the large rim"),
+            ] {
+                let got = crossings(on.carrier(), on.params(), Rim::of_circle(&rim), band)
+                    .unwrap_or_else(|e| panic!("lean {lean:e}, on {what}: {e:?}"))
+                    .unwrap_or_else(|| panic!("lean {lean:e}, on {what}: not read"));
+                assert_eq!(got.len(), 2, "lean {lean:e}, on {what}: {got:?}");
+            }
+        }
+    }
+
+    /// **An edge that crosses the rim at its seam has a cut there**: the
+    /// rim's own parameter ends at the angle zero, and nothing on the rim
+    /// does. A line and an arc through the seam, each from well inside the
+    /// rim to well outside it.
+    #[test]
+    fn an_edge_across_the_rims_seam_is_cut_there() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let seam = Point3::new(1.0, 0.0, 0.0);
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            Size::fixture(1.0),
+        ));
+        let line = geom::Curve3::Line(geom::Line {
+            origin: seam,
+            dir: UnitVec3::exact_x(),
+        });
+        let arc = geom::Curve3::circle(
+            Point3::new(1.0, 2.0, 0.0),
+            Vec3::unit_z(),
+            Size::fixture(2.0),
+            -Vec3::unit_y(),
+        );
+        for (edge, what) in [(line, "a line"), (arc, "an arc")] {
+            let got = crossings(&edge, (-0.25, 0.5), rim, band)
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+                .unwrap_or_else(|| panic!("{what}: not read"));
+            assert!(
+                matches!(got[..], [q] if (q - seam).norm() <= band.zero()),
+                "{what}: {got:?}"
+            );
+        }
+    }
+
+    /// **An edge that stands apart from the rim has no cut, whatever the rest
+    /// of its curve does**: part of an ellipse inside the rim. The whole
+    /// ellipse comes within ten zeros of the rim at each end of its long axis,
+    /// where the meeting reader refuses the two; the edge stops 7 mm short of
+    /// the one and 27 mm short of the other.
+    #[test]
+    fn an_ellipse_apart_from_the_rim_is_not_left_unread() {
+        use geom_brep::curve_pair::{Span, meet};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            Size::fixture(0.1),
+        ));
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(-1e-8, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            Size::fixture(0.1),
+            Size::fixture(0.05),
+        ));
+        let span = (0.5, 3.0);
+        assert!(
+            meet(
+                &Span::new(&ellipse, Locus::<f64>::period()),
+                &Span::new(&rim.circle(), Locus::<f64>::period()),
+                band
+            )
+            .is_err(),
+            "the reader refuses the whole curves, or the edge's part is no part of the question"
+        );
+        let got = crossings(&ellipse, span, rim, band);
+        assert!(matches!(&got, Ok(Some(cuts)) if cuts.is_empty()), "{got:?}");
+    }
+
     /// **A short arc of a large circle keeps both crossings with a small
     /// coplanar rim**: an arc of radius 100 about `z` against a rim of
     /// radius `1.37e-4` centred on the large circle, both crossings
     /// strictly inside the arc. The textbook foot and half-chord
-    /// (`x = (d² + R² − r²)/2d`, `y² = R² − x²`) place each candidate off
-    /// the rim by up to about `u·R²/r`: here a few ε, inside the band, so
-    /// `on_locus` escalates where the crossings are clear. On
-    /// `geom_core::Circles` they sit a few ulps of `R` off both circles.
+    /// (`x = (d² + R² − r²)/2d`, `y² = R² − x²`) would place each off the
+    /// rim by up to about `u·R²/r`: here a few ε, inside the band.
     #[test]
     fn a_large_arc_keeps_both_crossings_with_a_small_coplanar_rim() {
         let tol = Tol::witness();
@@ -2284,7 +2644,12 @@ mod coplanar_circle_rows {
             Vec3::unit_x(),
         );
         let (t0, t1) = (theta - 0.02, theta + 0.03);
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(carrier.clone()),
+            t0,
+            t1,
+        )
+        .unwrap();
         let edge = geom_brep::EdgeCurve::certify(
             spec,
             carrier.eval(t0),
@@ -2304,7 +2669,7 @@ mod coplanar_circle_rows {
             )),
             Size::fixture(small),
         ));
-        let got = crossings(&edge, Locus::Rim(rim), band)
+        let got = crossings(edge.carrier(), edge.params(), rim, band)
             .expect("the crossings decide")
             .expect("a circle edge's crossings are solved");
         assert_eq!(got.len(), 2, "both crossings are kept: {got:?}");
@@ -2334,23 +2699,20 @@ mod boundary_midpoint_rows {
         prism_z::<f64>(&profile, -1.0, 0.0, tol)
     }
 
-    /// A frame in the plane `z = 0`: the point on the unit circle at
-    /// angle `theta`, the circle's tangent `t` there and its outward
-    /// normal `n` (`t × n = +z`), as a map `(u, v) ↦ p + u·t + v·n`.
-    fn frame(theta: f64) -> (Locus<f64>, impl Fn(f64, f64) -> Point3<f64>) {
-        let p = Point3::new(theta.cos(), theta.sin(), 0.0);
-        let n = Vec3::new(theta.cos(), theta.sin(), 0.0);
-        let t = Vec3::new(theta.sin(), -theta.cos(), 0.0);
-        (
-            Locus::Line(geom::Line {
-                origin: p,
-                dir: geom::stated_direction(t),
-            }),
-            move |u, v| p + t * u + n * v,
-        )
+    /// The unit rim about `z`.
+    fn unit_rim() -> Rim<f64> {
+        Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        ))
     }
 
-    /// The tangent line's poses, as angles on the unit circle.
+    /// A cap in the rim's plane that rides it from `lo` to `hi`.
+    fn riding(rim: Rim<f64>, (lo, hi): (f64, f64), tol: Tol) -> (Body<f64>, FaceKey) {
+        arc_cap(rim.circle(), (lo, hi), Vec3::zero(), tol)
+    }
+
+    /// Where along the unit rim the rows stand, as angles.
     const POSES: [f64; 3] = [core::f64::consts::FRAC_PI_2, 1.0, 2.3];
 
     /// The gap between a touch piece's midpoint and the face boundary
@@ -2369,11 +2731,11 @@ mod boundary_midpoint_rows {
     ) {
         assert_eq!(
             got[0],
-            Ok(Departure::EdgeKindUnread),
+            Ok(Departure::Unread),
             "{what}: a midpoint on the boundary is not placed, never `NoEdge`"
         );
         assert!(
-            matches!(got[1], Err(RimUnread::MidpointInBand(r)) if r.reading().predicate == Some(predicate)),
+            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == Some(predicate)),
             "{what}: a midpoint in the band escalates on `{predicate}`, got {:?}",
             got[1]
         );
@@ -2385,162 +2747,122 @@ mod boundary_midpoint_rows {
     }
 
     /// **A touch piece whose midpoint the face's door reads on its
-    /// boundary is not placed**, along a line. The other face rides the
-    /// piece; the face read there does not meet the line inside it, and
-    /// its door places the midpoint on an edge that comes within the band
-    /// of the line without meeting it:
-    ///
-    /// - an ARC tangent to the line at the piece's start (the unit
-    ///   circle's half-disc cap): `δ²/8` from the midpoint of a piece of
-    ///   length `δ`. The cap touches the line at a point and nowhere
-    ///   else, so clear of the band the pair is `Untouched`.
-    /// - a CORNER that turns off the line by the slope `s = 4K·zero`: a
-    ///   block rides the line up to the piece's start and leaves it
-    ///   there, `s·δ/2` from the midpoint. Clear of the band the pair
-    ///   meets only along the ride, on opposite banks: `Opposite`.
-    ///
-    /// Neither is the face's interior, where the read is `NoEdge`.
+    /// boundary is not placed**: a block on the far side of the rim, with
+    /// a corner on it at `alpha` and the edge from there along the rim's
+    /// tangent, against a cap that rides the rim past the corner by `β`.
+    /// The edge stands `β²/8` from the piece's midpoint and meets the rim
+    /// at the corner alone. Clear of the band the pair is `Untouched`.
+    /// A midpoint on the edge is not the face's interior, where the read
+    /// is `NoEdge`.
     #[test]
-    fn a_boundary_midpoint_on_a_line_is_not_placed() {
+    fn a_midpoint_on_a_straight_edge_is_not_placed() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let zero = band.zero();
-        let (cap_body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol);
-        let s = 4.0 * tol.k() * zero;
-        for theta in POSES {
-            let (locus, at) = frame(theta);
-            let rider = |delta: f64| {
-                block(
-                    &[at(-1.0, 0.0), at(delta, 0.0), at(delta, 0.5), at(-1.0, 0.5)],
-                    tol,
-                )
-            };
-            let arc = GAPS.map(|gap| {
-                let delta = (8.0 * gap * zero).sqrt();
-                if gap < 1.0 {
-                    assert_eq!(
-                        contains(
-                            (&cap_body, cap, PairSide::First),
-                            at(delta / 2.0, 0.0),
-                            band
-                        ),
-                        Ok(None),
-                        "theta {theta}: the cap's door reads the midpoint on its arc"
-                    );
-                }
-                let b = rider(delta);
-                departures(&cap_body, cap, &b.body, b.top_face, locus, band)
-            });
-            assert_rows(
-                arc,
-                geom::CarrierRead::Gap.erased(),
-                Departure::Untouched,
-                &format!("tangent arc, theta {theta}"),
-            );
-            let corner = block(
-                &[
-                    at(-1.0, -1.0),
-                    at(1.0, -1.0),
-                    at(1.0, -s),
-                    at(0.0, 0.0),
-                    at(-1.0, 0.0),
-                ],
+        let rim = unit_rim();
+        for alpha in POSES {
+            let n = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
+            let t = Vec3::new(-alpha.sin(), alpha.cos(), 0.0);
+            let at = |u: f64, v: f64| Point3::origin() + n * (1.0 + v) + t * u;
+            let beside = block(
+                &[at(0.0, 0.0), at(0.0, 0.5), at(0.5, 0.5), at(0.5, 0.0)],
                 tol,
             );
-            let turn = GAPS.map(|gap| {
-                let delta = 2.0 * gap * zero / s;
-                let b = rider(delta);
-                departures(
-                    &corner.body,
-                    corner.top_face,
-                    &b.body,
-                    b.top_face,
-                    locus,
-                    band,
-                )
+            let got = GAPS.map(|gap| {
+                let beta = (8.0 * gap * band.zero()).sqrt();
+                let (b, fb) = riding(rim, (alpha - 1.0, alpha + beta), tol);
+                departures(&beside.body, beside.top_face, &b, fb, rim, band)
             });
-            // At the least ε, at theta 1, no midpoint of the shallow
-            // corner is placed (`EdgeKindUnread` at every gap, the one
-            // `20·zero` clear included); main's row is red at that ε as
-            // well. Unread, never a wrong kind. At 1e-12 the three gaps
-            // read as pinned.
-            if theta == 1.0 && tol.eps() <= test_utils::least_eps() {
-                assert_eq!(
-                    turn,
-                    [const { Ok(Departure::EdgeKindUnread) }; 3],
-                    "shallow corner, theta 1, at the least ε: no midpoint placed"
-                );
-                continue;
-            }
             assert_rows(
-                turn,
+                got,
                 ContainRead::Edge.erased(),
-                Departure::Opposite,
-                &format!("shallow corner, theta {theta}"),
+                Departure::Untouched,
+                &format!("alpha {alpha}"),
             );
         }
     }
 
+    /// **An edge's end in band of the rim refuses as the edge's own**: a
+    /// block beside the rim with a corner near it is cut at the corner
+    /// where that is on the rim and not where it is clear, and in between
+    /// the reading is of a point on the rim's circle, which asks whether the
+    /// edge meets the rim ([`RimUnread::ReaderInBand`]) and not whether the
+    /// two faces end on one.
+    #[test]
+    fn a_corner_in_band_of_the_rim_refuses_as_its_edges() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for alpha in POSES {
+            let n = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
+            let t = Vec3::new(-alpha.sin(), alpha.cos(), 0.0);
+            let at = |u: f64, v: f64| Point3::origin() + n * (1.0 + v) + t * u;
+            let got = GAPS.map(|gap| {
+                let near = gap * band.zero();
+                let corners = [at(0.0, near), at(-0.5, 0.5), at(0.0, 1.0), at(0.5, 0.5)];
+                let beside = block(&corners, tol);
+                reach_as(&beside.body, beside.top_face, unit_rim(), band)
+                    .map(|reach| reach.expect("the meetings are read").cuts.is_empty())
+            });
+            assert_eq!(got[0], Ok(false), "alpha {alpha}: cut at the corner");
+            assert!(
+                matches!(got[1], Err(RimUnread::ReaderInBand(r))
+                    if r.reading().predicate == Some(geom::CarrierRead::Gap.erased())),
+                "alpha {alpha}: {:?}",
+                got[1]
+            );
+            assert_eq!(got[2], Ok(true), "alpha {alpha}: clear of the rim");
+        }
+    }
+
     /// **A midpoint within the band of a cut is not placed either**, at a
-    /// `K` under two (`(zero, 1.25·zero)`): two blocks ride the line on
-    /// opposite banks up to the piece's start, where one leaves it and
-    /// the other runs on `1.5·zero`. The piece decides positive, its
-    /// midpoint `0.75·zero` from each end, so it is inside neither ride
-    /// and both doors read it at a corner. At the run's `K` the piece is
-    /// in the band and the walk escalates on its order.
+    /// `K` under two (`(zero, 1.25·zero)`): two caps ride the rim up to
+    /// the piece's start, where one leaves it and the other runs on
+    /// `1.5·zero`. The piece decides positive, its midpoint `0.75·zero`
+    /// from each end, so it is inside neither ride and both doors read it
+    /// at a corner. At the run's `K` the piece is in the band and the walk
+    /// escalates on whether its two ends are one place.
     #[test]
     fn a_midpoint_at_a_corner_is_not_placed() {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
         let d = 1.5 * zero;
-        for theta in POSES {
-            let (locus, at) = frame(theta);
-            let a = block(
-                &[at(-1.0, -1.0), at(0.0, -1.0), at(0.0, 0.0), at(-1.0, 0.0)],
-                tol,
-            );
-            let b = block(&[at(-1.0, 0.0), at(d, 0.0), at(d, 0.5), at(-1.0, 0.5)], tol);
-            let mid = at(d / 2.0, 0.0);
-            for (body, face, which) in [(&a.body, a.top_face, "A"), (&b.body, b.top_face, "B")] {
+        let rim = unit_rim();
+        for alpha in POSES {
+            let (a, fa) = riding(rim, (alpha - 1.0, alpha), tol);
+            let (b, fb) = riding(rim, (alpha - 1.0, alpha + d), tol);
+            let mid = rim.point_at(alpha + d / 2.0);
+            for (body, face, which) in [(&a, fa, "A"), (&b, fb, "B")] {
                 assert!(
                     matches!(
                         crate::contain::contfp(body, face, Vec3::unit_z(), mid, narrow),
                         Ok(crate::contain::FaceContainment::OnVertex(_))
                     ),
-                    "theta {theta}: {which}'s door reads the midpoint at its corner"
+                    "alpha {alpha}: {which}'s door reads the midpoint at its corner"
                 );
                 assert_eq!(
                     contains((body, face, PairSide::First), mid, narrow),
                     Ok(None),
-                    "theta {theta}: {which}"
+                    "alpha {alpha}: {which}"
                 );
             }
             assert_eq!(
-                departures(&a.body, a.top_face, &b.body, b.top_face, locus, narrow),
-                Ok(Departure::EdgeKindUnread),
-                "theta {theta}: the corner piece is not placed, never `NoEdge`"
+                departures(&a, fa, &b, fb, rim, narrow),
+                Ok(Departure::Unread),
+                "alpha {alpha}: the corner piece is not placed, never `NoEdge`"
             );
-            let run = departures(
-                &a.body,
-                a.top_face,
-                &b.body,
-                b.top_face,
-                locus,
-                Band::linear(tol).unwrap(),
-            );
+            let run = departures(&a, fa, &b, fb, rim, Band::linear(tol).unwrap());
             assert!(
                 matches!(
                     run,
                     Err(RimUnread::InBand(r))
-                        if r.decision() == RimWedgeRead::CoverOrder
+                        if r.decision() == RimWedgeRead::CoverPlace
                 ),
-                "theta {theta}: at the run's K the piece escalates, got {run:?}"
+                "alpha {alpha}: at the run's K the piece escalates, got {run:?}"
             );
         }
     }
 
-    /// **The same along a rim**: a cap on the unit circle rides it from
+    /// **The same beside an arc**: a cap on the unit circle rides it from
     /// `alpha - 1` to `alpha + δ`; a cap on a circle of radius `1/2`
     /// tangent to it from inside at `alpha` meets it only there, `β²/2`
     /// from the rim at `β = δ/2` past the tangent point. Clear of the
@@ -2550,14 +2872,7 @@ mod boundary_midpoint_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let zero = band.zero();
-        let rim = Rim::of_circle(&geom::Circle::new(
-            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                Point3::origin(),
-                geom_core::UnitVec3::exact_z(),
-                Vec3::unit_x(),
-            )),
-            geom_core::Size::fixture(1.0),
-        ));
+        let rim = unit_rim();
         for alpha in [0.3, 2.0, 4.0] {
             let e = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
             let small = geom::Curve3::circle(
@@ -2569,19 +2884,8 @@ mod boundary_midpoint_rows {
             let (a, fa) = arc_cap(small, (-1.0, 1.0), Vec3::new(0.0, 0.0, 0.0), tol);
             let got = GAPS.map(|gap| {
                 let beta = (2.0 * gap * zero).sqrt();
-                let unit = geom::Curve3::circle(
-                    rim.center(),
-                    rim.axis().get(),
-                    geom_core::Size::fixture(rim.radius()),
-                    rim.u_ref(),
-                );
-                let (b, fb) = arc_cap(
-                    unit,
-                    (alpha - 1.0, alpha + 2.0 * beta),
-                    Vec3::new(0.0, 0.0, 0.0),
-                    tol,
-                );
-                departures(&a, fa, &b, fb, Locus::Rim(rim), band)
+                let (b, fb) = riding(rim, (alpha - 1.0, alpha + 2.0 * beta), tol);
+                departures(&a, fa, &b, fb, rim, band)
             });
             assert_rows(
                 got,
@@ -2589,6 +2893,295 @@ mod boundary_midpoint_rows {
                 Departure::Untouched,
                 &format!("tangent circle, alpha {alpha}"),
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod first_cut_rows {
+    use super::*;
+    use crate::test_support_fixtures::{arc_cap, prism_z};
+    use geom_core::{Tol, k_stats};
+
+    /// The face's reach with its cuts listed from the `k`th on.
+    fn from_cut<T: Real>(mut reach: FaceOnRim<T>, k: usize) -> FaceOnRim<T> {
+        let n = reach.cuts.len();
+        reach.cuts.rotate_left(k);
+        for ride in &mut reach.rides {
+            ride.from = (ride.from + n - k) % n;
+            ride.to = (ride.to + n - k) % n;
+        }
+        reach
+    }
+
+    /// Two caps on arcs of the unit circle, the second's about `z` or
+    /// against it, or a cap and a block with these corners.
+    #[derive(Debug)]
+    pub(super) enum Pose {
+        Arcs((f64, f64), f64, (f64, f64)),
+        Block((f64, f64), [(f64, f64); 4]),
+    }
+
+    /// What a touch answers and what it leaves on the record, the two faces
+    /// in the order `flipped` says and the first one's cuts from its `k`th
+    /// on; `None` where a face's edges are not read against the rim, or it
+    /// has no such cut.
+    pub(super) type Read = (
+        Result<(Departure, usize), &'static str>,
+        usize,
+        Vec<k_stats::Verdict>,
+    );
+    pub(super) fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+        pose: &Pose,
+        flipped: bool,
+        k: usize,
+        band: Band,
+    ) -> Option<Read> {
+        let tol = Tol::witness();
+        let circle = |sense: f64| {
+            geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z() * T::from_f64(sense),
+                geom_core::Size::fixture(T::one()),
+                Vec3::unit_x(),
+            )
+        };
+        let cap = |sense, (lo, hi): (f64, f64)| {
+            let span = (T::from_f64(lo), T::from_f64(hi));
+            arc_cap(circle(sense), span, Vec3::zero(), tol)
+        };
+        let (one, other) = match pose {
+            Pose::Arcs(one, sense, other) => (cap(1.0, *one), cap(*sense, *other)),
+            Pose::Block(one, corners) => {
+                let block = prism_z::<T>(corners, -1.0, 0.0, tol);
+                (cap(1.0, *one), (block.body, block.top_face))
+            }
+        };
+        let (x, y) = if flipped { (other, one) } else { (one, other) };
+        let rim = Rim::of_circle(circle(1.0).as_circle().unwrap());
+        let reach = |(body, face): &(Body<T>, FaceKey)| reach_as(body, *face, rim, band);
+        let (Ok(Some(rx)), Ok(Some(ry))) = (reach(&x), reach(&y)) else {
+            return None;
+        };
+        (k < rx.cuts.len().max(1)).then_some(())?;
+        let bracket = k_stats::Bracket::open();
+        let got = touch_of([(&x.0, x.1, from_cut(rx, k)), (&y.0, y.1, ry)], rim, band);
+        let log = bracket.finish();
+        let got = got
+            .map(|(departure, touch)| (departure, touch.pieces.len()))
+            .map_err(|_| "refused");
+        Some((got, log.escalations.len(), log.verdicts))
+    }
+
+    /// **Each kind of touch, written out**, read from every cut of the first
+    /// face, in both orders of the faces, and at `Interval`: the answer, and
+    /// that the enclosure leaves nothing open and holds the member's record.
+    #[test]
+    fn each_kind_of_touch_reads_alike_from_every_cut_and_in_both_lanes() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let block = |r: [f64; 4]| {
+            let at = |t: f64, r: f64| (r * t.cos(), r * t.sin());
+            [at(0.3, r[0]), at(1.8, r[1]), at(3.3, r[2]), at(4.8, r[3])]
+        };
+        for (pose, want) in [
+            (
+                Pose::Arcs((0.3, 2.0), -1.0, (-3.0, -1.0)),
+                Departure::Opposite,
+            ),
+            (Pose::Arcs((0.3, 2.0), 1.0, (1.0, 3.0)), Departure::Same),
+            (
+                Pose::Arcs((0.3, 2.0), 1.0, (3.0, 4.0)),
+                Departure::Untouched,
+            ),
+            // Abutting at a point.
+            (
+                Pose::Arcs((0.3, 2.0), -1.0, (-3.0, -2.0)),
+                Departure::Opposite,
+            ),
+            (Pose::Arcs((0.3, 2.0), 1.0, (2.0, 3.0)), Departure::Same),
+            (Pose::Block((0.3, 5.0), block([2.0; 4])), Departure::NoEdge),
+        ] {
+            for flipped in [false, true] {
+                let mut cuts = 0;
+                while let Some((got, open, _)) = read::<f64>(&pose, flipped, cuts, band) {
+                    let got = got.map(|(departure, _)| departure);
+                    assert_eq!((got, open), (Ok(want), 0), "{pose:?}, from cut {cuts}");
+                    cuts += 1;
+                }
+                assert!(cuts > 0, "{pose:?}, {flipped}: read from no cut");
+                let boxed = read::<geom_core::Interval>(&pose, flipped, 0, band);
+                assert_eq!(boxed, read::<f64>(&pose, flipped, 0, band), "{pose:?}");
+            }
+        }
+        // Two ends in band of each other refuse, from whichever.
+        let near = 2.0 + 3.0 * band.zero();
+        let pose = Pose::Arcs((0.3, 2.0), 1.0, (near, 3.0));
+        for cut in 0..2 {
+            let (got, open, _) = read::<f64>(&pose, false, cut, band).unwrap();
+            assert_eq!((got, open), (Err("refused"), 1), "from cut {cut}");
+        }
+    }
+
+    /// **Two cuts at one place of the rim are one, off it to opposite
+    /// sides**, each by most of the zero: along the radius, and along the
+    /// axis. As points they stand in band of each other.
+    #[test]
+    fn cuts_off_the_rim_to_opposite_sides_are_at_one_place() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        ));
+        let at = rim.point_at(0.7);
+        for way in [at - Point3::origin(), Vec3::unit_z()] {
+            let off = way * (0.9 * band.zero());
+            let pair = [at + off, at - off];
+            let gap = (pair[0] - pair[1]).norm();
+            assert!(gap > band.zero() && gap < band.escalate(), "{gap:e}");
+            let places = CutOrder::over(rim, &pair, band).unwrap();
+            assert_eq!(places.of_cut, [0, 0]);
+            let touch = Touch::between(rim, &[(0.7, 2.0, geom_core::Sign::Positive)]);
+            for p in pair {
+                assert!(
+                    matches!(
+                        touch.holds(p, band),
+                        Ok(OnTouch::Inside { stops: true, .. })
+                    ),
+                    "{p:?}"
+                );
+            }
+        }
+    }
+
+    /// **Where the rim is read round from is no place of a touch that does
+    /// not stop there**: a point at that zero, or in band of it, is inside a
+    /// touch all the way round, and off a stretch that stands clear of it. In
+    /// both lanes: over an enclosure a point at the zero has no angle.
+    #[test]
+    fn a_point_near_the_zero_reads_by_the_touch_alone() {
+        fn at<T: Decide>(angle: f64, whole: bool, band: Band) -> OnTouch {
+            let rim = super::cover_rows::unit_rim::<T>();
+            let stop = |s: f64| Stop {
+                at: rim.point_at(T::from_f64(s)),
+                angle: T::from_f64(s),
+            };
+            let stretch = if whole {
+                Stretch::Whole
+            } else {
+                Stretch::Between(stop(1.0), stop(2.0))
+            };
+            let touch = Touch {
+                round: Some(RimStart::from(rim, rim.point_at(T::zero()))),
+                pieces: vec![(stretch, geom_core::Sign::Positive)],
+            };
+            touch.holds(rim.point_at(T::from_f64(angle)), band).unwrap()
+        }
+        let band = Band::linear(Tol::witness()).unwrap();
+        let all_round = OnTouch::Inside {
+            sign: geom_core::Sign::Positive,
+            stops: false,
+        };
+        for angle in [0.0, 3.0 * band.zero(), -3.0 * band.zero()] {
+            for (whole, want) in [(true, all_round), (false, OnTouch::Off)] {
+                assert_eq!(at::<f64>(angle, whole, band), want, "{angle}");
+                let boxed = at::<geom_core::Interval>(angle, whole, band);
+                assert_eq!(boxed, want, "{angle}, over an enclosure");
+            }
+        }
+    }
+
+    /// **A piece one face does not hold is no part of the touch, whatever
+    /// the other leaves open**, and a fault of the other's is one.
+    #[test]
+    fn a_piece_off_one_face_is_off_beside_one_left_open() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mid = Margin::of(f64::midpoint(band.zero(), band.escalate()));
+        let open = || {
+            Err(RimUnread::from(
+                crate::validate::decide(RimWedgeRead::CoverPlace, mid, band).unwrap_err(),
+            ))
+        };
+        let off = || Ok(Cover::Contains(false));
+        let fault = || Err(RimUnread::Fault("a fault"));
+        assert_eq!(Piece::of([off(), open()]), [Ok(Piece::Off)]);
+        assert_eq!(Piece::of([open(), off()]), [Ok(Piece::Off)]);
+        assert_eq!(
+            of_pieces(Piece::of([off(), fault()])),
+            Err(RimUnread::Fault("a fault"))
+        );
+        assert_eq!(
+            Piece::of([open(), open()]),
+            [open().map(|_| Piece::Off), open().map(|_| Piece::Off)]
+        );
+    }
+
+    /// **What the pieces say of the touch rests on their kinds and on no
+    /// order of theirs** ([`of_pieces`]): a face with no edge at one piece
+    /// answers past every other kind and past one left open, two pieces that
+    /// fit no one claim answer past the rest, one left open refuses any
+    /// other answer, and a fault is one wherever it is. Each list in every
+    /// order.
+    #[test]
+    fn the_kinds_of_pieces_answer_in_any_order() {
+        use Piece::{BothWays, NoEdge, Off, Opposite, Same, Unread};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mid = Margin::of(f64::midpoint(band.zero(), band.escalate()));
+        let open = || {
+            Err(RimUnread::from(
+                crate::validate::decide(RimWedgeRead::CoverPlace, mid, band).unwrap_err(),
+            ))
+        };
+        let fault = || Err(RimUnread::Fault("a fault"));
+        type Reads = Vec<Result<Piece, RimUnread>>;
+        type Says = Result<Option<Departure>, RimUnread>;
+        let all: [(Reads, Says); 9] = [
+            (
+                vec![Ok(NoEdge), Ok(BothWays), Ok(Unread), open()],
+                Ok(Some(Departure::NoEdge)),
+            ),
+            (
+                vec![Ok(BothWays), Ok(Same), Ok(Unread), open()],
+                Ok(Some(Departure::Mixed)),
+            ),
+            (
+                vec![Ok(Opposite), Ok(Same), Ok(Unread), open()],
+                Ok(Some(Departure::Mixed)),
+            ),
+            (vec![Ok(Opposite), Ok(Unread), open()], open().map(|_| None)),
+            (
+                vec![Ok(Opposite), Ok(Unread), Ok(Off)],
+                Ok(Some(Departure::Unread)),
+            ),
+            (
+                vec![Ok(Opposite), Ok(Off), Ok(Opposite)],
+                Ok(Some(Departure::Opposite)),
+            ),
+            (vec![Ok(Same), Ok(Off)], Ok(Some(Departure::Same))),
+            (vec![Ok(Off), Ok(Off)], Ok(None)),
+            (
+                vec![Ok(NoEdge), open(), fault()],
+                Err(RimUnread::Fault("a fault")),
+            ),
+        ];
+        for (pieces, want) in all {
+            let mut orders = vec![Vec::new()];
+            for i in 0..pieces.len() {
+                orders = orders
+                    .into_iter()
+                    .flat_map(|order: Vec<usize>| {
+                        (0..=i).map(move |at| {
+                            let mut order = order.clone();
+                            order.insert(at, i);
+                            order
+                        })
+                    })
+                    .collect();
+            }
+            for order in orders {
+                let read = order.iter().map(|&i| pieces[i].clone());
+                assert_eq!(of_pieces(read), want, "{order:?} of {pieces:?}");
+            }
         }
     }
 }
@@ -2603,8 +3196,8 @@ mod unplaced_rows {
 
     /// **A lone-vertex ring leaves a face's piece read**: two unit
     /// blocks' tops share the plane `z = 0`, and one top carries a ring
-    /// that is a lone vertex, which bounds no area. The line `y = 0.25`
-    /// across both tops reads as it does across two plain tops, as the
+    /// that is a lone vertex, which bounds no area. A rim inside both
+    /// tops reads as it does across two plain tops, as the
     /// first face of the pair or the second. Red where that top's door
     /// refused the piece's midpoint as a lone loop.
     #[test]
@@ -2633,18 +3226,18 @@ mod unplaced_rows {
             )
             .unwrap();
         ringed.body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        let locus = Locus::Line(geom::Line {
-            origin: Point3::new(0.0, 0.25, 0.0),
-            dir: geom_core::UnitVec3::exact_x(),
-        });
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::new(0.5, 0.5, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(0.25),
+        ));
         for (side, got) in [
             (
                 PairSide::First,
-                departures(&ringed.body, top, &plain.body, plain.top_face, locus, band),
+                departures(&ringed.body, top, &plain.body, plain.top_face, rim, band),
             ),
             (
                 PairSide::Second,
-                departures(&plain.body, plain.top_face, &ringed.body, top, locus, band),
+                departures(&plain.body, plain.top_face, &ringed.body, top, rim, band),
             ),
         ] {
             let bare = departures(
@@ -2652,7 +3245,7 @@ mod unplaced_rows {
                 plain.top_face,
                 &plain.body,
                 plain.top_face,
-                locus,
+                rim,
                 band,
             );
             assert!(

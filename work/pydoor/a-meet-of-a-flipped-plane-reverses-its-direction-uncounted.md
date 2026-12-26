@@ -2,8 +2,9 @@
 id: a-meet-of-a-flipped-plane-reverses-its-direction-uncounted
 kind: issue
 title: A Meet of a flipped plane reverses its axis, and a sensed side's walk does not count it
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-25
 priority: P3
 cost: E
 ---
@@ -29,3 +30,12 @@ the flips of each (the cross product reverses once per reversed plane),
 and the spin's `flipped` agrees. A row pins `Meet(Flip a, b)` and
 `Meet(a, Flip b)` refusing `Reversed` on a sensed axis side, and
 `Meet(Flip a, Flip b)` admitted.
+
+## Closed
+
+2026-12-25, PR 11087. `Meet` is retired into the line of a plane cut by a
+plane, and the walk (`PoseDef::sensed_through`) reads both planes of it, so a
+flip of either is counted and two cancel. The row is
+`a_sensed_mate_refuses_a_cut_exactly_where_its_flips_reverse_what_it_reads`
+(`crates/editor-core/tests/a_cut_makes_a_finer_pose.rs`), which also covers
+the frame through an axis, whose flip was not counted either.

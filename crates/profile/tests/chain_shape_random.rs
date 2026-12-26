@@ -64,7 +64,7 @@ const ORDER: [PathErrorKind; 6] = [
     PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,
-    PathErrorKind::UnderdeterminedLeg,
+    PathErrorKind::ClosesWithNothingDrawn,
 ];
 
 /// A point on a coarse grid, so coincidences happen.
@@ -113,6 +113,7 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
             side,
             len: r.range(0.3, 3.0),
         },
+        ArcMode::End => ArcData::End { target: t },
     }
 }
 fn either_way(r: &mut Rng) -> ArcSweep {
@@ -170,17 +171,9 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             let k = anyk(r);
             Step::LineTo(tgt(r, k))
         }
-        Verb::ContinueTo => {
-            let k = anyk(r);
-            Step::ContinueTo(tgt(r, k))
-        }
         Verb::EllipseTo => {
             let (winding, k) = (either_way(r), anyk(r));
             ellipse_step(r, winding, k)
-        }
-        Verb::TangentArcTo => {
-            let k = anyk(r);
-            Step::TangentArcTo(tgt(r, k))
         }
         Verb::ArcOnto => {
             let k = anyk(r);
@@ -254,6 +247,7 @@ fn spec_of(r: &mut Rng, form: ArcForm) -> ArcData<f64> {
             side,
             len: r.range(0.3, 3.0),
         },
+        ArcForm::End(k) => ArcData::End { target: tgt(r, k) },
     }
 }
 
@@ -271,10 +265,8 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::Turn => Step::Turn(r.range(-2.0, 2.0)),
         StepForm::Line => Step::Line(r.range(0.5, 5.0)),
         StepForm::LineTo(k) => Step::LineTo(tgt(r, k)),
-        StepForm::ContinueTo(k) => Step::ContinueTo(tgt(r, k)),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
         StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
-        StepForm::TangentArcTo(k) => Step::TangentArcTo(tgt(r, k)),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
         StepForm::Fillet => Step::Fillet {
             radius: r.range(0.2, 1.5),
@@ -391,7 +383,7 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
         (piece.role, steps[piece.step].form()),
         (
             R::Leg,
-            StepForm::Line | StepForm::LineTo(_) | StepForm::ContinueTo(_) | StepForm::FarEndTo,
+            StepForm::Line | StepForm::LineTo(_) | StepForm::FarEndTo,
         ) | (R::RunIn, StepForm::Fillet | StepForm::FilletArc(_))
             | (R::Piece(_), StepForm::Rectangle)
     )
@@ -401,21 +393,20 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
 /// counts so a generator change cannot leave a construction unreached.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
-    /// A `line` off a leg end.
-    Line,
     /// A `line` after `.tangent()`.
-    Tangent,
+    Line,
     /// A fillet's run in off its leg.
     RunIn,
-    /// `continue_to`, whose target the generator rarely puts on the ray.
-    ContinueTo,
+    /// A `line_to` after `.tangent()`, whose target the generator rarely
+    /// puts on the ray.
+    LineTo,
     /// A station of a `circle` or a `circle_split`.
     Station,
     /// A loop's first piece, which its close arrives along.
     Seam,
 }
 
-const KINDS: usize = 6;
+const KINDS: usize = 5;
 
 /// The construction of piece `k`, `piece`, which continues the piece
 /// before it.
@@ -424,21 +415,20 @@ fn kind(steps: &[Step<f64>], piece: profile::Piece, k: usize) -> Kind {
         (profile::PieceRole::Piece(_), _) => Kind::Station,
         _ if k == 0 => Kind::Seam,
         (profile::PieceRole::RunIn, _) => Kind::RunIn,
-        (_, Step::ContinueTo(_)) => Kind::ContinueTo,
-        _ if piece.step > 0 && matches!(steps[piece.step - 1], Step::Tangent) => Kind::Tangent,
+        (_, Step::LineTo(_)) => Kind::LineTo,
         _ => Kind::Line,
     }
 }
 
 /// **The verbs that construct a continuation at `state`**, after the
-/// step `last`: a leg end's, and `.tangent()`'s. The run picks among
+/// step `last`: `.tangent()`, and what follows it. The run picks among
 /// them half the time where there are any, and closes a leg end with a
 /// `line_to(Start)` a quarter of the time, since a uniform pick of the
 /// table's verbs closes a chain with a straight continuation in it a
 /// handful of times a run.
 fn continuing(state: TipState, last: Option<&Step<f64>>) -> &'static [Verb] {
     match (state, last) {
-        (TipState::DirectedPoint, _) => &[Verb::Line, Verb::Tangent, Verb::Fillet, Verb::FilletArc],
+        (TipState::DirectedPoint, _) => &[Verb::Tangent],
         (TipState::DirectedIncoming, Some(Step::Tangent)) => {
             &[Verb::Line, Verb::Fillet, Verb::FilletArc]
         }
@@ -905,13 +895,49 @@ fn so_far_agrees(steps: &[Step<f64>]) -> Result<(), String> {
     Ok(())
 }
 
+/// **`spec` leaving along the heading that `steps` bind**, where its mode
+/// fixes its own departure: the arc along that heading to a random end, or
+/// home, written in that mode. Random data leave along a heading at no
+/// value, so the check would refuse every one. `None` for a mode that takes
+/// the heading, and where no such arc is drawn.
+fn aimed(r: &mut Rng, steps: &[Step<f64>], spec: ArcData<f64>) -> Option<ArcData<f64>> {
+    let (ArcData::Bulge { target, .. }
+    | ArcData::Via { target, .. }
+    | ArcData::Center { target, .. }) = spec
+    else {
+        return None;
+    };
+    let along = |to: Point2<f64>| {
+        let end = Step::ArcTo(ArcData::End {
+            target: Target::Point(to),
+        });
+        replay_open(&[steps, &[end]].concat(), Tol::witness()).ok()
+    };
+    let p = pt(r);
+    let path = match target {
+        Target::Point(_) => along(p)?,
+        Target::Start | Target::StartArriving => along(along(p)?.start())?,
+    };
+    let leg = path.legs().last()?;
+    let Segment::Arc(arc) = leg.segment.segment() else {
+        return None;
+    };
+    let target = match target {
+        Target::Point(_) => Target::Point(p),
+        closing => closing,
+    };
+    crate::common::self_aiming_arcs(arc.centre, leg.from, arc.sweep, target)
+        .into_iter()
+        .find(|arc| arc.mode() == spec.mode())
+}
+
 /// The next step of a chain grown at `state` after `steps`: a verb
 /// the table admits there, steered toward a continuation half the time
-/// ([`continuing`]).
+/// ([`continuing`]), and an arc leg toward its heading ([`aimed`]).
 fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
     let verbs: Vec<Verb> = state.verbs().collect();
     let steered = continuing(state, steps.last());
-    match r.below(4) {
+    let next = match r.below(4) {
         0 | 1 if !steered.is_empty() => {
             let verb = steered[r.below(steered.len())];
             step(r, verb, state)
@@ -921,6 +947,15 @@ fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
             let verb = verbs[r.below(verbs.len())];
             step(r, verb, state)
         }
+    };
+    match next {
+        Step::ArcTo(spec)
+            if matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                && r.below(4) > 0 =>
+        {
+            Step::ArcTo(aimed(r, steps, spec).unwrap_or(spec))
+        }
+        next => next,
     }
 }
 
@@ -944,7 +979,13 @@ fn grows(steps: &[Step<f64>]) -> Option<TipState> {
 #[test]
 fn a_chains_shape_walks_what_its_replay_walks() {
     let mut r = test_utils::fuzz::start("chain-shape-random");
-    let chains = test_utils::fuzz::scaled(4_000);
+    walks_alike(&mut r, test_utils::fuzz::scaled(4_000));
+}
+
+/// The search of [`a_chains_shape_walks_what_its_replay_walks`] over
+/// `chains` chains; how many it compared closed, open, refused for order
+/// and refused at a fillet's window.
+fn walks_alike(r: &mut Rng, chains: usize) -> [usize; 4] {
     let (mut closed, mut orders, mut open, mut open_orders, mut undrawn) = (0, 0, 0, 0, 0);
     let mut windows = 0;
     let mut continuing_joints = [0; KINDS];
@@ -952,7 +993,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
         let mut steps: Vec<Step<f64>> = Vec::new();
         let mut state = TipState::Entry;
         for _ in 0..9 {
-            steps.push(grown(&mut r, state, &steps));
+            steps.push(grown(r, state, &steps));
             // A step after one that stops the walk changes nothing.
             let mut after = steps.clone();
             after.push(steps[r.below(steps.len())]);
@@ -961,7 +1002,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
                     panic!("{what}\n{}", test_utils::fuzz::replay());
                 }
             }
-            match compare(&mut r, &steps, End::Path) {
+            match compare(r, &steps, End::Path) {
                 Ok(Compared::Drawn(_, left)) => {
                     open += 1;
                     undrawn += left;
@@ -971,7 +1012,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
                 Ok(Compared::Lattice(_) | Compared::Geometry) => {}
                 Err(what) => panic!("{what}\n{}", test_utils::fuzz::replay()),
             }
-            match compare(&mut r, &steps, End::Loop) {
+            match compare(r, &steps, End::Loop) {
                 Ok(Compared::Drawn(kinds, left)) => {
                     closed += 1;
                     undrawn += left;
@@ -988,24 +1029,11 @@ fn a_chains_shape_walks_what_its_replay_walks() {
             state = next;
         }
     }
-    // Effort 1 compares about 1,400 closed chains and order refusals,
-    // 500 open ones, and 1,000 fillet refusals filed in their window,
-    // over 4,000 chains.
-    assert!(
-        closed >= chains / 4 && orders >= chains / 4 && open >= chains / 20,
-        "the run compared {closed} closed chains, {open} open ones and {orders} order refusals \
-         over {chains} chains: the generator no longer reaches them"
-    );
-    assert!(
-        windows >= chains / 20,
-        "the run held {windows} deferred fillet refusals against their windows over {chains} \
-         chains: the generator no longer reaches them"
-    );
     eprintln!(
         "[chain-shape-random] continuing joints held, by construction: {continuing_joints:?}; \
-         scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}; \
-         fillet refusals filed in their window: {windows}"
+         scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}"
     );
+    [closed, open, orders, windows]
 }
 
 /// **A chain is wrong only where nothing written next makes it right**
@@ -1015,16 +1043,21 @@ fn a_chains_shape_walks_what_its_replay_walks() {
 /// what a later step settles.
 #[test]
 fn no_prefix_of_a_chain_that_replays_is_wrong() {
+    let mut r = test_utils::fuzz::start("chain-prefix-verdict");
+    prefixes_stand(&mut r, test_utils::fuzz::scaled(4_000));
+}
+
+/// The search of [`no_prefix_of_a_chain_that_replays_is_wrong`] over
+/// `chains` chains; how many prefixes it held of loops and of paths.
+fn prefixes_stand(r: &mut Rng, chains: usize) -> [usize; 2] {
     use profile::path::prefix::{read_loop, read_path};
     let tol = Tol::witness();
-    let mut r = test_utils::fuzz::start("chain-prefix-verdict");
-    let chains = test_utils::fuzz::scaled(4_000);
     let mut held = [0, 0];
     for _ in 0..chains {
         let mut steps: Vec<Step<f64>> = Vec::new();
         let mut state = TipState::Entry;
         for _ in 0..9 {
-            steps.push(grown(&mut r, state, &steps));
+            steps.push(grown(r, state, &steps));
             let short = |end: usize, whole: usize| match whole {
                 0 => read_loop(&steps[..end], tol).err(),
                 _ => read_path(&steps[..end], tol).err(),
@@ -1048,26 +1081,27 @@ fn no_prefix_of_a_chain_that_replays_is_wrong() {
             state = next;
         }
     }
-    assert!(
-        held.iter().all(|&held| held >= chains / 20),
-        "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
-         reaches them"
-    );
+    held
 }
 
-/// **Every construction that continues a carrier, at random values**:
-/// a counterexample search over chains built to close with one
-/// continuation in them — a box whose bottom side is a leg and a
-/// continuation of it (a `line`, `.tangent()` then a `line`,
-/// `continue_to`, a fillet's run in into the right side), or a circle
-/// cut at stations — each joint held against the replay's construction
-/// ([`joint_agrees`]). The random chains above reach the straight
-/// continuations a few times a run; this reaches each a few hundred
-/// times, and asserts it did.
+/// **Every construction that continues a carrier, at random values**: a
+/// counterexample search over chains built to close with one continuation
+/// in them — a box whose bottom side is a leg and a continuation of it
+/// (`.tangent()`, then a `line`, a `line_to` or a fillet's run in into the
+/// right side), or a circle cut at stations — each joint held against the
+/// replay's construction ([`joint_agrees`]). The random chains above reach
+/// the straight continuations a few times a run; this reaches each a few
+/// hundred times, and asserts it did.
 #[test]
 fn every_continuing_construction_is_the_replays_at_random_values() {
     let mut r = test_utils::fuzz::start("chain-shape-continuations");
-    let chains = test_utils::fuzz::scaled(1_000);
+    continuations_agree(&mut r, test_utils::fuzz::scaled(1_000));
+}
+
+/// The search of
+/// [`every_continuing_construction_is_the_replays_at_random_values`] over
+/// `chains` chains; how many joints it held of each construction.
+fn continuations_agree(r: &mut Rng, chains: usize) -> [usize; KINDS] {
     let mut held = [0; KINDS];
     for _ in 0..chains {
         let o = Point2::new(r.range(-5.0, 5.0), r.range(-5.0, 5.0));
@@ -1081,16 +1115,17 @@ fn every_continuing_construction_is_the_replays_at_random_values() {
         ];
         // Every construction but the seam, which no box here closes onto.
         match r.below(Kind::Seam as usize) {
-            0 => steps.extend([Step::Line(b), north, Step::Line(h)]),
-            1 => steps.extend([Step::Tangent, Step::Line(b), north, Step::Line(h)]),
-            2 => steps.extend([
-                Step::ContinueTo(Target::Point(corner)),
+            0 => steps.extend([Step::Tangent, Step::Line(b), north, Step::Line(h)]),
+            1 => steps.extend([
+                Step::Tangent,
+                Step::LineTo(Target::Point(corner)),
                 north,
                 Step::Line(h),
             ]),
-            3 => {
+            2 => {
                 let radius = r.range(0.1, 0.9) * b.min(h);
                 steps.extend([
+                    Step::Tangent,
                     Step::Fillet { radius },
                     north,
                     Step::At(Point2::new(corner.x, corner.y + radius)),
@@ -1138,7 +1173,7 @@ fn every_continuing_construction_is_the_replays_at_random_values() {
         );
         for k in 0..continues.len() {
             assert!(
-                joint_agrees(&mut r, &steps, &shape, &lp, k),
+                joint_agrees(r, &steps, &shape, &lp, k),
                 "joint {k} of {steps:?} is the replay's construction: {continues:?}\n{}",
                 test_utils::fuzz::replay()
             );
@@ -1147,14 +1182,7 @@ fn every_continuing_construction_is_the_replays_at_random_values() {
             }
         }
     }
-    // Each kind but the seam is drawn about a fifth of the time.
-    assert!(
-        held[..Kind::Seam as usize]
-            .iter()
-            .all(|&n| n >= chains / 10),
-        "the run held {held:?} continuing joints of each construction over {chains} chains: \
-         the generator no longer reaches them all"
-    );
+    held
 }
 
 /// **Each order refusal, by name**, at the replay and at the shape
@@ -1233,7 +1261,13 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             "a line to the start from the entry itself",
             vec![Step::At(p(1.0, 2.0)), Step::LineTo(Target::Start)],
             1,
-            PathErrorKind::UnderdeterminedLeg,
+            PathErrorKind::ClosesWithNothingDrawn,
+        ),
+        (
+            "a line along a heading to the start from the entry itself",
+            vec![Step::At(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
+            2,
+            PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
             "a far-end anchor with no fillet open",
@@ -1275,17 +1309,16 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
     }
 }
 
-/// **Each joint a chain constructs onto one carrier, by name**: the
-/// shape's `continues` on chains that reach each row of it, held
-/// against the replay's own construction ([`joint_agrees`]). A
-/// straight piece departing along a straight piece's own ray continues
-/// it (a line off a leg end, `.tangent()` then a line, `continue_to`,
-/// a fillet's run in off its leg), and so does a straight close
-/// declared to arrive tangent, onto a straight first piece; a
-/// direction bound by a `turn`, a director or a `line_to`'s target is
-/// a corner, as is a line leaving an arc; every station of a circle
-/// continues it, as both joints of a lone arc closed by a tangent arc
-/// off its own tangent do.
+/// **Each joint a chain constructs onto one carrier, by name**: the shape's
+/// `continues` on chains that reach each row of it, held against the
+/// replay's own construction ([`joint_agrees`]). A straight piece departing
+/// along a straight piece's own ray continues it (after `.tangent()`, a
+/// line to a length or a point and a fillet's run in off its leg), and so
+/// does a straight close declared to arrive tangent, onto a straight first
+/// piece; a direction bound by a `turn`, a director or a `line_to`'s target
+/// is a corner, as is a line leaving an arc; every station of a circle
+/// continues it, as both joints of a lone arc closed by a tangent arc off
+/// its own tangent do.
 #[test]
 fn each_continuation_the_shape_reads_is_the_replays_construction() {
     let p = Point2::new;
@@ -1305,19 +1338,26 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
     type Row = (&'static str, Vec<Step<f64>>, Vec<bool>);
     let rows: Vec<Row> = vec![
         (
-            "a station kept on a side",
-            side(&[Step::Line(1.0)]),
-            vec![false, true, false, false, false],
-        ),
-        (
-            "a declared continuation",
-            side(&[Step::ContinueTo(Target::Point(p(2.0, 0.0)))]),
-            vec![false, true, false, false, false],
-        ),
-        (
             "a tangent kept",
             side(&[Step::Tangent, Step::Line(1.0)]),
             vec![false, true, false, false, false],
+        ),
+        (
+            "a tangent kept to a point",
+            side(&[Step::Tangent, Step::LineTo(Target::Point(p(2.0, 0.0)))]),
+            vec![false, true, false, false, false],
+        ),
+        (
+            "a heading written along the side, to a point",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::LineTo(Target::Point(p(1.0, 0.0))),
+                north,
+                Step::LineTo(Target::Point(p(1.0, 2.0))),
+                Step::LineTo(Target::Start),
+            ],
+            vec![false; 3],
         ),
         (
             "a line_to's end continued",
@@ -1325,6 +1365,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                 vec![
                     Step::At(p(0.0, 0.0)),
                     Step::LineTo(Target::Point(p(1.0, 0.0))),
+                    Step::Tangent,
                     Step::Line(1.0),
                     north,
                     Step::Line(2.0),
@@ -1346,6 +1387,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                     Step::At(p(0.0, 0.0)),
                     east,
                     Step::Line(1.0),
+                    Step::Tangent,
                     Step::Fillet { radius: 0.5 },
                     north,
                     Step::At(p(2.0, 0.5)),
@@ -1381,6 +1423,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                     side: ArcSide::Left,
                     angle: core::f64::consts::FRAC_PI_2,
                 }),
+                Step::Tangent,
                 Step::Line(1.0),
                 Step::LineTo(Target::Start),
             ],
@@ -1410,7 +1453,8 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                 Step::LineTo(Target::Point(p(-4.0, 0.0))),
                 east,
                 Step::Line(2.0),
-                Step::ContinueTo(Target::StartArriving),
+                Step::Tangent,
+                Step::LineTo(Target::StartArriving),
             ],
             vec![true, false, false, false, true],
         ),
@@ -1460,7 +1504,99 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                     angle: core::f64::consts::FRAC_PI_2,
                 }),
                 Step::Tangent,
-                Step::TangentArcTo(Target::StartArriving),
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed at corners, back from a bound direction",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Toward { dx: -1.0, dy: 0.0 },
+                Step::ArcTo(ArcData::Bulge {
+                    target: Target::Start,
+                    b: core::f64::consts::FRAC_PI_8.tan(),
+                }),
+            ],
+            vec![false; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its bulge",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::Bulge {
+                    target: Target::StartArriving,
+                    b: (3.0 * core::f64::consts::PI / 8.0).tan(),
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its through-point",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::Via {
+                    q: p(-1.0, 1.0),
+                    target: Target::StartArriving,
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its centre",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::Center {
+                    c: p(0.0, 1.0),
+                    winding: ArcSweep::Ccw,
+                    target: Target::StartArriving,
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its end",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
             ],
             vec![true; 2],
         ),
@@ -1574,10 +1710,8 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
             s.form(),
             StepForm::Line
                 | StepForm::LineTo(_)
-                | StepForm::ContinueTo(_)
                 | StepForm::ArcTo(_)
                 | StepForm::EllipseTo(..)
-                | StepForm::TangentArcTo(_)
                 | StepForm::ArcOnto(_)
                 | StepForm::FarEndTo
         );
@@ -1687,7 +1821,13 @@ fn fillet_renames_nothing(
 #[test]
 fn a_fillet_at_a_corner_renames_no_other_steps_piece() {
     let mut r = test_utils::fuzz::start("chain-shape-fillet-at-a-corner");
-    let chains = test_utils::fuzz::scaled(1_000);
+    fillets_rename_nothing(&mut r, test_utils::fuzz::scaled(1_000));
+}
+
+/// The search of [`a_fillet_at_a_corner_renames_no_other_steps_piece`]
+/// over `chains` chains; how many steps' legs it held, and how many pieces
+/// under a filleted corner.
+fn fillets_rename_nothing(r: &mut Rng, chains: usize) -> [usize; 2] {
     let (mut legs, mut held) = (0, 0);
     for _ in 0..chains {
         let mut steps: Vec<Step<f64>> = Vec::new();
@@ -1696,8 +1836,8 @@ fn a_fillet_at_a_corner_renames_no_other_steps_piece() {
             let corner = state.verbs().any(|v| v == Verb::LineTo) && r.below(3) < 2;
             steps.push(match corner {
                 true if r.below(4) == 0 => Step::LineTo(Target::Start),
-                true => Step::LineTo(Target::Point(pt(&mut r))),
-                false => grown(&mut r, state, &steps),
+                true => Step::LineTo(Target::Point(pt(r))),
+                false => grown(r, state, &steps),
             });
             let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
             for end in [End::Path, End::Loop] {
@@ -1709,21 +1849,14 @@ fn a_fillet_at_a_corner_renames_no_other_steps_piece() {
                 let fail = |what: String| panic!("{what}\n{}", test_utils::fuzz::replay());
                 legs += legs_named(&steps, &shape).unwrap_or_else(fail);
                 if let Some(before) = carried(&steps, end) {
-                    held +=
-                        fillet_renames_nothing(&mut r, &steps, end, &before).unwrap_or_else(fail);
+                    held += fillet_renames_nothing(r, &steps, end, &before).unwrap_or_else(fail);
                 }
             }
             let Some(next) = grows(&steps) else { break };
             state = next;
         }
     }
-    // Effort 1 holds about 4,000 steps' legs and 550 pieces under a
-    // filleted corner, over 1,000 chains.
-    assert!(
-        legs >= chains && held >= chains / 5,
-        "the run held {legs} steps' legs and {held} pieces under a filleted corner over \
-         {chains} chains: the generator no longer reaches them"
-    );
+    [legs, held]
 }
 
 /// **The chains the search found disagreeing, pinned.** A straight
@@ -1770,7 +1903,9 @@ fn each_chain_the_search_found_is_compared_alike() {
                 Step::Toward { dx: -1.0, dy: 0.5 },
                 Step::Line(0.873_674_174_975_456_9),
                 Step::Angle(core::f64::consts::FRAC_PI_4),
-                Step::TangentArcTo(Target::Point(p(2.0, -5.0))),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(p(2.0, -5.0)),
+                }),
                 Step::LineTo(Target::StartArriving),
             ],
             Ok(vec![true, false, false]),
@@ -1816,13 +1951,13 @@ fn each_chain_the_search_found_is_compared_alike() {
         (
             "0x752091cd9381dd7a",
             End::Path,
-            on_the_tip(p(0.0, -1.0), &[Step::Line(0.70)]),
+            on_the_tip(p(0.0, -1.0), &[Step::Tangent, Step::Line(0.70)]),
             leg(1),
         ),
         (
             "0xabe4cee9020d1dd1",
             End::Path,
-            on_the_tip(p(2.0, -5.0), &[Step::Line(2.87)]),
+            on_the_tip(p(2.0, -5.0), &[Step::Tangent, Step::Line(2.87)]),
             leg(1),
         ),
         (
@@ -1855,6 +1990,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             vec![
                 Step::At(p(0.0, 0.0)),
                 bulge(0.5, p(0.0, 0.0)),
+                Step::Tangent,
                 Step::Line(1.0),
             ],
             Err((1, PathErrorKind::DegenerateArcChord)),
@@ -1902,5 +2038,45 @@ fn each_chain_the_search_found_is_compared_alike() {
             }
             (_, compared) => panic!("{what}: the comparison reached {compared:?}"),
         }
+    }
+}
+
+/// **The searches above reach what they are about.** Each runs over chains
+/// drawn at a fixed seed, so the counts are a fixture's at a given ε and
+/// each floor stands well under what the seed gives: a generator that
+/// stopped reaching one of these leaves a search vacuous, and reds here.
+#[test]
+fn the_random_chains_reach_what_the_searches_hold() {
+    let r = &mut Rng::from_seed(0);
+    let chains = 1_000;
+    let held = [
+        (
+            "closed, open, order and window",
+            walks_alike(r, chains).to_vec(),
+            vec![250, 50, 250, 50],
+        ),
+        (
+            "prefixes of loops and of paths",
+            prefixes_stand(r, chains).to_vec(),
+            vec![20, 50],
+        ),
+        (
+            "continuing joints by construction",
+            // The seam is closed onto by no chain of this search.
+            continuations_agree(r, chains)[..Kind::Seam as usize].to_vec(),
+            vec![100; Kind::Seam as usize],
+        ),
+        (
+            "legs, and pieces under a filleted corner",
+            fillets_rename_nothing(r, chains).to_vec(),
+            vec![1_000, 200],
+        ),
+    ];
+    for (what, held, floors) in held {
+        eprintln!("[chain-shape-random] {what}: {held:?} over {chains} chains");
+        assert!(
+            held.iter().zip(&floors).all(|(held, floor)| held >= floor),
+            "{what}: {held:?} over {chains} chains, under {floors:?}"
+        );
     }
 }

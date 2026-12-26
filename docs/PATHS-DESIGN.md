@@ -11,9 +11,10 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, `ellipse_to`'s after `.tangent()` and `.cusp()` too, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
-| `arc_to(End { p })` | `tangent_arc_to` | `work/smooth/arc-to-gains-the-end-mode.md` |
-| a self-aiming leg from a `Directed` tip, checked | `ellipse_to` is. A straight one is `continue_to`, and `arc_to`'s modes and `arc_onto` have none | `work/smooth/a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` and the shapes of §5 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
+| every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
+| a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
@@ -49,7 +50,15 @@ leave along.** The position is always known.
 
 A `Point` is either of the first two. The outgoing bearing carries its
 joint as part of its value: smooth, reversed or a corner. Only the
-junction check reads that. From this one rule:
+junction check (§4) reads that.
+
+**The junction check is outside the steps.** A joint is a relation between
+two pieces, so the chain judges it, once both are drawn. Today's means:
+the check is a function of the two pieces and the declaration, it returns
+a refusal or nothing, and no step's function can call it or see a piece
+(§2c). So what it reads cannot reach a step.
+
+From the first rule:
 
 - **A step reads the state, its own written data, and values the program
   names** (`Start`, `Next` in a run, a named definition), and nothing
@@ -102,10 +111,12 @@ it.**
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
     written `q`, never its projection.
-  - An arc checks its start tangent, as an angle levered by the arc's
-    own arm (the lesser of radius and chord), and refuses
+  - An arc checks its start tangent against a written direction, as an
+    angle levered by the arc's own arm, and refuses
     `DepartureOffDirection`, or `JunctionCusp` where it leaves in
-    reverse.
+    reverse. After `.tangent()` or `.cusp()` there is nothing for the
+    step to check: the two directions are the joint's, and the junction
+    check judges them (§4).
 
 **`ArcData` is the family of arc specs**, and which are admitted at a
 tip follows from the split above:
@@ -210,8 +221,8 @@ value, so closing never compares typed coordinates. There is no
 - **Its position** is the entry. **Its direction** is the entry's
   written bearing, or, where a self-aiming leg left the entry, the
   direction that leg leaves along (a read, §1b).
-- **The seam is a joint like any other**: classified by the closing step
-  with that step's own arm, and refused if it turns by nothing and does
+- **The seam is a joint like any other**: read off the closing piece and
+  the first (§4), and refused if it turns by nothing and does
   not say so (`SeamTurnWithinTolerance`).
 - **A tangent seam is declared on the target**,
   `Start.arrives_tangent()`. Elsewhere a declaration rides the piece
@@ -444,15 +455,21 @@ refusal beside it.
 
 ## 4. Safety invariants
 
-1. **No joint is silently within tolerance of tangent.** The step that
-   leaves a corner classifies it against the incoming tangent and
-   against its reverse. The margin is `sin φ · arm`, with the arm of the
-   first piece that the step draws: a line's length, an arc's lesser of
-   radius and chord.
+1. **No joint is silently within tolerance of tangent.** A joint is a
+   corner only if every chain within ε of this one turns there, and has
+   no turn if some chain within ε has none. So one loop gives one answer
+   at a joint, whichever way it is walked, wherever its seam is, and
+   whether the walk or validation asks. Each joint is read as its second
+   piece is drawn, against the arriving tangent and against its reverse.
+   Today's means is validation's own reading: `sin φ` levered by the
+   lesser of the two pieces' arms, since swinging the shorter piece by
+   that much takes the turn out (`crates/profile/README.md`, "Profile
+   tangency"). Outside the band every joint can then be written, bare or
+   declared.
    - *Definite* proceeds.
    - *Zero* refuses `JunctionTurnWithinTolerance`. The margin cannot
      tell a small turn from a short leg, so the refusal gives both
-     numbers and both remedies: lengthen the leg, or declare
+     numbers and both remedies: lengthen the shorter piece, or declare
      `.tangent()`.
    - *Zero and reversed* refuses `JunctionCusp`, whose remedy is
      `.cusp()`.

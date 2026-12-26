@@ -1,67 +1,168 @@
 //! **Where a conic that touches another has parted from it**
 //! ([`super::Parting::ends`]), solved along that conic.
 //!
-//! Each curve of a pair has its own two places. The foot on one of a place
-//! that stands clear on the other need not stand clear itself: a slanted
-//! ellipse comes round, so its far end's foot can fall short of its own
-//! curve's or past the touch, and a circle smaller than the band parts by
-//! its whole width and has the touch for its far side's foot.
+//! Each curve of a pair has its own two places, since the foot on one of a
+//! place that stands clear on the other need not stand clear itself.
 //!
-//! **The answer is a place, and the search for it is `f64` structure**: any
-//! place that stands clear serves, with nothing but the touch on the way.
-//! What is on the way is not left to the search. The pose found every
-//! meeting of the two conics, and the search stops short of the next one.
+//! # What ends a touch's arc
+//!
+//! A stretch in which the curve never leaves the band is one meeting
+//! (`crates/geom-brep/README.md`, C5), so the arc runs on through all of it.
+//! It ends at the first place that stands [`clear_of_a_touch`]. Where the
+//! curve leaves the band and comes back into it before that, what it comes
+//! back to is another meeting, and the arc ends between the two, where the
+//! curve stood the farthest off.
+//!
+//! **What the pose found beside the touch ends nothing by itself.** Its roots
+//! and touches are candidates that no distance has admitted: the other side
+//! of an ellipse thinner than the band is this same touch found twice, and
+//! off a thin tip the pose's bound can read a place several zeros off as a
+//! root. They say where to look, so that a return into the band is not
+//! stepped over.
+//!
+//! # A proposal, and its proof
+//!
+//! **The search is `f64` structure** (DESIGN `[scalars]`), by the distance at
+//! the middle of what the scalar holds. What it proposes is a place, and an
+//! end only once the curve is proved there, at every member, past the band's
+//! escalation off the other ([`RunsBeside::parted`]). A curve that is not so
+//! proved on either side of the touch has no arc to give, and the touch is
+//! undecided.
 
 use geom::Conic;
+use geom_core::k_stats::proved;
 use geom_core::period::Period;
-use geom_core::{Band, Decide, bracket_mid};
+use geom_core::{Band, Decide, Margin, bracket_mid};
+
+use super::pose::EdgePairPose;
 
 /// How far apart two touching curves stand where they are read as parted
-/// ([`super::Parting::ends`]): twice the band's escalation, so that a decision
-/// of the gap there is clear of the band's edge.
+/// ([`super::Parting::ends`]): twice the band's escalation. A lower bound on
+/// that distance is past the escalation by more than its own looseness
+/// ([`RunsBeside::parted`]).
 pub(super) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
     band.escalate_width().at::<T>() * T::integer(2)
 }
 
-/// The most of a run between two meetings that one step of the search takes.
+/// The most of the way round that one step of the search takes.
 const STRIDE: f64 = 1.0 / 32.0;
 
-/// The halvings that a place is closed on by.
-const HALVINGS: usize = 60;
+/// The halvings that a place is closed on by: to a part in `2^40` of a step.
+const HALVINGS: usize = 40;
 
-/// **Where `k`, which touches `other` at its angle `at`, stands `clear` of
-/// it**, before the touch and after: on each side the first place that the
-/// search finds, and where it stands nowhere so far off, as far as it gets
-/// ([`first_clear`]). `outside` says which side of `other` it runs on, and `others` are its
-/// angles at the pair's other meetings, which neither place lies past. The
-/// two are at most a turn apart.
-pub(super) fn clear_about<T: Decide>(
-    k: &dyn Conic<T>,
-    other: &dyn Conic<T>,
-    (at, outside): (T, bool),
-    others: &[T],
-    clear: T,
-) -> [T; 2] {
-    let number = |x: T| x.middle().unwrap_or(f64::NAN);
-    let (big_a, big_b) = other.semi_axes();
-    let small = big_a.abs().min(big_b.abs());
-    let from = number(at);
-    let off = |run: f64| {
-        let off = stands_off(k, other, small, placed(from + run));
-        number(if outside { off } else { T::zero() - off })
-    };
-    let turn = Period::<T>::angle();
-    let free = |run: &dyn Fn(T) -> T| {
-        let runs = others.iter().map(|&o| number(run(o)));
-        runs.fold(number(turn.length()), f64::min)
-    };
-    let clear = number(clear);
-    // No place nearer than this along `k` can stand so far off.
-    let least = clear / number(k.speed_hi());
-    let after = first_clear(&off, clear, (least, free(&|o| turn.run_from(at, o))));
-    let behind = free(&|o| turn.run_from(o, at)).min(number(turn.length()) - after);
-    let before = first_clear(&|run| off(-run), clear, (least, behind));
-    [at - placed(before), at + placed(after)]
+/// The thirds that a rise's top is closed on by: to a part in `10^4` of two
+/// steps, so to one in `10^8` of its height where it is smooth.
+const THIRDS: usize = 24;
+
+/// The most steps of Newton's method to a foot. It has converged from every
+/// start by then, and a foot that has not is still a direction to bound the
+/// distance along.
+const FOOT_STEPS: usize = 40;
+
+/// **A conic that runs beside another**, outside it or inside.
+#[derive(Clone, Copy)]
+pub(super) struct RunsBeside<'c, T> {
+    /// The conic that is run along.
+    pub(super) along: &'c dyn Conic<T>,
+    /// The one that it runs beside.
+    pub(super) other: &'c dyn Conic<T>,
+    /// Whether it runs outside that one.
+    pub(super) outside: bool,
+}
+
+impl<T: Decide> RunsBeside<'_, T> {
+    /// **Where it has parted from the touch at its angle `touch`**, before and
+    /// after (module docs), at most a turn from each other. `candidates` are
+    /// its angles at what else the pose found.
+    ///
+    /// `None` where it is not proved clear on either side: it stays in the
+    /// band all the way round, it passes to the other's far side, a box is too
+    /// wide to say, or a number is none.
+    pub(super) fn clear_about(self, touch: T, candidates: &[T], band: Band) -> Option<[T; 2]> {
+        let turn = Period::<T>::angle();
+        let whole = turn.length().middle()?;
+        let from = touch.middle()?;
+        let widths = (
+            band.escalate_width().at::<T>().middle()?,
+            clear_of_a_touch::<T>(band).middle()?,
+        );
+        // No place nearer than this along it can stand so far off.
+        let least = widths.1 / self.along.speed_hi().middle()?;
+        let look = |run: &dyn Fn(T) -> T| {
+            let mut runs: Vec<f64> = candidates.iter().filter_map(|&c| run(c).middle()).collect();
+            runs.sort_by(f64::total_cmp);
+            runs
+        };
+        let ahead = look(&|c| turn.run_from(touch, c));
+        let behind = look(&|c| turn.run_from(c, touch));
+        let off = |theta: f64| self.off(placed(theta));
+        let after = first_clear(&|run| off(from + run), widths, (least, whole), &ahead)?;
+        // What stands clear beyond the first end ends the arc from this side
+        // too, so the two leave no place of the turn in the arc twice.
+        let rest = whole - after;
+        let before = first_clear(&|run| off(from - run), widths, (least, rest), &behind)?;
+        let ends = [touch - placed(before), touch + placed(after)];
+        ends.iter()
+            .all(|&end| self.parted(end, band))
+            .then_some(ends)
+    }
+
+    /// Its distance from the other at its angle `theta`, on the side it runs
+    /// and negative on the far one, at the middle of what the scalar holds.
+    /// `None` where that is no number.
+    fn off(&self, theta: T) -> Option<f64> {
+        let level = Level::middle_of(self.other, self.other.level_at(self.along.point_at(theta)))?;
+        let distance = level.foot().distance;
+        let outside = level.value > 0.0;
+        let off = if outside == self.outside {
+            distance
+        } else {
+            -distance
+        };
+        off.is_finite().then_some(off)
+    }
+
+    /// **Whether it stands past the band's escalation off the other at its
+    /// angle `theta`**, on the side it runs, at every member
+    /// (`EdgePairPose::Parted`): by a lower bound on the distance.
+    ///
+    /// - **Outside**, the other lies in a half-plane of any normal `n`, up to
+    ///   its support line. A point past that line stands at least so far off,
+    ///   and exactly so far where `n` is the normal at its foot, which the
+    ///   search's own foot gives. With `u` the point and `m` the normal in the
+    ///   other's unit coordinates (`m = (a·nₓ, b·n_y)`), it is past the line
+    ///   by `(m·u − |m|)/|n|`, read as `(|m|²F − (m × u)²)/((m·u + |m|)·|n|)`,
+    ///   `F = |u|² − 1` the level: no difference of two sizes is taken.
+    /// - **Inside**, [`geom::level_clearance`], `L`. The distance is at most
+    ///   `φ·L`, `φ` the golden ratio: it is at most the way out along the
+    ///   gradient, `x = |F|/g`, and across the narrow way, `y = s√|F|`, and
+    ///   `1/L = (1/x + √(1/x² + 4/y²))/2`. So a point `2e` off is proved
+    ///   `2e/φ`, which is past `e`.
+    fn parted(&self, theta: T, band: Band) -> bool {
+        let (a, b) = self.other.semi_axes();
+        let (f, (gx, gy)) = self.other.level_at(self.along.point_at(theta));
+        let off = if self.outside {
+            let Some(level) = Level::middle_of(self.other, (f, (gx, gy))) else {
+                return false;
+            };
+            let (nx, ny) = level.foot().normal;
+            let (nx, ny) = (placed::<T>(nx), placed::<T>(ny));
+            let half = T::from_f64(0.5);
+            let (ux, uy) = (gx * a * half, gy * b * half);
+            let (mx, my) = (a * nx, b * ny);
+            let m2 = mx.powi(2) + my.powi(2);
+            let cross = mx * uy - my * ux;
+            (m2 * f - cross.powi(2))
+                / ((mx * ux + my * uy + m2.sqrt()) * (nx.powi(2) + ny.powi(2)).sqrt())
+        } else {
+            T::zero() - geom::level_clearance((f, (gx, gy)), a.abs().min(b.abs()))
+        };
+        proved(
+            EdgePairPose::Parted,
+            Margin::of(off - band.escalate_width().at::<T>()),
+            "the touch is undecided",
+        )
+    }
 }
 
 /// **The step from a place to the scalar**, private to the search: the
@@ -70,63 +171,182 @@ fn placed<T: Decide>(x: f64) -> T {
     T::from_place(x)
 }
 
-/// **A lower bound on `k`'s distance from `other` at its angle `theta`**,
-/// signed positive outside, `small` the smaller semi-axis `s` of `other`: the
-/// greater of two.
-///
-/// - [`geom::level_clearance`], which is the distance to first order beside
-///   the curve.
-/// - `s·|λ − 1|`, `λ = √(1 + F)` the scaling of `other` about its centre that
-///   the point lies on. Every support line of `other` stands `s` or more from
-///   its centre, and the scaling moves it by `|λ − 1|` of that. On a circle
-///   this is the distance.
-fn stands_off<T: Decide>(k: &dyn Conic<T>, other: &dyn Conic<T>, small: T, theta: T) -> T {
-    let (f, gradient) = other.level_at(k.point_at(theta));
-    let scaled = small * f / (T::one() + (T::one() + f).max(T::zero()).sqrt());
-    let beside = geom::level_clearance((f, gradient), small);
-    f.select_le_zero(scaled.min(beside), scaled.max(beside))
+/// A point's level on a conic ([`Conic::level_at`]), as numbers: its value and
+/// gradient, and the conic's semi-axes.
+struct Level {
+    value: f64,
+    gradient: (f64, f64),
+    axes: (f64, f64),
 }
 
-/// **The first run past zero at which `off` reaches `clear`**, looked for
-/// from `least` up to `whole`, and where it does not, the run at which it is
-/// greatest of those looked at.
+/// A point's foot on a conic: how far off it is, and the conic's outward
+/// normal there, of no set length.
+struct Foot {
+    distance: f64,
+    normal: (f64, f64),
+}
+
+impl Level {
+    /// The level `(f, (gx, gy))` on `conic`, at the middle of what the scalar
+    /// holds.
+    fn middle_of<T: Decide>(conic: &dyn Conic<T>, (f, (gx, gy)): (T, (T, T))) -> Option<Self> {
+        let (a, b) = conic.semi_axes();
+        Some(Self {
+            value: f.middle()?,
+            gradient: (gx.middle()?, gy.middle()?),
+            axes: (a.middle()?.abs(), b.middle()?.abs()),
+        })
+    }
+
+    /// **The point's foot.** The foot is `(X/(1 + t/a²), Y/(1 + t/b²))` with
+    /// `t` the greatest root of
+    ///
+    /// > `f(t) = (X/a)²/(1 + t/a²)² + (Y/b)²/(1 + t/b²)² − 1`,
+    ///
+    /// which falls and is convex past `−min(a, b)²`, so Newton's steps from
+    /// the left of the root rise to it. They start where one term alone is 1.
+    /// `f` is read as the level less what each term has fallen by, so a point
+    /// beside the conic keeps its distance's own digits, however large the
+    /// conic.
+    fn foot(&self) -> Foot {
+        let (a, b) = self.axes;
+        let (gx, gy) = self.gradient;
+        let (a2, b2) = (a * a, b * b);
+        // The point in unit coordinates. On the long axis the foot of a point
+        // near the centre is where the narrow term divides nothing by
+        // nothing, so the point is taken a hair off that axis.
+        const HAIR: f64 = 1e-9;
+        let hair = |x: f64, narrow: bool| if narrow { x.max(HAIR) } else { x };
+        let u = hair(gx.abs() * a / 2.0, a <= b);
+        let v = hair(gy.abs() * b / 2.0, b <= a);
+        let least = -a2.min(b2);
+        let mut t = (a2 * (u - 1.0)).max(b2 * (v - 1.0));
+        for _ in 0..FOOT_STEPS {
+            let (sa, sb) = (t / a2, t / b2);
+            let fallen = |w: f64, s: f64| w * w * s * (2.0 + s) / ((1.0 + s) * (1.0 + s));
+            let rate = |w: f64, s: f64, r2: f64| 2.0 * w * w / ((1.0 + s).powi(3) * r2);
+            let f = self.value - fallen(u, sa) - fallen(v, sb);
+            let step = f / (rate(u, sa, a2) + rate(v, sb, b2));
+            let next = t + step;
+            // A start past the root by its rounding can step back too far.
+            let next = if next > least {
+                next
+            } else {
+                bracket_mid((least, t))
+            };
+            let settled = (next - t).abs() <= 1e-15 * next.abs();
+            t = next;
+            if settled {
+                break;
+            }
+        }
+        let normal = (
+            (2.0 * u / a / (1.0 + t / a2)).copysign(gx),
+            (2.0 * v / b / (1.0 + t / b2)).copysign(gy),
+        );
+        Foot {
+            distance: t.abs() / 2.0 * normal.0.hypot(normal.1),
+            normal,
+        }
+    }
+}
+
+/// **The first run past zero at which `off` reaches `clear`**, looked for from
+/// `least` up to `whole` and at each of `look`, in order. Where `off` leaves
+/// the band past `escalate` and comes back to it before that, the run at which
+/// it was the greatest. `None` where it does neither, or passes the band on the
+/// far side.
 ///
-/// Along a conic `off` is a level of degree two in the angle, so between two
-/// meetings it rises and falls once or twice. The strides double from
-/// `least`, so a rise about the touch is found at its own size, and are held
-/// to [`STRIDE`] of the run, so the greatest looked at falls short of the
-/// greatest there is by less than a hundredth.
-fn first_clear(off: &dyn Fn(f64) -> f64, clear: f64, (least, whole): (f64, f64)) -> f64 {
-    let mut run = 0.0;
-    let mut most = (f64::NEG_INFINITY, 0.0);
-    while run < whole {
-        let next = (run + run.max(least).min(whole * STRIDE)).min(whole);
-        let here = off(next);
+/// The strides double from `least`, so a rise about the touch is found at its
+/// own size, and are held to [`STRIDE`] of the way. A rise that falls away
+/// again between two looks is looked into ([`crest`]).
+fn first_clear(
+    off: &dyn Fn(f64) -> Option<f64>,
+    (escalate, clear): (f64, f64),
+    (least, whole): (f64, f64),
+    look: &[f64],
+) -> Option<f64> {
+    let mut look = look.iter().copied().peekable();
+    // The last two runs looked at, the later with how far off it is.
+    let (mut before, mut last) = (0.0, (0.0, 0.0));
+    // The greatest looked at past the band.
+    let mut left: Option<(f64, f64)> = None;
+    while last.0 < whole {
+        let run = last.0;
+        while look.next_if(|&at| at <= run).is_some() {}
+        let next = run + run.max(least).min(whole * STRIDE);
+        let next = look.peek().map_or(next, |&at| next.min(at)).min(whole);
+        if next.partial_cmp(&run) != Some(core::cmp::Ordering::Greater) {
+            return None;
+        }
+        let here = off(next)?;
+        // A rise that has fallen away again, not seen clear.
+        if here < last.1 && last.1 > 0.0 {
+            let (at, top) = crest(off, (before, next), last)?;
+            if top >= clear {
+                return closed(off, clear, (before, at));
+            }
+            if top > left.map_or(escalate, |(most, _)| most) {
+                left = Some((top, at));
+            }
+        }
         if here >= clear {
             return closed(off, clear, (run, next));
         }
-        if here > most.0 {
-            most = (here, next);
+        match left {
+            Some((_, at)) if here <= escalate => return Some(at),
+            None if here < -escalate => return None,
+            _ => {}
         }
-        // Also where a side is no number.
-        if next.partial_cmp(&run) != Some(core::cmp::Ordering::Greater) {
-            break;
+        if here > left.map_or(escalate, |(most, _)| most) {
+            left = Some((here, next));
         }
-        run = next;
+        (before, last) = (run, (next, here));
     }
-    most.1
+    left.map(|(_, at)| at)
+}
+
+/// **The top of a rise between two runs**, `seen` a run between them that is
+/// higher than either, with how high: narrowed by thirds. The run and its
+/// height.
+fn crest(
+    off: &dyn Fn(f64) -> Option<f64>,
+    (mut short, mut far): (f64, f64),
+    seen: (f64, f64),
+) -> Option<(f64, f64)> {
+    let mut top = seen;
+    for _ in 0..THIRDS {
+        let third = (far - short) / 3.0;
+        let [x, y] = [short + third, far - third];
+        let (at_x, at_y) = (off(x)?, off(y)?);
+        for (run, height) in [(x, at_x), (y, at_y)] {
+            if height > top.1 {
+                top = (run, height);
+            }
+        }
+        if at_x < at_y {
+            short = x;
+        } else {
+            far = y;
+        }
+    }
+    Some(top)
 }
 
 /// The crossing of `clear` between a run short of it and one that reaches it,
 /// from the side that reaches it.
-fn closed(off: &dyn Fn(f64) -> f64, clear: f64, (mut short, mut far): (f64, f64)) -> f64 {
+fn closed(
+    off: &dyn Fn(f64) -> Option<f64>,
+    clear: f64,
+    (mut short, mut far): (f64, f64),
+) -> Option<f64> {
     for _ in 0..HALVINGS {
         let middle = bracket_mid((short, far));
-        if off(middle) >= clear {
+        if off(middle)? >= clear {
             far = middle;
         } else {
             short = middle;
         }
     }
-    far
+    Some(far)
 }

@@ -2,10 +2,10 @@
 id: a-drag-over-a-slow-operation-shows-only-the-number
 kind: issue
 title: While a value that a slow operation reads is dragged, the picture shows nothing of the new value
-status: parked
+status: open
 opened: 2026-12-24
 priority: P2
-blocked_on: [a-cheap-result-waits-for-the-slow-one-beside-it]
+refs: [a-cheap-result-waits-for-the-slow-one-beside-it]
 ---
 
 ## What a person sees
@@ -34,3 +34,10 @@ Mock-ups, `scratch-pictures/held-plate.png` and `held-copies.png` on
 Which curves to draw, for which operations, how far downstream, and
 whether they show through the body. It wants a design of its own, judged
 in the app once the faded picture exists.
+
+## What is left of it (2026-12-25, PR 11194)
+
+A drag's runs now come to their end while it goes on, so the body itself
+follows, a run or two late: a cut of half a second is drawn two or three times a
+second. What is left is an operation of some seconds, whose body is as late as
+the operation is long.

@@ -58,10 +58,9 @@ operation, and no repeated work of any size left. The rows still open
 elsewhere (SSIARITH's one-arc walk and narrow rung) cannot reach the
 target alone, so
 `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-is a design question now. Beside it: a spline wall's chords, which still
-store a cut net
-(`a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again`,
-in flight).
+is a design question now. A chord on a spline wall stores its section
+component's whole curve and reads its proof, as every other chord does
+(PR 10717).
 
 ## The slate
 
