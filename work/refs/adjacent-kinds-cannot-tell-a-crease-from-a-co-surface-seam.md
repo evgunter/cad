@@ -115,3 +115,8 @@ Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged int
 ## Where it stands (2026-12-24, tracker clean-up)
 
 This rides with `selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams`: both ask for an edge atom in the `GeomPred` vocabulary, and one design should answer both.
+
+2026-12-26 (DEMOS): the snowman's count is smaller now, and the point is
+the same. A full revolve leaves each ball one face with one seam, so the
+description names three edges: the waist, one closed edge, and two seam
+meridians. The scene's `waist` pins it.

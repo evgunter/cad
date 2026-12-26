@@ -60,6 +60,11 @@ no longer carry a name beside their `source`, so they read
 need no mark either. Were the field made total, the const and the
 fallbacks above go.
 
+**2026-12-26:** `sign_within` now answers `OpenSign`, which holds no name,
+and `Indeterminate::with_predicate` is gone (PR 11519, under 9460's
+K-stream point 4). What is left is the field: `Indeterminate::predicate`
+is still an `Option`, and test fixtures still build it with `None`.
+
 ## Possible shape (SCALAR's call)
 
 Make every escalation that leaves a decision carry its leaf's name —
