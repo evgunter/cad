@@ -1355,10 +1355,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
         // convexity margin: that is the decision its convexity came
         // from.
         geom_brep::WedgeVerdict::End { end, margin, .. } => {
-            let convexity = match end {
-                geom_brep::WedgeEnd::Cusp => Convexity::Convex,
-                geom_brep::WedgeEnd::Slit => Convexity::Concave,
-            };
+            let convexity = end.side();
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
