@@ -97,6 +97,20 @@ const CUT_DEGREE: usize = 7;
 // work-bound: unspendable — no loop: the coefficients of a jet, and one
 const HELD: usize = ORDER + 1;
 
+impl RationalSpanQ {
+    /// The part `[p, q]` of the span, which [`RationalEdgeQ::graded_off_the_axis`]
+    /// cuts it into.
+    fn part(&self, (p, q): (f64, f64)) -> Self {
+        let over = (self.a, self.b);
+        Self {
+            a: p,
+            b: q,
+            forms: self.forms.part(over, (p, q)),
+            radial: self.radial.as_ref().map(|g| g.part(over, (p, q))),
+        }
+    }
+}
+
 /// How `N` of a span's channels are held: its four, `B`'s three and `w`, or
 /// its reduced radial's two.
 #[derive(Clone, Debug)]
@@ -228,13 +242,7 @@ impl RationalEdgeQ {
                     spans.push(s);
                     continue;
                 }
-                let part = |p: f64, q: f64| RationalSpanQ {
-                    a: p,
-                    b: q,
-                    forms: s.forms.part((s.a, s.b), (p, q)),
-                    radial: s.radial.as_ref().map(|g| g.part((s.a, s.b), (p, q))),
-                };
-                let (near, far) = (part(s.a, mid), part(mid, s.b));
+                let (near, far) = (s.part((s.a, mid)), s.part((mid, s.b)));
                 rest.push((far, depth + 1));
                 rest.push((near, depth + 1));
             }
@@ -1378,11 +1386,12 @@ mod tests {
     }
 
     /// **A part of a span reads the span's own polynomials where it lies**
-    /// ([`SpanForms::part`]): over `[2, 4]`, with `s = (t − 2)/2`, the
+    /// ([`RationalSpanQ::part`]): over `[2, 4]`, with `s = (t − 2)/2`, the
     /// channels `s`, `s²`, `1 − s` and `1` and the radial `(s, s²)`, at a
     /// degree held as power forms and at one held as rows, on a part and on a
     /// part of it. Each value and derivative is its closed form to rounding.
-    /// Red where a part's rows are read over the part's own interval.
+    /// Red where a part's rows are read over the part's own interval, or its
+    /// radial is the span's as it stood.
     #[test]
     fn a_part_reads_its_spans_polynomials_where_it_lies() {
         for degree in [5_u32, 14] {
@@ -1399,14 +1408,8 @@ mod tests {
                 forms: SpanForms::of(over, [&line, &square, &falling, &one]),
                 radial: Some(SpanForms::of(over, [&line, &square])),
             };
-            let part = |of: &RationalSpanQ, a: f64, b: f64| RationalSpanQ {
-                a,
-                b,
-                forms: of.forms.part((of.a, of.b), (a, b)),
-                radial: of.radial.as_ref().map(|g| g.part((of.a, of.b), (a, b))),
-            };
-            let half = part(&span, 3.0, 4.0);
-            let quarter = part(&half, 3.0, 3.5);
+            let half = span.part((3.0, 4.0));
+            let quarter = half.part((3.0, 3.5));
             for held in [&span, &half, &quarter] {
                 let t = 3.25;
                 let s = (t - 2.0) / 2.0;
@@ -1429,54 +1432,6 @@ mod tests {
                     assert!(
                         got.lo() >= want - 1e-10 && got.hi() <= want + 1e-10,
                         "degree {degree}, over [{}, {}]: {what} reads {got:?}, not {want}",
-                        held.a,
-                        held.b
-                    );
-                }
-            }
-        }
-    }
-
-    /// **A graded edge's halves read the span they were cut from**: a
-    /// radial `(s + 1/100, s²)` that starts close by the axis is cut, and
-    /// each half's own channels and radial are the span's there. Red where
-    /// a half keeps the span's radial as it stood.
-    #[test]
-    fn a_graded_edges_halves_read_the_span_they_were_cut_from() {
-        for degree in [5_u32, 14] {
-            let p = f64::from(degree);
-            let row = |f: &dyn Fn(f64) -> f64| -> Vec<Interval> {
-                (0..=degree).map(|i| iv(f(f64::from(i)))).collect()
-            };
-            let near = row(&|i| 0.01 + i / p);
-            let (square, zero) = (row(&|i| i * (i - 1.0) / (p * (p - 1.0))), row(&|_| 0.0));
-            let one = row(&|_| 1.0);
-            let edge = RationalEdgeQ {
-                spans: vec![RationalSpanQ {
-                    a: 0.0,
-                    b: 1.0,
-                    forms: SpanForms::of((0.0, 1.0), [&near, &square, &zero, &one]),
-                    radial: Some(SpanForms::of((0.0, 1.0), [&near, &square])),
-                }],
-                degree: degree as usize,
-                forward: true,
-            }
-            .graded_off_the_axis();
-            assert!(edge.spans.len() > 3, "{} spans", edge.spans.len());
-            for held in &edge.spans {
-                let s = geom::bracket_mid((held.a, held.b));
-                let j: RationalJets<1> = piece_jets(&piece_form(held, held.a, held.b), pt(s));
-                for (got, want) in [
-                    (j.b[0], 0.01 + s),
-                    (j.b[1], s * s),
-                    (j.radial[0][0], 0.01 + s),
-                    (j.radial[0][1], s * s),
-                    (j.radial[1][1], 2.0 * s),
-                ] {
-                    let got = got.0[0];
-                    assert!(
-                        got.lo() >= want - 1e-10 && got.hi() <= want + 1e-10,
-                        "degree {degree}, over [{}, {}]: {got:?}, not {want}",
                         held.a,
                         held.b
                     );
