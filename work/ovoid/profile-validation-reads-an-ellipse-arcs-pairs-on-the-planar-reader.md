@@ -2,12 +2,14 @@
 id: profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader
 kind: unit
 title: Profile validation reads line x ellipse, circle x ellipse and ellipse x ellipse pairs on the planar meeting reader
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-26
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/ellipse-pairs
+pr: 10614
 ---
 
 
