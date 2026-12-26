@@ -4323,7 +4323,7 @@ mod part_bands {
     fn a_shared_surface_is_reported_as_each_part_reads_it() {
         use crate::PromotedKind::{Cylinder, Plane};
         let tol = geom_core::Tol::witness();
-        let flat = include_str!("../../step-export/tests/fixtures/loft_prism.step");
+        let flat = include_str!("../tests/fixtures/spline-plane-walls/loft_prism.step");
         let mut bulged = flat.to_owned();
         for (id, x) in [(82, "-1.75"), (85, "1.75")] {
             let row = |y| format!("#{id} = CARTESIAN_POINT('', ({x}, {y}, 1.0));");
