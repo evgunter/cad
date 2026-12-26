@@ -1483,10 +1483,10 @@ mod chain_rows {
     /// chain of one motion adds up what a drawn chain averages out: the
     /// vertices take the matrix's stretch, and a line, whose direction stays
     /// unit and whose span stays the source's, does not. That is the cost of
-    /// `crates/geom-core/README.md`, "A stored direction": an entry's
-    /// rounding of the mint, half an ulp, over the length at each move. The
-    /// worst read is 6.3e-12 m, a tenth of the bound. Red where a mint's
-    /// matrix stands further off a rotation than its rounding.
+    /// `crates/geom-core/README.md`, "A stored direction". It is held to
+    /// half an ulp of the length at each move, 1.1e-11 m here, and the worst
+    /// read is 7.1e-12 m. Red where a mint's matrix stands twice as far off
+    /// a rotation.
     #[test]
     fn a_brick_moved_by_one_motion_many_times_keeps_its_ends() {
         use super::{RigidMotion, transform_rigid};

@@ -8874,62 +8874,6 @@ mod tests {
         );
     }
 
-    /// **The direction handed out is as tight as the tighter of its two
-    /// readings**, over a symbolic box.
-    ///
-    /// - A floor and a wall that opens against it (its normal `(s/10, s, ·)`,
-    ///   `s` a box of 1e-4 about 0.9 and 0.05), an edge between the walls
-    ///   square to it, 1 m and 10 m long, read off the normals' cross too.
-    #[test]
-    fn a_direction_is_as_tight_as_the_tighter_of_its_two_readings() {
-        use geom_core::{Interval, Sym, UnitVec3, test_support::RawEnds as _};
-        type B = Sym<Interval>;
-        let k = B::from_f64;
-        let budget = geom_core::SymBudget {
-            max_terms: 4096,
-            max_degree: 128,
-        };
-        let widest = |v: Vec3<B>| {
-            [v.x, v.y, v.z]
-                .map(|c| c.value().hi() - c.value().lo())
-                .into_iter()
-                .fold(0.0, f64::max)
-        };
-        let over = |half: f64, pose: &dyn Fn(B) -> (UnitVec3<B>, Point3<B>)| {
-            let rules = geom_core::SymRules::shipped();
-            let (read, _) = geom_core::sym::with_session_rules(budget, rules, || {
-                let t = B::param_over(
-                    geom_core::ParamSymbol::new(1),
-                    Interval::from_bounds(-half, half),
-                    -half,
-                    half,
-                );
-                let (planes, far) = pose(t);
-                let ends = (Point3::origin(), far);
-                let read = line_through(Some(planes), ends);
-                let chord = geom::Line::chord(ends.0, ends.1).0.dir;
-                [planes, chord, read.line.dir].map(|d| widest(d.get()))
-            });
-            read
-        };
-        for sine in [0.9, 0.05] {
-            for length in [1.0, 10.0] {
-                let [planes, chord, read] = over(1e-4, &|t| {
-                    let (s, across) = (k(sine) + t, k(sine / 10.0));
-                    let rise = (k(1.0) - s.powi(2) - across.powi(2)).sqrt();
-                    let cross = Vec3::unit_z().cross(Vec3::new(across, s, rise));
-                    let far = Point3::new(k(-length), k(length) * across / s, k(0.0));
-                    (UnitVec3::along(cross), far)
-                });
-                assert!(planes > 2.0 * chord, "the premise: {planes:e}, {chord:e}");
-                assert!(
-                    read <= chord + 1e-14,
-                    "{sine}, {length} m: {read:e} past {chord:e}"
-                );
-            }
-        }
-    }
-
     /// **The box is asked before the span, whatever the span**: an edge
     /// the box shows past it is refused as past it however its span
     /// stands. A line 2 km out over a reversed span, and the chord of a

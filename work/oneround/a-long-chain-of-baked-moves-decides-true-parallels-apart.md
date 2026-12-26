@@ -64,6 +64,6 @@ beam with a notch cut out of it, turned at the least ε, still finishes in
 13 of 20 poses after 30 moves (20 before) and in 0 after 100 (11 before).
 
 A wrong refusal, never a wrong answer, and only from a long chain of one
-motion near the least ε. The drift is bounded by the moves times the
-length times half an ulp
+motion near the least ε. A row holds the drift to the moves times the
+length times half an ulp; the worst it reads is two thirds of that
 (`a_brick_moved_by_one_motion_many_times_keeps_its_ends`).
