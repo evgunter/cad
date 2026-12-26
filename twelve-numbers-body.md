@@ -35,11 +35,12 @@ Item: `work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`. This is
 
 ## Checked
 
-On `d1e106ee62`, which holds main as of `9c72a6fbaf`: clippy on the workspace (every target and feature) and on the tour, every gate, `check-gate-features.py --members` and `work.py lint` are clean.
+On `d1e106ee62`, which holds main as of `9c72a6fbaf`:
 
-Still running on that head: the workspace's fast sets, this PR's own rows at ε 1e-6 and 1.37e-12, the doc gate's workspace pass, the demos, the benches and the Python tests.
-
-On `64262958c0`, the head before main was merged again: 25,301 of 25,301 fast tests at the default ε; 3,931 of 3,931 of this PR's own rows at 1e-6 and again at 1.37e-12. The Python census and the tour's test build were red there, and both are fixed since.
+- The workspace's fast sets at the default ε: 25,423 of 25,424 pass. This PR's own rows and those around them: 3,953 of 3,954 at ε 1e-6, and the same at 1.37e-12. The one failure in each is `viewer placement::side_tests::kind_changes::the_editors_reading_and_words_of_each_entity`, which main has filed as `work/green/main-red-closure-yml-is-red-after-pr-11449-merged.md`. This PR does not touch the file it is in.
+- The tour's tests: 104 of 104. The Python tests: 1,176 run, none failed, 2 skipped as slow.
+- Clean: clippy on the workspace (every target and feature), the tour, the wild demo, the benches and `pncad-py`; every gate; `check-gate-features.py --members`; `work.py lint`; the doc gate's workspace pass.
+- With the saved layout's read put back to `from_axis_and_reference`, `a_layout_saved_and_loaded_three_times_is_the_first_loads` fails on its second load.
 
 The slow sets have not been run on this PR. The full doc gate fails on main's font readers, which this PR does not touch (`work/green/the-doc-gate-rejects-the-font-readers-ambiguous-line-link.md`).
 
