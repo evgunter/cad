@@ -17,3 +17,16 @@ Found writing the `soapdish` stop, whose slots are closed by a tangent half-circ
 A rounded slot has no corner to cut at. `Chain` is the only Python door whose steps take formulas (`python-writes-no-formula-into-a-path-step`), so a rounded slot that follows a parameter has no Python spelling. Run against the module built from `faff07abfb6`.
 
 **The fix**: a `StartArriving` arm on `ChainTarget`, from the same `ArrivesTangentToken` that the lattice reads, with its line in `pncad.pyi` (`_ChainTarget`) and a test that closes a slot smoothly.
+
+## A second case: the clevis's ear (2026-12-26, DEMOS)
+
+`ear_outline` (`demos/tour/src/clevis.rs`, PR 11496) is two straight sides
+and a half-circle tangent to both, standing on a trace of the foot's top face.
+Rust closes it with `ProgramTarget::StartArriving`. Python cannot, and the
+seam cannot move to a corner either: the ear's only two corners are the
+crossings with the trace, and `Chain.at` takes a point.
+
+**Done when, also**: `TestClevis` draws the ear down to the foot in one
+document, and the audit's `clevis` row becomes a YES. That PR also moves the
+citations in the audit's row and in `TestClevis`'s docstring here, from
+`work/pydoor/python-writes-no-formula-into-a-path-step.md`.
