@@ -64,6 +64,7 @@ mod apart;
 mod beside;
 mod kind;
 pub mod on_surface;
+mod parted;
 pub mod plane;
 mod polish;
 pub mod pose;
@@ -2312,6 +2313,8 @@ mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
 #[cfg(test)]
+mod meridian_rows;
+#[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]
 mod one_spline_fuzz;
@@ -2321,6 +2324,8 @@ mod one_spline_rows;
 mod order_rows;
 #[cfg(test)]
 mod parallel_margin_rows;
+#[cfg(test)]
+mod parted_fuzz;
 #[cfg(test)]
 mod placed_rows;
 #[cfg(test)]
