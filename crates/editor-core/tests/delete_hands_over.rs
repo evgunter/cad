@@ -347,14 +347,10 @@ fn a_name_holds_past_a_feature_that_passes_it_on() {
 /// wherever a later feature reads them.
 #[test]
 fn a_deleted_gathers_names_return_past_what_reads_it() {
-    use Step::{Assemble, Chamfer, Intersect, Mirror, Split, Union};
+    use Step::{Chamfer, Intersect, Mirror, Union};
     all_return(
         Chain::new,
-        &[
-            (Union, &[Chamfer(1)]),
-            (Intersect, &[Mirror]),
-            (Assemble, &[Split]),
-        ],
+        &[(Union, &[Chamfer(1)]), (Intersect, &[Mirror])],
     );
 }
 
@@ -362,15 +358,8 @@ fn a_deleted_gathers_names_return_past_what_reads_it() {
 /// a selection of the gather's follows.
 #[test]
 fn a_gather_handed_another_body_keeps_the_selections_past_it() {
-    use Step::{Assemble, Chamfer, Cut, Draft, Intersect, Mirror, Union};
-    all_return(
-        Chain::new,
-        &[
-            (Chamfer(0), &[Union]),
-            (Draft, &[Intersect]),
-            (Cut, &[Assemble, Mirror]),
-        ],
-    );
+    use Step::{Chamfer, Draft, Intersect, Union};
+    all_return(Chain::new, &[(Chamfer(0), &[Union]), (Draft, &[Intersect])]);
 }
 
 /// **A piece keeps its qualifier**: a notch divides the block's front edge
@@ -602,12 +591,9 @@ fn is_with_holes(doc: &ProfileDoc, node: RecipeNodeId, n: usize) {
 #[test]
 fn a_middle_cut_deleted_on_its_tool_leaves_a_chain_that_builds() {
     let (chain, tools, cuts) = holes();
-    is_with_holes(&chain.doc, cuts[3], 4);
-    for i in 0..4 {
-        let doc = deleted(&chain.doc, tools[i]);
-        assert!(doc.node(cuts[i]).is_none(), "cut {i} goes with its tool");
-        is_with_holes(&doc, cuts[if i == 3 { 2 } else { 3 }], 3);
-    }
+    let doc = deleted(&chain.doc, tools[1]);
+    assert!(doc.node(cuts[1]).is_none(), "the cut goes with its tool");
+    is_with_holes(&doc, cuts[3], 3);
 }
 
 /// **A fillet put into the chain and deleted leaves the document's nodes

@@ -17,3 +17,8 @@ Found by the takeover unit (`work/doors/a-mate-on-a-taken-over-copys-face-goes-s
 `Rebind { body: None }` reaches both, but unsited: it rewrites every payload site and every appearance key naming `from` in the document, whatever read it is keyed at (`DocEdit::Rebind` arm of `apply`, `crates/editor-core/src/edit.rs`). The copy's old names are its source's names, so an unsited rebind would also move a key the source body's own read holds under that name (a colour on the source's face) onto the result's name, where the source does not hold it. The takeover therefore writes none.
 
 **Decide when dispatched:** whether `Rebind` gains a sited form for payload and store sites (the read the name is read in, as `SitedRef` is), or the takeover leaves these stale with their diagnosis. The first changes a ratified edit's shape.
+
+- 2026-12-26: the delete gesture has the same gap (read in the code, not
+  run). `continuation::rebinds` writes a sited `Rebind` for each selection
+  that holds a name the deleted node carried, and none for a payload name or
+  an appearance key that holds one, on a copy or on any body further on.

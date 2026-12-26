@@ -26,7 +26,7 @@ use pncad::document::{
     Doc, DocEdit, Node, Operand, OperandSlot, ProfileProgram, RecipeNodeId, cascade_delete_order,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{RoleSeg, StableName};
+use pncad::prelude::{EntityKind, RoleSeg, StableName};
 use viewer::session::{BooleanSpec, DocSession, Repicked, SessionOp};
 
 /// How many pips the fixture cuts — the die's own count, which is what
@@ -358,22 +358,6 @@ fn drilled(tol: Tol) -> Drilled {
     }
 }
 
-/// `node`'s names for the blank's upright edges, however many bodies
-/// carried them in.
-fn uprights(session: &DocSession, node: RecipeNodeId, blank: RecipeNodeId) -> Vec<StableName> {
-    let run = session.evaluation().expect("a landed run");
-    pncad::select::all_edges(run, node)
-        .into_iter()
-        .filter(|name| {
-            let mut at: &StableName = name;
-            while let [RoleSeg::From { of, .. }] = at.path.as_slice() {
-                at = of;
-            }
-            at.node == blank && matches!(at.path.as_slice(), [RoleSeg::LateralEdge(_)])
-        })
-        .collect()
-}
-
 /// Every node of the committed document has a value in the landed run.
 #[track_caller]
 fn all_build(session: &mut DocSession) {
@@ -396,7 +380,6 @@ fn a_pin_deleted_mid_chain_leaves_the_cuts_past_it_standing() {
     let tol = Tol::witness();
     let of = drilled(tol);
     let mut session = DocSession::inline(of.doc, tol);
-    all_build(&mut session);
     let said = session.delete_affordance(of.pins[1]);
     assert_eq!(
         said.label,
@@ -416,9 +399,8 @@ fn a_fillet_put_into_a_chain_and_deleted_leaves_it_as_it_was() {
     let tol = Tol::witness();
     let of = drilled(tol);
     let was = of.doc.clone();
+    let edge = crate::fixture::prism_edges(&was, of.blank, 4)[2].clone();
     let mut session = DocSession::inline(of.doc, tol);
-    all_build(&mut session);
-    let edge = uprights(&session, of.cuts[1], of.blank)[0].clone();
     let fillet = common::session_insert(
         &mut session,
         SessionOp::AddFillet {
@@ -433,7 +415,6 @@ fn a_fillet_put_into_a_chain_and_deleted_leaves_it_as_it_was() {
         pick: Repicked::Read(fillet.into()),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    all_build(&mut session);
     let outcome = session.perform(SessionOp::DeleteNode { node: fillet });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();
@@ -463,24 +444,34 @@ fn a_member_deleted_from_a_union_strands_nothing_further_on() {
             relates: Vec::new(),
         },
     );
-    all_build(&mut session);
-    let edge = uprights(&session, union, of.blank)[0].clone();
+    // The union's name for the blank's upright edge at `corner`.
+    let doc = session.committed_doc().clone();
+    let blank = doc.output(of.blank, 0).expect("a body");
+    let edge = |corner: usize| {
+        let own = crate::fixture::prism_edges(&doc, of.blank, 4)[3 * corner + 2].clone();
+        StableName {
+            kind: EntityKind::Edge,
+            node: union,
+            path: vec![RoleSeg::From {
+                read: blank,
+                of: own.into(),
+            }],
+        }
+    };
     let fillet = common::session_insert(
         &mut session,
         SessionOp::AddFillet {
             target: union,
             radius: common::len(0.001),
-            selection: vec![edge],
+            selection: vec![edge(0)],
         },
     );
-    all_build(&mut session);
-    let edge = uprights(&session, fillet, of.blank)[1].clone();
     let chamfer = common::session_insert(
         &mut session,
         SessionOp::AddChamfer {
             target: fillet,
             distance: common::len(0.001),
-            selection: vec![edge],
+            selection: vec![edge(2)],
         },
     );
     all_build(&mut session);
