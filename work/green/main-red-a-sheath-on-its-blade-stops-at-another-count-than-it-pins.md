@@ -2,8 +2,10 @@
 id: main-red-a-sheath-on-its-blade-stops-at-another-count-than-it-pins
 kind: issue
 title: main red: a sheath grafted on its blade stops at another count of on-row checks than it pins
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11298
 ---
 
 `sweep` `a_sheath_grafted_on_its_blade::a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`
