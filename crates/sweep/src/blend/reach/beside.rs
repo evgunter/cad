@@ -405,3 +405,149 @@ where
             Ok(topo::SolidContainment::In | topo::SolidContainment::OnBoundary)
         )
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+    use topo::boolean::BooleanOp;
+    use topo::{Body, FaceKey};
+
+    use super::super::{AmongPieces, Bound, Pieces, Role, Stretch};
+    use super::{no_deeper, runs, within};
+    use crate::test_support::{brick, corners, prism_at, realized};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn band() -> Band {
+        Band::linear(tol()).unwrap()
+    }
+
+    /// The unit cube at the origin as a band's material, less `tubes` along z,
+    /// each about an axis through `(x, y)`.
+    fn material(tubes: &[((f64, f64), f64)]) -> Stretch<f64> {
+        let mut core = Vec::new();
+        for k in 0..3 {
+            let mut n = [0.0; 3];
+            n[k] = 1.0;
+            let n = Vec3::new(n[0], n[1], n[2]);
+            core.push(Bound::Affine { n, d: 1.0 });
+            core.push(Bound::Affine { n: -n, d: 0.0 });
+        }
+        for &((x, y), r) in tubes {
+            let axis = geom::Line {
+                origin: Point3::new(x, y, 0.0),
+                dir: UnitVec3::exact_z(),
+            };
+            let inside = false;
+            core.push(Bound::Tube { axis, r, inside });
+        }
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let frame = geom::Frame::new(Point3::origin(), x, Vec3::new(0.0, 1.0, 0.0));
+        Stretch {
+            bounds: core.iter().map(|b| (Role::Other, b.clone())).collect(),
+            core,
+            lo: Point3::origin(),
+            hi: Point3::new(1.0, 1.0, 1.0),
+            chain: 0,
+            sheet: None,
+            sides: Vec::new(),
+            surface: Surface::Plane { frame },
+            replaces: Vec::new(),
+            confine: None,
+            chains: vec![0],
+            skip: Vec::new(),
+            width: 1.0,
+            spine: None,
+            strips: Vec::new(),
+        }
+    }
+
+    /// Whether the face of `body` on `z = 0.5` that looks up comes no deeper
+    /// into `reach` than a touch.
+    fn top_is_out(body: &Body<f64>, reach: &Stretch<f64>) -> bool {
+        let on_top = |f: &FaceKey| match body.face_surface(*f) {
+            Ok(Surface::Plane { frame, .. }) => {
+                (frame.origin().z - 0.5).abs() < 1e-12 && frame.axis().z.abs() > 0.5
+            }
+            _ => false,
+        };
+        let top = body.faces().map(|(f, _)| f).find(on_top).unwrap();
+        let solid = body.solids().next().unwrap().0;
+        no_deeper(body, (solid, top), reach, (band(), tol())).unwrap()
+    }
+
+    /// **A place counts as in the material only where it is**, by more than the
+    /// band's escalation: not one 1e-4 out of it, however far into the other
+    /// solid that is. And the places looked at along a segment stop short of
+    /// the material's bounds. Red where either is given slack: a piece that
+    /// stands off a fill is then said for certain to overlap it.
+    #[test]
+    fn a_place_a_hair_out_of_the_material_is_not_in_it() {
+        let reach = material(&[]);
+        let body = brick((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol());
+        let solid = body.solids().next().unwrap().0;
+        let pieces = Pieces::left_by::<f64>(&body, (&[], &[]));
+        let request = AmongPieces {
+            pieces: &pieces,
+            reaches: &[],
+        };
+        let is_in = |x: f64| {
+            let to = (&reach, request);
+            within(&body, solid, [x, 0.5, 0.5], to, (band(), tol()))
+        };
+        assert!(is_in(1.0 - 1e-4) && is_in(1e-4), "inside by a hair");
+        assert!(!is_in(1.0 + 1e-4) && !is_in(-1e-4), "outside by a hair");
+        assert!(!is_in(1.0) && !is_in(1.0 - 0.5 * band().zero()), "on it");
+
+        let set = 1.5 * band().escalate();
+        let ends = [-1.0, 2.0].map(|x| Point3::new(x, 0.5, 0.5));
+        let [(from, to)] = runs(&reach.core, ends[0], ends[1], set)[..] else {
+            panic!("the segment is in the material once")
+        };
+        let at = |t: f64| -1.0 + 3.0 * t;
+        assert!(at(from) > 0.5 * set && at(to) < 1.0 - 0.5 * set);
+    }
+
+    /// **A face's windows are read as its outline is**: a wide plate with a
+    /// window round the material, and a tooth of the plate that comes in from
+    /// the window's side to the material's middle. The outline is out of the
+    /// material and so is each corner of the plane's section of it. Red where
+    /// the tooth's edges are left out.
+    #[test]
+    fn a_tooth_into_a_window_is_deeper() {
+        let plate = brick((-3.0, 4.0), (-3.0, 4.0), (0.0, 0.5), tol());
+        let window = |ring: &[(f64, f64)]| {
+            let hole = prism_at(corners(ring), -1.0, 3.0, tol());
+            realized(BooleanOp::Subtract, &plate, &hole, tol())
+        };
+        let round = [(-1.0, -1.0), (2.0, -1.0), (2.0, 2.0), (-1.0, 2.0)];
+        assert!(top_is_out(&window(&round), &material(&[])), "the window");
+        let toothed = [
+            (-1.0, -1.0),
+            (2.0, -1.0),
+            (2.0, 0.4),
+            (0.5, 0.4),
+            (0.5, 0.6),
+            (2.0, 0.6),
+            (2.0, 2.0),
+            (-1.0, 2.0),
+        ];
+        assert!(!top_is_out(&window(&toothed), &material(&[])), "the tooth");
+    }
+
+    /// **Between two round bounds a face can hold a part of the material that
+    /// has no corner of its section**: two tubes that take the cube's four
+    /// corners and leave a waist between them, and a plate over all of it. Red
+    /// where the corners are read for such a pair as they are for one tube.
+    #[test]
+    fn a_plate_over_a_waist_between_two_tubes_is_deeper() {
+        let plate = brick((-3.0, 4.0), (-3.0, 4.0), (0.0, 0.5), tol());
+        let waisted = material(&[((-0.5, 0.5), 0.9), ((1.5, 0.5), 0.9)]);
+        assert!(!top_is_out(&plate, &waisted), "the waist is in the plate");
+    }
+}

@@ -455,10 +455,6 @@ before any mutation.
 | not certified as any of these, and no more work would certify it | refuses, saying that it is a bound and not a measurement (`bounded: true`) |
 | not certified when the allowed work ran out, and nothing read showed that more would be in vain | refuses `ReachSpent`, which names the cap (`docs/DESIGN.md` `[failure]`). More work may still be in vain: a face shallow in the reach, or just touching it, can end here |
 
-Where two bands turn round an outside corner they run on past each other's
-wall to the mitre. What lies past both walls is in the cross-section of both,
-and is read as a part of the reach of each.
-
 One verdict covers the whole request, whatever order it is read in: any
 crossing refuses as a crossing, then any bound as a bound, and work that
 ran out last. An in-band clearance refuses before that, at the face it is

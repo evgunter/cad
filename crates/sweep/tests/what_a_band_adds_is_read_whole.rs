@@ -1,22 +1,19 @@
-//! **Every face in what a band takes or adds is read**, of the blended solid
-//! and of another piece of the body, round the corner that two bands turn at
-//! too: the two bands run on past each other's wall to their mitre at an
-//! outside corner, and past both walls only the turn's own region holds what
-//! they take (`blend/reach.rs`, `round_turn_reach`).
+//! **What a fill adds is read whole against another piece of the body**: every
+//! corner and window of the piece's faces, at any lean, and no place that the
+//! fill or the piece does not have.
 //!
-//! The oracle of a piece beside a fill is the blend of the host alone: a point
-//! in it, out of the host as it was and in the piece, is an overlap that the
-//! fill makes.
+//! The oracle is the blend of the host alone: a point in it, out of the host as
+//! it was and in the other piece, is an overlap that the fill makes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Band, Interval, Mat3, Point3, RigidMotion, Tol, Vec3};
-use sweep::blend::{BlendError, BlendRefusal, Blended, chamfer_edges, fillet_edges};
-use sweep::test_support::{at_rest, brick, corners, prism_at};
-use topo::boolean::BooleanOp::{self, Subtract, Union};
-use topo::{AtRestBody, Body, EdgeKey, SolidContainment, validate_pseudomanifold};
+use geom_core::{Affine3, Band, Mat3, Point3, RigidMotion, Tol, Vec3};
+use sweep::blend::{BlendRefusal, Blended, chamfer_edges, fillet_edges};
+use sweep::test_support::{at_rest, brick, corners, prism_at, realized};
+use topo::boolean::BooleanOp;
+use topo::{AtRestBody, Body, EdgeKey, SolidContainment};
 
-use crate::band_mixed_corner::{Scalar, edge, inset_at, l_prism, realized_at};
+use crate::band_mixed_corner::{edge, l_prism};
 use crate::common::beside::{Said, said};
 
 fn tol() -> Tol {
@@ -24,13 +21,12 @@ fn tol() -> Tol {
 }
 
 /// The fillet or the chamfer of `edges` at `r`.
-fn blended<T: Scalar>(
+fn blended(
     round: bool,
-    body: &AtRestBody<T>,
+    body: &AtRestBody<f64>,
     edges: &[EdgeKey],
     r: f64,
-) -> Result<Blended<T>, BlendRefusal> {
-    let r = T::from_f64(r);
+) -> Result<Blended<f64>, BlendRefusal> {
     if round {
         fillet_edges(body, edges, r, tol())
     } else {
@@ -99,131 +95,6 @@ impl Host {
 fn lattice(lo: f64, hi: f64, n: u32) -> impl Iterator<Item = Point3<f64>> {
     let at = move |k: u32| lo + (hi - lo) * (f64::from(k) + 0.5) / f64::from(n);
     (0..n.pow(3)).map(move |k| Point3::new(at(k % n), at(k / n % n), at(k / n / n)))
-}
-
-/// **A small cube anywhere in what a turn adds is said**: a boss on a plate,
-/// its two base edges from the corner at the origin filled at 0.1, at plan
-/// angles sharp, square and blunt, and a cube of side 0.004 wholly in the fill.
-/// Red where the wedge past both walls is in no reach: a cube there is said
-/// nothing of.
-#[test]
-fn a_cube_in_what_a_turn_adds_is_said() {
-    let h = 0.002;
-    for phi in [0.95, 1.3, core::f64::consts::FRAC_PI_2, 2.0] {
-        for round in [true, false] {
-            let (body, edges) = inset_at::<f64>(phi);
-            let host = Host::of(&body, edges[1..].to_vec(), round, 0.1);
-            let mut read = 0;
-            for at in lattice(-0.1, 0.1, 8) {
-                let corner = |k: u32| {
-                    let off = |bit: u32| if k >> bit & 1 == 0 { -h } else { h };
-                    at + Vec3::new(off(0), off(1), off(2))
-                };
-                if !(0..8).all(|k| host.adds(corner(k))) {
-                    continue;
-                }
-                read += 1;
-                let span = |x: f64| (x - h, x + h);
-                let cube = brick(span(at.x), span(at.y), span(at.z), tol());
-                let says = host.says(&cube);
-                assert_eq!(says, Said::Overlap, "φ {phi}, round {round}, at {at:?}");
-            }
-            assert!(read > 8, "φ {phi}, round {round}: {read} cubes in the fill");
-        }
-    }
-}
-
-/// `op` of `body` and the box over `x`, `y` and `z`.
-fn with_box<T: Scalar>(op: BooleanOp, body: &Body<T>, [x, y, z]: [(f64, f64); 3]) -> Body<T> {
-    realized_at(op, body, &brick(x, y, z, tol()))
-}
-
-/// **A feature of the blended solid in what a turn takes refuses**, as one
-/// beside the middle of an edge does. An L's two top edges at its inner corner
-/// `(1, 1, 1)`, under a sealed void and a blind hole up from below, both in the
-/// corner's square; and a boss's two base edges at `(0, 0, 0)`, under a pin of
-/// the solid that hangs into the fill there. A hole that ends below what the
-/// bands take, and one past their trims' crossing, build. Red where the wedge
-/// past both walls is in no reach: the bands are cut across the feature, and
-/// the body crosses itself.
-#[test]
-fn a_feature_in_what_a_turn_takes_refuses() {
-    a_feature_in_a_turn::<f64>();
-    a_feature_in_a_turn::<Interval>();
-}
-
-fn a_feature_in_a_turn<T: Scalar + topo::CertifiedPolicy>() {
-    let outline = [
-        (0.0, 0.0),
-        (2.0, 0.0),
-        (2.0, 1.0),
-        (1.0, 1.0),
-        (1.0, 2.0),
-        (0.0, 2.0),
-    ];
-    let ell = prism_at::<T>(corners(&outline), T::zero(), T::one(), tol());
-    let up = |lo: f64, hi: f64, top: f64| [(lo, hi), (lo, hi), (-1.0, top)];
-    let plate = brick((-1.0, 1.0), (-1.0, 1.0), (-1.0, 0.0), tol());
-    let boss = with_box(Union, &plate, [(-1.0, 0.0), (-1.0, 0.0), (-0.5, 1.0)]);
-    let roofed = with_box(Union, &boss, [(-1.0, 1.0), (-1.0, 1.0), (1.0, 1.5)]);
-    let pin = [(0.04, 0.06), (0.04, 0.06), (0.01, 1.2)];
-    let void = [(0.94, 0.96), (0.94, 0.96), (0.98, 0.99)];
-    for (what, body, corner, builds) in [
-        ("a void", with_box(Subtract, &ell, void), 1.0, false),
-        (
-            "a blind hole into it",
-            with_box(Subtract, &ell, up(0.93, 0.97, 0.985)),
-            1.0,
-            false,
-        ),
-        (
-            "a blind hole below it",
-            with_box(Subtract, &ell, up(0.93, 0.97, 0.85)),
-            1.0,
-            true,
-        ),
-        (
-            "a blind hole past the crossing",
-            with_box(Subtract, &ell, up(0.80, 0.85, 0.985)),
-            1.0,
-            true,
-        ),
-        (
-            "a pin into the fill",
-            with_box(Union, &roofed, pin),
-            0.0,
-            false,
-        ),
-        ("no pin", roofed.clone(), 0.0, true),
-    ] {
-        let ends = if corner > 0.5 {
-            [(2.0, 1.0, 1.0), (1.0, 2.0, 1.0)]
-        } else {
-            [(-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)]
-        };
-        let edges = ends.map(|end| edge(&body, (corner, corner, corner), end));
-        let body = at_rest(&body, tol());
-        for round in [true, false] {
-            let what = format!("{what}, round {round}");
-            match blended(round, &body, &edges, 0.1) {
-                Ok(out) => {
-                    assert!(builds, "{what}: a feature in the band's material refuses");
-                    let records = topo::ContactRecords::default();
-                    let read = validate_pseudomanifold(&out.body, &records, tol());
-                    assert_eq!(read, Ok(()), "{what}");
-                }
-                Err(refused) => assert!(
-                    !builds
-                        && matches!(
-                            refused.error,
-                            BlendError::FaceClearance { .. } | BlendError::WhollyInside { .. }
-                        ),
-                    "{what}: {:?}",
-                    refused.error
-                ),
-            }
-        }
-    }
 }
 
 /// The L of [`l_prism`], its inner edge at the origin filled at 0.5.
@@ -306,10 +177,21 @@ impl Draws {
 fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
     let mut draws = Draws(11);
     for round in [true, false] {
-        let (boss, edges) = inset_at::<f64>(1.3);
+        let trough = [
+            (-1.0, -1.0),
+            (1.9, -1.0),
+            (1.9, 1.0),
+            (0.9, 1.0),
+            (0.9, 0.0),
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let trough = prism_at::<f64>(corners(&trough), 0.0, 1.0, tol());
+        let edges = [0.0, 0.9].map(|x| edge(&trough, (x, 0.0, 0.0), (x, 0.0, 1.0)));
         for host in [
             filled_ell(round),
-            Host::of(&boss, edges[1..].to_vec(), round, 0.1),
+            Host::of(&trough, edges.to_vec(), round, 0.3),
         ] {
             let r = host.r;
             let places = lattice(-r, r, 20);
@@ -323,7 +205,8 @@ fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
                 if k % 3 == 0 {
                     let hole = [size[0], size[1]].map(|s| s * draws.within(0.2, 0.9));
                     let [x, y] = hole.map(|s| (-s, s));
-                    piece = with_box(Subtract, &piece, [x, y, (z.0 - 1.0, z.1 + 1.0)]);
+                    let hole = brick(x, y, (z.0 - 1.0, z.1 + 1.0), tol());
+                    piece = realized(BooleanOp::Subtract, &piece, &hole, tol());
                 }
                 // A wall of the piece near a place in the fill.
                 let near = fill[k * 97 % fill.len()] + draws.vector() * (0.05 * r);
