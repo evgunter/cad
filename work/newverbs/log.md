@@ -743,3 +743,17 @@ its gate down after the merge, then lands the row edits.
 no crossing lost, doubled or put on the wrong side. One cost came back with a
 fix: a refused line visits eight times as many regions as before it. The
 author mends that if it is plainly sound, or files it, and then the PR lands.
+
+**2026-12-26, the coaxial cylinder's two reviews** (PR 11577 at 7ad1129745f):
+APPROVE-WITH-FIXES and NOT-MERGEABLE-AS-IS, no wrong body in over 900 random
+operations. One fix list of eleven went to the author. What has to be mended:
+- a cut at a height that is a knot of the wall now builds, and meshing the
+  body exhausts memory, where the base refused;
+- a cylinder that stops on a whole turn is refused for most starts;
+- M8 x 1, and many other sizes, refuse every through cut;
+- a radius at a corner of the section is called served and then refused.
+The tests held one size, one start and one radius, so they saw none of these.
+A reviewer reads those four and what came after the frozen commit.
+
+The crest's own radius is agreed as a true cylinder. Whether a face winds more
+than once or is split at each turn waits for a list of who assumes one turn.
