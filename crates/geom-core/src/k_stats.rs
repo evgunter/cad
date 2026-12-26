@@ -6543,8 +6543,8 @@ mod tests {
         let left = |settle: fn(OpenRuns)| {
             let bracket = Bracket::open();
             let mut open = OpenRuns::default();
-            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| e.source()));
-            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| e.source()));
+            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| *e.source()));
+            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| *e.source()));
             let mut later = OpenRuns::default();
             let _ = later.hold(|| (read(-1.0), read(mid)));
             open.append(later);
