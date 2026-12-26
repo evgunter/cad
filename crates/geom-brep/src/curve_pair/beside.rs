@@ -156,8 +156,10 @@ fn stand_apart<T: geom::StoresFoot>(
 /// it, and the rest of each stands past the band of the other**: the
 /// cheap reading of a corner whose sides leave along two directions, or
 /// run on through it. The parts beside an end are halved until a line
-/// parts them ([`leave_apart`]). `false` claims nothing: two spans that
-/// leave an end along one ray have no such line.
+/// parts them ([`leave_apart`]). A span whose two ends are both the one end
+/// they share, as a whole turn's are its seam's, is read half by half.
+/// `false` claims nothing: two spans that leave an end along one ray have no
+/// such line.
 fn parted_by_lines<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -193,6 +195,17 @@ fn parted_by_lines<T: geom::StoresFoot>(
                 && parted_by_lines(&at_z, &at_w, &[(z, w)], plane, band)
                 && apart(&at_x, &at_w)
                 && apart(&at_z, &at_y)
+        }
+        // One span is closed at the end they share: a half of it has one.
+        [(x, y), (z, w)] if x == z && y != w => {
+            let read = |end| {
+                let [part, _] = parts_at(b, end, half);
+                parted_by_lines(a, &part, &[(x, end)], plane, band)
+            };
+            read(y) && read(w)
+        }
+        [(x, y), (z, w)] if x != z && y == w => {
+            parted_by_lines(b, a, &[(y, x), (w, z)], plane, band)
         }
         _ => false,
     }
