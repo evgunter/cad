@@ -33,10 +33,13 @@ work, and the message tells the user to report a kernel bug.
 The band crosses each seam of the wall, and the crossing is named by the seam
 and the band (`RoleSeg::BandCross` in
 `crates/editor-core/src/names/emit_blend.rs`). It cites the seam by its line
-(`edge_line`), which drops what tells one piece from another. Two seams between
-the same two faces then have one citation, and the two crossings one name, though
-neither seam is tied itself. The emitter takes that for a broken invariant. Read
-from the code and the message, and not traced.
+(`edge_line` in `crates/editor-core/src/names/role.rs`), which is the name with
+its piece qualifier, `Fragment(Ends)`, taken off. The united halves' two seams
+lie between the same two faces, so their names are one seam's with two such
+qualifiers (read off `Evaluation.all_edges`, and none is tied). Without them the
+two crossings have one name, and the table refuses the second
+(`NamingError::Duplicate`). The rod cut by height has the same: its half meets
+each quarter along a seam with a corner in it.
 
 ## Done when
 
