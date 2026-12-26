@@ -76,6 +76,19 @@ fn run(name: &str, lines: &[String]) {
             }
             // rod id radius x z y0 y1 : upright
             "rod" => Some(prism(vec![(f(3) - f(2), f(4), 1.0), (f(3) + f(2), f(4), 1.0)], [f(5), f(6)])),
+            // tri id a b y0 y1 r : the triangle of the axis and two points at r, so its far face can cut the ball
+            "tri" => { let (p, q) = (pol(f(6), f(2)), pol(f(6), f(3))); Some(prism(vec![(0.0, 0.0, 0.0), (p.0, p.1, 0.0), (q.0, q.1, 0.0)], [f(4), f(5)])) }
+            // slab id az el d hu hv thick : a box beyond the plane n.x = d, n at azimuth az and elevation el
+            "slab" => {
+                let ((s, c), (se, ce)) = (f(2).to_radians().sin_cos(), f(3).to_radians().sin_cos());
+                let up = Vec3::new(0.0, 1.0, 0.0);
+                let along = Vec3::new(c, 0.0, -s);
+                let n = along * ce + up * se;
+                let u = up.cross(along);
+                let sk = sketch_from_axes(Point3::origin() + n * f(4), u, n.cross(u), tol());
+                let (a, b) = (f(5), f(6));
+                Some(at_rest(&extruded(sk, vec![bulge_loop(vec![(Point2::new(-a, -b), 0.0), (Point2::new(a, -b), 0.0), (Point2::new(a, b), 0.0), (Point2::new(-a, b), 0.0)])], f(7), tol()), tol()))
+            }
             // move id from ax ay az degrees x y z
             "move" => at[w[2]].as_ref().map(|s| {
                 let ax = Vec3::new(f(3), f(4), f(5));

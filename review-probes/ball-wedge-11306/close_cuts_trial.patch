@@ -1,0 +1,65 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 5358d7f0dfd..c0392cbf33b 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -9931,7 +9931,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
+         let piece =
+             crate::chord_join::ChordJoiner::home_after_cut(body, face, made_face, band, tol)
+                 .map_err(|unplaced| match unplaced {
+-                    crate::chord_join::JoinError::Escalated { diag, .. } => esc(diag),
++                    crate::chord_join::JoinError::Escalated { .. } => AskedReading::held(AskedReading::of_apex_section(&unplaced)),
+                     crate::chord_join::JoinError::SectionInvariant { what, .. } => corrupt(what),
+                     crate::chord_join::JoinError::RingHomingAmbiguous { .. }
+                     | crate::chord_join::JoinError::DegeneratePath { .. } => {
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 7deb4a2d547..26511998452 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -1485,13 +1485,26 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
+                     what: "a chart cut's piece lies between faces on two surfaces",
+                 });
+             }
+-            let [(_, kept), (he, dying)] =
++            let [(kept_he, kept), (he, dying)] =
+                 if held.contains(&sides[1].1) && !held.contains(&sides[0].1) {
+                     [sides[1], sides[0]]
+                 } else {
+                     [sides[0], sides[1]]
+                 };
++            // TRIAL: a `kef` takes the face the piece bounds from outside; one that it
++            // bounds as a hole holds the other, and survives.
++            let on_outer = |h, f| {
++                half(body, h).parent_loop == proven(&body.faces, f, EntityId::Face).outer
++            };
++            let (kept, (he, dying)) = if !on_outer(he, dying) && on_outer(kept_he, kept) {
++                println!("CLOSE swapped");
++                (dying, (kept_he, kept))
++            } else {
++                if !on_outer(he, dying) { println!("CLOSE both holes"); }
++                (kept, (he, dying))
++            };
+             let rings = proven(&body.faces, dying, EntityId::Face).rings.clone();
++            println!("CLOSE dying_rings={}", rings.len());
+             for ring in rings {
+                 body.ring_move_minting(ring, kept, tol)?;
+             }
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index ea9083fcafb..b96f61bcd43 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -6776,6 +6776,7 @@ impl ChordJoiner {
+         let (remainder, _) = he_loop(body, kept)?;
+         let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
+         let mut joiner = Self::new(band);
++        println!("HOME ring={} holes={}", remainder != outer, body.get_face(oldf).unwrap().rings.len());
+         if remainder == outer {
+             joiner.rehome_rings(body, oldf, newf, remainder, tol)?;
+         } else {
+@@ -6787,6 +6788,7 @@ impl ChordJoiner {
+         }
+         joiner.finish(body)?;
+         let promoted = joiner.fragments.rows().last().map(|&(face, _)| face);
++        println!("HOMED promoted={} old={} new={}", promoted.is_some(), body.get_face(oldf).unwrap().rings.len(), body.get_face(promoted.unwrap_or(newf)).unwrap().rings.len());
+         Ok(promoted.unwrap_or(newf))
+     }
+ 

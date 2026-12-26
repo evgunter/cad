@@ -25,3 +25,13 @@
 - `gen10.py cone 80 3` (g11): apexes and domes, a wedge and a window.
 - `gen10.py vol` (g12): the volume refusal by hole radius, tool and hole.
 - `pan.py <sets>` lists the results main panics on and what the PR gives.
+
+## PR 11398 (a cut ball's holes), `9b7b32e728` against `4fa8f90c92`
+
+- `gen11.py flat 40 1`, `far 40 2`, `tilt 25 3`, `multi 25 4`, `hair 40 5`,
+  `hair 30 6 1e-6`, `hair 30 7 2e-12` (f1 to f7; the last two with
+  `CAD_TOLERANCE_EPS`). `gen12.py`: the least scenes.
+- `mc.py <scenes> <outputs>` holds each volume to a count of points, read off
+  the scene and not off the kernel.
+- `close_cuts_trial.patch`: traces, a local stand-in for the missing `esc`, and
+  a trial cure in `close_cuts` marked `TRIAL`.
