@@ -1,7 +1,6 @@
 //! **A loft cut in two by a plane, and its halves united**
 //! (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`): both halves
-//! build and their volumes add to the loft's; their union refuses, typed,
-//! at an edge that the merge would dissolve.
+//! build and their volumes add to the loft's; their union is the loft.
 //! And a half against bricks that hold its cut face in one of theirs.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -72,16 +71,15 @@ fn built(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
     }
 }
 
-/// **The halves of the barrel cut at `z = 0.6` hold its volume, and their
-/// union refuses at an edge between two faces of one wall's record**, in either
-/// order: the merge states it in the kept wall's chart before it dissolves
-/// it, and no certifier derives an image in a spline's chart. The crossing
-/// search is past, which reads the cut's edge on the other half's wall by the
-/// glue's record, and so are the join along that edge and the walls' one
-/// record. Red where the union builds: hold it to the barrel's volume, area
-/// and faces then.
+/// **The halves of the barrel cut at `z = 0.6` hold its volume, and unite
+/// to the barrel**, in either order: its volume and area, and its 6 faces,
+/// 12 edges and 8 vertices. The walls of the two halves are left on one
+/// record each, and the cut's edges between them go. Red where the merge
+/// states such an edge in the kept wall's chart before it dissolves it: no
+/// certifier derives an image in a spline's chart, so the union refuses
+/// `OneRecordUncertified`.
 #[test]
-fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
+fn a_cut_barrels_halves_hold_its_volume_and_unite_to_it() {
     let tol = Tol::witness();
     let a = barrel(tol);
     let far = 5.0;
@@ -96,20 +94,22 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
     holds(&a, whole, tol);
     holds(&below, barrel_below(0.6), tol);
     holds(&top, whole - barrel_below(0.6), tol);
+    let area = |body: &AtRestBody<f64>| {
+        let resolution = topo::test_support::pinned_resolution(tol);
+        let read = topo::mass_properties(body, tol, resolution).unwrap();
+        [read.enclosure.surface_area, read.enclosure.area_pad]
+    };
     for (first, second) in [(&below, &top), (&top, &below)] {
-        let united = topo::union(first, second, tol);
-        assert!(
-            matches!(
-                united,
-                Err(BooleanError::OneRecordUncertified {
-                    source: topo::EulerOpError::DescriptionUncertified {
-                        error: geom_brep::CertifyError::Unimplemented,
-                        ..
-                    }
-                })
-            ),
-            "{united:?}"
+        let united = built(topo::union(first, second, tol));
+        holds(&united, whole, tol);
+        let ([want, own], [got, pad]) = (area(&a), area(&united));
+        assert!((got - want).abs() <= own + pad, "{got} for {want}");
+        let cells = (
+            united.faces().count(),
+            united.edges().count(),
+            united.vertices().count(),
         );
+        assert_eq!(cells, (6, 12, 8));
     }
 }
 

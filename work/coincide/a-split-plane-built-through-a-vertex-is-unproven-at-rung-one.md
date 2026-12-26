@@ -18,3 +18,21 @@ Found by the designer pair on `atrest/a-gap-over-adjacent-cells-states-nothing-o
 So a tool plane constructed `Through` an operand vertex leaves that vertex's `SplitOn` row unproven at rung one. Rung two might prove it at `Sym`; that is unchecked.
 
 **Done when** a split whose plane is built through an operand vertex reports that vertex's ON row `Structural`, and a plane typed at the vertex's current value stays unproven.
+
+## Read 2026-12-26 (nothing run)
+
+Still so at rung one. `on_its_tool` in `coincide.rs` returns `false` for
+every cell but `RoleSeg::CrossingVertex` and `RoleSeg::SectionEdge`, before
+it looks at the tool, and its docs say an `OnToolVertex` lies there by its
+values alone. `coincide::plane` lists `PoseDef::Through` among the poses that
+are only themselves.
+
+What the statement has to read: `PoseDef::Through { axis, point }` has its
+origin at the foot of `point` on the axis and its `x` towards the point, so
+the point is on the frame's planes that hold `x`, and on the plane across `z`
+through the origin. Which of the frame's planes the split reads is the role
+on the tool's read. The point is a pose of its own, and `stated::pose_at`
+already resolves `PoseDef::Point { of }` to its vertex's construction, so
+"is this the vertex" can be asked by comparing constructions. A `Slide` of
+the frame, or a `Cut`, is not covered by that reading.
+Rung two at `Sym` is still unchecked, and needs a run.

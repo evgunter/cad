@@ -49,3 +49,18 @@ lives in `geom::cover`, a consumer of the reading; where the one home
 should live (`geom-core` beside the scalar, or `geom`) is this row's
 question too. The greatest is still spelled in `harmonic.rs`,
 `implicit.rs`, `speed.rs` and `cover.rs` (`gram_top`).
+
+## Read 2026-12-26 (nothing run)
+
+- `crates/geom-brep/src/implicit.rs` no longer spells the formula: it has no
+  `gram`, `harmonic_sup` or `off.powi` text. The scalar-form question this row
+  raises for that site is moot there.
+- Three spellings are left: `harmonic_sup` (`geom-brep/src/harmonic.rs`,
+  rooted), `gram_top` (`geom/src/cover.rs`, rooted, private) and `gram_max`
+  (`pcurve_cache/speed.rs`, `Interval`, unrooted). The first two are the same
+  expression over `T: Real`, apart from `/ two` against `* half`.
+- `gram_top` already takes scalars `(xx, yy, xy)`, and `harmonic_sup` forms
+  exactly those from `a` and `b`, below its test mutant hook. So it can call
+  `gram_top` after the hook and keep the mutants' path.
+- Next step: that one merge. `speed.rs` stays with the certification-doors
+  question.

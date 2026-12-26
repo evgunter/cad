@@ -28,7 +28,7 @@
 //! Over an interval, a line's and a circle's foot is the whole carrier's
 //! nearest point, which the interval's own reading of its ends places
 //! (the interval's nearest point is it, or an end); every other kind's
-//! seed is read on the branch about the interval's middle and clamped
+//! seed is read on the turn about the interval's middle and clamped
 //! into it, and the search is held to it. A held end the residual does
 //! not point into is that end, held at `T`. No sample is read: a foot is
 //! a place to read, and a poor one costs an escalation, never a verdict
@@ -1172,17 +1172,14 @@ impl<T: Decide> Curve3<T> {
     /// held to nothing either: clamped, a circle's would name an end where
     /// a box of the point's angle lies astride the arc's gap, which only
     /// the place reads, by the copy a turn away. Over an interval the seed
-    /// is read on the branch about its middle ([`Self::branch_near`]) and
+    /// is read on the turn about its middle ([`Self::turn_near`]) and
     /// clamped into it.
     fn foot_held(&self, q: Point3<T>, hold: Option<(T, T)>, near: T, band: Band) -> Foot<'_, T>
     where
         T: StoresFoot,
     {
-        let into = |t: T, (lo, hi): (T, T)| {
-            self.branch_near(t, crate::mid_param(lo, hi))
-                .max(lo)
-                .min(hi)
-        };
+        let into =
+            |t: T, (lo, hi): (T, T)| self.turn_near(t, crate::mid_param(lo, hi)).max(lo).min(hi);
         if let Some(net) = self.whole_net() {
             let hold = hold.or_else(|| {
                 self.as_periodic()
