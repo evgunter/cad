@@ -3227,9 +3227,24 @@ pub fn spiric_cap(
     big_r: f64,
     r: f64,
     offset: f64,
-    (v0, v1): (f64, f64),
+    span: (f64, f64),
     tol: Tol,
 ) -> (Body<f64>, EdgeKey) {
+    let (body, arc, _) = spiric_cap_by_way_of(big_r, r, offset, span, &[], tol);
+    (body, arc)
+}
+
+/// [`spiric_cap`] with its way back running from the arc's stop through
+/// `via`, points `(y, z)` of its plane, to the arc's start: with the way's
+/// edges in that order.
+pub fn spiric_cap_by_way_of(
+    big_r: f64,
+    r: f64,
+    offset: f64,
+    (v0, v1): (f64, f64),
+    via: &[(f64, f64)],
+    tol: Tol,
+) -> (Body<f64>, EdgeKey, Vec<EdgeKey>) {
     let spiric = Curve3::Spiric {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
@@ -3283,21 +3298,37 @@ pub fn spiric_cap(
             tol,
         )
         .unwrap();
-    body.mef(
+    let (mut last, mut at, mut way) = (e.he_minus, p1, Vec::new());
+    for &(y, z) in via {
+        at = Point3::new(offset, y, z);
+        let on = body
+            .mev_line(
+                MevSite::Fan {
+                    he1: last,
+                    he2: last,
+                },
+                at,
+                tol,
+            )
+            .unwrap();
+        last = on.he_minus;
+        way.push(on.edge);
+    }
+    let close = body.mef(
         MefSite::Chords {
-            he1: e.he_minus,
+            he1: last,
             he2: e.he_plus,
         },
-        EdgeCurveSpec::line_between(p1, p0),
+        EdgeCurveSpec::line_between(at, p0),
         FaceSurface::Shared {
             key: plane,
             sense: geom_brep::FaceSense::ALONG,
         },
         tol,
-    )
-    .unwrap();
+    );
+    way.push(close.unwrap().edge);
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    (body, e.edge)
+    (body, e.edge, way)
 }
 
 /// The biquadratic net over the unit square (`x = u`, `y = v`) with its

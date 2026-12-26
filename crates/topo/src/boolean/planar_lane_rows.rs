@@ -765,6 +765,70 @@ fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings()
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// **A cubic prism finishes with a hair between two of its edges' knots, or
+/// from an edge's start to its first**: a knot span far shorter than the
+/// band leaves the edge no less an edge, and its caps' loops are read past
+/// it.
+///
+/// Red against: such a span read as a part of its edge that turns back
+/// (`geom_brep::curve_pair::parts_that_run_on`).
+#[test]
+fn a_cubic_prism_with_a_hair_of_a_knot_span_finishes() {
+    let tol = Tol::witness();
+    // The two long edges of the prism, straight and at one speed over
+    // `[from, 1]`, on cubics with the knots `inner` inside.
+    let built = |inner: &[f64], from: f64| {
+        let mut body = prism_z::<f64>(&[(-0.3, 0.1), (0.3, 0.1), (0.0, 0.4)], -0.3, 0.3, tol).body;
+        let ends = |body: &Body<f64>, edge| {
+            let curve = body.proven_edge(edge).certified().unwrap();
+            let (t0, t1) = curve.params();
+            [t0, t1].map(|t| curve.carrier().eval(t))
+        };
+        let long: Vec<_> = body
+            .edges()
+            .map(|(edge, _)| edge)
+            .filter(|&edge| {
+                let [p, q] = ends(&body, edge);
+                (q.x - p.x).abs() > 0.55
+            })
+            .collect();
+        assert_eq!(long.len(), 2);
+        for edge in long {
+            let [p, q] = ends(&body, edge);
+            let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+            let start = if from < 0.0 { -1.0 } else { 0.0 };
+            let knots = [&[start; 4], inner, &[1.0; 4]].concat();
+            let at = |t: f64| p + (q - p) * ((t - from) / (1.0 - from));
+            let net: Vec<_> = knots[1..knots.len() - 1]
+                .windows(3)
+                .map(|k| at((k[0] + k[1] + k[2]) / 3.0))
+                .collect();
+            let weights = vec![1.0; net.len()];
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let carrier = geom::NurbsCurve3::new(knots, net, weights).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(s1, s2),
+                    selector: geom_brep::CurveSelector::Witness(p + (q - p) * 0.5),
+                },
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                    carrier,
+                ))),
+                param_start: from,
+                param_end: 1.0,
+            };
+            body.set_edge_curve(edge, spec, tol).unwrap();
+        }
+        crate::finish(crate::Built::of(body), tol)
+    };
+    for d in [1e-8, 1e-10, 1e-13] {
+        let between = built(&[0.5, 0.5 + d], 0.0);
+        assert!(between.is_ok(), "{d:e} between: {:?}", between.err());
+        let before = built(&[0.0], -d);
+        assert!(before.is_ok(), "{d:e} before: {:?}", before.err());
+    }
+}
+
 /// A bar of triangular `section`, its first corner the ridge: from `start`
 /// along `e`, `length` long. The section's first axis is level, and its second
 /// is square to it and to the ridge.
