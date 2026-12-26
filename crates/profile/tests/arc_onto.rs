@@ -472,12 +472,13 @@ fn outcome(steps: &[Step<f64>]) -> Result<(), (usize, String)> {
         .map_err(|e| (steps.len(), e.to_string()))
 }
 
-/// **A flat `arc_onto` is judged by the line it draws**, at its start and
-/// at its end, as the flat `arc_to` that draws the same line is. The leg
-/// is 2 long from `(2, 0)`, so a direction `n·ε/2` from `+x` is `n·ε` off
-/// at its end, and the written arrival is within ε of the line there. The
-/// derived departure is as far off the line on its other side, so each
-/// row's verdict would move if a joint read it or the arrival.
+/// **A flat `arc_onto` is judged as the flat `arc_to` that draws the same
+/// line is**: it leaves along the line, and off a bound direction arrives
+/// along that. The leg is 2 long from `(2, 0)`, so a direction `n·ε/2`
+/// from `+x` is `n·ε` off at its end, and the written arrival is within ε
+/// of the line there. The derived departure is as far off the line on its
+/// other side, so a row's verdict moves if a joint reads it or the
+/// arrival.
 #[test]
 fn a_flat_arc_onto_is_judged_by_the_line_it_draws() {
     let (eps, k) = (tol().get().eps, tol().get().k);
@@ -500,11 +501,11 @@ fn a_flat_arc_onto_is_judged_by_the_line_it_draws() {
                     None,
                     refused(leg, PathErrorKind::DepartureOffDirection),
                 ),
-                // The corner after it: a turn off the line itself.
+                // The corner after it: a turn off the bound direction.
                 (
                     0.5,
                     -0.4,
-                    Some(k + 0.2),
+                    Some(k - 0.2),
                     refused(leg + 1, PathErrorKind::Escalated),
                 ),
                 (0.5, -0.4, Some(k + 0.8), accepted),

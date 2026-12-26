@@ -511,7 +511,7 @@ mod prefix_rule_rows {
             })
         };
         let start = Point2::new(0.0, 0.0);
-        let lead = [at(0.0, 0.0), to(0.0, 2.0)];
+        let lead = [Step::Start(start), to(0.0, 2.0)];
         let landed = [lead.as_slice(), &[onto(0.0, 0.0)]].concat();
         let closed = closed_on_start(&landed, start).expect("it ends on the start");
         let lp = replay(&closed, Tol::witness()).expect("the close replays");
