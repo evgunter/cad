@@ -7494,3 +7494,17 @@ answers at `f64` at the least tolerance, against main.
 - **A wall's section against a plane is one choice** for all the wall's faces that the plane crosses, and held (DESIGN `[one-way.region]`). A face's class read at its own reach is withdrawn, and with it the promise that nothing which main splits may refuse: grooved rods whose lean puts two of their faces in different classes refuse by type.
 - **A tilted overlap leaves no record of which pair of ends settled it.** The crossing's own record is what a member shares, and the way to "no run" is a route.
 - *A new row over a box is timed alone before the PR is marked ready*: PR 11697's took 0.42 s against the gate's 0.25 s, and only the gate said so.
+
+## 2026-12-26 (19:05Z)
+
+- **Two coaxial tori: PR 11704 merged.** Rows only: PR 10471's arm in `coaxial_tangent` answers all
+  eight ogee poses, so the row `two-tori-about-one-axis-…` closes with no code of ours.
+- **Two solids shown apart leave no name: PR 11705**, read whole, right to my reading; a single FULL
+  review waits for a session slot. Tier: it decides what a certificate may leave unsaid.
+- **Shares: PR 11702** read whole; waits on its hosted figures. The loft cut level: what holds the
+  memory is `spline_incidence::read_samples_as` (4,096 cell visits a sample). The lane first looks
+  whether the wall is flat, since then the plane ruling (PR 10347) takes it.
+- **One holder for open records** (`chain_parity::Pending` into `k_stats`) approved for the lane of
+  PR 11700, after that merges.
+- **PR 11671's review, first findings:** `Meeting::point` is within the band of both curves and not
+  on the first; the sentence changes, and each reader is looked at once.
