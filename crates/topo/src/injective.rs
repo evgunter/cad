@@ -4026,6 +4026,224 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
     zero.along(edge) && along.edges.iter().all(of)
 }
 
+/// **The arm at a vertex the pair shares alone, where tier 3 kept an edge
+/// of one face leaving it tangent into the other's corner**
+/// ([`crate::IntoCorner`], Ev's ruling in PR 9070): the corner's face `F`
+/// is the separator, by its own carrier `ψ`, and every piece of the other
+/// face `G` is signed off it, the piece holding the vertex read one order
+/// down along the edge ([`beside_into_corner`]). `F` lies on `ψ`'s zero
+/// set and `G` off it but within the depth conceded at the vertex, so the
+/// two meet only there, within that depth.
+///
+/// No first-order separator parts such a pair: `G`'s corner holds the
+/// edge's ray on its rim, and `F`'s holds it inside, so the two corners
+/// share a ray at the vertex (Gordan), and no plane through it signs both
+/// strictly. Across the edge `G` leaves `F`'s tangent plane at first
+/// order; along it, one order down, to the side tier 3 read the edge
+/// bending to, which the arm takes from the fact and never decides again:
+/// a cell whose bend reads the other way refuses
+/// ([`TangentReading::AgainstTheParting`]).
+///
+/// It reads only a pair of two faces, `F` on a plane, a cylinder, a
+/// sphere or a torus (whose carrier's gradient is its chart normal, so the
+/// fact's side about `F`'s outward normal is `ψ`'s through `F`'s sense
+/// alone), and `G` a plane, presented at the vertex by a side through it
+/// or by a corner there. Any other pair, piece or face is not read here:
+/// `None`, and the pair goes on.
+///
+/// `Some` with the outcome where it reads: certified where every piece of
+/// `G` is signed; refused naming the vertex where the reading at the
+/// vertex's own point fails, which every cell holding it fails too; split
+/// where a piece is not signed over this cell, a smaller one may be.
+fn into_corner_apart(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (px, py): (
+        &Result<Presentation<'_>, Unpresented>,
+        &Result<Presentation<'_>, Unpresented>,
+    ),
+    band: Band,
+) -> Option<Outcome> {
+    if x.face == y.face {
+        return None;
+    }
+    let v = vertex_alone(&near.edges, &near.vertices)?;
+    if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
+        return None;
+    }
+    for (sep, other, presented) in [(x, y, py), (y, x, px)] {
+        let Some(fact) = sep.boundary.facts.as_ref().and_then(|f| {
+            f.into_corners
+                .get(&v)?
+                .iter()
+                .find(|c| c.face() == sep.face && other.boundary.index(c.edge()).is_some())
+        }) else {
+            continue;
+        };
+        if !matches!(
+            sep.surface,
+            Surface::Plane { .. }
+                | Surface::Cylinder { .. }
+                | Surface::Sphere { .. }
+                | Surface::Torus { .. }
+        ) || !matches!(other.surface, Surface::Plane { .. })
+        {
+            return None;
+        }
+        let psi = Psi::Carrier(implicit_of(sep, band)?);
+        let toward = if sep.boundary.sense.same_sense() {
+            fact.side()
+        } else {
+            fact.side().flip()
+        };
+        let at_v = *other.boundary.vertices.get(&v)?;
+        let Ok(presented) = presented else {
+            return None;
+        };
+        let mut read = Depth::Within;
+        for q in presented.pieces() {
+            let here = match q.zero {
+                Zero::None => match sign_on(&psi, None, q, None, band) {
+                    Some(_) => Depth::Within,
+                    None => Depth::Split,
+                },
+                Zero::Through(s, _, w) if w == v => {
+                    beside_into_corner(&psi, q, s, at_v, toward, band)?
+                }
+                Zero::Point(s, t, w) if w == v => {
+                    match beside_into_corner(&psi, q, s, at_v, toward, band) {
+                        Some(Depth::Within) => Depth::Within,
+                        _ => beside_into_corner(&psi, q, t, at_v, toward, band)?,
+                    }
+                }
+                _ => Depth::Split,
+            };
+            match here {
+                Depth::Refuse(refused) => {
+                    return Some(Outcome::Refuse(EngineRefusal::TangentContact {
+                        a: x.face,
+                        b: y.face,
+                        shared: SharedCell::Vertex(v),
+                        radius: refused.radius,
+                        failed: refused.failed,
+                    }));
+                }
+                Depth::Split => read = Depth::Split,
+                Depth::Within => {}
+            }
+        }
+        return Some(match read {
+            Depth::Within => Outcome::Certified { corner: true },
+            _ => Outcome::Split {
+                arm: CertificateArm::SecondOrder,
+                shared: SharedCell::Vertex(v),
+                refine: None,
+            },
+        });
+    }
+    None
+}
+
+/// **A plane piece whose side `s` runs through the vertex `at_v`, signed
+/// off `ψ` beside it** ([`into_corner_apart`]): the second-order bound of
+/// `ψ` over the rectangle about the vertex's point in it.
+///
+/// **What it proves.** Write `a` along the side and `b ≥ 0` across it into
+/// the rectangle, from the vertex's point `c` (the stored vertex placed in
+/// the plane's chart, an enclosure). The chart is affine, so by Taylor's
+/// theorem `f = ψ∘Φ` is `f(c) + g_a·a + g_b·b + ½(H_aa·a² + 2·H_ab·a·b +
+/// H_bb·b²)`, the gradient read at `c` and each second derivative
+/// enclosed over the rectangle and `c`. Grouped, `f = f(c) + (g_a·a +
+/// ½H_aa·a²) + b·C`, with `C = g_b + H_ab·a + ½H_bb·b` enclosed over the
+/// rectangle. Where `C` and `H_aa` are both strictly `toward`'s sign `σ`,
+/// `σ·f ≥ σ·f(c) − g_a²/(2·|H_aa|) − b⁻·|C|`, `b⁻` the part of the
+/// rectangle behind `c`'s line, at most the vertex's rounding: the piece
+/// stands on `σ`'s side of `ψ` but for that depth, which is decided within
+/// ε with the vertex's own offsets ([`beside_contact_and`]), as a sine and
+/// a curvature over `|∇ψ|` and the chart's speed along the side, so the
+/// depth is in metres.
+///
+/// **The vertex's point first.** Over the point alone `C` is `g_b` and the
+/// curvature `H_aa` there; where the bend there is not one sign, is
+/// against `σ`, or concedes a depth past ε, every cell holding the point
+/// does too, and the reading refuses at once. `None` where `g_b` at the
+/// point is not strictly `σ`: the face does not leave `ψ` across the side
+/// to that side there, and this reading is not the one that parts it.
+fn beside_into_corner(
+    psi: &Psi,
+    q: &Presented<'_>,
+    s: Side,
+    at_v: Point3<Interval>,
+    toward: Sign,
+    band: Band,
+) -> Option<Depth> {
+    let (fx, fy, _) = q.jet();
+    let corner = q.image((q.x.0, q.x.0), (q.y.0, q.y.0));
+    // The vertex's point in the chart: its offset from the corner, solved
+    // on the chart's two axes.
+    let w = at_v - corner;
+    let (g11, g12, g22) = (fx.dot(fx), fx.dot(fy), fy.dot(fy));
+    let det = g11 * g22 - g12 * g12;
+    if !positive(det) {
+        return None;
+    }
+    let (r1, r2) = (fx.dot(w), fy.dot(w));
+    let cx = at(q.x.0) + (r1 * g22 - r2 * g12) / det;
+    let cy = at(q.y.0) + (r2 * g11 - r1 * g12) / det;
+    let ends = |i: Interval| (certified_lo(i), certified_hi(i));
+    if !(cx.is_certified() && cy.is_certified()) {
+        return None;
+    }
+    let (ex, ey) = (ends(cx), ends(cy));
+    let c = q.image(ex, ey);
+    let hull = |r: (f64, f64), e: (f64, f64)| (r.0.min(e.0), r.1.max(e.1));
+    let whole = q.image(hull(q.x, ex), hull(q.y, ey));
+    // Along the side, and across it into the rectangle.
+    let turn = if s.low() { at(1.0) } else { at(-1.0) };
+    let (along, across, a, b) = match s.axis() {
+        Axis::U => (fy, fx * turn, iv(q.y) - cy, (iv(q.x) - cx) * turn),
+        Axis::V => (fx, fy * turn, iv(q.x) - cx, (iv(q.y) - cy) * turn),
+    };
+    let still = along * at(0.0);
+    let f0 = psi.value(c)?;
+    let (ga, gb) = (psi.rate(c, along), psi.rate(c, across));
+    let haa = psi.second(whole, along, still)?;
+    let hbb = psi.second(whole, across, still)?;
+    let hab = (psi.second(whole, along + across, still)?
+        - psi.second(whole, along - across, still)?)
+        / at(4.0);
+    let sigma = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
+    let grad = psi.gradient_norm();
+    let speed = grad * along.norm();
+    if !positive(speed) {
+        return None;
+    }
+    let rate = ga / speed;
+    let behind = (-certified_lo(b)).max(0.0);
+    let beside = |cross: Interval| ((f0 * -sigma).max(at(0.0)) + at(behind) * cross.abs()) / grad;
+    // The vertex's point alone.
+    if enclosure_sign_as(gb, InjectiveRead::SecondOrder) != Some(toward) {
+        return None;
+    }
+    let point = psi.second(c, along, still)? / (speed * along.norm());
+    if let Err(refused) = beside_contact_and(beside(gb), point, rate, band, Some(toward)) {
+        return Some(Depth::Refuse(refused));
+    }
+    // Over the rectangle.
+    let cross = gb + hab * a + hbb * b * at(0.5);
+    if enclosure_sign_as(cross, InjectiveRead::SecondOrder) != Some(toward) {
+        return Some(Depth::Split);
+    }
+    let kappa = haa / (speed * along.norm());
+    Some(
+        match beside_contact_and(beside(cross), kappa, rate, band, Some(toward)) {
+            Ok(()) => Depth::Within,
+            Err(_) => Depth::Split,
+        },
+    )
+}
+
 /// **The second-order arm at a vertex the pair shares alone, where an
 /// edge of each leaves it along one ray** (tier 3's kept tie,
 /// [`Tie`]): no plane through the vertex signs both faces strictly, as
@@ -25498,7 +25716,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    ([`one_shared_vertex`]; the argument is at its site below);
 /// 5. at a vertex the pair shares alone where an edge of each is tied
 ///    (tier 3's kept tie), the plane of the tie's ray and parting, the
-///    two tied sides read apart at second order ([`tied_apart`]);
+///    two tied sides read apart at second order ([`tied_apart`]); where an
+///    edge of one leaves it tangent into the other's corner (tier 3's kept
+///    edge into a corner), the corner face's carrier, the other read off it
+///    one order down along the edge ([`into_corner_apart`]);
 /// 6. at a node of two cylinders' walls, one wall's carrier read on the
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
@@ -25795,6 +26016,12 @@ fn first_order(
                 corner: corner(&pieces),
             };
         }
+    }
+    // An edge of one face into the other's corner at a vertex the pair
+    // shares alone (tier 3's kept fact): the corner face's carrier, the
+    // other signed off it one order down along the edge.
+    if two && let Some(read) = into_corner_apart(x, y, near, (&px, &py), band) {
+        return read;
     }
     // A corner of a straight angle or more, at a vertex shared alone, in
     // pieces: before a run through it is read as stuck. A smaller cell may
