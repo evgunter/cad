@@ -70,8 +70,10 @@ do the two cuts in sequence.
 ## Closed
 
 The vertices of one shell on one point are joined together where each is joinable by
-its own two edges, and none is where one has to stay (`joins_at` in `edge_join.rs`).
-And the join runs after every parting of a wall, not only after one that let faces
-merge (`merge_after_parting` in `crates/topo/src/boolean/ops.rs`). The pockets, in one
+its own two edges, all of them are lines, and the boolean's records tie them (`tied`
+and `joins_at` in `edge_join.rs`); none is where one has to stay. And that join runs
+once the records are in the result's keys, after every parting of a wall and not only
+after one that let faces merge (`merge_after_parting` in
+`crates/topo/src/boolean/ops.rs`). The pockets, in one
 `Subtract` or in sequence, are the body of the one long pocket, with its records.
 Held by `crates/sweep/tests/a_cut_that_goes_on_past_another_leaves_whole_edges.rs`.

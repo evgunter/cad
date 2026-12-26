@@ -931,8 +931,9 @@ how a touch is kept.
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes
   (DESIGN [topology.conventions]). *Not yet*: one that stands on a point
-  with another vertex that has to stay, since the joined edge would touch
-  that one and the join makes no record
+  with another vertex of its shell, unless a boolean's records tie the two
+  and all their edges are lines (`boolean::edge_join::tied`). Joined, their
+  edges would touch where no record says so
   (`work/borders/a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first.md`).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no

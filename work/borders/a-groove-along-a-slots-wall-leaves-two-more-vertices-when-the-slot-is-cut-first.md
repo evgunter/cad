@@ -45,12 +45,16 @@ the edge join's, or of what keeps it from the two vertices, and not the face mer
 ## Read again (2026-12-26)
 
 **One vertex has to stay.** `joinable` in `crates/topo/src/boolean/edge_join.rs`
-takes no vertex that shares its point with another of its shell, unless all of them
-go: the joined edge would run through the one that stays, a touch that no record
-names. Here the slot's corner stays. Where both vertices of the point can go, they
-do, and that was the cause of
+takes no vertex that shares its point with another of its shell: the joined edge
+would run through the one that stays, a touch that no record names. Here the slot's
+corner stays. Where both can go, their edges are lines and the records tie them
+(`tied`), they do, and that was the cause of
 `two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract`. It does
 not change this row.
+
+**Curves are left out too.** Two that touch at a point and are joined there touch
+inside both, and nothing names it: a union of a plate cut tangent to a hole's rim
+then refuses as `UnrecordedContact`. The same missing record is what this row needs.
 
 **So the cure here is a record.** The body of `a, s` holds the whole edge with the
 slot's corners on it, so a boolean can record such a touch. In `s, a` the join would
