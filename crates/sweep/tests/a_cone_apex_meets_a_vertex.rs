@@ -773,3 +773,28 @@ fn the_body_two_tipped_cones_share_is_embedded() {
         );
     }
 }
+
+/// **Two parts of a cone glued along their half-planes refuse by name at
+/// the apex**, in both orders: the edges of the glued half-planes that the
+/// record puts on the other part bound the cone's fans, which have no
+/// tangent plane to read them in.
+#[test]
+fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
+    let quarter = |turn: f64| {
+        let profile = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
+        let part = revolved_about_y(
+            profile.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+            Revolution::Partial(turn),
+            tol(),
+        );
+        finished("a cone's quarter", part, tol())
+    };
+    let (a, b) = (quarter(PI / 2.0), quarter(-PI / 2.0));
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let refused = union(a, b, tol()).unwrap_err();
+        assert!(
+            matches!(refused.kind(), topo::BooleanErrorKind::VertexPairAtConeApex),
+            "{refused:?}"
+        );
+    }
+}

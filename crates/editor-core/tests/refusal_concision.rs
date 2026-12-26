@@ -218,7 +218,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
     let diag = Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band,
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     // An in-band margin with every digit a real one carries: the
@@ -848,6 +848,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 a_vertex: VertexKey::default(),
                 b_vertex: VertexKey::default(),
                 why: topo::LineUnread::Unplaced,
+            },
+        ),
+        (
+            "LineMaterialUnread (edge by line)",
+            BooleanError::LineMaterialUnread {
+                a_vertex: VertexKey::default(),
+                b_vertex: VertexKey::default(),
+                why: topo::LineUnread::EdgeByLine,
             },
         ),
         (

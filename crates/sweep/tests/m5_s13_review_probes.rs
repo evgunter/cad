@@ -121,7 +121,7 @@ fn probe_exact_tangency_from_inside_refuses_typed() {
     };
     assert_eq!(
         diag.predicate,
-        Some(topo::BooleanOpsRead::SphereExtentGap.erased())
+        topo::BooleanOpsRead::SphereExtentGap.erased()
     );
     assert!(
         !diag.margin.is_invalid(),

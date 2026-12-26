@@ -458,10 +458,7 @@ fn a_big_arc_tells_two_short_sides_apart_by_its_bulge() {
         got[0].clone()
     };
     assert_eq!(refusal(0.3), "built");
-    assert_eq!(
-        refusal(3.0),
-        r#"refused by Some(Some("sweep::WrapRead::Bulge"))"#
-    );
+    assert_eq!(refusal(3.0), r#"refused by Some("sweep::WrapRead::Bulge")"#);
     assert_eq!(refusal(40.0), "refused by None");
 }
 
