@@ -52,3 +52,26 @@ The tori are regions of their own again and the row passes at its pins, or it
 is shown why the wider pads are right for the body as it is now built.
 
 Found by SECT (PR 11177's slow rows).
+
+## Shown
+
+The partition, printed on both trees (branch `borders/tori-are-regions-again`):
+
+| Tree | Quadrature faces | Regions |
+|---|---|---|
+| `df475323ee2`, before | 12 of 16 | two: the far torus, the top face and one half of the end-edge torus's wall, 5 faces; the home torus, the end cap and the wall's other half, 7 faces |
+| `c39d9e4881`, main | 8 of 12 | one, of all 8, read about one point |
+
+The end-edge torus's wall was two faces, one meeting each plane, and is now one
+that meets both, each along a spiric. A spiric's vector area does not read, so
+the faces on its two sides were one region, and the wall joined all that the
+end cap touches to all that the top face touches. The partition did as it was
+written.
+
+A spiric states the plane that it lies in, so two faces that meet along it can
+be read about two points of that plane with nothing left between them but
+rounding. `topo::props`' `References` ("Cut where an edge states its plane")
+now cuts a long region there. The pads
+are then within 1.00001 times of each other, and the widest is 3.39e-5: less
+than the 8.55e-5 before PR 10527, because the top face is read about a point of
+its own plane.
