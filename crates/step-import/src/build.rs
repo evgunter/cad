@@ -1335,7 +1335,10 @@ impl<'a> SharedBeside<'a> {
     }
 
     /// The edge on the first of the curves it lies on that the run reads the
-    /// walls to share; `None` where the run reads that they share none of
+    /// walls to share, or on the circle that they cross in as two cones about
+    /// one axis, wherever it is printed: the two meet in no other curve on
+    /// those nappes, so the edge misses it and the file is told by how much.
+    /// `None` where the run reads that they share none of
     /// them.
     ///
     /// # Errors
@@ -1343,7 +1346,14 @@ impl<'a> SharedBeside<'a> {
     /// The first left undecided, where none is read; the printed edge off
     /// the one that is.
     fn holding_the_edge(&self, band: geom_core::Band) -> Result<Option<Chosen>, StepImportError> {
-        self.first(self.on.iter(), band)
+        if let Some(chosen) = self.first(self.on.iter(), band)? {
+            return Ok(Some(chosen));
+        }
+        let cones = |c: &&Candidate<'_>| {
+            c.curve.kind() == geom_brep::CurveKind::ConesCircle
+                && matches!(c.curve.read(band), Ok(Some(_)))
+        };
+        self.first(self.off.iter().filter(cones), band)
     }
 
     /// The edge on the first of `curves` that `band` reads the walls to
@@ -4294,6 +4304,93 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// **A curve left undecided does not hide one that is read, and is the
+    /// answer where none is**: two bends of one size turned by 3 ε from each
+    /// other about the pipe they both run into, whose planes are too near one
+    /// to say where the circle they share stands, though they share it where
+    /// it is printed; and a bend against a ball 3 ε wider than its tube.
+    ///
+    /// Mutants: the search ended by the first undecided; the undecided
+    /// dropped.
+    #[test]
+    fn an_undecided_curve_ends_no_search_and_is_the_answer_where_none_is_read() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let hair = 3.0 * eps_band.zero();
+        let file = FileBand::new(eps_band.zero(), tol).unwrap();
+        let (bend, _) = bend_and_ball(0.0);
+        let toward = Vec3::new(hair.cos(), hair.sin(), 0.0);
+        let turned = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin() + toward,
+                Vec3::unit_z().cross(toward),
+                -toward,
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.25, tol),
+        };
+        let wider = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.25 + hair, tol),
+        };
+        let spec = arc_edge(0.0, 0.25);
+        let read = |other: &Surface<f64>| {
+            [(&bend, other), (other, &bend)].map(|walls| {
+                let mut unread = Unread::of(7, file);
+                on_a_shared_curve(&spec, walls, eps_band, &mut unread)
+            })
+        };
+        for on in read(&turned) {
+            assert!(
+                matches!(on, Ok(Some((Description::SharedRow, _)))),
+                "{on:?}"
+            );
+        }
+        for on in read(&wider) {
+            let Err(StepImportError::BuildEscalated { source, .. }) = on else {
+                panic!("undecided, got {on:?}");
+            };
+            let margin = geom_core::test_support::upper(source.margin);
+            assert!((0.9 * hair..1.1 * hair).contains(&margin), "{margin}");
+        }
+    }
+
+    /// **An edge printed off the circle that two cones cross in is told how
+    /// far it misses**, by a hair or by far, where the section of two cones on
+    /// one axis would only march.
+    #[test]
+    fn an_edge_off_the_circle_of_two_cones_is_told_its_miss() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let file = FileBand::new(eps_band.zero(), tol).unwrap();
+        let cone = |apex: f64, up: f64| Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, apex),
+                Vec3::unit_z() * up,
+                Vec3::unit_x(),
+            ),
+            slope: geom::ConeSlope::fixture_half_angle(0.25_f64.atan()),
+        };
+        // Both are 0.25 from the axis at the origin.
+        let (up, down) = (cone(-1.0, 1.0), cone(1.0, -1.0));
+        for off in [0.0, 40.0 * eps_band.zero(), 0.01] {
+            for walls in [(&up, &down), (&down, &up)] {
+                let mut unread = Unread::of(7, file);
+                let on = on_a_shared_curve(&arc_edge(off, 0.25), walls, eps_band, &mut unread);
+                if off == 0.0 {
+                    assert!(
+                        matches!(on, Ok(Some((Description::Intersection, _)))),
+                        "{on:?}"
+                    );
+                } else {
+                    assert!(
+                        matches!(&on, Err(refused) if is_printed_miss(refused)),
+                        "{off}: {on:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// **Every arc of one printed circle takes one curve, however unequal the
