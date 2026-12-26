@@ -1,0 +1,89 @@
+== offset fit
+fit, a sample: n=101 steps 16..9706  p10 24.2 us  p50 28.1 us  p90 275 us  max 1.31 ms  p90/p10 11.4  max/p10 54  whole cap p50 461 ms p90 4.51 s max 21.5 s
+    least 19.9 us [f64] 16 steps, 319 us, answer, offd_r1_probes::moved_together_outward_every_edge_leaves_the_fits_windows, {'peak_cap': 2304, 'rounds': 1, 'peak': 16}
+    most  1.31 ms [f64] 5034 steps, 6.6 s, cap, encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row, {'peak_cap': 2304, 'rounds': 9, 'peak': 2025}
+  a round, a sample of its grid: n=256 steps 16..3569  p10 26.1 us  p50 122 us  p90 312 us  max 1.51 ms  p90/p10 12.0  max/p10 58
+  the interpolation, a sample: n=256 steps 16..3569  p10 1.07 us  p50 1.89 us  p90 2.99 us  max 7.11 us  p90/p10 2.8  max/p10 7
+  the certificate, a sample: n=256 steps 16..3569  p10 24 us  p50 120 us  p90 311 us  max 1.51 ms  p90/p10 13.0  max/p10 63
+  certificate share 0.9963425593748539  meters (before any sample) 634 ms of 24.2 s  re-certified, no cap 1.76 s 170
+== embedding
+embedding question, a pair settled: n=2345 steps 1..65536  p10 62.2 us  p50 745 us  p90 2.53 ms  max 60.7 ms  p90/p10 40.6  max/p10 975  whole cap p50 48.9 s p90 166 s max 3.98e+03 s
+    least 7.12 us [Interval] 31 steps, 221 us, cap, self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask, {'faces': 10, 'curved': 0, 'spline': 0, 'controls': 0, 'candidates': 31, 'splits': 0}
+    most  60.7 ms [f64] 16 steps, 971 ms, holds, self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end, {'faces': 1, 'curved': 1, 'spline': 1, 'controls': 6, 'candidates': 1, 'splits': 15}
+  its walk alone, a pair settled: n=2345 steps 1..65536  p10 48.3 us  p50 487 us  p90 1.74 ms  max 15.8 ms  p90/p10 36.0  max/p10 328  whole cap p50 31.9 s p90 114 s max 1.04e+03 s
+    least 20.7 ns [Interval] 31 steps, 641 ns, cap, self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask, {'visited': 0, 'deepest': 0}
+    most  15.8 ms [f64] 16 steps, 253 ms, , self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end, {'visited': 31, 'deepest': 7}
+  its walk alone, a pair visited: n=2328 steps 1..110736  p10 35.1 us  p50 408 us  p90 1.18 ms  max 38.4 ms  p90/p10 33.5  max/p10 1094
+    least 17.9 us [f64] 975 steps, 17.5 ms, found, self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds, {'visited': 975, 'deepest': 40}
+    most  38.4 ms [f64] 1 steps, 38.4 ms, found, self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded, {'visited': 1, 'deepest': 0}
+  its walk less its nested searches, a pair visited: n=2328 steps 1..110736  p10 35 us  p50 394 us  p90 963 us  max 14.7 ms  p90/p10 27.5  max/p10 420
+    least 17.6 us [f64] 975 steps, 17.5 ms, found, self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds, {'visited': 975, 'deepest': 40}
+    most  14.7 ms [Interval] 1 steps, 36.4 ms, found, self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded, {'visited': 1, 'deepest': 0}
+  one pair: n=876683 steps 1..1  p10 795 ns  p50 51.7 us  p90 775 us  max 141 ms  p90/p10 974.3  max/p10 177904
+    least 50.5 ns [embedding.walk] 1 steps, 50.5 ns, , self_intersection_proves_injectivity::every_drum_of_the_ring_family_holds_in_every_pose, {'ka': 0, 'kb': 0, 'ca': 0, 'cb': 0, 'same': 0, 'depth': 13}
+    most  141 ms [embedding.walk] 1 steps, 141 ms, , self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end, {'ka': 6, 'kb': 6, 'ca': 6, 'cb': 6, 'same': 0, 'depth': 0}
+  total 581 s the walk 402 s nested in the walk 21.3 s asks 179 s
+     by_feet: 85.8 s = 14.8%
+     boundary_run: 36.5 s = 6.3%
+     head_to: 12.8 s = 2.2%
+     WITHIN: 8.18 s = 1.4%
+     bisect@curves/on_carrier.rs:1057: 5.13 s = 0.9%
+     part_to_face: 4.33 s = 0.7%
+     counter@ssi/certify.rs:1339: 2.3 s = 0.4%
+     bracket.walk: 1.74 s = 0.3%
+     trim_run: 1.49 s = 0.3%
+     bisect@pieced_arc.rs:136: 1.43 s = 0.2%
+     bisect@pieced_arc.rs:206: 1.27 s = 0.2%
+     CONTACT_PIECES: 977 ms = 0.2%
+     copy_misses: 917 ms = 0.2%
+     END_READINGS: 632 ms = 0.1%
+  pairs by the carriers of their faces
+     (1, 1) : n=99261 steps 1..1  p10 1.24 us  p50 246 us  p90 1.96 ms  max 137 ms  p90/p10 1578.7  max/p10 110010
+     (0, 2) : n=120189 steps 1..1  p10 2.87 us  p50 121 us  p90 1.31 ms  max 52 ms  p90/p10 455.6  max/p10 18133
+     (0, 4) : n=96724 steps 1..1  p10 1.24 us  p50 171 us  p90 1.32 ms  max 35.3 ms  p90/p10 1068.8  max/p10 28612
+     (0, 1) : n=123216 steps 1..1  p10 1.1 us  p50 127 us  p90 1.23 ms  max 19.8 ms  p90/p10 1121.2  max/p10 17990
+     (0, 6) : n=15612 steps 1..1  p10 2.07 us  p50 852 us  p90 10.3 ms  max 53.6 ms  p90/p10 5007.2  max/p10 25942
+     (0, 0) : n=169434 steps 1..1  p10 561 ns  p50 25.9 us  p90 108 us  max 42.8 ms  p90/p10 192.5  max/p10 76238
+     (0, 3) : n=48496 steps 1..1  p10 622 ns  p50 71.8 us  p90 1.45 ms  max 14.4 ms  p90/p10 2332.9  max/p10 23168
+     (6, 6) : n=109557 steps 1..1  p10 718 ns  p50 20.8 us  p90 111 us  max 141 ms  p90/p10 154.6  max/p10 197016
+     (1, 4) : n=60638 steps 1..1  p10 1.07 us  p50 238 us  p90 442 us  max 9.61 ms  p90/p10 412.5  max/p10 8976
+     (3, 3) : n=8657 steps 1..1  p10 679 ns  p50 180 us  p90 477 us  max 23 ms  p90/p10 702.2  max/p10 33906
+     (1, 2) : n=4701 steps 1..1  p10 1.12 us  p50 289 us  p90 995 us  max 51.1 ms  p90/p10 886.2  max/p10 45526
+     (2, 3) : n=7216 steps 1..1  p10 1.07 us  p50 286 us  p90 417 us  max 14.7 ms  p90/p10 390.6  max/p10 13796
+== volume
+refining, a unit: n=28 steps 384..2167200  p10 77.2 ns  p50 505 ns  p90 1.11 us  max 2.71 us  p90/p10 14.4  max/p10 35  whole cap p50 32.3 s p90 70.9 s max 174 s
+    least 70.6 ns [f64] 2167200 steps, 153 ms, answer, a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut, {'faces': 6, 'steps': 4}
+    most  2.71 us [f64] 549376 steps, 1.49 s, answer, a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves, {'faces': 8, 'steps': 4}
+the reading (round 0, not charged), a unit: n=2004 steps 96..5849088  p10 850 ns  p50 1.16 us  p90 2.31 us  max 25.1 us  p90/p10 2.7  max/p10 29  whole cap p50 74.3 s p90 148 s max 1.6e+03 s
+    least 4.68 ns [f64] 212656 steps, 995 us, , a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned, {'faces': 6}
+    most  25.1 us [Interval] 144 steps, 3.61 ms, , self_intersection_proves_injectivity::a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds, {'faces': 4}
+  lane quad@props/quad/rotational.rs:2180: n=3918 steps 96..293920  p10 255 ns  p50 395 ns  p90 602 ns  max 7.01 us  p90/p10 2.4  max/p10 28
+    least 0.0345 ns [] 76656 steps, 2.65 us, floor, a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned, {}
+    most  7.01 us [] 192 steps, 1.35 ms, cap, shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size, {}
+  lane quad@props/quad/rotational.rs:2415: n=4680 steps 96..76752  p10 255 ns  p50 394 ns  p90 744 ns  max 2.86 us  p90/p10 2.9  max/p10 11
+    least 0.136 ns [] 76656 steps, 10.4 us, floor, a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned, {}
+    most  2.86 us [] 96 steps, 275 us, open, self_intersection_proves_injectivity::a_nodes_corners_hold, {}
+  lane quad@props/quad/rotational/torus_cover.rs:188: n=50 steps 384..3136  p10 48.8 ns  p50 388 ns  p90 448 ns  max 485 ns  p90/p10 9.2  max/p10 10
+    least 42.9 ns [] 384 steps, 16.5 us, floor, shell7_seam_corner::a_partial_two_arc_torus_hollows_to_its_measured_volume, {}
+    most  485 ns [] 3136 steps, 1.52 ms, open, self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame, {}
+  lane quad@props/quad/trimmed.rs:3513: n=301 steps 13280..1578624  p10 75.4 ns  p50 198 ns  p90 272 ns  max 1.05 us  p90/p10 3.6  max/p10 14
+    least 55.8 ns [] 81700 steps, 4.56 ms, open, a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut, {}
+    most  1.05 us [] 1578624 steps, 1.66 s, cap, encl_curved_loft_shell::a_moved_curved_fitted_cap_builds_where_its_fit_certifies, {}
+  lane quad@props/spiric.rs:635: n=72 steps 736..317440  p10 328 ns  p50 484 ns  p90 541 ns  max 684 ns  p90/p10 1.6  max/p10 2
+    least 178 ns [] 4960 steps, 880 us, cap, shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows, {}
+    most  684 ns [] 1472 steps, 1.01 ms, cap, self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame, {}
+  readings with no unit at all: 10452 in 5.53 s most 226 ms
+  total volume.reading 27 s 12456
+  total volume.refine 12.3 s 12349
+  total volume.settle 6.54 s 12414
+  total volume.references 832 ms 12456
+  total volume.rederive 6.53 s 10353
+  a face, a unit: n=4507 steps 96..1578624  p10 332 ns  p50 554 ns  p90 1 us  max 20.5 us  p90/p10 3.0  max/p10 62
+    least 1.31 ns [f64] 52896 steps, 69.5 us, , a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned, {'k': 1, 'controls': 0, 'edges': 4}
+    most  20.5 us [f64] 1856 steps, 38.1 ms, , encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row, {'k': 6, 'controls': 9, 'edges': 4}
+     nested quad@props/quad/trimmed.rs:3513: 17.5 s
+     nested quad@props/quad/rotational.rs:2180: 414 ms
+     nested quad@props/spiric.rs:635: 260 ms
+     nested quad@props/quad/rotational/torus_cover.rs:188: 4.23 ms
+     nested PAIR_VISITS: 1.27 ms
+     nested counter@spline_trim/side.rs:1101: 935 us
