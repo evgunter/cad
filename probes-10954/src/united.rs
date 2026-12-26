@@ -115,11 +115,17 @@ fn other(label: &str, v: Vec<(geom_core::Point2<f64>, f64)>, q: Rod, t: f64) {
 fn main() {
     let which = std::env::args().nth(1).unwrap_or_default();
     let x = [1.0, 0.0, 0.0];
+    let spin = std::env::args().nth(2).map_or(0.7, |a| a.parse().unwrap());
     let base = Rod { s: [0.005, 0.0, 0.0], d: x, r: 0.0025, len: 0.030 };
     match which.as_str() {
         "base" => ring_rod("base", base, 0.001, 0.7, ""),
-        "off" => ring_rod("off centre+height", Rod { s: [0.005, 0.0011, 0.003], ..base }, 0.001, 0.7, ""),
-        "tilt" => ring_rod("tilted", Rod { s: [0.012, -0.012, 0.001], d: unit([0.5, 1.0, 0.1]), r: 0.0025, len: 0.030 }, 0.001, 0.4, ""),
+        "off" => ring_rod("off centre+height", Rod { s: [0.005, 0.0011, 0.003], ..base }, 0.001, spin, ""),
+        "tilt" => ring_rod("tilted", Rod { s: [0.012, -0.012, 0.001], d: unit([0.5, 1.0, 0.1]), r: 0.0025, len: 0.030 }, 0.001, spin, ""),
+        "lean" => for lean in [0.0, 0.02, 0.1, 0.3, 0.5] { for z in [0.0, 0.001] {
+            let d = unit([lean, 1.0, 0.0]);
+            // Its axis meets the spine's circle's point (20 mm, 0, z).
+            ring_rod(&format!("lean {lean} z {z}"), Rod { s: [R - 0.013 * d[0], -0.013 * d[1], z], d, r: 0.0025, len: 0.026 }, 0.001, spin, "turn");
+        } },
         "thin" => ring_rod("thin", base, 0.00005, 0.7, ""),
         "thick" => ring_rod("thick", base, 0.0022, 0.7, ""),
         "step" => ring_rod("step", base, 0.001, 0.7, "step"),
