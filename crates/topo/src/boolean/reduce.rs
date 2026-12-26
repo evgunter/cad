@@ -759,10 +759,10 @@ pub(super) struct UnsupportedPair {
 pub(super) enum PairGap {
     /// No arm reads the first face's kind.
     Kind,
-    /// The first is a screw's wall, and the second crosses it in a way that
+    /// The first is a screw's wall, and the second meets it in a way that
     /// no arm reads, or is not told to keep off it
     /// ([`geom_brep::screw_stand::ScrewStand`]).
-    ScrewCrosses,
+    Screw(super::ScrewMeets),
     /// Whether it does is in band.
     ScrewUndecided(geom_core::Indeterminate),
 }
@@ -901,12 +901,11 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                     let wall = body.proven_face(face).expect_described();
                     match screw_stand(wall, other.proven_face(other_face).expect_described(), band)
                     {
-                        Some(Ok(
-                            ScrewStand::Clear | ScrewStand::Row { .. } | ScrewStand::Columns(_),
-                        )) => continue,
-                        Some(Ok(
-                            stand @ (ScrewStand::Along | ScrewStand::Crosses | ScrewStand::Untold),
-                        )) => {
+                        Some(Ok(ScrewStand::Clear | ScrewStand::Row { .. })) => continue,
+                        Some(Ok(stand @ ScrewStand::Columns(_))) if !stand.at_a_corner() => {
+                            continue;
+                        }
+                        Some(Ok(stand)) => {
                             use super::screw_parts::{Part, screw_heights};
                             let part = (other, Part::Face(other_face));
                             match screw_heights((body, face), part, band) {
@@ -917,7 +916,16 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                                 Ok(Heights::Touch) if !matches!(stand, ScrewStand::Along) => {
                                     continue;
                                 }
-                                Ok(Heights::Touch | Heights::Shared) => PairGap::ScrewCrosses,
+                                Ok(Heights::Touch | Heights::Shared) => {
+                                    PairGap::Screw(match stand {
+                                        ScrewStand::Along => super::ScrewMeets::Along,
+                                        ScrewStand::Columns(_) => super::ScrewMeets::Corner,
+                                        ScrewStand::Untold => super::ScrewMeets::Unread,
+                                        ScrewStand::Crosses
+                                        | ScrewStand::Clear
+                                        | ScrewStand::Row { .. } => super::ScrewMeets::Crosses,
+                                    })
+                                }
                                 Err(diag) => PairGap::ScrewUndecided(diag),
                             }
                         }
@@ -991,7 +999,7 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     })? {
         let site = match p.why {
             PairGap::Kind => super::PairRefusalSite::OperandGate,
-            PairGap::ScrewCrosses => super::PairRefusalSite::ScrewStand,
+            PairGap::Screw(meets) => super::PairRefusalSite::ScrewStand(meets),
             PairGap::ScrewUndecided(diag) => {
                 return Err(BooleanError::Escalated(AskedReading::of_screw_stand(diag)));
             }
@@ -5425,21 +5433,67 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
     Ok(known)
 }
 
-/// The column of the chart of `wall`, a face of `y`, that its boundary edge
-/// `edge` is; `None` where it is none.
-fn column_of<T: Decide>((y, wall): (&Body<T>, FaceKey), edge: EdgeKey) -> Option<T> {
+/// Which line of the chart of `wall`, a face of `y`, its boundary edge `edge`
+/// is; `None` where it is none.
+fn chart_line_of<T: Decide>(
+    (y, wall): (&Body<T>, FaceKey),
+    edge: EdgeKey,
+) -> Option<geom_brep::ChartLine<T>> {
     let of = y.proven_edge(edge);
     [of.record().he_plus, of.record().he_minus]
         .into_iter()
         .filter(|&h| y.face_of_half_edge(h) == Some(wall))
         .filter_map(|h| y.pcurve(h))
         .find_map(|row| match row.pcurve() {
-            geom_brep::Pcurve::IsoLine { line, .. }
-                if line.axis == geom_brep::ssi::ChartAxis::U =>
-            {
-                Some(line.value)
-            }
+            geom_brep::Pcurve::IsoLine { line, .. } => Some(*line),
             _ => None,
+        })
+}
+
+/// The column of the chart of `wall`, a face of `y`, that its boundary edge
+/// `edge` is; `None` where it is none.
+fn column_of<T: Decide>(of: (&Body<T>, FaceKey), edge: EdgeKey) -> Option<T> {
+    chart_line_of(of, edge)
+        .filter(|line| line.axis == geom_brep::ssi::ChartAxis::U)
+        .map(|line| line.value)
+}
+
+/// **Where `edge` of `x`, a row of a screw's wall, meets `cylinder`, one about
+/// the screw's axis**: on the wall's columns there, and nowhere else. `None`
+/// for any other edge or surface.
+///
+/// The row stands off the turn that the columns are placed by, by what the
+/// turn's spline is, and it comes to the cylinder at a slant: its own
+/// crossing may be many times as far along it from the column's end. The
+/// columns are the section's curves, so the row meets the cylinder at their
+/// ends, which are on both to within the band ([`column_on`]).
+///
+/// [`column_on`]: geom_brep::screw_stand::column_on
+fn row_meetings<T: Decide>(
+    (x, edge): (&Body<T>, EdgeKey),
+    cylinder: &geom::Surface<T>,
+    band: Band,
+) -> Option<Vec<Point3<T>>> {
+    use geom_brep::screw_stand::{ScrewStand, column_on, screw_stand};
+    let of = x.proven_edge(edge);
+    [of.record().he_plus, of.record().he_minus]
+        .into_iter()
+        .filter_map(|h| x.face_of_half_edge(h))
+        .find_map(|f| {
+            let wall = x.proven_face(f).expect_described();
+            wall.screw()?;
+            let row = chart_line_of((x, f), edge)
+                .filter(|line| line.axis == geom_brep::ssi::ChartAxis::V)?;
+            let Some(Ok(ScrewStand::Columns(columns))) = screw_stand(wall, cylinder, band) else {
+                return None;
+            };
+            let chart = wall.spline_chart()?;
+            (columns.iter())
+                .map(|c| {
+                    let on = column_on(wall, c.u, cylinder, band) == Some(true);
+                    on.then(|| chart.eval(c.u, row.value))
+                })
+                .collect()
         })
 }
 
@@ -5509,7 +5563,8 @@ fn column_meetings<T: geom::StoresFoot>(
         let whole = column.knot_values().domain();
         for over in parts.unwrap_or(vec![whole]) {
             // The part alone, so that no more of the column is bounded.
-            let Some(part) = part_of(&column, over) else {
+            let ends = over.0.point_value().zip(over.1.point_value());
+            let Some(part) = ends.and_then(|ends| column.cut_to(ends).ok()) else {
                 return Err(unread());
             };
             let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(part));
@@ -5544,27 +5599,6 @@ fn column_meetings<T: geom::StoresFoot>(
         }
     }
     Ok(None)
-}
-
-/// `curve` between two of its parameters, as a spline of its own on the same
-/// parameter; `None` where they are not points of its domain in order.
-fn part_of<T: Decide>(
-    curve: &geom::NurbsCurve3<T>,
-    (from, to): (T, T),
-) -> Option<geom::NurbsCurve3<T>> {
-    let (from, to) = (from.point_value()?, to.point_value()?);
-    let (start, stop) = curve.knot_values().domain();
-    let (start, stop) = (start.point_value()?, stop.point_value()?);
-    let tail = if from > start {
-        curve.split_at(from).ok()?.1
-    } else {
-        curve.clone()
-    };
-    if to < stop {
-        Some(tail.split_at(to).ok()?.0)
-    } else {
-        Some(tail)
-    }
 }
 
 /// A meeting of an edge's inside with a chart.
@@ -7471,25 +7505,44 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     } else {
         VertexFaceRead::Curved
     };
-    let answer = spline_cross(
-        (x, x_is, edge_key),
-        (face, surface),
-        (carrier, Some(net), params),
-        super::EdgeCarrierSite::CurvedCrossing,
-        band,
-    )?;
-    let (inside, complete) = inside_crossings(&answer);
-    if covered && inside > 0 {
-        return Err(frontier());
-    }
-    let SplineRead { verdict, refusal } = spline_verdict(
-        (x, x_is, edge_key),
-        (y, face, surface),
-        (carrier, params, EdgeEnds::of(x_is, (face, side), [u, v])),
-        answer,
-        band,
-        &|asked| asked.at(x_is, face, edge_key),
-    )?;
+    let known = if covered {
+        None
+    } else {
+        row_meetings((x, edge_key), surface, band)
+    };
+    let (inside, complete, SplineRead { verdict, refusal }) = if let Some(known) = known {
+        let span = geom_brep::curve_pair::Span::new(carrier, params);
+        let (inside, verdict) = on_known_points((y, face), (carrier, &span), &known, band, || {
+            BooleanError::CurvedBooleanUnsupported {
+                operand: x_is.other(),
+                face,
+                kind: surface.kind(),
+            }
+        })?;
+        let refusal = None;
+        (inside, true, SplineRead { verdict, refusal })
+    } else {
+        let answer = spline_cross(
+            (x, x_is, edge_key),
+            (face, surface),
+            (carrier, Some(net), params),
+            super::EdgeCarrierSite::CurvedCrossing,
+            band,
+        )?;
+        let (inside, complete) = inside_crossings(&answer);
+        if covered && inside > 0 {
+            return Err(frontier());
+        }
+        let read = spline_verdict(
+            (x, x_is, edge_key),
+            (y, face, surface),
+            (carrier, params, EdgeEnds::of(x_is, (face, side), [u, v])),
+            answer,
+            band,
+            &|asked| asked.at(x_is, face, edge_key),
+        )?;
+        (inside, complete, read)
+    };
     match verdict {
         SpanVerdict::Pierce { t, p, at } => {
             return Ok(CurvedEvent::Pierce {
@@ -7564,6 +7617,42 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         return Err(frontier());
     }
     Placement::undeclared_no_interior(ends).ok_or_else(frontier)
+}
+
+/// **A span's event against a face whose carrier it meets at `known` points
+/// alone** ([`row_meetings`]): how many of them are inside the span, and the
+/// first that the face holds, as [`spline_verdict`] answers it.
+fn on_known_points<T: crate::props::AtRestPolicy>(
+    (y, face): (&Body<T>, FaceKey),
+    (carrier, span): (&geom::Curve3<T>, &geom_brep::curve_pair::Span<'_, T>),
+    known: &[Point3<T>],
+    band: Band,
+    unread: impl Fn() -> BooleanError,
+) -> Result<(usize, SpanVerdict<T>), BooleanError> {
+    use geom_brep::curve_pair::Hit;
+    let (mut inside, mut verdict) = (0, SpanVerdict::NoInterior);
+    for &point in known {
+        let on = span
+            .contact(point, span.params().0, band)
+            .map_err(|refusal| {
+                AskedReading::of_division_point(&refusal).map_or_else(&unread, AskedReading::raise)
+            })?;
+        let Some(Hit::On { t, .. }) = on else {
+            continue;
+        };
+        inside += 1;
+        let p = carrier.eval(t);
+        match place_crossing(y, face, p, None, band)? {
+            Placed::Out | Placed::OffNappe => {}
+            Placed::At(at, margin) if matches!(verdict, SpanVerdict::NoInterior) => {
+                let at = StandsOn::landed(at, margin, MintedBy::Crossing)?;
+                verdict = SpanVerdict::Pierce { t, p, at };
+            }
+            Placed::At(..) => {}
+            Placed::Unplaced | Placed::NappeGap(_) => return Ok((inside, SpanVerdict::Unsettled)),
+        }
+    }
+    Ok((inside, verdict))
 }
 
 /// Where a crossing of a curved face's carrier stands against the face

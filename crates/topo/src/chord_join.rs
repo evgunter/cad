@@ -3778,7 +3778,7 @@ const END_ROUNDINGS: f64 = 64.0;
 
 /// **The arc of `net`, `carrier`'s, over `[lo, hi]`, cut from its bits**:
 /// the net split at each end inside its domain
-/// ([`geom::NurbsCurve3::split_at`], which keeps the parent's parameter),
+/// ([`geom::NurbsCurve3::cut_to`], which keeps the parent's parameter),
 /// so the arc is the carrier's own net over the interval and every reader
 /// of the chord reads only that. With it, the ends it was cut at.
 ///
@@ -3803,8 +3803,6 @@ fn cut_arc<T: Decide>(
     (carrier, net): (&geom::Curve3<T>, &geom::NurbsCurve3<T>),
     (lo, hi): (T, T),
 ) -> Option<(geom::NurbsCurve3<T>, (T, T))> {
-    let (d0, d1) = net.knot_values().domain();
-    let (e0, e1) = (d0.point_value()?, d1.point_value()?);
     let knots: Vec<f64> = (net.knot_values().breakpoints())
         .map(|k| k.point_value())
         .collect::<Option<_>>()?;
@@ -3833,14 +3831,7 @@ fn cut_arc<T: Decide>(
         })
     };
     let ((lo, a), (hi, b)) = (at(lo)?, at(hi)?);
-    let mut piece = net.clone();
-    if a > e0 {
-        piece = piece.split_at(a).ok()?.1;
-    }
-    if b < e1 {
-        piece = piece.split_at(b).ok()?.0;
-    }
-    Some((piece, (lo, hi)))
+    Some((net.cut_to((a, b)).ok()?, (lo, hi)))
 }
 
 /// **A section segment's chord curve**: the curve both of its chords
