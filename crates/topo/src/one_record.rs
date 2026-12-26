@@ -117,6 +117,42 @@ impl OneRecord {
     }
 }
 
+/// **The edges a merge's act took the curves of**, each with the
+/// description it would rest by. While this is held, each such edge has no
+/// carrier by type ([`crate::null::NoCarrier::Withheld`]): nothing can read
+/// how it was described. [`Body::settle_withheld`] consumes it, at the end
+/// of its class's surgery and before any gate: the merge records a curved
+/// run's refusing gate as a skip, so a gate that met one of these would
+/// lose a merge and say nothing of why.
+#[must_use = "each edge is gone after the surgery or refuses: settle it"]
+#[derive(Clone, Debug)]
+pub(crate) struct Withheld<T: Real> {
+    edges: Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)>,
+}
+
+impl<T: Real> Default for Withheld<T> {
+    fn default() -> Self {
+        Self { edges: Vec::new() }
+    }
+}
+
+impl<T: Real> Withheld<T> {
+    /// The edges a re-chart withheld.
+    pub(crate) fn of(edges: Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)>) -> Self {
+        Self { edges }
+    }
+
+    /// Whether the act withheld none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.edges.is_empty()
+    }
+
+    /// The edges, to be settled.
+    pub(crate) fn into_edges(self) -> Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)> {
+        self.edges
+    }
+}
+
 /// **Whether two faces of one carrier have charts facing one way**,
 /// given whether their material sides agree and each face's sense, which
 /// turns its material side to its chart's normal: they face one way
@@ -1253,6 +1289,11 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// - a collapsed edge's chart arm (`geom_brep::EnvelopeRead::MapResidual`,
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
     ///   rounding the class's residual does not hold;
+    /// - an edge left between two faces of one spline record: no image is
+    ///   derived on a spline chart, so it is certified by the image it had
+    ///   on the record it leaves, where that lies on the kept one, or
+    ///   refuses. A merge does not ask this of it here
+    ///   ([`Body::one_record_before_surgery`]);
     /// - a carried edge's new pair, read again whole: its transversality
     ///   at the interior samples, a tangent edge's touch and orientation,
     ///   the uniqueness tube, and a spline carrier's composite;
