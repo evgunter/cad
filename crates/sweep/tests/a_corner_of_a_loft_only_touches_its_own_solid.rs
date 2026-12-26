@@ -2,7 +2,8 @@
 //! with the op's own records** (tier 3′): a pocket's corner on a pocket, a
 //! pocket's corner on the bottom, and a joined solid's corner on another
 //! corner of it. Each edge of the corner but the caps' is a spline beside a
-//! spline wall, whose tangent planes the census does not read
+//! spline wall, and runs along the line that its two walls' tangent planes
+//! share, read at the edge's image on each
 //! (`topo`'s `link/README.md`, "A spline edge's direction").
 //!
 //! Red where such an edge is given no direction (undecided).

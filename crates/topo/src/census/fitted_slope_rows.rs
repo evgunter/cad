@@ -106,8 +106,9 @@ fn keel() -> Keel {
     }
 }
 
-/// The floor on side `side` as a net: the arc of radius `radius` about
-/// `centre` along the keel, swept up the floor from the keel's height.
+/// The floor on side `side` as a net: the arc of radius `radius` that the
+/// keel is on, sagging (`sign` positive) or arching, swept up the floor and
+/// some way past both of its edges, which the arc leaves its ends' line by.
 // bounds: at-rest — the validator the rows read, at its own bound
 fn net_floor<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     side: f64,
@@ -127,7 +128,7 @@ fn net_floor<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     let mut points = Vec::new();
     let mut weights = Vec::new();
     for (x, h, w) in arc {
-        for along in [0.0, WIDE] {
+        for along in [-0.2 * WIDE, 1.2 * WIDE] {
             points.push(pt(P::new(x, side * along, along) + up * h));
             weights.push(n(w));
         }
@@ -565,6 +566,55 @@ fn a_pocket_on_a_spline_floor_that_arches_inside_its_block_passes_interval() {
     a_pocket_that_arches_inside_its_block_passes::<Interval>(1, 1);
 }
 
+/// **No pocket is read the wrong way, however it is drawn**: its keel's angle
+/// and way, the slope its spline has at the ends and the stretch that holds
+/// it, and which floors are splines, from a sag of two ε, where the keel's
+/// middle hardly leaves the bottom, up. What each body does is known by how it
+/// is built. One read undecided is no wrong answer and is counted.
+#[test]
+fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("no_pocket_drawn_at_random_is_read_the_wrong_way");
+    let eps = tol().eps();
+    let least: f64 = if eps < 1e-10 { 1e-3 } else { 1e-6 };
+    let (mut wrong, mut open, mut asked) = (Vec::new(), 0, 0);
+    for case in 0..fuzz::scaled(12) {
+        let depth = eps * rng.log_uniform(2.0, 1e5);
+        // The keel sags `HALF·angle/2` under its ends.
+        let angle = (2.0 * depth / HALF).clamp(least, 0.3);
+        let nets = 1 + rng.below(2);
+        let slope = rng.log_uniform(0.1 * angle, 3.0) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let strays = 4.0 / 27.0 * slope.abs() * 2.0 * HALF;
+        let k = Keel {
+            angle,
+            slope,
+            fit: (rng.range(0.05, 0.6) * eps / strays).min(0.1),
+            nets,
+            inside: false,
+        };
+        let down = rng.below(2) == 0;
+        let (body, ties) = block::<f64>(k, down, slope, &Affine3::identity());
+        let records = crate::test_support::records(&body, ties);
+        let found = validate_pseudomanifold(&body, &records, tol())
+            .err()
+            .unwrap_or_default();
+        let decided = found
+            .iter()
+            .any(|e| matches!(e, ValidationError::BoundaryCrossesItself { .. }));
+        let undecided = !found.is_empty() && !decided;
+        asked += 1;
+        open += usize::from(undecided);
+        if !undecided && decided != down {
+            wrong.push(format!(
+                "case {case}: {k:?}, sagging: {down}, by {:.1} ε: {found:?}",
+                HALF * angle / 2.0 / eps
+            ));
+        }
+    }
+    println!("{open} of {asked} undecided");
+    assert!(wrong.is_empty(), "{}\n{}", fuzz::replay(), wrong.join("\n"));
+}
+
 /// **Two solids that meet along a spline edge are read there by their faces**
 /// (`curved_edge_at`): the solid over the two floors and the one under them
 /// share the keel and rest along it, and the solid over them with a copy of
@@ -792,8 +842,10 @@ fn an_edges_error_reads_no_sheet_inside_a_wedge_it_touches() {
 
 /// **Two voids that meet at a corner under a spline face touch there**: the
 /// upper corner of one, its top a net and its two rims there splines, and the
-/// lower corner of the other, a brick. The rims' slopes stand for their
-/// directions, since a net's normal says none.
+/// lower corner of the other, a brick. Each rim's direction is its two
+/// faces', the net's normal read at the rim's image.
+///
+/// Red where a rim beside a net is given no direction (undecided).
 #[test]
 fn two_voids_that_meet_under_a_spline_top_only_touch() {
     use super::self_touch_curved::graft_in;

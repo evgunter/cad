@@ -29069,8 +29069,11 @@ mod curved_edge_edge {
     /// edge they are not ([`super::run_sheets::keep_apart`]).
     fn keeps_apart(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey)) -> Result<(), EdgeKey> {
         let band = Band::linear(Tol::witness()).unwrap();
-        let met = super::curved::interiors_meeting(body, a, b, band, &mut PairFindings::stand_in());
-        let met = met.expect("the two edges read").expect("they share a run");
+        let mut errors = PairFindings::stand_in();
+        let met = super::curved::interiors_meeting(body, a, b, band, &mut errors);
+        let met = met
+            .unwrap_or_else(|| panic!("the two edges read: {errors:?}"))
+            .expect("they share a run");
         let one_way = super::run_one_way(body, (a, b), &met, band).expect("each runs a way");
         super::run_sheets::keep_apart(body, (a, b), one_way, band).map_err(|why| match why {
             super::WedgeRefusal::Unread(
@@ -29226,7 +29229,7 @@ mod curved_edge_edge {
         let mut places = places.to_vec();
         places.sort_by(f64::total_cmp);
         // A cubic's extra slope `s` over `h` strays `4/27·s·h`.
-        let h = 2.0 * tol.eps();
+        let h = 0.3 * tol.eps();
         let (v0, v1) = body.edge_vertices(a).unwrap();
         let [from, to] =
             [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
