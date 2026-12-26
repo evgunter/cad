@@ -844,17 +844,15 @@ how a touch is kept.
   area.** The two may be solids of one operand whose contact no record
   names, since the census records only what it could read. So where a
   solid of a result holds faces of two solids of one operand, the result
-  gate asks each flat pair of them that face each other itself
-  (`boolean/ops.rs`, `Held::joined`). A pair found to rest refuses
-  `TouchesItself`, and one that was not read `JoinedRestUnread`. That two
-  faces lie on two surfaces is no answer by itself, since the two may stay
-  within the band of each other over all of one face: it parts them only
-  where a known point of each face is past the band from the other's
-  surface (`census/off_surface.rs`). Pieces that share a point or a
-  line are joined, and pieces that stay two solids are not asked about.
-  *Not yet*: a curved pair
-  (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`),
-  and two pieces that overlap
+  gate asks each pair of them itself, flat or curved (`boolean/ops.rs`,
+  `Held::joined`). A pair found to rest refuses `TouchesItself`, and one
+  that no reading parts refuses `JoinedRestUnread`. That two faces lie on
+  two surfaces is no answer by itself, since the two may stay within the
+  band of each other over all of one face: it parts them only where a known
+  point of each face is past the band from the other's surface
+  (`census/off_surface.rs`). Pieces that share a point or a line are
+  joined, and pieces that stay two solids are not
+  asked about. *Not yet*: two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
@@ -886,7 +884,12 @@ how a touch is kept.
 - **Merging never fuses two vertices**, and the carry rests on that. It
   deletes a vertex only with a loose seam edge, or where it joins two
   edges. The records of the three cells that a join replaces go to the
-  edge that it makes.
+  edge that it makes, or, where that edge's end owns the touch
+  (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
+  carry decides which, for every operation that joins or merges
+  (`boolean/records.rs`, `landings`). *Not yet*: a touch on another edge
+  that the joined one meets twice
+  (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
 
 ### The embedding question

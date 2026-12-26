@@ -57,11 +57,11 @@
 //! (a drum wall's section loop, which goes all the way round) or not,
 //! separates it. Which side of it is the region a curve bounds is the
 //! curve's to say only where it does not wind: there it bounds a disc.
-//! So a parity read as membership of a cylinder face's region (the ring
-//! re-homing's) rests on the face being a disc of the chart, no loop of
-//! it winding round the axis, as on a cone and a torus; a run that
-//! winds (a seamless band's) bounds no disc, and its side would be read
-//! off its orientation, which the parity does not see. On a cone, the paths run on the punctured nappe, an annulus, and
+//! Where it winds (a seamless band's run), its orientation says, which a
+//! path that arrives on the curve reads and a parity between two points
+//! does not see. The ring re-homing reads by arrival
+//! (`chord_join`'s `path_ring_side`), so on a cylinder it needs a curve
+//! that separates and no disc. On a cone, the paths run on the punctured nappe, an annulus, and
 //! the curve bounds a disc of it: it lies on one face, and no loop of the
 //! face winds round the axis, so no curve on it winds round the apex. On
 //! a torus, the paths run anywhere on it and the curve bounds a disc: it
@@ -70,8 +70,13 @@
 //! lifts closed. A loop that does not wind is one whose chart walk closes
 //! on its start, its deck elements composed to the identity
 //! (`pcurves::loop_windings`' `zero`); nothing about how far the loop
-//! spans the chart enters, and the at-rest pass does not yet refuse a
-//! loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
+//! spans the chart enters. The face merge makes no loop that winds: on a
+//! carrier with a period it leaves the run unmerged where a shared edge
+//! that does not dangle may be the cut that keeps the period open
+//! (`merge_faces`' `Doubled::PeriodCut`), and where no loop of the merged
+//! face closes in the chart as its outline (`curved_outline_ring`), each
+//! `MergeCoplanarError::PeriodClosure`. The at-rest pass does not yet
+//! refuse a loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
 //! across a curve that bounds is its ends' sides of the disc, whichever
 //! way round the tube or the axis it goes.
 //!
@@ -155,6 +160,12 @@ geom_core::decisions! {
         CoplanarApart,
         /// Which way a ring's run and its chord wind about the face.
         Winds,
+        /// Two edges of a loop run along one curve.
+        OneCurve,
+        /// A loop runs back along itself, within the band.
+        RunsBack,
+        /// A ring stands farther from a piece's edges than the piece is wide.
+        ClearOfThePiece,
     }
 }
 

@@ -4461,20 +4461,42 @@ impl TrimUnread {
 const JOINED_REST_RECOURSE: &str = "Recourse: do the operation with one of those pieces at a \
      time, or keep what joins them off one of them";
 
-/// **Why whether two planar faces rest on each other over an area was not
-/// read** ([`BooleanError::JoinedRestUnread`]).
+/// The way past two faces that stay within the tolerance of each other on two
+/// surfaces: one piece at a time meets the same nearness, so the faces move
+/// apart first, or onto one surface, where [`JOINED_REST_RECOURSE`] is the way.
+const UNPARTED_REST_RECOURSE: &str = "Recourse: move those faces clearly apart, or make them one \
+     surface and do the operation with one piece at a time";
+
+/// **Why whether two faces rest on each other over an area was not read**
+/// ([`BooleanError::JoinedRestUnread`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`joined_rest_unread`) and carries its sentence, which says what was
+/// not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must tell two faces that no
+/// reading parts from two on one surface** without reading the sentence:
+/// their recourses differ, and each sentence ends in its own. When the
+/// façade carries the reading, delete this paragraph and the disposition
+/// row with it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RestUnread {
-    /// Whether the two lie in one plane did not decide.
+    /// Whether the two lie on one surface did not decide.
     Carriers(geom_brep::CarrierEqError),
     /// The face-pair door has no reading of the two.
     Pair(PairUnread),
-    /// They lie in one plane, facing each other, and whether they share an
+    /// They lie on one surface, facing each other, and whether they share an
     /// area there was not read. The refusal's cells are the result's.
     Area(Box<crate::ChartRegionError>),
-    /// They are read on two carriers, but one of them stays within the band
-    /// of the other's over every point of it read, and nothing proves that
-    /// the two share no area.
+    /// No reading says that they share an area, and none proves that they do
+    /// not: two faces on two surfaces, one of which stays within the band of
+    /// the other's over every point of it read, or two spline faces.
     Unparted,
 }
 
@@ -4495,12 +4517,12 @@ impl core::fmt::Display for RestUnread {
         match self {
             Self::Carriers(why) => write!(
                 f,
-                "whether two of their faces lie in one plane is too close to call ({})",
+                "whether two of their faces lie on one surface is too close to call ({})",
                 why.reported()
             ),
             Self::Pair(_) => f.write_str("two of their faces have no reading against each other"),
             Self::Area(_) => f.write_str(
-                "two of their faces lie in one plane, and whether they share an area there \
+                "two of their faces lie on one surface, and whether they share an area there \
                  could not be read",
             ),
             Self::Unparted => {
@@ -5331,7 +5353,7 @@ pub enum BooleanError {
     /// other inside one shell (`crates/topo/README.md`, the conventions:
     /// until the census and tier 3′ read an area self-touch inside one
     /// shell, an operator whose result holds one refuses, naming the
-    /// pair). Or one solid of it holds two planar faces, of two solids of
+    /// pair). Or one solid of it holds two faces, of two solids of
     /// `operand`, that the op found resting on each other with no record
     /// to say so. Raised where the result is sorted into solids.
     ///
@@ -5346,7 +5368,7 @@ pub enum BooleanError {
         faces: [FaceKey; 2],
     },
     /// **The result may touch itself over an area**: one solid of it holds
-    /// two planar faces, of two solids of `operand`, that no record names,
+    /// two faces, of two solids of `operand`, that no record names,
     /// and whether they rest on each other was not read.
     /// [`Self::TouchesItself`] where they were read to.
     ///
@@ -7804,12 +7826,32 @@ impl BooleanError {
                      {JOINED_REST_RECOURSE}"
                 )
             }
+            // The margin's own recourse, and no other: with one of the two in
+            // band of the other, one piece at a time meets the same margin.
+            Self::JoinedRestUnread {
+                operand,
+                why: RestUnread::Carriers(why),
+                ..
+            } => write!(
+                f,
+                "the operation joins pieces of the {} solid that may rest on each other \
+                 elsewhere, which the Boolean cannot yet hold; whether two of their faces lie on \
+                 one surface is too close to call: {}",
+                operand_word(*operand),
+                why.reported(),
+            ),
             Self::JoinedRestUnread { operand, why, .. } => write!(
                 f,
                 "the operation joins pieces of the {} solid that may rest on each other \
                  elsewhere over an area: {why}, and the Boolean cannot yet hold one solid \
-                 touching itself. {JOINED_REST_RECOURSE}",
+                 touching itself. {}",
                 operand_word(*operand),
+                match why {
+                    RestUnread::Unparted => UNPARTED_REST_RECOURSE,
+                    RestUnread::Carriers(_) | RestUnread::Pair(_) | RestUnread::Area(_) => {
+                        JOINED_REST_RECOURSE
+                    }
+                },
             ),
             Self::ToolSeatUnread {
                 record,
