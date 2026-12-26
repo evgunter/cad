@@ -33,11 +33,37 @@ type Said<T> = Result<Option<Heading<T>>, TouchUnread>;
 /// not decide.
 const UNDECIDED: TouchUnread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
 
-/// What a face's surface is near the point, as the direction reads it.
+/// What a face is near the point, as the direction reads it.
 struct Sheet<'a, T: Real> {
-    surface: &'a geom::Surface<T>,
-    /// Its unit normal at the point's foot, either way.
+    on: On<'a, T>,
+    /// Its unit normal, either way: an implicit surface's at the point's
+    /// foot, a chart's at the edge's image.
     normal: Vec3<T>,
+}
+
+/// The surface a [`Sheet`] is of.
+enum On<'a, T: Real> {
+    /// One with an implicit form.
+    Implicit(&'a geom::Surface<T>),
+    /// A spline's chart.
+    Chart {
+        chart: &'a geom::NurbsSurface<T>,
+        /// The edge's image on it, on the edge's own parameter.
+        image: &'a geom_brep::Pcurve<T>,
+        /// Its jet at the point's image.
+        jet: Box<geom::SurfaceJet<T>>,
+        /// A length no more than the chart's least radius of curvature
+        /// anywhere within it of the point.
+        arm: T,
+    },
+}
+
+/// A face beside the edge.
+struct Beside<'a, T: Real> {
+    key: crate::SurfaceKey,
+    surface: &'a geom::Surface<T>,
+    /// The half-edge that bounds it.
+    half: crate::entity::HalfEdgeKey,
 }
 
 /// How often the stretch that the spline's way is read over is halved before
@@ -45,48 +71,183 @@ struct Sheet<'a, T: Real> {
 // work-bound: cap — the edge has no direction, and the touch is left open as `CurvedUnread::EdgeDirection`
 const HALVINGS: i32 = 64;
 
+/// How often the reach that a chart's arm is asked over is halved, to clear a
+/// crease, before the chart is taken to have none at the point.
+// work-bound: cap — the chart bounds no normal at the point, and the touch is left open as `CurvedUnread::EdgeDirection`
+const REACHES: i32 = 64;
+
 impl<'a, T: Decide> Sheet<'a, T> {
     /// `surface` at `p`. One with no implicit form reads poison, which
     /// every premise below refuses.
     fn at(surface: &'a geom::Surface<T>, p: Point3<T>) -> Self {
         Self {
-            surface,
+            on: On::Implicit(surface),
             normal: geom_brep::implicit_gradient(surface, p).normalize(),
         }
     }
 
-    /// An upper bound on `q`'s distance from the surface. The implicit
-    /// residual is the distance `δ` to first order, and no less than half
-    /// of it wherever `q` is no farther inside than the radius.
-    fn off(&self, q: Point3<T>) -> T {
-        geom_brep::implicit_residual(self.surface, q).abs() * T::from_f64(2.0)
+    /// An upper bound on the distance from the surface of `q`, the point of
+    /// the edge's carrier at `t`. The implicit residual is the distance `δ`
+    /// to first order, and no less than half of it wherever `q` is no farther
+    /// inside than the radius. A chart holds the edge's image, and `q` is no
+    /// farther from the chart than from that.
+    fn off(&self, q: Point3<T>, t: T) -> T {
+        match &self.on {
+            On::Implicit(surface) => {
+                geom_brep::implicit_residual(surface, q).abs() * T::from_f64(2.0)
+            }
+            On::Chart { chart, image, .. } => {
+                let uv = image.eval(t);
+                (chart.eval(uv.x, uv.y) - q).norm()
+            }
+        }
     }
 
     /// An upper bound on how fast the normal turns per metre anywhere in
     /// the ball of radius `ball` about `p`, over the surface's parallels
     /// there too; `None` where the ball reaches a centre of curvature.
     fn turning(&self, p: Point3<T>, ball: T) -> Option<T> {
-        let radius = geom_brep::one_sheet_radius(self.surface, p, ball);
+        let radius = match &self.on {
+            On::Implicit(surface) => geom_brep::one_sheet_radius(surface, p, ball),
+            On::Chart { arm, .. } => *arm,
+        };
         structure_ascends(ball, radius).then(|| T::one() / (radius - ball))
     }
+
+    /// An upper bound on the surface's third order anywhere in that ball: a
+    /// quadric's or a torus's is no more than the square of its curvature.
+    /// `None` for a chart, whose cells bound its curvature and not how fast
+    /// that changes.
+    fn third_order(&self, p: Point3<T>, ball: T) -> Option<T> {
+        match &self.on {
+            On::Implicit(_) => self.turning(p, ball).map(|k| k.powi(2)),
+            On::Chart { .. } => None,
+        }
+    }
+
+    /// The surface's second fundamental form at the point on `a` and `b` of
+    /// its tangent plane, as the graph it is there bends along the unit `m`.
+    fn bend(&self, p: Point3<T>, m: Vec3<T>, (a, b): (Vec3<T>, Vec3<T>)) -> T {
+        match &self.on {
+            On::Implicit(surface) => {
+                let hessian = geom_brep::implicit_hessian(surface, p);
+                let gradient = geom_brep::implicit_gradient(surface, p);
+                geom_brep::graph_acceleration(a.dot(hessian * b), gradient, m)
+            }
+            On::Chart { jet, .. } => {
+                let across = jet.du.cross(jet.dv);
+                let area = across.norm_squared();
+                let of = |x: Vec3<T>| {
+                    (
+                        x.cross(jet.dv).dot(across) / area,
+                        jet.du.cross(x).dot(across) / area,
+                    )
+                };
+                let ((au, av), (bu, bv)) = (of(a), of(b));
+                (jet.duu * (au * bu) + jet.duv * (au * bv + av * bu) + jet.dvv * (av * bv)).dot(m)
+            }
+        }
+    }
+}
+
+impl<'a, T: geom_brep::ScalarLanes> Sheet<'a, T> {
+    /// The face `side` at `p`, the point of its edge's carrier at `t`.
+    ///
+    /// # Errors
+    ///
+    /// [`UNDECIDED`] for a spline face [`Self::on_chart`] does not read, or
+    /// that holds no image of the edge.
+    fn beside(
+        body: &'a Body<T>,
+        side: &Beside<'a, T>,
+        (p, t): (Point3<T>, T),
+        band: Band,
+    ) -> Result<Self, TouchUnread> {
+        let Some(chart) = side.surface.spline_chart() else {
+            return Ok(Self::at(side.surface, p));
+        };
+        let image = body.pcurve(side.half).ok_or(UNDECIDED)?.pcurve();
+        Self::on_chart(chart, image, (p, t), band).ok_or(UNDECIDED)
+    }
+
+    /// The sheet of `chart` at `p`, the point at `t` of the edge that `image`
+    /// is of. `None` where the chart has no one normal at the image (a pole, a
+    /// crease), or bounds none about the point ([`chart_arm`]).
+    fn on_chart(
+        chart: &'a geom::NurbsSurface<T>,
+        image: &'a geom_brep::Pcurve<T>,
+        (p, t): (Point3<T>, T),
+        band: Band,
+    ) -> Option<Self> {
+        let uv = image.eval(t);
+        let net = geom::cover::Cover::net(chart.control().to_vec());
+        let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), p).lever();
+        let (normal, _) = geom_brep::chart_point_normal(
+            chart,
+            geom_brep::FaceSense::ALONG,
+            (uv.x, uv.y),
+            p,
+            reach,
+            crate::face_normal::FaceNormalRead::OnSpline,
+            band,
+        )
+        .ok()?;
+        let jet = Box::new(chart.ders(uv.x, uv.y));
+        let arm = chart_arm(chart, p, reach.length())?;
+        Some(Self {
+            normal: normal.vec(),
+            on: On::Chart {
+                chart,
+                image,
+                jet,
+                arm,
+            },
+        })
+    }
+}
+
+/// **A length no more than `chart`'s least radius of curvature anywhere
+/// within it of `p`**, off the certified bounds on the chart's cells
+/// ([`geom_brep::ValueLanes::chart_arm`]), over the longest reach, halved from
+/// the `whole` chart's, that no crease of it lies within. `None` where the
+/// cells at `p` bound none.
+fn chart_arm<T: geom_brep::ScalarLanes>(
+    chart: &geom::NurbsSurface<T>,
+    p: Point3<T>,
+    whole: T,
+) -> Option<T> {
+    let value = Real::without_tangent;
+    let (chart, p) = (chart.value_view(), p.map(value));
+    let mut reach = value(whole);
+    for _ in 0..REACHES {
+        match <T as geom_brep::ValueLanes>::chart_arm(&chart, p, reach) {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound: the
+            // chart's arm, a length read on the value channel, weighs an error at `T`.
+            Ok(arm) => return Some(T::from_f64(arm)),
+            Err(geom_brep::ChartArmRefusal::CreaseWithinReach) => {
+                reach = reach * T::Value::from_f64(0.5);
+            }
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// **The direction edge `e` runs in at `p`, the point of its carrier at
 /// `t`, toward the carrier's parameter `far`**, where its carrier is a
 /// spline and its two faces can say it. `Ok(None)` where the carrier's own
 /// tangent stands: a line's or a conic's is the edge's, and a spline's is
-/// taken beside faces of a kind that cannot say ([`beside_a_spline`],
-/// [`kind_is_silent`]), with no error (*not yet* bounded:
-/// `work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md`).
-/// The one place where that is decided.
+/// taken beside faces of a kind that cannot say ([`kind_is_silent`]), with no
+/// error. The one place where that is decided.
 ///
 /// # Errors
 ///
 /// [`CurvedUnread::EdgeDirection`] where the faces can say and the reading
 /// does not decide: their tangent planes, or the gap between two that are
-/// one, are in band over the edge's extent, or no stretch of the spline tells
-/// which way it runs (it is no longer than its ends stand off its faces).
-pub(super) fn edge_direction<T: Decide>(
+/// one, are in band over the edge's extent, a spline face's normal is not
+/// bounded about the point, or no stretch of the spline tells which way it
+/// runs (it is no longer than its ends stand off its faces).
+pub(super) fn edge_direction<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     p: Point3<T>,
@@ -97,16 +258,21 @@ pub(super) fn edge_direction<T: Decide>(
     let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
     let curve = edge.certified().ok_or(unread)?;
     let carrier = curve.carrier();
-    if !is_fitted(carrier) || beside_a_spline(body, e)? {
+    if !is_fitted(carrier) {
         return Ok(None);
     }
-    let [(f, first), (g, second)] = beside(body, e)?;
-    if f == g || kind_is_silent([first, second], curve.description(), p, band)? {
+    let sides = beside(body, e)?;
+    let [f, g] = &sides;
+    if f.key == g.key || kind_is_silent([f.surface, g.surface], curve.description(), p, band)? {
         return Ok(None);
     }
     let (t0, t1) = curve.params();
     let extent = geom_brep::edge_extent_inf(carrier, t0, t1);
-    along_faces([first, second], carrier, p, (t, far), (extent, band))
+    let sheets = [
+        Sheet::beside(body, f, (p, t), band)?,
+        Sheet::beside(body, g, (p, t), band)?,
+    ];
+    along_faces(&sheets, carrier, p, (t, far), (extent, band))
 }
 
 /// [`edge_direction`] at a point inside the edge, along its plus half:
@@ -116,7 +282,7 @@ pub(super) fn edge_direction<T: Decide>(
 /// # Errors
 ///
 /// As [`edge_direction`].
-pub(super) fn edge_direction_inside<T: Decide>(
+pub(super) fn edge_direction_inside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     p: Point3<T>,
@@ -132,20 +298,22 @@ pub(super) fn edge_direction_inside<T: Decide>(
     }
 }
 
-/// The surfaces of `e`'s two faces, each with its key.
-fn beside<T: Real>(
-    body: &Body<T>,
-    e: EdgeKey,
-) -> Result<[(crate::SurfaceKey, &geom::Surface<T>); 2], TouchUnread> {
+/// `e`'s two faces, its plus half's first.
+fn beside<T: Real>(body: &Body<T>, e: EdgeKey) -> Result<[Beside<'_, T>; 2], TouchUnread> {
     let (f, g) = crate::readback::edge_sides(body, e)
         .map_err(|_| TouchUnread::Corrupt)?
         .faces();
-    let surface = |f: FaceKey| {
+    let edge = body.get_edge(e).ok_or(TouchUnread::Corrupt)?;
+    let side = |f: FaceKey, half| {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face.surface().map_err(|_| TouchUnread::PendingFace)?;
-        Ok((face.record().surface, surface))
+        Ok(Beside {
+            key: face.record().surface,
+            surface,
+            half,
+        })
     };
-    Ok([surface(f)?, surface(g)?])
+    Ok([side(f, edge.he_plus)?, side(g, edge.he_minus)?])
 }
 
 /// Whether `carrier` is a spline, whose place alone is certified: neither its
@@ -154,14 +322,15 @@ pub(super) fn is_fitted<T: Real>(carrier: &geom::Curve3<T>) -> bool {
     matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_))
 }
 
-/// Whether a face beside `e` is a spline's, whose normal has no bound here on
-/// how it turns.
+/// Whether a face beside `e` is a spline's.
 pub(super) fn beside_a_spline<T: Real>(body: &Body<T>, e: EdgeKey) -> Result<bool, TouchUnread> {
     let sides = beside(body, e)?;
-    Ok(sides.into_iter().any(|(_, s)| s.spline_chart().is_some()))
+    Ok(sides
+        .into_iter()
+        .any(|side| side.surface.spline_chart().is_some()))
 }
 
-/// Whether two analytic faces are of a kind that says no direction for an
+/// Whether two faces are of a kind that says no direction for an
 /// edge between them, whatever is read of them: the edge is described as one
 /// along which they are tangent, or whose join they leave open, or `p` is a
 /// cone's apex, where the face has no tangent plane.
@@ -194,7 +363,7 @@ fn kind_is_silent<T: Decide>(
     Ok(false)
 }
 
-/// [`edge_direction`] of a spline `carrier` between two analytic `faces`: the
+/// [`edge_direction`] of a spline `carrier` between two faces, `sheets`: the
 /// unit along the line their tangent planes share, turned toward the spline's
 /// place a stretch on; where the two planes read as one, [`along_tangency`].
 ///
@@ -205,13 +374,12 @@ fn kind_is_silent<T: Decide>(
 /// `2(κ₁ + κ₂)·ρ/|c|` of `c/|c|`, and the faces' own normals there within
 /// `(κ₁ + κ₂)·ρ` of these.
 fn along_faces<T: Decide>(
-    faces: [&geom::Surface<T>; 2],
+    sheets: &[Sheet<'_, T>; 2],
     carrier: &geom::Curve3<T>,
     p: Point3<T>,
     (t, far): (T, T),
     (extent, band): (Lever<T>, Band),
 ) -> Said<T> {
-    let sheets = faces.map(|surface| Sheet::at(surface, p));
     let cross = sheets[0].normal.cross(sheets[1].normal);
     let sin = cross.norm();
     // Whether the two tangent planes cross, decided before anything divides by
@@ -229,19 +397,21 @@ fn along_faces<T: Decide>(
     };
     match (stands(normals[1]), stands(normals[1].reversed())) {
         (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => {
-            return along_tangency(&sheets, carrier, p, (t, far), (extent, band));
+            return along_tangency(sheets, carrier, p, (t, far), (extent, band));
         }
         (Ok(_), Ok(_)) => {}
         (Err(_), _) | (_, Err(_)) => return Err(UNDECIDED),
     }
     let line = UnitVec3::squared(cross);
-    let near = |q: Point3<T>| (sheets[0].off(q) + sheets[1].off(q)) * T::from_f64(8.0).sqrt() / sin;
-    let here = near(p);
+    let near = |q: Point3<T>, t: T| {
+        (sheets[0].off(q, t) + sheets[1].off(q, t)) * T::from_f64(8.0).sqrt() / sin
+    };
+    let here = near(p, t);
     let start = (carrier.eval(t) - p).norm();
     let mut to = far;
     for _ in 0..HALVINGS {
         let q = carrier.eval(to);
-        let there = near(q);
+        let there = near(q, to);
         let stretch = geom::carrier_speed::length_hi(carrier, t, to) + start;
         let ball = stretch * T::from_f64(2.0);
         to = geom_core::bracket_mid((t, to));
@@ -280,10 +450,10 @@ fn along_faces<T: Decide>(
 /// **The gap between two faces that have one tangent plane at the point**,
 /// to second order: how far the second stands past the first along their
 /// normal `m`, per arc length squared, as a form on that plane.
-struct Gap<T: Real> {
+struct Gap<'s, 'a, T: Real> {
+    sheets: &'s [Sheet<'a, T>; 2],
+    p: Point3<T>,
     m: Vec3<T>,
-    /// Each face's gradient and Hessian there.
-    jets: [(Vec3<T>, geom_core::Mat3<T>); 2],
 }
 
 /// A [`Gap`] along a unit of the plane, across it, and between the two.
@@ -293,28 +463,18 @@ struct Form<T> {
     across: T,
 }
 
-impl<T: Decide> Gap<T> {
-    fn of(sheets: &[Sheet<'_, T>; 2], p: Point3<T>) -> Self {
-        let jet = |s: &Sheet<'_, T>| {
-            (
-                geom_brep::implicit_gradient(s.surface, p),
-                geom_brep::implicit_hessian(s.surface, p),
-            )
-        };
-        Self {
-            m: sheets[0].normal,
-            jets: sheets.each_ref().map(jet),
-        }
+impl<'s, 'a, T: Decide> Gap<'s, 'a, T> {
+    fn of(sheets: &'s [Sheet<'a, T>; 2], p: Point3<T>) -> Self {
+        let m = sheets[0].normal;
+        Self { sheets, p, m }
     }
 
     /// The form in the frame of `u`, a unit of the plane.
     fn along(&self, u: Vec3<T>) -> Form<T> {
         let w = self.m.cross(u);
         let gap = |a: Vec3<T>, b: Vec3<T>| {
-            let bend = |&(g, h): &(Vec3<T>, geom_core::Mat3<T>)| {
-                geom_brep::graph_acceleration(a.dot(h * b), g, self.m)
-            };
-            bend(&self.jets[1]) - bend(&self.jets[0])
+            let bend = |i: usize| self.sheets[i].bend(self.p, self.m, (a, b));
+            bend(1) - bend(0)
         };
         Form {
             along: gap(u, u),
@@ -396,7 +556,7 @@ fn along_tangency<T: Decide>(
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(UNDECIDED),
     }
     let two = T::from_f64(2.0);
-    let here = sheets[0].off(p) + sheets[1].off(p);
+    let here = sheets[0].off(p, reach.0) + sheets[1].off(p, reach.0);
     let tilt = m.cross(sheets[1].normal).norm();
     let by = arm_by(sheets, carrier, p, reach, (bulge, here, tilt, band)).ok_or(UNDECIDED)?;
     let form = gap.along(by);
@@ -439,14 +599,15 @@ fn arm_by<T: Decide>(
         let run = on.norm();
         let stretch = geom::carrier_speed::length_hi(carrier, t, to) + start;
         to = geom_core::bracket_mid((t, to));
-        let [Some(x), Some(y)] = [0, 1].map(|i: usize| sheets[i].turning(p, stretch * two)) else {
+        let [Some(x), Some(y)] = [0, 1].map(|i: usize| sheets[i].third_order(p, stretch * two))
+        else {
             continue;
         };
         // What the gap can read past its form anywhere on the way to `q`. At
         // the shortest stretch that passes, `here`, the planes' part and
         // `third` are each no more than about `strays`: the argument needs
         // them, and no row can tell one from it.
-        let third = (x.powi(2) + y.powi(2)) * stretch.powi(3) * half;
+        let third = (x + y) * stretch.powi(3) * half;
         let past = here + strays + tilt * stretch * two + third;
         let unit = UnitVec3::squared(on).get();
         if structure_ascends(past * two, bulge * run.powi(2) * half)
@@ -462,3 +623,7 @@ fn arm_by<T: Decide>(
 #[cfg(test)]
 #[path = "ground_rows.rs"]
 mod rows;
+
+#[cfg(test)]
+#[path = "ground_chart_rows.rs"]
+mod chart_rows;

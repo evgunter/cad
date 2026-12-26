@@ -1755,6 +1755,73 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
     }
 }
 
+/// **At a corner on a chart's crease a spline edge has no direction**
+/// (`census::ground::edge_direction`): the bodies of the row above, with the
+/// two edges that leave the split vertex along the top on splines. The chart
+/// bounds no normal there, on either side of the crease, so the touch is left
+/// open whichever way the parallelepiped goes. *Not yet* read on the edge's
+/// own side of the crease
+/// (`work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md`).
+#[test]
+fn a_spline_edge_at_a_crease_corner_has_no_direction() {
+    let into = [
+        Vec3::new(0.1, 0.3, -0.3),
+        Vec3::new(-0.1, 0.3, -0.3),
+        Vec3::new(0.0, 0.2, -0.5),
+    ];
+    for edges in [into, into.map(|v| -v)] {
+        let (mut body, corner) = crease_corner_and(edges);
+        let geo = snapshot(&body);
+        let at = geo.vmap[&corner];
+        let on_top: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let (u, v) = (geo.vmap[&u], geo.vmap[&v]);
+                let on = |p: Point3<f64>| p.y == 0.0 && p.z == 1.0;
+                on(u) && on(v) && (u.equals_exactly(at) || v.equals_exactly(at))
+            })
+            .collect();
+        assert_eq!(on_top.len(), 2, "the two halves of the split edge");
+        for e in on_top {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let knots =
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let points = vec![geo.vmap[&v0], geo.vmap[&v1]];
+            let line = geom::NurbsCurve3::new(knots, points, vec![1.0; 2]).unwrap();
+            let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
+            let flat = |f: &FaceKey| {
+                let face = body.face(*f).unwrap();
+                matches!(face.surface(), Ok(geom::Surface::Plane { .. }))
+            };
+            let side = [f, g].into_iter().find(flat).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(
+                    body.get_face(side).unwrap().surface,
+                ),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                    line,
+                ))),
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            body.set_edge_curve(e, spec, Tol::witness()).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
+        let geo = snapshot(&body);
+        let ties = Ties::default();
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, at, band());
+        assert_eq!(
+            verdict,
+            TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::EdgeDirection)),
+            "{edges:?}"
+        );
+    }
+}
+
 /// **A bound is a circle's only on a circle** ([`super::on_circle`],
 /// `link::Bound::circle`): the oblique rim, an ellipse, is none, nor is
 /// a half-disc post's line; its bottom arc is one. Two ellipse arcs

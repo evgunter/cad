@@ -86,6 +86,32 @@ least stretch, `sin θ/√2`. So:
 That is `κ·r/sin² θ` up to a constant, and not `κ·r/sin θ`: a point off two
 faces that meet at a small angle stands far from their edge.
 
+**A spline face** has no implicit form, so its three numbers are read off its
+chart `S` (`ground::Sheet::on_chart`):
+
+- *its normal*, at the edge's own image `P(t)` on the chart, which names the
+  sheet that the edge is on. Tier 3 holds `S(P(t))` within `ε` of the edge at one
+  parameter;
+- *how far `p` stands off it*, measured as `|S(P(t)) − p|`, which is no less
+  than its distance;
+- *`κ`*, off the chart's certified arm (`geom_brep::ValueLanes::chart_arm`): a
+  length `a` such that the bounds on the curvature of all of the chart's cells
+  within `a` of `p` are at most `1/a`. So the normals of the sheet and of its
+  parallels turn by at most `1/(a − B)` per metre within a ball `B < a`, as an
+  analytic face's do with its least radius.
+
+The normal is read up to `rᵢ` off the foot of `p`, and the bound holds that too:
+where the stretch below is long enough for `ρ`, the strand passes within
+`0.55ρ`, since over a ball that small the map's derivative has moved by a
+fraction of what is allowed, and `rᵢ ≤ 0.36ρ`. Where the chart ends at the edge,
+as a loft's wall does, the sheet is continued past it with no more curvature. A
+chart whose cells bound no curvature at `p` (a pole, or a crease along the cell
+that holds `p`) gives no direction. *Not yet* the direction read on the edge's own side of a
+crease
+([row](../../../../work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md)).
+The arm is read over the chart's whole reach, halved until no crease lies within
+it.
+
 **Which way.** The spline is asked only for a place. Let `q` be its point a
 stretch on, `D` a bound on its length from `p` to `q`, and `B = 2D`. The
 points of the strand nearest `p` and `q` stand apart along `c` as `p` and `q`
@@ -98,15 +124,10 @@ nowhere, and is not read.
 **Where the faces are of a kind that cannot say**
 (`ground::edge_direction`), the edge's own tangent stands, at a corner, at a
 point inside the edge and in the wedge of material at it alike, with no error.
-There are four such kinds: both sides lie on one surface; the two are tangent
-along the edge; one has no tangent plane at `p`, a cone's apex; and one is a
-spline face, which has no bound here on how its normal turns. *Not yet* the
-faces' own beside a spline face. Such a body gets a wrong answer both ways: a
-pocket whose keel sags out through its block passes where the fit lifts the
-keel's slope, and one that arches inside is a crossing where the fit lowers it
-([row](../../../../work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md)).
-Where the faces are of a kind that can say and the reading does not decide, the
-edge has no direction (`CurvedUnread::EdgeDirection`).
+There are three such kinds: both sides lie on one surface; the two are tangent
+along the edge; and one has no tangent plane at `p`, a cone's apex. Where the
+faces are of a kind that can say and the reading does not decide, the edge has
+no direction (`CurvedUnread::EdgeDirection`).
 
 **Two faces tangent at the point** (`ground::along_tangency`). Over the common
 plane, of normal `m`, the second face stands past the first by
@@ -139,8 +160,12 @@ described as such an edge, which the kinds above are read by.
   `|Δ(x, x)| ≤ λ|x|²/2` about one half-line, and the four arms are apart. The
   stretch is the shortest of the halved ones at which this holds and `q` is
   within an arm, so that the arm is the one the edge leaves by, and not one that
-  it bends to. All of them are tried: one between two arms,
-  or too long for the cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
+  it bends to. All of them are tried: one between two arms, or too long for the
+  cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
+- *Beside a spline face* `Δ` is read off the chart's jet, and tells whether the
+  faces cross there. The cubic term has no bound: the chart's cells bound its
+  curvature and not how fast that changes. So an edge at which a spline face
+  crosses the other with one tangent plane has no direction there.
 
 ### An edge lies on its faces
 
@@ -200,8 +225,7 @@ hold in the band of the true directions.
 *Not yet* what the two faces' planes turn by between the point read and the
 edge, `κρ·l`, which is of the first order
 ([row](../../../../work/censusread/a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there.md)).
-The band that stands does not cover it at a small `θ`. And *not yet* the faces'
-direction beside a spline face, as above.
+The band that stands does not cover it at a small `θ`.
 
 A spline has no bend to give, whichever direction it is read by, so no reading
 at the second order takes one: its certificate says how far it strays and not
