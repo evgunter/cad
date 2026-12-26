@@ -9,7 +9,7 @@ cost: E
 ---
 
 
-Recorded at PR 8777's review. None of these inputs is a valid face, and the gate refuses such bodies (`work/tesslie`), so no finished body should reach either lane with them. What is recorded is that the two lanes answer them differently and one of them under the wrong words.
+Recorded at PR 8777's review. None of these inputs is a valid face, and the gate refuses such bodies (this track, then TESSLIE), so no finished body should reach either lane with them. What is recorded is that the two lanes answer them differently and one of them under the wrong words.
 
 ## What each lane does
 

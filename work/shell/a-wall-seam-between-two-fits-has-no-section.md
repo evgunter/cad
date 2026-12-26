@@ -128,9 +128,9 @@ Left for later units: the plane × NURBS door's handle
 side and corner regions on this lane
 (`work/splice/the-nurbs-pair-boundary-pass-reports-no-side-or-corner-region.md`),
 the pass's cost beside a near-coincident side row
-(`work/ssiedge/the-nurbs-pair-boundary-pass-is-slow-beside-a-near-coincident-side-row.md`),
+(`work/ssi/the-nurbs-pair-boundary-pass-is-slow-beside-a-near-coincident-side-row.md`),
 `all()`'s budget on a small loop
 (`work/ssiedge/the-nurbs-pair-all-exhausts-its-cell-budget-on-a-small-loop.md`),
 the ℝ⁴ walk's duplication of r3's
-(`work/ssiedge/the-r4-one-arc-walk-duplicates-r3s.md`), and the M8-4
+(`work/ssi/the-r4-one-arc-walk-duplicates-r3s.md`), and the M8-4
 mint with a non-plane pair (`work/curve/the-m8-4-mint-with-a-non-plane-pair-is-untested.md`).
