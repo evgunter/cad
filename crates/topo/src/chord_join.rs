@@ -6342,7 +6342,7 @@ impl ChordJoiner {
                 }
                 RingSide::In => Some(newf),
                 // Off this run, and still on the one it waits for.
-                RingSide::Out if self.pending.contains_key(ring) => None,
+                RingSide::Out if self.pending.contains_key(ring) && !crate::loop_side::mutant("outplaced") => None,
                 RingSide::Out => Some(oldf),
                 RingSide::OnRun if is_pierce_ring(body, ring)? => {
                     if self.pending.insert(ring, ()).is_none() {
@@ -6356,6 +6356,17 @@ impl ChordJoiner {
                 }
             };
             homes.insert(ring, home);
+            if crate::loop_side::mutant("trace") {
+                let at: Vec<_> = loop_points(body, ring)?.iter().map(|p| format!("{p:?}")).collect();
+                eprintln!("  ring {ring:?} side {side:?} pierce {} pending {} at {at:?}", is_pierce_ring(body, ring)?, self.pending.contains_key(ring));
+            }
+        }
+        if crate::loop_side::mutant("trace") {
+            eprintln!("  divided {oldf:?} new {newf:?} remainder {remainder:?}");
+            for l in later {
+                let e = l.halves.map(|h| he_loop(body, h).map(|x| format!("{x:?}")).unwrap_or_default());
+                eprintln!("    later {e:?} {}", l.middle.is_some());
+            }
         }
         // By what each is still to be joined to, and a ring on a curved face
         // that nothing placed is joined to, by the new face. A ring placed
@@ -6363,7 +6374,7 @@ impl ChordJoiner {
         while !unsaid.is_empty() {
             let mut left = Vec::new();
             for &(ring, side) in &unsaid {
-                match self.home_by_partners(body, ring, (oldf, newf), &homes, later)? {
+                match if crate::loop_side::mutant("facefirst") && side == RingSide::Undecided { Partners::None } else { self.home_by_partners(body, ring, (oldf, newf), &homes, later)? } {
                     Partners::In(face) => {
                         homes.insert(ring, Some(face));
                         self.pending.remove(ring);
@@ -6385,6 +6396,7 @@ impl ChordJoiner {
                         Some(held) => {
                             homes.insert(ring, Some(if held { newf } else { oldf }));
                         }
+                        None if crate::loop_side::mutant("faceout") && side == RingSide::Undecided => { homes.insert(ring, Some(oldf)); }
                         None => silent.push((ring, side, partners)),
                     }
                 }
@@ -6415,6 +6427,9 @@ impl ChordJoiner {
                 homes.insert(ring, Some(home));
                 self.pending.remove(ring);
             }
+        }
+        if crate::loop_side::mutant("trace") {
+            eprintln!("  homes {:?} carried {carried:?}", homes.iter().collect::<Vec<_>>());
         }
         for ring in rings {
             if homes.get(ring) == Some(&Some(newf)) || carried.contains(&ring) {
@@ -6454,7 +6469,7 @@ impl ChordJoiner {
             };
             let face = match homes.get(partner) {
                 Some(&home) => home,
-                None if self.pending.contains_key(partner) => None,
+                None if self.pending.contains_key(partner) && !crate::loop_side::mutant("pendingplaced") => None,
                 None => Some(face),
             };
             let Some(face) = face else {
@@ -6463,6 +6478,7 @@ impl ChordJoiner {
                 }
                 continue;
             };
+            if crate::loop_side::mutant("firstpartner") && matches!(home, Partners::In(_)) { continue; }
             home = match home {
                 _ if face != oldf && face != newf => {
                     return Err(invariant(
@@ -6564,8 +6580,10 @@ impl ChordJoiner {
                 }
             }
             let home = match side_of_run(body, (run, plane), [], middles, self.band) {
+                RingSaid::Side(side) if crate::loop_side::mutant("flipseg") => if side { oldf } else { newf },
                 RingSaid::Side(true) => newf,
                 RingSaid::Side(false) => oldf,
+                RingSaid::OnDivision | RingSaid::Open(_) if crate::loop_side::mutant("openout") => oldf,
                 RingSaid::OnDivision | RingSaid::Open(_) => continue,
                 RingSaid::Crossed | RingSaid::Parted => {
                     return Err(JoinError::SectionInvariant {

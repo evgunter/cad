@@ -38,6 +38,11 @@ use geom_core::{Indeterminate, Sign};
 
 use crate::entity::VertexKey;
 
+/// REVIEW switch.
+pub(crate) fn mutant(m: &str) -> bool {
+    std::env::var("REVIEW_M").is_ok_and(|v| v.split(',').any(|x| x == m))
+}
+
 /// **Where one vertex placed against a region**: inside, outside, or on
 /// its boundary, `B` what the instrument says of the boundary there
 /// (the edge it lies on, or nothing).
@@ -276,14 +281,14 @@ pub(crate) fn side_of_an_uncrossed_ring<T: geom_core::Decide, P, E>(
                                     Err(refused) => Rung::Aborts(Err(refused)),
                                 }
                             }
-                            Ok(Climb::Undecided(e)) if margin(&e).is_some() => Rung::InBand(e),
+                            Ok(Climb::Undecided(e)) if margin(&e).is_some() || mutant("vband") => Rung::InBand(e),
                             Ok(Climb::Undecided(e)) => Rung::Unsettled(e),
                             Ok(Climb::Passed) => Rung::Passes,
                             Err(_) => Rung::Aborts(Err(Err(RingSaid::Crossed))),
                         }
                     }
                     Asked::Middle(p) => match rung(p) {
-                        Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
+                        Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) if !mutant("openmid") => {
                             Rung::Aborts(Err(Ok(e)))
                         }
                         read => read,
@@ -401,6 +406,71 @@ mod tests {
             }
             assert_eq!(said(&[left], &[on]).0, None);
         }
+    }
+
+    /// REVIEW (PR 11263): whatever a box of margins answers, every member
+    /// drawn from it answers, over drawn vertices and middles; and the
+    /// answer does not hang on the order of either.
+    #[test]
+    fn review_a_box_answers_as_every_member() {
+        use crate::ring_path::RingPathRead;
+        use geom_core::k_stats::{Bracket, decide};
+        use geom_core::{Band, Decide, Escalation, Interval, Margin, Tol};
+        fn said<T: Decide>(vertices: &[T], middles: &[T]) -> (String, bool) {
+            let band = Band::linear(Tol::witness()).expect("a band");
+            let place = |at: T| match decide(RingPathRead::Lean, Margin::of(at), band).map_err(Escalation::erased) {
+                Ok(Sign::Zero) => Rung::Passes,
+                Ok(side) => Rung::Answers(Ok(side == Sign::Positive)),
+                Err(diag) => Refusal::Margin(diag).rung(diag),
+            };
+            let frame = Bracket::open();
+            let said = side_of_an_uncrossed_ring::<T, _, _>(vertices.to_vec(), middles.to_vec(), place, |e: &Indeterminate| Some(*e));
+            let rec = frame.finish();
+            let s = match said {
+                RingSaid::Open(_) => "Open".to_owned(),
+                RingSaid::Refused(_) => "Refused".to_owned(),
+                other => format!("{other:?}"),
+            };
+            (s, rec.escalations.is_empty())
+        }
+        let zero = Band::linear(Tol::witness()).expect("a band").zero();
+        let marks = [0.0, 0.5, 1.0, 1.5, 3.0, 9.0, 1e3, 1e8].map(|m| m * zero);
+        let mut seed = 0x1234_5678_9abc_def1_u64;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            ((seed >> 33) as usize) % n
+        };
+        let (mut answered, mut wrong, mut kinds) = (0, Vec::new(), std::collections::BTreeMap::new());
+        for _ in 0..200_000 {
+            let one = next(2) == 0;
+            let mut draw = |n: usize| -> Vec<(f64, f64)> {
+                (0..n).map(|_| {
+                    let mut end = || marks[next(marks.len())] * if one || next(2) == 0 { 1.0 } else { -1.0 };
+                    let (a, b) = (end(), end());
+                    let (a, b) = if next(3) == 0 { (a, b) } else { (a, a) };
+                    (a.min(b), a.max(b))
+                }).collect()
+            };
+            let (vs, ms) = (draw(3), draw(3));
+            let (vs, ms) = (&vs[..next(4)], &ms[..next(4)]);
+            let over = |x: &[(f64, f64)]| x.iter().map(|&(l, h)| Interval::from_bounds(l, h)).collect::<Vec<_>>();
+            let (box_, closed) = said(&over(vs), &over(ms));
+            let rev = |x: &[(f64, f64)]| { let mut x = x.to_vec(); x.reverse(); x };
+            let turned = said(&over(&rev(vs)), &over(&rev(ms)));
+            if turned.0 != box_ { wrong.push(format!("ORDER {vs:?} {ms:?}: {box_} {turned:?}")); }
+            *kinds.entry((box_.clone(), closed)).or_insert(0) += 1;
+            if box_ == "Open" { continue; }
+            answered += 1;
+            for k in 0..5 {
+                let mut pick = |x: &[(f64, f64)]| x.iter().map(|&(l, h)| match k { 0 => l, 1 => h, _ => l + (h - l) * next(1000) as f64 / 999.0 }).collect::<Vec<f64>>();
+                let (v, m) = (pick(vs), pick(ms));
+                let got = said::<f64>(&v, &m).0;
+                if got != box_ { wrong.push(format!("{vs:?} {ms:?}: box {box_} closed {closed}, member {v:?} {m:?} {got}")); }
+            }
+        }
+        eprintln!("{kinds:?} answered {answered} wrong {}", wrong.len());
+        for w in wrong.iter().take(12) { eprintln!("{w}"); }
+        assert!(wrong.is_empty());
     }
 
     fn keys(n: usize) -> Vec<VertexKey> {

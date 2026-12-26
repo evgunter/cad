@@ -783,6 +783,7 @@ impl SolidJoin {
         later: &[StillToJoin<T>],
     ) -> Result<(), BooleanError> {
         for &StillToJoin { halves: [x, y], .. } in later {
+            if crate::loop_side::mutant("nokeep") { break; }
             if he_face(body, x)? != he_face(body, y)?
                 && !self.joiner.is_pending(body, x)?
                 && !self.joiner.is_pending(body, y)?
@@ -810,14 +811,16 @@ fn in_one_face<T: Decide>(
     };
     let mut out = Vec::new();
     for (halves @ [x, y], straight) in segments {
-        if he_face(body, x)? == he_face(body, y)? {
-            let middle = if straight {
+        if he_face(body, x)? == he_face(body, y)? || crate::loop_side::mutant("allfaces") {
+            let middle = if straight || crate::loop_side::mutant("chordmid") {
                 let (p, q) = (at(x)?, at(y)?);
                 Some(p.mid(q))
             } else {
                 None
             };
             out.push(StillToJoin { halves, middle });
+        } else if crate::loop_side::mutant("trace") {
+            eprintln!("  left out: halves in two faces {:?} {:?}", at(x)?, at(y)?);
         }
     }
     Ok(out)

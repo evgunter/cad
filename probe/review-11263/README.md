@@ -1,0 +1,27 @@
+# Review of PR 11263: probes (never merged)
+
+- `crates/sweep/examples/ring_hunt.rs <family> <from> <to> [orders]`: one line
+  per Boolean, and `VOLBAD` where the six volumes of a pair do not agree
+  (U + I = A + B, and so on). Families: `arcplug` (frames and plugs with arcs
+  for sides), `corners` (pieces of a grid that touch at corners), `tilt` (lumps
+  cut through their own corners), `holes` (holes in both plates), `tubes`
+  (tubes and forks through a cylinder, a ball, a cone and a torus). On main,
+  empty the body of `arm`.
+  - `REVIEW_SHOW=1` prints each profile, `REVIEW_VOL=<tag end>` a volume,
+    `REVIEW_ARM=<tag end>:<n>` turns the join's list of that one step.
+  - `arcplug 48 49`: a plug of arcs alone refuses `RingHomingAmbiguous`.
+  - `holes 139 140`, `210 211`, `759 760`: `EdgeInFace { gap: Shared }`, which
+    main builds. `holes 195 196`: `CoincidentShell`, which main builds.
+- `REVIEW_M=<switch>` in `chord_join.rs`, `loop_side.rs` and `join.rs`:
+  `outplaced`, `facefirst`, `faceout`, `firstpartner`, `pendingplaced`,
+  `openout`, `flipseg`, `openmid`, `vband`, `allfaces`, `chordmid`, `nokeep`.
+- `crates/sweep/examples/ring_box.rs <half width>`: the flush frame and plug
+  over a box of one length, against four members.
+- `crates/sweep/examples/ring_reader.rs` (and `loop_side::tests::review_a_box_answers_as_every_member`): the one reader over
+  drawn boxes of margins, against drawn members.
+- `cmp.py`, `first.py`: `<family>.<from>.m` (main) against `.h` (head).
+- `REVIEW_ORDER="<tag end> <op>:<order>"` joins one operation in one order, and
+  `REVIEW_M=trace` prints each division's rings and segments.
+  `ring_hunt arcplug 4 5` with
+  `REVIEW_ORDER="4/pab Union:16,6,7,18,9,5,19,11,10,0,14,17,12,8,13,20,15,3,2,1,4"`
+  refuses `RingHomingAmbiguous`, and builds with `REVIEW_M=allfaces`.
