@@ -410,15 +410,19 @@ impl<'a> Resolver<'a> {
         rep: u64,
         band: interpret::FileBand,
     ) -> Result<(), StepImportError> {
-        let units = Some(self.representation(from, rep)?.units.clone());
-        let moved = *self.units.borrow() != units
+        let units = self.representation(from, rep)?.units.clone();
+        let moved = !self
+            .units
+            .borrow()
+            .as_ref()
+            .is_some_and(|read| read.reads_as(&units))
             || self.budget().eps_in().to_bits() != band.eps_in().to_bits();
         if moved {
             self.interpreted.borrow_mut().clear();
             self.partial_promotions.borrow_mut().clear();
             self.promotions_reported.borrow_mut().clear();
         }
-        *self.units.borrow_mut() = units;
+        *self.units.borrow_mut() = Some(units);
         self.budget.set(band);
         Ok(())
     }
@@ -589,9 +593,7 @@ fn as_bool(id: u64, value: &Value, expected: &'static str) -> Result<bool, StepI
 
 impl<'a> Resolver<'a> {
     /// `value` as a **length**, in kernel metres by the unit of the context
-    /// being read: its decimal times the exact factor, rounded once, and
-    /// the bits themselves in metres. A context that states no length unit
-    /// refuses.
+    /// being read. A context that states no length unit refuses.
     fn as_length(
         &self,
         id: u64,
@@ -599,25 +601,13 @@ impl<'a> Resolver<'a> {
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
         let raw = as_real(id, value, expected)?;
-        let read = self.in_context(|units| {
-            let scale = units
-                .length
-                .as_ref()
-                .ok_or(StepImportError::MalformedRecord {
-                    id: units.context,
-                    expected: "a representation context that states a length unit (a metre, \
-                           prefixed or not, or a conversion based on one), which the \
-                           lengths of its representation are read in",
-                })?;
-            Ok(scale.apply(raw))
-        })?;
-        in_kernel_units(id, value, read)
+        in_kernel_units(id, value, self.in_unit(raw, |u| &u.length, NO_LENGTH_UNIT)?)
     }
 
     /// `value` as an **angle**, in kernel radians by the unit of the
-    /// context being read, as [`Self::as_length`]. The one slot of the
-    /// subset that states an angle is a `CONICAL_SURFACE`'s `semi_angle`,
-    /// so a context that states no angle unit refuses there alone.
+    /// context being read. The one slot of the subset that states an angle
+    /// is a `CONICAL_SURFACE`'s `semi_angle`, so a context that states no
+    /// angle unit refuses there alone.
     fn as_angle(
         &self,
         id: u64,
@@ -625,29 +615,31 @@ impl<'a> Resolver<'a> {
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
         let raw = as_real(id, value, expected)?;
-        let read =
-            self.in_context(|units| {
-                let scale = units.angle.as_ref().ok_or(StepImportError::MalformedRecord {
-                id: units.context,
-                expected: "a representation context that states a plane-angle unit (a radian, \
-                           or a conversion based on one), which the half-angle of a cone in \
-                           its representation is read in",
-            })?;
-                Ok(scale.apply(raw))
-            })?;
-        in_kernel_units(id, value, read)
+        in_kernel_units(id, value, self.in_unit(raw, |u| &u.angle, NO_ANGLE_UNIT)?)
     }
 
-    /// `read` over the units of the context being read.
-    fn in_context(
+    /// `raw` times the factor of `unit` in the context being read: its
+    /// decimal times the exact factor, rounded once, and the bits
+    /// themselves at a factor of 1. A context that does not state the unit
+    /// refuses as `missing`.
+    fn in_unit(
         &self,
-        read: impl FnOnce(&ContextUnits) -> Result<f64, StepImportError>,
+        raw: f64,
+        unit: impl FnOnce(&ContextUnits) -> &Option<Scale>,
+        missing: &'static str,
     ) -> Result<f64, StepImportError> {
-        match self.units.borrow().as_ref() {
-            Some(units) => read(units),
-            None => unreachable!(
+        let units = self.units.borrow();
+        let Some(units) = units.as_ref() else {
+            unreachable!(
                 "a length or an angle is read inside a representation, which `read_in` enters"
-            ),
+            )
+        };
+        match unit(units) {
+            Some(scale) => Ok(scale.apply(raw)),
+            None => Err(StepImportError::MalformedRecord {
+                id: units.context,
+                expected: missing,
+            }),
         }
     }
 
@@ -2926,7 +2918,7 @@ impl Resolver<'_> {
             && !(placed.items.contains(&one) && holder.items.contains(&two))
         {
             return Err(refuse(
-                "an assembly transform between representations in two length units, whose \
+                "an assembly transform between representations that state no one length unit, whose \
                  first placement is no item of the representation placed or whose second is \
                  no item of the one it is placed into — nothing says which unit that \
                  placement is stated in",
@@ -3059,7 +3051,7 @@ struct ContentRoots {
 /// kernel's. A unit it does not state is `None`, and what is stated in it
 /// refuses where it is read ([`Resolver::as_length`],
 /// [`Resolver::as_angle`]): another context's says nothing about it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct ContextUnits {
     /// The context.
     context: u64,
@@ -3069,7 +3061,21 @@ struct ContextUnits {
     angle: Option<Scale>,
 }
 
+/// What a context that states no length unit lacks.
+const NO_LENGTH_UNIT: &str = "a representation context that states a length unit (a metre, \
+                              prefixed or not, or a conversion based on one), which the \
+                              lengths of its representation are read in";
+/// What a context that states no plane-angle unit lacks.
+const NO_ANGLE_UNIT: &str = "a representation context that states a plane-angle unit (a \
+                             radian, or a conversion based on one), which the half-angle of a \
+                             cone in its representation is read in";
+
 impl ContextUnits {
+    /// Whether what is stated in one context reads the same in the other.
+    fn reads_as(&self, other: &Self) -> bool {
+        self.length == other.length && self.angle == other.angle
+    }
+
     /// Whether a solid stated in both contexts would be two solids: their
     /// lengths scale apart, or their angles where both state a unit.
     fn contradicts(&self, other: &Self) -> bool {
@@ -4031,6 +4037,9 @@ mod part_bands {
         r.read_in(205, 205, band(1e-6)).unwrap();
         assert_eq!(r.interpreted.borrow().len(), 1);
         assert_eq!(r.partial_promotions.borrow().len(), 1);
+        // The cube's context is another one, in the same units.
+        r.read_in(36, 36, band(1e-6)).unwrap();
+        assert_eq!(r.interpreted.borrow().len(), 1);
         r.read_in(205, 205, band(1e-8)).unwrap();
         assert!(r.interpreted.borrow().is_empty());
         assert!(r.partial_promotions.borrow().is_empty());
