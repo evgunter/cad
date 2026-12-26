@@ -5172,6 +5172,81 @@ mod spline_rider {
         );
     }
 
+    /// The records `cells` pair, in order, on `body`.
+    fn recorded(body: &Body<f64>, cells: &[(Cell, Cell)]) -> ContactRecords {
+        cells
+            .iter()
+            .map(|&(a, b)| Cited::new(Contact::new(body, a, b).unwrap(), Cites::decided(0)))
+            .collect()
+    }
+
+    /// **A keel over the notch, whose only meeting with the face's
+    /// boundary is its own recorded end, is no rider and no refusal.**
+    /// The keel from the notch's edge `y = 1` to `y = 1.9` lies outside
+    /// the U face along its whole length, and a vertex-on-edge record
+    /// rests its end on the edge. An edge-edge record beside it, whose
+    /// every meeting is that end, leaves no crossing unread. Red where
+    /// such a record is taken for one ([`EdgeInFaceGap::EndOnBoundary`]).
+    #[test]
+    fn an_end_placed_by_its_record_misses_no_crossing() {
+        let (body, _, keel, [lo, _]) = keel_on_the_u((1.0, 1.9));
+        let first = edge_between(
+            &body,
+            vertex_at(&body, Point3::new(1.0, 1.0, 1.0)),
+            vertex_at(&body, Point3::new(1.0, 1.0, 2.0)),
+        );
+        for cells in [
+            vec![(Cell::Vertex(lo), Cell::Edge(first))],
+            vec![
+                (Cell::Vertex(lo), Cell::Edge(first)),
+                (Cell::Edge(keel), Cell::Edge(first)),
+            ],
+        ] {
+            let records = cells.len();
+            let got = riders(&body, &recorded(&body, &cells), band());
+            assert!(
+                matches!(&got, Ok(found) if found.is_empty()),
+                "a keel out of the face, by {records} records: {:?}",
+                got.map(|found| found.len())
+            );
+        }
+    }
+
+    /// **A crossing that is not read refuses where a piece does read in the
+    /// face, too.** The keel from `y = 1/2` to the notch's edge `y = 1`,
+    /// both ends on the face, and an edge-edge record with that edge which
+    /// no record of the end explains. [`cuts`] says that [`divide`] reads
+    /// the record again and refuses, so the edge has to go to [`divide`].
+    /// Red where [`holding`] answers that it is not divided.
+    #[test]
+    fn a_crossing_not_read_goes_to_the_division_where_a_piece_reads_in() {
+        let (body, face, keel, [lo, hi]) = keel_on_the_u((0.5, 1.0));
+        let first = edge_between(
+            &body,
+            vertex_at(&body, Point3::new(1.0, 1.0, 1.0)),
+            vertex_at(&body, Point3::new(1.0, 1.0, 2.0)),
+        );
+        let records = recorded(
+            &body,
+            &[
+                (Cell::Vertex(lo), Cell::Face(face)),
+                (Cell::Vertex(hi), Cell::Face(face)),
+                (Cell::Edge(keel), Cell::Edge(first)),
+            ],
+        );
+        let got = riders(&body, &records, band());
+        let undivided = got.as_ref().is_ok_and(|found| {
+            found
+                .iter()
+                .flat_map(|(_, faces)| faces)
+                .any(|lies| !lies.held.divides)
+        });
+        assert!(
+            !undivided,
+            "the keel is parted uncut, its record passed over"
+        );
+    }
+
     /// **A spline keel across a notch refuses.** The U face's keel lies
     /// in it along two pieces, its ends on the face, its midpoint over the
     /// notch, and records cross the notch's two edges. On its line it is
