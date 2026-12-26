@@ -137,7 +137,7 @@ Measured on main at `6a5a659ed20` and with the fix, `ci-tour` build, the default
 | largest box that certifies whole | between `1e-6` and `1e-3` of the study | `0.625` of the study (refused at `0.64`) | `0.625` (refused at `0.65`) |
 | time for the 512 leaves | 380 s | 385 s | 73 s |
 
-`0.625` is where the web first meets its asserted floor (`demos/tour/src/plate.rs`, `CERTIFIABLE_FRACTION`). `0.6` also certifies whole at ε = 1e-6, and at 1.4e-12 in the review.
+`0.625` is where the web first meets its asserted floor (`demos/tour/src/plate.rs`, `CERTIFIABLE_FRACTION`). `demo-tour certified` holds the cut plate to it whole at ε = 1e-6, 1e-9 and 1.37e-12.
 
 **What refused it.** `period_near_mark` was not the cause. It is still over the band on the study's box (92 of 1,377 reads), inside questions that answer past it. On main, of the 512 leaves:
 

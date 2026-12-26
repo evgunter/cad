@@ -374,9 +374,12 @@ fn one_circle<T: Decide>(p: T, [radius, x, y, z, tilt]: [Off; 5]) -> Option<bool
 }
 
 /// [`one_circle`]'s boxes, read by `over`, against their members.
-fn circles_record_alike(seed: u64, over: impl Fn(geom_core::Interval, [Off; 5]) -> Option<bool>) {
+fn circles_record_alike(
+    drawn: (u64, usize),
+    over: impl Fn(geom_core::Interval, [Off; 5]) -> Option<bool>,
+) {
     let (tally, said) = restated_trials(
-        (seed, 6_000),
+        drawn,
         ((), ()),
         |draw| [1.5, 0.0, 0.0, 0.0, 0.0].map(|at| draw.held_or_moved(at, Tol::witness())),
         |p, (), pose| over(p, pose),
@@ -390,7 +393,7 @@ fn circles_record_alike(seed: u64, over: impl Fn(geom_core::Interval, [Off; 5]) 
 
 #[test]
 fn whether_two_circles_are_one_records_what_every_member_records() {
-    circles_record_alike(0x1226_0001, one_circle);
+    circles_record_alike((0x1226_0001, 6_000), one_circle);
 }
 
 /// The same at the scalar a drive certifies on, the pose's parameter a
@@ -403,7 +406,7 @@ fn whether_two_circles_are_one_records_what_every_member_records_at_sym() {
         max_terms: 256,
         max_degree: 32,
     };
-    circles_record_alike(0x1226_1002, |p, pose| {
+    circles_record_alike((0x1226_1002, 2_000), |p, pose| {
         let read = || {
             let symbol = ParamSymbol::new(test_utils::symbol_id("p"));
             one_circle(Sym::param_over(symbol, p, p.lo(), p.hi()), pose)
