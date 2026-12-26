@@ -810,7 +810,11 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it. *Not
+the tolerance the body was built at, to a body within ε of it, with the
+same solids. A file does not state how its solids meet, so that is
+decided again from the values, and a touch the kernel had recorded may
+come back only reported ([import]). An op that joins two such solids may
+then refuse where it built on the original. *Not
 yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
@@ -1019,6 +1023,13 @@ tier 3 kept takes the bundle, never the bare body.
   A made cell within reach of a curved face of another piece is said
   undecided
   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+- **A solid made of several pieces of an operand is made by the op that
+  joined them**, and so is every meeting inside it. Where the pieces
+  meet, a tie states it. What the operand left unsettled between them is
+  settled there, by a record or by reading them apart, or the op refuses
+  and names the pieces. *Not yet:* a Boolean can finish such a solid
+  with a touch at a line or a point that nothing states
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 - **Its verdict is a fact of the shape**, up to isometry. The session
   box is not, being about where the body lies; nor is which finding the
   embedding question meets first, since it stops there. The refusal
@@ -1065,8 +1076,8 @@ their least distance. Cells that share a vertex, a point key or an edge
 meet there by construction, and the question is whether they meet
 anywhere else, so the number is their largest distance over the shorter
 cell beyond what they share. A definite number is a legal configuration,
-however thin; one in the sliver band refuses; a Zero is a coincidence,
-which the op that made the body glues and records, so a Zero no record
+however thin; one in the sliver band refuses (between two operands of a
+`⊔` it is reported, [assertions]); a Zero is a coincidence, which the op that made the body glues and records, so a Zero no record
 backs is that op's defect. Near what two cells share every pair is
 within the band whatever its angle; that neighbourhood is no
 coincidence, and the census does not measure its extent. The census
@@ -1339,11 +1350,17 @@ rather than guessing.
 4. **The shared at-rest gate**: only a body the kernel's own validator
    passes ships, at the tiers a native body passes. Each solid is gated
    on its own body before aggregation, because a whole-body sum would
-   let an inside-out solid cancel against its neighbour. An imported
-   assembly's touches are decided from values, since no imported cell is
-   a construction of the document's variables, so each is an
+   let an inside-out solid cancel against its neighbour.
+5. **A file's solids are the operands of a `⊔`**: the file sets them side
+   by side and says nothing of how they meet. So what lies between two of
+   them is found and reported as at any `⊔`, and refuses nothing
+   ([assertions]). A touch is decided from values, since no imported cell
+   is a construction of the document's variables, so it is an
    `unproven-coincidence` finding ([coincidence]), quieted by asserting
-   the gap is zero at the site.
+   the gap is zero at the site. *Not yet:* a file refuses for anything
+   but a decided touch between two of its solids
+   (`work/importgate/a-pressed-assembly-we-export-is-refused-at-import.md`),
+   until an op answers for the pieces it joins ([topology.tiers]).
 
 **Records follow the file.** A surface entity the file states is one
 surface record, worn by every face of one shell that cites it, and a
@@ -2245,7 +2262,7 @@ lies in their overlap's closure. It finds:
 | contact, an `unproven-coincidence` | two cells touch (the gap is zero) and it is not structural; a mate-placed face is |
 | flush pair, an `unproven-coincidence` | two faces on one carrier face the same way and share boundary but no interior, and nothing establishes it (a flag mate, or offsets written with one variable, would) |
 | interference | the two materials overlap (the gap is negative over one connected region) |
-| could not look | the census has no lane for the pair |
+| could not look | the census has no lane for the pair, or reads it in the sliver band |
 
 So no outcome of the census is silence. A finding belongs to the `⊔`
 whose census decided it and is reported once there, however many times
