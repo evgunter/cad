@@ -207,7 +207,7 @@ pub fn assert_is(
 }
 
 /// [`assert_is`]'s check on a returned body: its `mass_properties`
-/// volume is `v` within `tolerance`, it passes tier 3, and its
+/// volume is `v` within `tolerance` and its own pad, it passes tier 3, and its
 /// `point_in_solid` agrees with `truth` as there. Returns the volume.
 ///
 /// # Panics
@@ -223,10 +223,11 @@ pub fn assert_body_is(
 ) -> f64 {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let got_v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
+    let measured = topo::test_support::pinned_volume("the measured body", body, tol);
+    let (got_v, pad) = (measured.volume, measured.volume_pad);
     assert!(
-        (got_v - v).abs() <= tolerance,
-        "{label}: volume {got_v} against {v} (± {tolerance})"
+        (got_v - v).abs() <= tolerance + pad,
+        "{label}: volume {got_v} ± {pad} against {v} (± {tolerance})"
     );
     topo::validate_geometric(body, tol).unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
     for &p in named {

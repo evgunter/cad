@@ -50,3 +50,9 @@ is the `f64` build's record, 3563 decisions in its order and none open.
 A record that parts with nothing open is what E6 calls a kernel defect
 (`Parted`): the box records one `CarrierRead::On` more than the `f64`
 build (`a-die-corners-box-asks-one-carrier-question-more-than-the-f64-build`).
+
+- 2026-12-26 — P3, not measured (CURVE, PR 11465): `die_pips` variable 15 and
+  `die_tool` 18, 23, 26, 27 and 30 at ±1e-3 no longer part at a crest's azimuth
+  over a box that reaches zero length; their one leaf stops undecided and is
+  split. How much of each box then certifies, and at what depth, takes a drive
+  with a budget of leaves (`what_each_variable_answers` drives one).

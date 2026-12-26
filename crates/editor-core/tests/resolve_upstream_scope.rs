@@ -10,26 +10,15 @@ use crate::resolve_group_membership::Placed;
 
 use std::collections::BTreeSet;
 
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
-    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
-    names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef, resolve::UpstreamCause,
+    DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry, names::Qualifier,
+    resolve::Diagnosis, resolve::RecipeEditRef, resolve::UpstreamCause,
 };
 use fixture::{insert, len, step};
 use geom_core::Sign;
 use geom_core::Tol;
 use geom_core::k_stats::{Role, Verdict};
-
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
 
 /// A block on its own xy: a construction, the root of its own space.
 fn block(
@@ -178,11 +167,11 @@ fn a_flip_at_a_node_the_name_does_not_depend_on_is_not_its_cause() {
     let doc = ProfileDoc::empty_derived("upstream-scope", Tol::witness());
     let (doc, tr1, cut1) = slot(doc, 0.0);
     let (doc, tr2, cut2) = slot(doc, 100.0);
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     let names = fragments(&ev1, cut1);
     assert!(!names.is_empty(), "the first cut mints fragments");
     let doc2 = slide(slide(doc.clone(), &tr1, 1, 2.5), &tr2, 0, 5.0);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     let (ev1, ev2) = (
         with_turn(ev1, cut2, Sign::Negative),
         with_turn(ev2, cut2, Sign::Positive),
@@ -256,9 +245,9 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
             tool: cutter.into(),
         },
     );
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     let doc2 = slide(doc.clone(), &tr, 1, 5.0);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     let (ev1, ev2) = (
         with_turn(ev1, cutter, Sign::Negative),
         with_turn(ev2, cutter, Sign::Positive),
@@ -566,7 +555,7 @@ fn a_structural_parameter_upstream_is_reported_as_upstream() {
             tool: part.into(),
         },
     );
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     let doc2 = step(
         doc.clone(),
         DocEdit::SetStructuralParam {
@@ -577,7 +566,7 @@ fn a_structural_parameter_upstream_is_reported_as_upstream() {
         },
     )
     .0;
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     let name = vanished_piece(&ev1, &ev2, cut);
     assert_eq!(
         diagnosis((&doc2, &ev2), (&doc, &ev1), (cut, &name)),

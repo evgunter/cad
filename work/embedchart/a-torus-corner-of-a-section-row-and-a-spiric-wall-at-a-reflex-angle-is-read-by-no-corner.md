@@ -68,3 +68,23 @@ The same corner refuses at rest, asked whole, at 20 mm:
 
 On the rods the partner is the rod's own wall, and the spiric is its flat end's;
 the torus turns by about 277 degrees at the first.
+
+## Read 2026-12-26 (nothing run)
+
+- Question: can the notch (`present_notch`, `crates/topo/src/injective.rs`)
+  be the fix? Not by widening its gate `is_notch`, which today takes a
+  torus's two wall images, or a cylinder's shared conic.
+- Its argument needs the shared edge's own curve continued past the vertex,
+  as one graph with the edge (`present_notch`'s docs, "`E` and `Econt`").
+  Here the shared edge is the section spline. `is_notch`'s docs say that an
+  edge "whose row has no form past the vertex gives the second piece no leg"
+  (`notch_wedge`).
+- The other edge, the spiric, is no obstacle there: it is only the
+  quadrant's leg, "and may be any curve".
+- So a notch here first needs a stand-in for the continuation, for example
+  a chart line or a tangent leg past the vertex, with the first piece's zero
+  still ending at the vertex. Whether the graph separator then has a carrier
+  to follow there was not read.
+- The exit is, by reading, `graph_read`'s `!runs_on` branch: a decided
+  `Leaves::Reflex` on a chart with a periodic axis returns
+  `Structural(Stuck::at(vertex))`. That agrees with the `Structural` reported.
