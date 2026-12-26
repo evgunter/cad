@@ -456,9 +456,10 @@ fn push_step_marks(
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
-            sketch::LoopEnd::Closed | sketch::LoopEnd::Open | sketch::LoopEnd::Unfinished(_) => {
-                None
-            }
+            sketch::LoopEnd::Closed
+            | sketch::LoopEnd::Open
+            | sketch::LoopEnd::Unfinished(_)
+            | sketch::LoopEnd::Unread => None,
         };
         for &at in &polyline.vertices {
             let here = points[at];
@@ -3227,7 +3228,7 @@ impl ViewerBehavior<'_> {
         let loops = self
             .drafts
             .door_loops(self.session.doc(), self.session.tol())?
-            .loops;
+            .steps();
         Some((drawn, loops))
     }
 
@@ -6445,7 +6446,7 @@ mod tests {
                     .expect("finite");
             }
             let held = drafts.door_loops(&doc, tol).expect("held");
-            let preview = sketch::preview(placement, &held.loops, tol, chord);
+            let preview = sketch::preview(placement, &held.steps(), tol, chord);
             let previews = ProfileDoors {
                 create: None,
                 edit: Some(preview.clone()),

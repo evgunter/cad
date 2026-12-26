@@ -1165,7 +1165,7 @@ impl StepsSaid {
                         "{} leg(s), drawn in the viewport",
                         path.vertices.len().saturating_sub(1)
                     ),
-                    loops => format!("{} loop(s), drawn in the viewport", loops.len()),
+                    loops => loops_drawn(loops),
                 }),
             },
             Some(Err(error)) => {
@@ -1250,6 +1250,7 @@ fn remember_drawn(
         let loops: Remembered = keys
             .iter()
             .zip(&drawn.loops)
+            .filter(|(_, each)| !each.points.is_empty())
             .filter_map(|(key, each)| Some(((*key)?, each.points.clone())))
             .collect();
         ui.data_mut(|data| data.insert_temp(drawn_id(node), loops));
@@ -1272,6 +1273,7 @@ fn placed_among(
         return preview
             .loops
             .iter()
+            .filter(|each| !each.points.is_empty())
             .map(|each| each.points.clone())
             .collect();
     }
@@ -1427,6 +1429,29 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
     )
     .filter(|[lo, hi]| hi[0] > lo[0] && hi[1] > lo[1])
 }
+
+/// **What the editor says of the loops its preview draws**: how many,
+/// and each loop of the face that is not among them, which is read off
+/// the body.
+fn loops_drawn(loops: &[sketch::PreviewLoop]) -> String {
+    let unread: Vec<String> = (loops.iter().enumerate())
+        .filter(|(_, each)| matches!(each.end, sketch::LoopEnd::Unread))
+        .map(|(index, _)| loop_name(index))
+        .collect();
+    let drawn = loops.len() - unread.len();
+    let mut said = format!("{drawn} loop(s), drawn in the viewport");
+    if !unread.is_empty() {
+        said.push_str(&format!(
+            "; {} {FACE_UNDRAWN}",
+            crate::nodes::listed(&unread)
+        ));
+    }
+    said
+}
+
+/// What the editor says of a loop of the face that no landed run drew.
+pub(crate) const FACE_UNDRAWN: &str = "is read off the body, and is drawn once the profile is \
+    worked out";
 
 /// What the edit door says while a held step lowers against the pen.
 pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace, which only an evaluation lowers: the \
@@ -3663,6 +3688,53 @@ mod tests {
         }
     }
 
+    /// **The loops drawn beside a loop of the face are previewed**, and
+    /// the face's own is said to be read off the body until a run has
+    /// drawn it. Two circles apart, which no face's outline need refuse,
+    /// are not refused; two that cross are, by their written places.
+    #[test]
+    fn loops_beside_a_loop_of_the_face_are_previewed() {
+        use crate::sketch::{PreviewLoop, PreviewSource, ReadAs};
+        let circle = |x: f64| {
+            let centre = Point2::new(x, 0.0);
+            PreviewSource::Steps(vec![Step::Circle {
+                centre,
+                radius: 0.01,
+            }])
+        };
+        let beside = |face: Option<PreviewLoop>, apart: f64| {
+            let of = (SketchPlane::xy(), ReadAs::Loops);
+            let loops = vec![PreviewSource::OfFace(face), circle(0.0), circle(apart)];
+            sketch::drawn_beside_face_loops(of, loops, Tol::witness(), CHORD).0
+        };
+        let unread = beside(None, 0.05);
+        let drawn_loops = &unread.as_ref().expect("the circles draw").loops;
+        let points: Vec<bool> = (drawn_loops.iter())
+            .map(|lp| lp.points.is_empty())
+            .collect();
+        assert_eq!(points, [true, false, false]);
+        let (painted, voices) = drawn(&unread);
+        let said = format!(
+            "2 loop(s), drawn in the viewport; loop 0 {}",
+            super::FACE_UNDRAWN
+        );
+        assert_eq!(find(&painted, &said).ink, Some(voices.weak));
+
+        let square = vec![[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]];
+        let outline = PreviewLoop::unmapped(square.clone(), vec![0, 1, 2, 3], LoopEnd::Closed);
+        let read = beside(Some(outline), 0.05);
+        let drawn_loops = &read.as_ref().expect("all three draw").loops;
+        assert_eq!(drawn_loops[0].points, square);
+        find(&drawn(&read).0, "3 loop(s), drawn in the viewport");
+
+        let crossing = beside(None, 0.015).expect("the circles draw").invalid;
+        let crossing = crossing.expect("they cross").to_string();
+        assert!(
+            crossing.contains("loop 1") && crossing.contains("loop 2"),
+            "{crossing}"
+        );
+    }
+
     /// **A drawn preview that does not validate is loud**, and a valid
     /// one is a quiet count that holds nothing.
     #[test]
@@ -4088,7 +4160,7 @@ mod tests {
                 .expect("held");
             sketch::preview(
                 sketch::profile_plane(),
-                &edit.shapes(session.doc(), tol).expect("drawn"),
+                &edit.shapes(session.doc(), tol).expect("drawn").steps(),
                 tol,
                 1e-4,
             )
@@ -4639,6 +4711,7 @@ mod tests {
         let steps = edit
             .shapes(session.committed_doc(), tol)
             .expect("every step has a view")
+            .steps()
             .remove(2);
         let state = sketch::tip_state_at(&steps, 1, tol);
         let picked = super::reverb(
@@ -5333,7 +5406,7 @@ mod tests {
         let held = drafts
             .door_loops(session.doc(), session.tol())
             .expect("the edit door holds loops");
-        match held.loops[0][2] {
+        match held.steps()[0][2] {
             Step::LineTo(Target::Point(corner)) => corner.x,
             other => panic!("the far corner is a point leg: {other:?}"),
         }
@@ -5523,7 +5596,10 @@ mod tests {
             .expect("held");
         let preview = sketch::preview(
             sketch::profile_plane(),
-            &edit.shapes(session.doc(), Tol::witness()).expect("drawn"),
+            &edit
+                .shapes(session.doc(), Tol::witness())
+                .expect("drawn")
+                .steps(),
             Tol::witness(),
             1e-4,
         );
@@ -5845,7 +5921,9 @@ mod tests {
         match sketch::preview(SketchPlane::xy(), &[steps.to_vec()], tol, 1.0e-4) {
             Err(error) => at(&error),
             Ok(drawn) => match &drawn.loops[0].end {
-                LoopEnd::Closed | LoopEnd::Open | LoopEnd::Unfinished(None) => Some(len),
+                LoopEnd::Closed | LoopEnd::Open | LoopEnd::Unfinished(None) | LoopEnd::Unread => {
+                    Some(len)
+                }
                 LoopEnd::Unfinished(Some(cut)) | LoopEnd::Refused(cut) => at(&cut.refusal),
             },
         }

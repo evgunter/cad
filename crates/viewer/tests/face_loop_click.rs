@@ -254,6 +254,43 @@ fn a_loop_taken_keeps_the_loops_drawn_beside_it() {
     assert_eq!(after.loops[1].of_face(), Some(&FaceLoop::Outline));
 }
 
+/// **The editor draws a face's loop as the last run did**, finding it by
+/// its step wherever the run put it: in a profile that stands, where the
+/// outline is canonical loop 0, and in one the run refused for a loop
+/// drawn outside the face.
+#[test]
+fn the_last_run_answers_how_it_drew_a_faces_loop() {
+    let tol = Tol::witness();
+    for (at, stands) in [(ASIDE, true), (0.0, false)] {
+        let (doc, pipe) = pipe(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let end = cap(pipe, CapEnd::End);
+        let outer = rims(&session, &end)[0][0].clone();
+        let drawn = SessionOp::DrawOnFace {
+            face: end,
+            traced: Vec::new(),
+            chains: vec![common::rectangle_chain([at, 0.0], 0.001, 0.001)],
+        };
+        let profile = session_insert(&mut session, drawn);
+        session.pump();
+        let taken = session.perform(take(profile, &outer));
+        assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
+        session.pump();
+        let ids = program(&session, profile).ids.clone();
+        let ran = session.landed_pair().expect("landed");
+        assert_eq!(ran.1.value(profile).is_some(), stands);
+        let of = |step| viewer::sketch::face_loop_drawing(ran, (profile, step), 1.0e-5);
+        let outline = of(ids[1][0]).expect("the run drew it");
+        assert!(outline.points.len() > 8, "{outline:?}");
+        for [x, y] in &outline.points {
+            let off = (x - ASIDE).hypot(*y);
+            assert!((off - RADII[0]).abs() < 1.0e-9, "{outline:?}");
+        }
+        assert!(of(ids[0][0]).is_none(), "steps draw that one");
+    }
+}
+
 /// **A loop with a side that no profile step draws is taken all the same**:
 /// the click writes it, and the profile says at its own badge which curve
 /// it cannot draw. The face is a cut through a bend beside its axis, whose
@@ -476,6 +513,10 @@ mod driven {
             held(d.session(), profile),
             [FaceLoopKind::Outline, FaceLoopKind::Hole]
         );
+
+        // The editor previews both, as the run drew them.
+        let previewed = d.shows("2 loop(s), drawn in the viewport");
+        assert!(previewed, "{}", d.dump_all());
 
         let (_, ev) = d.session().landed_pair().expect("landed");
         if let Some(error) = ev.node_error(profile) {

@@ -4105,19 +4105,21 @@ impl eframe::App for ViewerApp {
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
         let (tol, delta) = (self.session.tol(), self.delta.get());
-        let (edit_preview, edit_built) = held
-            .as_ref()
-            .filter(|_| self.profile_drawn.edit)
-            .zip(
-                self.drafts
-                    .steps_edit
-                    .as_ref()
-                    .and_then(|edit| self.edited_plane(edit.node, &display)),
-            )
-            .map(|(held, plane)| sketch::drawn((plane, held.read), &held.loops, tol, delta))
-            .map_or((None, None), |(preview, built)| {
-                (Some(preview), Some(built))
-            });
+        let (edit_preview, edit_built) =
+            held.as_ref()
+                .filter(|_| self.profile_drawn.edit)
+                .zip(
+                    self.drafts.steps_edit.as_ref().and_then(|edit| {
+                        Some((edit.node, self.edited_plane(edit.node, &display)?))
+                    }),
+                )
+                .map(|(held, (node, plane))| {
+                    let loops = held.sources(node, self.session.landed_pair(), delta);
+                    sketch::drawn_beside_face_loops((plane, held.read), loops, tol, delta)
+                })
+                .map_or((None, None), |(preview, built)| {
+                    (Some(preview), Some(built))
+                });
         // A traced path runs onto the trace at evaluation, which no
         // replay here can draw: the profile-on-a-face form shows the trace.
         let landed = self.session.evaluation_arc().cloned();
@@ -26474,7 +26476,7 @@ mod properties_pane_tests {
                     .door_loops(driven.app.session.doc(), driven.app.session.tol())
                     .expect("the edit door's loops");
                 assert!(
-                    matches!(held.loops[0][0], Step::At(p) if p.x == moved.x),
+                    matches!(held.steps()[0][0], Step::At(p) if p.x == moved.x),
                     "what the viewport previews is the moved anchor"
                 );
                 assert!(
@@ -28934,7 +28936,7 @@ mod properties_pane_tests {
             .drafts
             .door_loops(driven.app.session.doc(), tol)
             .expect("the editor maps the face's profile")
-            .loops;
+            .steps();
         let display = driven.app.display_view();
         let plane = driven
             .app

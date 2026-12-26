@@ -540,6 +540,13 @@ impl HeldStep {
         }
     }
 
+    /// **Whether the row is a loop of the face the profile is drawn
+    /// on**, which no step draws and only an evaluation reads.
+    #[must_use]
+    pub fn is_of_face(&self) -> bool {
+        self.0.of_face().is_some()
+    }
+
     /// **Whether the step lowers against the pen its prefix leaves** —
     /// heads along a trace, or runs to its crossing
     /// ([`pncad::document::pen_run`]) — read off its shape: only an
@@ -1649,6 +1656,10 @@ pub enum LoopEnd {
     /// things of the author: an unfinished chain wants another step, a
     /// refused one wants a step it already has to be different.
     Refused(Cut),
+    /// **Not read yet**: a loop of the face the profile is drawn on
+    /// that no landed run has drawn ([`PreviewSource::OfFace`]). It has no
+    /// points; what it is, the body says.
+    Unread,
 }
 
 /// **What stops a chain that does not close, or a refused one**: the
@@ -1673,6 +1684,7 @@ impl LoopEnd {
             Self::Open => false,
             Self::Unfinished(cut) => cut.as_ref().is_some_and(|cut| cut.closes),
             Self::Refused(cut) => cut.closes,
+            Self::Unread => false,
         }
     }
 
@@ -1682,7 +1694,7 @@ impl LoopEnd {
     pub fn refusal(&self) -> Option<&PreviewError> {
         match self {
             Self::Refused(cut) => Some(&cut.refusal),
-            Self::Closed | Self::Open | Self::Unfinished(_) => None,
+            Self::Closed | Self::Open | Self::Unfinished(_) | Self::Unread => None,
         }
     }
 
@@ -1691,7 +1703,7 @@ impl LoopEnd {
     pub fn unfinished_refusal(&self) -> Option<&PreviewError> {
         match self {
             Self::Unfinished(cut) => cut.as_ref().map(|cut| &cut.refusal),
-            Self::Closed | Self::Open | Self::Refused(_) => None,
+            Self::Closed | Self::Open | Self::Refused(_) | Self::Unread => None,
         }
     }
 
@@ -1701,7 +1713,7 @@ impl LoopEnd {
     pub fn is_unfinished(&self) -> bool {
         match self {
             Self::Unfinished(_) => true,
-            Self::Closed | Self::Open | Self::Refused(_) => false,
+            Self::Closed | Self::Open | Self::Refused(_) | Self::Unread => false,
         }
     }
 
@@ -1712,7 +1724,7 @@ impl LoopEnd {
     pub fn is_whole(&self) -> bool {
         match self {
             Self::Closed | Self::Open => true,
-            Self::Unfinished(_) | Self::Refused(_) => false,
+            Self::Unfinished(_) | Self::Refused(_) | Self::Unread => false,
         }
     }
 }
@@ -1754,10 +1766,10 @@ pub struct ProfilePreview {
     /// it valid), and once it lands the document's evaluation is what
     /// says it failed.
     ///
-    /// Always `None` while any loop is unfinished or refused
-    /// ([`LoopEnd::is_whole`]): validation is a verdict on a profile,
-    /// and a chain the author has not finished, or that refused, is
-    /// not one yet.
+    /// Always `None` while any loop is refused. Beside one unfinished,
+    /// or a loop of the face ([`PreviewSource::OfFace`]), it is only what
+    /// stands whatever that loop becomes: validation is a verdict on a
+    /// profile, and those loops are not one yet.
     pub invalid: Option<ProfileError>,
 }
 
@@ -2151,6 +2163,55 @@ pub fn preview(
     drawn((plane, ReadAs::Loops), loops, tol, chord).0
 }
 
+/// **One loop of a profile being edited, as its preview draws it.**
+#[derive(Clone, Debug)]
+pub enum PreviewSource {
+    /// The loop these steps draw, at plain numbers.
+    Steps(Vec<Step<f64>>),
+    /// A loop of the face the profile is drawn on, which only an
+    /// evaluation reads: as the landed run drew it
+    /// ([`face_loop_drawing`]), `None` where it drew none.
+    OfFace(Option<PreviewLoop>),
+}
+
+/// **The loop of the face that written loop `step` of `node` holds, as
+/// `evaluation` drew it**: `step` is the loop's one step. `None` where
+/// `doc`, which `evaluation` ran, holds no such loop, and where the run
+/// refused the profile before it had read the loop whole.
+#[must_use]
+pub fn face_loop_drawing(
+    (doc, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    (node, step): (RecipeNodeId, StepId),
+    chord: f64,
+) -> Option<PreviewLoop> {
+    let Some(Node::Profile(program)) = doc.node(node) else {
+        return None;
+    };
+    let loop_ = program.ids.iter().position(|ids| ids[..] == [step])?;
+    program.loops.get(loop_)?.of_face()?;
+    let Some(value) = evaluation.value(node) else {
+        // A refused profile's loops are kept in the order they are
+        // written, but for the members of a block.
+        let block = |lp: &LoopEntry<_>| matches!(lp, LoopEntry::Each { .. });
+        if program.loops[..loop_].iter().any(block) {
+            return None;
+        }
+        let (mut loops, _) = stand_in_loops(evaluation.written(node)?, chord).ok()?;
+        return (loop_ < loops.len())
+            .then(|| loops.swap_remove(loop_))
+            .filter(|lp| matches!(lp.end, LoopEnd::Closed));
+    };
+    let ValuePayload::Profile(profile) = &value.payload else {
+        return None;
+    };
+    let canonical = profile.naming.loops.iter().position(|anchor| {
+        (profile.written.loop_(anchor.kernel_loop as usize))
+            .is_some_and(|at| at.loop_() as usize == loop_)
+    })?;
+    let mut drawn = drawing(doc, evaluation, chord, node)?.ok()?;
+    (canonical < drawn.loops.len()).then(|| drawn.loops.swap_remove(canonical))
+}
+
 /// **[`preview`], and what the loops' fillet steps construct**, both
 /// out of the one replay of each loop
 /// ([`pncad::profile::path::program::replay_drawn_recording`]) whose
@@ -2165,12 +2226,42 @@ pub fn preview(
 /// ([`LoopEnd::Open`]), and refused where it closes. A path has no
 /// validation to fail.
 pub fn drawn(
-    (plane, read): (SketchPlane<f64>, ReadAs),
+    of: (SketchPlane<f64>, ReadAs),
     loops: &[Vec<Step<f64>>],
     tol: Tol,
     chord: f64,
 ) -> (Result<ProfilePreview, PreviewError>, Construction) {
-    let resolved = match written_steps((loops, read), tol) {
+    let loops = loops.iter().cloned().map(PreviewSource::Steps).collect();
+    drawn_beside_face_loops(of, loops, tol, chord)
+}
+
+/// **[`drawn`], of a profile that may hold loops of the face it is drawn
+/// on**: each of those stands at its own place among the loops, as the
+/// landed run drew it or [`LoopEnd::Unread`], and every refusal numbers
+/// the loops as written. What the loops are together is then the run's to
+/// say, so only what no loop of a face can settle is refused here
+/// ([`ProfilePreview::invalid`]).
+pub fn drawn_beside_face_loops(
+    (plane, read): (SketchPlane<f64>, ReadAs),
+    loops: Vec<PreviewSource>,
+    tol: Tol,
+    chord: f64,
+) -> (Result<ProfilePreview, PreviewError>, Construction) {
+    // The loops that steps draw, each beside its written place.
+    let (mut at, mut steps, mut of_face) = (Vec::new(), Vec::new(), Vec::new());
+    for (place, source) in loops.into_iter().enumerate() {
+        match source {
+            PreviewSource::Steps(loop_) => {
+                at.push(place);
+                steps.push(loop_);
+            }
+            PreviewSource::OfFace(drawn) => {
+                let unread = || PreviewLoop::unmapped(Vec::new(), Vec::new(), LoopEnd::Unread);
+                of_face.push((place, drawn.unwrap_or_else(unread)));
+            }
+        }
+    }
+    let resolved = match written_steps((&steps, read), &at, tol) {
         Ok(resolved) => resolved,
         Err(refused) => return (Err(refused), Construction::none(plane)),
     };
@@ -2210,7 +2301,13 @@ pub fn drawn(
         })
         .collect();
     (
-        preview_replayed((plane, read), &resolved, replays, tol, chord),
+        preview_replayed(
+            (plane, read),
+            (&resolved, &at, of_face),
+            replays,
+            tol,
+            chord,
+        ),
         Construction {
             plane,
             steps: built.concat(),
@@ -2248,9 +2345,10 @@ impl Construction {
 }
 
 /// The loops written, lowered and resolved — the first half of
-/// [`preview`]'s ladder.
+/// [`preview`]'s ladder. A refusal names a loop by its place in `at`.
 fn written_steps(
     (loops, read): (&[Vec<Step<f64>>], ReadAs),
+    at: &[usize],
     tol: Tol,
 ) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
     let mut programs = Vec::with_capacity(loops.len());
@@ -2262,7 +2360,12 @@ fn written_steps(
     // number is a variable minted for it in a scratch document of the
     // resolver's own.
     resolve_written_loops(&programs, tol).map_err(|fault| match fault {
-        WrittenLoopFault::Resolve { slot, source } => PreviewError::Resolve { slot, source, read },
+        WrittenLoopFault::Resolve { mut slot, source } => {
+            if let SlotId::Profile { loop_, .. } = &mut slot {
+                *loop_ = u32::try_from(at[*loop_ as usize]).unwrap_or(u32::MAX);
+            }
+            PreviewError::Resolve { slot, source, read }
+        }
         // Steps at plain numbers read no name, and no trace.
         WrittenLoopFault::Refused(refusal) => {
             unreachable!("steps at plain numbers read no name, yet {refusal}")
@@ -2283,10 +2386,11 @@ fn written_steps(
 type Recorded = Result<(Drawn, ReplayStructure), ReplayError<f64>>;
 
 /// [`preview`]'s drawing of loops already resolved, each beside its
-/// replay.
+/// replay and its written place (`at`), with the loops of the face
+/// (`of_face`, by written place) set among them.
 fn preview_replayed(
     (plane, read): (SketchPlane<f64>, ReadAs),
-    resolved: &[Vec<Step<f64>>],
+    (resolved, at, of_face): (&[Vec<Step<f64>>], &[usize], Vec<(usize, PreviewLoop)>),
     replays: Vec<Recorded>,
     tol: Tol,
     chord: f64,
@@ -2318,7 +2422,7 @@ fn preview_replayed(
         // wrong, and is said until it is changed.
         let short = Short::of(error, steps, tol);
         let unfinished = short.is_unfinished();
-        let refused = replay_refusal(index, &short.refused);
+        let refused = replay_refusal(at[index], &short.refused);
         let drawn = short.prefix.map(|prefix| {
             let closes = prefix.drawn.closes();
             let cut = Cut {
@@ -2353,10 +2457,10 @@ fn preview_replayed(
             .find(|refused| !refused.is_unfinished())
             .unwrap_or(first));
     }
-    let whole = ends.iter().all(LoopEnd::is_whole);
+    let whole = of_face.is_empty() && ends.iter().all(LoopEnd::is_whole);
     let closed: Vec<bool> = ends.iter().map(LoopEnd::is_whole).collect();
     let refused = ends.iter().any(|end| matches!(end, LoopEnd::Refused(_)));
-    let polylines = loops
+    let mut polylines = loops
         .iter()
         .zip(ends)
         .enumerate()
@@ -2367,7 +2471,7 @@ fn preview_replayed(
                         .first()
                         .cloned()
                         .unwrap_or(PreviewError::Unflattenable {
-                            loop_,
+                            loop_: at[loop_],
                             vertex,
                             read,
                         })
@@ -2393,12 +2497,13 @@ fn preview_replayed(
     let invalid = if refused || read == ReadAs::Path {
         None
     } else {
-        let (at, loops): (Vec<_>, Vec<_>) = (loops.into_iter().zip(&closed).enumerate())
-            .filter_map(|(at, (lp, &closed))| match lp {
-                Drawn::Loop(lp) if closed => Some((at, lp)),
-                Drawn::Loop(_) | Drawn::Path(_) => None,
-            })
-            .unzip();
+        let (at, loops): (Vec<_>, Vec<_>) =
+            (at.iter().copied().zip(loops.into_iter().zip(&closed)))
+                .filter_map(|(at, (lp, &closed))| match lp {
+                    Drawn::Loop(lp) if closed => Some((at, lp)),
+                    Drawn::Loop(_) | Drawn::Path(_) => None,
+                })
+                .unzip();
         // The loops are the replay's own construction, so validation
         // decides no arc's consistency checks (D1).
         let profile = ConstructedProfile::new(plane, loops);
@@ -2408,6 +2513,10 @@ fn preview_replayed(
             profile.wrong_among(&at, tol)
         }
     };
+    // In written order, so each goes in where it stands.
+    for (place, face) in of_face {
+        polylines.insert(place, face);
+    }
     Ok(ProfilePreview {
         plane,
         loops: polylines,
@@ -8005,6 +8114,7 @@ mod tests {
                 LoopEnd::Open => "open",
                 LoopEnd::Unfinished(_) => "unfinished",
                 LoopEnd::Refused(_) => "refused",
+                LoopEnd::Unread => "unread",
             })
             .collect();
         assert_eq!(ends, ["unfinished", "refused", "closed", "refused"]);

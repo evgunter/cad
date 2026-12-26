@@ -397,14 +397,65 @@ pub(crate) struct DoorLoops {
     /// What they are read as.
     pub(crate) read: sketch::ReadAs,
     /// The loops, in description order.
-    pub(crate) loops: Vec<Vec<Step<f64>>>,
+    pub(crate) loops: Vec<DoorLoop>,
+}
+
+/// One loop the profile editor would preview ([`DoorLoops`]).
+#[derive(Clone, Debug)]
+pub(crate) enum DoorLoop {
+    /// The loop its steps draw, at plain numbers.
+    Steps(Vec<Step<f64>>),
+    /// A loop of the face the profile is drawn on, by the committed step
+    /// it is; `None` for one the document does not hold.
+    OfFace(Option<StepId>),
 }
 
 impl DoorLoops {
     /// Whether `other` previews the same thing — loops that lower
-    /// alike ([`sketch::authors_same_loops`]).
+    /// alike ([`sketch::authors_same_loops`]), and the same loops of the
+    /// face.
     pub(crate) fn previews_as(&self, other: &Self) -> bool {
-        self.read == other.read && sketch::authors_same_loops(&self.loops, &other.loops)
+        let of_face = |held: &Self| -> Vec<Option<Option<StepId>>> {
+            (held.loops.iter())
+                .map(|each| match each {
+                    DoorLoop::Steps(_) => None,
+                    DoorLoop::OfFace(step) => Some(*step),
+                })
+                .collect()
+        };
+        self.read == other.read
+            && of_face(self) == of_face(other)
+            && sketch::authors_same_loops(&self.steps(), &other.steps())
+    }
+
+    /// Each loop's steps at plain numbers; none for a loop of the face.
+    pub(crate) fn steps(&self) -> Vec<Vec<Step<f64>>> {
+        (self.loops.iter())
+            .map(|each| match each {
+                DoorLoop::Steps(steps) => steps.clone(),
+                DoorLoop::OfFace(_) => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// **What the preview of `node`'s loops draws each from**: its steps,
+    /// or, for a loop of the face, what the landed run drew of it.
+    pub(crate) fn sources(
+        &self,
+        node: RecipeNodeId,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+        chord: f64,
+    ) -> Vec<sketch::PreviewSource> {
+        (self.loops.iter())
+            .map(|each| match each {
+                DoorLoop::Steps(steps) => sketch::PreviewSource::Steps(steps.clone()),
+                DoorLoop::OfFace(step) => {
+                    sketch::PreviewSource::OfFace(landed.zip(*step).and_then(|(ran, step)| {
+                        sketch::face_loop_drawing(ran, (node, step), chord)
+                    }))
+                }
+            })
+            .collect()
     }
 }
 
@@ -1109,16 +1160,22 @@ impl StepsEdit {
     /// numbers as `landed` reads them ([`Self::steps`]) — `None` where
     /// a row has no such view: a step that lowers against the pen,
     /// which only an evaluation draws, or an expression that reads no
-    /// one value.
-    pub(crate) fn shapes(
-        &self,
-        landed: &Doc<ProfileProgram>,
-        tol: Tol,
-    ) -> Option<Vec<Vec<Step<f64>>>> {
-        self.steps(landed, tol)
-            .into_iter()
-            .map(|steps| steps.into_iter().collect::<Result<Vec<_>, _>>().ok())
-            .collect()
+    /// one value. A loop of the face has no steps, and is held as the
+    /// one it is.
+    pub(crate) fn shapes(&self, landed: &Doc<ProfileProgram>, tol: Tol) -> Option<DoorLoops> {
+        let loops = (self.steps(landed, tol).into_iter().enumerate())
+            .map(|(loop_, steps)| match &self.loops[loop_][..] {
+                [row] if row.is_of_face() => {
+                    let step = self.loaded_as[loop_].first().copied().flatten();
+                    Some(DoorLoop::OfFace(step))
+                }
+                _ => (steps.into_iter().collect::<Result<Vec<_>, _>>().ok()).map(DoorLoop::Steps),
+            })
+            .collect::<Option<_>>()?;
+        Some(DoorLoops {
+            read: self.read,
+            loops,
+        })
     }
 
     /// **Whether a held step lowers against the pen**
@@ -2136,12 +2193,7 @@ impl Drafts {
     /// reads them (`None` while none is open, or while one of its steps
     /// has no such view: [`StepsEdit::shapes`]).
     pub(crate) fn door_loops(&self, landed: &Doc<ProfileProgram>, tol: Tol) -> Option<DoorLoops> {
-        self.steps_edit.as_ref().and_then(|edit| {
-            Some(DoorLoops {
-                read: edit.read,
-                loops: edit.shapes(landed, tol)?,
-            })
-        })
+        self.steps_edit.as_ref()?.shapes(landed, tol)
     }
 
     /// **The committed profile the edit door is drawing in place of
@@ -4397,7 +4449,7 @@ mod tests {
             !edit.differs_from_base(),
             "a fresh load has nothing to apply"
         );
-        let shapes = edit.shapes(&doc, Tol::witness()).expect("drawn");
+        let shapes = edit.shapes(&doc, Tol::witness()).expect("drawn").steps();
         assert!(sketch::authors_same_loops(&shapes, &authored));
         let Some(Node::Profile(current)) = doc.node(profile) else {
             panic!("a profile")
@@ -4627,6 +4679,7 @@ mod tests {
     fn drawn_steps(edit: &StepsEdit, doc: &Doc<ProfileProgram>) -> Vec<Step<f64>> {
         edit.shapes(doc, Tol::witness())
             .expect("every step has a view")
+            .steps()
             .remove(0)
     }
 
@@ -5137,7 +5190,7 @@ mod tests {
             let held = drafts
                 .door_loops(&doc, tol)
                 .expect("the editor holds loops");
-            sketch::preview(sketch::profile_plane(), &held.loops, tol, chord)
+            sketch::preview(sketch::profile_plane(), &held.steps(), tol, chord)
         };
         drafts.steps_edit(&doc, profile).expect("held");
         let preview = preview_of(&drafts);
@@ -5194,7 +5247,7 @@ mod tests {
             "the premise: the draft holds nothing"
         );
         let held = drafts.door_loops(&committed, tol).expect("loops");
-        let preview = sketch::preview(sketch::profile_plane(), &held.loops, tol, 1.0e-4);
+        let preview = sketch::preview(sketch::profile_plane(), &held.steps(), tol, 1.0e-4);
         assert_eq!(
             drafts.edited_in_place(Some(&preview), &committed, Some(&doc)),
             Some(profile),

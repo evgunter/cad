@@ -260,6 +260,9 @@ an elbow on the end of a pipe is the outer rim, the bore's rim and
   deselect the profile first.
 - A loop with a side on a curve that no profile step draws is added as any
   other is, and the profile's badge says which curve it cannot draw.
+- The profile editor previews the loops that steps draw, and beside them
+  the face's loop as the last run drew it. Until a run has drawn it, the
+  editor says that it is read off the body.
 - This is no trace: a face to trace is chosen in the form, where a click
   near a rim takes the face and never the edge.
 

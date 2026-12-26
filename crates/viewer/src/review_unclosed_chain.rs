@@ -38,6 +38,7 @@ fn read(steps: &[Step<f64>]) -> (usize, Option<[f64; 2]>, String) {
                 LoopEnd::Open => "open",
                 LoopEnd::Unfinished(_) => "unfinished",
                 LoopEnd::Refused(_) => "refused",
+                LoopEnd::Unread => "unread",
             };
             (
                 legs,
