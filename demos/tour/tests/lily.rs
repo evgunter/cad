@@ -21,10 +21,19 @@ mod review_probes {
         &ps.iter().find(|p| p.name == name).expect("piece").body
     }
 
-    /// The body's torus carriers, one of each, as (center, axis, R, r,
-    /// `u_ref`): faces that store the same one bit for bit are one tube.
-    fn tori(b: &Body<f64>) -> Vec<(Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>)> {
-        let mut found = Vec::new();
+    /// A stored torus: its frame's origin and axis, the major and minor
+    /// radii, and the frame's `u_ref`.
+    type Torus = (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>);
+
+    /// The numbers a [`Torus`] stores, to compare two of them by.
+    fn stored((c, a, major, minor, u): &Torus) -> [f64; 11] {
+        [c.x, c.y, c.z, a.x, a.y, a.z, *major, *minor, u.x, u.y, u.z]
+    }
+
+    /// The body's torus carriers, one of each: faces that store
+    /// the same one are one tube.
+    fn tori(b: &Body<f64>) -> Vec<Torus> {
+        let mut found: Vec<Torus> = Vec::new();
         for (fk, _) in b.faces() {
             if let Ok(Surface::Torus { frame, ring }) = b.face_surface(fk) {
                 let t = (
@@ -34,7 +43,7 @@ mod review_probes {
                     ring.minor_radius(),
                     frame.u_ref(),
                 );
-                if !found.contains(&t) {
+                if !found.iter().any(|f| stored(f) == stored(&t)) {
                     found.push(t);
                 }
             }
@@ -44,7 +53,7 @@ mod review_probes {
 
     /// The single torus carrier a tube stores, which is what licenses
     /// `weld_circle` to take the first torus face it finds.
-    fn torus(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>) {
+    fn torus(b: &Body<f64>) -> Torus {
         let found = tori(b);
         assert_eq!(found.len(), 1, "one tube, one torus: {found:?}");
         found[0]
@@ -217,8 +226,8 @@ mod review_probes {
         let shipped = body(&ps, "lily_stem");
         assert_eq!(shipped.shells().count(), 1, "the shipped stem is one shell");
         assert_eq!(
-            tori(shipped),
-            [torus(&stem.body), torus(&arch.body)],
+            tori(shipped).iter().map(stored).collect::<Vec<_>>(),
+            [stored(&torus(&stem.body)), stored(&torus(&arch.body))],
             "the shipped stem's two tubes"
         );
         // The stem: the turtle stands at the origin facing +z and
