@@ -1,6 +1,9 @@
-//! **The run of two arcs of one conic, read by its length.** Once the pose
-//! has read two conics as one curve, what is left to ask is whether the two
-//! spans lie along each other for a length, and where ([`read`]).
+//! **The run of two spans of one line or conic, read by its length.** Once
+//! the pose has read two carriers as one curve, what is left to ask is whether
+//! the spans lie along each other for a length, and where. One reader asks it
+//! ([`read`]): the joints first, then the length of what they leave. Two lines
+//! overlap once, and the pose measures it ([`Overlap`]). Two arcs' copies are
+//! laid here ([`copies`]).
 //!
 //! **A length is read where it is metered.** The two carriers are one only
 //! within the band. On an ellipse of semi-axes `a > b`, two parameters of one
@@ -17,10 +20,11 @@
 //! is none where every copy is short of the escalation at every member: by
 //! C5's stretch rule (`crates/geom-brep/README.md`) an overlap's two ends are
 //! then one meeting, and the ends are read already. Neither refuses, as
-//! `EdgePairPose::ArcsRun`.
+//! `EdgePairPose::RunsAlong`.
 //!
 //! **At a joint** (an end of one met at an end of the other, the two running
-//! on from it opposite ways) the copy there is that meeting. The one left is
+//! on from it opposite ways) the copy there is that meeting, which is all that
+//! two lines share. Of two arcs the one left is
 //! the next, between the two far ends. The angle at the joint is not read:
 //! over a wide box its remainder would leave the joint open. Two joints are
 //! the turn's two, and leave none.
@@ -31,10 +35,12 @@ use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
 };
 use geom_core::period::Period;
-use geom_core::solved::{Reach, decide_lengthened};
-use geom_core::{Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::solved::Reach;
+use geom_core::{
+    Allowance, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+};
 
-use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, speeds_within};
+use super::pose::{Candidate, EdgePairPose, Overlap, Root, Sense, conic_of, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
 
 /// Whether `found`, the meetings of two spans' ends, holds the joint at the
@@ -46,7 +52,8 @@ fn joint<T: Real>(found: &[Meeting<T>], sense: Sense, end: SpanEnd) -> bool {
     })
 }
 
-/// Whether two arcs share a run (`EdgePairPose::ArcsRun`), as it is recorded.
+/// Whether two spans share a run (`EdgePairPose::RunsAlong`), as it is
+/// recorded.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shares {
     /// A run, which carries its length.
@@ -112,13 +119,13 @@ impl<T: StoresFoot> Off<T> {
     }
 }
 
-/// A length from below and from above, and how far off its ends' feet could
-/// put either.
-#[derive(Clone, Copy)]
-struct Length<T> {
-    below: T,
-    above: T,
-    reach: Option<Reach>,
+/// A stretch's length from below and from above, each true of every member,
+/// and how far off its ends' feet could put either.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Length<T> {
+    pub(super) below: T,
+    pub(super) above: T,
+    pub(super) reach: Option<Reach>,
 }
 
 impl<T: StoresFoot> Common<T> {
@@ -150,22 +157,34 @@ impl<T: StoresFoot> Common<T> {
 
 /// **Which copy is a run, and its length** (module docs), from each one's
 /// length from below and from above; `None` where none is.
-fn run_of<T: StoresFoot>(
+///
+/// # Errors
+///
+/// No copy past the band's escalation at every member of a box, and one not
+/// short of it at every member. A smaller box may decide it, and none does
+/// where what spans the escalation is no width of the box's: a length that is
+/// one number at every member, within its own rounding of it, or an ellipse's
+/// arc within what the speeds between its ends leave open.
+fn run_of<T: Decide>(
     lengths: &[Length<T>],
     band: Band,
 ) -> Result<Option<(usize, MarginDiag)>, Indeterminate> {
     let row = EdgePairPose::Overlap;
-    let below = |length: &Length<T>| {
-        let over = Margin::of(length.below);
-        match length.reach {
-            None => decide_reported(row, over, band),
-            Some(reach) => decide_reported(row, over.less_reach(reach), band),
+    // A signed length, at the nearest candidate for its ends and the farthest.
+    let read = |margin: Margin<T>, reach: Option<Margin<T, Allowance>>| {
+        match reach {
+            None => decide_reported(row, margin, band),
+            Some(moved) => decide_reported(row, moved, band),
         }
         .map_err(Escalation::erased)
     };
+    let below = |length: &Length<T>| {
+        let over = Margin::of(length.below);
+        read(over, length.reach.map(|reach| over.less_reach(reach)))
+    };
     let above = |length: &Length<T>| {
-        decide_lengthened(row, Margin::of(length.above), length.reach, band)
-            .map_err(Escalation::erased)
+        let over = Margin::of(length.above);
+        read(over, length.reach.map(|reach| over.plus_reach(reach)))
     };
     let past = |read: Result<Decided, Indeterminate>| BandEdge::Far.parts(read.map(|r| r.sign));
     let readings = || {
@@ -181,16 +200,20 @@ fn run_of<T: StoresFoot>(
             if past(above) == Ok(false) {
                 continue;
             }
+            // Never said to be final: the length from above reaches past the
+            // escalation, or it would be short, and whether either bound moves
+            // on a smaller box is not read.
             return Err(match (below(length), above) {
                 (Err(open), _) | (_, Err(open)) => open,
                 (Ok(below), Ok(above)) => straddle(row, below, above, band).erased(),
-            });
+            }
+            .a_split_may_decide());
         }
         Ok(Answered::bare(Shares::Ends))
     };
     let why = "one copy past the escalation is a run at every member, and all short of it none";
     ask(
-        EdgePairPose::ArcsRun,
+        EdgePairPose::RunsAlong,
         || step(why, readings, Result::is_ok),
         |&open| AttemptEnd::Undecided(open),
     )
@@ -257,25 +280,46 @@ fn beside<T: StoresFoot>(on: &Curve3<T>, t: T, near: T) -> T {
     on.period().map_or(t, |turn| turn.beside(t, near))
 }
 
-/// **Where two arcs of one conic run along each other** (module docs),
-/// `found` the meetings of their ends: a point inside both and the run's
-/// length, or `None` where they share no more than those meetings. Over a box
-/// the point's parameter can be boxed wider than the run it is inside.
+/// **Where two spans of one curve run along each other** (module docs),
+/// `overlap` what the pose measured of two lines ([`Overlap`]) and `found` the
+/// meetings of their ends: a point inside both and the run's length, or `None`
+/// where they share no more than those meetings. Over a box the point's
+/// parameter can be boxed wider than the run it is inside.
 ///
 /// # Errors
 ///
-/// No copy past the band's escalation at every member of a box, and one not
-/// short of it at every member.
+/// [`run_of`]'s.
 pub(super) fn read<T: StoresFoot>(
+    spans: (&Span<'_, T>, &Span<'_, T>),
+    sense: Sense,
+    overlap: Option<Overlap<T>>,
+    found: &[Meeting<T>],
+    band: Band,
+) -> Result<Option<(Candidate<T>, MarginDiag)>, MeetFault> {
+    let joints = [SpanEnd::Start, SpanEnd::Stop].map(|end| joint(found, sense, end));
+    let Some(Overlap { middle, length }) = overlap else {
+        return read_arcs(spans, sense, joints, band);
+    };
+    // Two lines overlap once, and at a joint that is the joint.
+    let past_joints = match joints {
+        [false, false] => &[length][..],
+        [true, _] | [_, true] => &[],
+    };
+    Ok(run_of(past_joints, band)?.map(|(_, margin)| (middle, margin)))
+}
+
+/// [`read`] of two arcs of one conic, `joints` whether the two meet at a joint
+/// at the first's start and at its stop.
+fn read_arcs<T: StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     sense: Sense,
-    found: &[Meeting<T>],
+    joints: [bool; 2],
     band: Band,
 ) -> Result<Option<(Candidate<T>, MarginDiag)>, MeetFault> {
     // Where one is the whole turn the run is all of the other, on its own
     // carrier.
     let (on_b, copies) = match (a.ended(), b.ended()) {
-        (true, true) => (false, copies((a, b), sense, found, band)?),
+        (true, true) => (false, copies((a, b), sense, joints, band)?),
         (false, true) => (true, vec![Common::whole(b.params())]),
         (_, false) => (false, vec![Common::whole(a.params())]),
     };
@@ -301,11 +345,12 @@ pub(super) fn read<T: StoresFoot>(
     Ok(Some((at, length)))
 }
 
-/// The copies of the second arc that can overlap the first (module docs).
+/// The copies of the second arc that can overlap the first (module docs), past
+/// the `joints` at the first's start and stop.
 fn copies<T: StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     sense: Sense,
-    found: &[Meeting<T>],
+    joints: [bool; 2],
     band: Band,
 ) -> Result<Vec<Common<T>>, MeetFault> {
     let ((a0, a1), (b0, b1)) = (a.params(), b.params());
@@ -316,49 +361,47 @@ fn copies<T: StoresFoot>(
     };
     let along = |t: T, near: T| end_along((a, b), (t, near), band);
     let width = b1 - b0;
-    Ok(
-        match [SpanEnd::Start, SpanEnd::Stop].map(|end| joint(found, sense, end)) {
-            [true, true] => vec![],
-            [false, true] => {
-                let (hi, off) = along(last, a1 + width - T::tau())?;
-                vec![Common { lo: a0, hi, off }]
-            }
-            [true, false] => {
-                let (lo, off) = along(first, a0 - width + T::tau())?;
-                vec![Common { lo, hi: a1, off }]
-            }
-            [false, false] => {
-                // The middles name a copy to begin from, and enter no length.
-                // Within one turn of the first's middle, it and the copies a
-                // turn to either side are all that can overlap: the next is a
-                // turn or more away, and the two spans reach half a turn each.
-                // Over a box that is asked, on a period of two turns. `near`
-                // names it half a turn from the first's middle at most, and this
-                // mark is a whole one away, so naming it again moves no point.
-                let middle = b.carrier().eval(geom::mid_param(b0, b1));
-                let from = geom::mid_param(a0, a1);
-                let at = conic_of(a.carrier())?.azimuth(middle).near(from);
-                let at = Period::new(T::tau() + T::tau()).beside(at, from);
-                let half = geom::mid_param(T::zero(), width);
-                let (lo, off_lo) = along(first, at - half)?;
-                let (hi, off_hi) = along(last, at + half)?;
-                let turns = [T::zero(), T::zero() - T::tau(), T::tau()];
-                turns
-                    .map(|turn| Common {
-                        lo: a0.max(lo + turn),
-                        hi: a1.min(hi + turn),
-                        off: off_lo.and(off_hi),
-                    })
-                    .to_vec()
-            }
-        },
-    )
+    Ok(match joints {
+        [true, true] => vec![],
+        [false, true] => {
+            let (hi, off) = along(last, a1 + width - T::tau())?;
+            vec![Common { lo: a0, hi, off }]
+        }
+        [true, false] => {
+            let (lo, off) = along(first, a0 - width + T::tau())?;
+            vec![Common { lo, hi: a1, off }]
+        }
+        [false, false] => {
+            // The middles name a copy to begin from, and enter no length.
+            // Within one turn of the first's middle, it and the copies a
+            // turn to either side are all that can overlap: the next is a
+            // turn or more away, and the two spans reach half a turn each.
+            // Over a box that is asked, on a period of two turns. `near`
+            // names it half a turn from the first's middle at most, and this
+            // mark is a whole one away, so naming it again moves no point.
+            let middle = b.carrier().eval(geom::mid_param(b0, b1));
+            let from = geom::mid_param(a0, a1);
+            let at = conic_of(a.carrier())?.azimuth(middle).near(from);
+            let at = Period::new(T::tau() + T::tau()).beside(at, from);
+            let half = geom::mid_param(T::zero(), width);
+            let (lo, off_lo) = along(first, at - half)?;
+            let (hi, off_hi) = along(last, at + half)?;
+            let turns = [T::zero(), T::zero() - T::tau(), T::tau()];
+            turns
+                .map(|turn| Common {
+                    lo: a0.max(lo + turn),
+                    hi: a1.min(hi + turn),
+                    off: off_lo.and(off_hi),
+                })
+                .to_vec()
+        }
+    })
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod rows {
-    use super::{Common, Off, Span, end_along, run_of};
+    use super::{Common, Length, Off, Span, end_along, run_of};
     use geom_core::solved::Reach;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Margin, Point3, Size, Vec3};
@@ -454,6 +497,30 @@ mod rows {
         assert!(off.charge.hi() == 0.0 && off.reach.is_none(), "{off:?}");
     }
 
+    /// **A length in the band from below and past it from above is refused, and
+    /// not finally**: a smaller box can raise the one out of the band, or lower
+    /// the other into it. One in the band from both sides is short of the
+    /// escalation at every member, which is no run and no refusal. Red where
+    /// the bound from below is handed on as it was refused, which alone is
+    /// final.
+    #[test]
+    fn a_length_past_the_band_from_above_alone_is_not_refused_finally() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let eps = |lo: f64, hi: f64| Interval::from_bounds(lo * 1e-9, hi * 1e-9);
+        let read = |below, above| {
+            let length = Length {
+                below,
+                above,
+                reach: None,
+            };
+            run_of(&[length], band).map(|run| run.is_some())
+        };
+        let refusal = read(eps(8.0, 9.0), eps(11.0, 14.0)).unwrap_err();
+        assert!(!refusal.terminal_sliver && refusal.in_band(), "{refusal:?}");
+        assert_eq!(read(eps(3.0, 4.0), eps(8.0, 9.0)), Ok(false));
+        assert_eq!(read(eps(11.0, 12.0), eps(13.0, 14.0)), Ok(true));
+    }
+
     /// The unit circle, or the ellipse `1.5` by `0.5`, over intervals.
     fn still(thin: bool) -> geom::Curve3<Interval> {
         let [zero, half, one, long] = [0.0, 0.5, 1.0, 1.5].map(|x| Interval::from_bounds(x, x));
@@ -488,7 +555,7 @@ mod rows {
         let a = Span::new(&c, about(zero + moved, 3.1));
         let b = Span::new(&c, about(Interval::from_bounds(at, at), 3.1));
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let copies = super::copies((&a, &b), super::Sense::Same, &[], band).unwrap();
+        let copies = super::copies((&a, &b), super::Sense::Same, [false; 2], band).unwrap();
         for member in [-3.3, 0.0, 3.3] {
             for turns in [-2.0, -1.0, 0.0, 1.0, 2.0] {
                 let mid = at + turns * tau;

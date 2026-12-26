@@ -3151,7 +3151,9 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::unlogged_but_escalations("F67", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
-  `an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none`.
+  `a_foot_gives_the_same_witnesses_in_every_lane`. Two spans of one spline are
+  its one caller: two lines and two conics are read by their overlap's length
+  (`curve_pair/runs_along.rs`).
 
   **Kind: search.** Each point is read on both spans on the log, and a
   place left open hands on its escalation.

@@ -132,6 +132,11 @@
 //!   zero of the other's line. Else an end of one is past the band of the
 //!   other's line, which it is within the zero of at the overlap's middle:
 //!   the two part, a crossing, whatever the farther span's tilt reads.
+//!   Two that are one can still share a run, or only their ends. Where an
+//!   end of each has met and they run on from it opposite ways, it is that
+//!   end alone; else it is asked of the overlap's length, along both lines
+//!   (`super::runs_along`), and one that a box or the rounding leaves on
+//!   either side of the escalation refuses.
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -181,7 +186,7 @@
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
 //!   included. Read zero is [`Pose::Coincident`], whose run is read by its
-//!   length (`super::arcs_run`), and so is a gap proven
+//!   length (`super::runs_along`), and so is a gap proven
 //!   zero, which no charge is added to (two arcs of one circle over a box
 //!   on its radius). Past it:
 //!   - **two circles**: their centres' distance `d`
@@ -1136,6 +1141,7 @@ use geom_core::k_stats::{
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
 
+use super::runs_along::Length;
 use super::span::Span;
 use super::{Arm, BandEdge, Flank, MeetFault, Method, OpenDistance, Parting};
 use crate::half_angle::{
@@ -1175,8 +1181,8 @@ geom_core::decisions! {
         /// Two lines, or two arcs of one conic, lie beside each other over
         /// a length.
         Overlap,
-        /// Two arcs of one conic share a run.
-        ArcsRun,
+        /// Two spans of one curve run along each other for a length.
+        RunsAlong,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1295,7 +1301,7 @@ pub struct Candidate<T: geom_core::Real> {
 #[derive(Clone, Copy, Debug)]
 pub enum Root<T: geom_core::Real> {
     /// A place that moves as its own parameters say: a span's end with its
-    /// foot on the other, or a witness of a shared run.
+    /// foot on the other, or the middle of a shared run.
     Own,
     /// A crossing: the reading decided the two curves at an angle there.
     Crossing,
@@ -1347,18 +1353,15 @@ pub enum WindowSpans {
     MayPass,
 }
 
-/// How a run of two spans of one curve is shown ([`Pose::Coincident`]). Two
-/// lines' length is read in the pose ([`Pose::Run`]) and two arcs' after it,
-/// because lines overlap once and the arcs' length across a joint rests on
-/// which of their ends have met.
-#[derive(Clone, Debug)]
-pub enum RunShown<T: geom_core::Real> {
-    /// Two conics: by the length they lie along each other
-    /// ([`super::arcs_run`]).
-    ByLength,
-    /// Two lines whose overlap is not decided past the band: by a point
-    /// inside both, one of these ([`Span::witness_params`]).
-    ByWitness(Vec<Candidate<T>>),
+/// **The one overlap of two lines read as one curve**, as the pose measured
+/// it ([`Pose::Coincident`]): whether it is a run is its length's to say
+/// ([`super::runs_along`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Overlap<T: geom_core::Real> {
+    /// Its middle.
+    pub(super) middle: Candidate<T>,
+    /// Its length, from below and from above.
+    pub(super) length: Length<T>,
 }
 
 /// The pose of two spans' carriers (module docs).
@@ -1381,8 +1384,10 @@ pub enum Pose<T: geom_core::Real> {
     Coincident {
         /// How the two parameters run.
         sense: Sense,
-        /// How a run of the two is shown.
-        shown: RunShown<T>,
+        /// The overlap, where the pose has measured it: two lines', which
+        /// overlap once. Two arcs can overlap on several copies, which
+        /// [`super::runs_along`] lays, and have `None`.
+        overlap: Option<Overlap<T>>,
     },
     /// Definitely apart, no point meeting: a line from the other over every
     /// place they can meet (the router's), two lines all along their overlap,
@@ -1546,20 +1551,20 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
     }
 }
 
-/// A pose read with the spans' roles swapped, given back in their order.
+/// The pose of a pair with a conic, read with the spans' roles swapped, given
+/// back in their order.
 fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
     match pose {
-        Pose::Run { sense, at, margin } => Pose::Run {
+        Pose::Run { .. }
+        | Pose::Coincident {
+            overlap: Some(_), ..
+        } => unreachable!("two lines are read in their own order"),
+        Pose::Coincident {
             sense,
-            at: flip(at),
-            margin,
-        },
-        Pose::Coincident { sense, shown } => Pose::Coincident {
+            overlap: None,
+        } => Pose::Coincident {
             sense,
-            shown: match shown {
-                RunShown::ByLength => RunShown::ByLength,
-                RunShown::ByWitness(cs) => RunShown::ByWitness(cs.into_iter().map(flip).collect()),
-            },
+            overlap: None,
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
@@ -1696,43 +1701,6 @@ fn definite_as<N: geom_core::decision::Names, T: Decide>(
         Sign::Zero => false,
         Sign::Positive | Sign::Negative => true,
     })
-}
-
-/// The witnesses of two spans of one line ([`Span::witness_params`] on each
-/// span), each placed on the line of the span it came from and given its
-/// foot on the other.
-fn witnesses<T: Decide>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    (la, lb): (&geom::Line<T>, &geom::Line<T>),
-    band: Band,
-) -> Vec<Candidate<T>> {
-    let (foot_a, foot_b) = (|q| la.param(q), |q| lb.param(q));
-    let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
-        s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
-    };
-    let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, &foot_a), band) {
-        let point = a.carrier().eval(ta);
-        out.push(Candidate {
-            point,
-            ta,
-            tb: foot_b(point),
-            bound: None,
-            root: Root::Own,
-        });
-    }
-    for tb in b.witness_params(ends(a, &foot_b), band) {
-        let point = b.carrier().eval(tb);
-        out.push(Candidate {
-            point,
-            ta: foot_a(point),
-            tb,
-            bound: None,
-            root: Root::Own,
-        });
-    }
-    out
 }
 
 /// A carrier the polish reads: a line, or a conic's frame.
@@ -2527,6 +2495,33 @@ impl<T: Decide> Laid<T> {
         self.ends[0].0 + self.units[0].get() * self.at.mid()
     }
 
+    /// The overlap's length from below and from above. It is read along either
+    /// line, and both are true of every member: over a box each measures from
+    /// its own span's start, and a start that moves widens the one alone.
+    ///
+    /// **Of two lines that tilt, one length is the longer**, and a member runs
+    /// by either. So the length from above is charged for how far the two can
+    /// part, or a box could say that no member runs by the shorter where one
+    /// does by the longer. Each end of the overlap is within the zero `ε` of
+    /// the other line ([`one_line`]). So where `s` is the sine between them, an
+    /// end put on the other line and back moves by `s·ε` at most, and a length
+    /// `x` along the one is `x·√(1 − s²)` along the other to within `2·s·ε`. The
+    /// two ends' distances differ by `s·x`, so that is `2·ε` at most, and the
+    /// lengths part by `4·s·ε` at most in all. That is a bound by argument, and
+    /// about four times what a search over random pairs reached.
+    fn length(&self, band: Band) -> Length<T> {
+        let turned = self.turned();
+        let [u, v] = self.units.map(UnitVec3::get);
+        let parts = u.cross(v).norm() * T::from_f64(4.0 * band.zero());
+        let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
+            .map(|(at, noise)| (at.extent(), noise));
+        Length {
+            below: (x - m).max(y - n),
+            above: (x + m).min(y + n) + parts,
+            reach: None,
+        }
+    }
+
     /// What the router's screens read along the first line.
     fn read(&self) -> LineRead<T> {
         let [_, second] = self.unit_lines();
@@ -2627,11 +2622,21 @@ fn line_line<T: Decide>(
             root: Root::Crossing,
         }])
     };
+    let middle = || Candidate {
+        point: mid,
+        ta: la.param(mid),
+        tb: lb.param(mid),
+        bound: None,
+        root: Root::Own,
+    };
     let whole = || one_line((ends_a, unit1), (ends_b, unit2), band);
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            shown: RunShown::ByWitness(witnesses(a, b, (&la, &lb), band)),
+            overlap: Some(Overlap {
+                middle: middle(),
+                length: laid.length(band),
+            }),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -2650,13 +2655,7 @@ fn line_line<T: Decide>(
                 // How far the second span runs along the first's direction:
                 // no shorter than the overlap, which is past the band.
                 sense: signed(Margin::of(laid.at.b.1 - laid.at.b.0), band)?,
-                at: Candidate {
-                    point: mid,
-                    ta: la.param(mid),
-                    tb: lb.param(mid),
-                    bound: None,
-                    root: Root::Own,
-                },
+                at: middle(),
                 margin,
             });
         }
@@ -3497,7 +3496,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
             // Which way each runs is its axis alone: a semi-axis is a `Size`,
             // positive at every member, so it turns nothing.
             sense: sense(ka.axis_unit().get().dot(kb.axis_unit().get()), arm, band)?,
-            shown: RunShown::ByLength,
+            overlap: None,
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.

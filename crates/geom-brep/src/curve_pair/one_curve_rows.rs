@@ -903,11 +903,10 @@ fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
 }
 
 /// **An end that a box leaves in or out of the other span refuses, and is
-/// not read as no run** ([`Span::witness_params`]): a line's span `[0, 1]`,
-/// and one from `−1` to an end over a thousand zeros each way of `0`. Some
-/// members share a run and some share nothing, the foot of that end is
-/// undecided and gives no witness, and the reading of the end itself refuses.
-/// Red where the ends' reading is dropped beside the witnesses'.
+/// not read as no run**: a line's span `[0, 1]`, and one from `−1` to an end
+/// over a thousand zeros each way of `0`. Some members share a run and some
+/// share nothing, so the overlap's length is undecided, and so is the end's
+/// own reading.
 #[test]
 fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
     use geom_core::Interval;

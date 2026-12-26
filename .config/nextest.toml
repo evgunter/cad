@@ -5256,7 +5256,7 @@ not (
   (binary_id(geom-brep::all) & test(=spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
-  (binary_id(geom-brep) & (test(=curve_pair::two_arc_rows::a_run_named_over_a_box_is_inside_both_arcs_at_every_member) | test(=curve_pair::two_arc_rows::two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box) | test(=curve_pair::two_arc_rows::what_a_wide_box_says_is_every_members_answer))) |
+  (binary_id(geom-brep) & (test(=curve_pair::two_arc_rows::a_run_named_over_a_box_is_inside_both_arcs_at_every_member) | test(=curve_pair::two_arc_rows::two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box) | test(=curve_pair::two_arc_rows::what_a_wide_box_says_is_every_members_answer) | test(=curve_pair::two_line_rows::what_a_box_says_of_two_lines_is_every_members_answer))) |
   (binary_id(editor-core::all) & test(=a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |
   (binary_id(mesh::all) & test(=probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out)) |
