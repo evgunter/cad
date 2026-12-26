@@ -7,6 +7,7 @@ opened: 2026-12-25
 priority: P1
 cost: M
 closed: 2026-12-26
+pr: 11704
 ---
 
 **Found by the review of PR 11116**, which reads an edge at a junction against the rim where
