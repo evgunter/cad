@@ -501,3 +501,4 @@ Nothing dispatched.
   joint left in band would be read off its net a second time: if your general
   reads of a screw wall fail there, answer `None` from `JointStep::near` for a
   screw, and the first reading stands. (SECTARMS)
+- 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)

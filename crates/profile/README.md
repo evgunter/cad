@@ -52,6 +52,13 @@ through-point stays a point, and the bulge is derived at replay.
   both read that one answer. Whether an open chain's sides cross is
   asked once it closes, by validation
   ([said sooner](../../work/ux/a-crossing-in-an-open-outline-is-said-only-at-its-close.md)).
+- **An open chain says how the path runs along each leg**
+  (`Leg::course`): straight, or around a circle by a turn, between the
+  directions that the joints hold its two ends to (`Leg::departs`,
+  `Leg::arrives`). Where a leg's own data fix its tangent and a check
+  accepted it, that tangent lies off the joint's direction by up to the
+  tolerance over the leg's arm, which on a short leg is a large angle. A
+  sweep turns between the joints' directions.
 - **A step order is said to a person in one set of words**
   (`path::words::Order`), with the phrases of the editor's menu.
   `ReplayError`'s own `Display` keeps the table's names, for a reader of

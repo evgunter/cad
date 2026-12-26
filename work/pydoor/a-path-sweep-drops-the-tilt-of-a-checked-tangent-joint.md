@@ -2,11 +2,13 @@
 id: a-path-sweep-drops-the-tilt-of-a-checked-tangent-joint
 kind: issue
 title: A path sweep takes a joint checked tangent as exactly tangent, so a short leg puts the rest of the sweep off its path
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 branch: pydoor/sweep-tilt
+closed: 2026-12-26
+pr: 11479
 ---
 
 `path_legs` (`crates/editor-core/src/eval/wire.rs:7047`) emits nothing at a
@@ -42,3 +44,12 @@ Two fixes that would each hold the whole path within a few `ε`: the
 straight case hands on the departure itself, as `line_to` does; and an
 arc leg of the sweep turns by the angle from the arriving tangent to its own
 end tangent, not by its sweep alone.
+
+## Closed
+
+By PR 11479. The path says how it runs along each leg, between the
+directions that its joints hold the leg to (`profile::Leg::course`), and
+`path_legs` follows that. A checked arc keeps the circle it is drawn on
+while that moves its end by no more than 10ε, and a flatter one keeps its
+length. What stays is a long arc straight after a short leg
+(`a-long-arc-after-a-short-leg-ends-off-by-the-slack-over-that-leg`).
