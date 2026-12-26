@@ -41,8 +41,8 @@ half of a 45° sector. All 18 operations build where every cut the walk made
 is taken to be in doubt, which loses 44 others.
 
 None of these is a build that PR 10478 lost: main refuses the first class in
-both orders, and the second in the same one. Over the review's reflex
-corners, refusals of one order only are:
+both orders, and the second in the same one. Refusals of one order only, over
+all the review's own families (the reflex corners make up the difference):
 
 | ε | with PR 10478 | main |
 | --- | --- | --- |

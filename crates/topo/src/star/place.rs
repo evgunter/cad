@@ -30,7 +30,8 @@
 //! others' new cuts. So two corners that turn alike are cut at one place.
 //! Nothing holds two others' new cuts apart, and a corner too short to be
 //! cut clear keeps the walk's cut beside its neighbours' new ones: a cut a
-//! few ε from another's is read in band and refuses.
+//! few ε from another's has been seen to be read in band and refuse, which is
+//! not shown for every reader.
 //!
 //! It is a choice, and no body hangs on it: every place it can pick is a
 //! valid one, so it is made on the value channel, and two gaps as wide as

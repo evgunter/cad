@@ -510,10 +510,14 @@ fn undecided_loop(e: &topo::BooleanError) -> bool {
 /// from 34 ε; cutting a doubted corner without the others in its plane,
 /// which refuses about 30 ε; and doubting no cut for standing beside
 /// another corner's, which refuses from −28 to −22 ε.
+///
+/// At ε 1.37e-12 one turn of the 45, 270° and 25 ε, leaves a loop undecided
+/// (`work/sectarms/an-l-and-bricks-union-met-with-the-l-leaves-a-loop-undecided-at-the-least-eps.md`),
+/// and is passed over.
 #[test]
 fn the_union_of_an_l_and_a_brick_meets_the_l_in_the_l() {
     let ell = prism(&ELL, (0.0, 1.0));
-    let mut built = 0;
+    let (mut built, mut passed_over) = (0, Vec::new());
     for (deg, ks) in [(270.0, 25..=45), (90.0, -45..=-22)] {
         for k in ks {
             let what = format!("turned {deg}° and {k} ε");
@@ -522,12 +526,16 @@ fn the_union_of_an_l_and_a_brick_meets_the_l_in_the_l() {
                 .unwrap_or_else(|e| panic!("{what}: the union refused: {e:?}"));
             let union = &union.body().unwrap().body;
             let got = match topo::intersect(union, &ell, tol()) {
-                Err(e) if at_the_least_eps() && undecided_loop(&e) => continue,
+                Err(e) if at_the_least_eps() && undecided_loop(&e) => {
+                    passed_over.push(k);
+                    continue;
+                }
                 got => got.unwrap_or_else(|e| panic!("{what}: the L's part refused: {e:?}")),
             };
             assert_near(&what, got.body().map(|b| &b.body), 3.0, 0.1 * tol().eps());
             built += 1;
         }
     }
+    println!("{built} turns build, passed over: {passed_over:?}");
     assert!(built > 0, "some turn builds at every ε");
 }
