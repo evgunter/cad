@@ -354,7 +354,12 @@ fn probe_drawn() {
     for _ in 0..n {
         let (body, said) = {
             let k = [1e2, 1e3, 1e4, 1e5][rng.below(4)];
-            let (b, s) = drawn(&mut rng, k * eps);
+            let Ok((b, s)) = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+                drawn(&mut rng, k * eps)
+            })) else {
+                *count.entry("unbuilt".into()).or_default() += 1;
+                continue;
+            };
             (b, format!("{} >{k:e}ε {s}", s.split(' ').next().unwrap()))
         };
         let (sites, records) = all_on_record(&body);
@@ -382,11 +387,31 @@ fn probe_drawn() {
         *count
             .entry(format!("{what} {:?} {}", kinds(&sites), k.join("+")))
             .or_default() += 1;
-        if found.is_empty() && shown < 12 {
+        if found.is_empty() {
+            let num = |tag: &str| -> f64 {
+                let t = said.split(tag).nth(1).unwrap();
+                t.split(' ').next().unwrap().parse().unwrap()
+            };
+            let least = num(" a=").min(num(" b=")).min(num(" c=")) / eps;
+            let band = Band::linear(Tol::witness()).unwrap();
+            let geo = snapshot(&body);
+            let mut declared = Declared::index(&geo, &records);
+            declared.touches.clone_from(&sites);
+            let ties = Ties::of(&declared, &[]);
+            let mut said = std::collections::BTreeSet::new();
+            for site in &sites {
+                let kind = format!("{site:?}");
+                let kind = kind.split('(').next().unwrap().to_string();
+                said.insert(format!(
+                    "{kind}:{:?}",
+                    site.verdict(&body, &geo, &ties, band)
+                ));
+            }
             shown += 1;
-            eprintln!("PASSES {said}\n  {sites:?}");
+            eprintln!("PASSES {what} least/ε={least:.0} {said:?}");
         }
     }
+    eprintln!("passes {shown}");
     for (k, n) in count {
         eprintln!("{n:6} {k}");
     }
