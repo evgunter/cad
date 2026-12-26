@@ -848,10 +848,7 @@ pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Option<CellsAt>, ContainError> {
     let key = |v| body.get_vertex(v).map(|v| v.point);
-    let known = |u| {
-        std::env::var("MUT").as_deref() != Ok("1")
-            && matches!(at, FaceContainment::OnVertex(v) if u == v || key(u) == key(v))
-    };
+    let known = |u| matches!(at, FaceContainment::OnVertex(v) if u == v || key(u) == key(v));
     let q = q.map(T::without_tangent);
     let boundary = |why: Indeterminate| ContainError::on(LoopDecision::Boundary, why);
     let loops = face_loops(body, face)?;
@@ -892,13 +889,6 @@ pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
             let on = at == FaceContainment::OnEdge(lp.keys[i])
                 || match edge
                     .contact((lp.verts[i], lp.verts[(i + 1) % n]), q, ROWS, band)
-                    .or_else(|e| {
-                        if std::env::var("MUT").as_deref() == Ok("2") {
-                            Ok(EdgeContact::Off)
-                        } else {
-                            Err(e)
-                        }
-                    })
                     .map_err(|e| ContainError::Escalated {
                         decision: Some(LoopDecision::Boundary.into()),
                         escalation: e.escalation,
@@ -906,11 +896,6 @@ pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
                     })? {
                     EdgeContact::Off => false,
                     EdgeContact::On(_) => true,
-                    EdgeContact::End | EdgeContact::Unread
-                        if std::env::var("MUT").as_deref() == Ok("3") =>
-                    {
-                        false
-                    }
                     EdgeContact::End | EdgeContact::Unread => return Ok(None),
                 };
             if on {
