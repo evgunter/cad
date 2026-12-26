@@ -78,6 +78,24 @@ fn eval<T: Real>(prog: &[Node], p: &[T], hull: &dyn Fn(T, T) -> T) -> T {
     v[v.len() - 1]
 }
 
+/// **Whether the value of `prog` at a member, read as `read`, is shown
+/// undefined.** An enclosure that holds no real shows it, but for a
+/// selector that a point's rounding leaves either side of 0 over one
+/// undefined arm: its reading is then undefined whichever arm the member
+/// takes, and says nothing.
+fn undefined_at(prog: &[Node], at: &[Interval], read: Interval) -> bool {
+    let holds_a_real = |x: Interval| x.lo() <= x.hi();
+    let value = |k: usize| eval(&prog[..=k], at, &|a, b| a.enclosure_hull(b));
+    !holds_a_real(read)
+        && !prog.iter().any(|n| match *n {
+            Node::Select(c, a, b) => {
+                let c = value(c);
+                (c.lo() <= 0.0 && 0.0 < c.hi()) && holds_a_real(value(a)) != holds_a_real(value(b))
+            }
+            _ => false,
+        })
+}
+
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -235,21 +253,18 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
         let prog = program(&mut rng, np, hulls);
         let br = brackets(&mut rng, np);
         let ms = members(&mut rng, &br);
-        let pts: Vec<Interval> = ms
+        // Whether a member is undefined ([`undefined_at`]). One that does
+        // not certify but holds reals (a cancellation rounding to
+        // `[-ulp, ulp]` under a root, an argument exactly at `asin`'s edge)
+        // is no evidence either way.
+        let (pts, undefined): (Vec<Interval>, Vec<bool>) = ms
             .iter()
             .map(|m| {
                 let p: Vec<Interval> = m.iter().map(|&x| Interval::from_bounds(x, x)).collect();
-                eval(&prog, &p, &|a, b| a.enclosure_hull(b))
+                let read = eval(&prog, &p, &|a, b| a.enclosure_hull(b));
+                (read, undefined_at(&prog, &p, read))
             })
-            .collect();
-        // Whether a member is undefined: its point enclosure holds no real
-        // (empty or ill-formed). One that does not certify but holds reals
-        // (a cancellation rounding to `[-ulp, ulp]` under a root, an
-        // argument exactly at `asin`'s edge) is no evidence either way.
-        let undefined: Vec<bool> = pts
-            .iter()
-            .map(|p| p.lo().partial_cmp(&p.hi()).is_none_or(|o| o.is_gt()))
-            .collect();
+            .unzip();
         k.programs += 1;
         let ((value, held, checked, door), _) =
             with_session_rules(budget, SymRules::shipped(), || {
@@ -843,3 +858,9 @@ fn a_refuted_margin_is_read_on_its_normal_form() {
     );
     assert_eq!(decided, Ok(Sign::Positive));
 }
+
+/// The rows of a value's ends (`Sym::door_ends`), over the programs
+/// this probe draws.
+#[cfg(test)]
+#[path = "read_ends_rows.rs"]
+mod ends;

@@ -33,11 +33,12 @@ use crate::spline::SpanLocate;
 ///
 /// Each [`Real`] operation numbers its node by the function `T`'s own
 /// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
-/// Only its decisions ([`crate::Decide`]) behave differently: a margin
-/// whose expression is identically zero answers `Zero` without
-/// consulting the enclosure, and over a box a margin the value leaves
-/// undecided, or reads as invalid, is read on the value's enclosure met
-/// with its expression's (the read door, [`super::read`]; E12).
+/// What is read of a value differs, in two ways (E12): a margin whose
+/// expression is identically zero answers `Zero` without consulting the
+/// enclosure, and over a box a value that moves is read through its
+/// expression (the read door, [`super::read`]): its ends and its
+/// validity are its number's enclosure met with its expression's, and a
+/// margin the number leaves undecided or reads as invalid is read there.
 ///
 /// The fields are private to this module, so a node is paired only with
 /// the number [`number`] makes for it, an input's, or one of the named
@@ -1043,13 +1044,7 @@ impl<T: Decide> Decide for Sym<T> {
     /// door (E12); the number's own where the value does not move or the
     /// door gives none.
     fn reach_over(self) -> crate::solved::Reach {
-        self.over_its_box()
-            .and_then(|over| super::read::bracket(self.node(), over))
-            .and_then(crate::Bounds::ends)
-            .map_or_else(
-                || self.own_number().reach_over(),
-                |ends| crate::solved::Reach::metres(ends.hi()),
-            )
+        self.read_as(Decide::reach_over, Decide::reach_over)
     }
 
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {

@@ -864,11 +864,10 @@ pub(crate) struct Rim {
     pub(crate) ends: [VertexKey; 2],
     /// **A plane line edge's chart image at the pair**: at the curve's
     /// start then its end, each chart coordinate `(p − origin)·u_ref`,
-    /// `·v_ref` computed in the body's scalar and read through the read
-    /// door, where the coordinate moves over the box the body speaks
-    /// for (`CertifiedEnclosure::door_bracket`). `None` where it does
-    /// not move, and for every scalar with no door, where the chart image
-    /// of the lifted carrier ([`Rim::plane_chart`]) is the read.
+    /// `·v_ref` computed in the body's scalar and read at its certified
+    /// ends (`crate::clearance`'s `pair_chart`). `None` where those do
+    /// not certify, and at a scalar that rounds, where the chart image of
+    /// the lifted carrier ([`Rim::plane_chart`]) is the read.
     pub(crate) pair_chart: [[Option<Interval>; 2]; 2],
     /// The face's half-edges on it: two on a seam.
     pub(crate) uses: Vec<Use>,

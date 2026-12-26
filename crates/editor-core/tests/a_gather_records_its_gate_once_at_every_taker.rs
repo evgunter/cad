@@ -84,12 +84,22 @@ fn gathered(
     half: f64,
     takers: usize,
 ) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+    gathered_at(member, 0.0, half, takers)
+}
+
+/// [`gathered`] with `theta` at `at`, the document's member there.
+fn gathered_at(
+    member: fn(&mut Recorder) -> RecipeNodeId,
+    at: f64,
+    half: f64,
+    takers: usize,
+) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("theta"),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
             dim: Dimension::Angle,
-            value: 0.0,
+            value: at,
             display_unit: UnitSym::canonical_for(Dimension::Angle),
             distribution: Some(editor_core::Distribution::Uniform {
                 lo: -half,
@@ -156,22 +166,25 @@ fn census_question(verdict: &str) -> bool {
 }
 
 /// **The row's document, range-driven, certifies its leaves**: one leaf
-/// over `±0.01` rad; over `±0.1` two in the shipped drive, whose read
-/// door is open, and four with it shut; over `±0.3` eight either way.
-/// Each holds the witness's record at the taker, none refused. Before,
-/// every leaf was refused as parted at the taker, which held the gather's
-/// census twice. Red with the read door shut in the shipped drive (four
-/// leaves at `±0.1`), and with a span's length read between its two placed
-/// ends and not off its own line (`topo`'s `Span::extent`: a box makes that
-/// length possibly zero, so two edges at an angle read undecided, and with
-/// the door shut it takes eight leaves at `±0.1` and sixteen at `±0.3`).
+/// over `±0.01` rad; over `±0.1` one in the shipped drive, whose read
+/// door is open, and four with it shut; over `±0.3` four with it open and
+/// eight shut. Each holds the witness's record at the taker, none refused,
+/// and so do nine members built across the range at `f64`.
+/// Before, every leaf was refused as parted at the taker, which held the
+/// gather's census twice. Red with the read door shut in the shipped drive;
+/// where a moving value's ends are its own number's (two leaves at `±0.1`
+/// and eight at `±0.3`); and with a span's length read between its
+/// two placed ends and not off its own line (`topo`'s `Span::extent`: a box
+/// makes that length possibly zero, so two edges at an angle read
+/// undecided, and with the door shut it takes eight leaves at `±0.1` and
+/// sixteen at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
     for (door, half, leaves) in [
         (true, 0.01, 1),
-        (true, 0.1, 2),
-        (true, 0.3, 8),
+        (true, 0.1, 1),
+        (true, 0.3, 4),
         (false, 0.01, 1),
         (false, 0.1, 4),
         (false, 0.3, 8),
@@ -195,6 +208,23 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
             "door {door}, ±{half} rad: every leaf certifies, in {leaves}: {}",
             verdict.serialize()
         );
+    }
+    let half = 0.3;
+    let member = |at: f64| {
+        let (doc, _, takers) = gathered_at(united, at, half, 1);
+        let ev: Evaluation<f64> = evaluate(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            tol,
+        );
+        record(&ev, takers[0])
+    };
+    let witness = member(0.0);
+    for k in 0..=8 {
+        let at = half * (f64::from(k) / 4.0 - 1.0);
+        assert_eq!(member(at), witness, "the member at {at} rad");
     }
 }
 

@@ -233,17 +233,13 @@ impl<T: Real> Held<T> {
 }
 
 impl<T: crate::CertifiedEnclosure> Held<T> {
-    /// **The ends of what it certifies**, read through the read door
-    /// ([`CertifiedEnclosure::door_bracket`](crate::CertifiedEnclosure::door_bracket))
-    /// where the scalar has one and by its certified bracket elsewhere:
+    /// **The ends of what it certifies**
+    /// ([`CertifiedEnclosure::certified_bracket`](crate::CertifiedEnclosure::certified_bracket)):
     /// the `f64`s that a record keeps of a bound it computed. `None` where
     /// it certifies nothing.
     #[must_use]
     pub fn ends(self) -> Option<crate::Ends> {
-        match self.value.door_bracket() {
-            Some((lo, hi)) => crate::Ends::of(lo, hi),
-            None => self.value.certified_bracket(),
-        }
+        self.value.certified_bracket()
     }
 }
 

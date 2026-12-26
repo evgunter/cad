@@ -823,10 +823,52 @@ pub trait Real:
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
-    /// ([`crate::Told`]); the reading has no accessor, so nothing
-    /// decides on it. Declared, never defaulted: a new scalar says what
-    /// a person reads of it.
+    /// ([`crate::Told`]). The reading has no accessor, so no code outside
+    /// this crate takes a number from it; whether two values are one is
+    /// [`Real::same_number`]'s to say, not two readings'. Declared, never
+    /// defaulted: a new scalar says what a person reads of it.
     fn told_reading(&self) -> crate::told::Reading;
+
+    /// **Whether the two are one real number, at every member the scalar
+    /// stands for**: one datum held in two places. A caller reads one
+    /// value for the other on a yes.
+    ///
+    /// - **At a point scalar**: the same number. `−0` and `0` are one.
+    /// - **At [`crate::Sym`]**: as its lane at a point. Over a box, one
+    ///   expression; two numbers that are the same point; or two with one
+    ///   bracket that the structural question proves one real (ERROR-DESIGN
+    ///   E12). Two moving values that merely share their brackets, or their
+    ///   ends, are two: `s` and `t` over one range, `x` and `(x + x) − x`.
+    /// - **At a dual**: its value part's answer. The derivative takes no
+    ///   part, so a dual reads the structure its base does (DUAL-DESIGN
+    ///   DL3); a yes there is no claim that the two move alike.
+    /// - **At [`crate::Interval`]**: the same certified ends, whichever
+    ///   certifying decoration each carries. This is short of the question
+    ///   where they are wider than a point: a copy has the ends of its
+    ///   original, and so can another real, and nothing held there tells
+    ///   them apart
+    ///   (`work/readreach/equal-wide-enclosures-are-read-as-one-value-by-six-readers.md`).
+    ///
+    /// Two refusals (NaN, poison, an enclosure that does not certify) are
+    /// one answer, and a refusal beside a number is two. Neither refusal has
+    /// a real, so a yes there claims nothing: a caller whose result does not
+    /// read the value, and so would not refuse with it, asks for a reading
+    /// itself: its ends ([`crate::Bounds::ends`]), since an enclosure that
+    /// does not certify is no poison ([`Real::is_poison`]).
+    ///
+    /// A no is no proof that the two differ: one real computed two ways is
+    /// two here, so a caller's no has to be a sound path as well.
+    ///
+    /// Declared, never defaulted: a new scalar says what tells its values
+    /// apart. Its neighbours ask other questions.
+    /// [`crate::SpanLocate::point_value`] is the number of a structure two
+    /// records share, which every scalar must read as the `f64` build
+    /// does, so it has none for an enclosure and cannot match its copy.
+    /// [`crate::bit_identity::eq_bits`] is a fenced channel for the stored
+    /// description and has none at a dual. [`Real::same_value`] asks
+    /// whether a certificate may be read in place of its derivation, and
+    /// is always `false` at `Sym`.
+    fn same_number(self, other: Self) -> bool;
 
     /// The additive identity.
     fn zero() -> Self;
@@ -850,11 +892,14 @@ pub trait Real:
 
     /// Is this value the type's **poison** (module docs: NaN at `f64`,
     /// NaI/empty at the interval scalar, a poisoned value channel at
-    /// the dual scalar)?
+    /// the dual scalar)? At [`crate::Sym`] a value that moves over a box
+    /// is poison where its number is and its expression is not shown
+    /// defined at every member (ERROR-DESIGN E12): a caller concludes
+    /// "there is no real here" from a yes, and a value with certified
+    /// ends has one.
     ///
-    /// This is a *value-channel* question — the one every scalar can
-    /// answer without a bracket — and it exists for **structure
-    /// discrimination**, not for deciding geometry. Predicates on real
+    /// Every scalar can answer it without a bracket, and it exists for
+    /// **structure discrimination**, not for deciding geometry. Predicates on real
     /// margins keep going through `Decide`, whose poison arm carries
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
@@ -865,7 +910,10 @@ pub trait Real:
     /// both endpoints are finite and the enclosure is not poison — an
     /// exact fact about the representation, as [`Self::is_poison`] is,
     /// not a margin read against a band. The value channel answers at
-    /// the dual and symbolic scalars.
+    /// the dual scalar. At [`crate::Sym`] the number answers yes, or
+    /// for a value that moves over a box its ends do (ERROR-DESIGN E12):
+    /// a caller concludes that every real the value stands for is
+    /// finite, and either enclosure shows it.
     ///
     /// It is [`is_finite_length`] with the enclosure's case decided
     /// rather than waved through. That predicate keeps waving it
@@ -2285,10 +2333,23 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// [`SpanLocate::middle`](crate::SpanLocate::middle).
 pub trait Bounds: crate::spline::SpanLocate {
     /// The ends of the bracket, or `None` where the value does not
-    /// certify: NaN at `f64`, an enclosure below `Def` at
-    /// [`Interval`](crate::Interval), the inner scalar's answer at the
-    /// wrappers. At a dual it says its value was defined; it does not
-    /// make a dual certify ([`CertifiedEnclosure`]).
+    /// certify:
+    ///
+    /// - at `f64`, the value twice, and `None` for NaN;
+    /// - at [`Interval`](crate::Interval), the enclosure's, and `None`
+    ///   below `Def`;
+    /// - at a dual, its value part's: they say its value was defined, and
+    ///   do not make a dual certify ([`CertifiedEnclosure`]);
+    /// - at [`Sym`](crate::Sym), its lane's at a point; over a box, for a
+    ///   value that moves, the read door's (ERROR-DESIGN E12), which can
+    ///   be narrower than the lane's and can certify where the lane does
+    ///   not.
+    ///
+    /// **They hold every member's real value**, and no member's rounded
+    /// one: at a step of the expression (`floor`, `atan2` at its cut, a
+    /// selection, a root at zero) whose argument cancels to exactly the
+    /// step, an `f64` build's rounding can land on the other side, and
+    /// its number outside these ends.
     fn ends(self) -> Option<crate::Ends>;
 
     /// **Runs a reading on the value channel**, whose bracket is this
@@ -2901,8 +2962,11 @@ pub mod bounds_allowlist {
 ///   brackets they store never leave the door.
 /// - `k_stats::Probe` (feature `probe`) — refuses on NaN, byte-for-byte
 ///   as `f64` does; D9 forbids the recording lane diverging.
-/// - [`crate::Sym`] — delegates to its numeric channel, so it refuses
-///   exactly where the scalar it wraps does.
+/// - [`crate::Sym`] — a value that moves over a box answers its read
+///   door's ends, met with its number's, and refuses where neither its
+///   number is valid nor its expression shown defined at every member
+///   (ERROR-DESIGN E12); every other value answers and refuses as the
+///   scalar it wraps does.
 ///
 /// Every one of them therefore honours one postcondition, which is what
 /// a generic `T: CertifiedEnclosure` body may rely on: **a `Some` never
@@ -2937,26 +3001,9 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
     /// point, which is the inclusion's ([`crate::lift::InclusionTarget::point`]);
     /// at `Interval` the value itself; at the probe its `f64`'s point; at
-    /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
-    /// E12 puts through the read door, taken here outside it. A dual has
-    /// none: it is no enclosure (DL1).
+    /// `Sym` the value's ends, the read door's where the value moves over a
+    /// box (ERROR-DESIGN E12). A dual has none: it is no enclosure (DL1).
     fn bracket_read(self) -> crate::Interval;
-
-    /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: its
-    /// expression's enclosure (`sym::read`), met with the value's
-    /// certified bracket where it has one. `None` where the door does not
-    /// read it, and [`Self::certified_bracket`] is the read: a point
-    /// scalar, an interval, a value whose expression holds no parameter
-    /// of real width, and one whose expression gives no enclosure.
-    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
-    /// says whether it has a door.
-    fn door_bracket(self) -> Option<(f64, f64)>;
-
-    /// Whether this scalar has a read door at all: `false` where
-    /// [`Self::door_bracket`] is `None` for every value, so a caller can
-    /// skip building the values it would ask it of.
-    const DOOR: bool;
 
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
@@ -3249,13 +3296,6 @@ impl CertifiedEnclosure for f64 {
         <crate::Interval as crate::lift::InclusionTarget>::point(self)
     }
 
-    const DOOR: bool = false;
-
-    /// A point has no door.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         self.ends()
     }
@@ -3458,6 +3498,10 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
 impl Real for f64 {
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
+    }
+
+    fn same_number(self, other: Self) -> bool {
+        self == other || (self.is_nan() && other.is_nan())
     }
 
     /// **INEXACT**: `f64` compares one rounded number against another.

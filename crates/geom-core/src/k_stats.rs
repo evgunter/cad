@@ -5132,6 +5132,11 @@ impl Real for Probe {
         false
     }
 
+    /// `f64`'s verbatim.
+    fn same_number(self, other: Self) -> bool {
+        self.0.same_number(other.0)
+    }
+
     /// **INEXACT**, `f64`'s verbatim: the recording scalar's value
     /// channel IS an `f64` and every comparison it makes is that
     /// `f64`'s.
@@ -5399,13 +5404,6 @@ impl Bounds for Probe {
 impl crate::real::CertifiedEnclosure for Probe {
     fn bracket_read(self) -> crate::Interval {
         crate::real::CertifiedEnclosure::bracket_read(self.0)
-    }
-
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {

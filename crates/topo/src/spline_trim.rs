@@ -2285,19 +2285,13 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where
-/// that end is not `to` itself in homogeneous form, so the chain is
-/// continuous.
+/// that end is not `to` itself in homogeneous form
+/// ([`geom_core::Real::same_number`]), so the chain is continuous. A
+/// segment laid between two copies of one point has no length.
 fn close_gap<S: Decide<Value = S>, P: side::Stretch<S>>(chain: &mut Vec<P>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
-        let same = |a: S, b: S| {
-            let bits = |x: S| {
-                x.structure_ends()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
-            };
-            bits(a).is_some_and(|a| bits(b) == Some(a))
-        };
-        if !(0..3).all(|c| same(from[c], to[c])) {
+        if !(0..3).all(|c| from[c].same_number(to[c])) {
             chain.push(P::segment(from, to));
         }
     }
@@ -2667,5 +2661,36 @@ mod refine_rows {
             }
         }
         assert!(answered > 0, "the search refined no row");
+    }
+}
+
+#[cfg(test)]
+mod close_gap_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Real as _, Sym};
+
+    use super::{Piece, close_gap};
+
+    /// **A gap is closed between two values that share their ends.** `x`
+    /// and `(x + x) − x` over a box have one pair of ends and were
+    /// computed two ways, so the segment between them is laid; between
+    /// `x` and itself none is. Red where the ends alone are compared.
+    #[test]
+    fn a_gap_between_two_computed_values_is_closed() {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (laid, _) = with_session(budget, || {
+            let over = Interval::from_bounds(1.0, 2.0);
+            let x = Sym::param_over(ParamSymbol::new(0xc105e), over, 1.0, 2.0);
+            let node = |u| [u, Sym::zero(), Sym::one()];
+            [x, (x + x) - x].map(|to| {
+                let mut chain = vec![Piece::segment(node(Sym::zero()), node(x))];
+                close_gap(&mut chain, node(to));
+                chain.len()
+            })
+        });
+        assert_eq!(laid, [1, 2]);
     }
 }

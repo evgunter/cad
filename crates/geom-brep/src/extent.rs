@@ -1458,12 +1458,10 @@ impl<T: Real> From<PlacedReach<T>> for SideLength<T> {
     }
 }
 
-/// Whether two points are the same, coordinate by coordinate, as their
-/// scalar reads them.
+/// Whether two points are one, coordinate by coordinate
+/// ([`Real::same_number`]).
 pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
-    a.x.told_reading() == b.x.told_reading()
-        && a.y.told_reading() == b.y.told_reading()
-        && a.z.told_reading() == b.z.told_reading()
+    a.x.same_number(b.x) && a.y.same_number(b.y) && a.z.same_number(b.z)
 }
 
 impl<T: SpanLocate> EdgeReach<T> {

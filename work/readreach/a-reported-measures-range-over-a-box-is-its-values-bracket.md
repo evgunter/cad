@@ -2,10 +2,11 @@
 id: a-reported-measures-range-over-a-box-is-its-values-bracket
 kind: issue
 title: The range a measure or a stackup reports over a box is the value's bracket, which counts a shared parameter twice
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -67,3 +68,23 @@ number (how far a reported range is from its members' spread).
   printed; a body whose sign stays unread would print the infinite ends. Read
   off the code, with no document in hand. The door gives a bracket there
   (`CertifiedEnclosure::door_bracket`), so the cure is to ask it.
+
+## Closed (2026-12-23): the report is the door's (`readreach/one-view-of-ends`)
+
+- **The funnel**: `read_leaf` reports the measured value's ends and an
+  assertion's bracket through `Bounds::ends` and `bracket_read`, which at
+  `Sym` are the door's; `worst_case`, `leaf_histogram` and `assertion_at`
+  take what it stored.
+- **Check 7's two**: `outward_volume` and `deciding_walk`'s relation steps
+  read the walk's own sum by its ends. The boxed drum's volume reads
+  `[1.8213, 2.3423]` where its members span `[1.8265, 2.3371]` and its
+  own number read `[1.7415, 2.4221]`
+  (`a_drums_boxed_volume_is_its_walks_own_sum`).
+
+What a lane computes past its lift and then reports is
+`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+
+**Where the door gives no ends**: a value whose expression holds an
+opaque node (an iterate) keeps its own interval's, as before. On curved
+bodies that is common, and `an-opaque-value-that-encloses-its-real-over-the-box-is-not-told-from-an-iterate`
+is its row.

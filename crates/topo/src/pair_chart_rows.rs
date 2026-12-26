@@ -169,11 +169,13 @@ fn a_cell_between_a_moving_ends_members_is_never_read_inside_the_edge() {
     );
 }
 
-/// **At a scalar with no door the chart is the lifted carrier's**: at
-/// `f64` and at `Interval` no chart coordinate is read at the pair, so
-/// `present_plane` reads exactly what it read before the pair reading.
+/// **Where a scalar holds no expression the chart is the lifted
+/// carrier's**: at `f64` no chart coordinate is read at the pair, and at
+/// `Interval` the pair's reading is the lifted carrier's own arithmetic,
+/// so the two meet at its bits and `present_plane` reads what the lifted
+/// carrier alone gives it.
 #[test]
-fn at_f64_and_interval_no_chart_is_read_at_the_pair() {
+fn at_f64_and_interval_the_chart_is_the_lifted_carriers() {
     let tol = Tol::witness();
     let none = |faces: Vec<Boundary>| {
         faces.iter().all(|b| {
@@ -185,18 +187,16 @@ fn at_f64_and_interval_no_chart_is_read_at_the_pair() {
     for tilt in TILTS {
         let at_f64 = tilted::<f64>(1.0, tilt, false, tol);
         let at_interval = tilted::<Interval>(Interval::from_f64(1.0), tilt, false, tol);
-        let boundaries = |b: &dyn Fn(FaceKey) -> Boundary, keys: Vec<FaceKey>| {
-            keys.into_iter().map(b).collect::<Vec<_>>()
-        };
-        let keys: Vec<FaceKey> = at_f64.faces().map(|(k, _)| k).collect();
-        assert!(none(boundaries(
-            &|f| boundary_for_rows(&at_f64, f).expect("lifts"),
-            keys.clone()
-        )));
-        assert!(none(boundaries(
-            &|f| boundary_for_rows(&at_interval, f).expect("lifts"),
-            keys
-        )));
+        assert!(none(
+            at_f64
+                .faces()
+                .map(|(f, _)| boundary_for_rows(&at_f64, f).expect("lifts"))
+                .collect()
+        ));
+        for (key, read, value) in ends_of(&at_interval) {
+            let bits = |e| coords(e).map(|x| (x.lo().to_bits(), x.hi().to_bits()));
+            assert_eq!(bits(read), bits(value), "{tilt:?} {key:?}");
+        }
     }
 }
 

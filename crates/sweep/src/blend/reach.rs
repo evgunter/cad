@@ -5156,17 +5156,27 @@ fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
     matches!((a.sheet, b.sheet), (Some(x), Some(y)) if same_frame(x, y))
 }
 
-/// Whether two sheet frames are one and the same, bit for bit.
-// sole-bounds: selection — bit-equality of two sheet frames, which selects whether one band's sheet
-// bounds may be read on the other's sheet rectangles. Unequal bits only drop a clearing term — the
-// cell is then read in space — so the selection moves cost, never what a margin encloses
+/// Whether two sheet frames are one frame, each coordinate one real at
+/// every member ([`Real::same_number`]), so that one band's sheet bounds
+/// may be read on the other's sheet rectangles.
+///
+/// A yes to two frames that part at some member would state a bound that
+/// member breaks, so it has to be one datum and not two alike; at
+/// `Interval` that question's own gap is this reader's. A frame with no
+/// reading is none, itself included: two refusals are one answer to that
+/// question, and a sheet bound does not read the axis, so it would not
+/// refuse with it. A no only drops a clearing term, and the cell is read in
+/// space.
+// sole-bounds: selection — whether each coordinate of two sheet frames has ends at all, no end
+// compared; a no only drops a clearing term, so it moves cost, never what a margin encloses
 fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
-    let bits = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
+    let data = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
-            .map(|v| v.ends().map(|v| (v.lo().to_bits(), v.hi().to_bits())))
     };
-    let own = bits(x);
-    own.iter().all(Option::is_some) && own == bits(y)
+    data(x)
+        .into_iter()
+        .zip(data(y))
+        .all(|(a, b)| a.ends().is_some() && a.same_number(b))
 }
 
 /// Two readings of one clearance, either of which certifies it: the better
@@ -6840,5 +6850,106 @@ mod tests {
             sections, junctions,
             "the sections are the two-pair junctions"
         );
+    }
+}
+
+#[cfg(test)]
+mod same_frame_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Point3, Real as _, Sym, UnitVec3};
+
+    use super::{Bound, SheetFn, certified_lo, same_frame};
+
+    fn over_a_box<R>(work: impl FnOnce() -> R) -> R {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        with_session(budget, work).0
+    }
+
+    /// A parameter over `[−0.05, 0.05]`.
+    fn param(id: u64) -> Sym<Interval> {
+        let over = Interval::from_bounds(-0.05, 0.05);
+        Sym::param_over(ParamSymbol::new(id), over, -0.05, 0.05)
+    }
+
+    /// The vertical frame at `x`.
+    fn frame<T: geom_core::Real>(x: T) -> geom::Line<T> {
+        geom::Line {
+            origin: Point3::new(x, T::zero(), T::zero()),
+            dir: UnitVec3::exact_z(),
+        }
+    }
+
+    /// **Two sheets through points computed two ways are two frames**,
+    /// though their ends agree over a box, so neither band's sheet bounds
+    /// are read in the other's sheet; a frame is itself. Red where the
+    /// ends alone are compared.
+    #[test]
+    fn frames_that_share_their_ends_are_told_apart() {
+        let same = over_a_box(|| {
+            let x = param(0x5a_e0);
+            [x, (x + x) - x].map(|u| same_frame(frame(x), frame(u)))
+        });
+        assert_eq!(same, [true, false]);
+    }
+
+    /// **Two refused frames are not one**, nor is one its own copy, at
+    /// `f64`, at `Interval` and over a box, whether the coordinate is NaN
+    /// or an enclosure that does not certify: the bound read in a sheet
+    /// does not read the frame's axis, so it would state a number for a
+    /// frame that names nothing. Red where two refusals make a frame, and
+    /// where poison alone is a refusal.
+    #[test]
+    fn two_refused_frames_are_not_one() {
+        assert!(!same_frame(frame(f64::NAN), frame(f64::NAN)));
+        let past = || Interval::from_bounds(-1.0, 2.0).sqrt();
+        assert!(!past().is_poison() && !same_frame(frame(past()), frame(past())));
+        let same = over_a_box(|| {
+            let nan = Sym::<Interval>::from_f64(-1.0).sqrt();
+            let straddling = param(0x5a_e3).sqrt();
+            [nan, straddling].map(|none| {
+                [none, none + param(0x5a_e4)].map(|x| same_frame(frame(none), frame(x)))
+            })
+        });
+        assert_eq!(same, [[false; 2]; 2]);
+    }
+
+    /// **Two axes that move apart over one bracket are two frames.** Read
+    /// as one, the bound the second states in its sheet clears a cell of
+    /// the first's that holds a point inside the second's patch at a
+    /// member: `0.010` stated, `−0.085` there. Red where two frames are one
+    /// on one bracket.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn two_axes_moving_apart_over_one_bracket_are_two_frames() {
+        fn outside<T: geom_core::Real>(axis: T) -> Bound<T> {
+            // Off the cylinder of radius 1 about the axis.
+            Bound::Sheet {
+                axis: frame(axis),
+                f: SheetFn::Line {
+                    alpha: T::one(),
+                    beta: T::zero(),
+                    gamma: -T::one(),
+                },
+                slack: T::zero(),
+            }
+        }
+        let (same, stated) = over_a_box(|| {
+            let (s, t) = (param(0x5a_e1), param(0x5a_e2));
+            let cell = [1.01, 1.02, 0.0, 0.01].map(Sym::from_f64);
+            (
+                same_frame(frame(s), frame(t)),
+                certified_lo(outside(t).low_in_sheet(cell).unwrap()),
+            )
+        });
+        // The member s = −0.05, t = 0.05, at a point of the cell.
+        let there = outside(0.05).at(Point3::new(-0.05 + 1.015, 0.0, 0.005));
+        assert!(
+            there < 0.0 && 0.0 < stated,
+            "{stated} stated, {there} there"
+        );
+        assert!(!same);
     }
 }

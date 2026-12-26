@@ -271,27 +271,40 @@ fn slack(v: f64) -> f64 {
 /// symbolic box scalar: its caps and its wall summed as the walk took
 /// them, which keeps the radius the faces share. Re-derived face by face
 /// in interval arithmetic it read `[1.5338833, 2.6297088]`, each cap's
-/// term bracketed apart from the wall's; the walk's own sum reads
-/// `[1.7414568, 2.4221352]`, and still holds every member.
+/// term bracketed apart from the wall's; the walk's own sum, read at its
+/// ends, is `[1.8213056, 2.3422864]` against the members'
+/// `[1.8265340, 2.3370578]`. Red where those ends are the sum's own
+/// number's, `[1.7414568, 2.4221352]`.
 #[test]
 fn a_drums_boxed_volume_is_its_walks_own_sum() {
     let tol = Tol::witness();
     boxed(|param| {
         let (body, _) = fixture::<Boxed>(Wall::Cylinder, param("boxed", R - HALF, R + HALF), tol);
         let (_, (lo, hi)) = volume_role_reading(&body, tol).unwrap();
-        let walked = (1.741_456_802_716_464_5, 2.422_135_210_994_259);
+        let walked = (1.821_305_615_995_204, 2.342_286_397_715_519_3);
         assert!(
             (lo - walked.0).abs() <= 1e-9 && (hi - walked.1).abs() <= 1e-9,
             "the drum's boxed volume reads [{lo}, {hi}], not {walked:?}"
         );
+        let (least, most) = (
+            exact(Wall::Cylinder, R - HALF),
+            exact(Wall::Cylinder, R + HALF),
+        );
+        assert!(
+            lo <= least + slack(least) && most - slack(most) <= hi,
+            "the drum's boxed volume [{lo}, {hi}] misses a member of [{least}, {most}]"
+        );
     });
 }
 
-/// **Where both read, the walk's sums are the closed form run again, to
-/// the bit**: every curved face's flux and area, over a box an eighth of
-/// `ε` wide (inside the band, so the lifted run decides its premises),
-/// at the interval scalar and at the symbolic box scalar. The walk's sums
-/// are that arithmetic, so reading them is no second enclosure.
+/// **Where both read, the walk's sums are the closed form run again**:
+/// every curved face's flux and area, over a box an eighth of `ε` wide
+/// (inside the band, so the lifted run decides its premises). At the
+/// interval scalar the two agree to the bit, since the walk's sums are
+/// that arithmetic. At the symbolic box scalar a sum is read at its
+/// expression's ends (ERROR-DESIGN E12), which the lifted run, an
+/// interval arithmetic, does not have: the walked reading lies inside the
+/// lifted one, and meets the enclosure each member's own `f64` body reads.
 ///
 /// Red where the walk's sums at an enclosing scalar drift from the
 /// closed form's arithmetic (`topo::test_support::closed_form_reads`
@@ -317,8 +330,40 @@ fn the_walks_sums_are_the_closed_form_run_again_where_both_read() {
             }
         }
     };
+    let inside = |what: &str,
+                  reads: Vec<topo::test_support::ClosedFormRead>,
+                  members: &[Vec<topo::test_support::ClosedFormRead>]| {
+        assert!(!reads.is_empty(), "{what}: no curved closed-form face");
+        for (at, read) in reads.iter().enumerate() {
+            let lifted = read
+                .lifted
+                .as_ref()
+                .expect("the lifted run decides in band");
+            let walked = read.walked.expect("an exact-witness scalar reads the walk");
+            for (k, (walked, lifted)) in walked.iter().zip(lifted).enumerate() {
+                assert!(
+                    lifted.0 <= walked.0 && walked.0 <= walked.1 && walked.1 <= lifted.1,
+                    "{what} {:?}: walked {walked:?} leaves lifted {lifted:?}",
+                    read.face
+                );
+                for member in members {
+                    assert_eq!(member[at].face, read.face, "{what}: one face, one key");
+                    let member = member[at].lifted.as_ref().expect("a member reads")[k];
+                    assert!(
+                        walked.0 <= member.1 && member.0 <= walked.1,
+                        "{what} {:?}: walked {walked:?} misses the member {member:?}",
+                        read.face
+                    );
+                }
+            }
+        }
+    };
     for wall in WALLS {
         let n = nominal(wall);
+        let members = [n - half, n, n + half].map(|p| {
+            let (body, _) = fixture::<f64>(wall, p, tol);
+            closed_form_reads(&body, tol).unwrap()
+        });
         let (body, _) = fixture::<Interval>(wall, Interval::from_bounds(n - half, n + half), tol);
         same(
             &format!("{wall:?} at the interval scalar"),
@@ -326,9 +371,10 @@ fn the_walks_sums_are_the_closed_form_run_again_where_both_read() {
         );
         boxed(|param| {
             let (body, _) = fixture::<Boxed>(wall, param("narrow", n - half, n + half), tol);
-            same(
+            inside(
                 &format!("{wall:?} at the symbolic scalar"),
                 closed_form_reads(&body, tol).unwrap(),
+                &members,
             );
         });
         let (body, _) = fixture::<f64>(wall, n, tol);
