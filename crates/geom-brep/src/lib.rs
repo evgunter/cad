@@ -165,6 +165,7 @@ pub mod session_box;
 pub(crate) mod shape_operator;
 pub mod shared_ruling;
 pub mod shared_run;
+mod shares;
 pub mod span_height;
 pub mod ssi;
 pub mod stated_curve;
@@ -304,8 +305,8 @@ pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
-    Crossed, LocusMargin, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus,
-    tangent_locus_kinds, tangent_locus_of_faces,
+    Crossed, LocusMargin, TangentLocus, TangentLocusError, tangent_locus, tangent_locus_kinds,
+    tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{
@@ -337,19 +338,19 @@ pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryMargin,
     CarryRefusal, CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor,
-    ClosedSection, CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components,
-    ConeTorusPose, ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose,
-    CylinderSpherePose, CylinderTorusPose, DoorForm, DoorPose, DoorReach, FaceChart, FaceEnds,
-    FacesDeclined, FacesRead, FittedCarrier, Gap, ImplicitFace, KnownPair, KnownRow, KtQuestion,
-    KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop,
-    PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian,
-    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
-    Ring, RingAngles, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead,
-    SiteFoot, SiteMargin, SiteQuestion, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose,
-    SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence,
-    TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
-    TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding, WindsRefusal,
-    ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle_by,
+    ClosedSection, CoaxialRead, CoaxialTangent, Coincident, ComponentEnds, ComponentShape,
+    Components, ConeTorusPose, ConeTorusRefusal, CsDecision, CsStance, CtStance,
+    CylinderCylinderPose, CylinderSpherePose, CylinderTorusPose, DoorForm, DoorPose, DoorReach,
+    FaceChart, FaceEnds, FacesDeclined, FacesRead, FittedCarrier, Gap, ImplicitFace, KnownPair,
+    KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine,
+    NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose,
+    PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached,
+    RegionPlacement, Ring, RingAngles, SectionComponent, SectionDecision, SectionNode, SectionPick,
+    SectionRead, SiteFoot, SiteMargin, SiteQuestion, SiteReading, SiteRefusal, SpanEnd,
+    SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
+    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
+    TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
+    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle_by,
     coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form,
     spline_pair_section, square_part, tori_coincide,
 };

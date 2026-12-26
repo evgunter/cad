@@ -14,6 +14,7 @@ topology.
 | The session box | What is asked whether it is in the box, and who asks |
 | A stored frame | What twelve rounded numbers mean as a rigid motion |
 | A stored direction | What three stored numbers mean as a unit vector, and what a line's parameter is |
+| Where a carrier is held | Which of its points a curve or surface is stored about, and who chooses it |
 | The recourse rules at each door | How a refusal ends |
 | A number told to a person | How a number in a sentence is held and spelled |
 | The spline layer's pairing rule (S1) | Why a span cannot be used with the wrong knots |
@@ -61,7 +62,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a lower bound asked only whether it shows two things apart is a `DistanceFloor` (`k_stats::decide_apart`, `[verdicts.apart]`), an `f64` or computed in `T`, less the error it names, and a floor in `T` read for one definite sign is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -373,10 +374,8 @@ is asked to lie in the session box scaled by `R/D`, the box whose
 diagonal is the reach. At the least admitted ε that is the session box
 itself. A carrier held about a point of the piece it serves is asked
 that point alone. A carrier past the scaled box is refused as a limit of
-the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). A
-cone's apex is not asked: it stands far off wherever a wall is nearly
-parallel to its axis, so a reading from a far apex is outside what this
-section promises.
+the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). *Not
+yet*: a cone's apex is not asked (Where a carrier is held, below).
 
 ### Re-posing, never charging
 
@@ -540,16 +539,13 @@ are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
 share it is held by their construction, or decided at the band. A frame
-read from two stated directions, as a file's, is corrected only while that
-brings it nearer square. So its first reading can move it by rounding, and
-written and read again it does not move.
+read from two stated directions, as a file's or a saved layout's, is
+corrected only while that brings it nearer square. So its first reading
+can move it by rounding, and written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
-
-*Not yet:* `RigidMotion::check_rigid` still takes twelve numbers
-(`work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`).
 
 ## A stored direction
 
@@ -579,6 +575,40 @@ kept or made unit by how far its length stands from a rounding charge, a
 line's parameter is rescaled by that length, and three doors take three
 numbers as unit
 (`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
+
+## Where a carrier is held
+
+**A carrier is held at a point that its construction fixes, and that
+point is part of the carrier from then on.** Where the geometry has a
+point of its own, as a sphere's centre, it is that one. Any point of a
+plane, a line or an axis would serve. There it is the point that the
+author stated, where there is one, as a sketch's origin, and otherwise
+one beside the piece that the carrier is made for. The choice is made
+once, because the carrier's chart, and every number stored in it, is
+measured from that point. A rigid motion carries the point with the body
+and changes no coordinate in the chart, and a copy and a trim keep it.
+Two records of one carrier may be held at different points, so whether
+they are one is decided, and never read off their numbers.
+
+A file's own point is kept where the session box holds it. Otherwise the
+import moves it along the carrier into the box, before anything is
+stored in the chart. *Today's means*: to the point nearest the world's
+origin, of those the box holds, which reads the carrier alone.
+
+A cone is held at a point of its axis, with its radius there and its
+slope, and, where no point is stated, at its apex if the piece that it
+is made for reaches it. Its apex is otherwise derived, and is asked for
+only by a reading over a region that reaches it.
+
+*Not yet*:
+
+- a cone is stored at its apex, which stands far off wherever a wall is
+  nearly parallel to its axis. So no apex is asked its stored extent,
+  and a reading from a far one is outside what "Stored lengths" promises
+  (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
+- an import moves the point of a line alone, and the plane of a split
+  drawn in the editor is held at its point nearest the world's origin
+  (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door
 

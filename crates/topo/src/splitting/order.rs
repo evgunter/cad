@@ -149,6 +149,6 @@ mod tests {
         );
         let mid = 0.5 * (1.0 + tol.k()) * tol.eps();
         let err = sort_along_line(&[0.0, mid], band).unwrap_err();
-        assert_eq!(err.predicate, Some(SplitOrderRead::LineOrder.erased()));
+        assert_eq!(err.predicate, SplitOrderRead::LineOrder.erased());
     }
 }

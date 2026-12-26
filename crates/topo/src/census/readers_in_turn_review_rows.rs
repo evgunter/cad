@@ -231,7 +231,7 @@ fn a_rest_verdict_in_band_leaves_the_pair_undecided() {
         let rests = CensusRead::RestsOverArea.erased();
         let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
         let left: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-        assert!(left.iter().all(|&name| name == Some(rests)), "{left:?}");
+        assert!(left.iter().all(|&name| name == rests), "{left:?}");
         (said, left.len())
     };
     let rests = CensusRead::RestsOverArea.erased();

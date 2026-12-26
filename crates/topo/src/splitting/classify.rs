@@ -6,7 +6,7 @@
 
 use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{MeetFault, Span};
-use geom_core::{Band, Decide, Margin, Sign, Tol};
+use geom_core::{Band, Decide, DistanceFloor, Margin, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use crate::body::Body;
 use crate::entity::VertexKey;
 use crate::geometry::PointKey;
 use crate::null::CurveGeom;
-use crate::validate::decide;
+use crate::validate::{decide, shown_apart};
 use crate::vertex_section::VertexRefusal;
 
 geom_core::decisions! {
@@ -123,13 +123,10 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
 /// No reach (an entity the reach lane cannot bound) answers `false`.
 pub(super) fn reach_clears<T: Decide>(reach: Option<(T, T)>, band: Band) -> bool {
     reach_gaps(reach, band).is_some_and(|(above, below)| {
-        matches!(
-            decide(
-                SplitClassifyRead::GateBoxSide,
-                Margin::of(above.max(below)),
-                band
-            ),
-            Ok(Sign::Positive)
+        shown_apart(
+            SplitClassifyRead::GateBoxSide,
+            DistanceFloor::of(above.max(below)),
+            band,
         )
     })
 }
@@ -148,9 +145,10 @@ pub(super) fn reach_clears_on<T: Decide>(
         PlaneSide::On => None,
     });
     gap.is_some_and(|gap| {
-        matches!(
-            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
-            Ok(Sign::Positive)
+        shown_apart(
+            SplitClassifyRead::SideFaceReach,
+            DistanceFloor::of(gap),
+            band,
         )
     })
 }
@@ -989,7 +987,7 @@ mod tests {
                 Err(CrossWhy::Pose(PoseRefusal::InBand {
                     rung: PoseRung::Kappa,
                     diag,
-                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                })) if diag.predicate == geom_brep::EndRunRead::Off.erased()
             ),
             "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
         );
@@ -1095,7 +1093,7 @@ mod tests {
                 let diag = diag.reading();
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
+                    geom_brep::EdgeFacePose::BellyGraze.erased(),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =
@@ -1299,6 +1297,33 @@ mod thin_ellipse_rows {
     }
 }
 
+/// **A level plane under `face`**, the gap that the gate reads between the
+/// two, less its pad, standing at `gap`; and the gap as read.
+///
+/// # Panics
+///
+/// Where the face has no reach.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(super) fn plane_under(
+    body: &Body<f64>,
+    face: crate::entity::FaceKey,
+    gap: f64,
+    tol: Tol,
+) -> (SplitPlane<f64>, f64) {
+    let band = Band::linear(tol).unwrap();
+    let at = |z: f64| {
+        let origin = geom_core::Point3::new(0.0, 0.0, z);
+        let up = geom_core::Vec3::unit_z();
+        let plane = crate::test_support_fixtures::split_plane(origin, up, tol);
+        let reach =
+            crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band).unwrap();
+        (plane, reach.0 - crate::boxes::sweep_pad(band))
+    };
+    let (_, from) = at(-2.0);
+    at(-2.0 + from - gap)
+}
+
 /// **A torn curve panics at the split gate and at the crossing
 /// insertion**: the miss is a kernel defect, never an operand's
 /// scaffolding.
@@ -1330,6 +1355,35 @@ mod torn_rows {
         assert_torn_op_panics("insert_crossings", &mut body, &[&named, ROW_FOUR], |b| {
             super::insert_crossings(b, &plane, (&mut sides, &mut on, &on_plane), tol)
         });
+    }
+
+    /// **A ball's gap from the plane in the band does not clear the gate.**
+    /// The unit ball's south cap over a level plane, its reach's gap from the
+    /// plane less the pad between ε and Kε: the gate refuses the cap by its
+    /// kind, and no escalation is left. Past the band it clears. Red where a
+    /// gap in the band clears a face.
+    #[test]
+    fn a_gap_in_the_band_does_not_clear_the_gate() {
+        use crate::splitting::SplitReduceError;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, far) = (band.zero(), band.escalate());
+        let (body, cap) = crate::test_support_fixtures::sphere_cap(0.3, tol);
+        for (gap, clears) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let (plane, read) = super::plane_under(&body, cap, gap, tol);
+            assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
+            let run = geom_core::k_stats::Bracket::open();
+            let got = super::carrier_gate(&body, &plane, band);
+            let left = run.finish();
+            assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            match got {
+                Ok(()) => assert!(clears, "a gap of {gap:e} clears"),
+                Err(SplitReduceError::CurvedBooleanUnsupported { face, .. }) => {
+                    assert!(!clears && face == cap, "a gap of {gap:e} refuses {face:?}");
+                }
+                other => panic!("a gap of {gap:e}: {other:?}"),
+            }
+        }
     }
 
     /// **The gate's reads past a face it walked panic on a torn link.**

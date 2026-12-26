@@ -7417,10 +7417,10 @@ fn torus_ends<T: Real>(
 /// open. These loops hold the seam and do not say which: the windings of the
 /// face's boundary without it do.
 ///
-/// Two others ask a face the same of what they hold, and no one of the three
-/// can hand its question to another. The cover census
-/// ([`super::quad::torus_region_cover`]) reads trims that no closed form
-/// does. `topo::cover`'s `is_bounded_side` reads one loop of any closed
+/// Two others ask near it, and neither answers it. The cover census
+/// ([`super::quad::torus_region_cover`]) asks how much of the torus a face
+/// claims, which is as good a number whichever of the two the face is.
+/// `topo::cover`'s `is_bounded_side` reads one loop of any closed
 /// chart, and an unread sign there costs a tighter window and no more.
 ///
 /// # Errors
@@ -9652,7 +9652,7 @@ mod pole_climb_rows {
         };
         let read = |p| pole_against_arc(o, 1.0, &rim, p, band);
         let escalated = |got: Result<AgainstArc, PropsError>| match got {
-            Err(PropsError::Escalated { cause, .. }) => cause.predicate,
+            Err(PropsError::Escalated { cause, .. }) => Some(cause.predicate),
             _ => None,
         };
         use NonzeroSign::{Negative, Positive};
