@@ -396,7 +396,11 @@ it lies somewhere along two curves that agree within ε, claims nothing
 about where, and is asked nothing that its lever enters. What is *built*
 from such a place is another matter. Where the lever moves the body's
 own points, as a fillet's centre moves near a half turn, no re-posing
-removes it and the reach applies.
+removes it and the reach applies. *Not yet:* a drawn leg that ends where
+its heading meets a line at a shallow angle
+([its end is fixed only as well as its pen](../../work/lever/a-shallow-drawn-legs-end-is-fixed-only-as-well-as-its-pen.md))
+is asked nothing at `f64`, and may end more than ε from where the written
+numbers put it.
 
 **A pose read before its extent exists**, as a datum's turn before its
 readers, is a selection, decided over the session box. Its conditioning
@@ -618,10 +622,17 @@ read back from an earlier verdict, the door is handed the erased token as
 
 **The key is held by the escalation, not by what is built from it.**
 `Indeterminate` has public fields, so one can be written by hand under a
-decision no door took. `topo::BooleanError::Escalated` also has public
-fields: a Boolean site can state an escalation under a question other than
-the one its reading was decided under, and nothing refuses it
-(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+decision no door took.
+
+**A Boolean site does not write the question of an escalation it raises.**
+`topo::BooleanError` holds the question and the reading as one
+`topo::AskedReading`, which only the maps of `boolean/refusal_routes.rs` build:
+the question follows from the family that decided, or from the variant a
+lower error refused with. Two things that does not say. A lower error's
+variant holds the reading its own code put there, erased, so whether it is
+the right one rests on that code. And a type that two consumers ask
+different questions of has a map for each, which the site names. Both are
+listed in `work/ciw/census-a-witness-yields-its-own-decision.md`.
 
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.

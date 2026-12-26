@@ -393,7 +393,7 @@ fn walls_touching_outside_are_one_point() {
 /// band, and the sweep escalates on `geom_brep::RulingRead::Cut` instead).
 /// The march then refuses typed: limb 3 cannot prove one arc in the tube
 /// of either 2 m, nearly parallel arc (`geom_brep::SectionLimbRead::TubeOneArc` undecided;
-/// `work/ssiarith/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
+/// `work/ssi/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
 #[test]
 fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
     let r = 1e-3;
