@@ -2998,6 +2998,9 @@ NOT_BOUND = {
     # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
     # for `RoleSeg`'s reason.
     "Sense": SHAPE,
+    # Which way a loft's edge turns at the vertex that ends it: a role
+    # segment's payload, read as the segment's kind (`SegTag.Turn`).
+    "EdgeTurnTo": SHAPE,
     "Side": SHAPE,
     # Where a name door reads a table: a node at its one output or a
     # read, which Python spells as the `NodeId | Var` argument itself.

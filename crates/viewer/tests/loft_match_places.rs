@@ -573,3 +573,77 @@ fn the_struts_drawn_for_wrap_are_the_lofts_own_seams() {
     assert!(missing.is_empty(), "{missing:?} of {struts:?}");
     assert_eq!(struts.len(), 8);
 }
+
+/// **A seam that turns is drawn whole**: a rectangle under a circle turned
+/// so that each corner between two walls goes from convex to concave part
+/// way up, where the kernel ends the seam. Both pieces are struts of the
+/// picture, and they meet.
+///
+/// *Red if* the picture leaves out a strut that the loft parted, or one of
+/// its pieces.
+#[test]
+fn a_strut_that_turns_is_drawn_in_both_its_pieces() {
+    let tol = pncad::tolerance::witness();
+    let doc = Doc::<ProfileProgram>::empty_derived("a-strut-that-turns", tol);
+    let (x, y) = (0.02, 0.015);
+    let to = |x: f64, y: f64| Step::LineTo(Target::Point(Point2::new(x, y)));
+    let rectangle = crate::common::shape(&[
+        Step::At(Point2::new(-x, -y)),
+        to(x, -y),
+        to(x, y),
+        to(-x, y),
+        Step::LineTo(Target::Start),
+    ]);
+    let circle = crate::common::shape(&[Step::CircleSplit {
+        centre: Point2::origin(),
+        radius: 0.008,
+        n: 4,
+        phase: -30.0_f64.to_radians(),
+    }]);
+    let profile = |shape| {
+        Node::Profile(ProfileProgram {
+            loops: vec![shape],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    let (doc, a) = inserted(&doc, profile(rectangle), tol);
+    let (doc, b) = inserted(&doc, profile(circle), tol);
+    let up = 0.01;
+    let node = Node::Loft {
+        first: a.into(),
+        first_id: None,
+        then: vec![LoftSection {
+            id: None,
+            profile: b.into(),
+            station: vec![StationMove::Slide {
+                along: Axis3::Z,
+                by: len(up),
+            }],
+        }],
+        matching: LoftMatch::InOrder,
+        v_degree: Formula::count(1),
+    };
+    let (doc, loft) = inserted(&doc, node, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let struts = built_struts(&session, a, loft);
+    let off = off_the_picture(&session, loft, &struts);
+    assert!(off.iter().all(|&off| off < 2e-6), "{off:?}");
+    assert_eq!(struts.len(), 8, "two pieces of each of four");
+    // By length, every strut is there from the rectangle to the circle.
+    let long: f64 = (struts.iter())
+        .flat_map(|strut| strut.windows(2))
+        .map(|leg| (leg[1] - leg[0]).norm())
+        .sum();
+    let want: f64 = [(-x, -y), (x, -y), (x, y), (-x, y)]
+        .iter()
+        .zip([-30.0_f64, 60.0, 150.0, 240.0])
+        .map(|(&(px, py), at)| {
+            let (sin, cos) = at.to_radians().sin_cos();
+            Point3::new(px, py, 0.0) - Point3::new(0.008 * cos, 0.008 * sin, up)
+        })
+        .map(|strut| strut.norm())
+        .sum();
+    assert!((long - want).abs() < 1e-9, "{long} against {want}");
+}
