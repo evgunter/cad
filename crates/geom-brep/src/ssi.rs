@@ -115,7 +115,7 @@ pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
 pub mod exhaust;
-mod four;
+pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
@@ -1521,6 +1521,10 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::PastRange { .. } => Self::UnsupportedCertificate {
+                what: "the farthest distance from the sphere's centre to the torus's core circle \
+                       is past what the representation carries",
+            },
             TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
@@ -3033,6 +3037,9 @@ pub enum TraceDecision {
     /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
     Transversality,
+    /// `MarchRead::LocusHeading`: which way the locus runs at a state, by
+    /// the surfaces' own direction, where a march's exit is matched.
+    LocusHeading,
     /// `MarchRead::StepProgress`: the step clears the tolerance band
     /// ([`SsiError::StepCollapsed`] is its verdict).
     StepProgress,
@@ -3116,6 +3123,9 @@ impl TraceDecision {
             Self::Transversality => {
                 "the surfaces cross at a clear angle at the state the trace reads"
             }
+            Self::LocusHeading => {
+                "the surfaces part clearly enough at a state to say which way their locus runs"
+            }
             Self::StepProgress => "the march's step clears the tolerance band",
             Self::ClosureReturn => "the trace has come back to its start",
             Self::ClosureTangent => "the trace came back to its start running the way it left",
@@ -3148,7 +3158,8 @@ impl TraceDecision {
     /// `at`: the one its decided verdicts carry (D4 ¶1 (iv)).
     ///
     /// - The transversality decision ends by [`CertCheck::Transversality`],
-    ///   and its arm gate by [`CertCheck::TransversalityArm`], as a
+    ///   as the locus's heading does, undecided where the surfaces barely
+    ///   part; and its arm gate by [`CertCheck::TransversalityArm`], as a
     ///   length, as the edge certifier's does.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
@@ -3170,7 +3181,7 @@ impl TraceDecision {
         let arm = RefusedArm::Undecided(cause);
         match self {
             Self::TransversalityArm => CertCheck::TransversalityArm.end(arm),
-            Self::Transversality => CertCheck::Transversality.end(arm),
+            Self::Transversality | Self::LocusHeading => CertCheck::Transversality.end(arm),
             Self::CylinderSphereTangency => End::Sized(*TangentPair::CylinderSphere.sized(), arm),
             Self::SphereTorusTangency => End::Sized(*TangentPair::SphereTorus.sized(), arm),
             Self::CylinderTorusTangency => End::Sized(*TangentPair::CylinderTorus.sized(), arm),
@@ -5084,7 +5095,7 @@ mod ending_tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let decision = super::SsiDecision::Trace(TraceDecision::BoundarySection);
@@ -5111,7 +5122,7 @@ mod ending_tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -5376,6 +5387,7 @@ mod ending_tests {
         for decision in [
             TraceDecision::TransversalityArm,
             TraceDecision::Transversality,
+            TraceDecision::LocusHeading,
             TraceDecision::StepProgress,
             TraceDecision::ClosureReturn,
             TraceDecision::ClosureTangent,

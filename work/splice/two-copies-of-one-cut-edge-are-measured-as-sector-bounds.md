@@ -47,3 +47,22 @@ side to read.
 The five poses pass this corner at the least ε, 1e-9 and 1e-6 in both
 orders, or refuse at another reading, with a row that is red without the
 question.
+
+## Read 2026-12-26 (nothing run)
+
+Is the question still not asked on main? By reading, it is not: `one_run`
+(`crates/topo/src/boolean/sectors.rs`) has one caller outside tests in that
+file, `one_segment`. `bounds_overlap` goes to `within_curve_signs`,
+`curve_side`, and then `wall_side` or `charged_side`.
+
+- What `one_run` needs is at hand there: `BoundCurve`
+  (`crates/topo/src/bound_side.rs`) carries the bound's `carrier`, `params`
+  and end, and `curve_side` holds both bounds' at once. `one_run` takes two
+  `curve_pair::Span`s, built from a carrier and its parameters.
+- A divider can hold a `BoundCurve` too (its `recorded` doc says so), and is
+  no edge, so "one edge" has to be asked of edges' bounds alone.
+- `one_run` escalates where its own reading is in band, so asking it first
+  could refuse a pair of bounds that the present reading decides.
+- Not followed: what `bounds_overlap` should report for such a pair. A side of
+  `Zero` read by `Charged` is a tie today, and goes on to the reading one order
+  down (`BoundsOverlap::Tied`).

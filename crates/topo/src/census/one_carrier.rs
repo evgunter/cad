@@ -173,7 +173,7 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
         ending: AttemptEnd::Undecided(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: Some(OneCarrierRead::Apart.erased()),
             terminal_sliver: false,
         }),
         report: Report::Nothing,

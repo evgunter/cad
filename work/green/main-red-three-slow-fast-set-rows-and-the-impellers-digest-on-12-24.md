@@ -31,7 +31,7 @@ again on main at `95e9e97374a` and red there:
 - **`demos (tour walk at the least eps)`**: `eps_regression::tour_runs_green_at_the_least_eps`.
   Wall 3 (the loop joined to the bulb) now refuses `GermSectionUnbuilt`, out of
   the 200,000 cells of the section's search, and not with the refusal it pins.
-- **`test (kernel)`, eps 1e-6**: `sweep::all blend_band_reach_oracle::an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not`
+- **`test (kernel)`, eps 1e-6**: `sweep::all blend_band_reach_oracle::a_void_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not`
   and `blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met`
   (it says "the floor" for "the cap"). `work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`
   holds the question under both.

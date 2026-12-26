@@ -532,6 +532,10 @@ where
         None
     }
 
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.base.edge_class(edge)
+    }
+
     fn held_boxes(&self, _: KernelOnly) -> &HeldBoxes<S> {
         &self.boxes
     }

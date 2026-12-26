@@ -32,3 +32,17 @@ draft is offered, and say its refusal on the row
 (`MateSideView::none_beside` in `crates/viewer/src/placement.rs`, by
 `pncad::select::entity_pose_beside`). That read has no arm for a frame off
 an edge and a vertex. With one, a frame would go the same way.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so. `eval::entity_pose_beside` (`eval/wire/pose.rs`) returns `None`
+  before its match when the first entity is no face, so an arm in the match is
+  not enough: a frame's edge has to pass that guard. The tail,
+  `beside_a_face`, is written for a face too.
+- The evaluator's own read to reuse is the `PoseDef::Through` arm of the same
+  file: `RigidMotion::from_aim_and_reference`, its failure said by
+  `degenerate(.., PoseConstruction::Through)`.
+- Nothing in `none_beside` filters by kind, it already passes on
+  `PoseDegenerate`, and its caller asks it of every side holding two entities.
+  So the viewer likely needs no change beyond the doc comment. The row's
+  `one_body` test must not apply: an axis and a corner may be of two bodies.

@@ -54,3 +54,19 @@ that the plane cuts on that surface.
 
 It also clears the way to delete the join by equal numbers
 (`a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`).
+
+## Read 2026-12-26 (nothing run)
+
+**What the reach takes from the face, by kind** (`chord_join::section_reach`): on a cylinder, the base vertex's point,
+the face's axial range below and above it (`cover::face_axial_range`) and its reach across
+(`cover::face_reach_from`); on a cone, `cover::cone_face_reach` from the same point; on every other wall,
+`Unmeasured`. So for a sphere this function puts nothing of the face into the section, and a shared reading there needs no
+common reach. The obstacle that the row names is the cylinder's and the cone's.
+
+**The base vertex differs too, and not only by face.** `pairs_along_section` passes the start of the face's first
+crossing half (`halves[0]`), and `chord_spec`, where it is handed no reading, passes the chord's own `u1`. A table for
+the split has to fix one base point for the surface as well as one reach.
+
+**Next step:** likely the hull of the faces' axial ranges from one shared base. The comment in `section_reach` says
+that the reach is read on either sign: a longer arm leaves `Zero` sooner, so a wider reach can turn a verdict that is
+in band today.

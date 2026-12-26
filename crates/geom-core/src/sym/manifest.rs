@@ -453,18 +453,17 @@ pub(super) fn fold_abs(arg: &Form, sess: &Session) -> Option<Form> {
 /// have left that node an atom too, so the rewrite trades one opaque
 /// atom for another the tier may already hold rather than for a new
 /// one.
-pub(super) fn magnitude(y: &Form, sess: &mut Session) -> Option<Form> {
-    if let Some(n) = y.num.as_constant()
-        && let Some(d) = y.den.as_constant()
-        && let Some(c) = n.mul(&d.recip()?)
+pub(super) fn magnitude(y: &Form, sess: &mut Session) -> Form {
+    if y.den == Poly::one()
+        && let Some(c) = y.num.as_constant()
     {
-        return Some(Form::poly(Poly::constant(c.abs())));
+        return Form::poly(Poly::constant(c.abs()));
     }
     if let Some(m) = fold_abs(y, sess) {
-        return Some(m);
+        return m;
     }
     if nonneg(y, sess) {
-        return Some(y.clone());
+        return y.clone();
     }
     let id = indet_atom(SymOp::Abs.tag(), 0, &[y.digest()]);
     // Through `mint_atom`, not `sess.atoms.entry` by hand: the door
@@ -477,5 +476,5 @@ pub(super) fn magnitude(y: &Form, sess: &mut Session) -> Option<Form> {
         payload: 0,
         args: [Some(Arc::new(y.clone())), None, None],
     });
-    Some(Form::poly(Poly::indet(id)))
+    Form::poly(Poly::indet(id))
 }
