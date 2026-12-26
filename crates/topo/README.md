@@ -1141,13 +1141,15 @@ there stays, and its run with it.
 
 *Not yet:*
 
-- **A wall on a torus** keeps every edge that its members had there, the
-  cuts that its authors wrote and the tube's own wrap edges, though it does
-  not wind. Nearly any face there can hold a section that crosses no edge, a
-  small oval on the ring's outside, and the Boolean has no way into one but
-  the edges that stay. No step glues any of them, so they turn on no order,
-  though they do turn on where each ring's own seam stood
-  (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+- **A wall on a torus is not under this rule.** The merge there glues what
+  one step sees, so where such a wall keeps a seam can turn on the order of
+  the members and on where a ring's own seam stood. A run that would glue into
+  a cap with no vertex on its outline is left in its pieces, since a later cut
+  that lies inside the wall can start only from an edge there: nearly any face
+  on a torus can hold a small oval that crosses none
+  (`work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`,
+  which waits for
+  `work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
 - **Two members' walls that meet along a full rim** stay two faces, though
   no author wrote the rim as a cut
   (`work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`).

@@ -59,13 +59,8 @@ walls of the plate that the other does not, which would tell them apart. The
 same plate with its notch cut by a block names all four, since the notch's walls
 are then the cut's.
 
-PR 11252 adds ties of this kind on a torus. A ring's cap keeps the edge between
-its tube's two bands, and a tilted plane can cut the lower band into two pieces:
-the cap (`tube(1, 0.3)` less x < 0.8) and a block whose face passes through
-(1.1, 0, 0) with its normal leaning 0.5 radians up from +x, intersected, leave
-band pieces round (0.9, -0.92, -0.05) and (0.9, 0.92, -0.05) under one name. On
-main the two bands were one face, and that face was one piece. These two are
-mirror images: each borders the same faces, so the walls of a member do not
-part them, and what this row asks for does not either. That tie goes when the
-cap is one face again
-(`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+PR 11176 (N2: what a name mentions without more, its entity has alone, and
+otherwise it says its stretch) would tell these apart, as read from its rule and
+not run: both prongs lie along the block's one wall, so each says the stretch
+it has, by the corners where that ends, and those lie on different side walls
+of the plate. Nothing more than that answer is then needed for this pose.

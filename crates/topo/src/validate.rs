@@ -6833,7 +6833,7 @@ impl ValidationError {
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
                 | Merge::CutsWait { .. }
-                | Merge::CutOnATorus { .. }
+                | Merge::CapWithNoVertex { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.

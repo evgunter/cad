@@ -97,9 +97,10 @@ fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> b
         })
 }
 
-/// Whether a run on `surface` is asked whether it winds by the survivor's
-/// own lift ([`Doubled::InTheChart`]): a plane, a cylinder, a cone or a ring
-/// torus. Its dangling edges go, but for one whose free end is a cone's apex
+/// Whether a loop of a run on `surface` is placed by the survivor's own lift
+/// ([`Doubled::InTheChart`]): a plane, a cylinder, a cone or a ring torus,
+/// on which a part of a run is asked and a whole run is not
+/// ([`Doubled::PeriodCut`]). Its dangling edges go, but for one whose free end is a cone's apex
 /// ([`Body::plan_strut_prune`]).
 fn charted<T: geom_core::Real>(surface: &Surface<T>) -> bool {
     match surface {
@@ -126,11 +127,13 @@ enum Doubled {
     /// ([`simply_connected`]): as a plane's, but for a wrap edge, which
     /// is the seam the author wrote (DESIGN `[topology]`) and stays.
     Windless,
-    /// On a spline not decided open: it may be the cut that keeps the
-    /// face's period open. One that dangles is passed over and any refuses
-    /// the run ([`MergeCoplanarError::PeriodClosure`]).
+    /// On a spline not decided open, and in a whole run on a torus
+    /// ([`on_a_torus`]): it may be the cut that keeps the face's period
+    /// open, and refuses the run ([`MergeCoplanarError::PeriodClosure`]). One
+    /// that dangles goes on a torus, and is passed over on a spline.
     PeriodCut,
-    /// On a cylinder, a cone or a torus ([`charted`]): whether the run
+    /// On a cylinder or a cone, and in a part of a run on a torus
+    /// ([`charted`]): whether the run
     /// winds is read in the chart. One that dangles goes, but for one at an
     /// apex, which refuses the run. Any other parts the loop it lies in, and
     /// the survivor's own lift places each loop
@@ -189,6 +192,14 @@ pub(crate) enum WallCuts {
     Settled,
     /// They wait for the fold's last step.
     Wait,
+}
+
+/// Whether `face` lies on a torus, whose walls the merge still glues or
+/// leaves step by step, so where they keep a seam can turn on the order of
+/// the members
+/// (`work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`).
+fn on_a_torus<T: geom_core::Real>(body: &Body<T>, face: FaceKey) -> bool {
+    matches!(body.proven_face(face).surface(), Ok(Surface::Torus { .. }))
 }
 
 /// Each face of a Boolean's result with the input faces, by operand, whose
@@ -722,13 +733,13 @@ pub enum MergeCoplanarError {
         /// The first such cut in the run.
         edge: EdgeKey,
     },
-    /// A run on a torus keeps the cuts its authors wrote, though it may not
-    /// wind: a later Boolean starts a section that lies inside the wall from
-    /// them, and has no other way in yet
+    /// A run on a torus that would glue into a cap with no vertex on its
+    /// outline is left in its pieces: a later Boolean starts its section of
+    /// the cap from the edges that stay, and has no other way in yet
     /// (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
     /// Always a recorded skip. No period closes.
-    CutOnATorus {
-        /// The first edge that the run keeps.
+    CapWithNoVertex {
+        /// The first edge that the run keeps inside the cap.
         edge: EdgeKey,
     },
     /// An internal Euler step refused — surfaced typed (unreachable on
@@ -1676,10 +1687,11 @@ impl MergeCoplanarError {
                  operation, which alone sees whether the wall closes round its surface{}",
                 not_yet()
             ),
-            Self::CutOnATorus { .. } => write!(
+            Self::CapWithNoVertex { .. } => write!(
                 f,
-                "the faces of a ring keep the edges between them, since a later cut that lies \
-                 inside a face starts from those: the coplanar merge does not take them out{}",
+                "faces of a ring that meet inside a cap keep the edges between them, since a \
+                 later cut round the cap starts from those: the coplanar merge does not take \
+                 them out{}",
                 not_yet()
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
@@ -2763,22 +2775,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
         let edge_order = self.edge_order();
-        // The edges that go whatever else stays ([`Body::one_face_parts`]):
-        // those no author wrote, but for a torus's own wrap edges, which
-        // its walls keep with their cuts ([`Body::held_cuts`]). Read
-        // before any act: one that moves a run onto its class's record
-        // describes a parted wrap edge where it rests, without the flag.
+        // The edges that no author wrote ([`Body::one_face_parts`]). On a
+        // torus they are the wrap edges alone ([`on_a_torus`]). Read before
+        // any act: one that moves a run onto its class's record describes a
+        // parted wrap edge where it rests, without the flag.
         let parted: BTreeSet<EdgeKey> = self
             .adjacent_pairs()
             .filter(|(edge, plus, minus)| {
-                if crate::validate::wraps(self, *edge) {
-                    !matches!(
-                        self.proven_face(plus.face).surface(),
-                        Ok(Surface::Torus { .. })
-                    )
-                } else {
-                    one_input_face(holds, plus.face, minus.face)
-                }
+                crate::validate::wraps(self, *edge)
+                    || (!on_a_torus(self, plus.face)
+                        && one_input_face(holds, plus.face, minus.face))
             })
             .map(|(edge, ..)| edge)
             .collect();
@@ -2816,6 +2822,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 GroupRegime::RecordsASkip => {
                     let mut faces: Vec<FaceKey> =
                         core::iter::once(rep).chain(rest.iter().copied()).collect();
+                    if let Some(edge) = surgery.held_cap(rep, &rest, &edge_order) {
+                        outcome.skipped.push(SkippedMerge {
+                            faces,
+                            reason: MergeCoplanarError::CapWithNoVertex { edge },
+                        });
+                        continue;
+                    }
                     let held = surgery.held_cuts((rep, &rest), &parted, wall_cuts, kind, ctx.band);
                     let mut parts = Vec::new();
                     let mut whole = match &held {
@@ -2976,6 +2989,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         while let Some(part) = pending.pop() {
             if let Ok(group) = self.adopt_part(&part, neighbors, kind, tol)? {
                 glued.push(group);
+                continue;
+            }
+            if on_a_torus(self, part[0]) {
                 continue;
             }
             let [first, left @ ..] = &part[..] else {
@@ -3805,24 +3821,86 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         false
     }
 
+    /// **The run on a torus that is held back though it would merge**: the
+    /// first edge its absorption leaves, where the glue would take a vertex
+    /// out of the face's inside and leave the face one closed outline with
+    /// no vertex that stays on it.
+    ///
+    /// The Boolean finds where a curved face meets a plane from the face's
+    /// edges, and cannot yet section such a face round its cap, where the
+    /// section crosses none. So the run keeps the edges that a second cut
+    /// or union starts from. It reads the run and not the finished face:
+    /// a cap whose pieces meet round no vertex still glues, and such a
+    /// section of it refuses. This goes when the Boolean has the section
+    /// (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+    ///
+    /// A vertex of the outline stays where an edge outside the run ends at
+    /// it. Read without a write, so check 12, which asks the merge of the
+    /// finished body, holds the run again.
+    ///
+    /// # Panics
+    ///
+    /// As [`Body::absorption`].
+    fn held_cap(
+        &self,
+        rep: FaceKey,
+        rest: &[FaceKey],
+        edge_order: &SecondaryMap<EdgeKey, usize>,
+    ) -> Option<EdgeKey> {
+        if !matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. })) {
+            return None;
+        }
+        let Absorption { kills, left } =
+            self.absorption(rep, rest, &Doubled::PeriodCut, edge_order);
+        // Each edge left goes with a vertex of the face's inside.
+        let first = *left.first()?;
+        if kills.len() != rest.len() || !self.undangled(&kills, left.clone()).is_empty() {
+            return None;
+        }
+        let inner: BTreeSet<EdgeKey> = kills.into_iter().chain(left).collect();
+        let outline: BTreeMap<crate::entity::HalfEdgeKey, EdgeKey> = core::iter::once(rep)
+            .chain(rest.iter().copied())
+            .flat_map(|f| self.proven_face(f).half_edges())
+            .map(|h| (h, proven(&self.half_edges, h, EntityId::HalfEdge).edge))
+            .filter(|(_, e)| !inner.contains(e))
+            .collect();
+        // Round the outline from one of its halves: the next is the one
+        // that starts where this one ends.
+        let (&start, _) = outline.first_key_value()?;
+        let mut at = start;
+        let mut walked = 0;
+        loop {
+            walked += 1;
+            let end = self.half_edge_end(at)?;
+            let leaving: Vec<_> = self
+                .vertex_orbit_linked(end)
+                .into_iter()
+                .filter(|&h| !inner.contains(&proven(&self.half_edges, h, EntityId::HalfEdge).edge))
+                .collect();
+            let [a, b] = leaving[..] else {
+                return None;
+            };
+            at = match (outline.contains_key(&a), outline.contains_key(&b)) {
+                (true, false) => a,
+                (false, true) => b,
+                _ => return None,
+            };
+            if at == start {
+                break;
+            }
+        }
+        (walked == outline.len()).then_some(first)
+    }
+
     /// **Why the run `rep` and `rest` keeps the cuts that authors wrote on
     /// it, though it may not wind**, or `None` where the merge asks the
-    /// surgery. `parted` are the edges that go whatever else stays
+    /// surgery: they wait for a fold's last step ([`WallCuts::Wait`]).
+    /// `parted` are the edges that no author wrote, which go
     /// ([`Body::one_face_parts`]).
     ///
-    /// - They wait for a fold's last step ([`WallCuts::Wait`]). On a carrier
-    ///   with no closed curve that winds ([`Doubled::Windless`]) nothing
-    ///   waits: no later member can make such a wall wind.
-    /// - The run is on a torus. A plane near the tangent plane at a point of
-    ///   its outer half cuts a small oval, so nearly any face there can hold a
-    ///   section that crosses no edge, and the Boolean cannot yet start one.
-    ///   It starts from the edges that stay, so the tube's own wrap edges stay
-    ///   with the cuts: they are not `parted`. This goes when the Boolean has
-    ///   the section
-    ///   (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
-    ///
-    /// Read without a write, so check 12, which asks the merge of the
-    /// finished body, holds the run again.
+    /// On a carrier with no closed curve that winds ([`Doubled::Windless`])
+    /// nothing waits: no later member can make such a wall wind. On a torus
+    /// nothing waits either ([`on_a_torus`]).
     ///
     /// # Panics
     ///
@@ -3835,20 +3913,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         kind: MergeKind,
         band: Band,
     ) -> Option<MergeCoplanarError> {
-        if self.doubled(rep, kind, band) == Doubled::Windless {
+        if wall_cuts == WallCuts::Settled
+            || on_a_torus(self, rep)
+            || self.doubled(rep, kind, band) == Doubled::Windless
+        {
             return None;
         }
         let within = |f: FaceKey| f == rep || rest.contains(&f);
-        let authored = self
-            .adjacent_pairs()
+        self.adjacent_pairs()
             .find(|(e, plus, minus)| within(plus.face) && within(minus.face) && !parted.contains(e))
-            .map(|(e, ..)| e);
-        if let (Some(edge), WallCuts::Wait) = (authored, wall_cuts) {
-            return Some(MergeCoplanarError::CutsWait { edge });
-        }
-        let edge = authored?;
-        matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. }))
-            .then_some(MergeCoplanarError::CutOnATorus { edge })
+            .map(|(edge, ..)| MergeCoplanarError::CutsWait { edge })
     }
 
     /// Whether `rep`, the survivor of a run on a carrier that is not simply
@@ -3867,7 +3941,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .is_ok_and(|surface| simply_connected(surface, band))
         {
             Doubled::Windless
-        } else if self.prunes(rep) {
+        } else if self.prunes(rep) && !on_a_torus(self, rep) {
             Doubled::InTheChart(BTreeSet::new())
         } else {
             Doubled::PeriodCut
@@ -5956,43 +6030,28 @@ mod tests {
         body
     }
 
-    /// **A wall on a torus keeps its authors' cuts, whatever its outline**:
-    /// the five faces of the cube beside a sixth, and the three round one
-    /// corner, which on a cylinder glue. Edges that no author wrote are no
-    /// cuts to keep. *Breaks if* the hold turns on the shape of the wall, or
-    /// reaches a cylinder.
+    /// **A cap on a torus keeps the edges that meet inside it**: the five
+    /// faces of the cube beside a sixth meet round four vertices, and the
+    /// outline they would glue into lies on that sixth face alone. The
+    /// three round one corner glue, since an edge of the rest ends at each
+    /// second vertex of their outline. On a cylinder both glue. *Breaks if*
+    /// the hold-back goes, or holds more than such a cap.
     #[test]
-    fn a_wall_on_a_torus_keeps_its_authors_cuts_and_one_on_a_cylinder_does_not() {
+    fn a_torus_cap_is_held_back_and_a_torus_corner_is_not() {
         let tol = Tol::witness();
-        let held = |body: &Body<f64>, run: &[FaceKey], parted: &BTreeSet<EdgeKey>| {
-            body.held_cuts(
-                (run[0], &run[1..]),
-                parted,
-                WallCuts::Settled,
-                MergeKind::Curved,
-                Band::linear(tol).unwrap(),
-            )
+        let held = |body: &Body<f64>, run: &[FaceKey]| {
+            body.held_cap(run[0], &run[1..], &body.edge_order())
         };
         let (torus, cylinder) = (torus_same_key_cube(tol), curved_same_key_cube(tol));
-        let none = BTreeSet::new();
-        let all: BTreeSet<EdgeKey> = torus.edges().map(|(e, _)| e).collect();
         let faces: Vec<FaceKey> = torus.faces().map(|(k, _)| k).collect();
-        let five = (0..faces.len()).map(|side| {
-            let mut run = faces.clone();
-            run.remove(side);
-            run
-        });
-        let corners = cube_corners(&torus).into_iter().map(|(_, run)| run);
-        for run in five.chain(corners) {
-            assert!(
-                matches!(
-                    held(&torus, &run, &none),
-                    Some(MergeCoplanarError::CutOnATorus { .. })
-                ),
-                "{run:?}"
-            );
-            assert_eq!(held(&torus, &run, &all), None, "no author's: {run:?}");
-            assert_eq!(held(&cylinder, &run, &none), None, "a cylinder: {run:?}");
+        for side in 0..faces.len() {
+            let mut cap = faces.clone();
+            let left_out = cap.remove(side);
+            assert!(held(&torus, &cap).is_some(), "all but {left_out:?}");
+            assert_eq!(held(&cylinder, &cap), None, "a cylinder's cap");
+        }
+        for (v, corner) in cube_corners(&torus) {
+            assert_eq!(held(&torus, &corner), None, "the corner at {v:?}");
         }
 
         let (side, outcome) = merged_beside_a_pending_face(torus, tol);
@@ -6001,7 +6060,7 @@ mod tests {
             panic!("one recorded skip: {:?}", outcome.skipped)
         };
         assert!(
-            matches!(skipped.reason, MergeCoplanarError::CutOnATorus { .. }),
+            matches!(skipped.reason, MergeCoplanarError::CapWithNoVertex { .. }),
             "{:?}",
             skipped.reason
         );

@@ -2,9 +2,8 @@
 id: a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order
 kind: issue
 title: A block less a ring's cap and a post across the cap's seam has other faces and names when its tools are listed the other way round
-status: closed
+status: open
 opened: 2026-12-25
-closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -70,14 +69,33 @@ still keeps the edge that holds its period open.
 `a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders` in `editor-core`
 then compares the names of the post across the seam too.
 
-## Closed (2026-12-25)
+## What PR 11252 tried (2026-12-26)
 
-The merge settles the cuts on a curved wall at the fold's last step, and
-asks a whole run whether it winds (`crates/topo/README.md`, `[topo.seams]`).
-Every witness above gives one result with one set of names in both orders:
-the four posts, the one clear of the seam, the slab, the posts with the
-block's top at z = -0.1, and a round post, with the cap as a tool and as the
-body. With the ring's seam at 0, 30 and 90 the names are the same too.
-The cap itself is its two bands and a flat
-wherever the ring's seam stood. The door test is
-`a_block_less_a_ring_cap_and_a_post_names_alike_in_both_tool_orders`.
+That PR states where a curved wall keeps a seam (`crates/topo/README.md`,
+`[topo.seams]`) and builds it on cylinders and cones. Three forms of the rule
+were built and measured on a torus against main `de775e13e`. Each gave the
+witness above one result in both orders, and each lost something main has:
+
+| On a torus | What it lost |
+|---|---|
+| a wall that does not wind is glued whole | a cap with a notch, a slot or a hole in it is not cut again: the second section crosses no edge |
+| the authors' cuts stay, the tube's wrap edges go | the cap x > 0.8 of a ring whose bands meet at the tube's top and bottom (`circle_split`, phase 90°) is not cut again at x = 1.2, which main builds where the ring's seam stands at 0 or 10 degrees; nor is `tube()`'s cap, seam at 30, cut again at z = 0 |
+| no edge goes | no model. More names are tied than on main, in 19 of 36 orders of the nine scenes that the second form had made worse |
+
+So a torus is left as main has it, and this row is open. What has to come first:
+
+1. A section that lies inside a face on a torus and crosses no edge of it
+   (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+   No edge then has to stay for a later cut, and a cap can be one face.
+2. Until that, an edge that stays divides a wall into pieces that one cut can
+   part again, and two such pieces tie where the names cite only the cut
+   (`work/borders/two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart.md`).
+
+The names have one more cause. A corner that a fold step ties keeps the step's
+own spelling (`cite_member_edges` in
+`crates/editor-core/src/names/emit_union.rs`, `Entry::Tied`), where N2 reads it
+off the finished body. An edge that crosses one face four times ties so. The
+witness is `tube(1, 0.3)`, x > 0.8, y > -0.6 and -0.1 < z < 0.25, as one
+intersection. With such a row read as the others are where only seams meet, and
+no edge going on the torus, the 16 of its 24 orders that build had one set of
+names; before both, three.

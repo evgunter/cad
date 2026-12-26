@@ -1,7 +1,7 @@
 //! **Where a curved wall keeps a seam turns on no order of members**
 //! (`crates/topo/README.md`, `[topo.seams]`): sectors of one wall that
-//! overlap, a wall that a later member closes, and a ring's cap, which keeps
-//! the edge between its tube's two bands so that it can be cut again.
+//! overlap, and a wall that a later member closes. A torus is not under the
+//! rule yet: what it holds here is that a ring's cap can be cut again.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
@@ -110,31 +110,6 @@ fn sectors_of_one_wall_unite_alike_in_every_order() {
     }
 }
 
-/// **A block less a ring's cap and a post across its seam is one body in both
-/// orders**: the row's first post, the block cut below the ring's middle, and
-/// a slab whose top lies just under the block's. *Breaks if* a wall is taken
-/// to wind for the hole in it.
-#[test]
-fn a_block_less_a_ring_cap_and_a_post_is_one_body_in_both_orders() {
-    let cap = less(
-        &torus(1.0, 0.3),
-        &[block([(-3.0, 0.8), (-1.0, 1.0), (-3.0, 3.0)])],
-    );
-    for (post, top) in [
-        ([(0.9, 1.0), (-2.0, 2.0), (-0.2, 0.2)], 0.05),
-        ([(0.9, 1.0), (-2.0, 2.0), (-0.2, 0.2)], -0.1),
-        ([(0.6, 1.4), (-0.1, 0.02), (-0.9, 0.9)], 0.05),
-    ] {
-        let slab = block([(0.5, 3.0), (-1.0, top), (-2.0, 2.0)]);
-        let parts = [slab, cap.clone(), block(post)];
-        let [a, b] = [[0, 1, 2], [0, 2, 1]].map(|o| folded(NaryOp::Subtract, &parts, &o));
-        let what = format!("the post {post:?}, the block's top at {top}");
-        assert_eq!(cells(&a), cells(&b), "{what}");
-        let ((a, da), (b, db)) = (volume(&a), volume(&b));
-        assert!((a - b).abs() <= da + db, "{what}: {a} ± {da}, {b} ± {db}");
-    }
-}
-
 fn less(a: &AtRestBody<f64>, tools: &[AtRestBody<f64>]) -> AtRestBody<f64> {
     let parts: Vec<_> = core::iter::once(a).chain(tools).cloned().collect();
     folded(
@@ -146,6 +121,8 @@ fn less(a: &AtRestBody<f64>, tools: &[AtRestBody<f64>]) -> AtRestBody<f64> {
 
 /// `ring`'s cap, `x > 0.8`, bare and with each feature cut into it, is cut
 /// again at `x = 0.95`: the second section goes round the cap, inside its wall.
+/// The flat is itself a section that crosses no edge between the tube's two
+/// bands, which meet at its top and bottom in [`torus`].
 fn cut_again(ring: &AtRestBody<f64>) {
     let all = (-2.0, 2.0);
     let flat = block([(-3.0, 0.8), (-1.0, 1.0), (-3.0, 3.0)]);
@@ -167,17 +144,17 @@ fn cut_again(ring: &AtRestBody<f64>) {
     }
 }
 
-/// **A ring's cap is cut again whatever is cut into it first**. The second
-/// section starts at the edge between the tube's two bands. *Breaks if* a wall
-/// on a torus is glued across its author's cut.
+/// **A ring's cap is cut again whatever is cut into it first**, where the
+/// ring's seam lies on the cap: a section that lies inside the wall starts
+/// from the edges that the merge leaves there. *Breaks if* a wall on a torus
+/// loses its cuts or its wrap edge: main built every one of these.
 #[test]
 fn a_ring_cap_with_a_feature_on_it_is_cut_again() {
     cut_again(&torus(1.0, 0.3));
 }
 
 /// **So is the cap of a ring whose tube is one face**, closed both ways, which
-/// has no author's cut: its own seam along the ring is kept in its place.
-/// *Breaks if* that seam goes as the one across the tube does.
+/// has no author's cut, and only its own two wrap edges to start from.
 #[test]
 fn the_cap_of_a_one_face_ring_is_cut_again() {
     cut_again(&one_face_torus(1.0, 0.3, 0.7));
