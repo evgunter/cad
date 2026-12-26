@@ -3,8 +3,8 @@
 //! (a valence-one vertex). It encloses no area: deleting it with its free
 //! end leaves the face's region as it was, whatever the edge's direction.
 //! An edge whose other end is free too is a ring holding nothing but
-//! itself; the first delete leaves that ring a lone vertex, which a
-//! `mekr` to the face's outline and a `kev` delete with the ring.
+//! itself; the first delete leaves that ring a lone vertex, which goes
+//! with the ring ([`Body::delete_lone_ring`]).
 //!
 //! Two doors leave struts and delete them here:
 //!
@@ -22,21 +22,23 @@
 //!
 //! A delete is planned, then run ([`Body::plan_strut_prune`],
 //! [`Body::prune_strut`]): the plan only reads, so a door can re-check
-//! what it proved between the two. A strut with one free end goes from any
-//! face, since `kev` mints nothing, unless that end is where the face's
-//! chart is singular (a sphere's pole, a cone's apex, a spline net's
-//! collapsed side): a face over such a point holds it at a vertex, and the
-//! strut is what puts one there. One with both ends free goes from a planar
-//! face alone: the bridge `mekr` mints is a line chord, which lies in a
-//! plane's face and in no curved one's.
+//! what it proved between the two. A strut goes from a face on any
+//! surface, since no step of the delete mints an edge, but for two cases:
+//!
+//! - an end that goes is where the face's chart is singular (a sphere's
+//!   pole, a cone's apex, a spline net's collapsed side): a face over such
+//!   a point holds it at a vertex, and the strut is what puts one there;
+//! - the strut, both its ends free, is the whole of its face's outline.
 
 use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
-use geom_core::{Band, Tol};
+use geom_core::{Band, Point3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
+#[cfg(debug_assertions)]
+use crate::euler::ArenaDelta;
 use crate::euler::EulerOpError;
-use crate::live::proven;
+use crate::live::{linked, proven};
 
 /// A strut delete, as [`Body::plan_strut_prune`] read it.
 #[derive(Clone, Copy, Debug)]
@@ -55,15 +57,28 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// The face is curved, and the strut's free end is on a singular point
-    /// of its chart, or not decided off one; or it is curved and both ends
-    /// are free, where the lone ring's bridge does not lie in the face. Or
-    /// the face's surface is not described, and neither is read.
+    /// The face is curved, and an end that would go is on a singular point
+    /// of its chart, or not decided off one; or both ends are free and the
+    /// strut is the face's outline, so that what is left is a closed
+    /// surface with no edge on it. Or the face's surface is not described,
+    /// and neither is read.
     Curved,
-    /// Both ends are free and the strut is the face's outline: the face
-    /// would be left with a lone vertex for its outline, which bounds no
-    /// area.
+    /// The face is a plane, both ends are free and the strut is its
+    /// outline: the face would be left with a lone vertex for its outline,
+    /// which bounds no area.
     LoneOutline,
+}
+
+/// Whether a face on `surface` needs its vertex at `at`: whether `at` is,
+/// or may be at `band`, a singular point of the surface's chart.
+pub(crate) fn chart_needs_vertex<T: geom_core::Decide>(
+    surface: &geom::Surface<T>,
+    at: Point3<T>,
+    band: Band,
+) -> bool {
+    singular_points(surface)
+        .into_iter()
+        .any(|(_, point)| vertex_at_singular_point(at, point, band) != Ok(false))
 }
 
 impl<T: geom_core::Real> Body<T> {
@@ -105,11 +120,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// [`StrutRefusal::Curved`] where the free end is not decided off every
-    /// singular point of `face`'s chart at `band`, where both ends are free
-    /// and `face` is not a plane, and where `face`'s surface is not
-    /// described. [`StrutRefusal::LoneOutline`] where both ends are free and
-    /// the strut is the outline of a plane face.
+    /// [`StrutRefusal::Curved`] where an end that would go is not decided
+    /// off every singular point of `face`'s chart at `band`, where both ends
+    /// are free and the strut is the outline of a curved face, and where
+    /// `face`'s surface is not described. [`StrutRefusal::LoneOutline`]
+    /// where both ends are free and the strut is the outline of a plane
+    /// face.
     ///
     /// # Panics
     ///
@@ -132,15 +148,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let Ok(surface) = view.surface() else {
             return Err(StrutRefusal::Curved);
         };
-        let tip = self.linked_vertex_point(free, EntityId::HalfEdge(toward_free), "end");
-        let off = singular_points(surface)
-            .into_iter()
-            .all(|(_, point)| vertex_at_singular_point(tip, point, band) == Ok(false));
-        if !off || (lone.is_some() && !matches!(surface, geom::Surface::Plane { .. })) {
+        let holder = EntityId::HalfEdge(toward_free);
+        let stays = core::iter::once((free, "end"))
+            .chain(lone.map(|(other, _)| (other, "start")))
+            .map(|(end, field)| self.linked_vertex_point(end, holder, field))
+            .any(|at| chart_needs_vertex(surface, at, band));
+        if stays {
             return Err(StrutRefusal::Curved);
         }
         if lone.is_some() && ring == view.record().outer {
-            return Err(StrutRefusal::LoneOutline);
+            return Err(if matches!(surface, geom::Surface::Plane { .. }) {
+                StrutRefusal::LoneOutline
+            } else {
+                StrutRefusal::Curved
+            });
         }
         Ok(StrutPrune {
             toward_free,
@@ -157,54 +178,88 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// The Euler operators' refusals.
+    /// `kev`'s refusals.
     pub(crate) fn prune_strut(
         &mut self,
         plan: &StrutPrune,
-        tol: Tol,
     ) -> Result<Vec<VertexKey>, EulerOpError> {
         self.kev(plan.toward_free)?;
         let mut deleted = vec![plan.free];
         if let Some((lone, ring)) = plan.lone {
-            self.delete_lone_ring(plan.face, ring, tol)?;
-            deleted.push(lone);
+            let gone = self.delete_lone_ring(ring);
+            debug_assert_eq!(gone, lone, "the ring is left lone at the strut's other end");
+            deleted.push(gone);
         }
         Ok(deleted)
     }
 
-    /// Deletes the lone-vertex ring `ring` of `face` with its vertex:
-    /// `mekr` bridges it to `face`'s outline and `kev` kills the bridge
-    /// and the vertex.
+    /// **Deletes the lone-vertex ring `ring` with its vertex**, and returns
+    /// the vertex. It is `mekr` of the ring to its face's outline and `kev`
+    /// of that bridge, as one step in which the bridge is never made. The
+    /// two undo each other's edge, so what is left of the pair is one loop
+    /// and one vertex fewer (`v −1, r −1`, which keeps the Euler–Poincaré
+    /// count), and no question about a curve arises: not whether one lies in
+    /// the face, nor whether the vertex stands clear of the outline's.
     ///
-    /// # Errors
-    ///
-    /// The Euler operators' refusals.
+    /// The face's other loops are not touched, and an empty loop holds no
+    /// half-edge, so no pcurve row is owed.
     ///
     /// # Panics
     ///
-    /// Where `face`'s outline is a lone vertex: every caller stops
-    /// before it reduces an outline to one (an outline bounds its face's
-    /// area).
-    pub(crate) fn delete_lone_ring(
-        &mut self,
-        face: FaceKey,
-        ring: LoopKey,
-        tol: Tol,
-    ) -> Result<(), EulerOpError> {
-        let (outline, outer) = self.proven_face(face).outer();
-        let target = match outer.boundary {
-            LoopBoundary::Cycle { first } => first,
-            LoopBoundary::Empty { .. } => unreachable!(
-                "face {face:?}'s outline {outline:?} is a lone vertex: every caller stops before \
-                 it reduces an outline to one"
-            ),
+    /// Before any write: where `ring` does not resolve, holds an edge, or is
+    /// its face's outline, which bounds the face's area. Every caller proves
+    /// the three. And where another record names the ring or its vertex,
+    /// which none does on a tier-1-valid body.
+    #[track_caller]
+    pub(crate) fn delete_lone_ring(&mut self, ring: LoopKey) -> VertexKey {
+        #[cfg(debug_assertions)]
+        let before = self.arena_counts();
+        // ---- The proofs: no write until every one holds. ----
+        let record = proven(&self.loops, ring, EntityId::Loop);
+        let face = record.face;
+        let vertex = match record.boundary {
+            LoopBoundary::Empty { vertex } => vertex,
+            LoopBoundary::Cycle { first } => {
+                unreachable!("ring {ring:?} is no lone vertex: it holds {first:?}")
+            }
         };
-        let bridge = self.mekr_chord(
-            crate::construction::MekrSite::EmptyRing { target, ring },
-            tol,
-        )?;
-        self.kev(bridge.he_plus)?;
-        Ok(())
+        assert_ne!(
+            ring,
+            self.proven_face(face).record().outer,
+            "a lone vertex is no hole of {face:?} but its outline, which bounds its area"
+        );
+        self.require_ring_unnamed(ring, [], face);
+        self.require_vertex_unnamed(vertex, &[], &[ring]);
+        let point = linked(
+            &self.vertices,
+            vertex,
+            EntityId::Vertex,
+            EntityId::Loop(ring),
+            "boundary",
+        )
+        .point;
+        // ---- Mutation (infallible from here on). ----
+        let Some(record) = self.get_face_mut(face) else {
+            unreachable!("delete_lone_ring: the face resolved above")
+        };
+        record.rings.retain(|&l| l != ring);
+        self.loops.remove(ring);
+        self.loop_provenance.remove(ring);
+        self.drop_null_face_records_naming(ring);
+        self.vertices.remove(vertex);
+        self.vertex_provenance.remove(vertex);
+        self.remove_point_if_orphaned(point);
+        #[cfg(debug_assertions)]
+        self.assert_euler_postcondition(
+            before,
+            ArenaDelta {
+                loops: -1,
+                vertices: -1,
+                ..ArenaDelta::ZERO
+            },
+            "delete_lone_ring",
+        );
+        vertex
     }
 }
 
@@ -214,7 +269,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{describe_pending_as, ops_segment, ops_strutted};
     use geom::Surface;
-    use geom_core::{Point3, Vec3};
+    use geom_core::{Tol, Vec3};
 
     /// The sphere of radius 3 whose north pole is `off` metres past
     /// `(2, 0, 0)` along `+x`, its other pole 6 m behind it.
@@ -250,10 +305,11 @@ mod tests {
         assert_eq!(plan.map(|plan| plan.free), Err(StrutRefusal::Curved));
     }
 
-    /// **A lone strut that is its face's whole outline refuses by the face's
-    /// kind first**: on a sphere the ring's bridge does not lie in the face,
-    /// which its readers record as a case not built; on a plane the outline
-    /// would be left a lone vertex. Red where the outline is asked first.
+    /// **A lone strut that is its face's whole outline stays, and why is by
+    /// the face's kind**: a sphere would be left whole with no edge on it,
+    /// which its readers record as a case not built, and a plane's outline a
+    /// lone vertex, which no reader's face comes to. Red where the two are
+    /// one refusal.
     #[test]
     fn a_lone_outline_on_a_curved_face_refuses_as_curved() {
         let tol = Tol::witness();
