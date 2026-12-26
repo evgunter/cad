@@ -24,3 +24,17 @@ window does not freeze.
 ## What would help
 
 Keeping an overlap's answer by the two copies it was asked of, each by content.
+
+## Read 2026-12-26 (nothing run)
+
+Is anything of it kept between landings? Not in `localize`: `Operands::of`
+(`crates/editor-core/src/checks/at_rest.rs`) is made afresh in each
+`LocalizeLane::localize`, and shares a copy's finished body only among the
+pairs of that one call. `intersection` then runs `topo::boolean_placed`.
+
+What a key would need: `intersection` reads the two bodies, the motion of
+each into the product's frame, and the tolerance, so the two copies' content
+alone is not enough. What follows in `localize` reads the product's own keys
+(`evidence`, `components`, `ContactPlaces` over `product.body`) and the
+assertions (`write`), so the intersection is what can be kept as it is, and
+the findings would have to be worked out over it each time.

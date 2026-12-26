@@ -4699,6 +4699,17 @@ impl<T: Real> EdgeCurve<T> {
         self.reading = self.reading.as_ref().map(|view| view.fixture_at(&map));
     }
 
+    /// **This edge on `carrier` over `params`**, its description and
+    /// certificate kept and nothing certified again
+    /// (`topo::test_support::stretched_along`).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn restate_on(&mut self, carrier: Curve3<T>, params: (T, T)) {
+        self.stored = StatedCurve::new(carrier);
+        self.reading = None;
+        (self.param_start, self.param_end) = params;
+    }
+
     /// The certified carrier-parameter interval `(t₀, t₁)` —
     /// `he_plus`-forward, a certified cache of the vertex-derived
     /// bounds (module docs).
@@ -11103,7 +11114,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-5e-9),
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let reversed = Refused::Negative {
@@ -12544,7 +12555,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);
