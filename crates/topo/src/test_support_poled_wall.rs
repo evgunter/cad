@@ -14,7 +14,7 @@ use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve
 use geom_core::spline::KnotVector;
 use geom_core::{Decide, Point2, Point3, Tol, Vec3};
 
-use crate::construction::{Construct as _, FaceSurface, MefSite, MevSite, Rechart};
+use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
 use crate::test_support_closed_wall::{closed_wall, exchanged, rim};
 use crate::{AtRestPolicy, Body, SurfaceKey};
 
@@ -111,7 +111,7 @@ impl PoledWall {
             ChartAxis::U => net,
             ChartAxis::V => exchanged(&net),
         };
-        Surface::Nurbs(Arc::new(net)).fixture_at(T::from_f64)
+        Surface::Nurbs(Arc::new(net)).fixture_at(geom_core::lift::Embed)
     }
 
     /// The chart point at the turn `u` and the share `v` up the meridian.
@@ -177,7 +177,7 @@ impl PoledWall {
         let (zero, one) = (T::zero(), T::one());
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, image((zero, one))),
-            carrier: geom_brep::StatedCurve::new(carrier.fixture_at(T::from_f64)),
+            carrier: geom_brep::StatedCurve::new(carrier.fixture_at(geom_core::lift::Embed)),
             param_start: zero,
             param_end: one,
         }
