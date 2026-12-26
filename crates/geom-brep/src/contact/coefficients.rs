@@ -7,6 +7,8 @@
 use core::ops::{Deref, DerefMut};
 
 /// How many coefficients are held in place: a form of degree seven.
+// work-bound: unspendable — no loop: a longer row is held on the heap, with
+// the same coefficients
 const IN_PLACE: usize = 8;
 
 /// A row of coefficients, read and written as the slice it is.
