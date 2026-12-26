@@ -23,7 +23,7 @@ fn circle() -> Curve3<f64> {
     )
 }
 
-fn ellipse(a: f64, b: f64) -> Curve3<f64> {
+pub(super) fn ellipse(a: f64, b: f64) -> Curve3<f64> {
     Curve3::Ellipse(crate::Ellipse::new(
         crate::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
         geom_core::Size::fixture(a),
@@ -31,7 +31,7 @@ fn ellipse(a: f64, b: f64) -> Curve3<f64> {
     ))
 }
 
-fn spiric() -> Curve3<f64> {
+pub(super) fn spiric() -> Curve3<f64> {
     Curve3::Spiric {
         frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         ring: crate::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
@@ -39,7 +39,7 @@ fn spiric() -> Curve3<f64> {
     }
 }
 
-fn spline() -> Curve3<f64> {
+pub(super) fn spline() -> Curve3<f64> {
     Curve3::Nurbs(std::sync::Arc::new(
         crate::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)

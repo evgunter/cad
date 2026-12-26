@@ -260,17 +260,14 @@ fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
 
 /// The half of [`bored`] that a plane touching the bore's foot pinches there,
 /// two vertices with a name each, and `others` beside it.
-fn pinched_beside(
-    doc: ProfileDoc,
-    others: [[(f64, f64); 3]; 2],
-) -> (ProfileDoc, Vec<RecipeNodeId>) {
+fn pinched_beside(doc: ProfileDoc, others: &[[(f64, f64); 3]]) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let (doc, whole) = bored(doc, Rim::TwoArcs);
     let (doc, split) = split_at_the_touch(doc, whole, 1.0, [0.3, 0.4]);
     let pinched = Operand::output(split, SplitHalf::Below.port());
     let here = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let (mut doc, half) = in_world(doc, pinched, &here, Tol::witness());
     let mut members = vec![half];
-    for spans in others {
+    for &spans in others {
         let (next, other) = block(doc, spans);
         doc = next;
         members.push(other);
@@ -278,19 +275,36 @@ fn pinched_beside(
     (doc, members)
 }
 
+/// A block sunk in the far side of [`bored`], and a peg in a corner of its
+/// bottom.
+const SUNK: [(f64, f64); 3] = [(-2.5, -1.5), (-0.5, 0.5), (0.2, 0.8)];
+const PEG: [(f64, f64); 3] = [(-1.8, -1.4), (-1.8, -1.4), (-0.5, 0.5)];
+
+/// A pinched half and one body clear of its pinch, by what the body is.
+pub(crate) const PINCHED_AND_ONE: [(&str, crate::name_invariance::Members); 4] = [
+    ("a block sunk in the far side", |doc| {
+        pinched_beside(doc, &[SUNK])
+    }),
+    ("a peg in a far corner", |doc| pinched_beside(doc, &[PEG])),
+    ("a block apart", |doc| {
+        pinched_beside(doc, &[[(-7.0, -6.0), (-0.5, 0.5), (0.0, 1.0)]])
+    }),
+    ("a plate on the top", |doc| {
+        pinched_beside(doc, &[[(-3.0, 3.0), (-3.0, 3.0), (1.0, 1.5)]])
+    }),
+];
+
 /// A pinched half, a block sunk in its far side and a peg in its bottom, both
 /// clear of the pinch and of each other.
 pub(crate) fn pinched_and_clear(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
-    let sunk = [(-2.5, -1.5), (-0.5, 0.5), (0.2, 0.8)];
-    let peg = [(-1.8, -1.4), (-1.8, -1.4), (-0.5, 0.5)];
-    pinched_beside(doc, [sunk, peg])
+    pinched_beside(doc, &[SUNK, PEG])
 }
 
 /// A pinched half and two blocks that hold the pinch inside.
 pub(crate) fn pinched_and_held(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let inner = [(-1.5, 1.5), (-1.4, 1.4), (-0.3, 0.4)];
     let outer = [(-1.7, 1.7), (-1.6, 1.6), (-0.4, 0.6)];
-    pinched_beside(doc, [inner, outer])
+    pinched_beside(doc, &[inner, outer])
 }
 
 /// **A pinched half cut by two tools keeps a name for each cusp**, in both

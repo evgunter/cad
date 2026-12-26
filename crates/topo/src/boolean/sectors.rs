@@ -84,9 +84,11 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any, climb_every};
+use geom_core::ladder::{
+    Answering, Climb, Refusal, Rung, climb, climb_agreeing, climb_any, climb_every,
+};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
 use super::{
@@ -149,6 +151,9 @@ geom_core::decisions! {
         BoundsParallel,
         /// Two solids' edges are along one ray.
         EdgesCollinear,
+        /// An end of one edge is apart from the end of another that a run
+        /// they share brings it to, asked of both ends together.
+        EndsApart,
     }
 }
 
@@ -196,7 +201,7 @@ impl super::refusal_routes::OneQuestion for SectorPairRead {
             | Self::WallDeparture => Coincide::Sectors,
             Self::GermTiePlane => Coincide::EdgeOnPlane,
             Self::DepartureSense | Self::FaceDeparture => Coincide::SectorSide,
-            Self::EdgesCollinear => Coincide::EdgeOnEdge,
+            Self::EdgesCollinear | Self::EndsApart => Coincide::EdgeOnEdge,
         };
         BooleanDecision::Coincidence(which, DeclarationRead::Moot)
     }
@@ -2601,7 +2606,7 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, MeetRead, Sense, meet};
+    use geom_brep::curve_pair::{MeetKind, Sense, meet};
     let escalated = |diag| BooleanError::Escalated {
         decision: BooleanDecision::CurveMeeting,
         diag,
@@ -2626,21 +2631,38 @@ fn one_run<T: geom::StoresFoot>(
     if sense == Sense::Opposite {
         across.reverse();
     }
-    // One end apart is enough, whatever the other reads.
-    let ends = a.ends().zip(across);
+    let ends = a.ends().map(|(_, p)| p).zip(across);
+    ends_apart(ends, band)
+        .map(|apart| !apart)
+        .map_err(escalated)
+}
+
+/// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
+/// whatever another reads. One question, [`SectorPairRead::EndsApart`],
+/// whose answer is all that [`one_run`] goes on from.
+///
+/// # Errors
+///
+/// A pair read in the band, where none is apart.
+fn ends_apart<T: Decide>(
+    ends: impl IntoIterator<Item = (Point3<T>, Point3<T>)>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
     // any-climb: pin — an_end_apart_answers_past_one_in_the_gap
-    let apart = climb(Answering::Any, ends, |((_, p), q)| {
-        let read = decide(MeetRead::Same, Margin::norm3(p - q), band);
-        Rung::of_reading(match read {
-            Ok(Sign::Zero) => Ok(None),
-            Ok(Sign::Positive | Sign::Negative) => Ok(Some(())),
-            Err(diag) => Err(diag.erased()),
-        })
-    });
-    match apart.into_reading() {
-        Ok(apart) => Ok(apart.is_none()),
-        Err(diag) => Err(escalated(diag)),
-    }
+    climb_any(
+        SectorPairRead::EndsApart,
+        ends,
+        |(p, q)| {
+            decide(
+                geom_brep::curve_pair::MeetRead::Same,
+                Margin::norm3(p - q),
+                band,
+            )
+            .map(|sign| sign != Sign::Zero)
+            .map_err(geom_core::decision::Escalation::erased)
+        },
+        |diag| Ok(Refusal::Margin(*diag)),
+    )
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise
@@ -3247,14 +3269,14 @@ fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T,
 
 /// A bound's curvature vector at the base vertex and its reach, where
 /// the bound is an edge whose bend the sector reads: a curved edge's
-/// own, a line edge's zero; `None` for a bisector, a probe, or a conic
-/// whose bend is uncertified (a spiric section's). A one-order-down
+/// own, a line edge's zero; `None` for a bisector, a probe, or a curved
+/// edge whose bend is uncertified (a spiric section's, a spline's). A one-order-down
 /// reading of a bound with none reads nothing, so the first-order
 /// reading stands.
 fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
     match reach {
         BoundSupport::Conic { bend, .. }
-            if matches!(bend.bounds, geom_brep::BendBounds::Unbounded) =>
+            if !matches!(bend.bounds, geom_brep::BendBounds::Planar { .. }) =>
         {
             None
         }
