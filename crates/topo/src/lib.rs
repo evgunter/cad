@@ -441,14 +441,6 @@ mod test_support_holdings;
     reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
 )]
 mod test_support_closed_wall;
-// Solids whose spline wall closes round to a pole.
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
-)]
-mod test_support_poled_wall;
 // The cube whose domed top is two faces of one record, shared with the
 // mesher's rows over the merged body.
 #[cfg(any(test, feature = "test-support"))]
@@ -895,6 +887,7 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    pub use crate::test_support_closed_wall::poled::PoledWall;
     pub use crate::test_support_closed_wall::{
         barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
         barrel_solid_windowed, barrel_volume, straight_barrel,
@@ -921,7 +914,6 @@ pub mod test_support {
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
-    pub use crate::test_support_poled_wall::PoledWall;
 
     /// **A placement the census decided overlaps**: a finding
     /// [`crate::census_interference_solids`] reads as two solids'

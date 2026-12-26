@@ -13,7 +13,7 @@ use super::{
     ChartPeriods, DescribedChart, PinMiss, SingularMiss, decide_joint, decide_plain_joint,
 };
 use crate::joint::{Deck, JointElement};
-use crate::test_support_poled_wall::PoledWall;
+use crate::test_support_closed_wall::poled::PoledWall;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{FaceSense, Pcurve};
 use geom_core::spline::{KnotVector, Knots};
@@ -256,7 +256,8 @@ fn a_pole_turns<T: Decide>(lane: &str) {
                 for (prev, entry) in [(4, 12), (12, 4), (0, 4), (15, 1), (1, 15), (16, 5)] {
                     let ends = (f64::from(prev) / 16.0, f64::from(entry) / 16.0);
                     let deck = read(ends, Meets::Two(None));
-                    let deck = deck.unwrap_or_else(|e| panic!("{what}: {ends:?} read {e:?}"));
+                    assert!(deck.is_ok(), "{what}: {ends:?} read {deck:?}");
+                    let deck = deck.unwrap();
                     let got = [deck.u + deck.v, 0];
                     assert_eq!(deck, laps(&wall, got[0]), "{what}: one channel");
                     let swept = way * (entry + 16 * got[0] - prev);

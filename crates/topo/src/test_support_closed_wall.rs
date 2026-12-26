@@ -16,6 +16,8 @@ use geom_core::{Point2, Point3, Real, Tol, Vec3};
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
 use crate::{Body, SurfaceKey};
 
+pub(crate) mod poled;
+
 /// The wall's three rows of control: each one's scale and height.
 const BARREL: [(f64, f64); 3] = [(1.0, 0.0), (1.3, 0.5), (1.0, 1.0)];
 
@@ -41,7 +43,7 @@ pub fn straight_barrel() -> NurbsSurface<f64> {
     closed_wall(STRAIGHT, 1.0, 0.0)
 }
 
-pub(crate) fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64> {
+fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64> {
     let corner = |k: i32| {
         let half = std::f64::consts::PI / 16.0;
         let (y, x) = Real::sin_cos(f64::from(2 * k + 1) * half);
@@ -330,7 +332,7 @@ fn walled(
 /// The window over `[a, b]` by `[z0, z1]` planted in the wall face `host`
 /// of `body`, whose rows are not minted yet, its sides on the wall's generators,
 /// each stated by `rise` over the whole wall.
-pub(crate) fn plant_window(
+fn plant_window(
     body: &mut Body<f64>,
     host: crate::FaceKey,
     (wall, axis): (&NurbsSurface<f64>, ChartAxis),

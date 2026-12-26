@@ -14,8 +14,8 @@ use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve
 use geom_core::spline::KnotVector;
 use geom_core::{Decide, Point2, Point3, Tol, Vec3};
 
+use super::{closed_wall, exchanged, plant_window, rim};
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
-use crate::test_support_closed_wall::{closed_wall, exchanged, plant_window, rim};
 use crate::{AtRestPolicy, Body, SurfaceKey};
 
 /// A meridian's three rows of control: each one's radius and height.
@@ -73,8 +73,8 @@ impl PoledWall {
         let [(r0, z0), (r1, z1), (r2, z2)] = self.rows;
         let node = |v: f64| {
             let w = 1.0 - v;
-            let r = r0 * w * w + 2.0 * r1 * v * w + r2 * v * v;
-            r * r * 2.0 * ((z1 - z0) * w + (z2 - z1) * v)
+            let r = r0 * w.powi(2) + 2.0 * r1 * v * w + r2 * v.powi(2);
+            r.powi(2) * 2.0 * ((z1 - z0) * w + (z2 - z1) * v)
         };
         let off = 0.15_f64.sqrt();
         let sum = (5.0 * node(0.5 - off) + 8.0 * node(0.5) + 5.0 * node(0.5 + off)) / 18.0;
@@ -126,7 +126,7 @@ impl PoledWall {
 
     /// The meridian at the turn `u`, stated as the wall's own iso line.
     fn meridian<T: Decide>(&self, key: SurfaceKey, u: f64) -> EdgeCurveSpec<T> {
-        let f = T::from_f64;
+        let f = geom_core::test_support::fixture::<T>;
         let u = u.rem_euclid(1.0);
         let foot = closed_wall([(1.0, 0.0); 3], 1.0, 0.0).eval(u, 0.0);
         let control = (self.rows)
@@ -146,7 +146,7 @@ impl PoledWall {
 
     /// The whole rim, from its end at the turn 1 back to its start.
     fn rim_back<T: Decide>(&self, key: SurfaceKey) -> EdgeCurveSpec<T> {
-        let f = T::from_f64;
+        let f = geom_core::test_support::fixture::<T>;
         let up = self.upright();
         let row: Vec<_> = up
             .control()
@@ -203,7 +203,7 @@ impl PoledWall {
     ) -> (Body<T>, crate::euler::MevCreated, SurfaceKey) {
         let mut body = Body::<T>::new();
         let sense = self.sense();
-        let at = |p: Point3<f64>| p.map(T::from_f64);
+        let at = |p: Point3<f64>| p.map(geom_core::test_support::fixture::<T>);
         let seed = body.mvfs(at(self.upright().eval(0.0, 0.0)), sense).unwrap();
         let surface = FaceSurface::New {
             surface: self.net(),
@@ -370,7 +370,7 @@ impl PoledWall {
     pub fn wedge<T: Decide + AtRestPolicy>(&self, (a, b): (f64, f64), tol: Tol) -> Body<T> {
         let (mut body, up, key) = self.seeded::<T>(a, false, tol);
         let far = self.cut(&mut body, &up, key, b, tol);
-        let f = T::from_f64;
+        let f = geom_core::test_support::fixture::<T>;
         // The half plane at the turn `u`, facing back along the turn at the
         // wedge's start and on along it at its end.
         let plane = |u: f64, way: f64| {

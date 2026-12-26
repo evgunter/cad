@@ -111,8 +111,7 @@ pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<Cha
 /// stores no element.
 fn spline_decks<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<(Vec<Deck>, Deck)> {
     let face = body.face_of_half_edge(*cycle.first()?)?;
-    let surface = body.get_surface(body.get_face(face)?.surface).ok()?;
-    surface.spline_chart()?;
+    body.face_surface(face).ok()?.spline_chart()?;
     let mut at = Deck::IDENTITY;
     let mut decks = Vec::with_capacity(cycle.len());
     for &he in &cycle[1..] {
