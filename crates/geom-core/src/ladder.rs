@@ -41,7 +41,8 @@
 //! door** (ERROR-DESIGN E6): a box keeps a rung that its member decides, so
 //! rungs left on the record would part two runs that answer alike.
 //! [`climb_any`] and [`climb_every`] ask whether any item holds, or every
-//! one, and record that answer alone. A ladder whose caller makes more of
+//! one, and record that answer alone; [`climb_any_found`] hands back what the
+//! item that held says beside it, for a refusal to name. A ladder whose caller makes more of
 //! it (which side, a count the rungs kept beside it) is climbed inside
 //! [`crate::k_stats::asked`], under an answer that says it whole. *Not yet*
 //! every such ladder
@@ -737,16 +738,44 @@ pub fn climb_any<I, E>(
     mut holds: impl FnMut(I) -> Result<bool, E>,
     standing: impl Fn(&E) -> Result<Refusal, Aborts>,
 ) -> Result<bool, E> {
+    let holds = |item| holds(item).map(|held| held.then_some(()));
+    climb_any_found(name, items, holds, standing).map(|found| found.is_some())
+}
+
+/// **[`climb_any`], and what the item that held says of itself**: `finds`
+/// reads an item as `Some` where it holds. The record holds whether one does,
+/// as there. Which one, and what it says, is on no record, and another item may
+/// answer at a member of a box: the caller may name a refusal by it, and
+/// decides nothing on it.
+///
+/// # Errors
+///
+/// As [`climb_any`].
+#[cfg_attr(any_first_mutant, track_caller)]
+pub fn climb_any_found<I, A, E>(
+    name: impl Names,
+    items: impl IntoIterator<Item = I>,
+    mut finds: impl FnMut(I) -> Result<Option<A>, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+) -> Result<Option<A>, E> {
     let caller = std::panic::Location::caller();
-    yes_or_no(name, || {
-        let climbed = climb_from(caller, Answering::Any, items, |item| {
-            Rung::holds(holds(item), (), &standing)
+    let mut found = None;
+    let any = yes_or_no(name, || {
+        let climbed = climb_from(caller, Answering::Any, items, |item| match finds(item) {
+            Ok(Some(what)) => Rung::Answers(Ok(what)),
+            Ok(None) => Rung::Passes,
+            Err(e) => Rung::refused(e, &standing, Err),
         });
         match climbed {
-            Ok((_, held)) => held.map(|()| true),
+            Ok((_, held)) => {
+                found = Some(held?);
+                Ok(true)
+            }
             Err(kept) => kept.refusal().map_or(Ok(false), Err),
         }
-    })
+    })?;
+    debug_assert_eq!(any, found.is_some());
+    Ok(found)
 }
 
 /// **Whether every one of `items` holds**: [`climb_any`]'s dual. An item

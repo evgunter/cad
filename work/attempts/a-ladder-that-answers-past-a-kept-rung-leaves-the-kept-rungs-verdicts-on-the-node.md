@@ -257,17 +257,20 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   in band dropped at its site.
   - `held_cut`, `unheld_walk` and `some_piece_wholly` keep their climbs, each
     read only inside one of these questions.
-  - `pieced_arc`'s `contact` was covered already: it is read only inside a
-    region's `on_boundary`.
+  - *Not yet*: `pieced_arc`'s `contact`. A region's `on_boundary` covers one of
+    its readers, and `containment`'s `LoopEdge::contact` reads it outside any
+    question, from `CarrierLoop::place_off` and from `carrier_walk`'s
+    `Boundary::Verdict`. It can only part a record.
   - `junction_end_boundary_clear` keeps no rung, as its marker proves, so
     there is nothing for a question to drop.
   - The two that hand back which item answered were traced: `choose_starts`
     takes `blocked`'s owner into its refusal alone, and `reduce` takes the
     window's `why` into one. Each asks for the item beside the answer.
-  - `blocked` over a box answers past a run that a member refuses as an
-    invariant, where two pieces of one operand overlap on one segment
+  - `blocked` over a box answers yes past a run that a member refuses, by either
+    of two faults. No choice of starts rests on a yes, so no Boolean certifies
+    by it
     (`a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment`,
-    P1): the operand's own check does not refuse such a pair.
+    P3).
   - `face_crossings` asks only where there is a window, so that its record
     states whether there was one, which its reader goes on from.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:

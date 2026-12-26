@@ -1,6 +1,7 @@
 //! **Whether a face may hold an unplaced stretch of an edge, a box against
 //! its members** ([`super::first_held`] over [`super::window_off_face`]): on
-//! a quarter wall, about its trim.
+//! a quarter wall, about its trim, one to three stretches of three widths of a
+//! chord, a near touch and a touch.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{BooleanError, FaceKey, first_held, window_off_face};
@@ -73,7 +74,7 @@ fn a_held_window_records_what_every_member_records() {
             let at = |(a, b): (f64, f64)| (<$t>::from_f64(a), <$t>::from_f64(b));
             let span = geom_brep::curve_pair::Span::new(&line, at((0.0, 0.6)));
             let band = members::band(Tol::witness());
-            first_held($windows.map(at), |w| {
+            first_held($windows.iter().copied().map(at), |w| {
                 window_off_face(body, *face, &surface, &span, *w, band).map(|off| !off)
             })
             .ok()
@@ -85,16 +86,22 @@ fn a_held_window_records_what_every_member_records() {
     let mut draw = Draw(0x1105_2005);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    // A chord's two crossings stand either side of its middle, about the
-    // wall's trim, in the wall or off it.
-    let (out, wide) = (0.98, 1e-3);
-    let apart = f64::sqrt(1.0 - out * out);
-    let run = |at: f64| (at - wide, at + wide);
     for _ in 0..600 {
-        let u = draw.pick(&[0.0, 0.7, 1.5]) + draw.pick(&[-1.0, 0.0, 1.0]) * f64::acos(out);
-        let z = draw.pick(&[-0.2, 0.0, 0.5, 0.5]);
+        // A chord's two crossings stand either side of its middle, about the
+        // wall's trim, in the wall or off it.
+        let out = draw.pick(&[0.98, 0.98, 0.9999, 1.0, 1.0 + 1e-4]);
+        let turn = if out < 1.0 { f64::acos(out) } else { 0.0 };
+        let apart = f64::sin(turn);
+        let u = draw.pick(&[0.0, 0.7, 1.5]) + draw.pick(&[-1.0, 0.0, 1.0]) * turn;
+        let z = draw.pick(&[-0.2, 0.0, 0.5, 1.0]);
         let pose = [u, z, out].map(|at| draw.moved(at, tol));
-        let windows = [run(0.3 - apart), run(0.3 + apart)];
+        let windows: Vec<(f64, f64)> = (0..draw.pick(&[1usize, 2, 3]))
+            .map(|_| {
+                let at = 0.3 + draw.pick(&[-1.0, 0.0, 1.0]) * apart;
+                let wide = draw.pick(&[1e-6, 1e-3, 3e-2]);
+                (at - wide, at + wide)
+            })
+            .collect();
         let half = draw.half(tol);
         trial(
             &mut tally,
@@ -105,11 +112,11 @@ fn a_held_window_records_what_every_member_records() {
                 got
             },
             |p| read!(p, &f, pose, windows, f64),
-            || format!("{pose:?} ±{half:e}"),
+            || format!("{pose:?} {windows:?} ±{half:e}"),
         );
     }
     eprintln!("windows: {said:?} {tally:?}");
     // A boundary member's gap in band reads "not clear" beside its
     // escalation, at a member a rounding inside the band's edge.
-    tally.holds_beside("first_held", 100);
+    tally.holds_beside("first_held", 150);
 }

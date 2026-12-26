@@ -469,10 +469,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     ),
     (
         insert::InsertRead::CutHeld.erased(),
-        "whether two cuts at one corner cross",
+        "whether one section's run at a corner holds another's cut, nested in it or crossing it",
     ),
     (
-        crate::rows::SlitRead::PieceHeld.erased(),
+        crate::rows::SlitRead::EdgeInFace.erased(),
         "whether an edge on a face's surface runs through the face",
     ),
     (
@@ -959,7 +959,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ClosePoleSide
             | R::RiderWallSideStraddle
             | R::RiderWallBendAcrossStraddle
-            | R::PieceHeld => {
+            | R::EdgeInFace => {
                 return None;
             }
         });
@@ -6845,7 +6845,7 @@ impl BooleanError {
     /// **Its readers**, every ladder that keeps or stops on a Boolean
     /// refusal, all in the reduction (`boolean_reduce_declared_strategy`):
     /// the sectors' crescent climb (`sectors::crescent`), the slit's piece
-    /// rung (`slit::piece_rung`), the held pierces' climb
+    /// rung (`slit::pieces_hold`), the held pierces' climb
     /// (`vtxfac::faces_holding_pierce`), the vertex-on-face climb, and the
     /// overlap's boundary and corner refusals (`overlap::OverlapRefusal`).
     /// A variant raised only after the reduction (the join's output stage,

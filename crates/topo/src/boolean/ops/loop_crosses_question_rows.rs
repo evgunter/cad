@@ -1,6 +1,10 @@
 //! **Whether a loop crosses the meridian, a box against its members**
 //! ([`super::read_loop_tube`]): tubes of two to four pieces, each a stretch
 //! about the meridian's plane that moves with the box.
+//!
+//! Each member's stretches are points of the box's own, so a member's tube is
+//! inside the box's by the pose. That the tube a member builds of its own loop is
+//! so is not shown here.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::read_loop_tube;
