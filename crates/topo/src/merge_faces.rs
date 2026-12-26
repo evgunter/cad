@@ -2555,8 +2555,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// **The body merged as `runs` stand**, on a clone, with what the
     /// merge did, the join left to the caller: no body where there is
-    /// nothing to merge and no act. The inner error names runs of
-    /// neighbours whose merge refused, for the caller to leave
+    /// nothing to merge and no act. The inner error names the run
+    /// of neighbours whose merge refused, for the caller to leave
     /// ([`NeighbourRuns::leave`]).
     ///
     /// # Errors
