@@ -61,3 +61,20 @@ Re-taken with the pose disc's `c` also held (same branch, over
 `[-π, π]` angles.
 
 - 2026-12-24 — P2, cost M, where it had no band: interval width that leaves a drive's winding undecided. The first step is to trace which operation widens the point.
+
+## Read 2026-12-26 (nothing run)
+
+- Which operation widens the point? Likely the `normalize` in
+  `solid_contain::wall_crosses_by_turn`. Its `split` reads the radial part of
+  a point and divides it by its own length. The crossing is a few millimetres
+  wide, so where the hole's radius is about that size the length's lower
+  bound comes near 0 and the quotient is large.
+- It enters `image(p)` twice. `e1` is `p`'s own normalized radial, and
+  `image(p)` splits `p` again and forms `s.dot(e1) * rho` and
+  `s.dot(e2) * rho`, so over a box the two wide vectors multiply.
+- By the function's own definition `p`'s image is a constant: height
+  difference 0, `ρ = 1`, `s = e1`, so `(1, 0, 0)`. The call is
+  `loop_turn(body, face, up, image(p), image)`, which computes it instead.
+- Stating `p`'s image as that constant would take the width out of `p` alone.
+  The loop's points still read `s.dot(e1)` against the wide `e1`, so whether
+  the turn then decides needs the row's small fixture.

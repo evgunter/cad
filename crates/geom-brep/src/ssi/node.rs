@@ -487,8 +487,11 @@ pub(crate) enum Isolated {
     /// No zero proved alone: `K` never fitted inside its box, or a
     /// reading did not certify.
     Unproved,
-    /// The box's one zero of `∇φ`, its value decided past the band.
-    Past,
+    /// The box's one zero of `∇φ`, its value's greatest magnitude over
+    /// the box it contracted to past the band. That does not decide it
+    /// Zero, and does not put the point off the partner either: over a
+    /// box that stopped contracting wide, the value may straddle zero.
+    NotWithin,
     /// The box's one zero of `∇φ`, read over the box `K` contracted to
     /// while a round still narrowed it, at the operator's round limit:
     /// where that box decides the point Zero, the decision (sound, but
@@ -582,8 +585,8 @@ fn isolate_split(
 }
 
 /// **The lone zero of `∇φ` in the box `b` decided** against `band`
-/// ([`isolate`]): past the band, decided Zero as a touch or a node, or
-/// not decided.
+/// ([`isolate`]): decided Zero as a touch or a node, not shown within
+/// the band, or not decided.
 fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
     let at_mid = (mid(b[0]), mid(b[1]));
     let undecided = Isolated::Undecided(at_mid);
@@ -597,7 +600,7 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
         band,
     ) {
         Ok((Magnitude::Zero, margin)) => margin,
-        Ok((Magnitude::Positive, _)) => return Isolated::Past,
+        Ok((Magnitude::Positive, _)) => return Isolated::NotWithin,
         Err(why) => return Isolated::InBand(at_mid, why.erased()),
     };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];

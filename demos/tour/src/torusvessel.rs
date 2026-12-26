@@ -81,7 +81,7 @@
 //!    body), and the trimmed tessellation lane meshes the torus wall
 //!    from the torus chart's row, the caps on the planar lane
 //!    (`tests/torusvessel.rs`). It has no panel yet
-//!    (`work/tesslane/the-sectioned-vessel-meshes-and-has-no-panel.md`). The
+//!    (`work/demos/the-sectioned-vessel-meshes-and-has-no-panel.md`). The
 //!    sphere half of the same rim family hollows and renders through:
 //!    its cavity's lens face is bounded by circles tilted against the
 //!    sphere's chart, which the flux arm measures by Gauss–Bonnet
@@ -94,7 +94,7 @@ use core::f64::consts::PI;
 use pncad::authoring::{p2, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point3, Tol, Vec2};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::EulerCounts;
@@ -174,7 +174,7 @@ const _: () = assert!(R_TUBE > (Y_SHOULDER - Y_FOOT) / 2.0);
 /// claim, expressed where it cannot drift: two bodies, one profile
 /// builder, one pair of stations.
 fn meridian(centre_rho: f64, winding: ArcSweep, tol: Tol) -> ConstructedLoop<f64> {
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(R_FOOT, 0.0), tol)
         .expect("the base disc")
         .line_to(p2(R_FOOT, Y_FOOT), tol)

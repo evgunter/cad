@@ -159,7 +159,9 @@ use crate::kept_reading::Kept;
 use crate::live::BoundaryMember;
 use crate::props::AtRestPolicy;
 use crate::separating::every;
-use crate::solid_contain::{SolidContainment, SolidFaces, point_in_solid_faces};
+use crate::solid_contain::{
+    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces,
+};
 
 /// [`Separation::apart`]'s search.
 const PLACED_COPIES: SearchSite = SearchSite::new(
@@ -178,6 +180,11 @@ const PLACED_FACES: SearchSite = SearchSite::new(
 const SOLID_FACES: SearchSite = SearchSite::new(
     "separation_solid_faces",
     "the other solid's faces whose boxes meet a face's",
+);
+/// [`SolidSeparation::part_no_deeper`]'s query, for the directions it proposes.
+const TOUCHING_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "separation_touching_faces",
+    "the other solid's faces whose carriers may touch a face's",
 );
 
 /// One boundary point of each of `shells`: the first vertex of the first
@@ -213,24 +220,22 @@ fn shell_points<T: Decide>(
         .collect()
 }
 
-/// Whether every one of `points` lies definitely outside the material
-/// `sel` selects: `outside_hull` holds of it, a box test the
+/// Whether every one of `points` lies definitely outside a material:
+/// `outside_hull` holds of it, a box test the
 /// caller reads off the hull of that material's boundary boxes (the
 /// material lies in the hull of its boundary), or it is placed
-/// ([`point_in_solid_faces`]) and a point on the boundary or in the
-/// material answers no. `None` at one that the door refuses.
-fn all_out<T: Decide + AtRestPolicy>(
-    sel: &SolidFaces<'_, T>,
+/// by `place` and a point on the boundary or in the material answers no.
+/// `None` at one that the door refuses.
+fn all_out<T: Decide>(
+    place: impl Fn(Point3<T>) -> Result<SolidContainment, PointInSolidError>,
     outside_hull: impl Fn(Point3<T>) -> bool,
     points: impl IntoIterator<Item = Point3<T>>,
-    (band, tol): (Band, Tol),
 ) -> Option<bool> {
     every(points.into_iter().map(|p| {
         if outside_hull(p) {
             return Some(true);
         }
-        let at = point_in_solid_faces(sel, p, band, tol).ok()?;
-        Some(at == SolidContainment::Out)
+        Some(place(p).ok()? == SolidContainment::Out)
     }))
 }
 
@@ -258,7 +263,7 @@ pub struct Separation<'b, T: geom_core::Real> {
     tol: Tol,
     /// The prototype's whole material, for the containment read; `None`
     /// where the selection refuses, which no pair certifies past.
-    material: Option<SolidFaces<'b, T>>,
+    material: Option<BodyMaterial<'b, T>>,
     /// One boundary point of each of the prototype's shells; `None` where
     /// a shell has none.
     points: Option<Vec<Point3<T>>>,
@@ -316,7 +321,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
             proto,
             band,
             tol,
-            material: SolidFaces::of_body(proto).ok(),
+            material: BodyMaterial::of(proto).ok(),
             points,
             boxes,
             faces,
@@ -420,10 +425,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         let back = relative(mj, mi)?;
         every([rel, &back].into_iter().map(|m| {
             all_out(
-                material,
+                |p| material.place(p, self.band, self.tol),
                 |p| misses(&self.hull, p),
                 points.iter().map(|&p| m.transform_point(p)),
-                (self.band, self.tol),
             )
         }))
     }
@@ -572,9 +576,9 @@ struct SolidBoxes<'b, T: geom_core::Real> {
 /// product ROOT — had no establishment at all, so a document whose
 /// roots denote overlapping solids gathered them into a product that
 /// counted the same material twice and said nothing. This is that
-/// layer's establishment. No production door reads it yet: its rows
-/// (`topo/tests/solid_separation.rs`, `sweep`'s
-/// `separation_reads_turned_directions`) are its only callers.
+/// layer's establishment, which no door of that layer reads yet. A cut
+/// reads it of its tool's solids, to judge for an overlap only those it
+/// does not certify apart (`boolean::nary`).
 #[derive(Debug, Clone)]
 pub struct SolidSeparation<'b, T: geom_core::Real> {
     /// The body, whose faces a pair the boxes do not part is read on.
@@ -663,6 +667,44 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         self.solids.iter().map(|(k, _)| *k)
     }
 
+    /// The conservative box of solid `a`, as [`Separation::hull`] is a
+    /// body's; `None` for a key this was not built over.
+    pub(crate) fn hull(&self, a: SolidKey) -> Option<Aabb> {
+        self.index.get(a).map(|&i| self.solids[i].1.hull)
+    }
+
+    /// **Whether solids `a` and `b` share no point past the band** along some
+    /// direction they could touch along ([`crate::separating::part_no_deeper`]): each
+    /// planar face's normal, and for two faces whose boxes meet the
+    /// directions their curved carriers touch along
+    /// ([`crate::separating::touching_axes`]). `true` proves that they hold no
+    /// material in common; `false` says nothing.
+    pub(crate) fn part_no_deeper(&self, a: SolidKey, b: SolidKey) -> bool {
+        use crate::separating::{self, Item};
+        let (Some(&ia), Some(&ib)) = (self.index.get(a), self.index.get(b)) else {
+            return false;
+        };
+        let (x, y) = (&self.solids[ia].1, &self.solids[ib].1);
+        let (body, band) = (self.body, self.band);
+        let items = |s: &SolidBoxes<T>| s.faces.iter().map(|&f| Item::Face(f)).collect::<Vec<_>>();
+        let frame = |f| body.face(f)?.surface().ok()?.frame();
+        let faces = x.faces.iter().chain(&y.faces).map(|&f| (body, f));
+        let mut axes = separating::face_axes(faces, band);
+        for (b, &fx) in x.boxes.iter().zip(&x.faces) {
+            for k in y.tree.overlapping(TOUCHING_FACES, b) {
+                if let (Some(p), Some(q)) = (frame(fx), frame(y.faces[k])) {
+                    axes.extend(separating::touching_axes(p, q, band));
+                }
+            }
+        }
+        let from = x
+            .points
+            .as_ref()
+            .and_then(|points| points.first().copied())
+            .unwrap_or_else(Point3::origin);
+        separating::part_no_deeper((body, &items(x)), (body, &items(y)), &axes, from, band)
+    }
+
     /// Certifies that solids `a` and `b` cannot touch.
     ///
     /// `Ok(())` is the certificate. `Err(SolidsMeet)` is the typed
@@ -746,10 +788,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         let out_of = |p: &SolidBoxes<T>, m: &SolidBoxes<T>| {
             let (points, material) = (p.points.as_ref()?, m.material.as_ref()?);
             all_out(
-                material,
+                |p| point_in_solid_faces(material, p, self.band, self.tol),
                 |p| misses(&m.hull, p),
                 points.iter().copied(),
-                (self.band, self.tol),
             )
         };
         every([(x, y), (y, x)].into_iter().map(|(p, m)| out_of(p, m)))

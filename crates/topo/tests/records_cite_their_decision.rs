@@ -142,6 +142,65 @@ fn a_crossing_union_emits_no_vertex_fusion() {
     );
 }
 
+/// **A glued face's corners stay in the result, a row each and no
+/// touch**: a tool of two solids set on a slab, a brick whose bottom is
+/// glued to the slab's top and a cube balanced on one corner on it. The
+/// glue puts the brick's four corners on the top, and each is a row that
+/// quotes its own offset, so one there by its values alone has a finding.
+/// They bound what is left of the top, and are no touch. The balanced
+/// corner is one: the one record, citing its own row. Red where the glue's
+/// row is gone, or a glued corner's.
+#[test]
+fn a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest() {
+    let slab = box_of((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), "the slab");
+    let brick = box_of((0.5, 1.5), (0.5, 1.5), (1.0, 2.0), "the brick");
+    let tip = [3.0, 3.0, 1.0];
+    let tilted = common::mapped_cube(
+        |u, v, w| {
+            geom_core::Point3::new(
+                tip[0] + 0.9 * u - 0.2 * v - 0.3 * w,
+                tip[1] + 0.1 * u + 0.8 * v - 0.4 * w,
+                tip[2] + 0.3 * u + 0.45 * v + 0.85 * w,
+            )
+        },
+        tol(),
+    );
+    let tilted = finished("the balanced cube", tilted, tol());
+    let tool = finished("the tool", united(&brick, &tilted).body.into_body(), tol());
+    for (a, b, at) in [(&slab, &tool, Operand::B), (&tool, &slab, Operand::A)] {
+        let r = united(a, b);
+        for (x, y) in [(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)] {
+            vertex_at(&r.body, [x, y, 1.0]);
+        }
+        assert_eq!(r.contacts().len(), 1, "one rest: {:?}", r.contacts());
+        let rows = cited_rows(&r);
+        let [row] = rows[0][..] else {
+            panic!("the rest cites one decision: {:?}", rows[0]);
+        };
+        let corner = |p| RowCell::Input {
+            input: at,
+            cell: Cell::Vertex(vertex_at(&tool, p)),
+        };
+        assert!(
+            row.cells.contains(&corner(tip)),
+            "the balanced corner: {row:?}"
+        );
+        let rested = fusions(&r);
+        assert_eq!(rested.len(), 5, "a row per corner on the top: {rested:?}");
+        for (x, y) in [(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)] {
+            let glued = corner([x, y, 1.0]);
+            let of = |c: &&&Coincidence| c.cells.contains(&glued);
+            assert_eq!(rested.iter().filter(of).count(), 1, "{glued:?}");
+        }
+        let glued = r
+            .coincidences
+            .iter()
+            .filter(|c| c.relation == Relation::SameOpposite)
+            .count();
+        assert_eq!(glued, 1, "the glue's row: {:?}", r.coincidences);
+    }
+}
+
 /// `r`'s `VertexFusion` rows.
 fn fusions(r: &BooleanBody<f64>) -> Vec<&Coincidence> {
     r.coincidences

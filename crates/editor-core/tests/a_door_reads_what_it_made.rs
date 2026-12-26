@@ -441,7 +441,7 @@ fn a_side_with_a_pair_left_unread_is_not_at_tier_three_prime() {
         if beside_a_rod {
             let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
             let circle = Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle.expect("a circle")],
+                loops: vec![circle.expect("a circle").into()],
                 ids: Vec::new(),
                 on: None,
             });

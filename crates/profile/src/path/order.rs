@@ -22,9 +22,6 @@ pub enum OrderFault {
     /// fillet's straight arrival
     /// ([`PathError::ArcLegOnBoundArrival`]).
     ArcLegOnBoundArrival,
-    /// A far-end anchor with no fillet open
-    /// ([`PathError::FarEndAnchorWithoutFillet`]).
-    FarEndAnchorWithoutFillet,
     /// A seam fillet over a chain whose first side is not straight
     /// ([`PathError::SeamRetrimsArcFirstSide`]).
     SeamRetrimsArcFirstSide,
@@ -112,7 +109,6 @@ impl<T: Real> From<OrderFault> for PathError<T> {
         match fault {
             OrderFault::ArcLegOnOpenFillet { site } => PathError::ArcLegOnOpenFillet { site },
             OrderFault::ArcLegOnBoundArrival => PathError::ArcLegOnBoundArrival,
-            OrderFault::FarEndAnchorWithoutFillet => PathError::FarEndAnchorWithoutFillet,
             OrderFault::SeamRetrimsArcFirstSide => PathError::SeamRetrimsArcFirstSide,
             OrderFault::CircleSplitCount { n } => PathError::CircleSplitCount { n },
             OrderFault::NoFirstLeg => PathError::ClosesWithNothingDrawn,
@@ -150,14 +146,6 @@ pub(crate) fn arc_leg_leaves_no_open_fillet(
 pub(crate) fn arc_leg_leaves_no_bound_arrival(bound: bool) -> Result<(), OrderFault> {
     if bound {
         return Err(OrderFault::ArcLegOnBoundArrival);
-    }
-    Ok(())
-}
-
-/// A far-end anchor ends a fillet's arrival side, so one must be open.
-pub(crate) fn far_end_ends_an_open_fillet(open: bool) -> Result<(), OrderFault> {
-    if !open {
-        return Err(OrderFault::FarEndAnchorWithoutFillet);
     }
     Ok(())
 }

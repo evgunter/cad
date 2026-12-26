@@ -46,3 +46,16 @@ checked. None does today: a section along a closed piercing edge puts
 the whole edge on the pierced face. With that row the pierce's refusal
 (`boolean/vtxfac.rs`, which states the gap in a comment) can be lifted
 or argued, and the planner given the same answer.
+
+## Read 2026-12-26 (nothing run)
+
+Both policies are still in the code. The planner (`boolean/insert.rs`, the
+one non-test caller of `strut_faces_first`) falls to `walk_faces_first` on
+`None`; the pierce (`boolean/vtxfac.rs`) refuses
+`CurvedBooleanUnsupported` where `strut_at_closed_edge` says yes. The two ask
+one classifier, `strut_facing`, so they agree on which pose it is and differ
+only in what they do with it. The pierce's comment still says that no row
+reaches the pose. It also says that the pierce mints by the orbit's tip alone
+(`site.tip()`), so lifting its refusal would answer from the tip, and the
+planner answers from the sector walk: one policy needs a choice between those
+two sources, not only the removal of one branch.
