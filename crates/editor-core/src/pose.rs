@@ -307,7 +307,7 @@ impl<T: Real> PoseValue<T> {
     /// **A plane's point nearest its space's origin**: `offset · normal`.
     #[must_use]
     pub fn plane_foot(normal: UnitVec3<T>, offset: T) -> Point3<T> {
-        Point3::origin() + normal.get() * offset
+        geom_core::stored_point::plane_foot(normal, offset)
     }
 
     /// The kind this value is of.

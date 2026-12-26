@@ -593,10 +593,14 @@ they are one is decided, and never read off their numbers.
 
 A file's own point is kept where the session box holds it. Otherwise the
 import moves it along the carrier into the box, before anything is
-stored in the chart. *Today's means*: to the point nearest the world's
-origin, of those the box holds, which reads the carrier alone. It is computed
-exactly from the carrier that the import built, and rounded once
-(`stored_point.rs`).
+stored in the chart. A plane's pose in the editor states no point, so a
+split stores its plane by the same rule, over any scalar. The point reads
+the carrier alone, and nothing of the body that is cut or imported.
+*Today's means* (`stored_point.rs`): the carrier's point nearest the
+world's origin, where the box holds it. Otherwise a line's nearest of
+those that the box holds, and for a plane two coordinates at 0 or the
+box's faces and the third solved for along the normal's greatest
+component, so that the point is as sharp as the plane is.
 
 A cone is held at a point of its axis, with its radius there and its
 slope, and, where no point is stated, at its apex if the piece that it
@@ -608,10 +612,7 @@ only by a reading over a region that reaches it.
 - a cone is stored at its apex, which stands far off wherever a wall is
   nearly parallel to its axis. So no apex is asked its stored extent,
   and a reading from a far one is outside what "Stored lengths" promises
-  (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
-- the plane of a split drawn in the editor is held at its point nearest
-  the world's origin, which can be outside the box
-  (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
+  (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`).
 
 ## The recourse rules at each door
 

@@ -1038,6 +1038,8 @@ mod a_slot_is_written_as_an_insert_writes_it;
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
 mod a_split_names_alike_whichever_way_its_plane_faces;
+#[path = "a_split_stores_its_plane_in_the_box.rs"]
+mod a_split_stores_its_plane_in_the_box;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
 #[path = "a_split_through_two_crossing_bores_is_named.rs"]

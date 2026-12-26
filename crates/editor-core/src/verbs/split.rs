@@ -15,7 +15,7 @@
 //! check refuses any other pose before the lowering runs.
 
 use crate::PoseValue;
-use geom_core::Decide;
+use geom_core::Bounds;
 use topo::SplitPlane;
 
 /// A plane pose is a parting plane; no other pose kind is. A frame
@@ -23,11 +23,15 @@ use topo::SplitPlane;
 /// a slot holds its kind, and either reaches a split as its plane only
 /// through the projection that says so (D10). The pose's normal is the
 /// [`UnitVec3`](geom_core::UnitVec3) witness the kernel's split plane
-/// takes, and its sense says which half is above.
-pub(crate) fn plane_of<T: Decide>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> {
+/// takes, and its sense says which half is above. The pose states no point
+/// of the plane, so the plane alone says where it is stored
+/// ([`geom_core::stored_point::of_offset_plane`]): the cut faces keep that
+/// point, and a selection reads it, so nothing in it follows the body.
+// sole-bounds: selection — as `of_offset_plane`, which this hands the pose's plane to
+pub(crate) fn plane_of<T: Bounds>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> {
     match pose {
         PoseValue::Plane { normal, offset } => Some(SplitPlane {
-            origin: PoseValue::plane_foot(*normal, *offset),
+            origin: geom_core::stored_point::of_offset_plane(*normal, *offset),
             normal: *normal,
         }),
         PoseValue::Axis(_)
