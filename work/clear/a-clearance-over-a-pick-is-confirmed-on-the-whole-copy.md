@@ -70,9 +70,9 @@ on `two_bolts` and a buried pair, green at ε default, 1e-6 and 1e-12, red
 before the fix:
 
 - `a_pick_is_confirmed_on_the_piece_it_reads`: `p2` (whole, and its top
-  face against the lid's underside) `≥ 3` is violated by a pair about 2
-  apart, where it refused `witness_unverified` at 4.5; `p1 ≥ 3` holds,
-  and its top `≥ 5` is violated by a pair about 4 apart.
+  face against the lid's underside) `≥ 3` is violated by a pair under 3
+  apart (2.5: the bolt's top against the lid's far cap), where it refused `witness_unverified` at 4.5; `p1 ≥ 3` holds,
+  and its top `≥ 5` is violated by a pair under 5 apart.
 - `two_picks_of_one_copy_are_two_bodies`: `p1–p2 ≥ 0.5` holds and `≥ 1.5`
   is violated by a pair about 1 apart, where a debug build panicked in
   `Sweep::run`; at `f64` the claim refuses `needs_certifying_lane`;
@@ -132,3 +132,9 @@ projected view stood behind; `same_body`, `.at ==`, `body: 0,`,
 - The other `body: 0,` hits (`names/`, `checks/at_rest.rs`,
   `eval/site.rs`, `coincide.rs`, `mate/corner.rs`) are entity refs into
   a table's own body, not a seat's address of a placed copy.
+
+**Not pinned** (review of PR 11644): the half of `same_body` that keeps two
+reads of one pick one body. A mutation that makes a pick never one body
+with anything leaves all three rows green, since two coincident bodies also
+answer `Violated` with a pair at 0, and only the witness's coordinates
+differ. No observable that separates the two was found.

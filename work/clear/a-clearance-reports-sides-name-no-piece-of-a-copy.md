@@ -37,6 +37,16 @@ branch point of `clear/a-pick-is-its-own-seat`):
   body 0, where the witness's face keys (keys into the piece's own
   arena) name other faces. The pair's points are right; its faces, read
   that way, are not.
+- `crates/viewer/src/nodes.rs` `faces()` is such a reader in the tree: it
+  pairs `pair.bodies[i]`, `(copy, 0)`, with the piece's `FaceKey`, and
+  `pair()` is read at `nodes.rs:990` and `1132` and
+  `pane/status.rs:1736`. On `two_bolts` one face of `p2` is `1v1` in the
+  piece and `13v1` in the copy, so a viewer highlight of a `p2` witness
+  names the lower bolt's face (found by the review of PR 11644). Since
+  PR 11644 these pairs answer where they refused or panicked, so the
+  wrong name is reached more often. Of the options below, a reader can
+  find the piece's arena under 1 and 3; under 2 only if it resolves the
+  pick.
 - Crate-private: `clearance::RebuildRead::sides` and
   `Witnessing::read`, which key a verdict to the rebuild's content key
   at the node. The copy's key covers its pieces, so these need no path.
