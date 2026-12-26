@@ -26,6 +26,9 @@ at `f64`. Their boxes were not driven here; a loft's cut refuses `NoMarch` over 
 box where a plane meets a spline wall
 (`a-lofts-flat-wall-is-a-spline-so-no-plane-cuts-it-over-a-box`).
 
-**The cure**, in `carry` and `carry_halves`. A span's readings go on the record only where the span is refused, by
-its own caps or in a half. With it the 54
+**The cure**, in `covers` and `carry`. A span's readings go on the record only
+where the span is refused, by its own caps or in a half. And a span that is
+carried leaves one verdict, however it was cut: a box halves a span that its
+member carries whole, and with the pieces' verdicts on the record the leaf was
+refused as parted, at once, where the open readings had it split. With it the 54
 documents leave none open.

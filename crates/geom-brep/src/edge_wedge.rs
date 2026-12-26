@@ -1132,6 +1132,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// station's sign, halving does not help, and the span is undecided
     /// at its margin whichever cap it stopped at.
     ///
+    /// **The record holds one verdict for each span carried**, whole or in
+    /// pieces: a box halves a span that its member carries whole, and the two
+    /// answer the same question alike.
+    ///
     /// # Errors
     ///
     /// [`WedgeRung::Span`] at the station of the first span not carried:
@@ -1161,8 +1165,15 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     crate::dihedral_side::unread(WedgeChartRead::Span, band),
                 ));
             };
-            self.carry(span.ends, reads, 0, &mut budget, reach, band)
-                .map_err(|e| e.at_station(sample))?;
+            // How the span is cut is no decision (ledger row F95). What a
+            // piece left open and still carried stands, as a station's does.
+            geom_core::k_stats::unlogged_but_escalations(
+                "F95",
+                || self.carry(span.ends, reads, 0, &mut budget, reach, band),
+                |_| true,
+            )
+            .map_err(|e| e.at_station(sample))?;
+            geom_core::k_stats::answered(WedgeChartRead::Span, geom_core::Sign::Positive);
         }
         Ok(())
     }
@@ -1239,12 +1250,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             },
         );
         let cause = match climbed {
-            Climb::Answered { .. } => {
-                // The rung that carried the span is the one that read its
-                // sine positive over it.
-                geom_core::k_stats::answered(WedgeChartRead::Span, geom_core::Sign::Positive);
-                return Ok(());
-            }
+            Climb::Answered { .. } => return Ok(()),
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
@@ -4123,10 +4129,8 @@ mod tests {
     /// edge's speed changes; and beside the lean at which the walk first
     /// refuses. In the symbolic scalar, as a leaf reads it.
     ///
-    /// A box may cut a span that a member carries whole, and then its record
-    /// holds the middle station's verdicts and the member's does not. The two
-    /// answer alike, and a leaf whose witness parts from it so does not certify,
-    /// so that is told and not refused.
+    /// A box may cut a span that a member carries whole, and the two leave one
+    /// record. Red where a piece's verdicts stand on it.
     #[test]
     fn a_box_of_walls_turning_together_answers_as_every_member() {
         use geom_core::test_support::members::{Tally, trial};
@@ -4214,12 +4218,7 @@ mod tests {
             );
             for tally in [leans, ends, turning] {
                 clean += tally.answered;
-                assert_eq!(
-                    (tally.wrong, tally.refused, tally.beside),
-                    (0, 0, 0),
-                    "{of:?} {tally:?}\n{}",
-                    test_utils::fuzz::replay()
-                );
+                tally.holds(&format!("{of:?} {}", test_utils::fuzz::replay()), 0);
             }
         }
         println!("{clean} clean, {across} of them ending across the knot");
