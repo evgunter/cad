@@ -184,9 +184,9 @@ pub use carrier_pose::{
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    StraightEdge, WindingReading, WindowReader, certify_side_row, is_side_row, line_through,
-    sample_param, schedule_param, side_row,
+    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
+    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
+    is_side_row, line_through, sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};

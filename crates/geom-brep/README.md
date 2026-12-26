@@ -435,8 +435,10 @@ arcs meet.
     inside the face, where each side that it reaches is an edge of the
     face.
   - Two spline walls are read with what their faces share handed in from
-    the topology: each edge that runs along a side of both, or the stretch
-    of it that does, and each corner.
+    the topology: each side that both hold over its whole length, whatever
+    part of it their edges cover, since the reading is over the two whole
+    charts; along any other side, each edge that runs along a side of
+    both, or the stretch of it that does; and each corner.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
