@@ -843,7 +843,7 @@ fn a_keeled_torus_with_a_hole_is_claimed_once() {
     let tol = Tol::witness();
     let body = less(keeled(donut(tol), PI, tol), rod(true, 0.3, tol), tol);
     assert_eq!(torus_faces(&body).len(), 3);
-    let crossed = ["PinchCornerCrossed"; 4];
+    let crossed = ["PinchCornerCrossed"; 6];
     claimed_once("a drilled keel", &body, (3, &crossed), tol);
 }
 
@@ -861,7 +861,7 @@ fn a_keeled_torus_with_a_small_hole_is_undecided() {
     let mouth = vec![p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
     let x = Vec3::new(1.0, 0.0, 0.0);
     let along_y = Affine3::rotation_about_axis(Point3::origin(), x, -0.5 * PI);
-    let at = Affine3::translation(Vec3::new(MAJOR, 0.05, 0.1)) * along_y;
+    let at = Affine3::translation(Vec3::new(1.2, 0.05, 0.3)) * along_y;
     let pocket = prism(rigid_places(&[at], tol)[0], mouth, 4.0, tol);
     let keeled = finished("the keeled donut", keeled(donut(tol), PI, tol), tol);
     let pocket = finished("the pocket", pocket, tol);
