@@ -1058,6 +1058,77 @@ fn an_outline_that_meets_itself_is_told_the_way_through() {
     builds(&[(1.5, 0.0), (1.0, 0.5), (1.5, 1.0)], 1.0);
 }
 
+/// **A segment too short for its wall to stand apart from itself is told to
+/// be drawn longer**: a line of an outline, an arc of one past half of its
+/// circle, and a side of a section. Each is long enough for its profile,
+/// whose bar is ten tolerances, and short of the walls', which is twelve.
+/// Each way said builds.
+#[test]
+fn a_segment_too_short_for_its_wall_is_told_to_be_longer() {
+    use editor_core::ProgramArcData;
+    let short = 11.0 * Tol::witness().eps();
+    let long = 0.2 * P;
+    // The first segment runs `first` along x from (3, 0), and the next
+    // leaves it square, so that the profile reads the corner.
+    let swept = |bulge: Option<f64>, first: f64, rest: &[(f64, f64)], closed: bool| {
+        let near = ProgramTarget::Point(len2([R + first, 0.0]));
+        let mut steps = vec![
+            ProgramStep::At(len2([R, 0.0])),
+            match bulge {
+                None => ProgramStep::LineTo(near),
+                Some(b) => ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: near,
+                    b: scl(b),
+                }),
+            },
+        ];
+        steps
+            .extend(rest.iter().map(|&(x, y)| {
+                ProgramStep::LineTo(ProgramTarget::Point(len2([R + x * P, y * P])))
+            }));
+        if closed {
+            steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        }
+        let program = ProfileProgram {
+            loops: vec![LoopProgram::Chain(steps)],
+            ids: Vec::new(),
+            on: None,
+        };
+        let axis = upright(0.0).into();
+        let (section, stance) = if closed {
+            (Node::Profile(program), ScrewStance::Beside { axis })
+        } else {
+            (Node::Path(program), ScrewStance::Around { axis })
+        };
+        let (doc, section) = insert(empty(), section);
+        insert(doc, screw(section, stance, P, 0.25))
+    };
+    let told = |bulge: Option<f64>, rest: &[(f64, f64)], closed: bool, way: &str| {
+        let (doc, at) = swept(bulge, short, rest, closed);
+        let (e, said) = refused(&doc, at);
+        assert!(
+            matches!(
+                &e,
+                ScrewSweepError::TurnsUndecided { outline, turns: 0, segments: [a, b], .. }
+                    if *outline != closed && a == b && a.segment == 0
+            ),
+            "{e:?}"
+        );
+        assert!(said.contains(way), "{said}");
+        let (doc, at) = swept(bulge, long, rest, closed);
+        body(&eval(&doc), at);
+    };
+    let longer =
+        "Recourse: draw it longer, or on a larger circle where it is more than half of one";
+    told(None, &[(0.2, 0.7), (0.0, 1.0)], false, longer);
+    // Its circle's radius is its chord, near enough, and its ends' tangents
+    // stand 150 degrees from it: square to the leg after and the leg before.
+    let round = [(0.5, -0.52), (0.5, 0.35), (-0.35, 0.5), (0.0, 1.0)];
+    told(Some(-3.732), &round, false, longer);
+    let side = "Recourse: widen the section there";
+    told(None, &[(0.2, 0.7), (0.0, 0.7)], true, side);
+}
+
 /// **A refused screw is spoken by one id**, whether its axis' slide is a
 /// variable read by name or by id: the id is drawn from the node with
 /// each name the document holds lowered, its axis' numbers too.
