@@ -49,6 +49,7 @@ pub mod scalar_map;
 pub mod size;
 pub mod solved;
 pub mod spline;
+pub mod stored_point;
 pub mod structure;
 pub mod sym;
 #[cfg(any(test, feature = "test-support"))]
