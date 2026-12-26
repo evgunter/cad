@@ -40,5 +40,4 @@ the dot of the two derivative nets, and that function's doc states the
 assembly.
 
 - The sheet above: its arms are its least speeds.
-- The ring 20 ε off on the slow side clears
-  (`a_gap_is_in_the_band_only_where_both_its_bounds_are` holds it as refused).
+- The ring 20 ε off on the slow side clears.

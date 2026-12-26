@@ -33,13 +33,15 @@ apart" where the gap itself is not shown to be in the band.
 
 A pair of pieces had a window of its own only once it was halved to its gap's
 size, some 27 halvings down, and the work cap ran out first. A pair is now
-read on its window wherever the whole chart leaves its way short of the band's
-end by 16 times or less (`LoopsApart::way`, `UNEVEN`). A gap is called in the
+read on its window earlier too, up to 256 times for a pair of loops
+(`LoopsApart::way`, `EARLY_WINDOWS`). Those windows are not charged to the
+pair's cap, so whatever cleared without them clears. A gap is called in the
 band only where an upper bound on it is within the band's end too
 (`LoopsApart::within`); otherwise the loops are not shown apart.
 
 - `a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed`,
   `a_gap_is_in_the_band_only_where_both_its_bounds_are`
   (`crates/topo/src/spline_trim/loops_rows.rs`).
-- 20 ε off on the slow side still refuses, by the skew discount:
+- On a sheet whose speeds vary 60 times, the rings 100 ε off clear as well.
+- Gaps of 10 to 15 ε still refuse on this sheet, and 20 ε on its slow side, by the skew discount:
   `a-square-spline-chart-with-uneven-speeds-is-charged-as-skewed`.

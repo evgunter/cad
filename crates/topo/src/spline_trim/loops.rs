@@ -43,24 +43,23 @@ const PAIR_VISITS: usize = 1 << 16;
 // work-bound: unspendable — no loop: a price on `PAIR_VISITS`
 const WINDOW_VISITS: usize = 1 << 6;
 
-/// How many times too short the whole chart's arms may leave a pair's way
-/// for the pair to be read on a window before it is halved to its way's own
-/// size. It decides what is tried and nothing that is answered: a window's
-/// way is a lower bound whatever this is, and a pair further short is
-/// halved. On a sheet whose speeds vary five times
-/// (`a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed`) the arms are
-/// 27 times short beside the fast side: at 8 a gap of 20 ε there is refused,
-/// and 32 clears nothing more and makes a refusal dearer.
-const UNEVEN: f64 = 16.0;
+/// How many windows [`LoopsApart::way`] may read early, for one pair of
+/// loops: on pairs of pieces not yet halved to their way's own size, which
+/// a chart whose speeds vary leaves far short. They are not charged to
+/// [`PAIR_VISITS`], so they only ever spare it halvings: loops that clear
+/// without them clear with them.
+// work-bound: cap — pairs are halved to their way's size before a window is read, and what `PAIR_VISITS` then cannot clear is not shown apart
+const EARLY_WINDOWS: usize = 1 << 8;
 
 /// How many of the nearest pairs [`LoopsApart::within`] keeps at each
-/// halving: a work bound, past which two loops' nearest places may go
-/// unread and their gap is not shown to be in the band.
+/// halving.
+// work-bound: cap — the loops' nearest places may go unread, and a gap in the band refuses as `ValidationError::LoopsNotShownApart`
 const NEAREST: usize = 32;
 
 /// The share of the way asked for that [`LoopsApart::within`] halves its
-/// pairs to: a price, and small, since the whole chart's arms may leave a
-/// pair's size as far short as its way ([`UNEVEN`]).
+/// pairs to, in the whole chart's arms, where a pair reads as smaller than
+/// it is by as much as the chart's speeds vary. A price: pairs left larger
+/// show a gap in the band less often.
 const FINE: f64 = 1024.0;
 
 /// Why a face's loops were not shown to bound one region. A loop is named
@@ -445,7 +444,8 @@ impl<S: Decide<Value = S>> Trim<S> {
 /// pair that has not halved until it has. Boxes part the runs, and a strip
 /// in any direction ([`Meter::strip`]) the pieces, so two loops that run
 /// side by side take as many pieces as their gap's square root asks and
-/// not as many as the gap.
+/// not as many as the gap. Loops not shown clear are in the band only where
+/// two of their places are shown within it ([`Self::within`]).
 struct LoopsApart<'a, S: Real> {
     trim: &'a Trim<S>,
     cells: &'a [Patch<S>],
@@ -490,11 +490,12 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// one was not found. The pairs wait on a list of their own: loops that
     /// touch halve as deep as their coordinates resolve.
     fn clear(&self, need: f64, a: &Tree, b: &Tree, mut visits: usize) -> Option<f64> {
+        let mut early = EARLY_WINDOWS;
         let mut least = f64::MAX;
         let mut pairs = vec![(a.clone(), b.clone())];
         while let Some((a, b)) = pairs.pop() {
             visits = visits.checked_sub(1)?;
-            let way = self.way(need, &a, &b, &mut visits);
+            let way = self.way(need, &a, &b, (&mut visits, &mut early));
             if way > need {
                 least = least.min(way);
                 continue;
@@ -524,7 +525,8 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// `reach` apart along the wall. The pairs nearest each other on the
     /// whole chart's meter are halved together, and at a small share of
     /// `reach` the ends of each are read ([`Trim::way_at_most`]). `false`
-    /// says nothing: the nearest places may have been passed over.
+    /// says nothing: the nearest places may have been passed over. A chart
+    /// with no arms over its whole is metered by the shares of its domain.
     fn within(&self, reach: f64, a: &Tree, b: &Tree) -> bool {
         let (du, dv) = self.trim.domain.size();
         let meter = Meter {
@@ -575,8 +577,9 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
 
     /// A lower bound on the way between `a` and `b`: read on the whole
     /// chart's meter, and where that finds none past `need`, on a
-    /// window's.
-    fn way(&self, need: f64, a: &Tree, b: &Tree, visits: &mut usize) -> f64 {
+    /// window's, charged to `visits` or, where it is read early, to
+    /// `early` ([`EARLY_WINDOWS`]).
+    fn way(&self, need: f64, a: &Tree, b: &Tree, (visits, early): (&mut usize, &mut usize)) -> f64 {
         let pieces = match (&a.under, &b.under) {
             (Under::Piece(x), Under::Piece(y)) => Some((x, y)),
             _ => None,
@@ -589,19 +592,22 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             }
         };
         let way = self.whole.map_or(0.0, on);
-        // The whole chart's arms are its least anywhere: a pair that they
-        // leave close for its size, or short of `need` by no more than a
-        // chart's speeds may vary, or that they do not read, is read on its
-        // own window's. Pieces that touch have no way, and ask for none.
-        let near = self.whole.is_none_or(|m| {
-            pieces.is_some()
-                && way > 0.0
-                && (way * UNEVEN >= need || way >= m.size(a.rect).max(m.size(b.rect)))
-        });
-        if way > need || !near {
+        if way > need {
             return way;
         }
-        *visits = visits.saturating_sub(WINDOW_VISITS);
+        // The whole chart's arms are its least anywhere: a pair that they
+        // leave close for its size, or that they do not read, is read on
+        // its own window's, and so, early, is a larger one. Pieces that
+        // touch have no way, and ask for none.
+        let parted = pieces.is_some() && way > 0.0;
+        let halved = |m: Meter| parted && way >= m.size(a.rect).max(m.size(b.rect));
+        if self.whole.is_none_or(halved) {
+            *visits = visits.saturating_sub(WINDOW_VISITS);
+        } else if parted && *early > 0 {
+            *early -= 1;
+        } else {
+            return way;
+        }
         let window = self.trim.meter_about(self.cells, a.rect, self.band);
         way.max(window.map_or(0.0, on))
     }

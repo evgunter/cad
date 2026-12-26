@@ -734,8 +734,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
             };
             let (u, v) = (held(x)?, held(y)?);
-            r.u = (r.u.0.min(u.0), r.u.1.max(u.1));
-            r.v = (r.v.0.min(v.0), r.v.1.max(v.1));
+            r = r.hull(Rect { u, v });
         }
         Some(r)
     }
@@ -1804,15 +1803,9 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The box of every piece; `None` where one has none.
     fn reach_of(pieces: &[Piece<S>]) -> Option<Rect> {
-        let mut reach = pieces.first()?.bbox()?;
-        for p in pieces {
-            let b = p.bbox()?;
-            reach = Rect {
-                u: (reach.u.0.min(b.u.0), reach.u.1.max(b.u.1)),
-                v: (reach.v.0.min(b.v.0), reach.v.1.max(b.v.1)),
-            };
-        }
-        Some(reach)
+        let (first, rest) = pieces.split_first()?;
+        rest.iter()
+            .try_fold(first.bbox()?, |reach, p| Some(reach.hull(p.bbox()?)))
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the
