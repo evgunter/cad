@@ -1,0 +1,251 @@
+#![allow(warnings, clippy::all)]
+use geom::{NurbsCurve3, NurbsSurface};
+use geom_brep::interior_iso_u;
+use geom_core::spline::{KnotVector, Knots, SpanLocate};
+use geom_core::{Bounds, Dual, Dual64, Dual64x4, DualInterval, Interval, Point3, Real, Sym, TangentSlot};
+use sweep::skin::skin;
+use geom_core::test_support::RawEnds as _;
+
+struct R(u64);
+impl R {
+    fn f(&mut self) -> f64 {
+        self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn s(&mut self) -> f64 { 2.0 * self.f() - 1.0 }
+    fn n(&mut self, k: usize) -> usize { (self.f() * k as f64) as usize }
+}
+fn kv(r: &mut R, p: usize, n: usize) -> Vec<f64> {
+    let mut i: Vec<f64> = (0..n - p - 1).map(|_| 0.05 + 0.9 * r.f()).collect();
+    i.sort_by(f64::total_cmp);
+    let mut k = vec![0.0; p + 1]; k.extend(i); k.extend(vec![1.0; p + 1]); k
+}
+fn knots<T: SpanLocate>(k: &[f64], p: usize, at: &impl Fn(f64) -> T) -> Knots<T> {
+    Knots::from(KnotVector::clamped(k.to_vec(), p).unwrap()).fixture_at(at)
+}
+type Num = [f64; 5]; // value, four tangents
+struct Net { p: usize, k: Vec<f64>, secs: Vec<Vec<([Num; 3], Num)>> }
+fn net(r: &mut R, pts_move: bool) -> Net {
+    let p = 1 + r.n(4); let n = p + 1 + r.n(4); let ns = 2 + r.n(6);
+    let k = kv(r, p, n);
+    let mut t = |r: &mut R, on: bool, v: f64| { let mut a = [v, 0., 0., 0., 0.];
+        if on { for q in 1..5 { if r.f() < 0.6 { a[q] = r.s(); } } } a };
+    let cols: Vec<(f64, usize)> = (0..n).map(|_| (0.4 + 1.4 * r.f(), r.n(4))).collect();
+    let mut z = 0.0;
+    let secs = (0..ns).map(|_| { z += 0.2 + 2.0 * r.f();
+        (0..n).map(|i| {
+            let c = [i as f64 + 0.3 * r.s(), 2.0 * r.s(), z + 0.1 * r.s()];
+            let c = c.map(|v| t(r, pts_move, v));
+            let (w, kind) = cols[i];
+            let w = match kind { 0 => t(r, false, 1.0), 1 => t(r, true, 1.0), 2 => t(r, true, w),
+                _ => { let v = 0.5 + r.f(); t(r, true, v) } };
+            (c, w)
+        }).collect() }).collect();
+    Net { p, k, secs }
+}
+fn build<T: SpanLocate>(n: &Net, at: impl Fn(Num) -> T) -> Vec<NurbsCurve3<T>> {
+    let c = |v: f64| at([v, 0., 0., 0., 0.]);
+    n.secs.iter().map(|s| NurbsCurve3::new(knots(&n.k, n.p, &c),
+        s.iter().map(|(c, _)| Point3::new(at(c[0]), at(c[1]), at(c[2]))).collect(),
+        s.iter().map(|(_, w)| at(*w)).collect()).unwrap()).collect()
+}
+#[test]
+fn skin_random() {
+    let mut r = R(0x9e3779b97f4a7c15); let (mut worst, mut big, mut ran, mut boxed) = (0f64, 0f64, 0, 0);
+    let mut boxbad = 0; let mut widest = 0f64;
+    for case in 0..400 {
+        let nt = net(&mut r, case % 2 == 0);
+        let q = 1 + r.n((nt.secs.len() - 1).min(4));
+        let Ok(plain) = skin(&build(&nt, |a| a[0]), q) else { continue };
+        let four = skin(&build(&nt, |a| Dual::<f64, geom_core::Slots<f64, 4>>::from_parts_probe(a)), q).unwrap();
+        ran += 1;
+        for s in 0..4 {
+            let one = skin(&build(&nt, |a| Dual64::new(a[0], a[s + 1])), q).unwrap();
+            for i in 0..one.control().len() {
+                let (a, b, p) = (one.control()[i].to_array(), four.control()[i].to_array(), plain.control()[i].to_array());
+                for c in 0..3 { assert_eq!(a[c].value.to_bits(), p[c].to_bits()); assert_eq!(b[c].value.to_bits(), p[c].to_bits());
+                    assert_eq!(a[c].deriv.to_bits(), b[c].slot(TangentSlot(s)).unwrap().to_bits(), "case {case} slot {s}"); }
+                let (a, b, p) = (one.weights()[i], four.weights()[i], plain.weights()[i]);
+                assert_eq!(a.value.to_bits(), p.to_bits()); assert_eq!(b.value.to_bits(), p.to_bits());
+                assert_eq!(a.deriv.to_bits(), b.slot(TangentSlot(s)).unwrap().to_bits());
+            }
+            let h = 1e-5;
+            let at = |h: f64| skin(&build(&nt, |a| a[0] + h * a[s + 1]), q);
+            let (Ok(f), Ok(b)) = (at(h), at(-h)) else { continue };
+            for _ in 0..4 {
+                let (u, v) = (r.f(), r.f());
+                let g = one.eval(Dual64::constant(u), Dual64::constant(v)).to_array();
+                let (f, b) = (f.eval(u, v).to_array(), b.eval(u, v).to_array());
+                for c in 0..3 { let fd = (f[c] - b[c]) / (2. * h); big = big.max(fd.abs());
+                    let e = (g[c].deriv - fd).abs() / (1. + fd.abs()); worst = worst.max(e); }
+            }
+            if s == 0 {
+                match skin(&build(&nt, |a| DualInterval::new(Interval::from_bounds(a[0], a[0]), Interval::from_bounds(a[1], a[1]))), q) {
+                    Ok(b) => { boxed += 1; for i in 0..one.control().len() {
+                        let (a, b) = (one.control()[i].to_array(), b.control()[i].to_array());
+                        for c in 0..3 { let e = 1e-9*(1.+a[c].deriv.abs());
+                            widest = widest.max(b[c].deriv.hi() - b[c].deriv.lo());
+                            if !(b[c].deriv.lo() - e <= a[c].deriv && a[c].deriv <= b[c].deriv.hi() + e && b[c].value.lo() <= a[c].value+e && a[c].value <= b[c].value.hi()+e) { boxbad += 1; } } } }
+                    Err(e) => {}
+                }
+            }
+        }
+    }
+    println!("SKIN ran {ran} worst rel {worst:e} biggest fd {big} boxed {boxed} boxbad {boxbad} widest deriv box {widest:e}");
+}
+trait P { fn from_parts_probe(a: Num) -> Self; }
+impl P for Dual64x4 { fn from_parts_probe(a: Num) -> Self {
+    let mut x = Dual64x4::still(a[0]);
+    for q in 0..4 { let mut u = Dual64x4::seeded(0.0, TangentSlot(q)).unwrap(); x = x + u * Dual64x4::still(a[q + 1]); }
+    // value a[0] + 0*..: exact
+    x } }
+
+fn surf<T: SpanLocate>(ku: &[f64], p: usize, kv_: &[f64], q: usize, c: &[[Num; 3]], w: &[Num], at: impl Fn(Num) -> T) -> NurbsSurface<T> {
+    let k = |v: f64| at([v, 0., 0., 0., 0.]);
+    NurbsSurface::new(knots(ku, p, &k), knots(kv_, q, &k), c.iter().map(|c| Point3::new(at(c[0]), at(c[1]), at(c[2]))).collect(), w.iter().map(|w| at(*w)).collect()).unwrap()
+}
+#[test]
+fn iso_random() {
+    let mut r = R(0x123456789abcdef1); let (mut worst, mut wfd, mut boxbad, mut boxed, mut widest) = (0f64, 0f64, 0, 0, 0f64);
+    let mut straddle_bad = 0; let mut straddles = 0;
+    for case in 0..600 {
+        let (p, q) = (1 + r.n(4), 1 + r.n(4)); let (nu, nv) = (p + 1 + r.n(4), q + 1 + r.n(4));
+        let (ku, kv_) = (kv(&mut r, p, nu), kv(&mut r, q, nv));
+        let mv = case % 2 == 0;
+        let t = |r: &mut R, on: bool, v: f64| { let mut a = [v, 0., 0., 0., 0.]; if on { for q in 1..5 { if r.f() < 0.5 { a[q] = r.s(); } } } a };
+        let c: Vec<[Num; 3]> = (0..nu * nv).map(|i| [(i / nv) as f64, (i % nv) as f64, r.s()].map(|v| t(&mut r, mv, v))).collect();
+        let (row, col): (Vec<f64>, Vec<f64>) = ((0..nv).map(|_| 0.4 + r.f()).collect(), (0..nu).map(|_| 0.4 + r.f()).collect());
+        let w: Vec<Num> = (0..nu * nv).map(|i| { let v = match case % 3 { 0 => 1.0, 1 => row[i % nv], _ => col[i / nv] }; t(&mut r, true, v) }).collect();
+        let ut = if case % 5 == 0 { [0.0; 4] } else { [r.s(), 0.0, r.s(), 0.0] };
+        let u0 = if case % 7 == 0 && nu > p + 1 { ku[p + 1] } else { r.f() };
+        // at an interior knot a moving u has one-sided derivatives in C0 nets
+        let u = [u0, ut[0], ut[1], ut[2], ut[3]];
+        let plain = interior_iso_u(&surf(&ku, p, &kv_, q, &c, &w, |a| a[0]), u0).unwrap();
+        let s4 = surf(&ku, p, &kv_, q, &c, &w, Dual64x4::from_parts_probe);
+        let four = interior_iso_u(&s4, Dual64x4::from_parts_probe(u)).unwrap();
+        for s in 0..4 {
+            let d = surf(&ku, p, &kv_, q, &c, &w, |a| Dual64::new(a[0], a[s + 1]));
+            let ud = Dual64::new(u0, u[s + 1]);
+            let one = interior_iso_u(&d, ud).unwrap();
+            for i in 0..nv { for k in 0..3 { let (a, b, p) = (one.control()[i].to_array()[k], four.control()[i].to_array()[k], plain.control()[i].to_array()[k]);
+                assert_eq!(a.value.to_bits(), p.to_bits()); assert_eq!(b.value.to_bits(), p.to_bits());
+                assert_eq!(a.deriv.to_bits(), b.slot(TangentSlot(s)).unwrap().to_bits()); }
+                assert_eq!(one.weights()[i].value.to_bits(), plain.weights()[i].to_bits());
+                assert_eq!(one.weights()[i].deriv.to_bits(), four.weights()[i].slot(TangentSlot(s)).unwrap().to_bits()); }
+            let h = 1e-6;
+            let (f, b) = (surf(&ku, p, &kv_, q, &c, &w, |a| a[0] + h * a[s + 1]), surf(&ku, p, &kv_, q, &c, &w, |a| a[0] - h * a[s + 1]));
+            for _ in 0..3 { let v = r.f();
+                let g = one.eval(Dual64::constant(v)).to_array(); let want = d.eval(ud, Dual64::constant(v)).to_array();
+                let (f, b) = (f.eval((u0 + h * u[s + 1]).clamp(0., 1.), v).to_array(), b.eval((u0 - h * u[s + 1]).clamp(0., 1.), v).to_array());
+                for k in 0..3 { worst = worst.max((g[k].deriv - want[k].deriv).abs() / (1. + want[k].deriv.abs()));
+                    if case % 7 != 0 && !ku.iter().any(|x| (x - u0).abs() < 1e-5) { let fd = (f[k] - b[k]) / (2. * h); wfd = wfd.max((g[k].deriv - fd).abs() / (1. + fd.abs())); } } }
+            if s < 2 {
+                let iv = |a: Num| DualInterval::new(Interval::from_bounds(a[0], a[0]), Interval::from_bounds(a[s + 1], a[s + 1]));
+                let sb = surf(&ku, p, &kv_, q, &c, &w, iv);
+                // a box of u astride a knot, and every member's row in it
+                let e = if nu > p + 1 { straddles += 1; let k = ku[p + 1]; (k - 0.02, k + 0.02) } else { (u0 * 0.9, u0 * 0.9 + 0.05) };
+                let ub = DualInterval::new(Interval::from_bounds(e.0, e.1), Interval::from_bounds(u[s + 1], u[s + 1]));
+                let rb = interior_iso_u(&sb, ub).unwrap(); boxed += 1;
+                for m in 0..9 { let um = e.0 + (e.1 - e.0) * m as f64 / 8.0;
+                    let one = interior_iso_u(&d, Dual64::new(um, u[s + 1])).unwrap();
+                    for i in 0..nv { let (a, b) = (one.control()[i].to_array(), rb.control()[i].to_array());
+                        for k in 0..3 { let e = 1e-11 * (1. + a[k].deriv.abs()); widest = widest.max(b[k].deriv.hi() - b[k].deriv.lo());
+                            if !(b[k].value.lo() - e <= a[k].value && a[k].value <= b[k].value.hi() + e) { boxbad += 1; }
+                            if !(b[k].deriv.lo() - e <= a[k].deriv && a[k].deriv <= b[k].deriv.hi() + e) { straddle_bad += 1; } }
+                        let (a, b) = (one.weights()[i], rb.weights()[i]); let e = 1e-11;
+                        if !(b.deriv.lo() - e <= a.deriv && a.deriv <= b.deriv.hi() + e) { straddle_bad += 1; } } }
+            }
+        }
+    }
+    println!("ISO worst vs surface {worst:e} vs fd {wfd:e} boxed {boxed} straddles {straddles} value-bad {boxbad} deriv-bad {straddle_bad} widest {widest}");
+}
+fn uneven<T: SpanLocate>(w: impl Fn(usize, usize) -> T, at: impl Fn(f64) -> T) -> Vec<NurbsCurve3<T>> {
+    [0.0, 0.7, 2.0, 2.9, 5.3].iter().enumerate().map(|(k, z)| NurbsCurve3::new(knots(&[0., 0., 0., 1., 1., 1.], 2, &at),
+        [[0., 0.1 * z, *z], [1., 2. + z, *z], [2. + 0.3 * z, 0., *z]].map(|p| Point3::new(at(p[0]), at(p[1]), at(p[2]))).to_vec(),
+        (0..3).map(|i| w(k, i)).collect()).unwrap()).collect()
+}
+#[test]
+fn sym_over_dual() {
+    let base = [1.0, 0.8, 1.0];
+    let plain = skin(&uneven(|_, i| base[i], |x| x), 3).unwrap();
+    for mv in [false, true] {
+        let got = geom_core::sym::with_session_rules(geom_core::sym::SymBudget{max_terms:4096,max_degree:128}, geom_core::sym::SymRules::shipped(), || {
+            let lift = |x: f64| Sym::<Dual64>::from_f64(x);
+            let w = |k: usize, i: usize| if mv && k == 1 { Sym::opaque(Dual64::variable(base[i])) } else { lift(base[i]) };
+            let s = skin(&uneven(w, lift), 3).unwrap();
+            let w: Vec<f64> = s.weights().iter().map(|w| w.value().value).collect();
+            let c: Vec<f64> = s.control().iter().flat_map(|p| p.to_array()).map(|x| x.value().value).collect();
+            (w, c)
+        }).0;
+        let pc: Vec<f64> = plain.control().iter().flat_map(|p| p.to_array()).collect();
+        println!("SYM moving={mv} weights differ {} of {}, coords differ {} of {}; weights {:?}",
+            got.0.iter().zip(plain.weights()).filter(|(a, b)| a.to_bits() != b.to_bits()).count(), got.0.len(),
+            got.1.iter().zip(&pc).filter(|(a, b)| a.to_bits() != b.to_bits()).count(), pc.len(), got.0);
+    }
+    // Dual64 for comparison
+    let s = skin(&uneven(|k, i| if k == 1 { Dual64::variable(base[i]) } else { Dual64::constant(base[i]) }, Dual64::constant), 3).unwrap();
+    println!("DUAL weights differ {}", s.weights().iter().zip(plain.weights()).filter(|(a, b)| a.value.to_bits() != b.to_bits()).count());
+}
+#[test]
+fn ray_and_stretch() {
+    let c = Dual64::constant;
+    let ray = geom::Ray::starting(Point3::new(c(0.), c(0.), c(0.)), geom_core::UnitVec3::squared(geom_core::Vec3::new(1.,0.,0.).map(c)), Dual64::variable(0.0));
+    println!("RAY start_point.x {:?} from_start(2) {:?} past_start(2) {:?}", ray.start_point().x, ray.from_start(c(2.)), ray.past_start(c(2.)));
+    let mut r = R(77); let (mut m, mut one, mut sq) = (0f64, 0, 0);
+    for _ in 0..50000 {
+        let ax = geom_core::Vec3::new(r.s(), r.s(), r.s()).normalize();
+        let a = geom_core::linalg::Mat3::rotation_about(ax.map(c), Dual64::variable(6.0 * r.s()));
+        let mut d = geom_core::UnitVec3::squared(geom_core::Vec3::new(r.s(), r.s(), r.s()).map(c));
+        for _ in 0..12 { let (e, k) = d.through_isometry(a); d = e;
+        if k.value == 1.0 && k.deriv != 0.0 { one += 1; }
+        if k.value != 1.0 { sq += 1; }
+        m = m.max(k.deriv.abs()); }
+    }
+    println!("STRETCH over 50000 chains of 12 rotations at unit rate: largest |dk| {m:e}, k==1 and moving: {one}, k!=1: {sq}");
+}
+#[test]
+fn box_width_and_eval_bits() {
+    // A quadratic-by-linear wall, two arcs' weights along v (constant along u), uniform knots.
+    let mut r = R(4242);
+    for (name, along_u) in [("along_u", true), ("along_v", false)] { for half in [1e-6, 1e-3, 1e-2, 0.05, 0.1] { for knot in [true, false] {
+        let (ku, kv_) = (vec![0., 0., 0., 0.25, 0.5, 0.75, 1., 1., 1.], vec![0., 0., 0., 1., 1., 1.]);
+        let c: Vec<[Num; 3]> = (0..18).map(|i| [(i / 3) as f64, (i % 3) as f64, r.s()].map(|v| [v, 0., 0., 0., 0.])).collect();
+        let mk = |mv: f64| -> Vec<Num> { (0..18).map(|i| [if along_u { [1., 0.8, 1.][i % 3] } else { [1., 0.8, 1., 0.9, 1., 1.1][i / 3] }, if i == 7 { mv } else { 0. }, 0., 0., 0.]).collect() };
+        let iv = |a: Num| DualInterval::new(Interval::from_bounds(a[0], a[0]), Interval::from_bounds(a[1], a[1]));
+        let at = if knot { 0.5 } else { 0.6 };
+        let u = DualInterval::new(Interval::from_bounds(at - half, at + half), Interval::from_bounds(0., 0.));
+        let row = interior_iso_u(&surf(&ku, 2, &kv_, 2, &c, &mk(1.0), iv), u).unwrap();
+        let w = |x: Interval| x.hi() - x.lo();
+        let v = row.control().iter().flat_map(|p| p.to_array()).map(|x| w(x.value)).fold(0., f64::max);
+        let d = row.control().iter().flat_map(|p| p.to_array()).map(|x| w(x.deriv)).fold(0., f64::max);
+        // the quotient rule on the known value and weight, per member
+        let mut hull = 0f64;
+        for k in 0..3 { for co in 0..3 { let xs: Vec<f64> = (0..=40).map(|m| { let um = at - half + 2. * half * m as f64 / 40.;
+            interior_iso_u(&surf(&ku, 2, &kv_, 2, &c, &mk(1.0), |a| Dual64::new(a[0], a[1])), Dual64::constant(um)).unwrap().control()[k].to_array()[co].deriv }).collect();
+            hull = hull.max(xs.iter().cloned().fold(f64::MIN, f64::max) - xs.iter().cloned().fold(f64::MAX, f64::min)); } }
+        println!("BOX {name} half {half:e} knot {knot}: value width {v:e}, tangent width {d:e}, true spread {hull:e}");
+    } } }
+    let (ku, kv_) = (vec![0., 0., 0., 0.25, 0.5, 0.75, 1., 1., 1.], vec![0., 0., 0., 0., 1., 1., 1., 1.]);
+    let c: Vec<[Num; 3]> = (0..24).map(|i| [(i / 4) as f64, (i % 4) as f64, r.s()].map(|v| [v, 0., 0., 0., 0.])).collect();
+    let w: Vec<Num> = (0..24).map(|i| [1.0, if i == 9 { 1. } else { 0. }, 0., 0., 0.]).collect();
+    let p = interior_iso_u(&surf(&ku, 2, &kv_, 3, &c, &w, |a| a[0]), 0.4).unwrap();
+    let d = interior_iso_u(&surf(&ku, 2, &kv_, 3, &c, &w, |a| Dual64::new(a[0], a[1])), Dual64::constant(0.4)).unwrap();
+    let n = (0..200).filter(|i| { let v = *i as f64 / 199.; p.eval(v).to_array().iter().zip(d.eval(Dual64::constant(v)).to_array()).any(|(a, b)| a.to_bits() != b.value.to_bits()) }).count();
+    println!("EVAL of the row at the dual parts from the plain row's bits at {n} of 200 v");
+}
+#[test]
+fn arc_rim_drops_end_weight() {
+    // The unit quarter arc as the row 1, cos(pi/4), 1 of a cylinder wall; the last end weight moves.
+    let half = core::f64::consts::FRAC_PI_4;
+    let chart = |e: Num| { let w = [[1., 0., 0., 0., 0.], [half.cos(), 0., 0., 0., 0.], e]; let z = |v: f64| [v, 0., 0., 0., 0.];
+        let c: Vec<[Num; 3]> = [(1., 0.), (1., 1.), (0., 1.)].iter().flat_map(|(x, y)| [[z(*x), z(*y), z(0.)], [z(*x), z(*y), z(1.)]]).collect();
+        let w: Vec<Num> = w.iter().flat_map(|w| [*w, *w]).collect(); (c, w) };
+    let g = |e: f64, t: f64| { let (c, w) = chart([e, 0., 0., 0., 0.]);
+        let s = surf(&[0., 0., 0., 1., 1., 1.], 2, &[0., 0., 1., 1.], 1, &c, &w, |a| a[0]);
+        geom_brep::arc_rim_candidates(&s, 0.0, 2. * half)[0].eval(t).x };
+    let (c, w) = chart([1., 1., 0., 0., 0.]);
+    let s = surf(&[0., 0., 0., 1., 1., 1.], 2, &[0., 0., 1., 1.], 1, &c, &w, |a| Dual64::new(a[0], a[1]));
+    let im = geom_brep::arc_rim_candidates(&s, Dual64::constant(0.), Dual64::constant(2. * half));
+    for t in [0.3, 0.8, 1.2] { let h = 1e-5;
+        println!("ARC t={t}: dual {:?}, central difference {}", im[0].eval(Dual64::constant(t)).x, (g(1. + h, t) - g(1. - h, t)) / (2. * h)); }
+}
