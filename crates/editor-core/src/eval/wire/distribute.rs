@@ -6,7 +6,7 @@
 //! kernel reads such a `⊔` whole too, where its pieces' seat is an area
 //! record (`topo::boolean`'s declared wall), so this is a second
 //! implementation of the rule, which
-//! `work/tally/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
+//! `work/bypiece/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
 //! retires.
 //!
 //! Each piece's result keeps that piece's records. An intersect's is

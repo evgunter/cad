@@ -2,11 +2,11 @@
 id: the-tree-row-of-a-family-with-an-empty-member-says-nothing
 kind: issue
 title: The tree row of a family of bodies with an empty member says nothing of the empty member
-status: dispatched
+status: open
 opened: 2026-11-06
 priority: P3
 cost: E
-branch: embedsmooth/quick-treerow
+design: true
 ---
 
 
@@ -23,3 +23,7 @@ The neighbouring rows do say so. A boolean's empty result reads `Readout::Empty(
 3. **A count**, e.g. "1 member empty". It needs nothing from the document, but it does not name which member.
 
 A pin for any of them can reuse the empty-member document in `crates/editor-core/tests/g_family_of_booleans.rs`.
+
+## What today's code says (2026-12-26, read only)
+
+The question is still open and still wants a ruling, but the facts above have moved. A family is now `Stand::Family`, one value per member, and `readout_of` says "empty" of one whose members are all empty. One with some members empty still says nothing: its doc and the comment on that arm say so on purpose. `EmptyMember` is gone, and an empty member no longer refuses the product: it contributes no body to it (Ev, PR 7938, `an_empty_member_contributes_nothing_and_each_member_keeps_its_carry` in `crates/editor-core/tests/g_family_of_booleans.rs`). So option 1 no longer has a refusal that names the member, and option 2 no longer has that refusal's spelling to copy. The nearest wording is a requirement asked of each member, "broken on 2 of 3 members" (`Asserted::found`, `crates/viewer/src/nodes.rs`). That would make option 3 "empty on 1 of 3 members", but it was written for verdicts and does not settle whether this row should speak, or whether it should name the member. What to rule on is silence, the count, or the name.
