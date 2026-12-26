@@ -917,9 +917,14 @@ geom_core::decisions! {
         /// How far an ellipse arc stands off the spheroid centred on the
         /// axis with one of the arc's principal directions along it, zero
         /// where that is its wall: the centre's distance from the axis,
-        /// plus the sine between the direction and the axis at the
+        /// plus the sine between the nearer direction and the axis at the
         /// semi-axes' difference.
         EllipsePrincipal,
+        /// Which of an ellipse arc's principal directions is nearer the
+        /// axis, and so has the spheroid's polar radius: the sine from the
+        /// axis to the second less the sine to the first, at the greater
+        /// semi-axis. Zero: either.
+        NearerPrincipal,
         /// Whether an arc whose circle reaches the axis stops short of the
         /// circle's point of least radius: the turn from its start to that
         /// point less its span, at its radius. An ellipse arc's turn is
@@ -954,9 +959,10 @@ impl ClearanceDecision {
     /// turn. The line runs select the wall's form (zero a cylinder or a
     /// plane annulus, either sign a cone), the centre's distance selects a
     /// sphere (zero) or not, and an ellipse arc's distance from its
-    /// spheroid that spheroid or no wall, each passing on any definite
-    /// sign. The reach is the distance the circle keeps from the axis,
-    /// whose sign picks ring or sheet.
+    /// spheroid that spheroid or no wall, and the nearer direction one of
+    /// the ellipse's two, each passing on any definite sign. The reach is
+    /// the distance the circle keeps from the axis, whose sign picks ring
+    /// or sheet.
     #[must_use]
     pub const fn sized(self) -> bool {
         matches!(self, Self::ArcReach | Self::ApexEnd)
@@ -973,6 +979,10 @@ impl ClearanceDecision {
                 "the ellipse arc",
                 "lies on the spheroid centred on the revolve axis with an axis of the ellipse \
                  along it",
+            ),
+            Self::NearerPrincipal => (
+                "the first axis of the ellipse arc",
+                "is nearer the revolve axis's direction than the second",
             ),
             Self::ArcInterior => ("the arc", "keeps its interior off the revolve axis"),
             Self::ArcReach => ("the circle of the arc", "stays clear of the revolve axis"),
@@ -1522,8 +1532,9 @@ mod tests {
     /// **A revolve escalation ends by its decision's kind.** The angle
     /// and the arc's interior (the turn to its circle's point of least
     /// radius) are angles, the axis direction's length is a gauge, and
-    /// the line runs, the arc centre and the cosurface distance select
-    /// a form: each ends in the lever alone on every reading. The arc
+    /// the line runs, the arc centre, the nearer axis of an ellipse and the
+    /// cosurface distance select a form: each ends in the lever alone on
+    /// every reading. The arc
     /// circle's reach is a distance it keeps from the axis, an arc end's
     /// distance from its sheet's apex one the profile draws, and the gap
     /// between two axis runs a distance the profile keeps between them:
@@ -1551,6 +1562,12 @@ mod tests {
                 ClearanceDecision::EllipsePrincipal,
                 "whether the ellipse arc at loop 0 segment 2 lies on the spheroid centred on the \
                  revolve axis with an axis of the ellipse along it",
+                LEVER,
+            ),
+            (
+                ClearanceDecision::NearerPrincipal,
+                "whether the first axis of the ellipse arc at loop 0 segment 2 is nearer the \
+                 revolve axis's direction than the second",
                 LEVER,
             ),
             (

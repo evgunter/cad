@@ -186,6 +186,48 @@ fn a_bowl_cut_in_a_top_holds_its_spheroid_from_inside() {
     }
 }
 
+/// What a revolve about the y axis, moved by a shift along x and turned by
+/// a tilt, answers of the ellipse arc of `drawn`, a [`zone`]: the segment's
+/// own reading, the axis moved under it, since a whole loop's would meet
+/// its straight sides' first.
+fn arc_verdict(drawn: &ProfileLoop<f64>) -> impl Fn((f64, f64)) -> String + use<> {
+    let square = classified(drawn, axis((0.0, 0.0), UP), Revolution::Full).unwrap();
+    let j = (square.loops[0].iter())
+        .position(|s| matches!(s.kind.get(), SweptKind::Ellipse(_)))
+        .unwrap();
+    let ends = [j, (j + 1) % 4].map(|k| square.classes[0].verts[k]);
+    move |(shift, tilt)| {
+        let about = axis((shift, 0.0), (tilt.sin(), tilt.cos()));
+        let frame = axis::AxisFrame::build(SketchPlane::xy(), &about, band()).unwrap();
+        let got = axis::classify_segment(
+            &square.loops[0][j],
+            &ends[0],
+            &ends[1],
+            &frame,
+            0,
+            square.reverse,
+            band(),
+        );
+        match got {
+            Ok(axis::WallClass::Wall {
+                kind: axis::WallKind::Spheroid { .. },
+                ..
+            }) => "a spheroid".to_owned(),
+            Err(RevolveError::SliverAxisClearance {
+                segment_index: 1,
+                decision,
+                ..
+            }) => format!("{decision:?} in band"),
+            Err(RevolveError::EllipseUnbuilt {
+                loop_index: 0,
+                segment_index: 1,
+                off,
+            }) => format!("{off:?} off"),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 /// **The two verdicts, each at zero, in the band and off**, on either
 /// spelling of the principal direction. The tilt is the angle at the
 /// semi-axes' difference, which is what it moves the arc by, and the
@@ -203,44 +245,7 @@ fn each_verdict_is_zero_in_band_or_off() {
     let most = band().zero() / 0.9;
     for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
         for along in [true, false] {
-            // The ellipse arc's own reading, the axis moved under it: a
-            // whole loop's would meet its straight sides' first.
-            let drawn = zone(a, c, along, 0.4);
-            let square = classified(&drawn, axis((0.0, 0.0), UP), Revolution::Full).unwrap();
-            let j = (square.loops[0].iter())
-                .position(|s| matches!(s.kind.get(), SweptKind::Ellipse(_)))
-                .unwrap();
-            let ends = [j, (j + 1) % 4].map(|k| square.classes[0].verts[k]);
-            let read = |(shift, tilt): (f64, f64)| {
-                let about = axis((shift, 0.0), (tilt.sin(), tilt.cos()));
-                let frame = axis::AxisFrame::build(SketchPlane::xy(), &about, band()).unwrap();
-                let got = axis::classify_segment(
-                    &square.loops[0][j],
-                    &ends[0],
-                    &ends[1],
-                    &frame,
-                    0,
-                    square.reverse,
-                    band(),
-                );
-                match got {
-                    Ok(axis::WallClass::Wall {
-                        kind: axis::WallKind::Spheroid { .. },
-                        ..
-                    }) => "a spheroid".to_owned(),
-                    Err(RevolveError::SliverAxisClearance {
-                        segment_index: 1,
-                        decision,
-                        ..
-                    }) => format!("{decision:?} in band"),
-                    Err(RevolveError::EllipseUnbuilt {
-                        loop_index: 0,
-                        segment_index: 1,
-                        off,
-                    }) => format!("{off:?} off"),
-                    other => panic!("{other:?}"),
-                }
-            };
+            let read = arc_verdict(&zone(a, c, along, 0.4));
             let said = [
                 (0.0, 0.0),
                 (within, 0.0),
@@ -362,6 +367,101 @@ fn an_arc_across_the_axis_crosses_it_wherever_its_ellipse_stands() {
                 other => panic!("{what}, {turn:?}: {:?}", other.err()),
             };
             assert_eq!(said, unbuilt, "{what}, {turn:?}");
+        }
+    }
+}
+
+/// **One ellipse has one wall in either spelling**, however near a circle:
+/// its principal direction named along the axis or across it, longer along
+/// the axis or across it, the axis written either way, and over an
+/// enclosure of its semi-axes. The profile stores the roundest as a
+/// circle's arc, whose wall is a sphere.
+///
+/// Mutant: the named direction taken for the nearer.
+#[test]
+fn one_ellipse_has_one_wall_in_either_spelling() {
+    use geom_core::Bounds as _;
+    let zero = band().zero();
+    for k in [0.45, 0.6, 1.5, 9.9, 10.0, 10.03, 100.0] {
+        for longer in [1.0, -1.0] {
+            for along in [true, false] {
+                let (a, c) = (1.0, 1.0 + longer * k * zero);
+                let drawn = half(a, c, along);
+                for dir in [UP, (0.0, -1.0)] {
+                    let case = format!("{k} longer by {longer}, along {along}, {dir:?}");
+                    for turn in TURNS {
+                        let got = classified(&drawn, axis((0.0, 0.0), dir), turn)
+                            .unwrap_or_else(|e| panic!("{case}, {turn:?}: {e}"));
+                        match &walls(&got)[..] {
+                            [(Surface::Sphere { .. }, _)] if k < 0.5 => {}
+                            [(Surface::Spheroid { radii, .. }, _)] if k > 0.5 => {
+                                let held = (radii.equatorial_radius(), radii.polar_radius());
+                                assert_eq!(held, (a, c), "{case}, {turn:?}");
+                            }
+                            other => panic!("{case}, {turn:?}: {other:?}"),
+                        }
+                    }
+                    if k < 0.5 || dir != UP {
+                        continue;
+                    }
+                    let boxed = |x: f64| Interval::from_bounds(x - 0.02 * zero, x + 0.02 * zero);
+                    let exact = Interval::from_f64;
+                    let lp = drawn.fixture_at(|x| if x.abs() > 0.5 { boxed(x) } else { exact(x) });
+                    let vp = Profile::new(SketchPlane::xy(), vec![lp])
+                        .validate(tol())
+                        .unwrap_or_else(|e| panic!("{case}, boxed: {e}"));
+                    let about = RevolveAxis {
+                        origin: Point2::new(exact(0.0), exact(0.0)),
+                        dir: Vec2::new(exact(0.0), exact(1.0)),
+                    };
+                    let got = Classified::of(&vp, about, Revolution::Full, tol())
+                        .unwrap_or_else(|e| panic!("{case}, boxed: {e}"));
+                    let walls = walls(&got);
+                    let [(Surface::Spheroid { radii, .. }, _)] = &walls[..] else {
+                        panic!("{case}, boxed: {walls:?}");
+                    };
+                    for (radius, want) in
+                        [(radii.equatorial_radius(), a), (radii.polar_radius(), c)]
+                    {
+                        let (held, want) = (radius.ends().unwrap(), boxed(want).ends().unwrap());
+                        let ends = |e: &geom_core::Ends| (e.lo(), e.hi());
+                        assert_eq!(ends(&held), ends(&want), "{case}, boxed");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **At half a right angle neither of the ellipse's axes is nearer**, and
+/// a nearly round arc is on its spheroid all the same: by the tilt's
+/// displacement alone at the angle itself, where either axis serves, and a
+/// hair off it, where the band cannot say which, refused for that. Past
+/// the band's zero the displacement refuses first.
+///
+/// Mutant: the undecided direction taken as the named one.
+#[test]
+fn at_half_a_right_angle_a_nearly_round_arc_is_read_by_its_displacement() {
+    let half_right = 0.5 * FRAC_PI_2;
+    // The sines part by √2 of the turn off half a right angle.
+    let hair = in_band() / core::f64::consts::SQRT_2;
+    for along in [true, false] {
+        for longer in [1.0, -1.0] {
+            let read = |k: f64| {
+                let read = arc_verdict(&zone(1.0, 1.0 + longer * k * band().zero(), along, 0.4));
+                [-hair, 0.0, hair].map(|off| read((0.0, half_right + off)))
+            };
+            let case = format!("along {along}, longer by {longer}");
+            let near = "NearerPrincipal in band";
+            for k in [0.6, 0.9, 1.4] {
+                assert_eq!(read(k), [near, "a spheroid", near], "{k}, {case}");
+            }
+            for k in [1.5, 3.0, 9.9, 14.0] {
+                assert_eq!(read(k), ["EllipsePrincipal in band"; 3], "{k}, {case}");
+            }
+            for k in [14.3, 1e3] {
+                assert_eq!(read(k), ["Principal off"; 3], "{k}, {case}");
+            }
         }
     }
 }

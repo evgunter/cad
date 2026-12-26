@@ -1025,9 +1025,14 @@ pub(super) fn classify_segment<T: Decide, E: EllipseArm<T>>(
 /// and two readings each inside the band do not put the wall past it. An
 /// ellipse turned by φ about its centre moves by at most
 /// `φ·|semi_u − semi_v|`, its support function's steepest slope, so a
-/// nearly round arc may stand well askew. The arc's named direction is
-/// asked first, and an arc whose semi-axes differ by less than the band's
-/// zero reads zero in both: it is on either wall to within that zero.
+/// nearly round arc may stand well askew.
+///
+/// The displacement is the nearer direction's, whichever of the two names
+/// the ellipse, so one ellipse has one verdict and one wall in either
+/// spelling. Which is nearer is a verdict of its own, which only an arc as
+/// near half a right angle to both as the band can leave open, and one
+/// that near reads zero above only where its semi-axes differ by less
+/// than twice the band's zero. At zero either direction serves.
 ///
 /// # Errors
 ///
@@ -1089,20 +1094,25 @@ fn spheroid<T: Decide>(
         return refused(EllipseOffAxis::Centre);
     }
     let apart = (ellipse.semi_u - ellipse.semi_v).abs();
-    let along = |direction: UnitVec2<T>| {
-        let tilt = direction.get().perp_dot(frame.dir_sk).abs() * apart;
-        classify(
-            ClearanceDecision::EllipsePrincipal,
-            Margin::of(rc.abs() + tilt),
-        )
-        .map(Decided::at_zero)
-    };
-    let (off, equatorial, polar) = if let Some(off) = along(ellipse.principal)? {
-        (off, ellipse.semi_v, ellipse.semi_u)
-    } else if let Some(off) = along(ellipse.principal.quarter_turn())? {
-        (off, ellipse.semi_u, ellipse.semi_v)
-    } else {
+    // The sines of the angles from the axis to the ellipse's two axes.
+    let sine = |direction: UnitVec2<T>| direction.get().perp_dot(frame.dir_sk).abs();
+    let named = sine(ellipse.principal);
+    let other = sine(ellipse.principal.quarter_turn());
+    let Some(off) = classify(
+        ClearanceDecision::EllipsePrincipal,
+        Margin::of(rc.abs() + named.min(other) * apart),
+    )?
+    .at_zero() else {
         return refused(EllipseOffAxis::Principal);
+    };
+    // Read last: an arc that sweeps no spheroid never has it asked.
+    let nearer = classify(
+        ClearanceDecision::NearerPrincipal,
+        Margin::of((other - named) * ellipse.semi_max()),
+    )?;
+    let (equatorial, polar) = match nearer.sign {
+        Sign::Positive | Sign::Zero => (ellipse.semi_v, ellipse.semi_u),
+        Sign::Negative => (ellipse.semi_u, ellipse.semi_v),
     };
     // The point of least radius is at r = −equatorial, never an end.
     if !matches!(
