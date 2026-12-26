@@ -144,7 +144,7 @@
 //!   outside its rectangles, and never escalates: a seed there lies on a
 //!   branch the boundary pass already traced from its crossings.
 //!   The slab is the caller's box, not geometry
-//!   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+//!   (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, NonzeroSign, Point3, Real, Sign, Vec3};

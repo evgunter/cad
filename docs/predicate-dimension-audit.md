@@ -432,6 +432,7 @@ which is what actually moves the number.
 | intersect.rs:705 | ps_center_gap | r − center-plane distance | m | OK |
 | geom `surfaces/radius.rs` (`Radius::of`, the cylinder's and the sphere's radius witness; each producer's row is `geom::rows::RadiusMint`'s) | surface_radius_positive / offset_radius_floor (`geom_brep::offset_surface`) / axis_vertex_radius (`sweep`'s revolve, a profile vertex's radial coordinate) / blend_cylinder_radius (`sweep`'s blend, a band cylinder's radius: predicate 3 on a straight spine) | the radius a cylinder or a sphere stores, decided positive on the run's band where the surface comes to exist (DESIGN `[sizes]`) | m | OK |
 | geom `surfaces/ring.rs` (`RingTorus::of`, the torus's ring witness, which `Surface::Torus` and its spiric `Curve3::Spiric` hold; the tube's row is the producer's, `geom::rows::RadiusMint`'s) | torus_tube_positive (a stated or derived torus: STEP import, the revolve's wall, the blend's corner) / offset_radius_floor (`geom_brep::offset_surface`) / ring_torus_convention | the tube `r`, then the ring half `R − r`, decided positive on the run's band (the file's at import) where the torus comes to exist (DESIGN `[sizes]`) | m | OK |
+| geom `surfaces/spheroid.rs` (`SpheroidRadii::of`, the spheroid's witness, which `Surface::Spheroid` holds; no caller outside tests) | geom::SpheroidEnd::Equatorial / geom::SpheroidEnd::Polar | the equatorial radius `a`, then the polar radius `c`, each decided positive on the run's band where the radii come to exist (DESIGN `[sizes]`) | m | OK |
 | geom `surfaces/sheet.rs` (`SpindleSheet::of`, the spindle sheet's witness, which `Surface::Spindle` holds; minted by `sweep`'s revolve at a wall whose arc reaches the axis) | spindle_tube_positive / spindle_far_end / spindle_not_sphere / spindle_horn_end | the tube `r`, then the range `−r < R ≤ r`, `R ≠ 0` of the signed `R`: `R + r` decided positive, `R` decided nonzero (its sign the side the sheet keeps), `R − r` decided negative or zero, each on the run's band where the sheet comes to exist (DESIGN `[sizes]`) | m | OK |
 | intersect.rs (`plane_sphere_section_read`) | ps_center_gap | the section radius `√((r−\|s\|)(r+\|s\|))`, whose sign is the gap's; it is then minted (`geom_core::Size::new`), and a root past the range refuses there (`SectionError::Size`), not here | m | OK (GERM conic-constructions audit) |
 | intersect.rs:834–882 | cc_* (`cc_radius_equality`, `cc_axes_parallel`, `cc_coaxial` and `cc_coaxial_floor`, `cc_parallel_gap` and `cc_parallel_gap_floor`, `cc_axes_coplanar`) | lengths / sin×extent / common-perpendicular; the coaxial distance and the gap each summed with the axes' sin×lever (`decide_across`) | m | OK |
@@ -2006,7 +2007,7 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F38** (added by ONECOPY's held-points unit) `held_on_carrier` —
-  `topo/src/held.rs` `Held::check`: in debug builds, the premise of a
+  `topo/src/held.rs` `Held::read`, for `Held::check`: in debug builds, the premise of a
   point its caller holds on a face's carrier, the point's implicit
   residual against the carrier placing it within the zero band (a point
   margin reads `Zero`; an enclosure, whose width at `Interval` grows with
@@ -2019,6 +2020,10 @@ Flagged, NOT fixed here (dispositions):
   panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
+  `Held::is_off` asks the same reading of a point another decision settled
+  on a curved face's carrier (PR 10706), in every build and before the check:
+  definitely off answers `OffCarrier`, which its callers refuse on, and zero
+  or in band changes nothing, so it finds a defect and decides nothing.
   Logged, the K counts would turn on whether debug assertions are on.
   Deciding the premise in every build moves outcomes, and is
   `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
@@ -3869,3 +3874,47 @@ Notes (verified honest, kept for the design conversation):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+- **F95** (added by ATTEMPTS' crease spans) the carrying of a crease's sign
+  over one span of its walk (`geom-brep/src/edge_wedge.rs`
+  `WedgeWalk::covers`): the turn of the faces' normals on each size of cell,
+  and the stations read where the span is halved. Every row keeps its own
+  dimension.
+  - What keeps its verdicts off the log is that **how a span is cut turns on
+    how wide the box is**. A box's bound on the turn is wider than its
+    member's, so it halves a span that the member carries whole, and reads a
+    station there that the member does not. Logged, those verdicts would part
+    the two where nothing turned.
+  - The answer is logged, once for each span, as `WedgeChartRead::Span`
+    `Positive`: the crease keeps its sign over it. Any cut that carries every
+    piece proves that.
+  - What a carried piece **leaves undecided is on the record**: what the size
+    of cell that carries it read past, as whether a closed wall's seam is
+    reached, and what is open at a middle station. A size that does not carry
+    leaves nothing where a finer one, or the halves, do. Where the halves
+    refuse or leave something open, the span's own reading leads their one
+    escalation, since a narrower box may carry the span whole.
+
+  **Kind: search.** **Carried as `k_stats::unlogged_but_escalations("F95",
+  ..)`**, its escalations forwarded either way. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows, in `geom-brep`
+  `edge_wedge/tests/carry_rows.rs`:
+  `a_span_carried_in_halves_leaves_nothing_open`,
+  `a_carried_span_leaves_one_verdict_however_it_is_cut`,
+  `a_carried_span_says_what_its_walls_left_open`,
+  `a_box_of_walls_turning_together_answers_as_every_member` and
+  `a_box_about_a_walls_seam_answers_as_every_member`.
+
+- **F96** (added by SECTARMS's glued-face unit)
+  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
+  from the face it is glued on. The glue's record has put the corner there
+  (C4), so the reading decides nothing. It is taken for its margin, which
+  the corner's row quotes (`[coincidence.door]`), with whether the symbolic
+  tier proved it zero. Its sign, or that it did not decide, stays inside
+  the door. Nothing is picked by it, so it states no kind.
+  - Logged, an offset in band would leave an escalation on a node that was
+    never in doubt, and refining could not answer it: the corner may stand
+    its own face's error off the partner.
+
+  **Carried as `k_stats::quote(.., "F96")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.

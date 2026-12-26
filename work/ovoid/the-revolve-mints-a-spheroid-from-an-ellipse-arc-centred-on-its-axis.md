@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spheroid-is-a-surface-kind-that-nothing-mints-yet, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
 ---
 
 
@@ -53,6 +53,9 @@ the kind, and the body is at rest.
   revolve of each (a wedge), a spheroid zone between two plane caps,
   and the lily-shaped meridian (cones and a spheroid belly), one of
   them translated by 1e3.
+- The viewer's mate prompt offers a spheroidal face among the faces to
+  pick: `pickable` (`crates/viewer/src/placement.rs`) leaves the kind out
+  while no feature makes one.
 - `mesh::tessellate`, `measure` and STEP export of such a body refuse
   typed (unit 1's refusals) until units 6 to 8.
 

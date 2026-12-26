@@ -93,6 +93,15 @@ pub enum OverlapRefusal {
         /// The face.
         face: FaceKey,
     },
+    /// A face lies on a kind whose normal at a point is not read yet, so
+    /// neither its sense nor its region is. An abort: no face of the pair
+    /// is read.
+    KindUnbuilt {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// A face key that does not resolve in its body. An abort.
     StaleFace {
         /// The face.
@@ -242,6 +251,7 @@ impl OverlapRefusal {
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
+            | Self::KindUnbuilt { .. }
             | Self::OppositeSenses
             | Self::Senses(_) => Err(Aborts),
             Self::Placement(e) => e.refusal(),
@@ -262,6 +272,12 @@ impl OverlapRefusal {
             Self::SplineCarrier { face } => write!(
                 f,
                 "face {face} lies on a spline carrier, whose trim the overlap door does not read"
+            ),
+            Self::KindUnbuilt { kind, .. } => write!(
+                f,
+                "whether a {} face overlaps another is not read yet; the face is valid. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
             ),
             Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
@@ -435,6 +451,9 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
             geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx
         ) {
             return Err(OverlapRefusal::SplineCarrier { face });
+        }
+        if let Some(kind) = geom_brep::unbuilt_kind(f.expect_described()) {
+            return Err(OverlapRefusal::KindUnbuilt { face, kind });
         }
     }
     if let (Some((a, a_turned)), Some((b, b_turned))) = (a.sided(), b.sided()) {
@@ -658,7 +677,7 @@ fn normal_at<T: Decide>(
 
 /// Where point `q`, a point of the other face, lies against `face`: on
 /// its carrier by the verdict that put both faces on one carrier, within
-/// that verdict's band ([`crate::held::Held::in_band`], as the census's
+/// that verdict's band ([`crate::held::Held::settled`], as the census's
 /// `meets_at` holds its probe), so the placement reads no on-plane
 /// margin again, and a reading definitely off a curved face's carrier (a
 /// planar face's placement never says so) contradicts the verdict
@@ -668,7 +687,7 @@ fn place<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<FaceContainment, OverlapRefusal> {
-    let held = crate::held::Held::in_band(q);
+    let held = crate::held::Held::settled(q);
     match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(CurvedPlacement::Trim(Some(at))) => Ok(at),
         Ok(CurvedPlacement::Trim(None)) => Err(OverlapRefusal::Unread(OverlapUnread::RegionUnread)),

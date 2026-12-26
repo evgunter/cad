@@ -35,7 +35,7 @@ without it.
 The Boolean refuses that parting on any curved face
 (`EdgeInFaceGap::CurvedFace`, `crates/topo/src/boolean/slit.rs`), for this
 row and for the mesh's
-(`work/tesslie/the-walk-panics-on-a-slit-in-a-curved-face.md`). Lifting the
+(`work/tesslane/the-walk-panics-on-a-slit-in-a-curved-face.md`). Lifting the
 refusal needs both.
 
 The mesh's half is answered for the slit (TESSLIE, branch
