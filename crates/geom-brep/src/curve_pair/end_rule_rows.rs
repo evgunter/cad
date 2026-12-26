@@ -297,6 +297,79 @@ fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
     assert_eq!(read((1.2, 12.0), false), ([Some(1); 2], false), "left open");
 }
 
+/// **The stop of an arc that all but closes is its start where the two are
+/// within the zero, and is itself past that**, a chord in the band's gap
+/// included. A line crosses the arc at its stop or beside it, and the arc's
+/// start is in the gap from that line, so the stop alone is read on it.
+#[test]
+fn a_stop_is_the_start_only_within_the_zero_of_it() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    // The gap and the line's place below the start, in zeros.
+    for (gap, below, end) in [(0.8, 1.5, SpanEnd::Start), (3.0, 3.0, SpanEnd::Stop)] {
+        let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap * eps() / R));
+        let l = Curve3::line(
+            Point3::new(0.0, -below * eps(), 0.0),
+            UnitVec3::squared(Vec3::unit_x()),
+        );
+        let line = Span::new(&l, (0.5, 1.5));
+        let met = |a, b| meet(a, b, band()).unwrap().points;
+        let (first, second) = (met(&arc, &line), met(&line, &arc));
+        let hits: Vec<_> = first.iter().map(|m| m.on_a).collect();
+        assert!(
+            matches!(hits[..], [Hit::End(e)] if e == end),
+            "{gap}: {hits:?}"
+        );
+        let hits: Vec<_> = second.iter().map(|m| m.on_b).collect();
+        assert!(
+            matches!(hits[..], [Hit::End(e)] if e == end),
+            "{gap}: {hits:?}"
+        );
+    }
+}
+
+/// **An end is offered at its own parameter on its span and at its foot's on
+/// the other**, under its own name, whichever span holds it.
+#[test]
+fn an_end_is_offered_at_its_own_parameter_and_its_foot() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    let l = Curve3::line(
+        Point3::new(2.0, 0.0, 0.0),
+        UnitVec3::squared(Vec3::unit_y()),
+    );
+    let (arc, line) = (Span::new(&c, (0.3, 1.1)), Span::new(&l, (-0.7, 0.4)));
+    for (a, b) in [(&arc, &line), (&line, &arc)] {
+        let ends = super::pose::end_candidates(a, b, &[], band());
+        let named: Vec<_> = ends.iter().map(|e| (e.of_second, e.end)).collect();
+        let (start, stop) = (SpanEnd::Start, SpanEnd::Stop);
+        assert_eq!(
+            named,
+            [(false, start), (false, stop), (true, start), (true, stop)]
+        );
+        for e in &ends {
+            let (own, other, at, foot) = if e.of_second {
+                (b, a, e.at.tb, e.at.ta)
+            } else {
+                (a, b, e.at.ta, e.at.tb)
+            };
+            let (t, point) = own.end(e.end);
+            assert!(at == t && (e.at.point - point).norm() == 0.0, "{e:?}");
+            let off = point - other.carrier().eval(foot);
+            let along = off.dot(other.carrier().deriv(foot));
+            assert!(along.abs() < 1e-12, "no foot: {e:?}");
+        }
+    }
+}
+
 /// A circle or a line that touches the circle of radius `R` about the origin
 /// at `(R, 0)`, along `-y` from there, by the metres along it.
 struct Runner {
