@@ -831,3 +831,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **A P0 of ours from BORDERS**: since PR 11053 two extruded round rods that cross at right angles refuse every Boolean at some radii. Bisected by them. The lane of 11053 and 11303 has it ahead of all else, branch `attempts/point-ladders-answer`: the cause first, then a rule for every agreeing ladder at a point.
 - **PR 11328 approved** at 8c255b3aff6 after its reviewer's rerun; it merges on green. A rounding in `coefficient_span` that makes a box empty at a crest, main's own, goes in a small PR of the same lane.
 - PR 11361 merged (42f9daae59c).
+
+2026-12-26, 08:47Z
+
+- **The P0's cause**: `Run::passed` in `ladder.rs`. At a point a kept rung whose run holds a reading that is no number kept decided rungs from answering; four of eight had, alike. The cure goes for every agreeing ladder at once: at a point no kept rung keeps a decided one from answering. Boxes as they are. A short outside read before the merge.
+- **PR 11310 is frozen again** at 39587ec007; its reviewer reads what changed.
+- PR 11344's fixes are at b59d621a30a, their checks running.
