@@ -802,6 +802,7 @@ fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
         verdict: crate::recourse::Refused::Zero(crate::recourse::Classified {
             margin: geom_core::MarginDiag::value(0.0),
             band: band(),
+            predicate: crate::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
         }),
         boxes: 1,
         stop: None,
