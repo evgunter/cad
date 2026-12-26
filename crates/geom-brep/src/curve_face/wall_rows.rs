@@ -747,7 +747,7 @@ fn a_window_over_the_departures_start_leaves_nothing_read() {
     let left = departure(ANY_READING, &span, SpanEnd::Start, &plane, band());
     assert!(
         matches!(
-            left,
+            left.map_err(|undeparted| undeparted.why),
             Err(super::carrier_distance::DepartureRefusal::Cross(_))
         ),
         "{left:?}"

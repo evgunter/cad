@@ -701,7 +701,7 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
         crate::curve_pair::SpanEnd::Stop => t1,
     });
     let surface = wall(bound, n, at, band).ok_or(DepartureRefusal::Unread)?;
-    departure(names, span, from, &surface, band)
+    departure(names, span, from, &surface, band).map_err(|undeparted| undeparted.why)
 }
 
 /// **Whether every point of `carrier` over `run` is decided on the curve
@@ -1390,6 +1390,25 @@ pub enum DepartureRefusal<E> {
     Unproved,
 }
 
+/// **A departure not read**: why, and the parameters, from the end out, of
+/// the part of the span whose number lay in the band
+/// ([`DepartureRefusal::InBand`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Undeparted<E, V> {
+    /// Why no side is read.
+    pub why: DepartureRefusal<E>,
+    /// The part the number in the band was read over: the one before the
+    /// stretch, or that and the stretch. `None` where no number lies in the
+    /// band.
+    pub over: Option<(V, V)>,
+}
+
+impl<E, V> From<DepartureRefusal<E>> for Undeparted<E, V> {
+    fn from(why: DepartureRefusal<E>) -> Self {
+        Self { why, over: None }
+    }
+}
+
 /// **The side of `surface` a span leaves its end `from` to, past that
 /// end's meeting**: the one reading of where an edge goes past a vertex
 /// it shares with a face.
@@ -1425,14 +1444,14 @@ pub enum DepartureRefusal<E> {
 ///
 /// # Errors
 ///
-/// [`DepartureRefusal`].
+/// [`Undeparted`].
 pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     names: DepartureNames<N>,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+) -> Result<Leaves, Undeparted<N::Escalation, T::Value>> {
     departed(names, span, from, surface, band).map(|departed| match departed {
         Departed::Off { side, .. } => match side {
             NonzeroSign::Positive => Leaves::Above,
@@ -1600,25 +1619,32 @@ pub(crate) enum Departed<V> {
     On,
 }
 
+/// A departure's refusal, with the part it was read over where a number of
+/// it lies in the band.
+fn in_band_over<E, V>(why: DepartureRefusal<E>, run: (V, V)) -> Undeparted<E, V> {
+    let over = matches!(why, DepartureRefusal::InBand(_)).then_some(run);
+    Undeparted { why, over }
+}
+
 /// [`departure`], with what it rests on.
 ///
 /// # Errors
 ///
-/// [`DepartureRefusal`].
+/// [`Undeparted`].
 pub(crate) fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
     names: DepartureNames<N>,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<Departed<T::Value>, DepartureRefusal<N::Escalation>> {
+) -> Result<Departed<T::Value>, Undeparted<N::Escalation, T::Value>> {
     use super::OnSpan;
     use crate::curve_pair::SpanEnd;
     if matches!(
         surface,
         geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_)
     ) {
-        return Err(DepartureRefusal::Unread);
+        return Err(DepartureRefusal::Unread.into());
     }
     // A refusal's meetings are exact outside its windows: the stretch is
     // read up to the nearest window, and refused only where the end's own
@@ -1705,7 +1731,7 @@ pub(crate) fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
                 start = if forward { w.1 } else { w.0 }.without_tangent();
                 unread = Some((end, start));
             }
-            _ => return walked_off(names, &on, &carrier, (end, other), why, band),
+            _ => return Ok(walked_off(names, &on, &carrier, (end, other), why, band)?),
         }
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
@@ -1742,7 +1768,7 @@ pub(crate) fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
                 at_least(stop, start)
             })
         {
-            return walked_off(names, &on, &carrier, (end, other), why, band);
+            return Ok(walked_off(names, &on, &carrier, (end, other), why, band)?);
         }
         // No meeting lies inside the stretch, so a point of it decided off
         // the surface gives its side: its far end where that is the span's
@@ -1757,7 +1783,7 @@ pub(crate) fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
         let mut in_band = None;
         for t in samples {
             let Some((dist, _)) = height(&on, carrier.eval(t)) else {
-                return Err(DepartureRefusal::Unread);
+                return Err(DepartureRefusal::Unread.into());
             };
             match decide(names.side, Margin::of(dist), band) {
                 Ok(sign @ (Sign::Positive | Sign::Negative)) => {
@@ -1769,7 +1795,8 @@ pub(crate) fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
                     if let Some(run) = unread {
                         // question-mark: not-a-search — the side is answered
                         // here or refused; no later sample is read after it.
-                        one_sided_run(names.one_sided, &on, &carrier, run, side, band)?;
+                        one_sided_run(names.one_sided, &on, &carrier, run, side, band)
+                            .map_err(|why| in_band_over(why, run))?;
                     }
                     return Ok(Departed::Off { side, at: t, start });
                 }
@@ -1791,7 +1818,8 @@ pub(crate) fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
             }
         };
         if in_band.is_some() || !keeps_to(&on, &carrier, run, band) {
-            return Err(in_band.map_or(DepartureRefusal::Unproved, DepartureRefusal::InBand));
+            let why = in_band.map_or(DepartureRefusal::Unproved, DepartureRefusal::InBand);
+            return Err(in_band_over(why, (end, stop)));
         }
         // On the surface as far as a meeting, and the span goes on: the end
         // rule joins the two on the carriers it reads a run on, and on a

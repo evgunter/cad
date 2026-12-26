@@ -3132,10 +3132,12 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
             });
         }
         Departed::Curve(departure) => departure,
+        Departed::InBand(over) => return Err(over.refusal),
         // An interim: this reader cannot reach the other body's cell
         // beside the bound, so it holds the tie, its departure a stand-in
         // ([`TouchSide::FirstOrder`]).
-        Departed::Abstains => departure_side(s, which, other, InBandDeparture::Holds, band)?,
+        Departed::Abstains => departure_side(s, which, other, InBandDeparture::Holds, band)
+            .map_err(NoCode::refusal)?,
     };
     match departure {
         // Where the bound goes is the departure's; whether its direction
@@ -3341,7 +3343,7 @@ pub(super) fn charge_clears<T: Decide>(
 }
 
 /// **What a bound against a face reads one order down** ([`touch_or_departure`]).
-pub(super) enum Departed {
+pub(super) enum Departed<V> {
     /// The glued touch's second order set it off the face
     /// ([`TouchSide::Second`]).
     Touch(BoundRead),
@@ -3349,6 +3351,10 @@ pub(super) enum Departed {
     Rides,
     /// Its curve's departure, where one reads.
     Curve(Option<SideCode>),
+    /// Its curve's departure lies in the band. That is the bound's refusal,
+    /// unless the reader shows that the face is not where the bound was read
+    /// ([`off_the_face`]).
+    InBand(InBandOver<V>),
     /// The glued touch does not decide it ([`TouchSide::Abstains`]): a
     /// reader with the other body's cells in hand reads it off a cell
     /// beside it.
@@ -3369,14 +3375,15 @@ pub(super) enum Departed {
 ///
 /// # Errors
 ///
-/// The touch's refusal and the departure's.
+/// The touch's refusal, and the departure's where no number of the curve's
+/// own lies in the band ([`Departed::InBand`]).
 pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
     touch: Option<TangentTouch<T>>,
     band: Band,
-) -> Result<Departed, BooleanError> {
+) -> Result<Departed<T::Value>, BooleanError> {
     if rides(s, which, other) {
         return Ok(Departed::Rides);
     }
@@ -3389,7 +3396,11 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
         },
         None => InBandDeparture::Refuses,
     };
-    departure_side(s, which, other, in_band, band).map(Departed::Curve)
+    match departure_side(s, which, other, in_band, band) {
+        Ok(side) => Ok(Departed::Curve(side)),
+        Err(NoCode::InBand(over)) => Ok(Departed::InBand(over)),
+        Err(NoCode::Refused(refusal)) => Err(refusal),
+    }
 }
 
 /// **A glued tangency between a bound's face and the face it is read
@@ -3505,7 +3516,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     other: &BoolSector<T>,
     in_band: InBandDeparture,
     band: Band,
-) -> Result<Option<SideCode>, BooleanError> {
+) -> Result<Option<SideCode>, NoCode<T::Value>> {
     let edge = s.curve(which);
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
@@ -3527,6 +3538,77 @@ pub(super) enum InBandDeparture {
     Holds,
 }
 
+/// **A departure whose number lies in the band.**
+#[derive(Debug)]
+pub(super) struct InBandOver<V> {
+    /// The parameters of the bound's curve, from the vertex out, the number
+    /// was read over
+    /// ([`geom_brep::curve_face::carrier_distance::Undeparted::over`]).
+    over: (V, V),
+    /// The refusal it is.
+    pub(super) refusal: BooleanError,
+}
+
+/// Why a departure has no side code ([`departure_code`]).
+#[derive(Debug)]
+pub(super) enum NoCode<V> {
+    /// Its number lies in the band.
+    InBand(InBandOver<V>),
+    /// It refuses otherwise.
+    Refused(BooleanError),
+}
+
+impl<V> NoCode<V> {
+    /// The refusal, whichever it is.
+    pub(super) fn refusal(self) -> BooleanError {
+        match self {
+            Self::InBand(over) => over.refusal,
+            Self::Refused(refusal) => refusal,
+        }
+    }
+}
+
+impl<V> From<BooleanError> for NoCode<V> {
+    fn from(refusal: BooleanError) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
+/// **Whether `other`'s face is shown not to be where the bound's departure
+/// was read in band** (`in_band`): the bound keeps outside the face's corner
+/// at the vertex over the whole of that part
+/// ([`geom_brep::claim::corner::keeps_outside`]). The departure reads the
+/// face's whole carrier, and a face is true of its own points alone, so
+/// there it says nothing of the face. `false` where the corner is a piece of
+/// a face cut by a divider, or a bound of it or of `s` has no edge.
+pub(super) fn off_the_face<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    in_band: &InBandOver<T::Value>,
+    band: Band,
+) -> bool {
+    let (Some(edge), Some(from), Some(to), Some(surface), StarFace::Tangent(n)) = (
+        s.curve(which),
+        other.curve(Which::Start),
+        other.curve(Which::End),
+        other.carried.as_deref().and_then(|c| c.face.as_ref()),
+        other.at_vertex,
+    ) else {
+        return false;
+    };
+    let normal = n.vec();
+    other.start_edge()
+        && other.end_edge()
+        && geom_brep::claim::corner::keeps_outside(
+            edge,
+            in_band.over.1,
+            [from, to],
+            FaceAt { surface, normal },
+            band,
+        )
+}
+
 /// **The side code of an edge leaving a vertex against a face through
 /// it** ([`geom_brep::curve_face::carrier_distance::departure`]): the
 /// side of the face's carrier the edge leaves to past its meeting with
@@ -3539,9 +3621,9 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     normal: OutwardNormal<T::Value>,
     in_band: InBandDeparture,
     band: Band,
-) -> Result<Option<SideCode>, BooleanError> {
+) -> Result<Option<SideCode>, NoCode<T::Value>> {
     use geom_brep::curve_face::carrier_distance::{
-        DepartureNames, DepartureRefusal, Leaves, departure, height,
+        DepartureNames, DepartureRefusal, Leaves, Undeparted, departure, height,
     };
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
     let read = DepartureNames {
@@ -3550,15 +3632,21 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     };
     let leaves = match departure(read, &span, edge.from, surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(_)) if in_band == InBandDeparture::Holds => {
-            return Ok(None);
-        }
-        Err(DepartureRefusal::InBand(why)) => return Err(why.into()),
-        // No side is proved of the edge itself: its direction is read,
-        // charged for both bends.
-        Err(DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved) => {
-            return Ok(None);
-        }
+        Err(Undeparted { why, over }) => match why {
+            DepartureRefusal::InBand(_) if in_band == InBandDeparture::Holds => return Ok(None),
+            DepartureRefusal::InBand(why) => {
+                let refusal = why.into();
+                return Err(match over {
+                    Some(over) => NoCode::InBand(InBandOver { over, refusal }),
+                    None => NoCode::Refused(refusal),
+                });
+            }
+            // No side is proved of the edge itself: its direction is read,
+            // charged for both bends.
+            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved => {
+                return Ok(None);
+            }
+        },
     };
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
@@ -3575,14 +3663,15 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
                 .dot(normal.vec()),
         ),
         band,
-    )?;
+    )
+    .map_err(BooleanError::from)?;
     let outward = match sense {
         Sign::Positive => true,
         Sign::Negative => false,
         Sign::Zero => {
-            return Err(BooleanError::ClassificationInvariant {
+            return Err(NoCode::Refused(BooleanError::ClassificationInvariant {
                 what: "a face's carrier normal at a vertex on it is across its outward normal",
-            });
+            }));
         }
     };
     Ok(Some(match (leaves, outward) {
@@ -3885,6 +3974,26 @@ pub(super) mod bound_rows {
                 bounds: geom_brep::BendBounds::Unbounded,
             },
             arc: None,
+        }
+    }
+
+    /// `s` with the edges behind its bounds and the surface of its face.
+    pub(in crate::boolean) fn on_edges(
+        s: super::BoolSector<f64>,
+        [start, end]: [super::EdgeRun<f64>; 2],
+        face: geom::Surface<f64>,
+    ) -> super::BoolSector<f64> {
+        let [start, end] = [start, end].map(|run| Some(super::BoundCurve::unasked(run)));
+        super::BoolSector {
+            carried: Some(std::sync::Arc::new(super::BoundCarriers {
+                start,
+                end,
+                face: Some(face),
+                at: Point3::origin(),
+                arm: None,
+                who: (super::Operand::B, crate::entity::FaceKey::default()),
+            })),
+            ..s
         }
     }
 

@@ -199,6 +199,19 @@ impl<T: Decide> EdgeRun<T> {
         }
     }
 
+    /// The edge from the point as far as the parameter `to` of its span.
+    pub(super) fn as_far_as(&self, to: T) -> Self {
+        let params = match self.from {
+            SpanEnd::Start => (self.params.0, to),
+            SpanEnd::Stop => (to, self.params.1),
+        };
+        Self {
+            carrier: self.carrier.clone(),
+            params,
+            from: self.from,
+        }
+    }
+
     /// The point the edge leaves, where it stands.
     pub(super) fn start(&self) -> Point3<T> {
         self.carrier.eval(self.outward().0)
@@ -819,6 +832,71 @@ fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, 
         Sign::Positive => Ok(EdgeSide::Apart),
         Sign::Zero | Sign::Negative => Err(Unread::NoRun.into()),
     }
+}
+
+/// **Whether the edge `cut` is shown to keep to its own side of `other`
+/// round the point, all the way to its end**, seen along the unit `normal`:
+/// no point of it is across `other` or over it but within the band of the
+/// point. A direction out to a point `s` metres along an edge that bends by
+/// `κ` at the most stands within `κs/2` of the edge's tangent, and seen
+/// along the normal within `asin(sin(κs/2)/c)`, `c` the cosine of the
+/// tangent's rise off the plane across it. Where the two tangents stand
+/// farther apart, seen so, than the two spreads together, no direction out
+/// of one is a direction out of the other, and `cut`'s end stands clear by
+/// its length across what is left of the angle, which is decided past the
+/// band. `other` is read as far as a tenth past `cut`'s length, where its
+/// chord is over that length, so it has to run that far and to turn no more
+/// than a radian on the way. It says nothing where it does not hold.
+pub(super) fn keeps_aside<V: Decide>(
+    cut: &EdgeRun<V>,
+    other: &EdgeRun<V>,
+    normal: Vec3<V>,
+    band: Band,
+) -> bool {
+    let two = V::integer(2);
+    let length = |edge: &EdgeRun<V>| two * half_length(&edge.carrier, edge.params);
+    let reach = length(cut);
+    let tenth_past = reach * V::integer(11) / V::integer(10);
+    // `other` cut at the first halving that is short of nothing needed: its
+    // whole run where no shorter one is long enough.
+    let long = |share: u64| {
+        let end = other.carrier.eval(other.param(share));
+        at_least((end - other.start()).norm(), tenth_past)
+    };
+    if !long(SHARES) {
+        return false;
+    }
+    let halvings = (1..HALVINGS).take_while(|&k| long(SHARES >> k)).count();
+    let near = other.cut(SHARES >> halvings);
+    // Half a turn's sine is under it, and its arcsine under `π/2` of it.
+    let spread = |edge: &EdgeRun<V>, length: V| {
+        let heading = edge.heading(edge.outward().0);
+        let flat = heading - normal * heading.dot(normal);
+        let turn = bend_over(&edge.carrier, edge.params) * length;
+        let most = turn * V::integer(4) / (V::integer(5) * flat.norm());
+        (flat, turn, most)
+    };
+    let (a, own_turn, own) = spread(cut, reach);
+    let (b, turn, others) = spread(&near, tenth_past);
+    let x = own + others;
+    if ![own_turn, turn, x].iter().all(|&t| at_least(V::one(), t)) {
+        return false;
+    }
+    let (a, b) = (a.normalize(), b.normalize());
+    let (cosine, sine) = (a.dot(b), a.cross(b).norm());
+    let square = at_least(V::zero(), cosine * x.cos() + sine * x.sin());
+    let left = if square {
+        V::one()
+    } else {
+        sine * x.cos() - cosine * x.sin()
+    };
+    // The end's chord, over the least that a turn of a radian leaves of it.
+    let end = cut.carrier.eval(cut.outward().1);
+    let clear = (end - cut.start()).norm() * left;
+    matches!(
+        decide(EdgeSideRead::Apart, Margin::of(clear), band),
+        Ok(Sign::Positive)
+    )
 }
 
 /// **How a face's normal turns from the point**, on the value channel.
@@ -1462,7 +1540,8 @@ fn by_wall<T: crate::ScalarLanes>(
     }
     let cut = part.cut(upto);
     let span = Span::new(&cut.carrier, cut.params);
-    let found = departed(LEAVES, &span, cut.from, surface, band).map_err(unread)?;
+    let found = departed(LEAVES, &span, cut.from, surface, band)
+        .map_err(|undeparted| unread(undeparted.why))?;
     let Departed::Off { at, start, .. } = found else {
         return Ok(None);
     };

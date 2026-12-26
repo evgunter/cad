@@ -1897,6 +1897,15 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // The sheets whose glued touch does not decide the bound: crossed
         // by the cone's parity as every sheet is, never its reference.
         let mut abstained = Vec::new();
+        // Those of them that step back since the bound's departure lies in
+        // the band where the sheet's face is not, each with the refusal it
+        // is where the others do not decide the bound.
+        let mut stepped_back: Vec<(usize, BooleanError)> = Vec::new();
+        let at = crate::link::Dir::of_bound(
+            dir.map(geom_core::Real::without_tangent),
+            reach.projected(),
+        )
+        .map_err(unreached)?;
         for (k, sheet) in from.iter().enumerate() {
             let rd = cone.given_reading(k, band);
             let side = match sheet {
@@ -1922,6 +1931,19 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                             continue;
                         }
                         super::sectors::Departed::Curve(departure) => departure,
+                        // The face is read as its half-plane about the
+                        // line, so it steps back only for a bound outside
+                        // both that and its corner.
+                        super::sectors::Departed::InBand(over) => {
+                            if !cone.off_sector(k, at, band)
+                                || !super::sectors::off_the_face(own_sec, which, sheet, &over, band)
+                            {
+                                return Err(over.refusal);
+                            }
+                            abstained.push(k);
+                            stepped_back.push((k, over.refusal));
+                            continue;
+                        }
                         // The glued touch does not decide the bound: the
                         // sheet is handed nothing and is no parity
                         // reference, and the cells beside the bound decide
@@ -1953,6 +1975,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             given.extend(side.map(|side| (k, side)));
         }
         if abstained.len() == from.len() {
+            if let Some((_, refusal)) = stepped_back.into_iter().next() {
+                return Err(refusal);
+            }
             return Err(BooleanError::ClassificationInvariant {
                 what: "every sheet of a line cone abstains on a flanker's bound: no cell of the \
                        other solid lies beside it",
@@ -2010,12 +2035,25 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
-        let at = crate::link::Dir::of_bound(
-            dir.map(geom_core::Real::without_tangent),
-            reach.projected(),
-        )
-        .map_err(unreached)?;
-        match cone.reads_tied_departed(at, &given, (&departed, &abstained), band) {
+        let read = cone.reads_tied_departed(at, &given, (&departed, &abstained), band);
+        // A face that stepped back has its refusal where the bound is read
+        // on it, or no other face gives a reference to read it by.
+        let undecided = match &read {
+            Ok(Material::On(k)) => Some(Some(*k)),
+            Err(crate::link::Unread::NoReference | crate::link::Unread::ReferenceInBand) => {
+                Some(None)
+            }
+            Err(cause) => cause.sector().map(Some),
+            Ok(_) => None,
+        };
+        if let Some(on) = undecided
+            && let Some(back) = stepped_back
+                .iter()
+                .position(|(k, _)| on.is_none_or(|on| on == *k))
+        {
+            return Err(stepped_back.swap_remove(back).1);
+        }
+        match read {
             Ok(Material::On(k)) if abstained.contains(&k) => Err(abstained_on(k, None)),
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
@@ -3040,6 +3078,255 @@ mod tests {
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
+    }
+
+    /// The circle's arc `length` long out of the origin along the unit `d`,
+    /// `bend` its curvature vector there.
+    fn arc(d: Vec3<f64>, bend: Vec3<f64>, length: f64) -> geom_brep::claim::edge::EdgeRun<f64> {
+        let (k, d) = (bend.norm(), d.normalize());
+        let bend = bend - d * bend.dot(d);
+        let u = -bend.normalize();
+        geom_brep::claim::edge::EdgeRun {
+            carrier: geom::Curve3::circle(
+                geom_core::Point3::origin() - u * (1.0 / k),
+                u.cross(d),
+                geom_core::Size::fixture(1.0 / k),
+                u,
+            ),
+            params: (0.0, length * k),
+            from: geom_brep::curve_pair::SpanEnd::Start,
+        }
+    }
+
+    /// What closes B about the common line beside the wall ([`Dip`]).
+    #[derive(Clone, Copy)]
+    enum Closed {
+        /// The rod's end: B is a quarter turn.
+        ByItsEnd,
+        /// A plane `rad` over the wall's tangent plane: B is all but the
+        /// crack between the two.
+        AllButACrack(f64),
+        /// The rod turned down by `rad` about the common line, taken out: B
+        /// is the wedge between the two.
+        ByATurnedRod(f64),
+    }
+
+    /// **A bound that dips under a rod's wall beside its rim.** B is of the
+    /// rod of radius 1 along `+x` from its end at the origin, its rim's
+    /// tangent there `+z`, the common line; its wall's corner runs from the
+    /// rim to the ruling `+x`. A's bound, an arc `length` long, leaves
+    /// `turn` rad round from `+z` past `+x` in the wall's tangent plane,
+    /// bending by `side` toward `+z` in that plane and by `up` off the wall,
+    /// and stands `depth` under the wall's carrier at the deepest before it
+    /// comes out. A's other face leaves toward `far`.
+    #[derive(Clone, Copy)]
+    struct Dip {
+        turn: f64,
+        side: f64,
+        up: f64,
+        length: f64,
+        far: Vec3<f64>,
+        closed: Closed,
+    }
+
+    impl Dip {
+        /// A over the wall, its bound `turn` round.
+        fn over(turn: f64) -> Self {
+            Self {
+                turn,
+                side: 0.0,
+                up: 0.5,
+                length: 0.5,
+                far: Vec3::unit_x() + Vec3::unit_y(),
+                closed: Closed::ByItsEnd,
+            }
+        }
+
+        /// A past the rod's end, its bound opposite the ruling.
+        fn past_the_end() -> Self {
+            Self {
+                far: -(Vec3::unit_x() + Vec3::unit_y()),
+                ..Self::over(1.5 * core::f64::consts::PI)
+            }
+        }
+
+        fn read(&self, depth: f64) -> Result<(EdgeEdge, FlankRead), BooleanError> {
+            use super::super::sectors::bound_rows::on_edges;
+            use geom_core::Point3;
+            let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+            let plan = |t: f64| z * t.cos() + x * t.sin();
+            // The rise off the wall is `(up + cos²)·s²/2`, the wall falling
+            // away round its rim.
+            let rise = self.up + self.turn.cos().powi(2);
+            let fall = (2.0 * rise * depth).sqrt();
+            let d = (plan(self.turn) - y * fall).normalize();
+            let aside = plan(self.turn - core::f64::consts::FRAC_PI_2);
+            let bound = arc(d, y * self.up + aside * self.side, self.length);
+            let own = chord_sector(d * self.length, z);
+            let a = [
+                chord_sector(z, self.far),
+                on_edges(
+                    own.clone(),
+                    [bound, arc(z, -y, 1.0)],
+                    geom::Surface::Plane {
+                        frame: geom::Frame::new(Point3::origin(), own.start.cross(z), z),
+                    },
+                ),
+            ];
+            let rod = |out: Vec3<f64>, up: Vec3<f64>| geom::Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin() - up, out, up),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            };
+            let along = |out| {
+                let out = geom_core::UnitVec3::squared(out);
+                geom_brep::claim::edge::EdgeRun::along(Point3::origin(), out, 1.0)
+            };
+            let wall = on_edges(chord_sector(z, x), [arc(z, -y, 1.0), along(x)], rod(x, y));
+            let other = match self.closed {
+                Closed::ByItsEnd => chord_sector(-y, z),
+                Closed::AllButACrack(rad) => {
+                    let out = x * rad.cos() + y * rad.sin();
+                    on_edges(
+                        chord_sector(out, z),
+                        [along(out), along(z)],
+                        geom::Surface::Plane {
+                            frame: geom::Frame::new(Point3::origin(), out.cross(z), z),
+                        },
+                    )
+                }
+                Closed::ByATurnedRod(rad) => {
+                    let (out, up) = (x * rad.cos() - y * rad.sin(), y * rad.cos() + x * rad.sin());
+                    on_edges(
+                        chord_sector(out, z),
+                        [along(out), arc(z, -up, 1.0)],
+                        rod(out, up),
+                    )
+                }
+            };
+            let b = [wall, other];
+            edge_edge_on_a_prism(&a, &b, Wedge::at_bound(&b, 0))
+        }
+
+        /// Whether A's bound is read inside B, `depth` under the wall.
+        #[track_caller]
+        fn inside(&self, depth: f64) -> bool {
+            match self.read(depth) {
+                Ok((_, [[_, inside], _])) => inside,
+                Err(e) => panic!("{depth:e} under: {e:?}"),
+            }
+        }
+
+        /// The site refuses on the dip, 4.5e-9 deep.
+        #[track_caller]
+        fn refuses_in_band(&self) {
+            let got = self.read(IN_BAND);
+            assert_eq!(
+                refused_on(&got),
+                Some(super::super::sectors::SectorPairRead::FaceDepartureOneSided.erased()),
+                "{got:?}"
+            );
+        }
+    }
+
+    /// A dip in the band.
+    const IN_BAND: f64 = 4.5e-9;
+    /// A dip a hundred times the band's zero.
+    const DEEP: f64 = 1e-7;
+
+    /// **A face where the bound runs has its say.** The bound dips under the
+    /// wall's carrier over the wall itself: inside its corner, along its
+    /// ruling, and leaving two thousandths of a radian outside the ruling to
+    /// bend round over the wall while it is still under. In the band the
+    /// site refuses on it; a hundred times deeper the side is read, inside.
+    #[test]
+    fn a_dip_over_the_face_itself_refuses_in_the_band_and_is_read_past_it() {
+        use core::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+        let bends_over = Dip {
+            side: 1.0,
+            up: 1e-4,
+            ..Dip::over(FRAC_PI_2 + 2e-3)
+        };
+        for dip in [Dip::over(FRAC_PI_4), Dip::over(FRAC_PI_2), bends_over] {
+            dip.refuses_in_band();
+            assert!(dip.inside(DEEP));
+        }
+    }
+
+    /// **Leaving outside the face is not enough.** The bound leaves two
+    /// thousandths of a radian outside the rim, past the rod's end, and
+    /// bends in over the wall while it is still under its carrier: in the
+    /// band the site refuses on it. A hundred times deeper it is read where
+    /// it leaves, outside.
+    ///
+    /// Red where the bound's leaving outside the corner is all that is asked
+    /// ([`geom_brep::claim::corner::keeps_outside`]).
+    #[test]
+    fn a_dip_that_leaves_outside_the_face_and_bends_over_it_refuses_in_the_band() {
+        let dip = Dip {
+            turn: -2e-3,
+            side: -1.0,
+            up: -0.999,
+            ..Dip::past_the_end()
+        };
+        dip.refuses_in_band();
+        assert!(!dip.inside(DEEP));
+    }
+
+    /// **A face has its say on a bound beside its own half-plane about the
+    /// line**, on the line's far side from its corner: the material about the
+    /// line is behind the wall there too, and the bound's side of it is the
+    /// answer. Red where the corner alone is asked.
+    #[test]
+    fn a_dip_beside_the_faces_half_plane_refuses_in_the_band_and_is_read_past_it() {
+        let dip = Dip::over(0.75 * core::f64::consts::PI);
+        dip.refuses_in_band();
+        assert!(dip.inside(DEEP));
+    }
+
+    /// **A face that is not where the bound was read says nothing of it, and
+    /// the others decide.** The bound leaves past the rod's end, opposite
+    /// the wall's ruling and 45° from it: outside, at every depth.
+    #[test]
+    fn a_dip_past_the_faces_end_is_read_by_the_other_faces() {
+        let square = Dip::past_the_end();
+        let skew = Dip {
+            turn: 1.25 * core::f64::consts::PI,
+            ..square
+        };
+        for dip in [square, skew] {
+            for depth in [0.0, IN_BAND, DEEP] {
+                assert!(!dip.inside(depth), "{depth:e} under");
+            }
+        }
+    }
+
+    /// **A face that steps back is crossed all the same.** B is all but a
+    /// crack 3e-5 rad wide over the wall, and the bound falls by 6.8e-5 rad
+    /// past the wall's end: the short way round to it from the crack's other
+    /// face is through the wall. Crossing it once reads the bound inside;
+    /// uncrossed, it would read outside.
+    #[test]
+    fn the_way_from_another_face_crosses_a_face_that_steps_back() {
+        let dip = Dip {
+            turn: 1.25 * core::f64::consts::PI,
+            up: 0.01,
+            closed: Closed::AllButACrack(3e-5),
+            ..Dip::past_the_end()
+        };
+        assert!(dip.inside(IN_BAND));
+    }
+
+    /// **Where every face about the line steps back, nothing decides**, and
+    /// the site refuses on the dip. B is a wedge 2e-5 rad wide under the
+    /// wall, and the bound leaves past both its faces' ends, 4.5e-9 under
+    /// the carrier of one and 7.6e-9 under the other's.
+    #[test]
+    fn where_every_face_steps_back_the_dip_refuses() {
+        Dip {
+            closed: Closed::ByATurnedRod(2e-5),
+            ..Dip::past_the_end()
+        }
+        .refuses_in_band();
     }
 
     /// **A sheet's cut with no far side refuses as an invariant, by name.**

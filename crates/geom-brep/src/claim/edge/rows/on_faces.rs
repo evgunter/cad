@@ -567,7 +567,7 @@ fn a_nearly_closed_arc_departs_by_both_ends() {
             let span = crate::curve_pair::Span::new(&circle, params);
             let read = departed(ANY_READING, &span, from, &floor, band());
             let wants_refusal = in_gap && from == SpanEnd::Stop;
-            let got = match &read {
+            let got = match read.as_ref().map_err(|undeparted| &undeparted.why) {
                 Ok(_) => !wants_refusal,
                 Err(DepartureRefusal::Cross(_)) => wants_refusal,
                 Err(_) => false,

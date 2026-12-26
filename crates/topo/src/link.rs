@@ -2464,6 +2464,14 @@ impl<T: Decide> Cone<T, Dir<T>> {
         self.reads_tied_departed(q, given, (&[], &[]), band)
     }
 
+    /// Whether the direction to `q`, on sector `k`'s plane or in band of it,
+    /// is decided off the sector there, read as [`Cone::reads_tied`] reads
+    /// it.
+    pub(crate) fn off_sector(&self, k: usize, q: Dir<T>, band: Band) -> bool {
+        let read = self.sectors[k].place(self.p, q, ConeReading::ByApexes(band));
+        matches!(read, Ok(Place::Outside))
+    }
+
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
     /// by their bounds' departures ([`Cone::reads_given`]), and the
     /// sectors `unreferenced` no parity arc's reference sector.

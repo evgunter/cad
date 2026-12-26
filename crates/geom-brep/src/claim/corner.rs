@@ -27,7 +27,7 @@
 use geom_core::{Band, Decide, NonzeroSign, Real, Vec3};
 
 use super::at_least;
-use super::edge::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
+use super::edge::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side, keeps_aside};
 
 /// One of a corner's two bounds: the first, which it is swept from, or
 /// the second.
@@ -149,6 +149,31 @@ pub fn corner_holds<T: crate::ScalarLanes>(
         }
     };
     Ok(if left { Holds::In } else { Holds::Out })
+}
+
+/// **Whether `edge` is shown to stay outside the corner from the point as
+/// far as the parameter `to`**, but for what of it is within the band of the
+/// point. [`corner_holds`] says where it leaves, up to where it first stands
+/// clear of each bound; an edge that leaves outside may bend round over the
+/// face past that. This also shows that it does not on the way to `to`,
+/// by how far the three can turn up to there. `false` is no proof that it
+/// does.
+///
+/// The corner is the face's as its two bounds run: an edge of the face that
+/// is not one of them is not read.
+pub fn keeps_outside<T: crate::ScalarLanes>(
+    edge: &EdgeRun<T>,
+    to: T::Value,
+    bounds: [&EdgeRun<T>; 2],
+    face: FaceAt<'_, T>,
+    band: Band,
+) -> bool {
+    let normal = face.normal.map(Real::without_tangent).normalize();
+    let cut = edge.value().as_far_as(to);
+    matches!(corner_holds(edge, bounds, face, band), Ok(Holds::Out))
+        && bounds
+            .iter()
+            .all(|bound| keeps_aside(&cut, &bound.value(), normal, band))
 }
 
 /// The edge's unit direction out of the point, on the value channel.

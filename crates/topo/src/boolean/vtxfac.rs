@@ -1124,7 +1124,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 outward,
                 super::sectors::InBandDeparture::Refuses,
                 band,
-            ),
+            )
+            .map_err(super::sectors::NoCode::refusal),
             None => Ok(None),
         };
         // A divider's side in the band is held as its direction's, uncharged

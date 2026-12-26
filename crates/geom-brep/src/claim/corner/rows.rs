@@ -7,7 +7,7 @@ use geom::Surface;
 use geom_core::{Point3, Vec3};
 
 use super::super::edge::rows::{Edge, ZERO, arc, band, edge, line};
-use super::{Bound, Holds, corner_holds};
+use super::{Bound, Holds, corner_holds, keeps_outside};
 use crate::claim::edge::{EdgeSideRefusal, FaceAt};
 
 /// The plane every edge here lies in.
@@ -150,4 +150,42 @@ fn an_edge_in_band_of_a_bound_is_refused() {
         let read = read(edge, first, second);
         assert!(matches!(read, Err(EdgeSideRefusal::InBand(_))), "{read:?}");
     }
+}
+
+/// **An edge keeps outside a corner as far as it is shown to.** The corner
+/// is a quarter turn of straight bounds. An edge inside it, along a bound of
+/// it or leaving outside to bend round over it does not; one opposite does,
+/// straight or bent, and so does the one that bends over as far as it has
+/// not come near.
+#[test]
+fn an_edge_keeps_outside_a_corner_until_it_may_come_over_it() {
+    let at = |degrees: f64| line(degrees.to_radians(), 1.0);
+    let (first, second) = (at(0.0), at(90.0));
+    let keeps = |edge: &Edge, share: f64| {
+        let to = edge.params.0 + (edge.params.1 - edge.params.0) * share;
+        keeps_outside(edge, to, [&first, &second], face(&plane(), 1.0), band())
+    };
+    for inside in [at(45.0), at(0.0), at(90.0)] {
+        assert!(!keeps(&inside, 0.1));
+    }
+    for outside in [at(225.0), at(180.0), at(270.0), arc(4.0, 1.0, 0.5)] {
+        assert!(keeps(&outside, 0.8));
+    }
+    // A tenth of a radian outside the second bound, bending toward it by its
+    // length: over it at a fifth of a metre.
+    let bends_over = arc(core::f64::consts::FRAC_PI_2 + 0.1, 1.0, 0.5);
+    assert_eq!(read(&bends_over, &first, &second).unwrap(), Holds::Out);
+    assert!(keeps(&bends_over, 0.1));
+    assert!(!keeps(&bends_over, 0.6));
+    // No bound of the corner reaches past its own end.
+    let short = line(0.0, 0.1);
+    let away = at(225.0);
+    let to = away.params.1;
+    assert!(!keeps_outside(
+        &away,
+        to,
+        [&short, &second],
+        face(&plane(), 1.0),
+        band()
+    ));
 }
