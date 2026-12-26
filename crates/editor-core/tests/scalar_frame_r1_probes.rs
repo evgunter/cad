@@ -41,11 +41,9 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 /// `x₀`, whose cross with the aim stands off square by its rounding over
 /// the roll's sine. Every column is taken over its own length.
 fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
-    let unit = aim / aim.norm();
-    let perp = reference.cross(unit);
+    let w = aim / aim.norm();
+    let perp = reference.cross(w);
     let x0 = perp / perp.norm();
-    // The frame takes the decided aim over its length, as every column.
-    let w = unit / unit.norm();
     let x = w.cross(x0.cross(w)) + Vec3::zero();
     let x = x / x.norm();
     let y = w.cross(x);

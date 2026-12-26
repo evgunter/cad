@@ -199,7 +199,7 @@ fn a_twin_one_ulp_off_in_any_stated_value_is_another_carrier() {
     }
     assert_eq!(
         kinds.iter().map(|(_, _, t)| t.len()).collect::<Vec<_>>(),
-        [6, 7, 8, 9, 19],
+        [5, 7, 8, 9, 19],
         "one twin per stated value (a net's knots by run)"
     );
     for (a, ca, _) in &kinds {

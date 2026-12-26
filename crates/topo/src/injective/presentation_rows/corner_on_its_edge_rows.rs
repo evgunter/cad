@@ -27,14 +27,13 @@ fn eps() -> f64 {
 }
 
 /// The plane `z = 0`, its frame's origin at `origin`, off edge 1's
-/// line, its first leg held as the enclosure `x·[1 − w, 1 + w]` before
-/// the frame squares it.
+/// line, its first leg `x` turned in the plane through `[−w, w]`.
 fn plane_at(origin: (f64, f64), w: f64) -> Surface<Interval> {
     Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(iv0(origin.0), iv0(origin.1), iv0(0.0)),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-            Vec3::new(Interval::from_bounds(1.0 - w, 1.0 + w), iv0(0.0), iv0(0.0)),
+            Vec3::new(iv0(1.0), Interval::from_bounds(-w, w), iv0(0.0)),
         ),
     }
 }
@@ -317,18 +316,16 @@ fn a_corner_that_is_not_the_origin_is_read_by_its_value() {
 
 /// **A frame is read as the rotation its type holds at each member**
 /// (the frame's part): the face's frame held as an enclosure, its first
-/// leg `x·[1 − w, 1 + w]` before it is squared, as a family's frame is.
-/// Squared, its legs' enclosures read about `4·w²` off unit, though each
-/// member's legs are `x` and `y` exactly. With `w = 4·10⁻³·√ε` that is
-/// about `6·10⁻⁵·ε`; its origin stands `10⁵` m out, so edge 1's end lies
-/// about `1.4·10⁵` m from it, and a read of `G` over the family would
-/// place the corner several ε off the edge's line. The corner, read off
+/// leg `x` turned in the plane through `[−w, w]`, as a family's frame is,
+/// `w = 6·10⁻⁵·ε`. Its origin stands `10⁵` m out, so edge 1's end lies
+/// about `1.4·10⁵` m from it, and a read over the family would place the
+/// corner several ε off the edge's line. The corner, read off
 /// edge 1 which check 5 reads on the plane, is signed at `δ = 10⁻³` and
 /// at one member, with the frame's origin far and near; its value alone
 /// does not settle it. Red if the frame's part is read over the family.
 #[test]
 fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
-    let w = 4e-3 * eps().sqrt();
+    let w = 6e-5 * eps();
     for origin in [(-1e5, -1e5), (-0.5, -1.0)] {
         let surface = plane_at(origin, w);
         let Surface::Plane { frame } = surface else {
@@ -370,7 +367,7 @@ fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
 /// signed at `δ = 10⁻³` and at one member.
 #[test]
 fn a_short_normal_reads_the_frames_part_per_member() {
-    let surface = plane_at((-1e5, -1e5), 4e-3 * eps().sqrt());
+    let surface = plane_at((-1e5, -1e5), 6e-5 * eps());
     let a = across();
     let lean = 1e-2_f64;
     let m = Vec3::new(

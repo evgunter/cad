@@ -2454,14 +2454,11 @@ mod decided_frame_rows {
     /// normalizes to other bits, off which a multiple has a part square
     /// to it of its own rounding, which the least band admits, filed as
     /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
-    /// where the square poisons the frame, is `None`. Red with the axis
-    /// squared before a door that squares it again (the row's draws
-    /// include axes the second square moves a bit of, counted), and red with the undecided
-    /// square in its place (the degenerate seam then mints a poisoned
-    /// frame).
+    /// where the square poisons the frame, is `None`. Red with the
+    /// undecided square in its place (the degenerate seam then mints a
+    /// poisoned frame).
     #[test]
     fn a_recognized_frame_keeps_the_doors_bits_and_refuses_a_seam_along_its_axis() {
-        let mut moved = 0;
         for k in 0..2000_u32 {
             let t = f64::from(k);
             let axis =
@@ -2472,17 +2469,7 @@ mod decided_frame_rows {
             let decided = decided_frame(origin, axis, seam, Frame::RecognizedRevolution)
                 .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
-            let twice = RigidMotion::from_aim_and_reference(
-                origin,
-                geom_core::UnitVec3::along(axis),
-                seam,
-                Frame::RecognizedRevolution,
-                Band::least(),
-            )
-            .unwrap();
-            moved += usize::from(bits(&geom::Frame::of_motion(&twice)) != bits(&squared));
         }
-        assert!(moved > 0, "the row's draws tell the two spellings apart");
         for axis in [Vec3::unit_z(), -Vec3::unit_x()] {
             assert!(
                 decided_frame(

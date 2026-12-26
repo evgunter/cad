@@ -1249,14 +1249,14 @@ mod snapped_frame_rows {
             dir: UnitVec3::exact_z(),
         };
         let pivot = Point3::new(1.0, 2.0, 0.0);
-        let dir = Vec3::new(0.1, -0.2, 1.0).normalize();
+        let dir = UnitVec3::along(Vec3::new(0.1, -0.2, 1.0));
         let mut carried = cylinder.clone();
-        carry(&mut carried, from, (pivot, pivot), UnitVec3::along(dir)).unwrap();
+        carry(&mut carried, from, (pivot, pivot), dir).unwrap();
         let Surface::Cylinder { frame, .. } = carried else {
             panic!("a cylinder stays one")
         };
-        let at = pivot + dir * 3.0;
-        let squared = geom::Frame::new(at, dir, Vec3::unit_x());
+        let at = pivot + dir.get() * 3.0;
+        let squared = geom::Frame::new(at, dir.get(), Vec3::unit_x());
         let bits = |f: &geom::Frame<f64>| {
             [f.origin() - Point3::origin(), f.axis(), f.u_ref()]
                 .map(|e| [e.x, e.y, e.z].map(f64::to_bits))

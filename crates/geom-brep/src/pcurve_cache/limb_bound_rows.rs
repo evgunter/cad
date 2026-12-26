@@ -349,19 +349,22 @@ fn a_ruling_into_its_apex_certifies_a_last_place_short() {
         slope: geom::ConeSlope::fixture_half_angle(1.373_400_766_945_016),
     };
     let zero = Band::linear(geom_core::Tol::witness()).unwrap().zero();
-    for (x, y, z) in [
+    // Each a length at which the quotient has the row's bits.
+    for (x, y, z, long) in [
         (
             -6.004_324_928_953_171e-17,
             0.196_116_135_138_184_04,
             0.980_580_675_690_920_2,
+            1.0,
         ),
         (
             -6.004_324_928_953_17e-17,
             0.196_116_135_138_184_02,
             0.980_580_675_690_920_1,
+            7.0,
         ),
     ] {
-        let dir = geom_core::UnitVec3::along(Vec3::new(x, y, z));
+        let dir = geom_core::UnitVec3::along(Vec3::new(x, y, z) * long);
         assert_eq!(dir.get().to_array(), [x, y, z], "the row's own bits");
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::new(3.061_616_997_868_383e-16, -1.1, -5.0),

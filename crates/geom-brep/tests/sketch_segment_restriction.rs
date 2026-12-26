@@ -247,7 +247,12 @@ fn whole_range_mismatches<T: geom_core::spline::SpanLocate>(
                         },
                         angle,
                     },
-                    Affine3::rotate_point_about_axis(q, n, s * angle, placed(pt)),
+                    Affine3::rotate_point_about_unit_axis(
+                        q,
+                        geom_core::UnitVec3::along(n),
+                        s * angle,
+                        placed(pt),
+                    ),
                 ),
                 (
                     "strut",

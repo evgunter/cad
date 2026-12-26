@@ -1541,7 +1541,7 @@ mod conic_tests {
         // forms read one vector.
         let c = Point3::new(0.3, -0.1, 0.4);
         let frame = geom::Frame::new(c, Vec3::new(0.2, 1.0, -0.3), Vec3::new(1.0, 0.0, 0.0));
-        let ax = frame.axis();
+        let ax = frame.axis_unit();
         let apex = Point3::new(-0.2, 0.5, -1.0);
         let slope = geom::ConeSlope::fixture_half_angle(0.6);
         let surfaces = [
@@ -1567,7 +1567,7 @@ mod conic_tests {
                             conic,
                             geom::Line {
                                 origin: apex,
-                                dir: geom::stated_direction(ax),
+                                dir: ax,
                             },
                             slope,
                             t,
@@ -1575,11 +1575,9 @@ mod conic_tests {
                         Surface::Sphere { radius, .. } => {
                             conic_quadric_residual(conic, (c, None, radius.get()), t)
                         }
-                        Surface::Cylinder { radius, .. } => conic_quadric_residual(
-                            conic,
-                            (c, Some(geom::stated_direction(ax)), radius.get()),
-                            t,
-                        ),
+                        Surface::Cylinder { radius, .. } => {
+                            conic_quadric_residual(conic, (c, Some(ax), radius.get()), t)
+                        }
                         _ => unreachable!(),
                     };
                     let plain = implicit_residual(s, conic.point_at(t));
