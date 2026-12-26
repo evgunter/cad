@@ -64,3 +64,5 @@ A march ends at the crossing of the ball, wherever its steps land, and
 decides no margin there, so "whether the march ... has gone past the
 edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
 gone). What is left of this row is the sweep cell (`ruling_cut`).
+Which of the files named above still refuse, and by what, has not been
+measured again.
