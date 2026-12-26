@@ -3248,8 +3248,8 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
         (Some(a), Some(b)) if a.old_key != b.old_key => {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return plan_between_moved(
-                body,
-                (edge, start, end, sides),
+                (body, edge),
+                (start, end, sides),
                 (
                     curve,
                     region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
@@ -3454,15 +3454,16 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
         if hold.is_none() {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
-                (edge, start, end, sides),
                 (
-                    curve.carrier(),
                     (
-                        &description,
+                        edge,
                         crate::edge_wedge::states_or_reads_tangent(body, edge, band),
                     ),
-                    (t0, t1),
+                    start,
+                    end,
+                    sides,
                 ),
+                (curve.carrier(), &description, (t0, t1)),
                 region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
                 (old_key, other_key, new_surface, held),
                 (
@@ -3872,8 +3873,8 @@ fn edge_side_keys<T: Real>(
 /// section of the two MOVED surfaces through C5, seeded by the old
 /// carrier for branch and sense ([`derive_edge`]).
 fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
+    (body, edge): (&Body<T>, EdgeKey),
+    (start, end, sides): (VertexKey, VertexKey, [SurfaceKey; 2]),
     (curve, region): (
         &geom_brep::EdgeCurve<T>,
         Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
@@ -3956,15 +3957,16 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
     }
     let extent = geom_brep::edge_extent_inf(old, t0, t1);
     derive_edge(
-        (edge, start, end, sides),
         (
-            curve.carrier(),
             (
-                &description,
+                edge,
                 crate::edge_wedge::states_or_reads_tangent(body, edge, band),
             ),
-            (t0, t1),
+            start,
+            end,
+            sides,
         ),
+        (curve.carrier(), &description, (t0, t1)),
         region,
         (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
         (extent, reach),
@@ -4139,8 +4141,8 @@ fn arm_serves<T: Decide>(
 /// [`crate::edge_wedge::states_or_reads_tangent`]) has no such section.
 /// Its ends are its corners', read once those are solved.
 fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
-    (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
-    (old, (description, tangent), (t0, t1)): (&Curve3<T>, (&EdgeDescription<T>, bool), (T, T)),
+    ((edge, tangent), start, end, sides): ((EdgeKey, bool), VertexKey, VertexKey, [SurfaceKey; 2]),
+    (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
     (old_key, other_key, new_surface, neighbour): (
         SurfaceKey,
@@ -7325,12 +7327,12 @@ mod pose_reach_rows {
         let extent = super::corner_arm(old, 0.0, 1.0);
         super::derive_edge(
             (
-                crate::entity::EdgeKey::default(),
+                (crate::entity::EdgeKey::default(), false),
                 crate::entity::VertexKey::default(),
                 crate::entity::VertexKey::default(),
                 [crate::geometry::SurfaceKey::default(); 2],
             ),
-            (old, (&description, false), (0.0, 1.0)),
+            (old, &description, (0.0, 1.0)),
             Ok(span(old, (0.0, 1.0))),
             (
                 crate::geometry::SurfaceKey::default(),
@@ -7665,12 +7667,12 @@ mod pose_reach_rows {
             let extent = super::corner_arm(&old, t0, t1);
             let plan = super::derive_edge(
                 (
-                    crate::entity::EdgeKey::default(),
+                    (crate::entity::EdgeKey::default(), false),
                     crate::entity::VertexKey::default(),
                     crate::entity::VertexKey::default(),
                     [crate::geometry::SurfaceKey::default(); 2],
                 ),
-                (&old, (&description, false), (t0, t1)),
+                (&old, &description, (t0, t1)),
                 Ok(span(&old, (t0, t1))),
                 (
                     crate::geometry::SurfaceKey::default(),
@@ -7740,12 +7742,12 @@ mod pose_reach_rows {
                 let extent = super::corner_arm(&old, phi, phi + TAU);
                 let plan = super::derive_edge(
                     (
-                        crate::entity::EdgeKey::default(),
+                        (crate::entity::EdgeKey::default(), false),
                         crate::entity::VertexKey::default(),
                         crate::entity::VertexKey::default(),
                         [key(); 2],
                     ),
-                    (&old, (&description, false), (phi, phi + TAU)),
+                    (&old, &description, (phi, phi + TAU)),
                     Ok(span(&old, (phi, phi + TAU))),
                     (key(), key(), &lifted, &cylinder),
                     (extent, geom_brep::ReachBounds::exact(extent)),
