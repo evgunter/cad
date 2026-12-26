@@ -6847,6 +6847,40 @@ fn closed_form_checks<T: Decide>(
     )
 }
 
+/// **An iso image's own refusal on a spline chart**, by the checks
+/// [`PcurveCache::certify`] runs and without the carrier's incidence read
+/// that ends them there (`incidence_ended`). `None` where the checks hold,
+/// and for an image no spline chart states a row by.
+pub(crate) fn iso_image_refusal<T: Decide>(
+    pcurve: &Pcurve<T>,
+    (t0, t1): (T, T),
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Option<PcurveCertifyError> {
+    match pcurve {
+        Pcurve::IsoLine { .. } => run_iso_checks(pcurve, t0, t1, carrier, surface, band).err(),
+        Pcurve::IsoArc {
+            line,
+            g0,
+            gd,
+            t0: at0,
+            angle,
+            breaks,
+            ends,
+        } => run_iso_arc_checks(
+            *line, *g0, *gd, *at0, *angle, breaks, ends, t0, t1, carrier, surface, band,
+        )
+        .err(),
+        Pcurve::Harmonic { .. }
+        | Pcurve::FocalSection(_)
+        | Pcurve::Spiric { .. }
+        | Pcurve::Projected(_)
+        | Pcurve::Fitted(_)
+        | Pcurve::General(_) => None,
+    }
+}
+
 impl<T: CertifiedEnclosure> PcurveCache<T> {
     /// The certification record of the run that admitted this cache: a
     /// reading at a certifying scalar alone ([`RowCertificate`]).
@@ -13605,7 +13639,9 @@ fn read_shown<T: Decide>(
 ///   read's lever, never as the image's own bound. Where `certified` is
 ///   shown to cover `asked` a door that holds is taken as it stands;
 ///   anywhere else the read is taken over `asked`, whatever the door
-///   answered.
+///   answered. An edge's lanes judge their refusals by both walls of the
+///   edge, and rank a definite one before a read in band
+///   (`certify`'s `spline_lane_refusal`, which says why the rules differ).
 ///
 /// That skip is sound for a door whose certificate that holds bounds the
 /// carrier within the band of the wall over `certified`, as the pcurve
@@ -14480,6 +14516,7 @@ fn derive_class_zero<T: Decide>(
                                     Decided {
                                         sign: Sign::Zero,
                                         margin,
+                                        ..
                                     } => {
                                         return Err(Underived::Refused(
                                             OffChart(
@@ -14624,6 +14661,7 @@ fn derive_class_zero<T: Decide>(
                         Decided {
                             sign: Sign::Zero,
                             margin,
+                            ..
                         } => {
                             return Err(Underived::Refused(
                                 OffChart(
@@ -15568,8 +15606,13 @@ enum IncidenceShape {
         sample: u32,
         residual: Option<geom_core::MarginDiag>,
     },
-    /// The test landed in the band.
-    Undecided { sample: u32, cause: Indeterminate },
+    /// The test did not decide: it landed in the band, or, `unsettled`,
+    /// stopped before it read where the carrier lies.
+    Undecided {
+        sample: u32,
+        cause: Indeterminate,
+        unsettled: bool,
+    },
 }
 
 impl IncidenceRefusal {
@@ -15601,7 +15644,42 @@ impl IncidenceRefusal {
     /// The test landed in the band at `sample`.
     #[must_use]
     pub fn undecided(sample: u32, cause: Indeterminate) -> Self {
-        Self(IncidenceShape::Undecided { sample, cause })
+        Self(IncidenceShape::Undecided {
+            sample,
+            cause,
+            unsettled: false,
+        })
+    }
+
+    /// The test stopped at its caps, or on a datum it cannot read, before
+    /// it read where the carrier lies, by `cause`: [`Self::undecided`] to
+    /// every reader but [`Self::shown_in_band`].
+    pub(crate) fn unsettled(cause: Indeterminate) -> Self {
+        Self(IncidenceShape::Undecided {
+            sample: 0,
+            cause,
+            unsettled: true,
+        })
+    }
+
+    /// **Whether the carrier is shown in the band of its chart**, neither
+    /// on it nor off: at a pose the band decided, or by a reading that lies
+    /// in the band. A test that stopped at its caps, a reading that straddles
+    /// the band's edge and one that could not be read show nothing of the
+    /// kind, though each ends in the same lever or the defect ending
+    /// ([`IncidenceRead::ending`]).
+    #[must_use]
+    pub fn shown_in_band(&self) -> bool {
+        match self.0 {
+            IncidenceShape::Decided {
+                margin: Some(OffMargin::InBand(margin)),
+                ..
+            } => !margin.is_invalid(),
+            IncidenceShape::Undecided {
+                cause, unsettled, ..
+            } => !unsettled && cause.in_band(),
+            IncidenceShape::Decided { .. } | IncidenceShape::Exceeded { .. } => false,
+        }
     }
 
     /// **What the test read**, the one classification every reader of an
@@ -15664,9 +15742,9 @@ impl IncidenceRefusal {
                 margin,
             } => C::write_decided(f, (chart, carrier), why, margin),
             IncidenceShape::Exceeded { sample, .. } => C::INCIDENCE.write_exceeded(f, sample),
-            IncidenceShape::Undecided { sample, ref cause } => {
-                C::INCIDENCE.write_escalated(f, sample, cause)
-            }
+            IncidenceShape::Undecided {
+                sample, ref cause, ..
+            } => C::INCIDENCE.write_escalated(f, sample, cause),
         }
     }
 }
@@ -16252,6 +16330,7 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
         Decided {
             sign: Sign::Positive,
             margin,
+            ..
         } => Ok(Err(margin)),
         decided => Ok(Ok((charged, decided))),
     }
@@ -16357,6 +16436,7 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
                 Decided {
                     sign: Sign::Zero,
                     margin,
+                    predicate: name.predicate(),
                 },
             )),
             OnPlane::Off => Err(margin),
@@ -16942,6 +17022,12 @@ fn incidence_escalated(cause: Indeterminate) -> PcurveCertifyError {
     PcurveCertifyError::Incidence(IncidenceRefusal::undecided(0, cause))
 }
 
+/// [`incidence_escalated`] for a test that stopped before it read where the
+/// carrier lies ([`IncidenceRefusal::shown_in_band`]).
+fn incidence_unsettled(cause: Indeterminate) -> PcurveCertifyError {
+    PcurveCertifyError::Incidence(IncidenceRefusal::unsettled(cause))
+}
+
 /// The exact chart image of a [`geom::Curve3::Spiric`] — on its cutting
 /// plane and on the two tori that hold it, and a typed refusal for every
 /// other chart.
@@ -17186,6 +17272,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Negative,
             margin,
+            ..
         } => {
             return Err(OffChart(
                 "the conic reaches past the apex's height, and the apex plane meets the cone \
@@ -17196,6 +17283,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => {
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }
@@ -17409,7 +17497,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: None,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         };
@@ -17464,7 +17552,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);
@@ -17784,6 +17872,7 @@ mod tests {
             geom_core::Decided {
                 sign: geom_core::Sign::Negative,
                 margin: geom_core::MarginDiag::value(-5e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
             geom_core::SizedPass::Positive,
@@ -19048,7 +19137,11 @@ mod tests {
                 IncidenceRead::Off(None).ending(Reading::Build),
             ),
             (
-                RefusedArm::Zero(Classified { margin: m, band }),
+                RefusedArm::Zero(Classified {
+                    margin: m,
+                    band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 IncidenceRead::AtPose(m).ending(Reading::Build),
             ),
             (

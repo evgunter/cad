@@ -38,9 +38,9 @@ use crate::fixture;
 
 use corpus::{body_of, eval, failures};
 use editor_core::{
-    Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar, LoopProgram,
-    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
-    SlotId, StepArg, VarName, persist,
+    Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar, LoopEntry,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, SlotId, StepArg, VarName, persist,
 };
 use fixture::digest::digest;
 use fixture::{ang, insert, len, revolve_about, scl, square, step, tol};
@@ -82,10 +82,13 @@ fn cylinder(doc: ProfileDoc, radius: Formula) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius,
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius,
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -122,7 +125,7 @@ fn both_sweeps() -> BothSweeps {
     let mut r = corpus::Recorder::new();
     let square_loop = LoopProgram::polygon(square(0.0, 0.0, 0.5)).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square_loop],
+        loops: vec![square_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -134,7 +137,7 @@ fn both_sweeps() -> BothSweeps {
     // The revolve's own profile: a square clear of the axis, drawn on
     // its own frame, spun about an axis written in that same frame.
     let rev_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(square(0.0, -2.0, 0.5)).unwrap()],
+        loops: vec![LoopProgram::polygon(square(0.0, -2.0, 0.5)).unwrap().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -377,7 +380,7 @@ fn the_kitchen_sinks_product_is_its_closed_form() {
 /// and the swept body node.
 fn extruded(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
@@ -435,7 +438,7 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     // Negative y is the door's half-plane about the +x axis, and the
     // first leg runs ALONG that axis from the origin.
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -452,7 +455,7 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -523,8 +526,8 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
 #[test]
 fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let doc = doc_with_r("seat7-memo");
-    let (doc, profile_a, a) = extruded(doc, vec![circle_loop(param("r"))]);
-    let (doc, _, b) = extruded(doc, vec![circle_loop(param("r"))]);
+    let (doc, profile_a, a) = extruded(doc, vec![circle_loop(param("r")).into()]);
+    let (doc, _, b) = extruded(doc, vec![circle_loop(param("r")).into()]);
     let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(failures(&ev1).is_empty(), "{:?}", failures(&ev1));
 
@@ -605,7 +608,7 @@ fn tangent_arc(r: Formula, side: profile::ArcSide) -> [ProgramStep<Formula>; 2] 
 /// segments, of which the arc's wall is the one cylinder.
 fn one_arc_chain(r: Formula) -> LoopProgram<Formula> {
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -630,7 +633,7 @@ const ARC_STEP: u32 = 4;
 /// segment `k` is a different edge from program segment `k`.
 fn two_arc_chain(r1: Formula, r2: Formula, side: profile::ArcSide) -> LoopProgram<Formula> {
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -666,8 +669,8 @@ fn key_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::eval::Conten
 #[test]
 fn a_chain_arcs_radius_spelling_moves_the_profiles_key() {
     let doc = doc_with_r("seat7-chain-arc");
-    let (doc, profile_a, a) = extruded(doc, vec![one_arc_chain(param("r"))]);
-    let (doc, _, peg) = extruded(doc, vec![circle_loop(param("r"))]);
+    let (doc, profile_a, a) = extruded(doc, vec![one_arc_chain(param("r")).into()]);
+    let (doc, _, peg) = extruded(doc, vec![circle_loop(param("r")).into()]);
     let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(failures(&ev1).is_empty(), "{:?}", failures(&ev1));
     let walls = cylinder_walls(&(body_of(&ev1, a)));
@@ -752,8 +755,10 @@ fn assert_two_arcs_at_their_own_radii(
             def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, Q)),
         },
     );
-    let (doc, profile_node, chain) =
-        extruded(doc, vec![two_arc_chain(param("r"), param("q"), side)]);
+    let (doc, profile_node, chain) = extruded(
+        doc,
+        vec![two_arc_chain(param("r"), param("q"), side).into()],
+    );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
     assert!(

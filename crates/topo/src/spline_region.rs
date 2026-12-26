@@ -450,6 +450,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => {
                 foot = true;
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {

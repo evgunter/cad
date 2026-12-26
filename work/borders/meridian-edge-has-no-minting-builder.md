@@ -48,3 +48,14 @@ its kind (`Edge`) are fixed; only the argument order wants to match
 `meridian_vertex`'s.
 
 Moved from SEAMRANK to BORDERS on 2026-11-20, by `git mv`, when SEAMRANK merged into BORDERS: SEAMRANK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BORDERS carries.
+
+## Evidence: an extrude's wall has none either (2026-12-26, DEMOS)
+
+`RoleSeg::Lateral` is spelled by hand too. The tour's `chain::joint`
+(`demos/tour/src/chain.rs`) claims a clearance between a pin's wall and a
+bore's. The bore is one circle of a link plate that is a single extrude, so a
+surface-kind selection cannot tell it from the plate's other bore or its round
+ends. The scene goes from the extrude to its profile, asks
+`ProfileProgram::pieces` for loop 1's one piece, and writes
+`StableName { kind: EntityKind::Face, node, path: vec![RoleSeg::Lateral(piece.into())] }`.
+A `lateral(node, piece)` beside `band` would do for it.

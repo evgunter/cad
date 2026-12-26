@@ -9,7 +9,7 @@ use core::f64::consts::TAU;
 
 use geom_core::{ArcSweep, Decide, Ellipse2, Interval, Point2, Point3, Real, Tol, UnitVec2, Vec2};
 use profile::{
-    Open, Profile, ProfileLoop, RawLoop, Segment, SketchPlane, Stretched, ValidatedProfile,
+    Profile, ProfileLoop, RawLoop, Segment, SketchPlane, Stretched, ValidatedProfile, start,
 };
 use sweep::{
     ExtrudeError, ExtrudeSide, Extrusion, LoftError, PathLeg, PathSweepError, ProfileRefusal,
@@ -171,8 +171,7 @@ fn a_screw_refuses_however_its_section_stands() {
 
     // An outline is no profile, and its legs are read as they were drawn.
     let tol = Tol::witness();
-    let outline = Open
-        .at(Point2::new(0.02, 0.0))
+    let outline = start(Point2::new(0.02, 0.0))
         .line_to(Point2::new(0.02, 0.01), tol)
         .unwrap()
         .ellipse_to(

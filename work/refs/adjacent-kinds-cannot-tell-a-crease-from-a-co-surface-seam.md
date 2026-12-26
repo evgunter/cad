@@ -2,12 +2,14 @@
 id: adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam
 kind: issue
 title: The selection vocabulary cannot say 'the crease between two spheres': AdjacentKinds(Sphere, Sphere) also names every seam meridian, and only rim_of's CoSurface refusal separates them
-status: open
+status: closed
+closed: 2026-12-26
 rides_with: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 opened: 2026-10-02
 refs: [3803, 7890, 3787]
 priority: P3
 cost: M
+pr: 11357
 ---
 
 
@@ -120,3 +122,11 @@ This rides with `selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-se
 the same. A full revolve leaves each ball one face with one seam, so the
 description names three edges: the waist, one closed edge, and two seam
 meridians. The scene's `waist` pins it.
+
+## Closed
+
+Built (PR 11357), as the atom that this row rode with. A seam meridian is
+smooth and the waist is concave, so the scene and `TestSnowman` pick the
+waist by `EdgeTurn::Concave`, and neither asks `rim_of` to refuse the
+meridians. No atom asks for two different surfaces: how the faces meet is
+what the scene meant.
