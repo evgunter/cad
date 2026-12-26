@@ -45,6 +45,10 @@ and no new instance replaces it. The section's `(h, w)` lines stand.
 
 ## The section's half is done (PR 11476, 2026-12-26)
 
-The section reader takes an `EnclosedNet`, minted only where the counts
-agree. What is left is `refined_net`. Its one caller is `CoverBase::of`,
+The section reader's two arithmetics take their weights from one function,
+`matched_weights`, which answers `None` where the controls or the weights
+are not one for each of the vector's controls. So a short one is refused
+and no longer dropped. No type holds the net: a struct of it would be a new
+holder of `f64` weights, which C6 counts down
+(`scripts/gates/knots-f64-interim.sh`). What is left is `refined_net`. Its one caller is `CoverBase::of`,
 which PR 11224 (`sect/fitted-spans`) edits, so take it after that lands.

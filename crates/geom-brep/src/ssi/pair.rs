@@ -1147,7 +1147,7 @@ pub(crate) fn branch_witness(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(super) mod tests {
     use geom::NurbsSurface;
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
@@ -1214,7 +1214,7 @@ mod tests {
 
     /// The unit tube about the `z` axis over `z ∈ [−1, 1]`: a rational
     /// quadratic circle from angle zero, its `u` row closed onto its start.
-    fn unit_tube() -> NurbsSurface<f64> {
+    pub(in crate::ssi) fn unit_tube() -> NurbsSurface<f64> {
         let ku = KnotVector::clamped(
             vec![
                 0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
@@ -1277,13 +1277,42 @@ mod tests {
         assert_one_lap(&section.branches);
     }
 
+    /// A flat sheet across [`unit_tube`], bilinear and leaning along `x`.
+    fn across() -> NurbsSurface<f64> {
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(-2.0, -2.1), (-2.0, 1.9), (2.0, -2.1), (2.0, 1.9)]
+            .map(|(x, y)| Point3::new(x, y, 0.1 + 0.2 * x))
+            .to_vec();
+        NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **The march round a closed wall leaves through the seam's other
+    /// side** (`Ends::march_from`, the two charts' lane): the march alone
+    /// of `a_sheet_across_a_closed_walls_seam_is_one_lap`, and red as it
+    /// is.
+    #[test]
+    fn a_sheets_march_round_a_closed_wall_reaches_the_seam() {
+        let (sheet, tube) = (across(), unit_tube());
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let section = Section::of(&sheet, &tube, across_the_tube(), band).unwrap();
+        let crossings = &section.pass().expect("the seam's two crossings").crossings;
+        assert_eq!(crossings.len(), 2);
+        let ended = section
+            .lane
+            .ends()
+            .march_from(crossings[0], crossings, &[true, false]);
+        assert!(
+            matches!(ended, Ok((crate::ssi::ends::Far::Crossing(1), _))),
+            "{ended:?}"
+        );
+    }
+
     /// **A spline sheet across a closed wall is one branch from its seam
     /// back to it**, as `a_plane_across_a_closed_walls_seam_is_one_lap`,
     /// on the two charts' lane and with either operand first.
     #[test]
     fn a_sheet_across_a_closed_walls_seam_is_one_lap() {
-        let sheet = sheet((-2.0, 2.0), (-2.1, 1.9), &|x, _| 0.1 + 0.2 * x);
-        let tube = unit_tube();
+        let (sheet, tube) = (across(), unit_tube());
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         for (a, b) in [(&sheet, &tube), (&tube, &sheet)] {
             let section = Section::of(a, b, across_the_tube(), band)
@@ -1294,7 +1323,7 @@ mod tests {
     }
 
     /// The search [`unit_tube`]'s rows share.
-    fn across_the_tube() -> SsiDomain {
+    pub(in crate::ssi) fn across_the_tube() -> SsiDomain {
         SsiDomain {
             center: Point3::new(0.0, 0.0, 0.0),
             half_extent: 3.0,
