@@ -281,6 +281,8 @@ fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
         "CurvedSenseInverted",
         "PinchCornerCrossed",
         "PinchCornerCrossed",
+        "PinchCornerCrossed",
+        "PinchCornerCrossed",
         "CycleOffFaceSide",
         "CycleOffFaceSide",
         "CycleOffFaceSide",
@@ -303,17 +305,13 @@ fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
 #[test]
 fn a_drilled_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    let pinched = ["PinchCornerCrossed"; 2];
-    for (round, tilt, beside) in [
-        (true, 0.0, &["PinchCornerCrossed"; 4][..]),
-        (true, 0.3, &pinched),
-        (false, 0.3, &pinched),
-    ] {
+    let pinched = ["PinchCornerCrossed"; 4];
+    for (round, tilt) in [(true, 0.0), (true, 0.3), (false, 0.3)] {
         let body = drilled(round, tilt, tol);
         let faces = torus_faces(&body).len();
         assert_eq!(faces, 2, "round {round}, tilt {tilt}");
         let what = format!("a round ({round}) rod tilted {tilt}");
-        claimed_once(&what, &body, (faces, beside), tol);
+        claimed_once(&what, &body, (faces, &pinched), tol);
     }
 }
 
