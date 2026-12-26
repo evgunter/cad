@@ -2,10 +2,12 @@
 id: a-boxed-lofts-copies-census-differs-from-the-one-at-the-nominal
 kind: issue
 title: Two copies of a boxed loft give four more census findings over the box than at f64
-status: open
+status: closed
 priority: P2
 cost: E
 opened: 2026-12-24
+closed: 2026-12-26
+pr: 10798
 ---
 
 ## Finding
@@ -24,3 +26,6 @@ gate runs it unless the diff edits its file.
 
 Not looked at: which four pairs escalate, since which commit, and whether
 the nightly has it red.
+
+**Closed 2026-12-26.** The row passes on main at 6f56cef9e00 (default ε, 60 s). It was one
+finding with `boxfinish/main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`.

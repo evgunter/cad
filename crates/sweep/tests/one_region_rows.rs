@@ -1068,8 +1068,9 @@ fn a_torus_window_read_in_band_escalates_with_its_margin_at_the_certified_scalar
 /// so the ring read against the pair passes; each parallel read against
 /// the ring alone lies outside the rectangle, off the face's side, and is
 /// refused. Drop those two readings and the wall draws no finding. The
-/// plug, its outer loop now wound as a ring, is check 6's
-/// (`CurvedSenseInverted`), a different face.
+/// plug, its outer loop now wound as a ring, is by its bit all of the torus
+/// outside it, which is check 6's (`TorusFaceOutsideItsLoops`), a different
+/// face.
 fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
     let at_f64 = donut::<f64>();
     let (face64, frame) = wall(&at_f64, is_torus);
@@ -1101,10 +1102,13 @@ fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
             )),
         "[{scalar}] the wall is refused at the pair's vertices, read against the ring: {errors:?}"
     );
+    // The plug's bit is turned, and with it the torus is claimed twice.
     assert!(
-        elsewhere
-            .iter()
-            .all(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if *f == plug)),
+        elsewhere.iter().all(|e| matches!(
+            e,
+            ValidationError::TorusFaceOutsideItsLoops { face: f }
+            | ValidationError::SeamRegionOvercovered { face: f, times: 2 } if *f == plug
+        )),
         "[{scalar}] nothing else refuses but check 6 on the plug: {errors:?}"
     );
 }

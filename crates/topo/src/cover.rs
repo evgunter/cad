@@ -20,7 +20,7 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, Extent, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
@@ -257,9 +257,26 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> T {
     let near = cover.nearest_from(site);
+    boundary_nearest(body, face, site, band).map_or(near, |bound| near.max(bound))
+}
+
+/// **The nearest a plane face's boundary stands from `site`, where that
+/// bounds the face** ([`face_nearest`]): what topo reads of the nearest past
+/// the cover's own. `None` for any other face, and where the least point is
+/// not placed definitely `Out`.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    site: &geom::cover::Site<T>,
+    band: Band,
+) -> Option<T> {
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
-        return near;
+        return None;
     };
     let (origin, normal) = (frame.origin(), frame.axis_unit());
     let least = match *site {
@@ -283,8 +300,8 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         })
         .is_some();
     match boundary_cover(body, f) {
-        Ok(boundary) if out => near.max(boundary.nearest_from(site)),
-        _ => near,
+        Ok(boundary) if out => Some(boundary.nearest_from(site)),
+        _ => None,
     }
 }
 
@@ -302,11 +319,23 @@ pub(crate) fn meet_within<T: Real>(
     b: &FaceCovered<T>,
     tolerance: geom_core::BandWidth,
 ) -> geom_brep::ExtentBall<T> {
-    let within = |c: &Cover<T>| geom_brep::ExtentBall::of_cover_within(c, tolerance.at::<T>());
+    let extent = |c: &FaceCovered<T>| c.as_ref().ok().map(Cover::extent);
+    extents_meet_within(extent(a), extent(b), tolerance)
+}
+
+/// [`meet_within`] of two regions held by their extents
+/// ([`Cover::extent`]), `None` for a region with no cover: a meet's
+/// extent is its operands'.
+pub(crate) fn extents_meet_within<T: Real>(
+    a: Option<Extent<T>>,
+    b: Option<Extent<T>>,
+    tolerance: geom_core::BandWidth,
+) -> geom_brep::ExtentBall<T> {
+    let within = |x| geom_brep::ExtentBall::of_extent_within(x, tolerance.at::<T>());
     match (a, b) {
-        (Ok(a), Ok(b)) => within(&a.clone().meet(b.clone())),
-        (Ok(one), Err(_)) | (Err(_), Ok(one)) => within(one),
-        (Err(_), Err(_)) => geom_brep::ExtentBall::of_covered(None),
+        (Some(a), Some(b)) => within(a.meet(b)),
+        (Some(one), None) | (None, Some(one)) => within(one),
+        (None, None) => geom_brep::ExtentBall::of_covered(None),
     }
 }
 
@@ -319,6 +348,15 @@ pub(crate) fn hull_of_covers<T: Real>(
         (Ok(h), Ok(c)) => Ok(h.hull(c)),
         (Err(e), _) | (_, Err(e)) => Err(e),
     })
+}
+
+/// [`hull_of_covers`]' extent, read off covers held: `None` where one is a
+/// refusal, and for no cover. A hull's extent is its parts' hull, to the
+/// bit ([`Extent`]).
+pub(crate) fn hull_extent<T: Real>(covers: &[FaceCovered<T>]) -> Option<Extent<T>> {
+    let mut extents = covers.iter().map(|c| c.as_ref().ok().map(Cover::extent));
+    let first = extents.next()??;
+    extents.try_fold(first, |hull, own| Some(hull.hull(own?)))
 }
 
 /// **Topo's reading of the region a face can occupy** (DESIGN
@@ -339,9 +377,11 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// - **Cone**: the convex hull of the boundary and, where the face may
 ///   hold the apex, the apex: the rulings run through it. A face holds
 ///   the apex only where a loop winds round the axis
-///   ([`cone_hull_may_miss_apex`]). Met with the carrier's frustum over the
-///   heights the hull spans ([`Cover::cone`]), which is measured about
-///   the axis ([`Cover::about`]).
+///   ([`cone_hull_may_miss_apex`]). Met with the carrier's surface between
+///   the feet of its boundary on it ([`Cover::cone`]: read along the cone's
+///   own rulings, so that a boundary within the tolerance of the cone
+///   misplaces it by no more at any slope), which is measured about
+///   the axis and off the cone's two lines ([`Cover::about`]).
 /// - **Sphere, torus, spindle**: the whole carrier, met with the region of
 ///   the face's one chart window ([`window_cover`],
 ///   [`bounded_chart_window`]): the chart rectangle or latitude zone its
@@ -374,6 +414,33 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> FaceCovered<T> {
     face_cover_in(body, face, band, true, band_allowance(band))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    /// The face covers read on this thread.
+    static READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How many face covers `work` read on this thread, apart from a body's
+/// boxes' ([`off_the_cover_count`]), which are read once a body
+/// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`) and in a test
+/// build derived again at each read, and its value.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+    let before = READ.get();
+    let out = work();
+    (READ.get() - before, out)
+}
+
+/// `work`, its face covers left out of `face_covers_during`'s count.
+pub(crate) fn off_the_cover_count<R>(work: impl FnOnce() -> R) -> R {
+    #[cfg(any(test, feature = "test-support"))]
+    let before = READ.get();
+    let out = work();
+    #[cfg(any(test, feature = "test-support"))]
+    READ.set(before);
+    out
 }
 
 /// [`face_cover`] read without the face's lift: the cone's apex hulled
@@ -511,6 +578,8 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     lifts: bool,
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
+    #[cfg(any(test, feature = "test-support"))]
+    READ.with(|read| read.set(read.get() + 1));
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
         return Err(FaceUncovered::pending());
@@ -542,12 +611,15 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             } else {
                 Apex::MayHold
             };
-            let hull = base(apex);
-            let frustum = hull
-                .as_ref()
-                .ok()
-                .and_then(|h| Cover::cone(frame, *slope, h));
-            and_proven(hull, frustum)
+            let boundary = bounded.then(|| boundary_cover(body, f));
+            let hull = match &boundary {
+                Some(read) => face_cover_unproven(surface, bounded, apex, || read.clone()),
+                None => base(apex),
+            };
+            let surface = boundary
+                .and_then(Result::ok)
+                .and_then(|b| Cover::cone(frame, *slope, &apex.with(frame, b)?));
+            and_proven(hull, surface)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
             and_proven(base(Apex::MayHold), window())
@@ -747,6 +819,68 @@ fn crest_off_face<T: geom_brep::ScalarLanes>(
         _ => Err(()),
     })
     .is_some()
+}
+
+/// **The crests of `face`'s carrier along `e`** ([`carrier_crests`]), each
+/// with its signed distance from a spindle sheet's axis, where it is on no
+/// sheet unless that is positive. `None` for a spline, or a face with no
+/// surface.
+pub(crate) fn crests_toward<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+) -> Option<Vec<(Point3<T>, Option<T>)>> {
+    let surface = body.proven_face(face).surface().ok()?;
+    let crests = carrier_crests(surface, &[e])?;
+    Some(crests.into_iter().map(|c| (c.point, c.off_axis)).collect())
+}
+
+/// **Where a certified edge's height along a direction can be least but at
+/// its ends**.
+pub(crate) enum Trough<'a, T: Real> {
+    /// Nowhere: the edge is straight.
+    Ends,
+    /// At the conic's own ([`conic_trough`]), on the edge or off it.
+    Conic(&'a dyn geom::Conic<T>),
+    /// Anywhere on this spline, between these parameters.
+    Spline(&'a geom::NurbsCurve3<T>, (T, T)),
+}
+
+/// The edge's [`Trough`]; `None` for an edge with no certified curve, or of a
+/// kind with no closed form.
+pub(crate) fn trough_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<Trough<'_, T>> {
+    let curve = body.edge(e)?.certified()?;
+    let carrier = curve.carrier();
+    match (carrier.conic(), carrier) {
+        (Some(conic), _) => Some(Trough::Conic(conic)),
+        (None, line) if line.as_line().is_some() => Some(Trough::Ends),
+        (None, geom::Curve3::Nurbs(spline)) => Some(Trough::Spline(spline, curve.params())),
+        _ => None,
+    }
+}
+
+/// **The point of a whole conic least along `up`**; where its height has no
+/// swing, any of its points. Its angle's choice of a name goes on the log
+/// ([`geom::ConicPoly::crest`]), so it is asked where the point is read.
+pub(crate) fn conic_trough<T: Decide>(conic: &dyn geom::Conic<T>, up: Vec3<T>) -> Point3<T> {
+    conic.point_at(conic.height_along(Point3::origin(), -up).crest())
+}
+
+/// **Where `x`, a point of the face's surface, lies in the face**; `None`
+/// where nothing decides it.
+pub(crate) fn placement_in_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> Option<crate::contain::FaceContainment> {
+    use crate::contain::CurvedPlacement;
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(at)), ..)) => Ok(at),
+            _ => Err(()),
+        },
+    )
 }
 
 /// **A crest's side of the face** ([`on_face`]), by
@@ -2041,6 +2175,10 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// decided, and a face on the complement's side: each leaves the face its
 /// latitudes at best ([`bounded_chart_window`]), which is only looser.
 ///
+/// On a ring torus a face on the other side is what is left outside its
+/// loop, which `geom_brep::props::is_rest_of_torus` decides off the closed
+/// form, and says why there are two readings.
+///
 /// The loop comes back as [`area_sense`] cut it.
 fn is_bounded_side<'a, T: Decide>(
     body: &Body<T>,
@@ -2856,6 +2994,35 @@ pub(crate) fn edge_cover_linked<T: SpanLocate>(
         edge_end_point(body, edge, record.he_minus, "he_minus"),
     );
     edge_cover_of(e.certified(), ends)
+}
+
+/// [`edge_cover`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`edge_cover_of`].
+///
+/// # Panics
+///
+/// As [`edge_cover`].
+pub(crate) fn edge_cover_as<A: crate::read_as::ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Result<Cover<A::At>, EdgeUncovered> {
+    let view = body.proven_edge(edge);
+    let record = view.record();
+    let ends = (
+        A::point(edge_end_point(body, edge, record.he_plus, "he_plus")),
+        A::point(edge_end_point(body, edge, record.he_minus, "he_minus")),
+    );
+    let curve = view.certified().ok_or(EdgeUncovered::Scaffold)?;
+    let span = match curve.cover_span() {
+        CoverSpan::Whole => CoverSpan::Whole,
+        CoverSpan::Window(ParamWindow { lo, hi }) => {
+            ParamWindow::new(A::scalar(lo), A::scalar(hi)).into()
+        }
+    };
+    edge_cover_over(&*A::curve(curve.carrier()), span, ends)
 }
 
 /// **Why an edge has no cover** ([`edge_cover_of`]). A reader states its

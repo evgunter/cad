@@ -448,16 +448,21 @@ pub(crate) fn cylinder_patch_turned(
             tol,
         )
         .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: top.he_minus,
-            he2: bottom.he_plus,
-        },
-        EdgeCurveSpec::line_between(p(0.0, 1.0), p(0.0, 0.0)),
-        FaceSurface::Inherit,
-        tol,
-    )
-    .unwrap();
+    let back = body
+        .mef(
+            MefSite::Chords {
+                he1: top.he_minus,
+                he2: bottom.he_plus,
+            },
+            EdgeCurveSpec::line_between(p(0.0, 1.0), p(0.0, 0.0)),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap()
+        .face;
+    // The far side of the sheet, whose loop runs the other way round.
+    body.set_face_sense(back, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     crate::mint_pcurves(&mut body, tol)?;
     Ok(body)
 }
@@ -549,16 +554,21 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
             tol,
         )
         .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: top.he_minus,
-            he2: bottom.he_plus,
-        },
-        EdgeCurveSpec::line_between(p(0.0, z1), p(0.0, z0)),
-        FaceSurface::Inherit,
-        tol,
-    )
-    .unwrap();
+    let back = body
+        .mef(
+            MefSite::Chords {
+                he1: top.he_minus,
+                he2: bottom.he_plus,
+            },
+            EdgeCurveSpec::line_between(p(0.0, z1), p(0.0, z0)),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap()
+        .face;
+    // The far side of the sheet, whose loop runs the other way round.
+    body.set_face_sense(back, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     crate::mint_pcurves(&mut body, tol)?;
     Ok(body)
 }
@@ -1081,7 +1091,7 @@ fn a_meridian_on_the_windows_cut_reads_the_same_either_side_of_it() {
                 f,
                 &bodies[b],
                 f,
-                crate::CarrierPremise::Decided,
+                crate::CarrierPremise::Decided(crate::Facing::Same),
                 band,
             )
         };
@@ -1215,16 +1225,21 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             -va + sh,
         )
         .unwrap();
-        body.mef(
-            MefSite::Chords {
-                he1: tp.he_minus,
-                he2: b.he_plus,
-            },
-            left,
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
+        let back = body
+            .mef(
+                MefSite::Chords {
+                    he1: tp.he_minus,
+                    he2: b.he_plus,
+                },
+                left,
+                FaceSurface::Inherit,
+                tol,
+            )
+            .unwrap()
+            .face;
+        // The far side of the sheet, whose loop runs the other way round.
+        body.set_face_sense(back, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         super::mint_pcurves(&mut body, tol).unwrap();
         let label = format!("far {far} [{va}, {vb}]");
         assert_eq!(super::validate_pcurves(&body, band), vec![], "{label}");
@@ -1237,16 +1252,9 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             );
         }
         for (f, _) in body.faces() {
-            let o =
-                crate::glued_pair_overlap(&body, f, &body, f, crate::CarrierPremise::Decided, band);
-            // The other face is the rest of the sphere, which the region door
-            // does not read.
-            let want = if f == seed.face {
-                Ok(crate::ChartOverlap::PositiveArea)
-            } else {
-                Err(crate::ChartRegionError::RestOfSurface { face: f })
-            };
-            assert_eq!(o, want, "{label}, {f:?}");
+            let premise = crate::CarrierPremise::Decided(crate::Facing::Same);
+            let o = crate::glued_pair_overlap(&body, f, &body, f, premise, band);
+            assert_eq!(o, Ok(crate::ChartOverlap::PositiveArea), "{label}, {f:?}");
         }
     }
 }
@@ -1714,12 +1722,16 @@ fn a_slit_pairs_after_a_general_turn() {
         .unwrap();
     let marks = |body: &Body<f64>| {
         let cap = body.face_of_half_edge(down).unwrap();
-        crate::region::boundary(body, cap, &[geom::CurveKind::Circle])
-            .unwrap()
-            .unwrap()
-            .iter()
-            .map(|e| (e.edge, e.slit))
-            .collect::<Vec<_>>()
+        crate::region::boundary::<crate::read_as::AsStored, _>(
+            body,
+            cap,
+            &[geom::CurveKind::Circle],
+        )
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(|e| (e.edge, e.slit))
+        .collect::<Vec<_>>()
     };
     let want = marks(&body);
     let slits: Vec<_> = want.iter().filter(|e| e.1).map(|e| e.0).collect();

@@ -2830,6 +2830,26 @@ pub struct SpanTurn<T> {
     turn: Within,
 }
 
+impl<T: Real> SpanTurn<T> {
+    /// **The turn on the value channel**, where check 2 decided it: for a
+    /// reading that takes its own body's edge there. A body at another
+    /// scalar gets no turn by it, or by any map: its own mint decides
+    /// ([`crate::RowImage`]).
+    #[must_use]
+    pub fn without_tangent(self) -> SpanTurn<T::Value> {
+        let Self {
+            params: (t0, t1),
+            extent,
+            turn,
+        } = self;
+        SpanTurn {
+            params: (t0.without_tangent(), t1.without_tangent()),
+            extent: extent.without_tangent(),
+            turn,
+        }
+    }
+}
+
 impl<T: Copy> SpanTurn<T> {
     /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {

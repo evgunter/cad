@@ -1,7 +1,9 @@
 //! **Rays beside curved edges, turned any way**: against the truth, and
 //! boxes of them against their members. Where a box's ray answers with
-//! nothing undecided on its record, each member answers the same side with
-//! the same record, and a member that refuses counts against it.
+//! nothing undecided on its record, each member answers the same side and
+//! leaves nothing undecided, and a member that refuses counts against it. The
+//! whole question of a point, asked so that its first ray runs at the aim,
+//! holds each member to its box's record too.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::Bracket;
@@ -176,6 +178,37 @@ fn read<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// The whole question about the point [`BACK`] before `aim`
+/// ([`topo::point_in_solid`]), read as [`read`] reads one ray.
+fn whole<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
+    body: &Body<T>,
+    aim: Point3<T>,
+    band: Band,
+) -> Read {
+    let q = aim - Vec3::unit_x() * T::from_f64(BACK);
+    let frame = Bracket::open();
+    let says = topo::point_in_solid(body, q, band, Tol::witness());
+    let log = frame.finish();
+    Read {
+        side: match says {
+            Ok(topo::SolidContainment::In) => Some(true),
+            Ok(topo::SolidContainment::Out) => Some(false),
+            _ => None,
+        },
+        verdicts: log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+        open: log
+            .escalations
+            .iter()
+            .map(|e| format!("{:?}", e.source.predicate))
+            .collect(),
+        says: format!("{says:?}"),
+    }
+}
+
+/// How far before an aim [`whole`] is asked, along `x`, which a point's walk
+/// casts its first ray along: so that ray runs at the aim.
+const BACK: f64 = 0.25;
+
 /// How the boxes of a draw are aimed about an edge's frame `f`.
 #[derive(Clone, Copy)]
 enum Aims {
@@ -257,17 +290,19 @@ fn numbers(seed: u64) -> impl FnMut() -> f64 {
     }
 }
 
-/// `draws` boxes about each body's edges: how many certify, answering with
-/// nothing open and with their middle's record, and each member of those
-/// that answers another side, refuses, or leaves another record.
-fn boxes_against_members(aims: Aims, draws: usize) -> (usize, Vec<String>) {
+/// `draws` boxes about each body's edges: how many rays answer with nothing
+/// open, how many whole questions do, and each member of those that answers
+/// another side, refuses or leaves something open, or of a whole question
+/// leaves another record. One ray's own verdicts are not compared, since no
+/// leaf holds them (`review_band_rays`).
+fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let eps = tol.eps();
     let iv = <Interval as Real>::from_f64;
     let of_body = move |which: usize| {
         let mut rnd = numbers(which as u64 * 7919 + 13);
-        let (mut certified, mut bad) = (0, Vec::new());
+        let (mut certified, mut bad) = ([0; 2], Vec::new());
         let at = body::<f64>(which, 1.0, 1.0, tol).expect("the f64 body");
         let Some(boxed) = body::<Interval>(which, iv(1.0), iv(1.0), tol) else {
             return (certified, bad);
@@ -290,25 +325,31 @@ fn boxes_against_members(aims: Aims, draws: usize) -> (usize, Vec<String>) {
             let k = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
             let aim =
                 Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(along) * Interval::from_bounds(lo, hi);
-            let of_box = read(&boxed, f.face, aim, ray, band);
-            let member = |o: f64| read(&at, f.face, q + along * o, ray, band);
-            let same = |m: &Read| {
-                (m.side, &m.verdicts, &m.open) == (of_box.side, &of_box.verdicts, &of_box.open)
-            };
-            if of_box.side.is_none() || !of_box.open.is_empty() || !same(&member(0.5 * (lo + hi))) {
-                continue;
-            }
-            certified += 1;
-            for g in [0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
-                let m = member(lo + g * (hi - lo));
-                if !same(&m) {
+            let member = |g: f64| q + along * (lo + g * (hi - lo));
+            let mut against = |over: Read, asked: usize, one: &dyn Fn(f64) -> Read| {
+                if over.side.is_none() || !over.open.is_empty() {
+                    return;
+                }
+                certified[asked] += 1;
+                for g in [0.5, 0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
+                    let m = one(g);
+                    let recorded = asked == 0 || m.verdicts == over.verdicts;
+                    if m.side == over.side && m.open.is_empty() && recorded {
+                        continue;
+                    }
                     bad.push(format!(
-                        "{} {} [{:.3}, {:.3}] ε at {g}, along {ray:?} by {along:?} from {q:?}: {:?} for {:?}, {}",
-                        BODIES[which], f.label, lo / eps, hi / eps, m.side, of_box.side,
+                        "{} {} [{:.3}, {:.3}] ε at {g}, asked {asked}, along {ray:?} by {along:?} from {q:?}: {:?} for {:?}, {} open, {}",
+                        BODIES[which], f.label, lo / eps, hi / eps, m.side, over.side, m.open.len(),
                         m.says.chars().take(200).collect::<String>()
                     ));
                 }
-            }
+            };
+            against(read(&boxed, f.face, aim, ray, band), 0, &|g| {
+                read(&at, f.face, member(g), ray, band)
+            });
+            against(whole(&boxed, aim, band), 1, &|g| {
+                whole(&at, member(g), band)
+            });
         }
         (certified, bad)
     };
@@ -317,21 +358,24 @@ fn boxes_against_members(aims: Aims, draws: usize) -> (usize, Vec<String>) {
             .map(|which| s.spawn(move || of_body(which)))
             .collect();
         jobs.into_iter().map(|j| j.join().unwrap()).fold(
-            (0, Vec::new()),
+            ([0; 2], Vec::new()),
             |(n, mut all), (m, bad)| {
                 all.extend(bad);
-                (n + m, all)
+                ([n[0] + m[0], n[1] + m[1]], all)
             },
         )
     })
 }
 
 #[track_caller]
-fn agrees((certified, bad): (usize, Vec<String>), least: usize) {
-    assert!(certified >= least, "{certified} boxes certified");
+fn agrees((certified, bad): ([usize; 2], Vec<String>), least: usize) {
+    assert!(
+        certified.iter().all(|&n| n >= least),
+        "{certified:?} certified, one ray and whole"
+    );
     assert!(
         bad.is_empty(),
-        "{} beside {certified}: {:#?}",
+        "{} beside {certified:?}: {:#?}",
         bad.len(),
         &bad[..bad.len().min(4)]
     );

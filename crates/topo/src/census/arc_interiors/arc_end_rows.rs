@@ -353,6 +353,7 @@ fn a_middle_beside_a_split_in_the_arc_answers_as_the_touch() {
                 let on = (fb, probe);
                 let said = meets_at(&body, &geo, on, (fa, Facing::Same), q, band(), &mut read);
                 let what = format!("inside {share}, split {split}, middle {middle}");
+                let said = said.map(|met| met.is_some());
                 assert_eq!(said, Ok(share), "{what}: {read:?}");
             }
         }

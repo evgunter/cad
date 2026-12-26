@@ -25,16 +25,21 @@ use geom_core::{Decide, Point3, Real, UnitVec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, HalfEdgeKey};
+use crate::read_as::{AsStored, ReadAs};
 
 /// The direction the two planes that `edge` is the crossing of give it, up
-/// to sign; `None` for an edge described any other way.
-pub(crate) fn planes_direction<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<UnitVec3<T>> {
+/// to sign, as `A` takes the body; `None` for an edge described any other
+/// way.
+fn planes_direction<A: ReadAs<T>, T: Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<UnitVec3<A::At>> {
     let curve = body.edge(edge)?.certified()?;
     let EdgeDescription::Intersection { pair, .. } = curve.description() else {
         return None;
     };
     let normal = |key| match body.get_surface(key).ok()? {
-        geom::Surface::Plane { frame } => Some(frame.axis()),
+        geom::Surface::Plane { frame } => Some(A::vec(frame.axis())),
         _ => None,
     };
     let [a, b] = pair.keys();
@@ -53,9 +58,21 @@ fn ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<(Point3<T>, Point3<T>)
 /// its direction read off its two planes as well where it has them. `None`
 /// for an edge that is not straight, or that does not resolve.
 pub(crate) fn course<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
+    course_as::<AsStored, T>(body, edge)
+}
+
+/// [`course`], read as `A` takes the body.
+pub(crate) fn course_as<A: ReadAs<T>, T: Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<StraightEdge<A::At>> {
     body.edge(edge)?.certified()?.carrier().as_line()?;
-    let ends = ends(body, edge)?;
-    Some(geom_brep::line_through(planes_direction(body, edge), ends))
+    let (start, end) = ends(body, edge)?;
+    let along = planes_direction::<A, T>(body, edge);
+    Some(geom_brep::line_through(
+        along,
+        (A::point(start), A::point(end)),
+    ))
 }
 
 /// **The direction a straight edge leaves the start of its half-edge `he`
@@ -139,12 +156,16 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
         for (edge, _) in brick.edges() {
             let (a, b) = ends(&brick, edge).unwrap();
-            let dir = planes_direction(&brick, edge).expect("two planes cross at it");
+            let dir =
+                planes_direction::<AsStored, _>(&brick, edge).expect("two planes cross at it");
             assert!((b - a).cross(dir.get()).norm() < 1e-15, "{edge:?}");
         }
         let (pillow, _) = crate::tier3_tests::coplanar_pillow(tol);
         for (edge, _) in pillow.edges() {
-            assert!(planes_direction(&pillow, edge).is_none(), "{edge:?}");
+            assert!(
+                planes_direction::<AsStored, _>(&pillow, edge).is_none(),
+                "{edge:?}"
+            );
         }
     }
 }

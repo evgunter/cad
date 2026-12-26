@@ -354,6 +354,20 @@ fn a_question_of_two_ways_leaves_the_signs_shown() {
     assert_eq!(run(-1.0, 1.0), (false, Vec::new()));
 }
 
+/// **A question of two ways leaves a record that says which way it
+/// went.** A margin and its opposite are each shown one of the ways, and the
+/// two records part. Red where the first way's negative sign is left off.
+#[test]
+fn a_question_of_two_ways_says_which_way_it_went() {
+    let run = |m: f64| {
+        let bracket = Bracket::open();
+        let way = |m| proved(Asked::OneSided, Margin::of(m), "the other way is asked");
+        assert!(way(m) || way(-m));
+        bracket.finish()
+    };
+    assert_ne!(run(1.0), run(-1.0));
+}
+
 /// **A step the answer does not rest on leaves neither channel**; one it
 /// does rest on leaves both.
 #[test]

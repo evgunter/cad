@@ -169,8 +169,10 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
 /// **A box whose members pass the edge at its end reads no meeting**: rays at
 /// a sine of 0.01 to the edge, 3 ε off it, the middle passing 14 ε inside its
 /// start and the members, moved ±0.08 ε [`across`] the ray, 6 ε to 22 ε. The
-/// nearer ones graze the end. Red where the ends are asked at the box's one
-/// place.
+/// nearer ones graze the end and the farther meet the edge, so the box leaves
+/// its reading of the end undecided, and certifies nothing: an end marked where
+/// the ray passes it is no nearer than what a member inside it stands the edge
+/// for. Red where the ends are asked at the box's one place.
 #[test]
 fn a_box_with_members_at_the_edges_end_is_not_met() {
     let mut grazes = 0;
@@ -191,17 +193,17 @@ fn a_box_with_members_at_the_edges_end_is_not_met() {
             passes(&at, &ray, seed, band())
         };
         let half = 0.08 * ZERO;
-        grazes += usize::from(
-            matches!(said(half), Passes::End(_)) != matches!(said(-half), Passes::End(_)),
-        );
+        let ends = |x: f64| matches!(said(x), Passes::End(_));
+        let part = ends(half) != ends(-half);
+        grazes += usize::from(part);
         let zero = Interval::from_f64(0.0);
         let (ray, seed) = posed(&pose, [Interval::from_bounds(-half, half), zero, zero]);
         let frame = Bracket::open();
         let read = passes(&boxed, &ray, seed, band());
         let open = frame.finish().escalations.len();
         assert!(
-            open > 0 || matches!(read, Passes::End(_)),
-            "{name}: a box holding grazes of the end reads another answer, with nothing open"
+            open > 0 || !part && matches!(read, Passes::End(_)),
+            "{name}: a box whose members part at the end leaves nothing open"
         );
     }
     assert!(grazes >= 8, "{grazes} edges whose members part at the end");

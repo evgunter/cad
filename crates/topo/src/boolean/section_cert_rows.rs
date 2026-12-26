@@ -518,7 +518,7 @@ fn a_marched_witness_is_placed_padded() {
         ("marched", pad, band().zero() + 2.0 * pad),
         ("closed form", 0.0, band().zero()),
     ] {
-        let s = Section::Components {
+        let s: Section<f64> = Section::Components {
             parts: vec![Component {
                 unbounded: false,
                 essential_f: false,
@@ -1446,7 +1446,7 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
 /// pair).
 #[test]
 fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
-    let s = Section::Touch(Touch {
+    let s: Section<f64> = Section::Touch(Touch {
         name: geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
         at: p(0.0, 0.0, 1.0),
         apex: false,
@@ -1475,7 +1475,7 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
         SectionCertRead::ConeApexes.erased(),
         FanRead::ShareApex.erased(),
     ] {
-        let apex = Section::Touch(Touch {
+        let apex: Section<f64> = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
             apex: true,
@@ -1726,8 +1726,8 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
         &[],
         band(),
@@ -1947,8 +1947,8 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
         &[],
         band(),

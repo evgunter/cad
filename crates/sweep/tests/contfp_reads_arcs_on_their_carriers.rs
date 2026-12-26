@@ -142,10 +142,10 @@ fn the_d_rod_cap_holds_the_lune_point() {
 }
 
 /// The same question through the census, the public door that asks it:
-/// a brick standing on the D-rod's top cap over the lune. Its bottom
-/// vertices lie in the cap's plane and inside the cap, which is a
-/// contact the census must report; read from the vertex polygon they
-/// were outside the cap, and the body passed as a clean one.
+/// a brick standing on the D-rod's top cap over the lune. Its foot lies in
+/// the cap's plane and inside the cap, which is a contact the census must
+/// report; read from the vertex polygon it is outside the cap, and the
+/// body passes as a clean one.
 #[test]
 fn the_census_sees_a_brick_standing_in_the_lune() {
     let mut body = filleted_bored_d_rod();
@@ -161,16 +161,13 @@ fn the_census_sees_a_brick_standing_in_the_lune() {
             matches!(
                 e,
                 ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::VertexOnFace { face, .. },
+                    contact: topo::CensusContact::ConformalPatch { finding },
                     ..
-                } if *face == cap
+                } if [finding.pair.a, finding.pair.b].contains(&cap)
             )
         })
         .count();
-    assert_eq!(
-        on_cap, 4,
-        "each of the brick's four bottom vertices lies inside the cap: {errors:?}"
-    );
+    assert_eq!(on_cap, 1, "the brick's foot rests on the cap: {errors:?}");
 }
 
 /// A slot (two semicircular ends) and a rounded rectangle (four quarter
