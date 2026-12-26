@@ -5144,8 +5144,10 @@ failure-output = "immediate-final"
 #    0.42 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box
 # A conic face bitten by a pocket, cut on a hyperbola and on a parabola (hosted runner, alone):
 #    0.90 s  sweep::all reach_cone_split::a_pocket_across_the_arc_leaves_two_chords
+#    1.92 s  sweep::all a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search)) |
   (binary_id(sweep::all) & test(=reach_cone_split::a_pocket_across_the_arc_leaves_two_chords)) |
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
   (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |

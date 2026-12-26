@@ -1661,7 +1661,7 @@ fn tangent(
             Err(geom_brep::TangentLocusError::Escalated(margin)) => {
                 return Err(untouched(file, id, margin.reading()));
             }
-            Err(geom_brep::TangentLocusError::Unsupported { what }) => {
+            Err(geom_brep::TangentLocusError::Unsupported { what, .. }) => {
                 return Err(unbuilt(
                     file,
                     id,
