@@ -457,13 +457,71 @@ pub struct BooleanNaming {
     /// operand's carve of its discarded shells killed that held a
     /// `SplitEdge` record, A's then B's, in each operand's clone keys as
     /// [`Self::discards`] (`boolean::discard`'s `carved_lineage`). Only
-    /// the section path carves.
+    /// the section path carves. Where a cut fused its tool, B's holds each
+    /// piece that the fusing split off as well, under the edge it was split
+    /// from: the piece before it, or the tool's edge
+    /// ([`Self::operand_edge`] says the tool's edge of every one).
     pub carved_lineage: [BTreeMap<EdgeKey, EdgeKey>; 2],
     /// Where a cut read its tool as material (`crates/topo/README.md`,
-    /// `[topo.cut-material]`): the edges of B's clone along which the
-    /// tool's solids were fused, in B's clone keys. Each lies between
-    /// two faces of the tool that share no edge of it.
-    pub fused_seams: Vec<EdgeKey>,
+    /// `[topo.cut-material]`), what the fusing of the tool's solids made
+    /// of its edges; `None` where the tool was read as it stands. A key of
+    /// B's clone in any other field may be an edge that the fusing made, so
+    /// it is read by [`Self::operand_edge`].
+    pub fused_tool: Option<FusedTool>,
+}
+
+/// **Each edge that the fusing of a cut's tool made**, in B's clone keys,
+/// and what it is of the tool: every edge of the fused body that is none
+/// of the tool's own has an entry, one that no reading tells
+/// ([`FusedEdge::Unread`]) included. Empty where the solids fused with no
+/// edge made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedTool {
+    pub(super) edges: BTreeMap<EdgeKey, FusedEdge>,
+}
+
+/// What an edge that the fusing made is of the tool ([`FusedTool`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum FusedEdge {
+    /// A piece of this edge of the tool, running the same way.
+    Piece(EdgeKey),
+    /// [`OperandEdge::Seam`], with its sides.
+    Seam([Vec<FaceKey>; 2]),
+    /// [`OperandEdge::Unread`].
+    Unread,
+}
+
+/// What an edge of an operand's clone is of the operand
+/// ([`BooleanNaming::operand_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OperandEdge<'n> {
+    /// This edge of the operand, or a piece of it, running the same way.
+    Of(EdgeKey),
+    /// A seam along which a cut fused two of its tool's solids, between
+    /// faces that share no edge of the tool.
+    Seam {
+        /// The seam, by its own key in the clone.
+        seam: EdgeKey,
+        /// The tool's faces that the face on each side of it holds, the
+        /// side whose loop runs the seam as stored first.
+        sides: &'n [Vec<FaceKey>; 2],
+    },
+    /// An edge that the fusing made and that is neither: a join ran one of
+    /// the tool's edges and a seam together, and the edge kept the seam's
+    /// key.
+    Unread,
+}
+
+impl OperandEdge<'_> {
+    /// The operand's edge it is or is a piece of. `None` for an edge that
+    /// the fusing of the tool made of no one edge.
+    #[must_use]
+    pub fn of(self) -> Option<EdgeKey> {
+        match self {
+            Self::Of(edge) => Some(edge),
+            Self::Seam { .. } | Self::Unread => None,
+        }
+    }
 }
 
 impl Default for BooleanNaming {
@@ -503,12 +561,103 @@ impl Default for BooleanNaming {
             edge_joins: Default::default(),
             killed_lineage: Default::default(),
             carved_lineage: Default::default(),
-            fused_seams: Vec::new(),
+            fused_tool: None,
+        }
+    }
+}
+
+/// **The split hops a boolean's kills took out of the provenance**:
+/// edge → the edge it was split from, for each edge that bounded a
+/// face the boolean discarded and died with it, and each edge its
+/// output stage merged or joined away. A kill drops the edge's birth
+/// record, so a live piece split off a killed one has a lineage that
+/// stops at the killed key; the discard rows keep each such edge's
+/// chain ([`super::DiscardRow::boundary_chains`]) and the output stage
+/// its hop ([`BooleanNaming::killed_lineage`]), and these are its
+/// hops, with those of every edge an operand's carve killed
+/// ([`BooleanNaming::carved_lineage`]). `arena` holds the hops in
+/// result keys (the output stage's, and an operand's whose clone is the
+/// result arena); `graft_b` a grafted B's, in B's clone keys.
+#[derive(Clone, Debug, Default)]
+pub struct KilledSplits {
+    /// The hops in result keys.
+    pub arena: BTreeMap<EdgeKey, EdgeKey>,
+    /// A grafted B's, in B's clone keys.
+    pub graft_b: BTreeMap<EdgeKey, EdgeKey>,
+}
+
+impl KilledSplits {
+    /// The hops of the boolean that `naming` names.
+    #[must_use]
+    pub fn of(naming: &BooleanNaming) -> Self {
+        let mut out = Self::default();
+        for row in &naming.discards {
+            if let Some(hops) = out.space(naming, row.operand) {
+                for chain in &row.boundary_chains {
+                    for w in chain.windows(2) {
+                        hops.insert(w[0], w[1]);
+                    }
+                }
+            }
+        }
+        for (operand, carved) in Operand::BOTH.into_iter().zip(&naming.carved_lineage) {
+            if let Some(hops) = out.space(naming, operand) {
+                hops.extend(carved);
+            }
+        }
+        out.arena.extend(&naming.killed_lineage);
+        out
+    }
+
+    /// The hops of `operand`'s clone keys: the arena's where its clone
+    /// is the result arena, `graft_b` for a grafted B; `None` for an
+    /// absent operand.
+    fn space(
+        &mut self,
+        naming: &BooleanNaming,
+        operand: Operand,
+    ) -> Option<&mut BTreeMap<EdgeKey, EdgeKey>> {
+        match (operand, naming.a_keys, naming.b_keys) {
+            (Operand::A, OperandKeys::Direct, _) | (Operand::B, _, OperandKeys::Direct) => {
+                Some(&mut self.arena)
+            }
+            (Operand::B, _, OperandKeys::Grafted) => Some(&mut self.graft_b),
+            _ => None,
         }
     }
 }
 
 impl BooleanNaming {
+    /// **The one read of an operand's edge out of its clone's keys**: what
+    /// edge `edge` of `operand`'s clone is of the operand. A seam of a
+    /// fused tool may keep the key of the tool's edge it lies along, and is
+    /// no less a seam, so a key is asked here and never of the operand.
+    /// `edge` is an edge the reduction began with, and not a piece the
+    /// reduction split off one.
+    #[must_use]
+    pub fn operand_edge(&self, operand: Operand, edge: EdgeKey) -> OperandEdge<'_> {
+        match self.fused(operand, edge) {
+            None => OperandEdge::Of(edge),
+            Some(&FusedEdge::Piece(of)) => OperandEdge::Of(of),
+            Some(FusedEdge::Seam(sides)) => OperandEdge::Seam { seam: edge, sides },
+            Some(FusedEdge::Unread) => OperandEdge::Unread,
+        }
+    }
+
+    /// Whether the fusing of a cut's tool made `edge` of `operand`'s clone,
+    /// so that [`Self::operand_edge`] alone says what it is.
+    #[must_use]
+    pub fn made_by_fusing(&self, operand: Operand, edge: EdgeKey) -> bool {
+        self.fused(operand, edge).is_some()
+    }
+
+    fn fused(&self, operand: Operand, edge: EdgeKey) -> Option<&FusedEdge> {
+        match operand {
+            Operand::A => None,
+            Operand::B => self.fused_tool.as_ref()?.edges.get(&edge),
+        }
+    }
+
     /// **The one read of a result key back to its operand**: which
     /// operand the result key `k` belongs to, its key in that operand's
     /// space, and whether it was read back through the graft rows (`inv`,
@@ -1603,7 +1752,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         reduction_contacts,
         discards,
         carved_lineage: fin.carved_lineage,
-        fused_seams: Vec::new(),
+        fused_tool: None,
         substituted,
         uncut: Vec::new(),
         edge_classes,

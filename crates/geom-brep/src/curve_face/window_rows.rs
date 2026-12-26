@@ -1645,20 +1645,22 @@ fn each_window_source_holds_what_the_band_cannot_read() {
 }
 
 /// **A span starting just past a graze's reach, by a gap the band cannot
-/// read, is refused** (`reaches`, a gap in band reads in band): the
-/// unit circle's belly `3ε` under `z = 0`, read from `5ε` (the band's
-/// gap) and `ε/2` (its zero band) of arc past the reach the pose answers
-/// on the whole turn. Red where an overlap in either is read `Apart`: the
-/// span is then answered with no meeting.
+/// read, is refused by the arm** (`reaches`, a gap in band reads in band), and
+/// answered clear by the run's own heights ahead of it: the unit circle's
+/// belly `3ε` under `z = 0`, read from `5ε` (the band's gap) and `ε/2` (its
+/// zero band) of arc past the reach the pose answers on the whole turn. The
+/// arc past the reach stands past `Kε` of the plane at its start and climbs
+/// from there, so clear is right. Red where the arm reads an overlap in either
+/// `Apart`, or where the run is answered clear short of `Kε`.
 #[test]
-fn a_span_just_past_a_grazes_reach_is_refused() {
+fn a_span_just_past_a_grazes_reach_is_refused_by_the_arm_and_stands_clear() {
     let eps = 1e-9;
     let b = band(eps);
     let c = hanging(1.0, -3.0 * eps);
     let (window, _) = refused("belly", pose(&Span::new(&c, (0.0, PI)), &plane_z(), b));
     for gap in [5.0 * eps, 0.5 * eps] {
         let span = (window.1 + gap, PI);
-        let got = pose(&Span::new(&c, span), &plane_z(), b);
+        let got = super::pose::arm(&Span::new(&c, span), &plane_z(), b);
         assert!(
             got.is_err(),
             "a reach the band cannot call apart from the span by {gap:e}: {got:?}"
@@ -1669,11 +1671,17 @@ fn a_span_just_past_a_grazes_reach_is_refused() {
                 "the gap's refusal is in band: {got:?}"
             );
         }
+        assert!(c.eval(span.0).z.abs() > b.escalate(), "past the band");
+        let read = cross(&Span::new(&c, span), &plane_z(), b);
         assert!(
-            cross(&Span::new(&c, span), &plane_z(), b).is_err(),
-            "cross refuses it too, by {gap:e}"
+            matches!(&read, Ok(found) if matches!(found.pose, Pose::Apart)),
+            "clear by {gap:e}: {read:?}"
         );
     }
+    let short = (window.1 - 5e-6, PI);
+    assert!(c.eval(short.0).z.abs() < b.escalate(), "in the gap");
+    let read = cross(&Span::new(&c, short), &plane_z(), b);
+    assert!(read.is_err(), "short of the band's edge: {read:?}");
 }
 
 /// **A walk's refused piece holds what the band cannot read, `Kε` of arc
