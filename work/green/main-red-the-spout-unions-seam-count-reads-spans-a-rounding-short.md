@@ -2,8 +2,10 @@
 id: main-red-the-spout-unions-seam-count-reads-spans-a-rounding-short
 kind: issue
 title: main-red: the spout union's seam row counts ten section curves that end a rounding short of their domain
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
+pr: 11611
 priority: P2
 cost: E
 ---
@@ -42,3 +44,7 @@ red on purpose; that part is what no longer holds.
 
 Reproduce, 12 minutes:
 `cd demos/tour && cargo nextest run -E 'test(the_spout_unions_seams_run)'`.
+
+**Closed 2026-12-26.** The row counts a seam where an end of its span is a
+length short of its domain's, and pins (32, 8). It is
+`teapot::the_spouts_seams_run_from_their_whole_curves`.

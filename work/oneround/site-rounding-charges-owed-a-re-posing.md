@@ -114,6 +114,13 @@ re-posing that empties a file lowers or drops its row in the same change.
   and `window`'s polynomials read locally since PR 6525),
   `geom_brep::half_angle`,
   `geom_brep::chart_singularity`, `topo::sector_shape`.
+- `geom_brep::curve_pair::pose::Range::rootless` (PR 10651): whether two
+  circles, or a line and a circle, pass each other at their nearest by more
+  than the rounding of their radii. At the band there is no answer yet: a
+  lens thinner than the zero can be metres long, and is then two crossings
+  away from the touch, while a touch drawn exact is stored as a lens of its
+  rounding, whose roots stand micrometres off. A decision at the band needs
+  the touch as a fact that the sketch states.
 - `geom_brep::curve_pair::pose::Level::jet_at`: the level `X²/A² + Y²/B² − 1`
   is read exact by `pose::window` and by the coplanar subdivision. It
   charges nothing, but it is the same debt: it divides by the squared

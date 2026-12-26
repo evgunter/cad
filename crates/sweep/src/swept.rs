@@ -980,9 +980,8 @@ pub(crate) fn sketch_right_normal<T: Real>(stride: profile::Stride<T>) -> UnitVe
 /// radius included.
 ///
 /// The premise is that `radial` is a unit, which its type holds
-/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node.
-/// Where the placement is not rigid the door's own witness refuses
-/// typed.
+/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node. A
+/// placement is a rigid motion by its type.
 ///
 /// **Why they are stated.** A frame's axes are atoms to the symbolic
 /// tier, which does not know they are orthonormal, so the carrier at a
@@ -2761,7 +2760,7 @@ mod tests {
     /// The swept line sides of the table `[0, w] × [0, 1]`, validated:
     /// every side's stride is validation's mint (the axis wherever a
     /// component is proved zero as an expression).
-    fn validated_sides<T: Decide>(w: T) -> Vec<SweptSeg<T>> {
+    fn validated_sides<T: geom::StoresFoot>(w: T) -> Vec<SweptSeg<T>> {
         let z = T::zero();
         let lp = profile::test_support::bulge_loop(vec![
             (Point2::new(z, z), z),
@@ -2965,7 +2964,7 @@ mod tests {
     #[test]
     fn a_placed_lines_description_is_its_carrier_bit_for_bit_unplaced() {
         let tol = Tol::witness();
-        fn sides<T: Decide>(lit: impl Fn(f64) -> T) -> Vec<SweptSeg<T>> {
+        fn sides<T: geom::StoresFoot>(lit: impl Fn(f64) -> T) -> Vec<SweptSeg<T>> {
             let z = T::zero();
             let lp = profile::test_support::bulge_loop(
                 [(0.0, 0.0), (1.3, 0.2), (1.7, 1.1), (0.4, 1.9), (-0.3, 0.7)]
@@ -3352,7 +3351,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3366,7 +3365,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+                predicate: geom_brep::WedgeChartRead::Span.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3398,7 +3397,7 @@ pub(crate) mod undecided_fixtures {
         let value = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let straddle = geom_core::k_stats::straddle(
