@@ -34,12 +34,12 @@ Measured, placed obliquely: the torus neighbour (sign +1) at δ 3, 1 and
 
 ## Class
 
-The class of `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`:
+The class of `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`:
 two faces making one chord between points of their shared boundary,
 which no lane's own census sees. That item's chord joins two points of one
 chain (an ear); this one's joins points of two chains, the two rims the
 neighbour holds. It is not
-`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`,
+`work/tesslane/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`,
 whose four uses come from two topological edges between one vertex pair.
 
 ## What cures the walked face, and not this one
@@ -66,8 +66,8 @@ too.
 PR 7198 (TESSLIE, `tesslie/four-use-edge`) put one shared-side rule on
 every trimmed arm and a census where the patches join
 (`tessellate::joined`, `overused_side`), and closed
-`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`
-and `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`.
+`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`
+and `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`.
 The unsplit bored ball now refuses typed instead of answering a
 non-manifold `Ok`: `TessellateError::OverusedSide { uses: 4 }` at sign +1
 δ 3, 1, 0.3 and sign −1 δ 3, 1, 0.3, 0.1 (sign +1 is the torus
@@ -95,4 +95,4 @@ By `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md` (
 
 ## 2026-12-10 — the floor now covers line edges too (TESSLIE, `tesslie/tie-ids`)
 
-When this closed, `chords::coincident_end_floors` exempted two straight edges between one vertex pair, which kept chording to one segment of four triangles (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`); the sentence above held for the pair it cites, the torus face's seam curved and raised, not where both edges are lines. `tesslie/tie-ids` drops the exemption, so it now holds as written.
+When this closed, `chords::coincident_end_floors` exempted two straight edges between one vertex pair, which kept chording to one segment of four triangles (`work/tesslane/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`); the sentence above held for the pair it cites, the torus face's seam curved and raised, not where both edges are lines. `tesslie/tie-ids` drops the exemption, so it now holds as written.
