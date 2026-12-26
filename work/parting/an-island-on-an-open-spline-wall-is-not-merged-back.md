@@ -50,5 +50,6 @@ The witnesses, each back to the body with no cut:
   and by one circle, a lemon's spindle sheet, and the half-turned walls of a
   cylinder and of a ring.
 
-An island in a wall that closes its own whole turn stays, for another reason:
-`work/parting/an-island-of-a-whole-turn-wall-stays-because-the-walls-seam-refuses-its-run.md`.
+An island in a one-band wall that closes its own whole turn stays, for the
+reason `work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`
+gives: the wall's own seam refuses the run.
