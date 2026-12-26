@@ -428,15 +428,12 @@ impl<T: Decide> Piece<T> {
     }
 }
 
-/// Whether a walk decision definitely came out `sign`; an escalation
-/// keeps the piece open.
-fn surely<N: geom_core::decision::Names, T: Decide>(
-    name: N,
-    margin: T,
-    band: Band,
-    sign: Sign,
-) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(read) if read == sign)
+/// Whether a walk decision definitely came out positive; an escalation
+/// keeps the piece open, and so does a zero, so at `Sym` no proof of one is
+/// asked ([`Margin::zero_as_read`]).
+fn surely<N: geom_core::decision::Names, T: Decide>(name: N, margin: T, band: Band) -> bool {
+    let margin = Margin::of(margin).zero_as_read();
+    matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
 /// Whether a polish step that moves its point `moved` metres is taken:
@@ -491,7 +488,7 @@ fn within<N: geom_core::decision::Names, T: Decide>(row: N, margin: T, band: Ban
 /// can cost an answer and cannot make a wrong one.
 fn stops<T: Decide>(reach: T, floor: T, band: Band) -> bool {
     (geom_core::is_finite_length(floor) && within(PairWalkRead::Piece, reach - floor, band))
-        || !surely(PairWalkRead::Piece, reach, band, Sign::Positive)
+        || !surely(PairWalkRead::Piece, reach, band)
 }
 
 /// The middle of the first piece of each run `q` may rest on
@@ -544,7 +541,7 @@ fn near_runs<T: Decide>(
         span.speed_sup(),
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
-            let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);
+            let clear = surely(PairWalkRead::FootClear, floor, band);
             if !clear && !within(PairWalkRead::FootPiece, p.reach, band) {
                 return PieceStep::Halve;
             }
@@ -960,7 +957,7 @@ fn pieces_apart<T: Decide>(
     let ((qa, da), (qb, db)) = (a.curve().ders1(pa.mid()), b.curve().ders1(pb.mid()));
     let gap = qa - qb;
     let dist = gap.norm();
-    let clear = |bound: T| surely(PairWalkRead::Clear, bound, band, Sign::Positive);
+    let clear = |bound: T| surely(PairWalkRead::Clear, bound, band);
     if clear(dist - a.reach(pa) - b.reach(pb)) {
         return true;
     }

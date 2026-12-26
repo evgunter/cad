@@ -1066,6 +1066,10 @@ impl<T: Decide> Decide for Sym<T> {
         self.decide_noted(super::Asks::HullBound, against.into())
     }
 
+    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::ZeroAsRead, against.into())
+    }
+
     fn undecided_between(ends: (f64, f64), against: Against) -> Indeterminate {
         let undecided = T::undecided_between(ends, against);
         super::note_undecided_between(ends, T::WITNESS, undecided)
