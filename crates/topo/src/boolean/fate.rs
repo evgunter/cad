@@ -239,7 +239,7 @@ impl FateCuts {
 
     /// Whether the cut broke an edge at `v` of `operand`'s clone
     /// ([`Self::broken`]).
-    pub(crate) fn is_broken_at(&self, operand: Operand, v: VertexKey) -> bool {
+    pub(in crate::boolean) fn is_broken_at(&self, operand: Operand, v: VertexKey) -> bool {
         self.broken.contains(&(operand, v))
     }
 
@@ -1435,7 +1435,7 @@ struct Run<T: Decide> {
 impl<T: Decide> Run<T> {
     /// Whether it lies along a line, which alone is read at a point inside it.
     fn is_line(&self) -> bool {
-        matches!(self.curve.carrier(), geom::Curve3::Line(_))
+        self.curve.carrier().as_line().is_some()
     }
 
     /// The direction from its end `1 - toward` to its end `toward`, for a line.
@@ -1527,10 +1527,11 @@ fn part<T: Decide>(
             if known.into_iter().any(|known| meet(known, ws)) {
                 continue;
             }
-            let geom::Curve3::Line(line) = *run.curve.carrier() else {
+            let Some(line) = run.curve.carrier().as_line() else {
                 unreachable!("a run that is no line has no others")
             };
             let off = Margin::of(line.distance_within(p, run.over));
+            // question-mark: not-a-search — every other edge's end is read, on the line or off it.
             if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero
                 || !run.short_of(p, 0, band)?
                 || !run.short_of(p, 1, band)?
@@ -1541,6 +1542,7 @@ fn part<T: Decide>(
             let mut same = false;
             for (i, (_, q)) in stops.iter().enumerate() {
                 let past = Margin::of((p - *q).dot(run.dir(1)));
+                // question-mark: which — two stops in order: which of them the end falls before.
                 match crate::validate::decide(FateRead::RunEnd, past, band)? {
                     Sign::Positive => {}
                     Sign::Zero => {
@@ -1611,7 +1613,7 @@ fn back_to<T: Decide>(
     let desync = || BooleanError::JoinDesync {
         what: "a fate cut's piece does not walk",
     };
-    let geom::Curve3::Line(line) = *run.curve.carrier() else {
+    let Some(line) = run.curve.carrier().as_line() else {
         return Ok(false);
     };
     let mut at = h;
@@ -1635,6 +1637,7 @@ fn back_to<T: Decide>(
             .and_then(|v| body.get_point(v.point))
             .ok_or_else(desync)?;
         let off = Margin::of(line.distance(*p));
+        // question-mark: not-a-search — a walk: every vertex up to the end has to stand on the line.
         if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero {
             return Ok(false);
         }
@@ -1732,8 +1735,10 @@ fn lay<T: Decide>(
                 found[from] = Some(Leaves::Read(here));
                 break;
             };
+            // question-mark: not-a-search — the walk goes on from this vertex only where it is short.
             let past = !ended(v) && !run.short_of(point(v)?, toward, band)?;
             let end = &run.owed.ends[toward];
+            // question-mark: not-a-search — how the walk ends here: the edge is laid either way.
             if past && !back_to(body, h, end, (run, from == first), band)? {
                 // The corner on the left of `h` at this end: a corner is named
                 // by the half-edge that leaves it.
