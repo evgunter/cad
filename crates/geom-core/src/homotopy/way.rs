@@ -80,6 +80,12 @@ const ROOM: f64 = 1.1;
 // work-bound: construction — a wider enclosure of the same solution
 const TIGHTENINGS: usize = 8;
 
+/// How often a recorded piece is halved over a box of values. A piece was
+/// proved about as long as it could be for one set of values, and a box of
+/// them leaves less room.
+// work-bound: construction — `NotHeld::TooWide`
+const HALVINGS: usize = 4;
+
 /// A stretch of the way, by shares of it, with the free unknowns proposed
 /// at its two ends.
 #[derive(Clone, Debug)]
@@ -97,6 +103,25 @@ impl Piece {
         let middle = bracket_mid((self.from, self.to));
         let apart = |a: f64, b: f64| if a == b { 0.0 } else { (a - b).next_up() };
         (middle, apart(middle, self.from).max(apart(self.to, middle)))
+    }
+
+    /// The two halves of the piece, on its own chord.
+    fn halves(&self) -> [Piece; 2] {
+        let middle = self.span().0;
+        let there = self.at(middle);
+        let first = Piece {
+            from: self.from,
+            to: middle,
+            start: self.start.clone(),
+            end: there.clone(),
+        };
+        let second = Piece {
+            from: middle,
+            to: self.to,
+            start: there,
+            end: self.end.clone(),
+        };
+        [first, second]
     }
 
     /// The point of the chord at `share`.
@@ -448,6 +473,20 @@ impl Way<'_> {
             z = settled(&bend, &start, &least, &e)?;
         }
         None
+    }
+
+    /// The exit of a recorded piece over a box of values, proved whole or in
+    /// halves; or the share from which it is not.
+    fn carry_over(&self, piece: &Piece, entry: &[f64], halvings: usize) -> Result<Vec<f64>, f64> {
+        if let Some(proved) = self.carry(piece, entry) {
+            return Ok(proved.exit);
+        }
+        if halvings == 0 {
+            return Err(piece.from);
+        }
+        let [first, second] = piece.halves();
+        let between = self.carry_over(&first, entry, halvings - 1)?;
+        self.carry_over(&second, &between, halvings - 1)
     }
 
     /// `|Y·H|` on the chord, over the piece, rounded up. It is worked out
@@ -829,10 +868,9 @@ pub(super) fn over(solution: &Solution, values: &[Interval]) -> Result<Over, Not
     let mut entry = vec![0.0; solution.free.len()];
     let mut end: &[f64] = &[];
     for piece in solution.pieces.iter() {
-        let Some(proved) = way.carry(piece, &entry) else {
-            return Err(NotHeld::TooWide { share: piece.from });
-        };
-        entry = proved.exit;
+        entry = way
+            .carry_over(piece, &entry, HALVINGS)
+            .map_err(|share| NotHeld::TooWide { share })?;
         end = &piece.end;
     }
     let held = way.places(1.0, end, &entry);
@@ -1371,8 +1409,7 @@ mod tests {
             panic!("{wide:?}");
         };
         let first = solution.pieces.first().unwrap();
-        assert!(share >= first.to, "{share}");
-        assert!(solution.pieces.iter().any(|p| p.from == share));
+        assert!(share >= first.to && share < 1.0, "{share}");
     }
 
     /// Pieces lengthen again once a hard place is passed: `x` here turns

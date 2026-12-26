@@ -400,6 +400,15 @@ fn a_box_of_values_holds_every_member() {
             );
         }
     }
+    // Here a piece is so long that it holds the one way and no wider box.
+    let from = [2.840996506467838, 6.0568783952790755, 3.8291258857246815];
+    let to = [1.4343612195893054, 5.168432677611597, 4.6434017053741865];
+    let start = Start {
+        unknowns: &apex_at(from, 1.0),
+        values: &from,
+    };
+    let solution = system.solve(&start, &to, ONE).unwrap();
+    assert!(solution.over(&hold(&to, 1e-7)).is_ok());
     let (from, to) = ([6.0, 5.0, 5.0], [9.0, 5.0, 5.0]);
     let witness = Start {
         unknowns: &[3.0, 4.0],
