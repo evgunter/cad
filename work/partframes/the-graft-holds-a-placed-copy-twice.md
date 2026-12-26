@@ -33,3 +33,15 @@ image that the pieces read through their motions would not give.
 ## Moved to PARTFRAMES (2026-11-21)
 
 Moved from `work/onehome/` by `git mv`, id and body unchanged (Ev, PR 7282: stage 2 split off); it is decided when stage 2 is planned. Priced `M`.
+
+## Read 2026-12-26 (nothing run)
+
+Is it still held twice? Yes, under other names. The `⊔`'s wiring
+(`eval/wire.rs`) puts the fused leaf in its payload and `super::Pieces { by,
+pieces }` in its carry, and `distribute::assembled` collects `Piece`s beside a
+`topo::Assembling` it grafts into.
+`topo::boolean::graft_placed` is gone. The editor's door is `Framed::graft_into`
+(`eval/framed.rs`), over `Assembling::graft_finished` and `graft_leaf`. Its doc
+says "The image is the aggregate's data", and the aggregate's own finish decides
+over that image. So today the fused body is more than a cache: its verdict is
+read from the moved images, which is what the last sentence above warns of.

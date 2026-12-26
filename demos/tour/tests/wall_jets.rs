@@ -1,5 +1,4 @@
-//! **The tour's rational walls against themselves**
-//! (`work/clear/rect-jet-forms-the-rational-derivative-in-the-absolute-frame.md`):
+//! **The tour's rational walls against themselves**:
 //! `lily_leaf_a`'s lens blade and the rim-tangent loft are lofted and swept
 //! over rational section arcs, so the injectivity question's monotone
 //! arm reads each wall through a rational net's derivative over a cell
@@ -214,10 +213,8 @@ fn the_lily_blade_moved_off_the_origin_reads_its_walls_alike() {
 
 /// **The whole bodies**, reported: `lily_leaf_a` and the rim-tangent loft, each
 /// against itself at the default budget, at `f64` (neither builds at
-/// `Interval`, as the wall rows say). A report for the injectivity price
-/// row (`work/clear/injectivity-price-on-tour-lofts-exceeds-the-pair-budget.md`),
-/// which owns the verdicts: it asserts nothing and prints the verdict, the
-/// pair count and the time.
+/// `Interval`, as the wall rows say). It asserts nothing and prints the
+/// verdict, the pair count and the time.
 ///
 /// `cd demos/tour && cargo nextest run --cargo-profile ci-tour --run-ignored only
 /// wall_jets::whole_bodies --no-capture`

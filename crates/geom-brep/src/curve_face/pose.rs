@@ -712,7 +712,7 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -3144,10 +3144,15 @@ pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
             Sign::Negative => Err(PoseRefusal::Fault("a norm read a negative offset")),
         };
     }
-    let deviation = door::meridian(
-        circle,
-        (t_center, t_axis.get(), major_radius, minor_radius),
-        &axes,
+    let deviation = door::meridian_deviation(
+        circle.axis(),
+        circle.radius(),
+        axes.w_perp,
+        axes.offset,
+        axes.h0,
+        t_axis.get(),
+        major_radius,
+        minor_radius,
     );
     let read = geom_core::k_stats::decide_reported(meridian, Margin::of(deviation), band)
         .map_err(|e| PoseRefusal::in_band(PoseRung::Meridian)(N::erase(e)))?;

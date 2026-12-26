@@ -1320,7 +1320,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal, TurnUnread};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1344,10 +1344,22 @@ fn select_refusal_tags_are_stable() {
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::LeanUnread {
-            name,
+            name: name.clone(),
             error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
         }),
         "lean_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::TurnUnread {
+            name,
+            others: 0,
+            error: TurnUnread::Unclassed,
+        }),
+        "turn_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::NoTurnAsked),
+        "no_turn_asked"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::NotAPlane {
@@ -2186,19 +2198,21 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' three arms, by construction: none is reachable
-/// from Python.
+/// The STL writers' arms, by construction: all but
+/// `degenerate_triangle` are unreachable from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` needs a mesh that broke its own contract, and
-/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
-/// and are driven through the real doors in `tests/test_mesh.py`.
+/// `no_triangles` needs a body with no faces (the typed empty body hands
+/// out no `Body` to tessellate), and `too_many_triangles` needs more than
+/// `u32::MAX` facets. `degenerate_triangle` and the two OPTION refusals
+/// are driven through the real doors in `tests/test_mesh.py`.
 #[test]
-fn the_stl_writers_arms_are_construction_only() {
+fn the_stl_writers_arms_have_their_tags() {
     use crate::tags::stl_error_tag;
     use pncad::stl::StlError;
 
+    assert_eq!(stl_error_tag(&StlError::NoTriangles), "no_triangles");
     assert_eq!(
         stl_error_tag(&StlError::DegenerateTriangle {
             triangle: [0, 1, 2]
@@ -7739,7 +7753,7 @@ fn the_errors_mint_reader_keys_a_trait_item_by_its_trait() {
 /// It is not repaired here because [`item_body`] is
 /// [`test_utils::source`]'s and shared: teaching it where an `impl`
 /// head ends is a widening of that module's grammar, which is a filed
-/// row (`work/census/item-body-takes-a-const-generic-brace-for-an-item-body.md`)
+/// row (`work/ciw/item-body-takes-a-const-generic-brace-for-an-item-body.md`)
 /// and not this census's to take. The sibling census
 /// `crates/test-utils/tests/hand_written_impl_census.rs` reads the
 /// same helper the same way and carries the same exposure.
