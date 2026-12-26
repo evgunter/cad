@@ -128,8 +128,8 @@ impl std::error::Error for LeanUnread {}
 ///
 /// # Errors
 ///
-/// [`LeanUnread`]: a spindle or a spline face, whose normal nothing here
-/// bounds, and a face with no cover.
+/// [`LeanUnread`]: a spheroid, spindle or spline face, whose normal
+/// nothing here bounds, and a face with no cover.
 ///
 /// # Panics
 ///
@@ -277,7 +277,10 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 major: ring.major_radius(),
                 minor: ring.minor_radius(),
             },
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
         })
     }
 

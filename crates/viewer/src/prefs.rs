@@ -611,7 +611,9 @@ impl PrefsStore for Absent {
 /// The native store: one TOML file under the user's config directory.
 #[cfg(not(target_family = "wasm"))]
 pub mod file {
-    use std::path::PathBuf;
+    use std::io::Write as _;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{PrefsStore, StoreError, Unusable};
 
@@ -702,6 +704,42 @@ pub mod file {
         }
     }
 
+    /// Writes `bytes` at `path` whole: into a temporary file in the
+    /// same folder, flushed to disk, then renamed onto `path`. A write
+    /// that fails at any step leaves the file there before as it was,
+    /// and removes its temporary. Where `path` is a link to a file, the
+    /// file it names is the one replaced, and the link stays.
+    fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let target = match std::fs::canonicalize(path) {
+            Ok(target) => target,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => path.to_path_buf(),
+            Err(e) => return Err(e),
+        };
+        // Named apart from the target, whose own name may leave no room
+        // for a longer one.
+        let tmp = target.with_file_name(format!(
+            ".pncad-{}.{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let written = (|| {
+            {
+                // Closed at the block's end, before the rename.
+                let mut file = std::fs::File::create(&tmp)?;
+                file.write_all(bytes)?;
+                file.sync_all()?;
+            }
+            std::fs::rename(&tmp, &target)
+        })();
+        if written.is_err() {
+            // The write's own refusal is the one reported; removing the
+            // temporary is owed besides.
+            let _ = std::fs::remove_file(&tmp);
+        }
+        written
+    }
+
     impl PrefsStore for FileStore {
         fn load(&self) -> Result<Option<String>, StoreError> {
             let Some(path) = &self.path else {
@@ -729,7 +767,7 @@ pub mod file {
                     because: e.to_string(),
                 })?;
             }
-            std::fs::write(path, document).map_err(|e| StoreError {
+            write_whole(path, document.as_bytes()).map_err(|e| StoreError {
                 doing: self.doing.write,
                 because: format!("{}: {e}", path.display()),
             })

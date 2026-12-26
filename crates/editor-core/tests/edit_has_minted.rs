@@ -1,26 +1,22 @@
 //! **`Doc::has_minted` — the mint log's one reading of a node id.**
 //!
-//! `crates/editor-core/IDENTITY.md` DI1 rules that a layer-3 hold of a
-//! `RecipeNodeId` carries the id plus the history entry that minted
-//! it, and that the entry is computed by walking up the history until
-//! the document no longer holds the id. The walk is VIEW's; the reading
-//! it walks on is this crate's, and `Doc::has_minted` is it.
+//! `crates/editor-core/IDENTITY.md` DI1 has every holder of a
+//! `RecipeNodeId` keep the bare id and ask the document in hand: an id
+//! the mint log does not hold is foreign (`Doc::has_minted`), and one
+//! it holds that is not live is deleted (`Doc::node`).
 //!
-//! The rows below are the four facts that walk rests on:
+//! The rows below are the four facts that rule rests on:
 //!
-//! - a fresh document has minted NOTHING, so the walk's predicate is
-//!   false at the root of a history that starts empty;
+//! - a fresh document has minted NOTHING, so every id is foreign to it;
 //! - an insert mints one id and the predicate turns true for it, and
-//!   stays false for the id the next insert would mint — which is what
-//!   makes the walk's step a decision rather than a guess;
+//!   stays false for the id the next insert would mint;
 //! - a DELETE does not move it back: ids are never reused (spec D3;
 //!   the mint log keeps a deleted node's id), so the predicate answers
-//!   minting and not liveness, and a walk that read it as liveness
-//!   would be reading the wrong question;
+//!   minting and not liveness;
 //! - a save/load round trip preserves it, because the mint is part of
 //!   the document VALUE (ASM-1 D-3: it is in the content pin's
-//!   preimage) — a history entry reconstituted from a file answers
-//!   the walk the same way the entry in memory did.
+//!   preimage) — a document read from a file answers as the one in
+//!   memory did.
 //!
 //! What these rows do NOT pin: the mint log's own layout. A test that
 //! read it would be asserting from beside the predicate rather than
@@ -94,7 +90,7 @@ fn an_insert_mints_that_id_and_not_the_next_one() {
 
 /// Row 3 — a delete does not un-mint. The node is gone from
 /// `Doc::node` and the id stays minted, which is the divide DI1's
-/// rule spells as two questions: descent, then liveness.
+/// rule spells as two questions: minted here, then live.
 #[test]
 fn a_delete_leaves_the_id_minted() {
     let doc = fresh("has-minted-delete");
@@ -122,8 +118,8 @@ fn a_delete_leaves_the_id_minted() {
 }
 
 /// Row 4 — the mint is part of the value, so it survives a save
-/// and a load: a history entry rebuilt from a file answers the walk
-/// exactly as the entry in memory did. The deleted id is the sharp
+/// and a load: a document read from a file answers exactly as the one
+/// in memory did. The deleted id is the sharp
 /// case, because nothing in the loaded document's node map names it.
 #[test]
 fn the_answer_survives_a_save_load_round_trip() {
