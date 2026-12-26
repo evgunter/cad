@@ -230,17 +230,21 @@ could stand is built over all the sections, and finished, and the first
 that does is named; where none does, none is.
 
 **Beside a vertex, an edge is left whole with its class open only where
-nothing there is larger than the band.** A wall that comes to a point is
-as narrow as one likes beside it, so the reading goes on toward the vertex
-until the corner's sign is told or the walls are within the band of each
-other. A fold that is told is refused however close it is. A turn whose
-kind is not told refuses as undecided (`LoftError::TurnUndecided`), but
-where the wall is decided to lie within the band of the edge all the way
-to its point. A flat turn is cut where the last piece is then a crease by
-itself. Today, with the lean the sine between the two walls at the point:
-a fold is told from a lean of about ten times ε, under which the walls
-pass each other by half the lean squared, and a flat turn is cut from a
-lean of about a thousand.
+nothing there is larger than the band.** Two lengths say so, and either is
+enough. One is how far the stretch lasts: what lies within ε of the
+vertex, measured along the edge, is the vertex's and not the edge's
+(`crates/geom-brep/README.md`, C7), so a turn there is no turn of the
+edge, however the walls stand. The other is how far apart the walls are:
+a wall that comes to a point is as narrow as one likes beside it, so the
+reading goes on toward the vertex until the corner's sign is told or the
+walls are within the band of each other. Past both, a fold that is told is
+refused, and a turn whose kind is not told refuses as undecided
+(`LoftError::TurnUndecided`), but where the wall is decided to lie within
+the band of the edge all the way to its point. A flat turn is cut where the
+last piece is then a crease by itself. Today, with the lean the sine
+between the two walls at the point: a fold is told from a lean of about
+ten times ε, under which the walls pass each other by half the lean
+squared, and a flat turn is cut from a lean of about a thousand.
 
 **Which edges can turn follows from the match.** A seam turns where the
 two ways its walls leave it, read level, change sides going up.

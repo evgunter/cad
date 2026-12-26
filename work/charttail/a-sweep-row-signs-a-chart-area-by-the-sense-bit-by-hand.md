@@ -2,10 +2,11 @@
 id: a-sweep-row-signs-a-chart-area-by-the-sense-bit-by-hand
 kind: issue
 title: sweep's a_loops_lift_runs_through_its_poles signs a chart area by the sense bit by hand; the rule's home is geom_brep::PolygonOrientation
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P4
 cost: C
+branch: embedsmooth/quick-embedbudget
 ---
 
 

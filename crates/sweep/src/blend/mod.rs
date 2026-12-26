@@ -428,7 +428,8 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Normal
+            geom_brep::WedgeRung::Kind(_)
+            | geom_brep::WedgeRung::Normal
             | geom_brep::WedgeRung::Image
             | geom_brep::WedgeRung::Span
             | geom_brep::WedgeRung::Wedge
@@ -446,7 +447,8 @@ impl BlendDecision {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
             geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
-            geom_brep::MustCarryRung::Span => Self::ContactSpan,
+            // A limit of the kernel either way, whose question is the contact's.
+            geom_brep::MustCarryRung::Span | geom_brep::MustCarryRung::Kind(_) => Self::ContactSpan,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -3198,6 +3200,17 @@ impl BlendError {
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
+            } if let geom_brep::WedgeRung::Kind(kind) = escalation.rung() => write!(
+                f,
+                "{} is not read yet: one of its faces is on a {}, whose curvature the kernel \
+                 does not read. {}",
+                BlendDecision::of_wedge(escalation.rung()).subject(),
+                kind.word(),
+                geom_core::NOT_YET_ENDING
+            ),
+            Self::WedgeUnsettled {
+                wedge: UnsettledWedge::InBand(escalation),
+                ..
             } => {
                 let diag = escalation.diag();
                 let decision = BlendDecision::of_wedge(escalation.rung());
@@ -3948,6 +3961,18 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
                 wedge: UnsettledWedge::Lamina,
+            },
+            BlendError::WedgeUnsettled {
+                edge: EdgeKey::default(),
+                wedge: UnsettledWedge::InBand(geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Kind(geom::SurfaceKind::Spheroid),
+                    Indeterminate {
+                        margin: MarginDiag::INVALID,
+                        band: Band::new(1e-9, 1e-8).expect("a band"),
+                        predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+                        terminal_sliver: false,
+                    },
+                )),
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
