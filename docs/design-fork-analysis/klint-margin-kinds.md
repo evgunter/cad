@@ -9,3 +9,5 @@ Drawn 2026-12-26 from /dev/urandom at dispatch. Protocol: e4f7f90fbdb.
 
 - First report, tokens: A 196284, B 247332, C 133091.
 - Round 2 (2026-12-26): each designer shown all three first reports, by label, with one statement of what differs.
+- Round 2: all three agree (floor at zero; no kind, no column). A and C moved to B, B moved from padding the band to flooring.
+- Tokens as the harness reported at the end of round 2: A 236830, B 280828, C 153147.
