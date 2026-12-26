@@ -3312,11 +3312,12 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// carries its arc with that evidence of lying on both surfaces
 /// ([`SplineArc::of_section`]), which the ring lane's closing reads.
 ///
-/// **On a screw's wall cut square to its axis** the chord is a row of the
-/// wall's chart, and is stated as that row on its carrier's own parameter
-/// ([`geom_brep::screw_stand`]), so its certificate reads the row and no
-/// turn of the wall. Its carrier is that whole row, uncut: the row's own
-/// knots are what the certificate compares.
+/// **On a screw's wall cut square to its axis, or by a cylinder about it,**
+/// the chord is a line of the wall's chart, and is stated as that line on its
+/// carrier's own parameter ([`geom_brep::CarriedComponent::chart_line`]), so
+/// its certificate reads the line and no turn of the wall. Its carrier is
+/// that whole line, uncut: the line's own knots are what the certificate
+/// compares.
 ///
 /// *But for a net on a spline wall*, whose chord holds the net cut to its
 /// span ([`cut_arc`]): an edge's own proof there and its image on the
@@ -3464,22 +3465,26 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let undescribed = |_| invariant("a carried chord's surface is not described");
     let mine = body.get_surface(own).map_err(undescribed)?;
     let theirs = ctx.partner.described().map_err(undescribed)?;
-    // The row of a screw's wall that its section by a square plane is, and
-    // whether the wall is the divided face's.
-    let mut row = None;
-    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
-        use geom_brep::screw_stand::{ScrewStand, screw_stand};
-        match screw_stand(wall, plane, band) {
-            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
-            Some(Err(diag)) => return Err(escalated(diag)),
-            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses)) | None => {}
-        }
-    }
-    // A site that stands on the end of the row that its chord runs from,
+    // The line of a screw's wall's chart that the component is, and whether
+    // the wall is the divided face's.
+    let line = (component.chart_line())
+        .map(|(fixed, at)| {
+            let on_own = mine.screw().is_some();
+            if !on_own && theirs.screw().is_none() {
+                return Err(invariant(
+                    "a section known as a line of a chart is on no screw's wall",
+                ));
+            }
+            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — where the line
+            // stands on the chart, as the section's own march-free certificate holds it
+            Ok((on_own, fixed, T::from_f64(at)))
+        })
+        .transpose()?;
+    // A site that stands on the end of the line that its chord runs from,
     // or to, is that end: a foot is read to rounding, and the wall's
     // boundary is met at its own parameter.
-    let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
-        if row.is_none() {
+    let line_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
+        if line.is_none() {
             return Ok(t);
         }
         let off = Margin::norm3(p - carrier.eval(end));
@@ -3489,7 +3494,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             Sign::Positive | Sign::Negative => t,
         })
     };
-    let (t1, t2) = (row_end(p1, t1, start)?, row_end(p2, t2, stop)?);
+    let (t1, t2) = (line_end(p1, t1, start)?, line_end(p2, t2, stop)?);
     // The travel in parameter, metered by the carrier's speed at the
     // chord's start. Only its sign is consumed, and the margin's sign is
     // the travel's own (the speed is positive): the point speed sets only
@@ -3529,7 +3534,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         .into_iter()
         .any(|s| matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)));
     let carrier = match carrier {
-        geom::Curve3::Nurbs(net) if spline_wall && row.is_none() => {
+        geom::Curve3::Nurbs(net) if spline_wall && line.is_none() => {
             geom::Curve3::Nurbs(std::sync::Arc::new(cut_arc(net, span).ok_or(invariant(
                 "a carried chord's arc could not be cut from its component's carrier",
             ))?))
@@ -3549,11 +3554,18 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             k
         }
     };
-    let description = match row {
-        // The wall's own chart states it, and no slot of the plane's.
-        Some((on_own, v)) => geom_brep::EdgeDescriptionSpec::chart_image(
+    let description = match line {
+        // The wall's own chart states it, and no slot of the partner's.
+        Some((on_own, fixed, at)) => geom_brep::EdgeDescriptionSpec::chart_image(
             if on_own { own } else { partner() },
-            geom_brep::Pcurve::iso_row(v, (t1, t2), (t_start, t_end)),
+            match fixed {
+                geom_brep::ssi::ChartAxis::V => {
+                    geom_brep::Pcurve::iso_row(at, (t1, t2), (t_start, t_end))
+                }
+                geom_brep::ssi::ChartAxis::U => {
+                    geom_brep::Pcurve::iso_column(at, (t1, t2), (t_start, t_end))
+                }
+            },
         ),
         None => geom_brep::EdgeDescriptionSpec::Intersection {
             pair: geom_brep::SurfacePair::new(own, partner()),
@@ -4374,7 +4386,15 @@ fn run_loop_arcs<T: Decide>(
             continue;
         };
         let arc = match (carrier, curve.carrier()) {
-            (_, geom::Curve3::Nurbs(_)) => SplineArc::of_edge(curve, own).map(LoopArc::Spline),
+            (_, geom::Curve3::Nurbs(_)) => SplineArc::of_edge(curve, own)
+                .or_else(|| match curve.description() {
+                    geom_brep::EdgeDescription::Chart(row) => {
+                        let wall = body.get_surface(row.surface).ok()?;
+                        SplineArc::of_column(curve, wall, surface, band)
+                    }
+                    _ => None,
+                })
+                .map(LoopArc::Spline),
             (Carrier::Wall(_), _) => None,
             (Carrier::Quadric(quadric), _) => {
                 quadric_loop_arc(quadric, curve.carrier(), curve.params(), band)

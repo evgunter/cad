@@ -251,6 +251,9 @@ fn exact_face_cells(bounds: FaceCutBounds, perimeter: f64) -> CellsRun {
     }
 }
 
+/// A rectangle of a chart, as `(u0, u1, v0, v1)`.
+type ChartRectangle = (f64, f64, f64, f64);
+
 /// **A rectangle of a screw's wall, measured from its flat section**
 /// ([`crate::ScrewNet::measure`]): the numbers that
 /// [`nurbs_patch_face_rounds`] would read off the net, under the same pads
@@ -274,11 +277,33 @@ impl ScrewPatch {
         boundary_defect: f64,
         centre: Option<geom_core::Point3<Interval>>,
     ) -> Option<Self> {
-        let read = net.measure((u0, u1), (v0, v1), centre)?;
+        let whole = [(true, (u0, u1, v0, v1))];
+        Self::stepped(net, &whole, perimeter, boundary_defect, centre)
+    }
+
+    /// [`Self::new`] for a region that is the sum of `parts`, each a
+    /// rectangle taken (`true`) or given back.
+    #[must_use]
+    pub fn stepped(
+        net: &crate::ScrewNet,
+        parts: &[(bool, ChartRectangle)],
+        perimeter: f64,
+        boundary_defect: f64,
+        centre: Option<geom_core::Point3<Interval>>,
+    ) -> Option<Self> {
+        let (mut flux, mut area) = (Interval::zero(), Interval::zero());
+        let mut reach = 0.0_f64;
+        for &(taken, (u0, u1, v0, v1)) in parts {
+            let read = net.measure((u0, u1), (v0, v1), centre)?;
+            let signed = |x: Interval| if taken { x } else { -x };
+            flux = flux + signed(read.flux);
+            area = area + signed(read.area);
+            reach = reach.max(read.reach);
+        }
         Some(Self {
             bounds: FaceCutBounds {
-                flux: widen(read.flux, boundary_defect * read.reach),
-                area: widen(read.area, boundary_defect),
+                flux: widen(flux, boundary_defect * reach),
+                area: widen(area, boundary_defect),
             },
             perimeter,
         })

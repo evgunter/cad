@@ -214,10 +214,22 @@ pub struct SplineImplicitPose<T: Real> {
     /// The boundary pass the classification ran (stage 2), carried to
     /// the whole reading so it runs once.
     pass: Option<std::sync::Arc<(crate::ssi::PassKey, BoundaryPass<[f64; 2]>)>>,
-    /// The row of a screw's wall that the classification decided is the
-    /// whole section, and the end of the chart that it is, if one
-    /// ([`ScrewStand::Row`]).
-    row: Option<(T, Option<crate::ssi::ChartEnd>)>,
+    /// The lines of a screw's wall's chart that the classification decided
+    /// are the whole section ([`ScrewStand::Row`], [`ScrewStand::Columns`]).
+    known: Vec<KnownAt<T>>,
+}
+
+/// A line of a chart that a pair is known to meet in.
+#[derive(Clone, Copy, Debug)]
+struct KnownAt<T> {
+    /// The parameter that it holds, and where.
+    at: (crate::ssi::ChartAxis, T),
+    /// The end of the chart that it is, where it is one.
+    end: Option<crate::ssi::ChartEnd>,
+    /// A column's sine across the partner
+    /// ([`crate::screw_stand::ScrewColumn::across`]); none for a row, whose
+    /// certificate reads it off the net.
+    across: Option<f64>,
 }
 
 impl<T: Real> SplineImplicitPose<T> {
@@ -240,7 +252,7 @@ impl<T: Real> SplineImplicitPose<T> {
             net: wall.spline_chart()?.clone(),
             partner_first,
             pass: None,
-            row: None,
+            known: Vec::new(),
         })
     }
 
@@ -788,11 +800,26 @@ pub(super) fn classified<T: Decide>(
             return Ok(pose.section(Components::Counted(Vec::new())));
         }
         Some(Ok(ScrewStand::Row { v, end })) => {
-            pose.row = Some((v, end));
+            pose.known = vec![KnownAt {
+                at: (crate::ssi::ChartAxis::V, v),
+                end,
+                across: None,
+            }];
             let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
             return lane.spline(pose, band);
         }
-        Some(Ok(ScrewStand::Crosses)) => {
+        Some(Ok(ScrewStand::Columns(columns))) => {
+            pose.known = (columns.iter())
+                .map(|column| KnownAt {
+                    at: (crate::ssi::ChartAxis::U, column.u),
+                    end: column.end,
+                    across: Some(column.across),
+                })
+                .collect();
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Along | ScrewStand::Crosses)) => {
             geom::surfaces::screw::screw_took_general_route(&pose.wall, "the section of a pair");
         }
     }
@@ -831,8 +858,8 @@ pub(super) fn section(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    if let Some(row) = pose.row {
-        return square_row::section(pose, row, band);
+    if !pose.known.is_empty() {
+        return square_row::section(pose, band);
     }
     if !pose.is_plane() {
         return curved::section(pose, band);

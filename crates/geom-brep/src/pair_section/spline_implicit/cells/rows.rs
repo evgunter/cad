@@ -235,6 +235,7 @@ fn cells_stand_apart_exactly_where_no_site_is_read_in_both() {
         let mid = |k: usize| 0.5 * (lo[k] + hi[k]);
         let carrier = geom::Curve3::line(pt(0.0, mid(1), mid(2)), geom_core::UnitVec3::exact_x());
         CarriedComponent {
+            line: None,
             witness: carrier.eval(0.5),
             carrier,
             span: (0.0, 1.0),

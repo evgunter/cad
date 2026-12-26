@@ -1002,8 +1002,10 @@ congruent, and what is asked of the wall is read off its flat section
 (`geom::surfaces::screw_fit`). A stage that reads one the general way is
 reported (`geom::surfaces::screw`). A plane square to the axis meets the
 wall in one row of its chart, which is known from the plane's height and
-proved from its own control points, with nothing marched
-(`src/screw_stand.rs`, `src/ssi/square_row.rs`).
+proved from its own control points, with nothing marched. A cylinder about
+the axis meets it in a column wherever the section's distance from the axis
+passes the radius, and the column is one point of the section moved by the
+screw (`src/screw_stand.rs`, `src/ssi/square_row.rs`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;

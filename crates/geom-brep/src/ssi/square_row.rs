@@ -1,5 +1,9 @@
-//! **A wall's section by a plane that it climbs through at every point**,
-//! proved without a search: C2's three limbs, read off control points.
+//! **A wall's section that is a line of its chart, known before any
+//! search**, proved without one: C2's three limbs. A plane that the wall
+//! climbs through at every point meets it in a row, and a cylinder about a
+//! screw's axis meets the screw's wall in columns.
+//!
+//! # A row
 //!
 //! Along `v` the height of a screw's wall over a plane square to its axis
 //! only rises, or only falls, so the plane meets each column of the chart once at most,
@@ -20,7 +24,18 @@
 //! The same slope says how far from the row the wall's own points in the
 //! plane lie: a height over the slope is a length of `v`, and the stretch
 //! makes it metres.
+//!
+//! # A column
+//!
+//! Every row of a screw's wall is one flat section turned
+//! ([`ScrewNet`]), so a point's distance from the axis is a function of
+//! `u` alone, but for what the net is off its screw. The limbs are read off
+//! that function: how far it is from the radius at the column, and that
+//! about the column it only rises, or only falls, at a sine that the reading
+//! of the wall against the cylinder gives
+//! ([`crate::screw_stand::ScrewColumn::across`]).
 
+use geom::surfaces::screw_fit::ScrewNet;
 use geom::{Frame, NurbsCurve3, NurbsSurface};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::decide;
@@ -31,53 +46,79 @@ use geom_core::spline::basis::basis_funs_in;
 use geom_core::{Band, Interval, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use super::certify::{SsiCertificate, SsiLimb, SsiTube};
-use super::{ChartEnd, SsiError};
+use super::{ChartAxis, ChartEnd, SsiError};
 
 geom_core::decisions! {
-    /// What a known row's certificate decides.
+    /// What a known line's certificate decides.
     pub enum SquareRowRead {
-        /// How far the row lies from the plane and from the wall.
+        /// How far the line lies from the partner and from the wall.
         OnBoth,
-        /// The sine that the wall crosses the plane at, over its extent.
+        /// The sine that the wall crosses the partner at, over its extent.
         Across,
     }
 }
 
-/// **The row `v` of a wall**: a copy along an end of the chart, or the
+/// **A line of a wall's chart**: a copy along an end of the chart, or the
 /// collapse of the net inside it.
-pub(crate) struct KnownRow {
-    row: NurbsCurve3<f64>,
-    v: f64,
+pub(crate) struct KnownLine {
+    line: NurbsCurve3<f64>,
+    fixed: ChartAxis,
+    at: f64,
     end: Option<ChartEnd>,
 }
 
-impl KnownRow {
-    /// The row of `wall` at `v`, or along `end` where it is one.
+impl KnownLine {
+    /// The line of `wall` that holds `fixed` at `at`, or along `end` where
+    /// it is one.
     ///
     /// # Errors
     ///
     /// [`SsiError::ChartRow`] or [`SsiError::UnsupportedCertificate`] where
-    /// the net gives no row.
+    /// the net gives no such line.
     pub(crate) fn of(
         wall: &NurbsSurface<f64>,
-        v: f64,
+        (fixed, at): (ChartAxis, f64),
         end: Option<ChartEnd>,
     ) -> Result<Self, SsiError> {
-        let row = match end {
-            Some(end) => crate::nurbs_iso::boundary_iso_v(wall, end == ChartEnd::High)
+        let high = end == Some(ChartEnd::High);
+        let line = match (end, fixed) {
+            (Some(_), ChartAxis::V) => crate::nurbs_iso::boundary_iso_v(wall, high)
                 .map_err(|source| SsiError::ChartRow { source })?,
-            None => crate::nurbs_iso::interior_iso_u(&wall.transposed(), v).map_err(|_| {
-                SsiError::UnsupportedCertificate {
-                    what: "a row inside the wall's chart does not build",
-                }
-            })?,
+            (Some(_), ChartAxis::U) => crate::nurbs_iso::boundary_iso_u(wall, high)
+                .map_err(|source| SsiError::ChartRow { source })?,
+            (None, ChartAxis::V) => crate::nurbs_iso::interior_iso_u(&wall.transposed(), at)
+                .map_err(|_| Self::unbuilt())?,
+            (None, ChartAxis::U) => {
+                crate::nurbs_iso::interior_iso_u(wall, at).map_err(|_| Self::unbuilt())?
+            }
         };
-        Ok(Self { row, v, end })
+        Ok(Self {
+            line,
+            fixed,
+            at,
+            end,
+        })
     }
 
-    /// The row.
+    fn unbuilt() -> SsiError {
+        SsiError::UnsupportedCertificate {
+            what: "a line inside the wall's chart does not build",
+        }
+    }
+
+    /// The line.
     pub(crate) fn curve(&self) -> &NurbsCurve3<f64> {
-        &self.row
+        &self.line
+    }
+
+    /// The parameter that it holds, and where.
+    pub(crate) fn at(&self) -> (ChartAxis, f64) {
+        (self.fixed, self.at)
+    }
+
+    /// The end of the chart that it is, where it is one.
+    pub(crate) fn end(&self) -> Option<ChartEnd> {
+        self.end
     }
 }
 
@@ -85,21 +126,26 @@ fn held(p: Point3<f64>) -> Point3<Interval> {
     p.map(Interval::point)
 }
 
-/// The most that `row`'s control points are off the wall's own there.
-fn off_the_wall(row: &KnownRow, wall: &NurbsSurface<f64>) -> Option<f64> {
-    if row.end.is_some() {
+/// The most that `line`'s control points are off the wall's own there.
+fn off_the_wall(line: &KnownLine, wall: &NurbsSurface<f64>) -> Option<f64> {
+    if line.end.is_some() {
         return Some(0.0);
     }
-    let knots: Knots<Interval> = wall.knot_values_v().included();
-    let v = Interval::point(row.v);
-    let (first, _) = knots.locate(v)?;
-    let basis = basis_funs_in(knots.span(first.span().index())?, v);
-    let base = first.span().first_control();
     let (_, nv) = wall.control_counts();
+    // The wall's pole `i` along the line and `j` across it.
+    let (across, pole): (_, &dyn Fn(usize, usize) -> usize) = match line.fixed {
+        ChartAxis::V => (wall.knot_values_v(), &|i, j| i * nv + j),
+        ChartAxis::U => (wall.knot_values_u(), &|i, j| j * nv + i),
+    };
+    let knots: Knots<Interval> = across.included();
+    let at = Interval::point(line.at);
+    let (first, _) = knots.locate(at)?;
+    let basis = basis_funs_in(knots.span(first.span().index())?, at);
+    let base = first.span().first_control();
     let mut most = 0.0_f64;
-    for (i, c) in row.row.control().iter().enumerate() {
+    for (i, c) in line.line.control().iter().enumerate() {
         let at = (basis.iter().enumerate()).fold(Vec3::zero(), |sum, (r, n)| {
-            let p = held(wall.control()[i * nv + base + r]);
+            let p = held(wall.control()[pole(i, base + r)]);
             sum + (p - Point3::origin()) * *n
         });
         let off = (held(*c) - Point3::origin() - at).norm();
@@ -141,17 +187,17 @@ fn climb(wall: &NurbsSurface<f64>, n: Vec3<Interval>) -> (f64, f64) {
 /// A limb decided against, or undecided; a wall whose weights are not one,
 /// or whose stretch has no bound.
 pub(crate) fn limbs(
-    row: &KnownRow,
+    row: &KnownLine,
     (wall, plane): (&NurbsSurface<f64>, &Frame<f64>),
     extent: Lever<Interval>,
     band: Band,
 ) -> Result<(SsiCertificate, f64), SsiError> {
     let unsupported = |what| SsiError::UnsupportedCertificate { what };
-    if row.row.constant_weight().is_none() || wall.constant_weight().is_none() {
+    if row.line.constant_weight().is_none() || wall.constant_weight().is_none() {
         return Err(unsupported("a known row of a wall of several weights"));
     }
     let n = plane.axis().map(Interval::point).normalize();
-    let off_plane = (row.row.control().iter())
+    let off_plane = (row.line.control().iter())
         .map(|&c| certified_hi((held(c) - held(plane.origin())).dot(n).abs()))
         .fold(0.0, max_bound);
     let off_wall =
@@ -195,11 +241,83 @@ pub(crate) fn limbs(
     Ok((certificate, pad))
 }
 
+/// A cylinder about a screw's axis, as a known column is held against it.
+pub(crate) struct AboutAxis {
+    /// Its radius.
+    pub radius: f64,
+    /// Above how far the screw's axis stands off its own, over the wall's
+    /// heights.
+    pub apart: f64,
+    /// Below the sine that the wall crosses it at about the column.
+    pub across: f64,
+}
+
+/// **The three limbs of `column` on the wall that `net` reads and a
+/// cylinder about its axis** (module docs), and how far from the column a
+/// point of the wall on the cylinder may stand.
+///
+/// # Errors
+///
+/// A limb decided against, or undecided; a wall whose weights are not one.
+pub(crate) fn column_limbs(
+    column: &KnownLine,
+    (wall, net, about): (&NurbsSurface<f64>, &ScrewNet, &AboutAxis),
+    extent: Lever<Interval>,
+    band: Band,
+) -> Result<(SsiCertificate, f64), SsiError> {
+    let unsupported = |what| SsiError::UnsupportedCertificate { what };
+    if column.line.constant_weight().is_none() || wall.constant_weight().is_none() {
+        return Err(unsupported("a known column of a wall of several weights"));
+    }
+    let point = Interval::point;
+    let off_wall = off_the_wall(column, wall)
+        .ok_or(unsupported("a known column's parameter is in no span"))?;
+    let off_wall_point = point(off_wall);
+    // The column's own points: the wall's there, moved by what it is off it.
+    let off_round = certified_hi(
+        point(net.off_radius(column.at, about.radius).1) + point(about.apart) + off_wall_point,
+    );
+    let sup = max_bound(off_round, off_wall);
+    let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
+    match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
+        Ok(Sign::Zero) => {}
+        Ok(_) => {
+            return Err(unsupported(
+                "a known column is off its cylinder or its wall by more than the tolerance",
+            ));
+        }
+        Err(e) => return Err(refused(SsiLimb::HullSup, e.erased())),
+    }
+    let across = Margin::levered(point(about.across), extent);
+    match decide(SquareRowRead::Across, across, band) {
+        Ok(Sign::Positive) => {}
+        Ok(_) => {
+            return Err(unsupported(
+                "a wall does not pass through a known column's cylinder",
+            ));
+        }
+        Err(e) => return Err(refused(SsiLimb::Tube, e.erased())),
+    }
+    // Along its row, a point of the wall on the cylinder stands off the
+    // column by their distances' difference over the sine.
+    let pad =
+        certified_hi(off_wall_point + (point(off_round) + off_wall_point) / point(about.across));
+    let certificate = SsiCertificate {
+        samples: 0,
+        on_locus_max: sup,
+        hull_sup: sup,
+        tube: SsiTube::WholeChart,
+        tube_transversality: certified_lo(across.value()),
+        tube_boxes: 1,
+    };
+    Ok((certificate, pad))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{KnownRow, limbs};
-    use crate::ssi::{ChartEnd, SsiError};
+    use super::{KnownLine, limbs};
+    use crate::ssi::{ChartAxis, ChartEnd, SsiError};
     use geom::{Frame, NurbsSurface};
     use geom_core::lift::InclusionTarget;
     use geom_core::spline::KnotVector;
@@ -236,7 +354,7 @@ mod tests {
         v: f64,
         end: Option<ChartEnd>,
     ) -> Result<(crate::ssi::certify::SsiCertificate, f64), SsiError> {
-        let row = KnownRow::of(wall, v, end).unwrap();
+        let row = KnownLine::of(wall, (ChartAxis::V, v), end).unwrap();
         let extent = geom_core::test_support::fixture_lever(Interval::point(1.0));
         limbs(&row, (wall, plane), extent, band())
     }

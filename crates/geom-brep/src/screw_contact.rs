@@ -2,7 +2,7 @@
 //! section and not along its turns.
 
 use geom_core::k_stats::{Magnitude, prove};
-use geom_core::{Band, Decide, Indeterminate, Interval, Margin, NonzeroSign, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Indeterminate, Interval, Margin, NonzeroSign, Sign, Vec3};
 
 use crate::contact::{Contact, ContactRead, Crossed, touch};
 use crate::{ChartAxis, Pcurve};
@@ -14,7 +14,10 @@ use geom::Surface;
 /// ([`geom::surfaces::screw_fit::ScrewNet::along_strut`]). Along a rim a
 /// wall meets the plane square to the axis at the angle that the screw's
 /// climb sets, at every point of the section
-/// ([`geom::surfaces::screw_fit::ScrewNet::along_row`]).
+/// ([`geom::surfaces::screw_fit::ScrewNet::along_row`]). Along a column it
+/// meets a cylinder about the axis at the angle that its section climbs from
+/// the axis at there
+/// ([`geom::surfaces::screw_fit::ScrewNet::along_column`]).
 ///
 /// A touch is decided at the reach `touching`, as any face pair's is. A
 /// crossing's sign is that of `(n × n')·τ`, `n` the first face's chart
@@ -68,16 +71,19 @@ fn proved<T: Decide>(
         }
         [Some(wall), None] | [None, Some(wall)] => {
             let k = usize::from(faces[0].0.screw().is_none());
-            let (axis, _, rate) = line(k)?;
-            let Surface::Plane { frame } = faces[1 - k].0 else {
-                return None;
-            };
-            if axis != ChartAxis::V {
-                return None;
-            }
+            let (axis, at, rate) = line(k)?;
             let bracket = |x: T| x.structure_ends().map(Interval::from);
-            let n = frame.axis();
-            let turned = wall.along_row(Vec3::new(bracket(n.x)?, bracket(n.y)?, bracket(n.z)?))?;
+            let turned = match (faces[1 - k].0, axis) {
+                (Surface::Plane { frame }, ChartAxis::V) => {
+                    let n = frame.axis();
+                    wall.along_row(Vec3::new(bracket(n.x)?, bracket(n.y)?, bracket(n.z)?))?
+                }
+                (Surface::Cylinder { frame, .. }, ChartAxis::U) => {
+                    let apart = crate::screw_stand::axes_apart(faces[k].0.screw()?, frame);
+                    wall.along_column(at, bracket(apart)?.ends()?.hi())?
+                }
+                _ => return None,
+            };
             (if k == 0 { turned } else { -turned }, rate)
         }
         [None, None] => return None,

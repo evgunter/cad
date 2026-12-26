@@ -3152,7 +3152,19 @@ failure-output = "immediate-final"
 #    5.1 s  sweep::all screw_walls_cut_square::a_plane_cuts_a_wall_at_any_height
 #    1.2 s  sweep::all screw_walls_cut_square::either_operand_comes_first
 #    1.0 s  sweep::all screw_walls_cut_square::a_step_beside_the_thread_is_not_met
+# A screw's walls turned, bored and joined about its axis (this box, opt 1,
+# three at a time):
+#  176.0 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_second_quarter
+#  157.9 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_last_quarter
+#  157.6 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_third_quarter
+#  120.3 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_first_quarter
+#   29.4 s  sweep::all screw_walls_turned_and_bored::a_cylinder_may_stop_anywhere_along_the_thread
+#   12.1 s  sweep::all screw_walls_turned_and_bored::a_thread_is_turned_bored_and_joined_between_root_and_crest
+#    7.8 s  sweep::all screw_walls_turned_and_bored::a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined
+#    4.9 s  sweep::all screw_walls_turned_and_bored::a_column_beside_a_knot_of_the_section_is_cut
+#    0.6 s  sweep::all screw_walls_cut_square::a_block_just_past_the_end_takes_nothing
 # A screw's wall and its net (this box, opt 1, alone):
+#    1.2 s  geom surfaces::screw_fit::tests::a_wall_bends_no_more_than_its_bound
 #    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
 #    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
 #    0.4 s  geom surfaces::screw_fit::tests::one_span_bounds_every_span
@@ -3168,7 +3180,8 @@ failure-output = "immediate-final"
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
 default-filter = """
 not (
-  (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
+  (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_wall_bends_no_more_than_its_bound) | test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
+  (binary_id(sweep::all) & (test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_second_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_last_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_third_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_first_quarter) | test(=screw_walls_turned_and_bored::a_cylinder_may_stop_anywhere_along_the_thread) | test(=screw_walls_turned_and_bored::a_thread_is_turned_bored_and_joined_between_root_and_crest) | test(=screw_walls_turned_and_bored::a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined) | test(=screw_walls_turned_and_bored::a_column_beside_a_knot_of_the_section_is_cut) | test(=screw_walls_cut_square::a_block_just_past_the_end_takes_nothing))) |
   (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_first_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_second_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_third_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_last_quarter) | test(=screw_walls_cut_square::a_tap_a_die_a_bar_and_a_join_keep_their_screw) | test(=screw_walls_cut_square::a_plane_cuts_a_wall_at_any_height) | test(=screw_walls_cut_square::either_operand_comes_first) | test(=screw_walls_cut_square::a_step_beside_the_thread_is_not_met))) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |

@@ -14,10 +14,12 @@ use profile::{ConstructedProfile, Open, SketchPlane, Start};
 use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
-use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6, m6_climb, meshed, p2, tol};
+use super::sections_swept_along_a_screw::{
+    DEPTH, P, R, axis, m6, m6_climb, meshed_within, p2, tol,
+};
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
-struct Pose {
+pub(super) struct Pose {
     o: Point3<f64>,
     u: Vec3<f64>,
     v: Vec3<f64>,
@@ -25,7 +27,7 @@ struct Pose {
 }
 
 impl Pose {
-    fn upright() -> Self {
+    pub(super) fn upright() -> Self {
         Self {
             o: Point3::origin(),
             u: Vec3::new(1.0, 0.0, 0.0),
@@ -35,7 +37,7 @@ impl Pose {
     }
 
     /// An axis that is no coordinate axis, off the origin.
-    fn leaning() -> Self {
+    pub(super) fn leaning() -> Self {
         Self {
             o: Point3::new(0.11, -0.07, 0.05),
             u: Vec3::new(2.0, 1.0, -2.0) / 3.0,
@@ -45,17 +47,21 @@ impl Pose {
     }
 
     /// The plane that holds the axis, its `y` along it from height `h`.
-    fn along(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn along(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.w, tol())
     }
 
     /// The plane square to the axis at height `h`.
-    fn square(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn square(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.v, tol())
     }
 
     /// The thread from `from` to `to`, its crest starting `slide` up it.
-    fn thread(&self, (slide, hand): (f64, f64), (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn thread(
+        &self,
+        (slide, hand): (f64, f64),
+        (from, to): (f64, f64),
+    ) -> AtRestBody<f64> {
         let section = ScrewSection::Around {
             outline: &m6(slide),
             plane: self.along(from),
@@ -66,7 +72,7 @@ impl Pose {
             .body
     }
 
-    fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
+    pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
         let along = Extrusion::Distance {
             depth: height,
             side: ExtrudeSide::Along,
@@ -77,7 +83,7 @@ impl Pose {
     }
 
     /// A square plate, ten millimetres wide.
-    fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let a = 5.0e-3;
         let outline = Open
             .at(p2(-a, -a))
@@ -95,7 +101,7 @@ impl Pose {
         )
     }
 
-    fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let round = profile::circle(p2(0.0, 0.0), radius, tol()).unwrap();
         self.lifted(
             ConstructedProfile::new(self.square(from), vec![round.loop_]),
@@ -105,7 +111,7 @@ impl Pose {
 }
 
 /// The body that `op` makes, with no general reading of a screw's wall.
-fn made(
+pub(super) fn made(
     what: &str,
     op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
 ) -> BooleanBody<f64> {
@@ -122,6 +128,11 @@ fn made(
 /// stray from its screw; four walls of it are the screw's; and what each of
 /// their edges states names the walls that the edge lies on.
 fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
+    holds_walls(what, made, want, 4);
+}
+
+/// [`holds`], for a body of `count` walls of a screw.
+pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
     let body = &made.body;
     let (measured, general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -141,7 +152,7 @@ fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
     let walls = (body.faces())
         .filter(|&(f, _)| body.face_surface(f).unwrap().screw().is_some())
         .count();
-    assert_eq!(walls, 4, "{what}");
+    assert_eq!(walls, count, "{what}");
     states_its_walls(what, body);
 }
 
@@ -171,17 +182,22 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
 
 /// The census of the whole body, and its mesh.
 fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
-    holds(what, made, want);
+    stands_walls(what, made, want, 4);
+}
+
+/// [`stands`], for a body of `count` walls of a screw.
+pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
+    holds_walls(what, made, want, count);
     let ((), general) = general_routes_of(|| {
         topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
             .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        meshed(what, &made.body, want);
+        meshed_within(what, &made.body, want, 0.05 * want.max(m6_climb()));
     });
     assert!(general.is_empty(), "{what}: {general:?}");
 }
 
 /// What a bar of `radius` and `height` holds.
-fn bar_volume(radius: f64, height: f64) -> f64 {
+pub(super) fn bar_volume(radius: f64, height: f64) -> f64 {
     PI * radius * radius * height
 }
 
@@ -377,11 +393,11 @@ fn a_block_just_past_the_end_takes_nothing() {
 }
 
 /// What a square cut does not serve is refused by name before a wall is
-/// read along its turns: a plane that leans, a bore inside the thread or as
-/// wide as its crest, and a plane in the band of the thread's own end.
+/// read along its turns: a plane that leans, a bore or a shank as wide as its
+/// crest or its root, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
-    const WIDER: &str = "a little wider than the thread's crest or thinner than its root";
+    const WIDER: &str = "a little wider or thinner than the thread is at its crest and at its root";
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
     let leaning = Pose {
@@ -396,8 +412,8 @@ fn what_is_not_cut_square_is_refused() {
             "are square to",
         ),
         (
-            "a bore inside",
-            pose.bar(R - 0.5 * DEPTH, (-P, 3.0 * P)),
+            "a bore at the root",
+            pose.bar(R - DEPTH, (-P, 3.0 * P)),
             WIDER,
         ),
         ("a bore at the crest", pose.bar(R, (-P, 3.0 * P)), WIDER),
@@ -444,7 +460,9 @@ fn what_is_not_cut_square_is_refused() {
 #[test]
 fn a_wall_stands_to_a_surface_as_its_section_says() {
     use geom::{Frame, Surface};
-    use geom_brep::screw_stand::{ScrewStand, screw_rows_near, screw_stand};
+    use geom_brep::screw_stand::{
+        Heights, ScrewStand, column_on, column_stretches, screw_parts, screw_rows_near, screw_stand,
+    };
     let eps = tol().eps();
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let pose = Pose::leaning();
@@ -462,6 +480,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         .filter(|s| s.screw().is_some())
         .collect();
     assert_eq!(walls.len(), 4);
+    let (mut met, mut along, mut ended, mut clear_of) = (0, 0, 0, 0);
     for wall in walls {
         let fit = wall.spline_chart().unwrap();
         let end = fit.knot_values_v().domain().1;
@@ -503,9 +522,74 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         ] {
             assert!(matches!(stand(&clear), Ok(ScrewStand::Clear)), "{clear:?}");
         }
+        // A column stands at the radius, to a rounding of the fit's.
+        for deep in [0.1, 0.5, 0.9] {
+            let radius = R - deep * DEPTH;
+            let columns = match stand(&bar(radius, 0.0)) {
+                Ok(ScrewStand::Columns(columns)) => columns,
+                Ok(ScrewStand::Clear) => continue,
+                other => panic!("{deep}: {other:?}"),
+            };
+            for column in columns {
+                for v in [0.0, 0.3 * end, end] {
+                    let p = fit.eval(column.u, v) - pose.o;
+                    let off = (p - pose.w * p.dot(pose.w)).norm() - radius;
+                    assert!(off.abs() <= eps / 2.0, "{deep}: {off:e}");
+                }
+                let on = |radius: f64| column_on(wall, column.u, &bar(radius, 0.0), band);
+                assert_eq!(on(radius), Some(true));
+                assert_eq!(on(radius + 3.0 * eps), None);
+                assert_eq!(on(radius + 20.0 * eps), Some(false));
+                // A ruling of the bar is met once a turn, and a stretch
+                // about each meeting is all that is read.
+                let ruling = geom::Curve3::line(
+                    pose.o + pose.u * radius,
+                    geom_core::UnitVec3::squared(pose.w),
+                );
+                let from = (pose.o - Point3::origin()).dot(pose.w);
+                let heights = (from, from + high);
+                let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band)
+                    .expect("read");
+                assert!((3..=4).contains(&read.len()), "{read:?}");
+                let ruled = |v: f64| (fit.eval(column.u, v) - pose.o).dot(pose.v);
+                let mut meetings = 0;
+                for k in 0..3000 {
+                    let v = |k: u32| end * f64::from(k) / 3000.0;
+                    let near = (fit.eval(column.u, v(k)) - pose.o).dot(pose.u) > 0.0;
+                    if near && (ruled(v(k)) < 0.0) != (ruled(v(k + 1)) < 0.0) {
+                        meetings += 1;
+                        assert!(read.iter().any(|&(a, b)| a <= v(k) && v(k + 1) <= b));
+                    }
+                }
+                assert_eq!(meetings, 3);
+                met += 1;
+            }
+        }
+        let parts = |by: f64| {
+            screw_parts(wall, (0.0, high), (high + by, high + P), band).expect("a screw's wall")
+        };
+        assert_eq!(parts(0.0), Ok(Heights::Touch));
+        assert_eq!(parts(20.0 * eps), Ok(Heights::Apart));
+        assert_eq!(parts(-20.0 * eps), Ok(Heights::Shared));
+        assert!(parts(5.0 * eps).is_err());
+        for flush in [R, R - DEPTH] {
+            match stand(&bar(flush, 0.0)) {
+                Ok(ScrewStand::Along) => along += 1,
+                Ok(ScrewStand::Columns(columns)) => {
+                    assert!(columns.iter().all(|c| c.end.is_some()), "{flush}");
+                    ended += columns.len();
+                }
+                Ok(ScrewStand::Clear) => clear_of += 1,
+                other => panic!("{flush}: {other:?}"),
+            }
+        }
         // Whether these meet the one wall or not, its radii do not say.
         for open in [lean, beside(1e-3), bar(1e-3, R)] {
             assert!(matches!(stand(&open), Ok(ScrewStand::Crosses)), "{open:?}");
         }
     }
+    // Each flank once at each radius, and it ends at the crest's and at the
+    // root's; the crest and the root each run along their own, clear of the
+    // other's.
+    assert_eq!((met, along, ended, clear_of), (6, 2, 4, 2));
 }

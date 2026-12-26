@@ -171,6 +171,8 @@ pub(super) struct FirstSpan {
     pub(super) square_range: Interval,
     /// `ē·e'` over the whole span.
     pub(super) turning_range: C<Interval>,
+    /// `ē·e''` over the whole span.
+    pub(super) bending_range: C<Interval>,
 }
 
 impl ScrewNet {
@@ -186,6 +188,7 @@ impl ScrewNet {
         FirstSpan {
             square_range: at(&square, whole).0,
             turning_range: at(&turning, whole),
+            bending_range: at(&times(&conjugate(&e), &derived(&derived(&e))), whole),
             even,
             e,
             square,
@@ -218,6 +221,15 @@ impl ScrewNet {
     pub(super) fn slack(&self) -> (f64, f64) {
         let by = point(self.net_sup) * Interval::integer(2 * DEGREE);
         (certified_hi(by / point(self.narrowest())), certified_hi(by))
+    }
+
+    /// The most that the stored net's first partials, and its second, are
+    /// off the product's, in either parameter: a pole's difference for each.
+    pub(super) fn second_slack(&self) -> (f64, f64) {
+        let width = point(self.narrowest()).min(Interval::one());
+        let each = Interval::integer(2 * DEGREE) / width;
+        let by = point(self.net_sup);
+        (certified_hi(by * each), certified_hi(by * each.powi(2)))
     }
 
     /// How far the frame's three vectors are from unit and square: a bound
@@ -271,6 +283,7 @@ impl ScrewNet {
             turning,
             square_range,
             turning_range,
+            bending_range: _,
         } = self.turn();
 
         let (p, knots) = (DEGREE, self.knots());

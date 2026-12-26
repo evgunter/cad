@@ -19,7 +19,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Asymmetric chamfer** | `chamfer_edges` takes one distance, and would take two | |
 | **Draft** | a pass that replaces walls in place (`docs/DRAFT-DESIGN.md`) | |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
-| **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), and a boolean cuts its walls by planes square to its axis (a tap through a plate, a die), but by nothing else yet, and no document or Python form writes one | keep the other part's faces at the thread square to its axis, or clear of it |
+| **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), and a boolean cuts its walls by planes square to its axis (a tap through a plate, a die) and by cylinders about it (a crest turned down, a hole drilled out, a shank on its end), but not by a cone or by a cylinder exactly as wide as its crest or root yet, and no document or Python form writes one | keep the other part's faces at the thread square to its axis, round about it and a little wider or thinner than its crest and root, or clear of it |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Spheroid** | the surface kind is ruled and being built (`work/ovoid/`) | |
