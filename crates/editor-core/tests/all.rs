@@ -229,6 +229,8 @@ mod coincidence_door;
 mod contradiction_corpus;
 #[path = "corpus_finish_count.rs"]
 mod corpus_finish_count;
+#[path = "delete_hands_over.rs"]
+mod delete_hands_over;
 #[path = "display_contract.rs"]
 mod display_contract;
 #[path = "dm3_indexed_read.rs"]
