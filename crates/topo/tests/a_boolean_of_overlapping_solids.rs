@@ -1071,6 +1071,15 @@ fn a_cut_by_several_tools_refuses_one_whose_pieces_overlap() {
     assert!(matches!(alone, topo::NaryEnd::Built), "{alone:?}");
 }
 
+/// Whether `lost` has area in common with `of`, a region on its carrier.
+fn shares_area(
+    lost: &topo::LostRegion<f64>,
+    of: topo::CarrierRegion<'_, f64>,
+) -> Result<bool, topo::OverlapRefusal> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    topo::region_meeting(lost.region(), of, band)?.at_least(topo::RegionMeets::Area)
+}
+
 /// **What each step of the union lost is on the cut's record**: three bricks
 /// in a chain, the middle one across both others. The first two are one before
 /// the third joins, and faces of the first and of the third alike have a region
@@ -1093,7 +1102,6 @@ fn a_cut_by_a_chain_records_what_each_union_lost() {
     let [fold] = out.lost.fused() else {
         panic!("one group: {:?}", out.lost.fused());
     };
-    let band = Band::linear(Tol::witness()).unwrap();
     let faces = |held: &topo::Holdings, row| -> Vec<topo::FaceKey> {
         let held = held.lost(row).and_then(|h| h.faces());
         let held = held.expect("the record says what was lost of which face");
@@ -1108,17 +1116,19 @@ fn a_cut_by_a_chain_records_what_each_union_lost() {
                 // In the sense that the cut holds the face in.
                 let whole =
                     |turned| topo::CarrierRegion::new(&tool, topo::RegionCell::Face(face), turned);
-                let over = |of| {
-                    topo::region_meeting(lost.region(), of, band)
-                        .and_then(|met| met.at_least(topo::RegionMeets::Area))
-                };
-                assert!(over(whole(true)).unwrap(), "{face:?}");
-                assert!(over(whole(false)).is_err(), "{face:?} unturned");
+                assert!(shares_area(&lost, whole(true)).unwrap(), "{face:?}");
+                assert!(
+                    shares_area(&lost, whole(false)).is_err(),
+                    "{face:?} unturned"
+                );
                 // The cut's own discards tell of none of it.
                 for (own, d) in out.naming.discards.iter().enumerate() {
                     if d.operand == Operand::B && faces(&out.holdings, own).contains(&face) {
                         let cuts = out.lost.of(d);
-                        assert!(!over(cuts.region()).unwrap(), "{face:?} twice");
+                        assert!(
+                            !shares_area(&lost, cuts.region()).unwrap(),
+                            "{face:?} twice"
+                        );
                     }
                 }
             }
