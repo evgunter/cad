@@ -6551,7 +6551,7 @@ enum RowDoor<'a, T: Real, L> {
     /// [`PcurveCache::restated`]'s.
     Restated(&'a PcurveCache<T>, Option<L>, Read<'a, T>),
     /// A held record kept by a door that moves what its support read
-    /// ([`PcurveCache::stretched`], [`PcurveCache::mirrored_v`]): the
+    /// ([`PcurveCache::mirrored_v`]): the
     /// certificate restated, the support left behind, nothing checked.
     Kept(&'a T::Carries<RowCertificate<T>>),
 }

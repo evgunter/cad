@@ -13,13 +13,12 @@ cost: E
 
 From lane `embed/tangent-corner` (PR 7320, 2026-11-23).
 
-`geom_core::UnitVec3::checked` answers a direction every component of
-which is poison (NaN) where its measurement refutes the vector, in a
-release build as in a debug one, and says nothing. At an enclosure
-scalar that is any box whose bracket of `v·v − 1` does not hold zero,
-which a point box of a rounded quotient usually is. Nothing between
-that door and a read announces it: a `geom::Line` is built on it and
-handed on.
+`geom_core::UnitVec3::along` takes any vector, and a zero or non-finite
+one reads as poison (NaN) in every component, in a release build as in a
+debug one. Nothing between that door and the read announces it: a
+`geom::Line` is built on it and handed on. (Until 2026-12-26 the door was
+`checked`, which refuted any vector off unit, and the trace below is
+that door's.)
 
 ## The trace
 

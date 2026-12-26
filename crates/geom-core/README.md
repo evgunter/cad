@@ -568,12 +568,6 @@ direction.
 so `t` is arc length. A rigid motion keeps arc length, so moving a line
 changes no parameter on it.
 
-*Not yet:* a direction is held as numbers taken to be unit. Its image is
-kept or made unit by how far its length stands from a rounding charge, a
-line's parameter is rescaled by that length, and three doors take three
-numbers as unit
-(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
-
 ## The recourse rules at each door
 
 DESIGN `[tolerance.recourse]` holds the rules: one message and one

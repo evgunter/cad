@@ -210,7 +210,7 @@ impl<T: Real> CurveSelector<T> {
     /// **The one walk for a selector whose surfaces' charts or whose
     /// carrier's parameter changed**: an image is a function of both, so
     /// a door that changes either restates each image by its rule for the
-    /// change ([`Pcurve::run_back`], [`Pcurve::stretched`]).
+    /// change ([`Pcurve::run_back`]).
     ///
     /// # Errors
     ///

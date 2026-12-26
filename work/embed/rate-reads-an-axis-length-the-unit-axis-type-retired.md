@@ -14,10 +14,8 @@ landing (`embed/wave3-a-main2`, PR 7491).
 ## What
 
 PR 7349 (`onehome/carrier-directions`) made `Implicit::{Cylinder, Cone}`'s
-`axis` a `UnitVec3<Interval>`. At `Interval` no door of `UnitVec3` admits
-a vector off unit: `UnitVec3::checked` keeps a box only where its bracket of
-`v·v − 1` holds zero and refutes it otherwise, and `squared` and `new`
-renormalise. So no non-unit axis reaches `Psi::rate` (`crates/topo/src/injective.rs`).
+`axis` a `UnitVec3<Interval>`. The one read of a `UnitVec3` is the unit
+vector along what it holds. So no non-unit axis reaches `Psi::rate` (`crates/topo/src/injective.rs`).
 
 `Psi::rate` still reads as if one could: the cone's axial term divides by
 the axis's length (`axis.get().dot(v) / axis.get().norm()`), and `square_to`
@@ -41,5 +39,4 @@ where it stood:
 
 Either remove the division by the length and `square_to`'s any-length
 form, with a mutant run first to show nothing reads them, or pin them with
-the widest axis the type admits: a bracket that holds a unit vector and
-is as wide as `checked` keeps.
+a wide axis: the read of a box of vectors.
