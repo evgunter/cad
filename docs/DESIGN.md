@@ -686,15 +686,21 @@ coordinate at fixed δ.
 an enclosure, never a number alone, and its width is part of the value.
 How narrow it must be depends only on what it is for, so there is one
 door, and every caller states its purpose and its work budget at the
-call; there is no default.
+call; there is no default. A question names the one quantity that it is
+about, and its answer holds that quantity alone: a measurement read on the
+way to another is not an answer, since nobody said how narrow it had to
+be. *Today's means:* the quantity is part of the question's type, and the
+closed-form reading, which has no width to state, stands outside the rule. *Not
+yet:* a volume's answer still carries the area, and no question asks for one
+(`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
   ([verdicts]), and closed data at the public doors. A sign is read off
-  the enclosure alone. The door refines where the enclosure is widest
-  until the predicate is decided, no narrower enclosure could decide it,
-  refinement stops paying, or the budget is spent, and records the
-  decision at every round it asks.
+  the enclosure alone. The door refines whatever the answer still waits
+  on, widest first, until the predicate is decided, no narrower enclosure
+  could decide it, refinement stops paying, or the budget is spent, and
+  records the decision at every round it asks.
 - **A claim on a volume states its own tolerance**, a volume, beside its
   bound. ε says how far a point may be out, and how much volume matters
   is for the claim's author to say, claim by claim. So this tolerance is
@@ -709,14 +715,19 @@ call; there is no default.
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
 - **A consumer that wants the number and nothing else passes a
-  resolution**: the boundary displacement that the enclosure's width may
-  amount to. That is a sizing and decides nothing against ε. The model
-  defines a volume only to ε of boundary displacement, so no finer
-  resolution is offered. Whoever would compare the result against
+  resolution**, which for a volume is the boundary displacement that the
+  enclosure's width may amount to. That is a sizing and decides nothing
+  against ε. The model defines a volume only to ε of boundary
+  displacement, so no finer resolution is offered. Whoever would compare the result against
   anything passes that comparison instead, so no decision is made on a
   bracket sized by a guess; the same holds of any bound a kernel
   decision stands on. A reading that only builds such a bound keeps or
   drops what it reads on certified error, and asks no band of its own.
+- **An area's resolution is an area.** A ripple lower than ε can multiply
+  a surface's area, so no displacement of the boundary answers to a width
+  of its area, and ε sets no least one. The area measured is that of the
+  surface as the body describes it. What a claim on an area would mean is
+  open for the same reason, and the door offers none.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
   budget refuses that. The kernel's own questions each state a constant,
@@ -1310,6 +1321,32 @@ its own. Two entities are two records unless healing joins them, and no
 comparison of printed values decides which record a face wears. Each
 face is certified against its record, and the writer emits one entity
 per record.
+
+**A document holds the file that it imports.** `[import.document]` A
+file is the text of a construction, as a profile's program is, so what a
+document states is the file's content and how to read it. The body is
+built from that content again whenever the document is, and is stored
+nowhere ([topology.body]). Nothing looks for the file outside the
+document ([pure-model]), so a part that is an import builds the same
+wherever it is taken, and a newer file on a disk changes nothing until
+someone puts it in the document. *Today's means:* an `Import` node, with
+its body in a space of its own; a saved document carries the bytes, and
+its hash covers them by their own hash. *Not yet*
+(`work/export/a-document-cannot-hold-an-imported-body.md`).
+
+**Replacing an import's file says that the same part has been revised.**
+`[import.revision]` The edit states which cells of the new file are which
+cells of the old. Those keep their names, wherever they now lie, so what
+selects them goes on, here and in every document that uses the part.
+Whatever the edit does not state is new, and the old name stops and says
+so ([loud-failure]). A file's own numbering keeps nothing, because it is
+the order in which one writer printed. What is the same is the author's
+to say, so nothing is kept unless a person has accepted it, and no check
+afterwards disputes it. To put *another* part there is a different act: a
+new import, with its readers re-pointed. *Today's means* of finding what
+to propose: a new face is offered as an old one where the two lie on one
+surface at the file's band, overlap, and are each other's only match.
+*Not yet* (the same row).
 
 **Non-goal: feature recognition.** Adoption recovers *what each locus
 is*, not *how the body was modeled*. An imported body carries no

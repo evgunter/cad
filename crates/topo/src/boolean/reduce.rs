@@ -5393,6 +5393,8 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
 /// ([`geom_brep::NurbsLane::chart_meetings`]), each placed on the face,
 /// then the edge's ends.
 ///
+/// - The walk leaves out what of the chart is decided off the face
+///   ([`crate::spline_region::OffTheTrim`]).
 /// - A meeting on the face's boundary, by the boundary pre-pass, or
 ///   inside its trim at the chart point it was found at
 ///   ([`crate::spline_region::spline_chart_placement`]), is a
@@ -5441,7 +5443,21 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         .ok_or(BooleanError::ClassificationInvariant {
             what: "spline face: the table routed a face with no spline chart",
         })?;
-    let Some(found) = T::spline_chart_meetings(curve.carrier(), curve.params(), chart, band) else {
+    // The rest of the wall's surface is left out of the walk. Each meeting
+    // it lists is placed on the face below, one off it is no event, and
+    // nothing reads their number.
+    let trim = crate::spline_region::OffTheTrim::of(y, face, chart, band);
+    let found = T::spline_chart_meetings(
+        curve.carrier(),
+        curve.params(),
+        chart,
+        band,
+        Some(&|at| trim.holds(at)),
+    );
+    if matches!(found, Some(Ok(_))) {
+        trim.answered();
+    }
+    let Some(found) = found else {
         return Err(unbuilt());
     };
     let found = found.or_else(|refusal| {
