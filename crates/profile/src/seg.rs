@@ -5395,6 +5395,26 @@ mod ellipse_seg_tests {
         assert_eq!(read(&past, &[]), Meeting::Touch);
     }
 
+    /// **A crossing names the pair before an end on the other segment does**,
+    /// whichever way the line runs: from outside an ellipse's arc across it,
+    /// to its end on the arc's far side.
+    #[test]
+    fn a_crossing_names_a_pair_that_also_touches() {
+        use crate::validate::{Meeting, meeting};
+        let host = arc((2.0, 1.0), 0.0, core::f64::consts::PI);
+        let on = |t: f64| Point2::new(2.0 * t.cos(), t.sin());
+        let (near, far) = (on(0.8), on(2.5));
+        let outside = near + (near - far);
+        for leg in [line(outside, far), line(far, outside)] {
+            for pair in [(&host, &leg), (&leg, &host)] {
+                let read = meeting(pair, &[], band());
+                assert!(matches!(read, Ok(Meeting::Crossing)), "{read:?}");
+            }
+        }
+        let read = meeting((&host, &line(near.mid(far), far)), &[], band());
+        assert!(matches!(read, Ok(Meeting::Touch)), "{read:?}");
+    }
+
     /// **A shared vertex that is a box is one vertex**, though the box is as
     /// far from itself as it is wide: the ends' names excuse the joint, and
     /// no distance between them is read.
