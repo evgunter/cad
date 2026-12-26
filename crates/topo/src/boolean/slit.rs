@@ -2843,9 +2843,9 @@ mod torus_rows {
 /// along, and the wall is on that one side of `f`'s surface everywhere
 /// else. A touch along a curve that one operand brings with it is on no
 /// such record, and is read by the `Tangent` table of the two faces
-/// ([`super::tangent_table_along`]). `Some` where both go in, with whether either face is
-/// tangent to `f` along the line; `None`
-/// where both go out (the edge touches `f` from outside its wedge).
+/// ([`super::tangent_table_along`]). `Some` where both go in, with whether
+/// either face is tangent to `f` along the line; `None` where both go out
+/// (the edge touches `f` from outside its wedge).
 ///
 /// # Errors
 ///
@@ -3000,14 +3000,21 @@ fn walls_inside<
                 // operation names it.
                 use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
                 let along = (curve.carrier(), (t0, t1));
-                flat[k] = true;
                 match super::tangent_table_along(body, [wall, f], along, band) {
                     Ok(TangentVerdict::Touch(_)) => false,
                     Ok(TangentVerdict::Ruled(TangentRuling::Row {
                         row: TangentRow::Overlap | TangentRow::SensesAligned,
                         ..
-                    })) => true,
-                    _ => return Err(refused(EdgeInFaceGap::Tangent)),
+                    })) => {
+                        flat[k] = true;
+                        true
+                    }
+                    Ok(TangentVerdict::InBand(why)) => {
+                        return Err(AskedReading::of_touch(why, DeclarationRead::Moot).raise());
+                    }
+                    Ok(TangentVerdict::Ruled(_) | TangentVerdict::NotCertifiable(_)) | Err(_) => {
+                        return Err(refused(EdgeInFaceGap::Tangent));
+                    }
                 }
             }
             Sign::Zero => {

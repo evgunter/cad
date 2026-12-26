@@ -29,7 +29,7 @@ A donut resting on a table is an everyday pose (verb breadth, `work/README.md` P
 
 ## Closed (2026-12-26, TANG)
 
-**A touch along a seam parallel builds.** The glue door had left the circle unglued where an edge of the glued face's own surface lies on it, because the parting met that edge between two walls tangent to the plane and refused. The door glues it now, and the slit lane takes each wall's side from the door's decision. The donut under a slab, on a table, and in a box answers every op in both orders at the closed forms. Its union has the parallel on record, which the census confirms along the whole circle (`crates/sweep/tests/a_donut_touching_a_plane_on_its_seams.rs`).
+**A touch along a seam parallel builds.** The glue door had left the circle unglued where an edge of the glued face's own surface lies on it, because the parting met that edge between two walls tangent to the plane and refused. The door glues it now, and the slit lane takes each wall's side from the door's decision. The donut under a slab, on a table, and in a box answers every op in both orders at the closed forms. Its union has the parallel on record, which the census confirms along the whole circle (`crates/sweep/tests/a_donut_touching_a_plane_on_its_seams.rs`). One pose stops at tier 3 prime: a torus of one face whose one vertex is on the touch (`censusread/a-solid-with-every-corner-on-another-is-not-placed-by-its-edges`).
 
 **The box less the donut inside it refuses `EdgeInFace { gap: Tangent }`**, as the one-face torus's refuses `CuspEdgesMissing`: material is left only in the thin wedges, which needs two edges on the circle (C7), and nothing builds them.
 
