@@ -552,3 +552,23 @@ terms.
 It is re-posed as a move in metres and holds no charge, no `turning` and
 no `toward_zero`. The lines above that name it (the charges, `e_r1` and
 `e_r2` over `rho`, and its share of U6) have no site left there.
+
+## 2026-12-24: `one_curve_gap`'s charge cannot go while an ellipse is held on its arc
+
+PR 9580's admission floor covers a gap between two conics held at their
+centres. The stored extent bounds their radii, and the chain's own count,
+`15.1u·(m_e + m_f) + 5u·g`, then fits the floor's `32·u·D`. It does not
+cover an ellipse held on its arc: that one is asked its anchor alone
+(`Ellipse::stored_extent`; `session_box.rs`'s row admits one with
+semi-axes twice the bound), and production mints it
+(`geom_brep::mapped::placed_ellipse`). Its offset to its constant rounds
+at its semi-axis, which nothing bounds:
+`the_one_curve_gap_holds_a_derived_centres_rounding` is a pair at 1e9 m
+that the bare gap reads one and that stand over 1e-9 apart. So the charge
+stays.
+
+The charge itself can pass the band, which has its own row:
+`the-one-curve-readings-charge-reads-one-far-ellipse-as-two-curves`.
+
+What does not wait for either: a gap proven zero is one curve, with no
+charge added (`pose::one_curve`).

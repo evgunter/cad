@@ -49,10 +49,7 @@ fn boxed_prism(
     let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![bulge_loop(verts)])
         .validate(tol)
         .map_err(|e| format!("{e:?}"))?;
-    let extrusion = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(h, ExtrudeSide::Along);
     extrude(&profile, extrusion, tol)
         .map(|built| built.body.into_body())
         .map_err(|e| format!("{e:?}"))
@@ -176,10 +173,7 @@ fn shapes() -> Vec<Shape> {
                 )
                 .validate(tol)
                 .map_err(|e| format!("{e:?}"))?;
-                let extrusion = Extrusion::Distance {
-                    depth: c(1.0),
-                    side: ExtrudeSide::Along,
-                };
+                let extrusion = Extrusion::straight(c(1.0), ExtrudeSide::Along);
                 extrude(&profile, extrusion, tol)
                     .map(|built| built.body.into_body())
                     .map_err(|e| format!("{e:?}"))
@@ -566,10 +560,7 @@ fn a_prism_with_walls_on_the_frame_seam_reads_by_its_rays_at_interval() {
     let profile = Profile::new(plane, vec![bulge_loop(square)])
         .validate(tol)
         .unwrap();
-    let extrusion = Extrusion::Distance {
-        depth: iv(1.0),
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(iv(1.0), ExtrudeSide::Along);
     let body = extrude(&profile, extrusion, tol).unwrap().body.into_body();
     assert_eq!(
         topo::test_support::aimed_rays(&body, band),

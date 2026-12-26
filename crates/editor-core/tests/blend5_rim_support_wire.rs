@@ -60,6 +60,7 @@ fn both_roles() -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _fillet) = insert(

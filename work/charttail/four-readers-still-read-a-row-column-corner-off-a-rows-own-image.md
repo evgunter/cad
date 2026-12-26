@@ -67,3 +67,10 @@ with a constant channel is a coordinate line to the lift as well, so the
 corner is wrong at an analytic chart's rim-and-ruling joints and not on a
 spline chart alone. Owed with the fix: a row at `Interval` that a vertex
 read through the map turns red.
+
+## `RunImage::of` is gone (2026-12-24)
+
+A wall island is read on the wall unrolled, whose sides run from the
+chart point of each vertex to the next one's
+(`crates/topo/src/loop_winding/wall.rs`), and not from a row's own image's
+ends. The other three readers stand.

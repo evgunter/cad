@@ -26,6 +26,7 @@ fn a_file_holding_a_split_half_part_refuses_unreadable() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let text = save(&doc, Tol::witness()).expect("saves");
@@ -97,6 +98,7 @@ fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
     let column = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(4.0),
+        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on(&r.doc, column, [0.0, 0.0, 2.0], [0.0, 0.0, 1.0]);
     let split = r.insert(Node::Split {

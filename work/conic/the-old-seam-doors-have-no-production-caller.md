@@ -48,3 +48,14 @@ can be stated a rounded quarter turn apart
 (`work/conic/a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart.md`).
 Settle after `conic/anchor` lands, whose semantics for an arc-held
 ellipse the decision has to read.
+
+## 2026-12-24: the new door picks nothing either (BOXFINISH)
+
+No shipped section reaches `Ellipse::seamed_across`'s two picks (ledger row
+F52). `chord_arc` hands it a plane's section of a wall, which is held on its
+arc, and one held so is returned as it is. The one section minted at its
+centre (`bisector_ellipses`, `crates/geom-brep/src/pair_section/cylinders.rs`)
+does not go through `chord_arc`. Measured by turning both picks round and
+counting them: none in 96 splits, 48 Booleans of a rod with a tilted
+block, and 36 of two crossed rods of one radius, nor in second cuts of them. So whoever moves the old
+doors can take this one with them.

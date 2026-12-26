@@ -41,13 +41,16 @@ fn band() -> Band {
 }
 
 fn read(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> Result<(), LoopsUnread> {
+    read_on(chart(x), loops)
+}
+
+fn read_on(chart: NurbsSurface<f64>, loops: &[Vec<Piece<f64>>]) -> Result<(), LoopsUnread> {
     let band = band();
-    let chart = chart(x);
     let cells = bezier_cells(&chart).unwrap();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
     let sheet = TrimChart::of(&surface, &chart, band).unwrap();
     let chains: Vec<_> = loops.iter().cloned().map(Chain::stated).collect();
-    chains_bound_a_region(&sheet, &cells, &chains, band)
+    chains_bound_a_region(&sheet, (&chart, &cells), &chains, &[], band)
 }
 
 /// The curve through `net`, unweighted.
@@ -419,4 +422,161 @@ fn a_walk_that_runs_out_answers_nothing() {
         apart.clear(band().escalate(), &least, &least, 1 << 12),
         None
     );
+}
+
+/// A square tube a metre high, closed in `u` over `[0, 1]` with a knot each
+/// quarter, its first quarter `first` metres long and the others a metre or
+/// more, its seam on a corner where its last row stands `gap` short of its
+/// first.
+fn tube(first: f64, gap: f64) -> NurbsSurface<f64> {
+    narrowing(first, gap, 1.0)
+}
+
+/// [`tube`], narrowed to `top` of its width at `v = 1`.
+fn narrowing(first: f64, gap: f64, top: f64) -> NurbsSurface<f64> {
+    let corners = [(0.0, 0.0), (first, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, gap)];
+    NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        (corners.iter())
+            .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(top * x, top * y, 1.0)])
+            .collect(),
+        vec![1.0; 10],
+    )
+    .unwrap()
+}
+
+/// **Loops slid round a closed chart read alike wherever its seam falls**:
+/// a hole well inside its outline, one a corner of which is half a band
+/// off it, and one that crosses it, the seam on a side of either loop, a
+/// float to either side of one, between them, and through both.
+#[test]
+fn loops_by_a_closed_charts_seam_read_as_they_do_off_it() {
+    let half = 0.5 * band().escalate();
+    let wide = square([0.5, 0.5], 0.3);
+    for slide in [0.0, 0.2, 0.3, 0.4, 0.45, 0.5, 0.6, 0.8, -0.2, -0.4, -0.5] {
+        for off in [0.0, 1e-16, -1e-16, 1e-3, -1e-3] {
+            let slid = |points: Vec<P>| -> Vec<P> {
+                points.iter().map(|p| [p[0] + slide + off, p[1]]).collect()
+            };
+            let outline = || polygon(&slid(wide.clone()));
+            let against = |ring: Vec<P>| read_on(tube(1.0, 0.0), &[outline(), hole(slid(ring))]);
+            let what = format!("slid {slide} and {off:e}");
+            assert_eq!(against(square([0.5, 0.5], 0.1)), Ok(()), "{what}");
+            let near = against(vec![
+                [0.4, 0.2 + half],
+                [0.6, 0.2 + half],
+                [0.6, 0.6],
+                [0.4, 0.6],
+            ]);
+            assert!(
+                matches!(near, Err(LoopsUnread::InBand(..))),
+                "{what}: {near:?}"
+            );
+            let across = against(square([0.75, 0.5], 0.1));
+            assert!(
+                matches!(across, Err(LoopsUnread::Near(_))),
+                "{what}: {across:?}"
+            );
+        }
+    }
+}
+
+/// **An outline is read wherever round a closed chart it lies**, its sides
+/// along the seam's channel at coordinates a period moves by a rounding.
+///
+/// *Breaks if* a tile a period from its cell stops short of the window that
+/// the loops reach, and so of a side along the window's end.
+#[test]
+fn an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies() {
+    for k in 0..=100 {
+        let u = -0.5 + 0.02 * f64::from(k);
+        let outline = polygon(&square([u, 0.5], 0.3));
+        assert_eq!(read_on(tube(1.0, 0.0), &[outline]), Ok(()), "about {u}");
+    }
+}
+
+/// **A gap that runs on past a seam is metered by the chart past it.** The
+/// chart ends in a point, so it has no arms over its whole domain and every
+/// pair is read on a window. The ring ends at the seam and its outline a
+/// fiftieth of a period past it, where the chart crawls: the gap is in the
+/// band there, and centimetres at the speed before the seam. A chart that
+/// crawls less leaves the gap clear. So with the chart turned the other way
+/// round, and wherever on the cover the loops lie.
+///
+/// *Breaks if* a window over a seam has its arms from one side of it.
+#[test]
+fn a_gap_past_a_seam_is_read_at_the_speed_past_it() {
+    let read = |gap: f64, lap: f64, turned: bool| {
+        let chart = narrowing(0.25 * gap / 0.02, 0.0, 0.0);
+        let (chart, way) = if turned {
+            // The columns of two rows each, last to first.
+            let from = |k: usize| chart.control()[8 - (k - k % 2) + k % 2];
+            (chart.map_points_indexed(|k, _| from(k)), -1.0)
+        } else {
+            (chart.clone(), 1.0)
+        };
+        let rect = |(l, r): (f64, f64), (b, t): (f64, f64)| -> Vec<P> {
+            let (l, r) = (way * l + lap, way * r + lap);
+            vec![[l, b], [r, b], [r, t], [l, t]]
+        };
+        read_on(
+            chart,
+            &[
+                polygon(&rect((-0.4, 0.02), (0.1, 0.6))),
+                hole(rect((-0.2, 0.0), (0.3, 0.5))),
+            ],
+        )
+    };
+    let e = band().escalate();
+    for turned in [false, true] {
+        for lap in [-3.0, 0.0, 1.0, 2.0] {
+            let near = read(0.9 * e, lap, turned);
+            assert!(
+                matches!(near, Err(LoopsUnread::Near(_) | LoopsUnread::InBand(..))),
+                "{lap} laps on, turned {turned}: {near:?}"
+            );
+            let clear = read(1e4 * e, lap, turned);
+            assert_eq!(clear, Ok(()), "{lap} laps on, turned {turned}");
+        }
+    }
+}
+
+/// **A window of a closed channel is a period wide at most**, whatever the
+/// width of the box it stands about, and one about a wider box is none.
+#[test]
+fn a_window_holds_no_point_of_a_closed_chart_twice() {
+    let chart = tube(1.0, 0.0);
+    let surface = Surface::Nurbs(Arc::new(chart.clone()));
+    let sheet = TrimChart::of(&surface, &chart, band()).unwrap();
+    let trim = sheet.trim(Chain::stated(outline()), PIECE_VISITS).unwrap();
+    for (width, any) in [(0.1, true), (0.95, true), (1.0, true), (1.1, false)] {
+        let about = Rect {
+            u: (0.4, 0.4 + width),
+            v: (0.4, 0.5),
+        };
+        for window in trim.windows(about, (0.5, 0.1)) {
+            assert_eq!(window.is_some(), any, "{width}");
+            let wide = window.map_or(0.0, |w| w.u.1 - w.u.0);
+            assert!(wide <= 1.0 + 1e-15, "{width}: {wide}");
+        }
+    }
+}
+
+/// **A chart that closes to within the band is closed**, and loops across
+/// its seam read as on one that closes to nothing; one that gapes past the
+/// band is open, and has no loops past its domain. This pins the closure's
+/// reading, and not the windows'.
+#[test]
+fn loops_across_a_seam_read_as_its_closure_is_decided() {
+    let loops = [
+        polygon(&square([1.0, 0.5], 0.3)),
+        hole(square([1.05, 0.5], 0.05)),
+    ];
+    let zero = band().zero();
+    for gap in [0.0, 0.5 * zero] {
+        assert_eq!(read_on(tube(1.0, gap), &loops), Ok(()), "{gap:e}");
+    }
+    let open = read_on(tube(1.0, 2.0 * band().escalate()), &loops);
+    assert!(open.is_err(), "{open:?}");
 }

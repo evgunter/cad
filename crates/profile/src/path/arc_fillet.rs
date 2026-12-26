@@ -56,8 +56,9 @@
 //!    surviving corner,
 //!    with exactly the arguments the builder door would have passed had
 //!    the author written that corner by hand;
-//! 4. flatten the survivors in corner-then-candidate order and pick
-//!    with the lifted ladder.
+//! 4. flatten the survivors in corner-then-candidate order, pick with
+//!    the lifted ladder, and refuse the pick where its run would not
+//!    hold the incoming side's own point (`Gate::PathFilletRunFull`).
 //!
 //! Step 3's argument identity is the whole bit-identity contract: a
 //! migrated site feeds the SAME closed form the SAME numbers, so the
@@ -72,6 +73,7 @@ use geom_core::{
 };
 
 use super::program::Overrun;
+use super::verbs::SideStart;
 use super::{
     ArcData, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit, LeveredTurn,
     PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length,
@@ -118,6 +120,61 @@ pub(crate) struct FilletSide<T: Real> {
     pub carrier: SideCarrier<T>,
 }
 
+/// A fillet's incoming side, with the tip its run leaves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct IncomingSide<T: Real> {
+    /// Where the side starts.
+    pub start: SideStart<T>,
+    /// Its carrier.
+    pub carrier: SideCarrier<T>,
+}
+
+impl<T: Real> IncomingSide<T> {
+    /// The side as its anchor and carrier.
+    pub(crate) fn side(&self) -> FilletSide<T> {
+        FilletSide {
+            anchor: self.start.anchor(),
+            carrier: self.carrier,
+        }
+    }
+
+    /// **How far short of a full turn a trimmed run is**, in metres of
+    /// arc: the run that ends `setback` before `corner`, on a circular
+    /// side with a point of its own.
+    ///
+    /// The fit reads the run on from that point, so the whole run is the
+    /// leg from the tip to the point and what the fit leaves past it.
+    /// Where that is a full turn or more, going forward from the tip
+    /// meets the run's end before the point, and the arc drawn to it
+    /// would leave the point out. The corner alone does not say which: a
+    /// corner just past the tip, trimmed back past it, leaves a run that
+    /// holds the point.
+    ///
+    /// `None` on a ray, which does not come round, and on a side with no
+    /// point of its own, whose anchor is the tip.
+    ///
+    /// The leg is twice `atan2(|q − p|²/2, u × v)`, `u` and `v` the
+    /// spokes to its ends: half of an angle in (0, 2π) is in (0, π),
+    /// where that reading has no cut, so a half turn is read as well as
+    /// any other.
+    fn run_short_of_full(&self, corner: Point2<T>, setback: T) -> Option<T> {
+        let (SideCarrier::Circle { centre, winding }, Some(point)) =
+            (self.carrier, self.start.ahead)
+        else {
+            return None;
+        };
+        let turn = winding.sign::<T>();
+        let (u, v) = (self.start.tip - centre, point - centre);
+        let half = T::from_f64(0.5);
+        let versine = (v - u).norm_squared() * half;
+        // atan2: user — an angle the user states or reads
+        let half_leg = versine.atan2(u.perp_dot(v) * turn);
+        let radius = v.norm_squared().sqrt();
+        let past = radius * signed_swept(about(point, centre), about(corner, centre), turn);
+        Some(radius * (T::tau() - (half_leg + half_leg)) - (past - setback))
+    }
+}
+
 /// The resolved arc-carrier fillet: what the door emits, named rather
 /// than returned as a wide tuple.
 #[derive(Clone, Copy, Debug)]
@@ -132,9 +189,6 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     pub fit_in: Sign,
     /// The arrival side's fit classification.
     pub fit_out: Sign,
-    /// The incoming side's carrier when it is circular — what the door
-    /// re-emits the trimmed piece along (`(centre, winding)`).
-    pub in_arc: Option<(Point2<T>, ArcSweep)>,
     /// The fillet arc's own carrier.
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
@@ -359,6 +413,11 @@ fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
 /// because it is a new margin, not a rescaling of the old one
 /// ([`signed_swept`] is what makes "past the anchor" classify Negative
 /// rather than wrapping to nearly 2π).
+///
+/// That reading is within half a turn of the anchor, so an anchor most
+/// of the way round its circle reads a corner on the leg behind it as
+/// ahead. Whether the run drawn to such a corner holds the anchor is
+/// the trim's to say ([`IncomingSide::run_short_of_full`]).
 fn advance_gate<T: Decide>(
     side: &FilletSide<T>,
     corner: Point2<T>,
@@ -808,7 +867,7 @@ fn anchor_span<T: Bounds>(
 /// them, run the ratified construction at each survivor, and pick with
 /// the lifted ladder (the module docs' four steps).
 ///
-/// `incoming` is the departure side (its anchor is the ray origin / the
+/// `departing` is the incoming side (its anchor is the ray origin / the
 /// point the carrier was bound at), `arrival` the side the fillet lands
 /// on. At least one of the two carries a circle; a straight pair is
 /// `path.rs`'s own business and never arrives here.
@@ -823,18 +882,21 @@ fn anchor_span<T: Bounds>(
 /// [`PathError::NoCornerOfPair`]: the corners that refused at the
 /// answering stage, each with its own reason and point, the
 /// construction's stage answering when any corner reached it and the
-/// anchor windows' when none did. An escalation ANYWHERE aborts
+/// anchor windows' when none did; or the one corner whose fillet the
+/// ladder picks, where its run would not hold the incoming side's own
+/// point. An escalation ANYWHERE aborts
 /// immediately: a joint space one of whose members cannot be
 /// classified cannot be honestly ranked.
 // bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
 pub(crate) fn resolve<T: Decide + Bounds>(
     guide: &mut Guide<T>,
     step: usize,
-    incoming: FilletSide<T>,
+    departing: IncomingSide<T>,
     arrival: FilletSide<T>,
     radius: T,
     tol: Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>> {
+    let incoming = departing.side();
     let consumed = guide.consume().map_err(structure)?;
     let band = linear_band(tol)?;
     // Two ENTRY channels and one whole-pair slot; each entry channel is
@@ -958,7 +1020,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // exactly the arguments the builder door would have taken.
     let (in_shape, out_shape) = (incoming.carrier.leg_shape(), arrival.carrier.leg_shape());
     let mut joints: Vec<ArcFilletCandidate<T>> = Vec::new();
-    let mut legs_of: Vec<Option<(Point2<T>, ArcSweep)>> = Vec::new();
+    // Each joint's own corner.
+    let mut joint_corners: Vec<Point2<T>> = Vec::new();
     // The corner-side candidates whose fit was undecided, in corner
     // order: they stand in the selection beside the survivors.
     let mut undecided: Vec<UndecidedCandidate<T>> = Vec::new();
@@ -982,7 +1045,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         );
         match outcome {
             Ok(ArcFilletOutcome::Arc {
-                legs,
                 survivors,
                 undecided: pending,
             }) => {
@@ -995,12 +1057,9 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                     )));
                 }
                 undecided.extend(pending);
-                // `legs` is `[incoming, outgoing]`; the door re-emits the
-                // trimmed incoming piece along its own carrier.
-                let in_arc = legs[0].arc.map(|a| (a.center, a.sweep));
                 for c in survivors {
                     joints.push(c);
-                    legs_of.push(in_arc);
+                    joint_corners.push(corner);
                 }
             }
             Ok(ArcFilletOutcome::LineLine) => {
@@ -1181,6 +1240,42 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         }
     };
     let c = joints[picked];
+    // The picked fillet's run has to hold its side's own point. One that
+    // does not refuses, and no other joint answers for it: the author's
+    // corner is the one the ladder ranks first, and a fillet at the
+    // carriers' other crossing in its place would be a different loop.
+    if let Some(margin) = departing.run_short_of_full(joint_corners[picked], c.setbacks[0]) {
+        let site = consumed
+            .as_ref()
+            .map(|(fillet, _)| Decision::FilletConstruction { fillet: *fillet });
+        match (
+            decide(Gate::PathFilletRunFull, Margin::of(margin), band),
+            site,
+        ) {
+            (Ok(Sign::Positive), _) => {}
+            (Ok(found), Some(site)) => {
+                return Err(structure(StructureRefusal::flipped(
+                    site,
+                    DecisionValue::Sign(Sign::Positive),
+                    DecisionValue::Sign(found),
+                )));
+            }
+            (Err(source), Some(site)) => {
+                return Err(structure(StructureRefusal::escalated(site, source)));
+            }
+            (Ok(_), None) => {
+                return Err(PathError::NoCornerOfPair {
+                    radius: authored_length(radius),
+                    corners: vec![CornerRefusal {
+                        at: joint_corners[picked],
+                        reason: CornerReason::PointOffTrimmedRun,
+                    }],
+                    radius_lever_of: None,
+                });
+            }
+            (Err(source), None) => return Err(PathError::escalated(source)),
+        }
+    }
     guide.record(FilletDecision {
         corners: gates,
         survivors: joints.len(),
@@ -1194,7 +1289,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         bulge: c.bulge,
         fit_in,
         fit_out,
-        in_arc: legs_of[picked],
         arc: ArcData {
             center: c.center,
             radius,

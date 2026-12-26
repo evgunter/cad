@@ -129,7 +129,7 @@ class Tree:
         self.starts = {p: [m.start() for m in ms] for p, ms in self.fns.items()}
         self.paths = {id(t): p for p, t in files.items()}
         self.memo = {}
-        self.call = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(entries, key=len, reverse=True)) + r")\s*\(")
+        self.call = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(entries, key=len, reverse=True)) + r")(?:::<[^;{]*?>)?\s*\(")
 
     def enclosing(self, text, pos):
         p = self.paths[id(text)]
@@ -237,10 +237,11 @@ def main():
         sys.exit("escalation_rungs.py: no ladder entry points given")
     files, lines = {}, {}
     for rec in sys.stdin:
-        m = re.match(r"([^:]+):(\d+):(.*)$", rec.rstrip("\n"))
-        if m:
-            files.setdefault(m.group(1), []).append(m.group(3))
-            lines.setdefault(m.group(1), []).append(int(m.group(2)))
+        path, _, rest = rec.rstrip("\n").partition(":")
+        at, colon, code = rest.partition(":")
+        if path and colon and at.isdigit():
+            files.setdefault(path, []).append(code)
+            lines.setdefault(path, []).append(int(at))
     tree = Tree({p: "\n".join(ls) for p, ls in files.items()}, entries, lines)
     for key, at, line in tree.climbs():
         print(f"HIT {key}\t{at}\t{line}")

@@ -743,7 +743,7 @@ fn a_hole_whose_edge_leaves_the_slivers_enclosure_by_two_faces_carves_at_interva
             .expect("interval props")
             .met()
             .expect("interval props")
-            .volume
+            .volume_bracket()
         };
         let dv = vol(&out.body) - vol(&body);
         let want = -2.0 * rod_section_cut(ROD_R, ROD_FLAT, ROD_FILLET) * ROD_L;

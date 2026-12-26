@@ -106,3 +106,12 @@ settle
 click "Start (close)"
 settle
 ```
+
+## A path sweep's corner, from the window (2026-12-24, `doors/author-a-sweep`)
+
+The sweep tool makes `NodeErrorKind::PathSweep` reachable from the
+window. It counts legs from 1, which agrees with neither the editor's
+rows (steps from 0, and a `continue smoothly` between two legs is a step
+and no leg) nor itself: "the corner after leg 1 (the sweep's leg 2)"
+gives a second number, of the kernel's own legs, that nobody can count
+(`PathPlace::spelled`, `crates/editor-core/src/eval/mod.rs`).

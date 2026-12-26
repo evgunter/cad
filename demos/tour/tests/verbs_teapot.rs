@@ -98,7 +98,7 @@ use pncad::authoring::{p2, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::prelude::{Open, Start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use pncad::topo::Body;
@@ -124,10 +124,7 @@ fn revolved(lp: ConstructedLoop<f64>, tol: Tol) -> Body<f64> {
 fn extruded(lp: ConstructedLoop<f64>, h: f64, tol: Tol) -> Body<f64> {
     extrude(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("the footprint validates"),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         tol,
     )
     .expect("the footprint extrudes")
@@ -305,7 +302,12 @@ fn bullet(tol: Tol) -> Body<f64> {
             // and names this door, so the dome meets the wall tangentially
             // by construction rather than to within a margin.
             .tangent()
-            .tangent_arc_to(Point2::new(0.0, TOP + r), tol)
+            .arc_to(
+                End {
+                    p: Point2::new(0.0, TOP + r),
+                },
+                tol,
+            )
             .expect("the dome is tangent to the wall at the equator")
             .line_to(Start, tol)
             .expect("axis")

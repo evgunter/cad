@@ -140,7 +140,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Err(SectionError::Escalated(diag)) => {
                     return Err(TorusPoseRefusal::Undecided {
                         question: TorusQuestion::Symmetry,
-                        diag: *diag,
+                        diag: diag.reading(),
                     });
                 }
                 // The closed form classified the pose; a spiric or a
@@ -157,6 +157,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                     | SectionError::Pinched { .. }
                     | SectionError::Unordered { .. }
                     | SectionError::NoMarch { .. }
+                    | SectionError::Spent(_)
                     | SectionError::Unaccounted { .. }),
                 ) => unreachable!(
                     "the plane × torus closed form raises its ring guard, its axis rows' \
