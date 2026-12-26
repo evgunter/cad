@@ -7,7 +7,7 @@
 //! The fixture: a free length `h`; a bolt `h` tall beside a plate,
 //! assembled, that assembly assembled again beside a cap, and the whole
 //! placed in the world. Every row reads the bolt out of the copy. The
-//! last two rows' copy holds the bolt twice ([`two_bolts`]), and what
+//! last three rows' copy holds the bolt twice ([`two_bolts`]), and what
 //! moves is which of the two a name reads.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -18,7 +18,7 @@ use editor_core::{
     FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
     UnitSym, ValuePayload, VarDecl, VarId, VarName,
 };
-use geom_core::Tol;
+use geom_core::{Interval, Tol};
 
 pub(crate) fn evaluate(
     doc: &ProfileDoc,
@@ -356,9 +356,7 @@ fn a_selection_is_read_again_when_its_name_goes_to_another_pick() {
 /// pick of a pick to another**: the outer picks' own steps are both the
 /// bolt, so the inner pick's step alone tells the two apart.
 ///
-/// `eval::content_key` and `eval::wire::pose::key_words` each key the
-/// path of a pick at a body seat, so this row is red only where both
-/// leave it out.
+/// Red if `eval::wire::pose::key_words` leaves the inner pick's step out.
 #[test]
 fn a_placement_is_built_again_when_its_name_goes_to_another_pick_of_a_pick() {
     let at = two_bolts("placement-re-pointed", |copy, [via, bolt]| {
@@ -379,5 +377,51 @@ fn a_placement_is_built_again_when_its_name_goes_to_another_pick_of_a_pick() {
         top(&served, reader),
         top(&fresh, reader),
         "the placement over the prior is the fresh one"
+    );
+}
+
+/// `doc` evaluated at `Interval`, whose lane decides a clearance.
+fn at_interval(doc: &ProfileDoc, prior: Option<&Evaluation<Interval>>) -> Evaluation<Interval> {
+    editor_core::test_support::evaluate(
+        doc,
+        prior,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
+
+/// **A clearance of a name is asked again when the name goes from one
+/// pick to another**: the bolt that `s` reads is to be 3 clear of a slab
+/// below, which the lower bolt (2 above it) is not and the raised one (4
+/// above it) is. A clearance's seat is no body seat
+/// (`Node::body_reads`). Red if `eval::wire::pose::key_words` leaves the
+/// path of a pick read whole out.
+#[test]
+fn a_clearance_is_asked_again_when_its_name_goes_to_another_pick() {
+    let at = two_bolts("clearance-re-pointed", |copy, path| {
+        Operand::pick(copy, path.to_vec())
+    });
+    let (doc, slab) = block(at.doc.clone(), 0.1, len(0.5));
+    let below = editor_core::Frame::translation([0.0, 0.0, -2.5]);
+    let (doc, slab) = crate::fixture::in_world(doc, slab, &below);
+    let bounds = editor_core::ClearanceBounds::AtLeast(len(3.0));
+    let (doc, claim) = insert(
+        doc,
+        Node::clearance(Operand::Var(at.s), Operand::Node(slab), bounds),
+    );
+    let holds = |ev: &Evaluation<Interval>| match ev.value(claim).map(|v| &v.payload) {
+        Some(ValuePayload::Assertion(verdict)) => verdict.holds() == Some(true),
+        _ => panic!("the clearance answers: {:?}", ev.stand(claim)),
+    };
+    let before = at_interval(&doc, None);
+    let doc = re_pointed(&at, doc);
+    let served = at_interval(&doc, Some(&before));
+    let fresh = at_interval(&doc, None);
+    assert!(!holds(&before), "premise: the lower bolt is nearer than 3");
+    assert!(holds(&fresh), "premise: the raised bolt is 3 clear");
+    assert!(
+        holds(&served),
+        "the clearance over the prior is the fresh one"
     );
 }
