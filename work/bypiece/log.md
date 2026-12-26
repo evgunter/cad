@@ -143,3 +143,10 @@
   against the other solids.
 - **PR 11074**: the check of its changes found no wrong body in 16,800
   scenes. One small list and a merge of main are left before it lands.
+
+## 2026-12-26, 03:20Z: a draft by piece goes out
+
+- `a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap` (P1,
+  on PR 11151's branch) is dispatched as `bypiece/draft-by-piece`, stacked on
+  that branch. **Letter H, tier dual**: it takes a refusal away, and both
+  units before it had overlaps that went silent.
