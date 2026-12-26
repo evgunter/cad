@@ -41,3 +41,6 @@ C, round 4: three forms, `offset(b, from a)`, `miss(b, a)` with a value, `cleara
 C, round 4: harness 310,803 tokens in all.
 
 A, round 4: one set of offsets, two quantifiers (least, one) and part or carrier; keeps `distance` and `gap` as "everywhere", with the modifier `least`; `miss` goes as a word. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 74, 'cache_creation_input_tokens': 427960, 'cache_read_input_tokens': 4348665, 'output_tokens': 77687} 2026-12-25T23:33:35.521Z 2026-12-26T01:47:08.406Z
+A, round 4: harness 234,465 tokens in all.
+
+Round 5 sent with the three round 4 reports and `round-5-prompt.md`.
