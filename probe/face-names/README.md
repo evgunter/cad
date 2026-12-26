@@ -9,7 +9,7 @@ height `zface` is told with its corners and its name.
   document in 54 poses and orders. `inset_docs.py` writes `inset.docs`: the six
   `plate ∩ lump` of `inset/32`, `/44` and `/55` whose holdings are unread.
 - `cargo run < names.docs > out` (the crate is its own workspace; it uses the
-  crates of this checkout), and `python3 compare.py out`: a face is `WRONG`
+  crates of this checkout), and `python3 compare.py out names.docs`: a face is `WRONG`
   where its name holds an operand prism whose side at z = 1 it overlaps in no
   area. The other way about is no fault: where one prism is above z = 1 and
   another below, the union dissolved the side between them.
@@ -22,3 +22,7 @@ height `zface` is told with its corners and its name.
   run. The area reading ran as it is.
 - `two_triangles.rs` is an example for `crates/sweep/examples`: the kernel's
   holdings of the two-triangle document, without editor-core.
+- `main-wrong.docs`: three documents that main at 534930f8b2 names wrongly
+  (`cargo run < main-wrong.docs > out; python3 compare.py out main-wrong.docs`),
+  the only three of the wedge documents 0 to 2100. `scan.py` writes such a
+  range from the generator's own print (`REVIEW_SHOW=1`, `hunt5`'s `wlong`).

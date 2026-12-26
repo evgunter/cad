@@ -1,5 +1,5 @@
 import re,sys
-docs={d.split('\n')[0]:d for d in open('names.docs').read().split('\n==')[1:]}
+docs={d.split('\n')[0]:d for d in open(sys.argv[2]).read().split('\n==')[1:]}
 out={d.split('\n')[0].replace('== ',''):d for d in open(sys.argv[1]).read().split('\n== ')}
 def inside(p,poly):
     r=False;n=len(poly)
