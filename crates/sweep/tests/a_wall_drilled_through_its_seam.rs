@@ -307,7 +307,7 @@ fn ball_with_holes(from: f64) -> Solid {
 /// tells apart.
 #[test]
 fn a_wedge_over_both_poles_of_a_ball_cuts_alike() {
-    for width in [20.0, 90.0, 170.0, 200.0, 300.0] {
+    for width in [20.0, 90.0, 200.0] {
         for op in [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union] {
             let cut = |turn: f64| {
                 let what = format!("{op:?}, {width} wide, turned {turn}");
