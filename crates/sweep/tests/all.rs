@@ -69,6 +69,8 @@ mod a_ball_cut_from_a_cone_beside_its_apex;
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
+#[path = "a_barrel_standing_on_a_slanted_plane.rs"]
+mod a_barrel_standing_on_a_slanted_plane;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_names_a_line_contact_as_its_site.rs"]
@@ -802,6 +804,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_divider_stands_clear_of_its_partner.rs"]
+mod a_divider_stands_clear_of_its_partner;
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
 #[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]

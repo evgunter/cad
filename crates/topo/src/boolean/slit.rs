@@ -4607,10 +4607,10 @@ mod spline_wall_side_rows {
         )
     }
 
-    fn gap(read: Result<bool, BooleanError>) -> EdgeInFaceGap {
+    fn gap(read: Result<bool, BooleanError>) -> Option<EdgeInFaceGap> {
         match read {
-            Err(BooleanError::EdgeInFace { gap, .. }) => gap,
-            other => panic!("a gap: {other:?}"),
+            Err(BooleanError::EdgeInFace { gap, .. }) => Some(gap),
+            _ => None,
         }
     }
 
@@ -4626,12 +4626,15 @@ mod spline_wall_side_rows {
         assert!(read([-0.4; 5], (0.0, 3.0)).unwrap(), "into the material");
         assert!(!read([0.4; 5], (0.0, 3.0)).unwrap(), "out of it");
         let turns = [-0.4, -0.4, -0.4, -0.4, 0.4];
-        assert_eq!(gap(read(turns, (0.0, 3.0))), EdgeInFaceGap::SideTurns);
-        assert_eq!(gap(read(turns, (3.0, 0.0))), EdgeInFaceGap::SideTurns);
+        assert_eq!(gap(read(turns, (0.0, 3.0))), Some(EdgeInFaceGap::SideTurns));
+        assert_eq!(gap(read(turns, (3.0, 0.0))), Some(EdgeInFaceGap::SideTurns));
         assert!(read(turns, (0.0, 2.0)).unwrap(), "over the part below");
         // Along the floor at one end: on neither side there.
         let grazes = [-0.4, -0.4, -0.4, -0.4, 0.0];
-        assert_eq!(gap(read(grazes, (0.0, 3.0))), EdgeInFaceGap::SideTurns);
+        assert_eq!(
+            gap(read(grazes, (0.0, 3.0))),
+            Some(EdgeInFaceGap::SideTurns)
+        );
     }
 
     /// **A height within the band is no side, and one in its gap
@@ -4639,7 +4642,10 @@ mod spline_wall_side_rows {
     #[test]
     fn a_wall_beside_the_floor_is_read_against_the_band() {
         let eps = Tol::witness().eps();
-        assert_eq!(gap(read([0.0; 5], (0.0, 3.0))), EdgeInFaceGap::Tangent);
+        assert_eq!(
+            gap(read([0.0; 5], (0.0, 3.0))),
+            Some(EdgeInFaceGap::Tangent)
+        );
         assert_eq!(
             gap(read([-0.5 * eps; 5], (0.0, 3.0))),
             EdgeInFaceGap::Tangent
