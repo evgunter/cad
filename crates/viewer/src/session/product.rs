@@ -29,7 +29,9 @@ use super::{
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo};
-use crate::group::{self, Asked, Brings, Group, InWorld, Listed, NoOnePress, Replaced, Rewrite};
+use crate::group::{
+    self, Asked, Brings, Group, InWorld, Listed, NoOnePress, Replaced, Rewrite, Shows,
+};
 use crate::lists::{self, Entry};
 use crate::loftmatch::{self, Blames, Refused};
 use crate::nodes::{Settled, Waits};
@@ -189,11 +191,8 @@ impl Door {
         let in_product = |var: VarId| {
             group::listed_by(doc, product, var).is_some_and(|listed| listed.group().is_none())
         };
-        let already = |node| {
-            Err(Refusal::InTheProduct {
-                copy: doc.spoken(node),
-            })
-        };
+        let shows = Shows::by_the_product(doc, standing, product);
+        let already = |node| Err(there(&shows, (read, asked), node));
         let member = match asked {
             Asked::Member(at) if lists::is_a_family(doc, body) => Some(at),
             _ => None,
@@ -201,23 +200,18 @@ impl Door {
         // Of a family there is nothing to add where the product shows
         // something of each member, and none to add as it is where features
         // have every one.
-        let every = |some: &dyn Fn() -> BTreeSet<u32>| {
+        let every = |some: &dyn Fn(&u32) -> bool| {
             let count = lists::member_count(doc, body).filter(|_| asked == Asked::Whole);
-            count.is_some_and(|count| {
-                let some = some();
-                (0..count).all(|at| some.contains(&at))
-            })
+            count.is_some_and(|count| (0..count).all(|at| some(&at)))
         };
-        if every(&|| group::shown_by_the_product(doc, standing, product, body)) {
+        let there_now = shows.of(body);
+        if every(&|at| there_now.contains_key(at)) {
             return already(node);
         }
-        let used_up = every(&|| group::stand_elsewhere(doc, standing, body));
-        if let Some(at) = member
-            && let Some(copy) = group::repeated_in_world(doc, Some(product), body)
-                .into_iter()
-                .find_map(|(of, (copy, _))| (of == at).then_some(copy))
-        {
-            return already(doc.operation_of(copy).unwrap_or(node));
+        let elsewhere = group::stand_elsewhere(doc, standing, body);
+        let used_up = every(&|at| elsewhere.contains(at));
+        if member.is_some_and(|at| shows.itself(body, at)) {
+            return already(node);
         }
         if doc.space_of(body) == Some(VarId::WORLD) {
             if used_up {
@@ -293,6 +287,10 @@ impl Door {
             Asked::Shown(at) => Some(at),
             _ => member,
         };
+        // Nothing stands twice by an add.
+        if shown.is_some_and(|at| shows.itself(body, at)) {
+            return already(node);
+        }
         if let Some(at) = shown
             && let Some(copy) = group::world_body_of_member(doc, product, (body, at))
         {
@@ -430,21 +428,20 @@ impl Door {
     }
 }
 
-/// `refusal` of an add of the body `body` of what `read` reads: in place of
-/// [`Refusal::InTheProduct`] of a whole family, which bodies have the members
-/// that the product shows nothing of, where some do.
-fn used_or_there(
-    refusal: Refusal,
-    doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
-    (read, body): (VarId, Option<u32>),
-) -> Refusal {
-    let of_one = body.is_some_and(|body| lists::member_at(doc, read, body).is_some());
-    let there = matches!(refusal, Refusal::InTheProduct { .. }) && !of_one;
-    let product = lists::of_the_product(doc);
-    (there.then(|| group::used_outside_the_product(doc, standing, &product, read)))
-        .flatten()
-        .map_or(refusal, |used| Refusal::UsedUp(Box::new(used)))
+/// The refusal of an add of `asked` of what `read` reads where there is nothing
+/// to add: the product has it, by the node `at`; or of a whole family, which
+/// bodies have the members that the product shows nothing of, where some do.
+fn there(shows: &Shows<'_>, (read, asked): (VarId, Asked), at: RecipeNodeId) -> Refusal {
+    let used = match asked {
+        Asked::Whole | Asked::AsListed => group::used_outside_the_product(shows, read),
+        Asked::Member(_) | Asked::Shown(_) | Asked::AsItIs => None,
+    };
+    match used {
+        Some(used) => Refusal::UsedUp(Box::new(used)),
+        None => Refusal::InTheProduct {
+            copy: shows.spoken(at),
+        },
+    }
 }
 
 /// The variables `product` reads, one for each entry.
@@ -581,15 +578,16 @@ impl Bench {
                     Way::Back(listed, asked, members) => {
                         self.staged_edits(|run| put_back(run, read, &listed, asked, &members))
                     }
-                    Way::There(at) => Err(Refusal::InTheProduct {
-                        copy: doc.spoken(at),
-                    }),
+                    Way::There(at) => {
+                        let product = lists::of_the_product(doc);
+                        let shows = Shows::by_the_product(doc, &self.standing, &product);
+                        Err(there(&shows, (read, Asked::Whole), at))
+                    }
                     Way::Door(asked) => {
                         let mut next = Some(read);
                         self.staged_doors(press, asked, |_, _| next.take())
                     }
                 }
-                .map_err(|refusal| used_or_there(refusal, doc, &self.standing, (read, *body)))
             }
             SessionOp::ProductIntoWorld => {
                 self.staged_doors(press, Asked::AsListed, |doc, product| {
@@ -994,8 +992,7 @@ impl Bench {
             &lists::of_the_product(doc),
             (read, asked),
         )
-        .map(|door| door.of_one_body(doc, &self.standing, asked))
-        .map_err(|refusal| used_or_there(refusal, doc, &self.standing, (read, body)));
+        .map(|door| door.of_one_body(doc, &self.standing, asked));
         let mut named = match &door {
             Ok(door) => {
                 let rest = asked == Asked::Whole
@@ -1836,9 +1833,8 @@ enum Way {
     /// These members of the family go back into the list that has an entry
     /// of it.
     Back(Listed, Asked, BTreeSet<u32>),
-    /// There is nothing to add: the product has a copy of the member at this
-    /// placement, or features have every member that a group's list does not
-    /// show, of the family of this node.
+    /// There is nothing to add of the family of this node: features have every
+    /// member that a group's list does not show.
     There(RecipeNodeId),
     /// By the door ([`Door::of`]).
     Door(Asked),
@@ -1853,29 +1849,21 @@ impl Way {
     ) -> Self {
         let member = body.and_then(|body| lists::member_at(doc, read, body));
         let asked = member.map_or(Asked::Whole, Asked::Member);
-        let Some(listed) = group::in_product(doc, read) else {
+        let product = lists::of_the_product(doc);
+        let Some(listed) = group::listed_for(doc, &product, (read, member)) else {
             return Self::Door(asked);
         };
-        let absent = listed.absent(doc, standing, asked);
-        if absent.is_empty() {
-            return match (doc.operation_of(read), member) {
-                _ if listed.group().is_none() => Self::Door(Asked::AsListed),
-                (Some(node), _) if listed.shows_none() => Self::There(node),
-                (_, Some(at)) => Self::Door(Asked::Shown(at)),
-                (_, None) => Self::Door(Asked::AsListed),
-            };
+        let shows = Shows::by_the_product(doc, standing, &product);
+        let absent = listed.absent(&shows, asked);
+        if !absent.is_empty() {
+            return Self::Back(listed, asked, absent);
         }
-        // A copy of the member that the product lists is that member.
-        let copies = group::member_copies(doc, read).into_iter();
-        let repeated = group::repeated_in_world(doc, Some(&lists::of_the_product(doc)), read);
-        let copy = copies
-            .filter(|&(copy, _)| group::in_product(doc, copy).is_some())
-            .chain(repeated.into_iter().map(|(of, (copy, _))| (copy, of)))
-            .find(|&(_, at)| member == Some(at))
-            .and_then(|(copy, _)| doc.operation_of(copy));
-        match copy {
-            Some(copy) => Self::There(copy),
-            None => Self::Back(listed, asked, absent),
+        match (doc.operation_of(read), member) {
+            (_, Some(at)) => Self::Door(Asked::Shown(at)),
+            (Some(node), None) if listed.group().is_some() && listed.shows_none() => {
+                Self::There(node)
+            }
+            (_, None) => Self::Door(Asked::AsListed),
         }
     }
 }

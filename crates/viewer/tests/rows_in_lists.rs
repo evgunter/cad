@@ -1321,7 +1321,8 @@ fn an_add_of_the_rest_is_called_that_in_the_world() {
     };
     assert_eq!(used.members, [[0]]);
     // A union of a member that is there and one that is not is named, and not
-    // advised: an add of it would have the one there twice.
+    // advised, since an add of it would have the one there twice: the member
+    // by itself is.
     let union = BooleanSpec::Union(vec![
         viewer::combine::member_read(family, &[0]),
         viewer::combine::member_read(family, &[1]),
@@ -1340,7 +1341,7 @@ fn an_add_of_the_rest_is_called_that_in_the_world() {
     let held = act.answer.expect("the button").held.expect("held");
     let held = held.to_string();
     assert!(
-        held.contains("Union") && held.ends_with("does not have"),
+        held.contains("Union") && held.ends_with("add those members by themselves"),
         "{held}"
     );
 }

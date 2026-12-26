@@ -2190,6 +2190,7 @@ impl Refusal {
                     }
                     last => Sentence::joined(last, ""),
                 };
+                let is = |said: &[Sentence]| if said.len() == 1 { "is" } else { "are" };
                 let members = |(var, keys): (VarId, &[Vec<u32>])| match keys {
                     [] => vec![by.body(var, &[])],
                     keys => keys.iter().map(|key| by.body(var, key)).collect(),
@@ -2197,30 +2198,57 @@ impl Refusal {
                 let made: Vec<Sentence> = (used.by.iter())
                     .flat_map(|(var, keys)| members((*var, keys)))
                     .collect();
-                let (one, those) = match made.len() {
-                    1 => ("is", "that"),
-                    _ => ("are", "those"),
-                };
-                let of = members((used.family, &used.members));
-                let is = if of.len() == 1 { "is" } else { "are" };
-                let said = if used.members.is_empty() && one == "is" {
-                    pncad::document::sentence!("each member of ", listed(of), " is")
-                } else if used.members.is_empty() {
-                    pncad::document::sentence!("the members of ", listed(of), " are")
-                } else {
-                    pncad::document::sentence!(listed(of), " ", is)
-                };
-                say!(
-                    out,
-                    said,
-                    " used by ",
-                    listed(made),
-                    ", which the product does not have"
-                )
-                .and_then(|()| match used.doubles {
-                    true => Ok(()),
-                    false => say!(out, ": add ", those, " instead"),
-                })
+                let mut said = Vec::new();
+                if !made.is_empty() {
+                    let of = members((used.family, &used.members));
+                    let each = used.members.is_empty();
+                    let of = match (each, made.len()) {
+                        (true, 1) => {
+                            pncad::document::sentence!("each member of ", listed(of), " is")
+                        }
+                        (true, _) => {
+                            pncad::document::sentence!("the members of ", listed(of), " are")
+                        }
+                        (false, _) => {
+                            let is = is(&of);
+                            pncad::document::sentence!(listed(of), " ", is)
+                        }
+                    };
+                    // A body that has one that is there too would have it there
+                    // twice, so the members are to be added by themselves.
+                    let add = match (used.doubles, made.len()) {
+                        (true, _) if used.members.len() == 1 => "that member by itself",
+                        (true, _) => "those members by themselves",
+                        (false, 1) => "that instead",
+                        (false, _) => "those instead",
+                    };
+                    said.push(pncad::document::sentence!(
+                        of,
+                        " used by ",
+                        listed(made),
+                        ", which the product does not have: add ",
+                        add
+                    ));
+                }
+                for (tool_of, keys) in &used.cut {
+                    let cut = members((used.family, keys));
+                    let is = is(&cut);
+                    let add = if cut.len() == 1 {
+                        "that member by itself"
+                    } else {
+                        "those members by themselves"
+                    };
+                    said.push(pncad::document::sentence!(
+                        listed(cut),
+                        " ",
+                        is,
+                        " cut away in ",
+                        by.body(*tool_of, &[]),
+                        ": add ",
+                        add
+                    ));
+                }
+                say!(out, Sentence::joined(said, "; "))
             }
             Self::NotInTheProduct { node: held } => {
                 say!(out, node(held), " is not in the product")

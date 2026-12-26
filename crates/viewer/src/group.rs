@@ -28,6 +28,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use pncad::document::{
@@ -325,8 +326,9 @@ impl Group {
             .first()
             .map(|&(list, _)| list)
             .or_else(|| outermost(doc, lists).first().copied());
+        let shows = Shows::by_the_product(doc, standing, &crate::lists::of_the_product(doc));
         let mut now = AsNow {
-            beside: beside(body, asked),
+            beside: list.and_then(|list| beside(doc, standing, list, (body, asked))),
             ..AsNow::default()
         };
         if let Some(list) = list {
@@ -336,7 +338,7 @@ impl Group {
         let mut lists = now.lists.iter();
         let has_it = lists.find_map(|&list| listed_by_list(doc, list, body));
         let brings = has_it.as_ref().and_then(|listed| {
-            let members = listed.absent(doc, standing, asked);
+            let members = listed.absent(&shows, asked);
             (!members.is_empty()).then_some(Brings {
                 family: body,
                 list: listed.list,
@@ -771,15 +773,39 @@ pub(crate) fn listed_by(
     product: &[crate::lists::Entry],
     var: VarId,
 ) -> Option<Listed> {
+    // One that shows it before one that names it alone.
+    let mut listed = listings(doc, product, var);
+    listed.sort_by_key(|listed| !listed.shows(doc, None));
+    listed.into_iter().next()
+}
+
+/// [`listed_by`], of the member `at` of the family `var` where one is asked
+/// for: by the list that shows it, where one does.
+pub(crate) fn listed_for(
+    doc: &Doc<ProfileProgram>,
+    product: &[crate::lists::Entry],
+    (var, at): (VarId, Option<u32>),
+) -> Option<Listed> {
+    let mut listed = listings(doc, product, var).into_iter();
+    at.and_then(|at| listed.find(|listed| listed.shows_member(at)))
+        .or_else(|| listed_by(doc, product, var))
+}
+
+/// Every way that a product which lists `product` lists the body `var`: by an
+/// entry of its own, else by each group's `⊔` that it has a copy of.
+fn listings(doc: &Doc<ProfileProgram>, product: &[crate::lists::Entry], var: VarId) -> Vec<Listed> {
     let own = product.iter().map(crate::lists::Entry::var);
     if let Some(read) = own
         .clone()
         .find(|&held| reads_alike(doc, RecipeNodeId::WORLD, held, var))
     {
-        return listed_in(doc, (RecipeNodeId::WORLD, product), var, read);
+        let listed = listed_in(doc, (RecipeNodeId::WORLD, product), var, read);
+        return listed.into_iter().collect();
     }
-    let body = drawn_as(doc, var)?;
-    let space = doc.space_of(body).filter(|&space| space != VarId::WORLD)?;
+    let space = drawn_as(doc, var).and_then(|body| doc.space_of(body));
+    let Some(space) = space.filter(|&space| space != VarId::WORLD) else {
+        return Vec::new();
+    };
     let groups = lists_in(doc, space).into_iter().filter_map(|list| {
         let entries = crate::lists::entries(doc, list);
         let listed = listed_in(doc, (list, &entries), var, var)?;
@@ -787,10 +813,7 @@ pub(crate) fn listed_by(
         let read = copies.find(|&copy| own.clone().any(|held| held == copy))?;
         Some(Listed { read, ..listed })
     });
-    // One that shows it before one that names it alone.
-    let mut groups: Vec<Listed> = groups.collect();
-    groups.sort_by_key(|listed| !listed.shows(doc, None));
-    groups.into_iter().next()
+    groups.collect()
 }
 
 impl Listed {
@@ -806,32 +829,35 @@ impl Listed {
         })
     }
 
+    /// Whether it shows member `at` of the family.
+    pub(crate) fn shows_member(&self, at: u32) -> bool {
+        (self.members.as_ref()).is_some_and(|(_, shown)| shown.contains(&at))
+    }
+
     /// Whether it lists a family and shows no member of it.
     pub(crate) fn shows_none(&self) -> bool {
         (self.members.as_ref()).is_some_and(|(_, shown)| shown.is_empty())
     }
 
-    /// **The members of the family that an add brings back**: the one
-    /// `asked` for, or every one that nothing else shows
-    /// ([`stand_elsewhere`]). None for one body, which is shown.
-    pub(crate) fn absent(
-        &self,
-        doc: &Doc<ProfileProgram>,
-        standing: &RunStanding,
-        asked: Asked,
-    ) -> BTreeSet<u32> {
+    /// **The members of the family that an add brings back**, `shows` being
+    /// what the product shows: the one `asked` for, but where the product shows
+    /// it itself, or every one that it shows nothing of and that nothing else
+    /// has ([`stand_elsewhere`]). None for one body, which is shown.
+    pub(crate) fn absent(&self, shows: &Shows<'_>, asked: Asked) -> BTreeSet<u32> {
         let Some((count, shown)) = &self.members else {
             return BTreeSet::new();
         };
+        let there = shows.of(self.of);
         let mut absent: BTreeSet<u32> = match asked {
             Asked::Member(at) => BTreeSet::from([at]),
             Asked::Whole => {
-                let elsewhere = stand_elsewhere(doc, standing, self.of);
-                (0..*count).filter(|at| !elsewhere.contains(at)).collect()
+                let elsewhere = stand_elsewhere(shows.doc, shows.standing, self.of);
+                let absent = (0..*count).filter(|at| !elsewhere.contains(at));
+                absent.filter(|at| !there.contains_key(at)).collect()
             }
             Asked::Shown(_) | Asked::AsItIs | Asked::AsListed => BTreeSet::new(),
         };
-        absent.retain(|at| !shown.contains(at));
+        absent.retain(|at| !shown.contains(at) && there.get(at) != Some(&How::Itself));
         absent
     }
 
@@ -1397,7 +1423,7 @@ pub fn lists_each_body_once(
     (body, asked): (VarId, Asked),
 ) -> bool {
     let mut now = AsNow {
-        beside: beside(body, asked),
+        beside: beside(doc, standing, list, (body, asked)),
         ..AsNow::default()
     };
     // A list with nothing to replace asks nothing of the click.
@@ -1406,10 +1432,20 @@ pub fn lists_each_body_once(
         && now.replaced.is_empty()
 }
 
-/// [`AsNow::beside`] of an add of `asked` of the body `body`.
-fn beside(body: VarId, asked: Asked) -> Option<(VarId, Option<u32>)> {
+/// [`AsNow::beside`] of an add of `asked` of the body `body` to what the `⊔`
+/// `list` has: none for a member on which a pattern's copy stands that the
+/// list shows, since that copy is the member there.
+fn beside(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    list: RecipeNodeId,
+    (body, asked): (VarId, Asked),
+) -> Option<(VarId, Option<u32>)> {
     match asked {
-        Asked::Member(at) => Some((body, Some(at))),
+        Asked::Member(at) => {
+            let shows = Shows::by_a_list(doc, standing, list);
+            (!shows.by_a_copy_on(body, at)).then_some((body, Some(at)))
+        }
         Asked::Shown(_) | Asked::AsItIs => Some((body, None)),
         Asked::Whole | Asked::AsListed => None,
     }
@@ -2320,84 +2356,196 @@ pub(crate) fn stand_elsewhere(
     out
 }
 
-/// **The members of the family `var` of which the product shows something**,
-/// by their place: the member itself, by a list, a copy or a pattern of it
-/// that stands on it, or what a feature made of it, at any depth. Of one body,
-/// 0 where it shows any of that. The one question that "in the product
-/// already" and [`used_outside_the_product`] are answered from.
-pub(crate) fn shown_by_the_product(
-    doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
-    product: &[crate::lists::Entry],
-    var: VarId,
-) -> BTreeSet<u32> {
-    shown_of(doc, standing, product, var, &mut BTreeMap::new())
+/// **How lists show a member** ([`Shows`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum How {
+    /// By what a feature made of it.
+    Made,
+    /// Itself: listed, or by a copy of it or a pattern's copy that stands on
+    /// it.
+    Itself,
 }
 
-/// [`shown_by_the_product`], `known` what is answered already.
-fn shown_of(
-    doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
-    product: &[crate::lists::Entry],
-    var: VarId,
-    known: &mut BTreeMap<VarId, BTreeSet<u32>>,
-) -> BTreeSet<u32> {
-    if let Some(shown) = known.get(&var) {
-        return shown.clone();
-    }
-    // Nothing is made of itself: a read met again on the way adds nothing.
-    known.insert(var, BTreeSet::new());
-    let count = crate::lists::member_count(doc, var);
-    let mut found = BTreeSet::new();
-    if let Some(listed) = listed_by(doc, product, var) {
-        match &listed.members {
-            Some((_, shown)) => found.extend(shown),
-            None => found.extend([0]),
+/// **What lists show of a body, member by member**: the one answer that each
+/// door, its words and its advice are read from. The lists are the product's,
+/// with each `⊔` that it has a copy of, or those of one `⊔`.
+pub(crate) struct Shows<'a> {
+    doc: &'a Doc<ProfileProgram>,
+    standing: &'a RunStanding,
+    lists: Vec<(RecipeNodeId, Vec<crate::lists::Entry>)>,
+    /// What is answered already.
+    known: RefCell<BTreeMap<VarId, BTreeMap<u32, How>>>,
+}
+
+impl<'a> Shows<'a> {
+    /// What the product shows, whose entries are `product`: by its own list,
+    /// and by every `⊔` that it has a copy of.
+    pub(crate) fn by_the_product(
+        doc: &'a Doc<ProfileProgram>,
+        standing: &'a RunStanding,
+        product: &[crate::lists::Entry],
+    ) -> Self {
+        let own = crate::world::products_own_list(doc);
+        let held = |list: RecipeNodeId| {
+            let mut copies = copies_in_world(doc, list).into_iter();
+            copies.any(|copy| product.iter().any(|entry| entry.var() == copy))
+        };
+        let groups = doc.ids().into_iter().filter(|&id| {
+            let list = matches!(doc.node(id), Some(Node::Assemble { .. }));
+            list && Some(id) != own && held(id)
+        });
+        let groups = groups.map(|list| (list, crate::lists::entries(doc, list)));
+        Self {
+            doc,
+            standing,
+            lists: std::iter::once((RecipeNodeId::WORLD, product.to_vec()))
+                .chain(groups)
+                .collect(),
+            known: RefCell::default(),
         }
     }
-    let mut of = |var| shown_of(doc, standing, product, var, known);
-    for (copy, at) in member_copies(doc, var) {
-        if !of(copy).is_empty() {
-            found.insert(at);
-        }
-    }
-    if doc.space_of(var) != Some(VarId::WORLD) {
-        for copy in crate::world::world_copies_of_read(doc, &Operand::Var(var)) {
-            let shown = of(copy);
-            if crate::lists::member_count(doc, copy) == count {
-                found.extend(shown);
-            } else if count.is_none() && shown.contains(&0) {
-                // The first of a pattern of the one body.
-                found.insert(0);
+
+    /// What the `⊔` `list` shows, and those that it lists.
+    fn by_a_list(
+        doc: &'a Doc<ProfileProgram>,
+        standing: &'a RunStanding,
+        list: RecipeNodeId,
+    ) -> Self {
+        let mut lists: Vec<(RecipeNodeId, Vec<crate::lists::Entry>)> = Vec::new();
+        let mut next = vec![list];
+        while let Some(at) = next.pop() {
+            let nested = matches!(doc.node(at), Some(Node::Assemble { .. }));
+            if nested && lists.iter().all(|(seen, _)| *seen != at) {
+                let entries = crate::lists::entries(doc, at);
+                next.extend(entries.iter().filter_map(|entry| source(doc, entry.var())));
+                lists.push((at, entries));
             }
         }
-    }
-    for (copies, stand_in) in stand_in_for(doc, var) {
-        let shown = of(copies);
-        let on = stand_in.into_iter().filter(|(at, _)| shown.contains(at));
-        found.extend(on.map(|(_, member)| member));
-    }
-    for (taker, only) in takers(doc, standing, var) {
-        let copies = doc.node(taker).is_some_and(Node::makes_a_copy);
-        // The copies of a family are read above, and what is made of all of it
-        // as one stands for none of its members. Of one body, the first copy
-        // stands on it.
-        if count.is_some() && (copies || only.is_none()) {
-            continue;
+        Self {
+            doc,
+            standing,
+            lists,
+            known: RefCell::default(),
         }
-        for out in bodies_out(doc, taker) {
-            let shown = of(out);
-            if copies {
-                found.extend(shown.contains(&0).then_some(0));
+    }
+
+    /// The members of `var` that these lists show, by their place, and how; of
+    /// one body, 0.
+    pub(crate) fn of(&self, var: VarId) -> BTreeMap<u32, How> {
+        if let Some(shown) = self.known.borrow().get(&var) {
+            return shown.clone();
+        }
+        // Nothing is made of itself: a read met again on the way adds nothing.
+        self.known.borrow_mut().insert(var, BTreeMap::new());
+        let mut found: BTreeMap<u32, How> = BTreeMap::new();
+        for (at, how) in self.found(var) {
+            let held = found.entry(at).or_insert(how);
+            *held = how.max(*held);
+        }
+        self.known.borrow_mut().insert(var, found.clone());
+        found
+    }
+
+    /// The node `at`, as a refusal names it.
+    pub(crate) fn spoken(&self, at: RecipeNodeId) -> pncad::document::SpokenNode {
+        self.doc.spoken(at)
+    }
+
+    /// Whether they show member `at` of `var` itself.
+    pub(crate) fn itself(&self, var: VarId, at: u32) -> bool {
+        self.of(var).get(&at) == Some(&How::Itself)
+    }
+
+    /// [`Self::of`], a member once for each way that it is shown.
+    fn found(&self, var: VarId) -> Vec<(u32, How)> {
+        let doc = self.doc;
+        let count = crate::lists::member_count(doc, var);
+        let mut found = Vec::new();
+        for (list, entries) in &self.lists {
+            let is_it = |held| reads_alike(doc, *list, held, var);
+            let shown = crate::lists::members_shown(doc, (*list, entries), var, &is_it);
+            match shown {
+                Some((_, shown)) => found.extend(shown.into_iter().map(|at| (at, How::Itself))),
+                None if entries.iter().any(|entry| is_it(entry.var())) => {
+                    found.push((0, How::Itself));
+                }
+                None => {}
+            }
+        }
+        for (copy, at) in member_copies(doc, var) {
+            found.extend(self.of(copy).into_values().map(|how| (at, how)));
+        }
+        if doc.space_of(var) != Some(VarId::WORLD) {
+            for copy in crate::world::world_copies_of_read(doc, &Operand::Var(var)) {
+                let shown = self.of(copy);
+                if crate::lists::member_count(doc, copy) == count {
+                    found.extend(shown);
+                } else if count.is_none() {
+                    // The first of a pattern of the one body.
+                    found.extend(shown.get(&0).map(|&how| (0, how)));
+                }
+            }
+        }
+        for (copies, stand_in) in stand_in_for(doc, var) {
+            let shown = self.of(copies);
+            let on = stand_in.into_iter();
+            found.extend(on.filter_map(|(at, member)| Some((member, *shown.get(&at)?))));
+        }
+        for (taker, only) in takers(doc, self.standing, var) {
+            let copies = doc.node(taker).is_some_and(Node::makes_a_copy);
+            // The copies of a family are read above, and what is made of all of
+            // it as one stands for none of its members.
+            if count.is_some() && (copies || only.is_none()) {
                 continue;
             }
-            for at in shown {
-                found.extend(members_made_into(doc, (var, only.as_ref()), (out, at)));
+            for out in bodies_out(doc, taker) {
+                let shown = self.of(out);
+                if copies {
+                    // Of one body, the first copy stands on it.
+                    found.extend(shown.get(&0).map(|&how| (0, how)));
+                    continue;
+                }
+                for &at in shown.keys() {
+                    let made = members_made_into(doc, (var, only.as_ref()), (out, at));
+                    let cut = cut_with(doc, taker, var);
+                    let made = made.into_iter().filter(|at| !cut.contains(at));
+                    found.extend(made.map(|at| (at, How::Made)));
+                }
             }
         }
+        found
     }
-    known.insert(var, found.clone());
-    found
+
+    /// Whether a pattern's copy that they show stands on member `at` of `var`.
+    fn by_a_copy_on(&self, var: VarId, at: u32) -> bool {
+        stand_in_for(self.doc, var).into_iter().any(|(copies, on)| {
+            let shown = self.of(copies);
+            let itself = |copy: &u32| shown.get(copy) == Some(&How::Itself);
+            on.iter().any(|(copy, &of)| of == at && itself(copy))
+        })
+    }
+}
+
+/// The members of the family `var` that the feature `node` only cuts with: they
+/// are in nothing that it makes. 0 for one body.
+fn cut_with(doc: &Doc<ProfileProgram>, node: RecipeNodeId, var: VarId) -> BTreeSet<u32> {
+    let of = doc.operation_of(var);
+    let count = crate::lists::member_count(doc, var).unwrap_or(1);
+    let members = |reads: Vec<ReadBody>| -> BTreeSet<u32> {
+        let reads = reads.into_iter().filter(|read| Some(read.node) == of);
+        let reads: Vec<ReadBody> = reads.collect();
+        let has = |at: &u32| {
+            let mut reads = reads.iter();
+            reads.any(|read| !read.bodies_of(doc, MemberAt(*at)).is_empty())
+        };
+        (0..count).filter(has).collect()
+    };
+    let cut = members(crate::world::cut_by(doc, node));
+    if cut.is_empty() {
+        return cut;
+    }
+    let kept = members(crate::world::made_of(doc, node));
+    cut.difference(&kept).copied().collect()
 }
 
 /// The bodies that the feature `node` makes.
@@ -2430,22 +2578,27 @@ fn members_made_into(
 }
 
 /// **What has the members of the family `var` that the product shows nothing
-/// of**: those members, and the bodies that features made of them, the last
-/// made of each. `None` where the product shows something of each member, or
-/// where no feature has one that it does not.
-pub(crate) fn used_outside_the_product(
-    doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
-    product: &[crate::lists::Entry],
-    var: VarId,
-) -> Option<UsedOutside> {
+/// of**, `shows` being what it shows: those members, and the bodies that
+/// features made of them, the last made of each. `None` where the product
+/// shows something of each member, or where no feature has one that it does
+/// not.
+pub(crate) fn used_outside_the_product(shows: &Shows<'_>, var: VarId) -> Option<UsedOutside> {
+    let (doc, standing) = (shows.doc, shows.standing);
     let var = drawn_as(doc, var)?;
     let count = crate::lists::member_count(doc, var)?;
-    let shown = shown_by_the_product(doc, standing, product, var);
-    let missing: BTreeSet<u32> = (0..count).filter(|at| !shown.contains(at)).collect();
+    let shown = shows.of(var);
+    let mut used: BTreeSet<u32> = BTreeSet::new();
     let mut by: Vec<(VarId, BTreeSet<u32>)> = Vec::new();
+    let mut cut: Vec<(VarId, BTreeSet<u32>)> = Vec::new();
     let mut doubles = false;
-    for &at in &missing {
+    let add = |to: &mut Vec<(VarId, BTreeSet<u32>)>, var: VarId, at: Option<u32>| match to
+        .iter_mut()
+        .find(|(held, _)| *held == var)
+    {
+        Some((_, all)) => all.extend(at),
+        None => to.push((var, at.into_iter().collect())),
+    };
+    for at in (0..count).filter(|at| !shown.contains_key(at)) {
         let mut last = last_made_of(doc, standing, var, at);
         if last.is_empty() {
             // By its copy in the world.
@@ -2458,37 +2611,48 @@ pub(crate) fn used_outside_the_product(
             let of_copy = of_copy.into_iter().flatten();
             last.extend(of_copy.map(|(out, made, _)| (out, made, BTreeSet::from([at]))));
         }
-        for (out, made, with) in last {
-            doubles |= with.iter().any(|with| shown.contains(with));
-            match by.iter_mut().find(|(held, _)| *held == out) {
-                Some((_, all)) => all.extend(made),
-                None => by.push((out, made.into_iter().collect())),
+        if last.is_empty() {
+            let tool = takers(doc, standing, var).into_iter().map(|(node, _)| node);
+            let tool = { tool }.find(|&node| cut_with(doc, node, var).contains(&at));
+            if let Some(out) = tool.and_then(|node| bodies_out(doc, node).into_iter().next()) {
+                add(&mut cut, out, Some(at));
             }
+            continue;
+        }
+        used.insert(at);
+        for (out, made, with) in last {
+            doubles |= with.iter().any(|with| shown.contains_key(with));
+            add(&mut by, out, made);
         }
     }
-    if by.is_empty() {
+    if by.is_empty() && cut.is_empty() {
         return None;
     }
     let whole = |var: VarId, some: &BTreeSet<u32>| {
         crate::lists::member_count(doc, var)
             .is_none_or(|count| (0..count).all(|at| some.contains(&at)))
     };
-    let keys = |var: VarId, some: &BTreeSet<u32>| -> Vec<Vec<u32>> {
+    let keys_of = |var: VarId, some: &BTreeSet<u32>| -> Vec<Vec<u32>> {
         let key = |&at: &u32| {
             let key = member_key(doc, var, at)?.into_iter();
             key.map(|at| u32::try_from(at).ok()).collect()
         };
-        let some = Some(some).filter(|some| !whole(var, some));
-        some.into_iter().flatten().filter_map(key).collect()
+        some.iter().filter_map(key).collect()
     };
+    let keys = |var: VarId, some: &BTreeSet<u32>| {
+        let some = Some(some).filter(|some| !whole(var, some));
+        some.map_or_else(Vec::new, |some| keys_of(var, some))
+    };
+    let made = by.iter().map(|(out, made)| (*out, keys(*out, made)));
     Some(UsedOutside {
         family: var,
-        members: keys(var, &missing),
-        by: by
-            .iter()
-            .map(|(out, made)| (*out, keys(*out, made)))
-            .collect(),
+        members: keys(var, &used),
+        by: made.collect(),
         doubles,
+        cut: cut
+            .iter()
+            .map(|(out, of)| (*out, keys_of(var, of)))
+            .collect(),
     })
 }
 
@@ -2497,13 +2661,16 @@ pub(crate) fn used_outside_the_product(
 pub struct UsedOutside {
     /// The family.
     pub family: VarId,
-    /// The members, by their index values; none for every one.
+    /// The members that something is made of, by their index values; none for
+    /// every one.
     pub members: Vec<Vec<u32>>,
     /// The bodies made of them, and which members of each; none for all of it.
     pub by: Vec<(VarId, Vec<Vec<u32>>)>,
     /// Whether one of those has a member too that the product shows, so that
     /// an add of it has that one there twice.
     pub doubles: bool,
+    /// The members that are in nothing made of them, by what they only cut.
+    pub cut: Vec<(VarId, Vec<Vec<u32>>)>,
 }
 
 /// The bodies that features made last of member `at` of the family `var`, or of
@@ -2519,14 +2686,20 @@ fn last_made_of(
     let all = takers(doc, standing, var);
     let took = all.clone().into_iter().find(|(taker, only)| {
         let has = (only.as_ref()).map_or(!family, |only| only.contains(&MemberAt(at)));
-        has && !doc.node(*taker).is_some_and(Node::makes_a_copy)
+        let cut = cut_with(doc, *taker, var).contains(&at);
+        has && !cut && !doc.node(*taker).is_some_and(Node::makes_a_copy)
     });
     let Some((taker, _)) = took else {
         return Vec::new();
     };
     // Each member that it takes, by any of its seats.
     let seats = all.into_iter().filter(|(other, _)| *other == taker);
-    let only: BTreeSet<MemberAt> = seats.filter_map(|(_, only)| only).flatten().collect();
+    let cut = cut_with(doc, taker, var);
+    let only: BTreeSet<MemberAt> = seats
+        .filter_map(|(_, only)| only)
+        .flatten()
+        .filter(|MemberAt(at)| !cut.contains(at))
+        .collect();
     let only = family.then_some(only);
     let mut found = Vec::new();
     for out in bodies_out(doc, taker) {
