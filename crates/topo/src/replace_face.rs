@@ -2941,7 +2941,24 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             let read_over = plan.read_over;
             end_derived(plan, on_loop.as_ref(), &moved, band, tol, T::spline_foot())?;
             if turned_over(plan, band)? {
-                eprintln!("DBG turned {:?} marched {} {:?}->{:?} span {:?} {:?} period {:?} old {:?} on_loop {:?} moved {:?} {:?}", plan.edge, plan.marched, plan.start, plan.end, plan.spec.param_start, plan.spec.param_end, plan.spec.carrier.period().map(|t| t.length()), body.proven_edge(plan.edge).certified().map(|c| (c.params(), c.carrier().eval(c.params().0), c.carrier().eval(c.params().1))), on_loop.as_ref().map(|o| (o.middle, o.others.clone())), moved.get(&plan.start), moved.get(&plan.end));
+                eprintln!(
+                    "DBG turned {:?} marched {} {:?}->{:?} span {:?} {:?} period {:?} old {:?} on_loop {:?} moved {:?} {:?}",
+                    plan.edge,
+                    plan.marched,
+                    plan.start,
+                    plan.end,
+                    plan.spec.param_start,
+                    plan.spec.param_end,
+                    plan.spec.carrier.period().map(|t| t.length()),
+                    body.proven_edge(plan.edge).certified().map(|c| (
+                        c.params(),
+                        c.carrier().eval(c.params().0),
+                        c.carrier().eval(c.params().1)
+                    )),
+                    on_loop.as_ref().map(|o| (o.middle, o.others.clone())),
+                    moved.get(&plan.start),
+                    moved.get(&plan.end)
+                );
                 if let Some(wider) = past_the_loops_tip(plan, read_over, &moved)
                     && let Ok(mut again) = planned(plan.edge, &wider)
                     && again.refused.is_none()
