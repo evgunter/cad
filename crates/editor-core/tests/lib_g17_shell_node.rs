@@ -39,6 +39,7 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use corpus::{body_of, cup, eval, failures, vessel};
+use editor_core::names::EntityKey;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Node, NodeErrorKind, PersistError, ProfileDoc,
@@ -993,12 +994,144 @@ fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
     assert!(failed.offers.is_empty(), "neither half is offered");
 }
 
+/// How many faces of the shell are named `Rim(of)`, `RimStrip` and
+/// `WallEnd`, and how many vertices `RimCrossing`. Each name is one
+/// entity's, and each made of edges' names holds just those of the edges
+/// that bound the face, a piece of one as its edge.
+fn rim_names(
+    what: &str,
+    body: &topo::Body<f64>,
+    (operand, table): (
+        &editor_core::names::NameTable,
+        &editor_core::names::NameTable,
+    ),
+    of: &StableName,
+) -> [usize; 4] {
+    use editor_core::names::Entry;
+    let mut found = [0; 4];
+    for (name, entry) in table.iter() {
+        let Entry::Unique(at) = entry else {
+            panic!("{what}: {name:?} is one entity's, and not {entry:?}")
+        };
+        let edges = match &name.path[..] {
+            [RoleSeg::Rim(source)] if source.name() == of => {
+                found[0] += 1;
+                continue;
+            }
+            [RoleSeg::RimStrip(edges)] => {
+                found[1] += 1;
+                edges
+            }
+            [RoleSeg::WallEnd(edges)] => {
+                found[2] += 1;
+                edges
+            }
+            [RoleSeg::RimCrossing { .. }] => {
+                found[3] += 1;
+                continue;
+            }
+            _ => continue,
+        };
+        let EntityKey::Face(face) = at.key else {
+            panic!("{what}: {name:?} is a face")
+        };
+        let mut bounds: Vec<StableName> = body
+            .edges()
+            .filter(|(_, edge)| {
+                let halves = [edge.he_plus, edge.he_minus];
+                halves
+                    .iter()
+                    .any(|&he| body.face_of_half_edge(he) == Some(face))
+            })
+            .map(|(edge, _)| {
+                let key = editor_core::names::EntityRef {
+                    body: 0,
+                    key: EntityKey::Edge(edge),
+                };
+                let mut name = table.name_of(&key).expect("a named edge").clone();
+                // A piece that the operand has is an edge of its own.
+                if operand.lookup(&name).is_none()
+                    && matches!(name.path.last(), Some(RoleSeg::Fragment(_)))
+                {
+                    name.path.pop();
+                }
+                name
+            })
+            .collect();
+        bounds.sort();
+        bounds.dedup();
+        assert_eq!(*edges, bounds, "{what}: {name:?}");
+    }
+    found
+}
+
+/// **An edit that breaks a pocket out through the block's side does not turn
+/// its wall's end into the face's rim**: the end is a `WallEnd` before, when
+/// it stands all of the way round and the floor has no rim, and after.
+#[test]
+fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
+    use editor_core::{LoopProgram, ProfileProgram};
+    let rect = |x: (f64, f64), y: (f64, f64)| {
+        let corners = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(corners).unwrap().into()],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    for (what, from, want) in [
+        ("a pocket", 1.0, [0, 0, 1, 0]),
+        ("a pocket broken out", -1.0, [1, 0, 1, 2]),
+    ] {
+        let mut r = corpus::Recorder::new();
+        let mut prism = |r: &mut corpus::Recorder, node, high| {
+            let profile = r.insert(node);
+            r.insert(Node::Extrude {
+                profile: profile.into(),
+                distance: fixture::len(high),
+                slide: editor_core::straight(),
+            })
+        };
+        let block = prism(&mut r, rect((0.0, 6.0), (0.0, 4.0)), 3.0);
+        let tool = prism(&mut r, rect((2.0, 4.0), (from, 3.0)), 1.5);
+        let down = editor_core::Frame::translation([0.0, 0.0, -0.5]);
+        let tool = r.against(block, tool, &down);
+        let cut = r.insert(Node::Subtract {
+            from: block.into(),
+            tool: tool.into(),
+        });
+        let ev = eval::<f64>(&r.doc);
+        let body = body_of(&ev, cut);
+        let on_floor = |face| {
+            matches!(body.face_surface(face), Ok(geom::Surface::Plane { frame })
+                if frame.axis().z.abs() > 0.9 && (frame.origin().z - 1.0).abs() < 1e-9)
+        };
+        let floor = body
+            .faces()
+            .map(|(face, _)| face)
+            .find(|&face| on_floor(face));
+        let floor = editor_core::names::EntityRef {
+            body: 0,
+            key: EntityKey::Face(floor.expect("the pocket's floor")),
+        };
+        let operand = ev.table_at(cut).unwrap().clone();
+        let floor = operand.name_of(&floor).unwrap().clone();
+        let shell = r.insert(Node::shell(cut, fixture::len(0.125), vec![floor.clone()]));
+        let ev = eval::<f64>(&r.doc);
+        let bad = failures(&ev);
+        assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
+        let table = ev.table_at(shell).expect("evaluated");
+        let found = rim_names(what, &body_of(&ev, shell), (&operand, table), &floor);
+        assert_eq!(found, want, "{what}");
+    }
+}
+
 /// **An opening beside a wall that rises from it**, in an L, a T and a
-/// channel, whose rim is several faces. The rim's part of the opened side
-/// keeps the name `Rim` where there is one, every other face is named for
-/// the edges that bound it, and so are the vertices where the two outlines
-/// cross; each answers to one entity, and so does each piece of an edge
-/// that a crossing divides.
+/// channel, whose rim is several faces. The only part of the opened side is
+/// its `Rim`, one of several is a `RimStrip` and a wall's end a `WallEnd`,
+/// named for the edges that bound it, and so are the vertices where the two
+/// outlines cross; each answers to one entity, and so does each piece of an
+/// edge that a crossing divides.
 #[test]
 fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
     let ell = [
@@ -1019,12 +1152,12 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
         (1.5, 4.0),
         (0.0, 4.0),
     ];
-    // The opened side's index, and how many faces, crossings and pieces of
-    // edges are named for a crossing.
-    for (what, outline, side, rims, pieces, crossings) in [
-        ("an L", &ell[..], 2, 1, 1, 2),
-        ("an L's other side", &ell[..], 3, 1, 1, 2),
-        ("a channel", &channel[..], 4, 0, 4, 4),
+    // The opened side's index, and how many faces are a `Rim`, a `RimStrip`
+    // and a `WallEnd`, and how many vertices a crossing.
+    for (what, outline, side, want) in [
+        ("an L", &ell[..], 2, [1, 0, 1, 2]),
+        ("an L's other side", &ell[..], 3, [1, 0, 1, 2]),
+        ("a channel", &channel[..], 4, [0, 2, 2, 4]),
     ] {
         let (doc, open, shell) = opened_side(outline, side);
         let ev = eval::<f64>(&doc);
@@ -1043,19 +1176,25 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
             "{what}: tier 3"
         );
         let table = ev.table_at(shell).expect("evaluated");
-        let mut found = (0, 0, 0);
+        let operand = ev.table_at(open.node).expect("evaluated");
+        let found = rim_names(what, &body, (operand, table), &open);
+        assert_eq!(found, want, "{what}");
+        // Of the two ends of a side of the opened face under a wall, walked
+        // with the face on its left, the first runs into the hollow.
         for (name, entry) in table.iter() {
-            assert!(
-                matches!(entry, editor_core::names::Entry::Unique(_)),
-                "{what}: {name:?} is one entity's, and not {entry:?}"
-            );
-            match &name.path[..] {
-                [RoleSeg::Rim(of)] if *of.name() == open => found.0 += 1,
-                [RoleSeg::RimStrip(_)] => found.1 += 1,
-                [RoleSeg::RimCrossing { .. }] => found.2 += 1,
-                _ => {}
-            }
+            let [RoleSeg::RimCrossing { enters, .. }] = &name.path[..] else {
+                continue;
+            };
+            let editor_core::names::Entry::Unique(at) = entry else {
+                unreachable!("asserted above")
+            };
+            let EntityKey::Vertex(at) = at.key else {
+                panic!("{what}: a crossing is a vertex")
+            };
+            let at = body.vertex_points().find(|(v, _)| *v == at).unwrap().1;
+            let low = at.z < 1.0;
+            let first = if side == 3 || at.x > 4.0 { !low } else { low };
+            assert_eq!(*enters, first, "{what}: at {at:?}");
         }
-        assert_eq!(found, (rims, pieces, crossings), "{what}");
     }
 }

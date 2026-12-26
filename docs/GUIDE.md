@@ -1618,8 +1618,13 @@ none named, the hollow is sealed.
 - **A wall that stands up beside the opening keeps its thickness.** Open an
   L at an inner side, and the space inside goes on under the other leg's
   wall, whose end faces down into it. The rim is then more than one face.
-  `Rim` is what is left of the opened side, where that is one face, and each
-  other is a `RimStrip`, named for the edges round it.
+  `Rim` is what is left of the opened side, where that is one face, and
+  where it is several, each away from the outer frame is a `RimStrip`. The
+  end of the wall that stands up is a `WallEnd`, and so is the end of a
+  pocket's walls. Both are named for the edges round them.
+- **The wall must leave some of the opening.** A side narrower than the wall
+  behind it is filled, and one that the wall just reaches the edge of is
+  touched. Both refuse, and a thinner wall opens them.
 - **Name every face of a surface or none.** Naming one of two faces that
   share a surface refuses, rather than opening both.
 

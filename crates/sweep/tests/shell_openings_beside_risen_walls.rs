@@ -898,6 +898,34 @@ fn a_plate_opens_round_an_arms_foot_near_its_edge() {
     );
 }
 
+/// A tower beside a square hole through the plate, a wall of each in line: the
+/// hole's own outline runs round the tower's foot, and crosses the outline
+/// of the wall round the hole.
+#[test]
+fn a_plate_opens_beside_a_tower_at_its_hole() {
+    let (wide, deep) = ((0., 60.), (0., 40.));
+    let plate = less(
+        &block(wide, deep, (0., 10.)),
+        &block((20., 40.), (10., 30.), (-5., 40.)),
+    );
+    let body = with(&plate, &block((12., 20.), (12., 28.), (5., 30.)));
+    let top = face(&body, [3., 3., 10.], [0., 0., 1.]);
+    for t in WALLS {
+        let round_the_hole = (20. + 2. * t).powi(2);
+        let low = ((60. - 2. * t) * (40. - 2. * t) - round_the_hole) * (10. - t);
+        let tower = (8. - 2. * t) * (16. - 2. * t) * (20. - t);
+        let want = (60. * 40. - 400.) * 10. + 8. * 16. * 20. - low - tower;
+        let made = opens("a tower at a hole", &body, &[top], t, want);
+        let found = kinds(&made);
+        assert_eq!(found.len(), 3, "at {t}: {found:?}");
+        assert_eq!(found[0], FRAME, "at {t}");
+        for of in [RimOutline::Opened, RimOutline::Hollow] {
+            let part = (of, RimPlace::Between);
+            assert!(found.contains(&part), "at {t}: {found:?}");
+        }
+    }
+}
+
 /// A counterbore whose bore is off its centre, so that the bore's wall runs
 /// under the wide one's.
 #[test]

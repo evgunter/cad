@@ -1401,7 +1401,10 @@ lies in the opened face's surface, a wall that rises from the face's edge
 ends there too, facing down into the cavity, and a wall that does not reach
 that surface refuses. An opening of several faces that
 share an edge refuses too
-(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`). A square end along an edge that is neither
+(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
+and so does one on a curved surface where three outlines run into each other
+(`work/shell/an-opening-on-a-curved-face-refuses-where-three-outlines-cross.md`).
+A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).

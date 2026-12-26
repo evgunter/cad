@@ -10937,6 +10937,8 @@ pub(crate) fn tier3_local_checks_marked<
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
         for &ring in &face.rings {
+            // An edge that no arm reads is passed over here, and answers as one
+            // that is clear.
             let read = ring_outer_contact_about_as(body, face.outer, ring, normal, band);
             if let Some(refused) = read.against_outer(face_key, ring) {
                 errors.push(refused);
@@ -12448,15 +12450,8 @@ fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdi
     }
 }
 
-/// The first contact between `ring` and the outer loop `outer` of the
-/// same face, in the five shapes the arms below can decide
-/// ([`RingContact`]).
-///
-/// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
-/// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
-/// the walk. Check 9 treats it as a refusal; the
-/// split's hole nesting (`splitting::finish`) reads it as "not decided
-/// disjoint" and leaves the hole its own face.
+/// [`ring_outer_contact_about_as`] in the plane of the face that `outer`
+/// bounds.
 #[cfg(test)]
 fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -12472,10 +12467,18 @@ fn ring_outer_contact<T: geom::StoresFoot>(
     ring_outer_contact_about_as(body, outer, ring, normal, band)
 }
 
-/// [`ring_outer_contact`] for two loops in the plane with `normal`,
-/// whatever face they bound — the split's section loops, read before
-/// their faces wear the section plane. `None` is the recorded residue
-/// of a face with no plane: the edge-pair arm sees nothing.
+/// The first contact between `ring` and the outer loop `outer`, in the
+/// five shapes the arms below can decide ([`RingContact`]), both in the
+/// plane with `normal`, whatever face they bound: the split's section
+/// loops are read before their faces wear the section plane. `None` is the
+/// recorded residue of a face with no plane: the edge-pair arm sees
+/// nothing.
+///
+/// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
+/// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
+/// the walk. Check 9 treats it as a refusal; the
+/// split's hole nesting (`splitting::finish`) reads it as "not decided
+/// disjoint" and leaves the hole its own face.
 pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
@@ -12504,7 +12507,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     })
 }
 
-/// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
+/// Arms 1 to 3 of [`ring_outer_contact_about_as`] between two sets of vertices and
 /// half-edges: the contact or the escalation they find, or `None` where
 /// they clear the pair for the arms that compute a meeting point.
 fn strokes_contact<T: geom::StoresFoot>(
@@ -12774,7 +12777,7 @@ fn edge_trim<T: geom::StoresFoot>(
 }
 
 /// Check 9's arms 4 and 5: do `ring` and `outer` meet anywhere arms 1–3
-/// of [`ring_outer_contact`] do not name?
+/// of [`ring_outer_contact_about_as`] do not name?
 ///
 /// Run only after arms 1–3 have cleared the pair, and that order is
 /// what lets both arms read a CLOSED edge: once no vertex of either
@@ -12794,7 +12797,7 @@ fn edge_trim<T: geom::StoresFoot>(
 ///   out is not read: check 9's recorded residue.
 ///
 /// They run in the plane with `normal` (`outer`'s face's, under
-/// [`ring_outer_contact`]) and are silent without one, check 9's
+/// [`ring_outer_contact_about_as`]) and are silent without one, check 9's
 /// recorded residue: a non-planar face has no plane to intersect in.
 ///
 /// A definite meeting anywhere wins over a pair not decided elsewhere —
@@ -13615,7 +13618,7 @@ fn window<T: geom::StoresFoot>(
 }
 
 /// **Check 9's plane gate**: the frame of a face's `Plane` chart, the
-/// plane its edge-meeting arms ([`ring_outer_contact`]) and its nesting
+/// plane its edge-meeting arms ([`ring_outer_contact_about_as`]) and its nesting
 /// arm walk the face's loops in, or `None` where both are silent: there
 /// is otherwise no plane for the arms to run in. The outer loop's CLASS
 /// is not gated on: [`crate::containment::point_in_loop`]
@@ -13676,7 +13679,7 @@ enum Bounding {
 
 /// Does `ring` lie inside the region `outer` bounds, both loops of one
 /// planar face whose chart [`plane_gate`] read as `plane`? [`ring_side`]
-/// against the outer loop. Run only on a pair [`ring_outer_contact`]
+/// against the outer loop. Run only on a pair [`ring_outer_contact_about_as`]
 /// has cleared, and only behind [`plane_gate`]; the banner at check 9
 /// states both and enumerates what they leave out.
 fn ring_nesting<T: geom_brep::ScalarLanes>(

@@ -153,8 +153,9 @@ impl Regions {
     ///
     /// Where two meet and do not cross (at a corner, along an edge or in a
     /// touch), [`ShellError::OpeningTouched`], or
-    /// [`ShellError::OpenFaceRimNotExpressible`] beside another opened face;
-    /// the latter too where that or a side is not read; [`ShellError::Escalated`] where it is not decided;
+    /// [`ShellError::OpenFaceRimNotExpressible`] beside another opened face,
+    /// and the latter too where that or a side is not read;
+    /// [`ShellError::Escalated`] where it is not decided;
     /// [`ShellError::OpeningFilled`] where the two regions have nothing in
     /// common.
     pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
