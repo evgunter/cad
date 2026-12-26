@@ -6276,16 +6276,16 @@ pub enum BooleanError {
     },
     /// The result keeps a curved face on both sides of an operand's
     /// slit or zero-area ring, whose two edges the zip glued into one
-    /// edge of that face with both ends free, a ring of its own
-    /// (`slit::close_struts`, `crate::strut`'s `StrutRefusal::Curved`), or
-    /// a chart cut's piece is one (`slit::close_cuts`). Deleting it leaves
-    /// a lone vertex, whose bridge to the outline is a line chord, which
-    /// lies in no curved face. A strut whose free end is a singular point of
-    /// the face's chart stops here too: the chart needs its vertex there. A
+    /// edge of that face (`slit::close_struts`, `crate::strut`'s
+    /// `StrutRefusal::Curved`), or into a chart cut's piece
+    /// (`slit::close_cuts`), and that edge does not go: an end of it that
+    /// would go with it is a singular point of the face's chart, which needs
+    /// its vertex there, or the edge is the face's whole outline, without
+    /// which the face is a closed surface that no edge bounds. A
     /// construction gap, with no lever.
     ///
-    /// A limit: a lone strut's deletion from a curved face not built
-    /// (row 2).
+    /// A limit: a face with no vertex at its chart's singular point, or with
+    /// no edge, not built (row 2).
     CurvedFaceClosesAcrossSlit {
         /// The curved face, in the result's keys.
         face: FaceKey,
@@ -8317,8 +8317,8 @@ impl BooleanError {
                 f,
                 "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
-                 an edge whose ends meet no other, or that ends at a pole of the face's \
-                 chart, is not yet deleted from a curved face. {}",
+                 an edge that ends at a pole of a curved face's chart, or is all of the \
+                 face's outline, is not yet deleted from it. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::RecordedEdgeUngluedFace {

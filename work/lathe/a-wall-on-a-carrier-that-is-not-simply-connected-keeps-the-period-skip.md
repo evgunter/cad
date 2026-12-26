@@ -67,3 +67,13 @@ collars of radius 1 and height 1 stacked, their seams half a turn apart,
 united with a block through the upper one, keep the shared rim as two arcs
 between the same two seam vertices, and the two are a tie. Once a cut opens
 one of the collars the arcs join, and the edge has the name alone.
+
+## An island in one band keeps it too (2026-12-26, PARTING)
+
+The rim that stays need not be shared by two bands. A piece cut out of the
+middle of one whole-turn wall, a cylinder's or a ring torus's, does not go
+back: the run is skipped `PeriodClosure` on the wall's own seam, though the
+island's rim winds round nothing. Measured on branch
+`parting/island-merge`, with a quadrangle cut in the wall of a full
+revolve. On a half-turn wall of either surface the same island goes back
+(`crates/sweep/tests/an_island_of_a_closed_sheet_merges_back.rs`).
