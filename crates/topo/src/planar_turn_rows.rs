@@ -578,65 +578,150 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
     assert!(errors.iter().any(tips), "{errors:?}");
 }
 
-/// **A slit on a spline whose slope at its end is its fit's own is the
-/// gate's**: two edges fitted to one line on one basis, run out and back.
-/// One leaves their vertex backward, by a hook a tenth of ε long. Red where
-/// the way an edge runs is the sign of its slope there: the slit refuses as
-/// undecided.
+/// PROBE.
 fn a_slit_on_a_hooked_spline_is_the_gates<T: Scalar>() {
     use geom_core::spline::{KnotVector, Knots};
-    let h = 0.1 * tol().eps();
-    for hooks in [[h, h], [h, -h], [-h, h], [-h, -h]] {
-        let (mut body, corners, edges) = strut_and_chord::<T>();
+    let h = 0.4 * tol().eps();
+    // The three edges' hooks on both sides of the middle, before and after.
+    for (name, edges_hooks) in [
+        ("two plain", vec![[h, h], [h, h]]),
+        ("two, one hooked at the start", vec![[-h, h], [h, h]]),
+        ("two, both hooked at the start", vec![[-h, h], [-h, h]]),
+        ("three plain", vec![[h, h], [h, h], [h, h]]),
+        (
+            "three, the second half hooked",
+            vec![[h, h], [h, -h], [h, h]],
+        ),
+        (
+            "three, the first half hooked",
+            vec![[-h, h], [h, h], [h, h]],
+        ),
+        ("three, both halves hooked", vec![[-h, h], [h, -h], [h, h]]),
+        (
+            "three, the whole hooked after",
+            vec![[h, h], [h, h], [h, -h]],
+        ),
+        (
+            "three, the whole hooked before",
+            vec![[h, h], [h, h], [-h, h]],
+        ),
+        (
+            "three, the whole hooked twice",
+            vec![[h, h], [h, h], [-h, -h]],
+        ),
+    ] {
+        let (body, corners, edges) = strut_and_chord::<T>(edges_hooks.len() == 3);
         let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
-        for &face in &faces {
-            let (surface, sense) = (flat(), FaceSense::ALONG);
-            body.set_face_surface(face, FaceSurface::New { surface, sense })
-                .unwrap();
-        }
         let mut slit = Sheet {
             body,
             faces: [faces[0], faces[1]],
             corners,
             edges,
         };
-        for (i, first) in hooks.into_iter().enumerate() {
-            let points = [(0.0, 0.0), (first, 0.0), (first, h), (0.5, h), (1.0, 0.0)];
-            let points = points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
-            let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
-            let knots = KnotVector::clamped(knots.to_vec(), 2).unwrap();
-            let curve = geom::NurbsCurve3::new(Knots::from(knots), points, vec![1.0; 5]).unwrap();
+        for face in slit.faces {
+            let (surface, sense) = (flat(), FaceSense::ALONG);
+            slit.body
+                .set_face_surface(face, FaceSurface::New { surface, sense })
+                .unwrap();
+        }
+        let three = edges_hooks.len() == 3;
+        for (i, [before, after]) in edges_hooks.into_iter().enumerate() {
+            let (points, knots, span) = if three {
+                let points = vec![
+                    (0.0, 0.0),
+                    (0.25, h),
+                    (0.5 - before, h),
+                    (0.5 - before, 0.0),
+                    (0.5, 0.0),
+                    (0.5 + after, 0.0),
+                    (0.5 + after, h),
+                    (0.75, h),
+                    (1.0, 0.0),
+                ];
+                let m = 0.5;
+                let knots = vec![
+                    0.0,
+                    0.0,
+                    0.0,
+                    m - 4.0 * h,
+                    m - 2.0 * h,
+                    m,
+                    m,
+                    m + 2.0 * h,
+                    m + 4.0 * h,
+                    1.0,
+                    1.0,
+                    1.0,
+                ];
+                (points, knots, [(0.0, 0.5), (0.5, 1.0), (0.0, 1.0)][i])
+            } else {
+                let points = vec![(0.0, 0.0), (before, 0.0), (before, h), (0.5, h), (1.0, 0.0)];
+                let knots = vec![0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
+                (points, knots, (0.0, 1.0))
+            };
+            let points: Vec<_> = points
+                .iter()
+                .map(|&(x, y)| Point3::new(x, y, 0.0))
+                .collect();
+            let n = points.len();
+            let knots = KnotVector::clamped(knots, 2).unwrap();
+            let curve = geom::NurbsCurve3::new(Knots::from(knots), points, vec![1.0; n]).unwrap();
             let curve = Curve3::Nurbs(std::sync::Arc::new(curve));
-            set_on(&mut slit, i, &curve, (0.0, 1.0));
+            set_on(&mut slit, i, &curve, span);
         }
         let (errors, touches) = T::tier_3(&slit.body);
-        println!("{hooks:?}: {errors:#?} {touches:?}");
-        assert_eq!(of_the_turn(errors), [], "{hooks:?}");
-        assert_eq!(touches.len(), 1, "{hooks:?}: {touches:?}");
+        let said: Vec<_> = errors
+            .iter()
+            .map(|e| format!("{e:?}").chars().take(150).collect::<String>())
+            .filter(|e| !e.starts_with("Mergeable"))
+            .collect();
+        println!("## {name}: touches {touches:?}");
+        for e in said {
+            println!("     {e}");
+        }
+        let band = geom_core::Band::linear(tol()).unwrap();
+        for (k, &e) in slit.edges.iter().enumerate() {
+            let others: Vec<_> = slit.edges.iter().copied().filter(|&o| o != e).collect();
+            println!(
+                "     edge {k} covered by the others: {}, each {:?}",
+                crate::census::runs_along_whole(&slit.body, e, &others, band),
+                others
+                    .iter()
+                    .map(|&o| crate::census::runs_along_whole(&slit.body, e, &[o], band))
+                    .collect::<Vec<_>>()
+            );
+        }
     }
+    panic!("the probe is above");
 }
 
-/// Two edges a metre long along `x`, each from the first vertex to the
-/// second, and the two faces between them.
-fn strut_and_chord<T: Scalar>() -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+/// Edges along `x` from the first vertex to the last: one, or `three` with
+/// two halves in its place, and one from end to end. Two faces.
+fn strut_and_chord<T: Scalar>(three: bool) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
     let f = T::from_f64;
     let at = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(at(0.0), FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
+    let site = crate::euler::MevSite::Lone { r#loop };
     let out = body
-        .mev_line(crate::euler::MevSite::Lone { r#loop }, at(1.0), tol())
+        .mev_line(site, at(if three { 0.5 } else { 1.0 }), tol())
         .unwrap();
+    let (mut corners, mut edges) = (vec![seed.vertex, out.vertex], vec![out.edge]);
+    let mut tip = out.he_minus;
+    if three {
+        let site = crate::euler::MevSite::Fan { he1: tip, he2: tip };
+        let on = body.mev_line(site, at(1.0), tol()).unwrap();
+        corners.push(on.vertex);
+        edges.push(on.edge);
+        tip = on.he_minus;
+    }
     let site = crate::euler::MefSite::Chords {
         he1: out.he_plus,
-        he2: out.he_minus,
+        he2: tip,
     };
-    let chord = body.mef_chord(site, tol()).unwrap();
-    (
-        body,
-        vec![seed.vertex, out.vertex],
-        vec![out.edge, chord.edge],
-    )
+    edges.push(body.mef_chord(site, tol()).unwrap().edge);
+    (body, corners, edges)
 }
 
 /// The half-edges of `l`, in order.
