@@ -119,3 +119,4 @@ PR 10743 (the nearly round leg): single, FULL, M; reviewer g8 from 17:43Z. No dr
 PR 10651: byte 196, 2026-12-26T08:45Z, arm OO (R2 a second Opus). Frozen head 929b0f5a22. R1 lane j4, R2 lane s9. Protocol 1a8bbd3642.
 PR 10651: both dispatched 2026-12-26T08:46Z, cloud, model opus.
 PR 10651: j4 (R1) reported 09:18Z, b6a50eddee, NOT-MERGEABLE-AS-IS 2/6/5 (dispatched 08:46Z).
+PR 10651: s9 (R2) reported 09:20Z, 041bd385a3, NOT-MERGEABLE-AS-IS 1/5/9 (dispatched 08:46Z). Coding byte 59: A = s9, B = j4 (R1 is j4). Fix pass sent 09:22Z, before the coding.
