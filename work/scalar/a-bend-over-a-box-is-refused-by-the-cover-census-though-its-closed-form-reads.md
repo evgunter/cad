@@ -2,8 +2,10 @@
 id: a-bend-over-a-box-is-refused-by-the-cover-census-though-its-closed-form-reads
 kind: issue
 title: A bend over a box is refused because the cover census cannot enter its faces, though the closed form measures them
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
+pr: 11343
 priority: P1
 cost: E
 ---
