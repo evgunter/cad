@@ -726,8 +726,9 @@ pub enum PropsError {
     },
     /// **A sphere's or a torus's seam region's cover census is undecided**:
     /// on a sphere in the band of a half-sphere threshold, or below its
-    /// floor of no cover; on a torus where faces or a gap too thin to have
-    /// a side would tell it ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
+    /// floor of no cover; on a torus where faces too thin to have a side would
+    /// tell it, or a gap too thin beside a rim that does not run back along
+    /// itself ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
     /// (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.

@@ -847,33 +847,62 @@ fn a_keeled_torus_with_a_hole_is_claimed_once() {
     claimed_once("a drilled keel", &body, (3, &crossed), tol);
 }
 
-/// **Two faces that close the torus across a rim claim it once under either
-/// bit**, as two that nothing bounds do: a keel at the tube's top, and a coin
-/// whose sharp rim touches the tube along a meridian. Turned, each face is
-/// refused by the seam that its loop runs, and by nothing else: the turned
-/// body's volume is positive.
+/// **A real opening too small to read beside the long rim leaves the count
+/// open**: a square blind pocket whose mouth is wider than the tolerance by
+/// far, and whose area over the rim's whole length is under it. The areas read
+/// as no opening, and that would take the turned faces, which claim the torus
+/// three times, for ones that claim it twice, and two such faces for one that
+/// is sound. So the sound cut is refused for it.
 #[test]
-fn two_torus_faces_that_close_across_a_rim_are_told_by_their_seams() {
+fn a_keeled_torus_with_a_small_hole_is_undecided() {
+    let tol = Tol::witness();
+    let half = tol.eps().sqrt();
+    let p = |x: f64, y: f64| (Point2::new(x * half, y * half), 0.0);
+    let mouth = vec![p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let along_y = Affine3::rotation_about_axis(Point3::origin(), x, -0.5 * PI);
+    let at = Affine3::translation(Vec3::new(MAJOR, 0.05, 0.1)) * along_y;
+    let pocket = prism(rigid_places(&[at], tol)[0], mouth, 4.0, tol);
+    let keeled = finished("the keeled donut", keeled(donut(tol), PI, tol), tol);
+    let pocket = finished("the pocket", pocket, tol);
+    let refused = topo::subtract(&keeled, &pocket, tol).unwrap_err();
+    let topo::BooleanError::ResultInvalid { findings } = refused else {
+        panic!("{refused:?}")
+    };
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [ValidationError::SeamRegionCoverUnresolved { .. }]
+        ),
+        "{findings:?}"
+    );
+}
+
+/// **Two faces that close the torus across a rim claim it once under either
+/// bit**, as two that nothing bounds do: a coin whose sharp rim touches the
+/// tube along a meridian. Turned, each face is all of the torus but what its
+/// loops of arcs hold, and is refused by that, and the count says nothing.
+#[test]
+fn two_torus_faces_that_close_across_a_rim_are_claimed_once_either_way() {
     let tol = Tol::witness();
     let coin = [(0.0, -0.1), (MINOR, 0.0), (0.0, 0.1)].map(|(x, y)| (Point2::new(x, y), 0.0));
     let coin = revolved_about_y(coin.to_vec(), Revolution::Full, tol);
     let x = Vec3::new(1.0, 0.0, 0.0);
     let upright = Affine3::rotation_about_axis(Point3::origin(), x, 0.5 * PI);
-    let to = Affine3::translation(Vec3::new(MAJOR, 0.0, 0.0)) * upright;
+    let to = Affine3::translation(Vec3::new(-MAJOR, 0.0, 0.0)) * upright;
     let to = geom_core::test_support::rigid(&to, tol);
     let coin = topo::transform_rigid(&coin, &to).unwrap();
-    for (what, body) in [
-        ("a keel", keeled(donut(tol), 0.5 * PI, tol)),
-        ("a coin", less(donut(tol), coin, tol)),
-    ] {
-        assert_eq!(torus_faces(&body).len(), 2, "{what}");
-        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
-        let turned = turned(&body, tol);
-        let inside_out: Vec<_> = torus_faces(&turned)
-            .into_iter()
-            .map(|face| ValidationError::CurvedSenseInverted { face })
-            .collect();
-        let found = topo::validate_geometric(&turned, tol);
-        assert_eq!(found, Err(inside_out), "{what}, turned");
-    }
+    let body = less(donut(tol), coin, tol);
+    assert_eq!(torus_faces(&body).len(), 2);
+    assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
+    let found = topo::validate_geometric(&turned(&body, tol), tol).unwrap_err();
+    assert_eq!(names(&found)[..2], ARCS, "{found:?}");
+    let counted = |e: &ValidationError| {
+        matches!(
+            e,
+            ValidationError::SeamRegionOvercovered { .. }
+                | ValidationError::SeamRegionCoverUnresolved { .. }
+        )
+    };
+    assert!(!found.iter().any(counted), "{found:?}");
 }

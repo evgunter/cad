@@ -42,8 +42,15 @@ runs both ways over one curve, so there is nothing between its sides: the
 remainder reads zero, which the count took for unresolved, as it takes one in
 band.
 
-A remainder that reads zero now says that the region is the whole torus, and the
-sum over the torus is the count. One in band stays unresolved. The vertex on the
-wrap edge has no part in it. Rows:
+The region is now the whole torus where its rim itself shows it: every edge that
+leads off the region runs, within the band and end to end, along others of them
+the other way (`rim_closes`, `crates/topo/src/props.rs`, by the reading that
+tier 3 tells a slit by, `census::runs_along_whole`). The sum over the torus is
+then the count. A zero remainder does not say it, since it is a mean width over
+all of the rim: the first form of this mend took it so, and a turned body with
+two real holes of half a millimetre passed tier 3. Without such a rim, a
+remainder in the band or under it stays unresolved, so a sound body whose torus
+faces leave so small a hole is still refused. The vertex on the wrap edge has no
+part in it. Rows:
 `a_torus_is_claimed_once::a_torus_that_a_keel_touches_from_within_is_claimed_once`
-and its two neighbours.
+and its neighbours.

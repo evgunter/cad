@@ -7639,7 +7639,56 @@ fn torus_region_cover<T: AtRestPolicy>(
         return None;
     }
     let members: Vec<(FaceKey, bool)> = region.members.iter().copied().zip(senses).collect();
-    Some(lane?.torus_cover(body, surface, &members, band))
+    let closes = || rim_closes(body, &region.members, band);
+    Some(lane?.torus_cover(body, surface, &members, &closes, band))
+}
+
+/// **Whether the rim of the region `members` runs back along itself**: every
+/// edge that leads off them lies, over its whole length and within the band,
+/// along others that they run the other way, and along none that they run its
+/// own way. Then nothing lies between the rim's sides, and the region is a
+/// whole surface. `false` too where a pair of the rim's edges, or how far one
+/// runs along the rest, is not decided.
+fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
+    use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
+    use geom_brep::curve_pair::Sense;
+    let mut rim = Vec::new();
+    for &member in members {
+        let Ok(loops) = flat_loops(body.proven_face(member)) else {
+            return false;
+        };
+        for he in loops.into_iter().flat_map(|(_, hes)| hes) {
+            let beside = body.mate(he).and_then(|m| body.face_of_half_edge(m));
+            if beside.is_some_and(|f| members.contains(&f)) {
+                continue;
+            }
+            let read = body.get_half_edge(he).and_then(|h| {
+                let forward = body.get_edge(h.edge)?.he_plus == he;
+                Some((h.edge, forward, edge_span(body, h.edge, band)?))
+            });
+            let Some(read) = read else {
+                return false;
+            };
+            rim.push(read);
+        }
+    }
+    rim.iter().enumerate().all(|(i, (edge, forward, own))| {
+        let mut back = Vec::new();
+        for (k, (other, runs, theirs)) in rim.iter().enumerate() {
+            if k == i {
+                continue;
+            }
+            let (a, b) = own.joined_with(theirs, band);
+            match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
+                Ok(met) if !met.shares_a_run() => {}
+                Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
+                    back.push(*other);
+                }
+                Ok(_) | Err(_) => return false,
+            }
+        }
+        !back.is_empty() && runs_along_whole(body, *edge, &back, band)
+    })
 }
 
 /// **What the seam regions `faces` reach say of their members at the
@@ -9710,7 +9759,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// The cover census of a torus's seam region, and its members as they
     /// were entered to read it — `quad_lane::torus_cover` (`wiring_rows`
     /// pins the pointer).
-    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], Band) -> TorusCover<T>,
+    torus_cover:
+        fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], &dyn Fn() -> bool, Band) -> TorusCover<T>,
     /// The certified flux/area enclosures of a face `material_sign`
     /// entered, about a centre — `quad_lane::entered_face_rounds`
     /// (`wiring_rows` pins the pointer).
@@ -9871,6 +9921,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         body: &Body<T>,
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
+        rim_closes: &dyn Fn() -> bool,
         band: Band,
     ) -> TorusCover<T>;
     /// [`Self::cut_face_rounds`] of a face [`Self::material_sign`]
@@ -9976,9 +10027,10 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         body: &Body<T>,
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
+        rim_closes: &dyn Fn() -> bool,
         band: Band,
     ) -> TorusCover<T> {
-        (self.torus_cover)(body, surface, members, band)
+        (self.torus_cover)(body, surface, members, rim_closes, band)
     }
     fn entered_face_rounds(
         self,
@@ -10082,6 +10134,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _body: &Body<T>,
         _surface: &Surface<T>,
         _members: &[(FaceKey, bool)],
+        _rim_closes: &dyn Fn() -> bool,
         _band: Band,
     ) -> TorusCover<T> {
         match self {}
@@ -10384,7 +10437,7 @@ mod wiring_rows {
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().torus_cover,
-            quad_lane::torus_cover::<T> as fn(_, _, _, _) -> _,
+            quad_lane::torus_cover::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("torus_cover is not `quad_lane::torus_cover`");
         }

@@ -2366,6 +2366,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
 /// **The cover census of a torus's seam region**
 /// ([`quad::torus_region_cover`]) over the chart images its members'
 /// fluxes are read from, and each member as it was entered to read it.
+/// `rim_closes` is [`super::rim_closes`]'s answer, where the areas ask it.
 ///
 /// # Errors
 ///
@@ -2377,6 +2378,7 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
     members: &[(crate::entity::FaceKey, bool)],
+    rim_closes: &dyn Fn() -> bool,
     band: Band,
 ) -> super::TorusCover<T> {
     // The member across a half-edge, by its place among them.
@@ -2418,7 +2420,7 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
             across,
         })
         .collect();
-    let cover = quad::torus_region_cover::<T>(&read, band)?;
+    let cover = quad::torus_region_cover::<T>(&read, rim_closes, band)?;
     Ok((cover, entered))
 }
 
