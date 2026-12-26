@@ -10,3 +10,4 @@ A/B byte 18 (even: A = R1): A = R1, B = R2
 - Fair pair: identical briefs, a machine each, neither interrupted. The
   implementer pushed tests and fixes to the branch meanwhile; both reviewers
   worked at the frozen commit.
+- Coder's tokens: {'input_tokens': 8, 'output_tokens': 10370, 'cache_creation_input_tokens': 44940, 'cache_read_input_tokens': 273138}
