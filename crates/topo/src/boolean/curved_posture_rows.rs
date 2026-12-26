@@ -207,6 +207,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
     covered_posture::<f64>(
         &Err(geom_brep::curve_face::CrossRefusal {
             beside_ends: Vec::new(),
+            open_end: false,
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
                 window: (0.0, 0.1),
@@ -371,6 +372,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
         covered_posture::<f64>(
             &Err(CrossRefusal {
                 beside_ends: Vec::new(),
+                open_end: false,
                 found,
                 windows: whys
                     .iter()
@@ -567,12 +569,9 @@ fn a_refused_window_is_read_alike_by_both_maps() {
         pose: "a row's pose",
     });
     let edge = |why| {
-        super::crossing_refused(
-            why,
-            (&ring(), super::EdgeEnds::unnamed()),
-            &cone,
-            &|_, _| Err(frontier()),
-        )
+        super::crossing_refused(why, (&ring(), super::EdgeEnds::unnamed()), &cone, &|_| {
+            Err(frontier())
+        })
     };
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),

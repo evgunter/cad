@@ -1404,7 +1404,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         }
         let mut interference = Vec::new();
         let mut at_rest = Vec::new();
-        for (read, reading) in a::own_readings(&**doc, Some(&product), &product.assembles, tol) {
+        for (read, reading) in
+            a::own_readings(&**doc, &evaluation, Some(&product), &product.assembles, tol)
+        {
             interference.extend(reading.interference.into_iter().map(|finding| {
                 PartRow::unspoken(
                     doc_ref.id,

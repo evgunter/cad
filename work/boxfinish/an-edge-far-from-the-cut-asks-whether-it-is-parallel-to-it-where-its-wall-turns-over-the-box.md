@@ -2,10 +2,12 @@
 id: an-edge-far-from-the-cut-asks-whether-it-is-parallel-to-it-where-its-wall-turns-over-the-box
 kind: issue
 title: A second split reads whether a line is parallel to a face (EdgeFacePose::AxisParallel) where a wall that is parallel at the nominal turns over the box, and stays open though the split answers
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 10738
 ---
 
 Found by the certification draws (`probe/leaf-draws` on
@@ -34,3 +36,9 @@ answer, is not traced.
 **Pose, the narrowest box: 3 #201** (half-width 1.5e-6).
 
 **Done** when 3 #201 certifies.
+
+**Closed, cured on main** (2026-12-25). 3 #201 certifies on 5242221e5ad, and so do the other six. PR
+10738 (a line against a plane is read by its two ends first) closed the question: over 1,197 draws, 52
+leaves open on it at its first parent and none at its merge. The seven then stopped earlier, in the first
+split (`SplitOrderRead::OrderU`), which today's main no longer does. PR 10682 is the likely cause and was
+not run alone.

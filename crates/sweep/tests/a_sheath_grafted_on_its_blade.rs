@@ -77,6 +77,31 @@ fn blade(
     topo::test_support::finished("a lens blade", lofted, tol)
 }
 
+/// How many times `recorded` certified an arc rim's image on a wall. The
+/// arc rim's certificate alone asks whether its edge lies in the image's
+/// arc, once at each end of the edge. What a search read of a candidate is
+/// left out: the record keeps none of it where the candidate is clear and no
+/// margin fell in band on the way, so whether it shows turns on ε.
+fn arc_rim_certificates(recorded: &geom_core::k_stats::Recorded) -> usize {
+    use geom_core::k_stats::MarkItem;
+    let mut marks = recorded.marks.iter().peekable();
+    let (mut inside, mut ends) = (0_usize, 0);
+    for (k, verdict) in recorded.verdicts.iter().enumerate() {
+        while let Some(mark) = marks.next_if(|m| m.before <= k) {
+            match mark.item {
+                MarkItem::Named(..) => inside += 1,
+                MarkItem::Closed => inside -= 1,
+                _ => {}
+            }
+        }
+        if inside == 0 && verdict.predicate == geom_brep::IsoImageRead::ArcSpan.erased() {
+            ends += 1;
+        }
+    }
+    assert!(ends % 2 == 0, "a certificate reads both ends: {ends}");
+    ends / 2
+}
+
 /// **The union turns where the walls touch on the rim.** Each rim is each
 /// wall's `v = 0` row, recovered as the walls' shared row. On one of them
 /// (rim 1) the walls are tangent at two points symmetric about `u = ½`, near
@@ -112,7 +137,9 @@ fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
         ("blade ∪ sheath", &leaf, &sheath),
         ("sheath ∪ blade", &sheath, &leaf),
     ] {
-        let union = topo::union(a, b, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let (union, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
+        println!("ZZ {what} {}", arc_rim_certificates(read.recorded()));
+        let union = union.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let body = &union.body().expect("a body").body;
         assert_eq!(
             (body.faces().count(), body.edges().count()),

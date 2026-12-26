@@ -10,7 +10,9 @@ use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::loft_body;
 use sweep::test_support::extruded;
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+};
 use topo::construction::Construct;
 use topo::{Body, EdgeKey, Geometric};
 
@@ -139,8 +141,9 @@ fn a_flat_lens_whose_walls_share_its_two_short_edges_is_embedded_in_a_few_cells(
 
 /// A circle elbow turned `0.1` about an axis `300 ε` past its rim and
 /// tilted by `tilt`: its wall on that side is some 27 times as long as it
-/// is wide at its widest, and all but pinched.
-fn elbow(tilt: f64, tol: Tol) -> Body<f64> {
+/// is wide at its widest, and all but pinched. Its rims are whole, or where
+/// `ended` end where the wall turns through a cap, as the loft ends them.
+fn elbow(tilt: f64, ended: bool, tol: Tol) -> Body<f64> {
     let start = core::f64::consts::FRAC_PI_4;
     let rim = |t: f64| Point2::new(t.cos(), t.sin());
     let circle = vec![bulge_loop(vec![
@@ -154,16 +157,15 @@ fn elbow(tilt: f64, tol: Tol) -> Body<f64> {
     );
     let places = [Affine3::identity(), turned]
         .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
-    loft_body::<f64>(
-        &vec![circle; 2],
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        tol,
-    )
-    .expect("the elbow builds")
-    .body
-    .into_body()
+    let sections = vec![circle; 2];
+    if ended {
+        let matching = sweep::LoftMatch::InOrder;
+        let built = loft_body::<f64>(&sections, &places, &matching, 1, tol);
+        return built.expect("the elbow builds").body.into_body();
+    }
+    let built = sweep::test_support::loft_body_unparted::<f64>(&sections, &places, 1, tol);
+    let whole = built.expect("the elbow builds").body;
+    topo::test_support::finished("the elbow", whole, tol).into_body()
 }
 
 /// **A wall as long and as thin is not halved across where its shared edges
@@ -177,6 +179,12 @@ fn elbow(tilt: f64, tol: Tol) -> Body<f64> {
 /// Red where a count of shared edges asks for the cut: the tilted elbow is
 /// then refused on `Departure`.
 ///
+/// **The tilted elbow as the loft ends its rims is not certified** at the
+/// default ε, and is at `1e-6`, where it is as much wider. The
+/// certificate has no reading for a vertex where its two faces are tangent
+/// (`work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`).
+/// Red when it is `Embedded` again: that item is then done.
+///
 /// The tilted elbow is not asked below `1e-10`, where it refuses on that arm
 /// whatever its cells
 /// (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`).
@@ -187,11 +195,35 @@ fn a_pinched_elbow_is_embedded_however_its_rims_are_cut() {
         let of = topo::geometric(body, tol).expect("the elbow passes tier 3");
         embedded_within(what, &of, 1_000, tol);
     };
-    ask("the untilted elbow", &elbow(0.0, tol));
+    ask("the untilted elbow", &elbow(0.0, true, tol));
     if tol.eps() < 1e-10 {
         return;
     }
-    let elbow = elbow(0.3, tol);
+    let ended = elbow(0.3, true, tol);
+    if tol.eps() < 1e-8 {
+        let of = topo::geometric(&ended, tol).expect("the elbow passes tier 3");
+        let faces = ended.faces().map(|(f, _)| f).collect();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        };
+        let band = Band::linear(tol).expect("the witness band");
+        let read = embedded(&of, faces, band, budgets).verdict;
+        assert!(
+            matches!(
+                read,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    ..
+                })
+            ),
+            "{read:?}"
+        );
+    } else {
+        ask("the tilted elbow, its rims ended", &ended);
+    }
+
+    let elbow = elbow(0.3, false, tol);
     ask("the tilted elbow", &elbow);
     let mut arcs = 0;
     for e in edges(&elbow, |c| matches!(c, geom::Curve3::Circle(_))) {

@@ -139,10 +139,10 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
         assert!(
             matches!(
                 &got,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
-                    diag,
-                }) if diag.margin.is_invalid()
+                Err(BooleanError::Escalated(asked)) if matches!(
+                    asked.decision(),
+                    topo::BooleanDecision::LeverArm(topo::LeverArm::Seam)
+                ) && asked.margin.is_invalid()
             ),
             "{order}: the union stops at the smooth rim, whose second order has no arm: {got:?}"
         );

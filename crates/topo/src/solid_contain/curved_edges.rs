@@ -122,7 +122,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
     let start = super::edge_gap::start(ray, (lo, hi), rows, band);
-    if start == Start::Behind {
+    if matches!(start, Start::Behind) {
         return Folded::Nothing;
     }
     if found.len() > 1 {
@@ -137,7 +137,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         }
     }
     let at = geom::mid_param(lo, hi);
-    if start == Start::Straddles {
+    if matches!(start, Start::Straddles) {
         return Folded::AtStart;
     }
     let mut met: Option<Gap> = None;
@@ -227,7 +227,9 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                 continue;
             };
             // A carrier the ray definitely misses holds no point of the
-            // edge within the band of the ray.
+            // edge within the band of the ray: the ray is read more than `Kε`
+            // off the carrier (`WallRoots::Miss`), and the edge is within `ε`
+            // of it, which leaves more than `ε` between them as `K > 2`.
             if missed.contains(&face) || missed.contains(&other) {
                 meets.read.insert(e);
                 meets.clear.insert(e);
@@ -381,16 +383,21 @@ fn passes<T: geom::StoresFoot>(
     // The carrier's closed-form lower bound on the point's distance from
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
-    // One not shown clear is carried on, and what is read at the ray's
-    // closest approach holds wherever the point it came from lies.
-    let why = "a point not shown clear is read where the ray passes nearest";
+    // One not shown clear is carried on, and may be met where the ray comes
+    // nearest, which is another answer than clear.
+    let why = "a point not shown clear is read where the ray passes nearest, which may be met; a \
+               reading that parts a box's members stays";
     let clear = match carrier.clearance(seed) {
         Some(lower) => {
             let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows_positive()
+            off.answers(geom_core::SizedPass::Positive).is_some()
         }
+        // *Not yet*: what the walk leaves open where some members are not clear
+        // goes with the step, so a box answers clear over a member that marks
+        // the edge
+        // (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
         None => step(
-            why,
+            "a point not shown clear is read where the ray passes nearest",
             || {
                 let read = carrier.foot(seed, near, band).on_carrier(band);
                 matches!(read, Ok(geom::OnCarrier::Off))
@@ -404,7 +411,12 @@ fn passes<T: geom::StoresFoot>(
     let ray = ray.line();
     let mut r = seed;
     for _ in 0..FEET {
-        near = span.span().foot(r, near, band).seed();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the walk carries its point to the closest approach, which `Span::read` reads"
+        )]
+        let place = span.span().foot(r, near, band).seed();
+        near = place;
         r = ray.foot(carrier.eval(near));
     }
     let s = ray.param(r);
@@ -533,7 +545,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
+                Passes::Inside(_, Err(diag)) if diag.predicate == geom::CarrierRead::Straddle.erased()
             ),
             "an arc through the vertex"
         );
@@ -664,7 +676,7 @@ mod straddle_rows {
         let open = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         });
         let (met, unplaced) = (|| Ok(super::Gap::ON_CARRIER), || open.clone());
@@ -848,7 +860,7 @@ mod nearest_rows {
         let gap = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5.0 * ZERO),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let faces = [FaceKey::default(); 2];

@@ -169,6 +169,7 @@ use crate::body::Body;
 use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, LegFamily, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
@@ -284,6 +285,22 @@ pub(crate) fn torus_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<TorusFaceRegion<T>>, PointInSolidError> {
+    torus_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`torus_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`torus_face_region`].
+///
+/// # Panics
+///
+/// As [`torus_face_region`].
+pub(crate) fn torus_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<TorusFaceRegion<A::At>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
     let surface = f
@@ -297,11 +314,11 @@ pub(crate) fn torus_face_region<T: Decide>(
         geom::CurveKind::Spiric,
         geom::CurveKind::Nurbs,
     ];
-    let Some(edges) = region::boundary(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     Ok(Some(TorusFaceRegion::on(
-        Charted::record(f.record().surface, surface),
+        Charted::record(f.record().surface, &A::surface(surface)),
         f.sense(),
         edges,
     )))
@@ -1298,7 +1315,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some(TorusRegionRead::FrameRadius.erased())
+            TorusRegionRead::FrameRadius.erased()
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),
@@ -1599,7 +1616,7 @@ mod tests {
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
-                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
+                    if diag.predicate == geom_brep::EdgeFacePose::PlaneOffset.erased()
             ),
             "by the equator: {got:?}"
         );
@@ -1712,7 +1729,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                            if diag.predicate == geom::CarrierRead::Gap.erased()
                     ),
                     "u {u}: {off:e} off the rim"
                 );

@@ -91,3 +91,22 @@ Moved from ROOTS to GERM on 2026-11-02, by `git mv`, when ROOTS merged into GERM
 The ray's own generator-parallel row (`bool_ray_cone_lead`) is retired:
 both callers read `line_quadric_cone_lead`'s `Unsettled::Degenerate`,
 which an edge refuses and a ray grazes. Neither pose is answered yet.
+## 2026-12-26: a funnel of one wall thickness cannot be cut (DEMOS)
+
+A frustum less a coaxial one of the same slope refuses
+`CurvedPierceUnsupported` in all three ops, at ε 1e-6, 1e-9 and 1.37e-12:
+the first pose above, the cut frustum's seam ruling against the other
+one's cone. As `(radius, height)`, each turned once about the axis:
+
+- the outside from `(2, 0)` to `(1, 2)`;
+- the inside from `(2.3, −1)` to `(0.3, 3)`, which runs parallel to it 0.2
+  further in and past both its ends.
+
+With the inside's first point at `(2.2, −1)`, which is not parallel, all
+three ops build. The surfaces do not meet, so the difference is the
+plain funnel.
+
+Found from the tour's Klein bottle, whose bulb is a wall of one thickness
+with a conical flare: the solid inside its outer face less the one inside
+its inner face refuses the same way at the same three ε. The scene draws
+the wall's section and turns it once, which needs no boolean.

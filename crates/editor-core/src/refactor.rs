@@ -609,7 +609,7 @@ fn carry<E>(
             }
             let images = in_id_order(&from.ids, &to.ids);
             if images != to.ids {
-                let loops = to.loops.iter().map(crate::LoopProgram::authored).collect();
+                let loops = to.loops.iter().map(crate::LoopEntry::authored).collect();
                 target
                     .apply(DocEdit::SetProgram {
                         node: new,
@@ -2829,6 +2829,9 @@ impl SegRewrite for Remapping<'_> {
 struct Landing<'a> {
     lands: CrossesAs<'a>,
     reads: &'a ReadMap,
+    /// The instance that goes: a name that holds its mark lands as its
+    /// part's node spells it.
+    gone: crate::names::PlacedPart,
 }
 
 impl SegRewrite for Landing<'_> {
@@ -2843,6 +2846,7 @@ impl SegRewrite for Landing<'_> {
         n: &StableName,
         walked: StableName,
     ) -> Result<Option<StableName>, Self::Error> {
+        let walked = self.gone.unmarked(&walked).unwrap_or(walked);
         Ok((walked != *n).then_some(walked))
     }
 
@@ -3024,14 +3028,9 @@ fn remap_node(
             matching: matching.clone(),
             v_degree: *v_degree,
         },
-        Node::Sweep {
-            profile,
-            path,
-            heading,
-        } => Node::Sweep {
-            profile: rd(crate::OperandSlot::Profile, *profile)?,
-            path: rd(crate::OperandSlot::Path, *path)?,
-            heading: *heading,
+        Node::Sweep { section, motion } => Node::Sweep {
+            section: rd(motion.section_seat(), *section)?,
+            motion: motion.try_map(&mut |seat, &read| rd(seat, read), &mut |&v| Ok(v))?,
         },
         Node::Fillet { radius, selection } => Node::Fillet {
             radius: *radius,
@@ -3701,8 +3700,8 @@ pub fn split(
     // cut world placement mints (its copy's own, or an instance's) as
     // it is, and a name of a body a cut world `Place` copies, which
     // that placement's copy carries verbatim. The copy holds the names its
-    // body minted, those a transform below it carried whole (N1's
-    // `Whole` edge), and a family member's, by the member its `Member`
+    // body minted, those an operation below it passed on
+    // ([`Doc::brings_up`]), and a family member's, by the member its `Member`
     // segment names, which no value decides. A split half's pick is not
     // followed, since which half holds a split's name is the geometry's
     // answer. A name of material no cut world placement places, or two
@@ -3722,13 +3721,9 @@ pub fn split(
         {
             return world(name.node).then_some((name.node, false));
         }
-        let holds = |placed: Option<RecipeNodeId>, body: Option<RecipeNodeId>| -> bool {
-            let at = match (placed, body) {
-                (placed, None) => placed,
-                (Some(node), Some(body)) if node == body => Some(node),
-                (Some(_) | None, Some(_)) => None,
-            };
-            at == Some(name.node)
+        let holds = |source: VarId, body: Option<RecipeNodeId>| -> bool {
+            body.is_none_or(|body| doc.operation_of(source) == Some(body))
+                && doc.brings_up(source, name.node)
         };
         // A name read at a cut placement's own copy is its source's, as
         // the copy carries it: walked from that source.
@@ -3736,10 +3731,7 @@ pub fn split(
             world(p)
                 && matches!(doc.node(p), Some(Node::Place { source, .. })
                 if !source.is_member()
-                    && holds(
-                        doc.operation_of(source.read),
-                        body.filter(|&at| at != p),
-                    ))
+                    && holds(source.read, body.filter(|&at| at != p)))
         });
         match (placing.next(), placing.next()) {
             (Some(placement), None) => Some((placement, true)),
@@ -4709,8 +4701,8 @@ pub fn split(
     let mut reauthored: BTreeMap<VarId, VarId> = BTreeMap::new();
     for &(node, slot, var) in &crossing_reads {
         let value = match (doc.selection(var), reauthored.get(&var)) {
-            (Some(_), Some(&fresh)) => crate::SlotValue::Read(crate::Operand::Var(fresh)),
-            (Some(select), None) => crate::SlotValue::Read(crate::Operand::select(
+            (Some(_), Some(&fresh)) => crate::Operand::Var(fresh),
+            (Some(select), None) => crate::Operand::select(
                 crate::Operand::Var(copies),
                 crate::var::Select::canonical(
                     selection_kind(doc, var),
@@ -4720,15 +4712,15 @@ pub fn split(
                         .map(|name| in_part(name, doc.operation_of(select.body.read)))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
-            )),
+            ),
             (None, _) => {
                 let Some(key) = heirs.get(&ReadAt::Operand(node, slot)) else {
                     unreachable!("a crossing whole read has its heir")
                 };
-                crate::SlotValue::Read(reread(doc, var, heir_read(key)))
+                reread(doc, var, heir_read(key))
             }
         };
-        let write = seat_write(remainder.doc(), node, slot, value);
+        let write = repointed(remainder.doc(), node, slot, value);
         rem_apply(&mut remainder, write)?;
         if doc.selection(var).is_some() && !reauthored.contains_key(&var) {
             let fresh = read_at(remainder.doc(), node, slot);
@@ -4796,16 +4788,9 @@ pub fn split(
                 ),
             )))
         };
-        let value = crate::SlotValue::Read(rewritten_pose(doc, var, &mut leaf)?);
-        rem_apply(
-            &mut remainder,
-            DocEdit::SetParam {
-                node,
-                slot: crate::SlotId::Operand(slot),
-                value,
-                fresh: Vec::new(),
-            },
-        )?;
+        let value = rewritten_pose(doc, var, &mut leaf)?;
+        let write = repointed(remainder.doc(), node, slot, value);
+        rem_apply(&mut remainder, write)?;
     }
     // An appearance key read in a cut body is re-attached in the
     // instance's body, its name read through it as a selection's is: a
@@ -4829,7 +4814,26 @@ pub fn split(
     let mut moved = MovedNames::default();
     let mut as_it_was: BTreeSet<StableName> = BTreeSet::new();
     for &carrier in &rebinds {
-        let to = in_part(carrier.name(), None)?;
+        // The cut body that the name came up through, where the read says
+        // one: the instance's copy holds it as that body did, and an
+        // operation kept above the copy marks it ([`crate::names::PlacedPart`]).
+        let site = match carrier {
+            NameCarrier::Store { body, .. } => Some(body),
+            NameCarrier::Select { .. } | NameCarrier::Payload { .. } => rebind_site(doc, carrier),
+        };
+        let crossing = site.and_then(|site| {
+            let way = doc.passing_reads(site).into_iter();
+            way.into_iter().find(|(_, op)| cut.contains(op))
+        });
+        let to = match crossing {
+            Some((read, op)) => in_part(&doc.spelled_below(read, carrier.name()), Some(op))?,
+            None => in_part(carrier.name(), None)?,
+        };
+        let placed = site.and_then(|site| remainder.doc().placed_part(site, &|_| false));
+        let to = match placed {
+            Some((part, true)) if crossing.is_some() => part.marked(NameRef::new(to)),
+            _ => to,
+        };
         // A copy carries its source's names, so a name the instance's
         // copy carries as the cut did needs no repair.
         if &to != carrier.name() {
@@ -5577,19 +5581,12 @@ pub fn inline(
         let mut reauthored: BTreeMap<VarId, VarId> = BTreeMap::new();
         for &(node, slot, var) in &readers {
             let value = match (doc.selection(var), reauthored.get(&var)) {
-                (Some(_), Some(&fresh)) => crate::SlotValue::Read(crate::Operand::Var(fresh)),
-                (Some(_), None) => crate::SlotValue::Read(reselect(var, node)?),
-                (None, _) => crate::SlotValue::Read(host_body(var)),
+                (Some(_), Some(&fresh)) => crate::Operand::Var(fresh),
+                (Some(_), None) => reselect(var, node)?,
+                (None, _) => host_body(var),
             };
-            step(
-                &mut current,
-                DocEdit::SetParam {
-                    node,
-                    slot: crate::SlotId::Operand(slot),
-                    value,
-                    fresh: Vec::new(),
-                },
-            )?;
+            let write = repointed(current.doc(), node, slot, value);
+            step(&mut current, write)?;
             if doc.selection(var).is_some() && !reauthored.contains_key(&var) {
                 let fresh = read_at(current.doc(), node, slot);
                 reauthored.insert(var, fresh);
@@ -5614,16 +5611,9 @@ pub fn inline(
                     _ => Ok(None),
                 }
             };
-            let value = crate::SlotValue::Read(rewritten_pose(doc, var, &mut leaf)?);
-            step(
-                &mut current,
-                DocEdit::SetParam {
-                    node,
-                    slot: crate::SlotId::Operand(slot),
-                    value,
-                    fresh: Vec::new(),
-                },
-            )?;
+            let value = rewritten_pose(doc, var, &mut leaf)?;
+            let write = repointed(current.doc(), node, slot, value);
+            step(&mut current, write)?;
         }
     }
     for &var in &source_readers {
@@ -5663,6 +5653,16 @@ pub fn inline(
                 .map(|new| (old, new))
         }))
         .collect();
+    // The instance in the part whose names its product holds bare, as it is
+    // spliced.
+    let inner_part = part
+        .placed_part(product, &|_| false)
+        .filter(|&(_, marked)| !marked)
+        .and_then(|(inner, _)| {
+            Some(crate::names::PlacedPart {
+                instance: *node_map.get(&inner.instance)?,
+            })
+        });
     // A name the host holds, read at `read`: each level that is this
     // instance's part's lands as above, another instance's is kept, and
     // the levels around them are the host's own, which read the new
@@ -5688,14 +5688,27 @@ pub fn inline(
         if read.parts(name) {
             return land(read, name);
         }
-        name.clone().rewrite_path(&mut Landing {
+        let gone = crate::names::PlacedPart { instance };
+        let walked = name.clone().rewrite_path(&mut Landing {
             lands: &|level| {
                 read.parts_level(level)
-                    .then(|| land(read.within(level), level.name))
+                    .then(|| {
+                        let landed = land(read.within(level), level.name)?;
+                        // A name of a part that this part's product is a
+                        // copy of is marked there by that part's instance.
+                        Ok(match inner_part {
+                            Some(part) if level.at == instance && in_part.parts(level.name) => {
+                                part.marked(NameRef::new(landed))
+                            }
+                            _ => landed,
+                        })
+                    })
                     .transpose()
             },
             reads: &reread_as,
-        })
+            gone,
+        })?;
+        Ok(gone.unmarked(&walked).unwrap_or(walked))
     };
     // Every host name the instance's copy carried lands on its spliced
     // name: the selections of the copy are authored afresh above; every
@@ -6176,7 +6189,7 @@ pub fn flatten(
                 DocEdit::SetParam {
                     node: other,
                     slot: crate::SlotId::Operand(crate::OperandSlot::Space),
-                    value: crate::SlotValue::Read(crate::Operand::Var(*target)),
+                    value: crate::Operand::Var(*target).into(),
                     fresh: Vec::new(),
                 },
             )?;
@@ -6302,18 +6315,18 @@ pub fn flatten(
                         _ => Ok(None),
                     }
                 };
-                crate::SlotValue::Read(rewritten_pose(doc, var, &mut leaf)?)
+                rewritten_pose(doc, var, &mut leaf)?
             } else if doc.selection(var).is_some_and(|s| reads_copy(s.body.read)) {
                 match reauthored.get(&var) {
-                    Some(&fresh) => crate::SlotValue::Read(crate::Operand::Var(fresh)),
-                    None => crate::SlotValue::Read(reselect(var, id)?),
+                    Some(&fresh) => crate::Operand::Var(fresh),
+                    None => reselect(var, id)?,
                 }
             } else if reads_copy(var) {
-                crate::SlotValue::Read(in_source(var))
+                in_source(var)
             } else {
                 continue;
             };
-            let write = seat_write(current.doc(), id, slot, value);
+            let write = repointed(current.doc(), id, slot, value);
             step(&mut current, write)?;
             if doc.selection(var).is_some_and(|s| reads_copy(s.body.read))
                 && !reauthored.contains_key(&var)
@@ -6402,61 +6415,52 @@ pub fn flatten(
     })
 }
 
-/// **The edit re-pointing `node`'s operand `slot` at `value`**: a
-/// [`DocEdit::SetParam`], except at a spelled list's member, where the
-/// entry is a splice exactly when its new read is a family a binder
-/// yields (D10 `[repetition]`), so the list is written whole
-/// ([`DocEdit::SetMembers`]) where that changes.
-fn seat_write(
+/// **The edit re-pointing `node`'s operand `slot` at `read`**: what the
+/// seat holds with the variable it reads replaced and nothing else, its
+/// role, its indices and the members it leaves out kept
+/// ([`crate::Node::seat_read`]).
+///
+/// An entry of a spelled list that reads all of its variable is a splice
+/// exactly where that is a family a binder yields (D10 `[repetition]`), so
+/// the list is written whole ([`DocEdit::SetMembers`]) where that changes;
+/// one that reads a member at its indices is one body whatever it reads.
+fn repointed(
     doc: &ProfileDoc,
     node: RecipeNodeId,
     slot: crate::OperandSlot,
-    value: crate::SlotValue,
+    read: crate::Operand,
 ) -> DocEdit<ProfileProgram> {
-    let set = |value| DocEdit::SetParam {
-        node,
-        slot: crate::SlotId::Operand(slot),
-        value,
-        fresh: Vec::new(),
-    };
-    let (crate::OperandSlot::Member(i), crate::SlotValue::Read(read)) = (slot, &value) else {
-        return set(value);
-    };
-    let family = match read {
+    let family = match &read {
         crate::Operand::Var(var) => Some(*var),
         crate::Operand::Node(id) => doc.outputs(*id).first().copied(),
         crate::Operand::Output { node, port } => doc.output(*node, *port),
         _ => None,
     }
     .is_some_and(|var| doc.family_through_sources(var));
-    if matches!(doc.node(node), Some(Node::Subtract { .. })) {
-        return set(value);
-    }
-    let Some(members) = crate::continuation::spelled(doc, node) else {
-        return set(value);
-    };
-    if members
-        .get(i)
-        .is_none_or(|entry| entry.reads.is_splice() == family)
+    if let crate::OperandSlot::Member(i) = slot
+        && let Some(mut entries) = crate::continuation::spelled(doc, node)
+        && let Some(entry) = entries.get_mut(i)
     {
-        return set(value);
+        let spliced = entry.reads.is_splice();
+        let one_member = !spliced && entry.reads.read().is_indexed();
+        if !one_member && spliced != family {
+            let held = entry.kept.read().clone();
+            entry.kept = crate::Spell::of(crate::BodyRead { read, ..held }, family);
+            return DocEdit::SetMembers {
+                node,
+                members: crate::Bodies::Spelled(entries.into_iter().map(|e| e.kept).collect()),
+            };
+        }
     }
-    let entry = crate::BodyRead::plain(read.clone());
-    DocEdit::SetMembers {
+    let value = match doc.node(node).and_then(|held| held.seat_read(slot)) {
+        Some(held) => held.over(read).into(),
+        None => read.into(),
+    };
+    DocEdit::SetParam {
         node,
-        members: crate::Bodies::Spelled(
-            members
-                .into_iter()
-                .enumerate()
-                .map(|(at, held)| {
-                    if at == i {
-                        crate::Spell::of(entry.clone(), family)
-                    } else {
-                        held.kept
-                    }
-                })
-                .collect(),
-        ),
+        slot: crate::SlotId::Operand(slot),
+        value,
+        fresh: Vec::new(),
     }
 }
 

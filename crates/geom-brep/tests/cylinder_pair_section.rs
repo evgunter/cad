@@ -393,7 +393,7 @@ fn walls_touching_outside_are_one_point() {
 /// band, and the sweep escalates on `geom_brep::RulingRead::Cut` instead).
 /// The march then refuses typed: limb 3 cannot prove one arc in the tube
 /// of either 2 m, nearly parallel arc (`geom_brep::SectionLimbRead::TubeOneArc` undecided;
-/// `work/ssiarith/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
+/// `work/ssi/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
 #[test]
 fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
     let r = 1e-3;
@@ -417,7 +417,8 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
                 diag.predicate
-                    .is_some_and(|p| p.name().starts_with(geom_brep::RulingRead::Cut.key())),
+                    .name()
+                    .starts_with(geom_brep::RulingRead::Cut.key()),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),
@@ -773,7 +774,8 @@ fn a_region_through_a_branch_point_escalates() {
     ) {
         Err(SectionError::Escalated(diag)) => assert!(
             diag.predicate
-                .is_some_and(|p| p.name().starts_with(geom_brep::RulingRead::Branch.key())),
+                .name()
+                .starts_with(geom_brep::RulingRead::Branch.key()),
             "on the branch cell: {diag:?}"
         ),
         other => panic!("a sphere through the branch points escalates: {other:?}"),
@@ -1002,7 +1004,11 @@ fn the_bisector_nodes_list_their_frame_off_the_relative_form() {
                     } else {
                         PairSide::Second
                     };
-                    assert_eq!(node.above_in(i), want, "{label}: sector {i}, Q = {q:e}");
+                    assert_eq!(
+                        node.above_in(i),
+                        Some(want),
+                        "{label}: sector {i}, Q = {q:e}"
+                    );
                 }
             }
             let mut ends = [[0usize; 4]; 2];
@@ -1128,7 +1134,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, tight)
         .expect("closed forms carry");
     let escalates_on = |p: Point3<f64>| match tight_carried.site(p, tight) {
-        Err(SiteRefusal::Escalated(d)) => d.predicate,
+        Err(SiteRefusal::Escalated(d)) => Some(d.predicate),
         _ => None,
     };
     // Between two rays: decided off the node, within the band of each arc

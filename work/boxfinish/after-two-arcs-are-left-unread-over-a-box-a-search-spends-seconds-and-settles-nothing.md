@@ -4,7 +4,7 @@ kind: issue
 title: Over a wide box, a circle's two halves left unread start a search that takes 8 seconds and settles nothing
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -26,3 +26,40 @@ search; any other pair that a wide box leaves unread still does.
 
 **The question.** Whether, over a box, this search can clear a pair at a width where the walk refused it. If it can not, the
 leaf should refuse at once and split, which is what settles it: the halves of the box above took 1 s between them.
+
+## A second document reaches it, and runs out of memory (2026-12-25)
+
+An L with its inner corner rounded, cut in half by a block, on main `764aeb671d5` with PR 11227, ε 1e-9: the sketch goes
+(0, 0), (2, 0), (2, 1), then a fillet of radius 0.2 into the wall `x = 1 + s` up to `y = 2`, and back by (0, 2). It is
+extruded by 1, and a block 0.5 high under it is subtracted. `s` is boxed at ±1e-3 m and the drive may take 12 leaves. Every
+`f64` build at five points of the box succeeds. The extrude alone certifies in one leaf, in 0.9 s.
+
+In release, the subtract dies after 82 s at a peak of 8.5 GB, under a limit of 10.5 GB on the address space. The allocation
+that fails is 2,717,909,008 bytes: **the drive's table of expression nodes growing** (`DriveMemo::record_node`). The stack:
+
+    subtract → finish → tier3_local_checks → Arm::pair → apart_past_ends → past_ends
+      → bisect → bisect → Piece::clear_of → read_in_turn → a new node of the expression
+
+So what is held is not a form of the symbolic tier's but the search's own arithmetic: each piece writes its points as new
+expressions, and the table keeps every one for the drive. A limit on time alone would not cure that. Which pair of edges it
+is, and what their walk left unread, has not been looked for.
+
+The harness is `probe/cut-sketches` at `990777450902bba50347b40bb042bb42bfa0d23c` (never merge):
+`1e-3 then=cut "only=L, inner corner round, wall"`.
+
+## Read 2026-12-26 (nothing run)
+
+**What bounds the search.** `past_ends` (`crates/geom-brep/src/curve_pair/beside.rs`) runs on
+`geom_core::bisect::bisect`, a budget of 4096 pieces (`PIECE_BUDGET`) for each walk. `apart_past_ends` runs
+`past_ends` twice, `a` against `b` and then `b` against `a`, the second only where the first answers. Each visit
+calls `clear_of`, and then `point_clear` at the `SPLITS` until one is clear; the stacks above show a `bisect`
+under those too. That inner walk calls `bisect` as well, so it has a fresh budget for each call: nothing caps the
+readings of one pair but the outer count times the inner.
+
+**What is already refused at once.** An end that is not shared and does not read clear ends the search before
+any halving (`bare`). A piece with one shared end that neither cuts nor keeps a side, or with two, stops it. So the
+pieces that spend the budget are those that are cut: at a clear point, or, with no shared end, at the middle
+until their reach is down to a quarter of `SPARE` escalations.
+
+**Next step:** one `Budget` passed through both levels (`bisect_within` takes one) would bound time and
+expression nodes together. Whether a wide box can be cleared at all stays unanswered.

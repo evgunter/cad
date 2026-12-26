@@ -1261,6 +1261,28 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
     });
 }
 
+/// **A slab along that vector finishes**: each corner and each edge is
+/// read on its own flat faces. A strut's height over its wall is proved
+/// zero, and its size is not. Red at ε 1e-6, and at no smaller ε that the
+/// suites run, where a corner or an edge is decided by the size
+/// (`geom_brep`'s `distance_from_plane`).
+#[test]
+fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
+    in_session(|| {
+        let v = Vec3::new(lit(0.5 * tol().eps()), lit(0.0), boxed(0x9f2, 0.999, 1.001));
+        let plane = tilted::<S>();
+        let v = plane.frame().transform_vec(v);
+        // The skew quad's hole, wound as an outline. The size is decided at the
+        // outer quad's own corners, and not at these.
+        let corners = SKEW[1].iter().rev().map(|&(x, y)| (p(x, y), S::zero()));
+        let profile = Profile::new(plane, vec![bulge_loop(corners.collect())]);
+        let profile = profile.validate(tol()).expect("a quad");
+        let slab = extrude(&profile, Extrusion::Vector(v), tol()).expect("the box builds");
+        topo::take::<S>(&std::sync::Arc::new(slab.body), tol())
+            .unwrap_or_else(|e| panic!("every corner and edge stands on its faces: {e:?}"));
+    });
+}
+
 /// **A vector leaning across the tilted plane's turning axis, over a
 /// boxed rise, builds from lines at the box's own width, and from an arc
 /// is refused.** The row above leans along sketch `x`,
@@ -1317,7 +1339,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
+                if source.predicate == sweep::ExtrusionRead::Obliquity.erased()),
             "{refused:?}"
         );
     });
@@ -1632,8 +1654,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
     }
     let w = tol();
     let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
-    let lp: ProfileLoop<f64> = profile::Open
-        .at(p(0.0, 0.0))
+    let lp: ProfileLoop<f64> = profile::start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
         .arc_to(

@@ -242,7 +242,7 @@ fn spec_of<T: Real>(
     };
     EdgeCurveSpec {
         description,
-        carrier,
+        carrier: crate::StatedCurve::new(carrier),
         param_start: c(0.0),
         param_end: c(1.0),
     }
@@ -327,7 +327,7 @@ macro_rules! door_at {
                             || EdgeDescriptionSpec::chart(key),
                             |image| EdgeDescriptionSpec::chart_image(key, image),
                         ),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },

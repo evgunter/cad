@@ -91,7 +91,7 @@ impl<T: SpanLocate> RowSpans<T> {
                 .iter()
                 .map(|q| *q - origin)
                 .collect::<Vec<_>>(),
-            row.weights().to_vec(),
+            row.held_weights().to_vec(),
         );
         let (mut ends, mut forms) = (Vec::new(), Vec::new());
         let runs: Vec<(T, usize)> = row.knot_values().runs().collect();

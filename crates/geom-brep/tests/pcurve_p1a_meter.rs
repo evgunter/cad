@@ -61,7 +61,7 @@ fn a_cone_edge_inside_the_band_certifies_at_its_perpendicular_drift() {
     let read = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -142,7 +142,7 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
         let cert = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },
@@ -187,7 +187,7 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
     let err = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -258,7 +258,7 @@ mod at_intervals {
         let certified = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },
@@ -314,7 +314,7 @@ mod at_intervals {
         let certified = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },

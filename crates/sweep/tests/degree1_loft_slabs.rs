@@ -347,8 +347,8 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         let joints = lofted.joint_edges[0].iter().flatten();
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
-            for run in struts {
-                let e = run.as_ref().unwrap().first();
+            for e in struts {
+                let e = e.own().unwrap().first();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -723,7 +723,7 @@ fn an_arc_whose_end_corners_turn_is_one_wall_between_parted_struts() {
     assert!(built.joint_edges[0][1].is_empty(), "no seam inside the arc");
     let pieces: Vec<usize> = (0..4)
         .map(|j| {
-            let run = built.seam_edges[0][j][0].as_ref().expect("a strut");
+            let run = built.seam_edges[0][j][0].own().expect("a strut");
             run.pieces().count()
         })
         .collect();

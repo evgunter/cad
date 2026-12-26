@@ -54,7 +54,7 @@ use slotmap::SecondaryMap;
 use super::join::SplitJoinRead;
 use super::{NullEdgeRecord, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
+use crate::contain::{CurvedPlacement, FaceContainment, on_carrier_by_value};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use geom_brep::recourse::read_at;
@@ -363,8 +363,13 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
                 if component.closed() {
                     // One inside the face is a loop in the chart, which the
                     // carry mints no carrier for, so it refused above.
-                    clear_of(body, face, Some(component.witness), band)
-                        .map_err(|why| refuse(face, why))?;
+                    clear_of(
+                        body,
+                        face,
+                        Some(component.witness.map(T::without_tangent)),
+                        band,
+                    )
+                    .map_err(|why| refuse(face, why))?;
                 }
                 continue;
             }
@@ -502,11 +507,11 @@ fn pair_along<T: Decide>(
 fn clear_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    at: Option<Point3<T>>,
+    at: Option<Point3<T::Value>>,
     band: Band,
 ) -> Result<(), WallSectionFault> {
     let at = at.ok_or(WallSectionFault::LoopUnplaced)?;
-    match placement_on_carrier(body, face, crate::held::Held::in_band(at), band) {
+    match on_carrier_by_value(body, face, crate::held::Held::settled(at), band) {
         Ok((
             CurvedPlacement::Trim(Some(FaceContainment::Out | FaceContainment::OnEdge(_))),
             ..,
@@ -527,7 +532,8 @@ fn nodes_clear<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), WallSectionFault> {
     nodes.iter().try_for_each(|node| {
-        clear_of(body, face, Some(node.point), band).map_err(|_| WallSectionFault::Node)
+        clear_of(body, face, Some(node.point.map(T::without_tangent)), band)
+            .map_err(|_| WallSectionFault::Node)
     })
 }
 
@@ -597,7 +603,7 @@ mod pairing_rows {
             point: Point3::new(x, 0.5, 1.0),
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: geom_brep::PairSide::First,
+            above: Some(geom_brep::PairSide::First),
         };
         assert!(matches!(
             nodes_clear(&body, wall, &[at(0.0), at(0.5)], band),

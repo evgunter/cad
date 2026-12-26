@@ -8,12 +8,12 @@ use geom_core::{Band, Lever, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
-    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, changes_over, contact_held,
-    place_at,
+    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, at_vertex, changes_over,
+    place_at, reach_past,
 };
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
-use crate::{CellResolution, Convexity, MaterialPairing, ScalarLanes};
+use crate::{Convexity, MaterialPairing, ScalarLanes};
 
 /// **How two faces stand where a crease of one sign meets a crease of
 /// the other along their edge.** The dihedral's sine is zero there in
@@ -42,6 +42,18 @@ pub struct Change<T> {
     /// The crease past the place, the way the carrier runs: before it,
     /// the other.
     pub to: Convexity,
+    /// The end of the edge, if one, that it is closer to than check 4 reads
+    /// a sign: the piece between the two may stand as no crease of its own.
+    pub beside: Option<EdgeEnd>,
+}
+
+/// An end of an edge, the way its carrier runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeEnd {
+    /// Where the edge starts.
+    Start,
+    /// Where it ends.
+    Finish,
 }
 
 impl<T: ScalarLanes> WedgeWalk<'_, T> {
@@ -60,10 +72,19 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// band. That arm is the least along the edge, so where a wall narrows
     /// it leaves the edge undecided, and the changes are then looked for at
     /// `reach` alone: the pieces are what check 4 is asked next. A face has a
-    /// normal where its chart leaves the edge by more than the band ([`ContactRead::ChangeNormal`]), and two that both have one lie
-    /// flat or folded as their outward normals agree
-    /// ([`WedgeRung::Pairing`]). All of it is read on the value channel,
-    /// and each place formed at `T`.
+    /// normal where its chart leaves the edge by more than the band
+    /// ([`ContactRead::ChangeNormal`]), and two that both have one lie flat
+    /// or folded as their outward normals agree ([`WedgeRung::Pairing`]).
+    /// All of it is read on the value channel, and each place formed at `T`.
+    ///
+    /// The piece at each end is halved on toward the vertex, where a face
+    /// may come to a point ([`Change::beside`]). **A change there is left out
+    /// only where nothing past it is larger than the band.** It is the
+    /// vertex's, however the faces stand, where it is decided to lie within
+    /// the band of the vertex along the edge ([`ContactRead::RowSpan`]). And
+    /// one that is not decided flat or a fold is left out where a face is
+    /// decided to lie, from there to the vertex, within the band of the
+    /// edge ([`ContactRead::ChangePast`]).
     ///
     /// # Errors
     ///
@@ -85,64 +106,66 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         let faces = faces.map(|(surface, row)| (surface, row.map(HeldImage::of)));
         let carrier = self.carrier.projected();
         let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
-        let read_at = values
-            .each_ref()
-            .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values)));
         let extent = reach.below().projected();
-        let arms = |arm| ContactArms {
-            crossing: arm,
-            touching: crate::ReachBounds::exact(extent),
+        let on_values = super::EdgeContact {
+            faces: values
+                .each_ref()
+                .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values))),
+            carrier: &carrier,
+            span,
+            arm_reader: Some(T::arm_reader()),
         };
-        // The arm check 4 reads the edge at, and the next cut to read it at.
-        let arm_at = |cut: CellResolution| {
-            let mut finer = None;
-            let arm = values
-                .iter()
-                .filter_map(|(surface, _)| surface.spline_chart())
-                .try_fold(extent.held_read(), |arm, chart| {
-                    let read = T::chart_arm_over((chart, cut), &carrier, span, extent);
-                    finer = finer.or(read.finer);
-                    read.arm.map(|own| arm.min(own.held_bound()))
-                });
-            (arm, finer)
-        };
-        let mut cut = Some(CellResolution::Span);
-        let one_way = core::iter::from_fn(|| {
-            let (arm, finer) = arm_at(cut?);
-            cut = finer;
-            Some(arm)
-        })
-        .flatten()
-        .any(|arm| {
-            matches!(
-                contact_held(read_at, &carrier, span, arms(LazyArm::Known(arm)), band),
-                Some(Ok(Contact::Crossing(_) | Contact::Touching))
-            )
-        });
+        let one_way = matches!(
+            on_values.read(crate::ReachBounds::exact(extent), band),
+            Some(Ok(Contact::Crossing(_) | Contact::Touching))
+        );
         if one_way {
             return Some(Ok(Vec::new()));
         }
-        let read = changes_over(read_at, &carrier, span, arms(LazyArm::known(extent)), band)?;
+        let arms = ContactArms {
+            crossing: LazyArm::known(extent),
+            touching: crate::ReachBounds::exact(extent),
+        };
+        let read = changes_over(on_values.faces, &carrier, span, arms, band)?;
         let unread = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
         Some(read.map_err(unread).and_then(|changes| {
-            changes
-                .iter()
-                .map(|change| {
-                    let kind = self.stand(change, extent, band)?;
-                    let t = place_at(faces, self.carrier, self.span, change.place, band)
-                        .unwrap_or_else(|| {
-                            unreachable!(
-                                "the cover at a scalar is its value channel's, cut for cut"
-                            )
+            let place = |change: &ChangeThere<T::Value>| {
+                place_at(on_values.faces, &carrier, span, change.place, band).and_then(Result::ok)
+            };
+            let on_edge = changes.iter().filter(|change| {
+                !place(change).is_some_and(|t| at_vertex(&carrier, span, t, band))
+            });
+            let read = on_edge.map(|change| (change, self.stand(change, extent, band)));
+            let ends_within = |change: &ChangeThere<T::Value>| {
+                let past = place(change).zip(change.beside);
+                past.is_some_and(|past| {
+                    on_values.faces.into_iter().any(|face| {
+                        reach_past(face, span, past, band).is_some_and(|far| {
+                            let read =
+                                decide_magnitude(ContactRead::ChangePast, Margin::of(far), band);
+                            matches!(read, Ok(Magnitude::Zero))
                         })
-                        .map_err(unread)?;
-                    Ok(Change {
-                        t,
-                        kind,
-                        to: self.convexity_of(change.past),
                     })
                 })
-                .collect()
+            };
+            read.filter(|(change, kind)| {
+                matches!(kind, Ok(ChangeKind::Flat | ChangeKind::Fold)) || !ends_within(change)
+            })
+            .map(|(change, kind)| {
+                let kind = kind?;
+                let t = place_at(faces, self.carrier, self.span, change.place, band)
+                    .unwrap_or_else(|| {
+                        unreachable!("the cover at a scalar is its value channel's, cut for cut")
+                    })
+                    .map_err(unread)?;
+                Ok(Change {
+                    t,
+                    kind,
+                    to: self.convexity_of(change.past),
+                    beside: change.beside,
+                })
+            })
+            .collect()
         }))
     }
 

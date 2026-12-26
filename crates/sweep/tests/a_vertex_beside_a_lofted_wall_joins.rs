@@ -59,10 +59,22 @@ fn volume(body: &AtRestBody<f64>, want: f64, tol: Tol) -> (f64, f64) {
 }
 
 /// `w`'s barrel, bossed along `x` on its `+y` rim and shaved at the top.
-fn bossed_and_shaved(w: [f64; 3], x: (f64, f64), tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
+/// `boss_first` names the boss before the barrel, which lists the rim's
+/// edges in another order.
+fn bossed_and_shaved(
+    w: [f64; 3],
+    x: (f64, f64),
+    boss_first: bool,
+    tol: Tol,
+) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let plain = finished("barrel", barrel(w, tol), tol);
     let boss = block(x, (0.5, w[2]), (1.0, 1.5), tol);
-    let bossed = topo::union(&plain, &boss, tol).expect("the boss joins the barrel");
+    let (a, b) = if boss_first {
+        (&boss, &plain)
+    } else {
+        (&plain, &boss)
+    };
+    let bossed = topo::union(a, b, tol).expect("the boss joins the barrel");
     let bossed = finished("bossed", (*bossed.body().unwrap().body).clone(), tol);
     let above = block((-3.0, 3.0), (-3.0, 3.0), (1.0, 3.0), tol);
     let shaved = topo::subtract(&bossed, &above, tol).expect("the boss shaves off");
@@ -70,11 +82,25 @@ fn bossed_and_shaved(w: [f64; 3], x: (f64, f64), tol: Tol) -> (AtRestBody<f64>, 
     (plain, shaved)
 }
 
-/// The shaved barrel is the plain one: its cells, its volume, a closed
-/// mesh, and no vertex left to join.
+/// How many edges run on a spline.
+fn on_splines(body: &Body<f64>) -> usize {
+    let carrier = |e| body.get_curve_geom(body.get_edge(e).unwrap().curve);
+    let certified = |e| carrier(e).and_then(topo::CurveGeom::certified).unwrap();
+    body.edges()
+        .filter(|&(e, _)| matches!(certified(e).carrier(), geom::Curve3::Nurbs(_)))
+        .count()
+}
+
+/// The shaved barrel is the plain one: its cells, the kinds of its edges'
+/// carriers, its volume, a closed mesh, and no vertex left to join.
 fn assert_plain(what: &str, plain: &AtRestBody<f64>, shaved: &AtRestBody<f64>, tol: Tol) {
     assert_eq!(cells(shaved), cells(plain), "{what}: the barrel's cells");
     assert_eq!(cells(shaved), (6, 12, 8), "{what}");
+    assert_eq!(
+        on_splines(shaved),
+        on_splines(plain),
+        "{what}: a rim's line stays one"
+    );
     let (want, _) = volume(plain, 0.0, tol);
     let (got, slack) = volume(shaved, want, tol);
     assert!((got - want).abs() <= 2.0 * slack, "{what}: {got} is {want}");
@@ -89,14 +115,41 @@ fn a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again() {
     let tol = Tol::witness();
     // `∫ 4 w(z)²` with `w = 1.2 − 0.2 z²`.
     let bulging = 10.304;
-    for w in [[1.0, 1.2, 1.0], [1.0, 0.8, 1.0], [1.0, 1.1, 1.3]] {
-        let (plain, shaved) = bossed_and_shaved(w, (-0.3, 0.2), tol);
-        assert_plain(&format!("{w:?}"), &plain, &shaved, tol);
+    for (w, boss_first) in [
+        ([1.0, 1.2, 1.0], false),
+        ([1.0, 1.2, 1.0], true),
+        ([1.0, 0.8, 1.0], false),
+        ([1.0, 1.1, 1.3], false),
+    ] {
+        let (plain, shaved) = bossed_and_shaved(w, (-0.3, 0.2), boss_first, tol);
+        let what = format!("{w:?}, the boss first: {boss_first}");
+        assert_plain(&what, &plain, &shaved, tol);
         if w[1] == 1.2 {
             let (got, slack) = volume(&shaved, bulging, tol);
             assert!((got - bulging).abs() <= slack, "{got} is {bulging}");
         }
     }
+}
+
+/// **Two sections of one plane join where their nets part in the last
+/// bit**: a barrel cut flat, notched at its rim, then cut at the notch's
+/// floor. The floor's edge on the wall and the new cut's are chords of one
+/// section reached from two planes that round apart, so neither net is the
+/// other's by content. The result is the barrel cut there in one go. Red
+/// where a spline kept beside another net has no far end read on it.
+#[test]
+fn a_barrel_notched_at_its_rim_and_cut_at_the_floor_is_the_barrel_cut_there() {
+    let tol = Tol::witness();
+    let less = |body: &AtRestBody<f64>, tool: &AtRestBody<f64>| {
+        let cut = topo::subtract(body, tool, tol).expect("the cut builds");
+        finished("cut", (*cut.body().unwrap().body).clone(), tol)
+    };
+    let above = |z: f64| block((-5.0, 5.0), (-5.0, 5.0), (z, 2.0), tol);
+    let whole = finished("barrel", barrel([1.0, 1.2, 1.0], tol), tol);
+    let short = less(&whole, &above(0.31));
+    let notched = less(&short, &block((-0.3, 0.2), (0.4, 1.7), (0.11, 0.71), tol));
+    let got = less(&notched, &above(0.11));
+    assert_plain("the notch", &less(&whole, &above(0.11)), &got, tol);
 }
 
 /// Every strut of the loft of `degree`, `count` in all, split at a quarter:

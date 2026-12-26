@@ -27,7 +27,7 @@ use topo::construction::Construct;
 use geom::Surface;
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::construction::FaceSurface;
-use topo::test_support::{CylFrame, cyl_wall_sheet};
+use topo::test_support::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use topo::{Body, ChartOverlap, ChartRegionError, FaceKey, glued_pair_overlap};
 
 fn band() -> Band {
@@ -96,10 +96,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Ok(ChartOverlap::PositiveArea) => "PositiveArea".into(),
         Ok(ChartOverlap::Empty) => "Empty".into(),
         Err(ChartRegionError::Escalated(d)) => {
-            format!(
-                "Escalated({})",
-                d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+            format!("Escalated({})", d.predicate)
         }
         Err(other) => format!("{other:?}")
             .split([' ', '{', '('])
@@ -130,7 +127,15 @@ fn a_declared_cylinder_pair_with_divergent_descriptions_certifies() {
         other => panic!("the structural rung must still refuse: {other:?}"),
     }
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::PositiveArea,
     );
 }
@@ -145,7 +150,15 @@ fn an_axially_disjoint_declared_cylinder_pair_is_definitely_empty() {
     let (a, fa) = sheet_a(0.2, 1.6, 0.0, 0.4);
     let (b, fb) = sheet_b(0.5, 1.3, 0.6, 1.0);
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::Empty,
     );
 }
@@ -196,7 +209,7 @@ fn the_verdict_does_not_depend_on_which_description_is_representative() {
             fa,
             &b,
             fb,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         ));
         let ba = verdict_class(glued_pair_overlap(
@@ -204,7 +217,7 @@ fn the_verdict_does_not_depend_on_which_description_is_representative() {
             fb,
             &a,
             fa,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         ));
         assert_eq!(ab, expected, "{name}: wrong verdict class");
@@ -248,7 +261,7 @@ fn one_axis_tilt_two_levers_two_answers() {
         fa_s,
         &b_s,
         fb_s,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     );
     if fixture_minted_outside_inventory(&short) {
@@ -271,7 +284,7 @@ fn one_axis_tilt_two_levers_two_answers() {
         fa_l,
         &b_l,
         fb_l,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     );
     match long {
@@ -302,7 +315,14 @@ fn a_far_peg_levers_its_tilt_from_its_own_origins() {
     };
     let (a, fa) = wall_sheet(moved(CylFrame::canonical(1e-3)), 0.2, 1.4, 0.0, 1e-3);
     let (b, fb) = wall_sheet(moved(CylFrame::tilted(1e-3, tilt)), 0.4, 1.2, 2e-4, 8e-4);
-    let got = glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band());
+    let got = glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
+        band(),
+    );
     if fixture_minted_outside_inventory(&got) {
         println!("far peg fixture minted outside the inventory at this ε — standing down");
         return;
@@ -328,7 +348,7 @@ fn radius_disagreement_is_three_outcome_honest() {
         fa,
         &b_far,
         fb_far,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     ) {
         Err(ChartRegionError::CarrierTilt) => {}
@@ -340,14 +360,11 @@ fn radius_disagreement_is_three_outcome_honest() {
         fa,
         &b_sliver,
         fb_sliver,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(
-                d.predicate,
-                Some(topo::ChartRegionRead::CylinderRadius.erased())
-            );
+            assert_eq!(d.predicate, topo::ChartRegionRead::CylinderRadius.erased());
         }
         other => panic!("an in-band radius disagreement escalates named: {other:?}"),
     }
@@ -369,7 +386,15 @@ fn the_fold_windows_a_seam_wrapping_pair_and_certifies() {
     let (a, fa) = sheet_a(0.0, 3.0, 0.0, 1.0);
     let (b, fb) = sheet_b(3.5, 6.5, 0.2, 0.8);
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::PositiveArea,
     );
 }
@@ -390,7 +415,14 @@ fn a_pair_no_single_window_serves_declines_typed() {
     // period-wide window holds both trims and the walk declines.
     let (a, fa) = sheet_a(0.0, 3.5, 0.0, 1.0);
     let (b, fb) = sheet_b(3.3, 6.5, 0.2, 0.8);
-    match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()) {
+    match glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
+        band(),
+    ) {
         Err(ChartRegionError::SeamBranch { .. }) => {}
         other => panic!("the un-windowable pair declines typed: {other:?}"),
     }
@@ -415,16 +447,28 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
     let (a, fa) = sheet_a(0.2, 1.6, 0.0, 1.0);
     let (b, fb) = sheet_b_at_radius(1.0 + 0.7 * eps);
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::PositiveArea,
         "at the run band a 0.7·eps radius residue is Zero and the seat certifies",
     );
-    match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::InBand, band()) {
+    match glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::InBand(topo::Facing::Opposite),
+        band(),
+    ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(
-                d.predicate,
-                Some(topo::ChartRegionRead::CylinderRadius.erased())
-            );
+            assert_eq!(d.predicate, topo::ChartRegionRead::CylinderRadius.erased());
         }
         other => panic!("the bridged budget must escalate the same pair: {other:?}"),
     }
@@ -436,7 +480,7 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
         fa,
         &b2,
         fb2,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     ));
     let bridged = verdict_class(glued_pair_overlap(
@@ -444,7 +488,7 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
         fa,
         &b2,
         fb2,
-        topo::CarrierPremise::InBand,
+        topo::CarrierPremise::InBand(topo::Facing::Opposite),
         band(),
     ));
     assert_eq!(definite, bridged);
@@ -577,7 +621,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
             a.top_face,
             &b_body,
             b.bottom_face,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         ) {
             Err(ChartRegionError::ChartDivergence { .. }) => {}
@@ -606,6 +650,8 @@ fn tie_pair<T: geom_core::Decide + topo::AtRestPolicy + geom_core::real::Certifi
         (0.0, 1.0),
         Tol::witness(),
     );
+    let sense = geom_brep::FaceSense::AGAINST;
+    set_sheet_sense(&mut body_a, fa, sense, Tol::witness());
     let mut body_b = Body::<T>::new();
     let fb = cyl_wall_sheet(
         &mut body_b,
@@ -617,12 +663,13 @@ fn tie_pair<T: geom_core::Decide + topo::AtRestPolicy + geom_core::real::Certifi
         (-0.3, 0.3),
         Tol::witness(),
     );
+    set_sheet_sense(&mut body_b, fb, sense, Tol::witness());
     glued_pair_overlap(
         &body_a,
         fa,
         &body_b,
         fb,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     )
 }

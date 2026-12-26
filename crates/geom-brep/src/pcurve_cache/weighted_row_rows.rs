@@ -293,7 +293,7 @@ fn boxed(ends: [&Wide; 2]) -> Surface<Interval> {
         .collect();
     let (ku, kv) = (a.knot_values_u().clone(), a.knot_values_v().clone());
     Surface::Nurbs(std::sync::Arc::new(
-        NurbsSurface::new(ku, kv, net, a.weights().to_vec()).unwrap(),
+        NurbsSurface::new(ku, kv, net, a.held_weights().to_vec()).unwrap(),
     ))
 }
 

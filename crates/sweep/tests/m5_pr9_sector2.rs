@@ -218,7 +218,7 @@ fn the_must_carry_fires_when_the_description_is_conventional() {
                 vec: dir.get() * (t1 - t0),
             },
         )),
-        carrier: geom::Curve3::Line(geom::Line { origin, dir }),
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line { origin, dir })),
         param_start: t0,
         param_end: t1,
     }

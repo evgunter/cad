@@ -20,12 +20,12 @@ fn band() -> Band {
 /// The quarter arc of the unit circle about `z` in `z = 0`.
 fn arc() -> EdgeCurveSpec<f64> {
     EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(
+        geom_brep::StatedCurve::new(geom::Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         0.0,
         core::f64::consts::FRAC_PI_2,
     )
@@ -43,11 +43,11 @@ fn arc_ends() -> (Point3<f64>, Point3<f64>) {
 /// cylinder's axis, `x` about `r/θ`.
 fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
-        carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(x),
             geom_core::Size::fixture(1.0),
-        )),
+        ))),
         param_start: -1e-3,
         param_end: 1e-3,
         ..arc()
@@ -60,14 +60,16 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
 fn far_held(x: f64, at: Point3<f64>) -> EdgeCurveSpec<f64> {
     let (s0, c0) = 0.45_f64.sin_cos();
     EdgeCurveSpec {
-        carrier: geom::Curve3::ellipse_anchored_at(
-            at,
-            Vec3::unit_z(),
-            Vec3::unit_x(),
-            (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
-            (c0, s0),
-        )
-        .unwrap(),
+        carrier: geom_brep::StatedCurve::new(
+            geom::Curve3::ellipse_anchored_at(
+                at,
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
+                (c0, s0),
+            )
+            .unwrap(),
+        ),
         ..far_centre(x)
     }
 }
@@ -84,7 +86,7 @@ fn cause() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(1.2 * EPS),
         band: band(),
-        predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
+        predicate: geom_brep::CertifyRead::EndpointEnd.erased(),
         terminal_sliver: false,
     }
 }
@@ -118,13 +120,13 @@ fn residual() -> CertCheck {
 }
 
 fn read(
-    reading: SectionEndReading,
+    reading: impl Into<Option<SectionEndReading>>,
     spec: &EdgeCurveSpec<f64>,
     at: (Point3<f64>, Point3<f64>),
     refusal: EulerOpError,
 ) -> JoinError {
     section_pin_refusal(
-        reading,
+        reading.into(),
         FaceKey::default(),
         (spec, at),
         (1.0, 1.0),
@@ -377,11 +379,11 @@ fn what_no_reading_explains_stays_the_gates() {
     let got = read(SectionEndReading::OnPlane, &arc(), arc_ends(), straddle);
     assert!(gates(&got), "a straddling enclosure: {got:?}");
     let spiric = EdgeCurveSpec {
-        carrier: geom::Curve3::Spiric {
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
-        },
+        }),
         ..arc()
     };
     let got = read(
@@ -391,6 +393,66 @@ fn what_no_reading_explains_stays_the_gates() {
         escalated(CertCheck::EndpointEnd),
     );
     assert!(gates(&got), "spiric: {got:?}");
+}
+
+/// **A carried chord's end pin blames the input only for the vertex's own
+/// distance from the curve.** On a closed form that resolves the edge, an
+/// end in band stands by its margin; on one whose rounding passes the
+/// band's share it is the carrier's; on a marched section's fitted carrier
+/// the miss is the fit's, and stays the gate's fault, in band as past it.
+/// Past the band, a miss within a closed form's own rounding is the
+/// carrier's, and any other is the gate's fault.
+#[test]
+fn a_carried_chords_pin_is_the_inputs_on_a_closed_form_alone() {
+    let fitted = EdgeCurveSpec {
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::interpolate(
+                &[0.0, 0.2, 0.5, 1.0].map(|x: f64| Point3::new(x, x * x, 0.0)),
+                3,
+            )
+            .unwrap(),
+        ))),
+        ..arc()
+    };
+    let far = far_centre(1e6);
+    for check in [CertCheck::EndpointStart, CertCheck::EndpointEnd] {
+        let got = read(None, &arc(), arc_ends(), escalated(check));
+        assert!(
+            matches!(got, JoinError::Escalated { diag, .. } if diag == cause()),
+            "{check:?} on a closed form: {got:?}"
+        );
+        let got = read(None, &far, far_ends(&far), escalated(check));
+        assert!(
+            matches!(got, JoinError::SectionUnresolved { .. }),
+            "{check:?} on an unresolved closed form: {got:?}"
+        );
+        let got = read(None, &fitted, arc_ends(), escalated(check));
+        assert!(
+            matches!(got, JoinError::Euler(_)) && got.refusal().is_err(),
+            "{check:?} on a fitted carrier: {got:?}"
+        );
+    }
+    // Past the band, by the vertex the carrier's end is read against.
+    let off = |(start, end): (Point3<f64>, Point3<f64>), d: f64| (start, end + Vec3::unit_z() * d);
+    let miss = 20.0 * EPS;
+    let got = read(None, &far, off(far_ends(&far), 3.0 * EPS), past(miss));
+    assert!(
+        matches!(
+            got,
+            JoinError::SectionUnresolved {
+                miss: SectionPinMiss::Past { .. },
+                ..
+            }
+        ),
+        "past the band, within the carrier's rounding: {got:?}"
+    );
+    for (what, spec) in [("a closed form", arc()), ("a fitted carrier", fitted)] {
+        let got = read(None, &spec, off(arc_ends(), miss), past(miss));
+        assert!(
+            matches!(got, JoinError::Euler(_)),
+            "past the band on {what}: {got:?}"
+        );
+    }
 }
 
 /// **A chord carries the reading the section table made of the plane.**

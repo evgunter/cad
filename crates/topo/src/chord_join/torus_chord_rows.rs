@@ -176,7 +176,7 @@ fn a_chord_on_an_oval_is_an_arc_on_its_own_parameter() {
                     "{what}: the arc leaves along its departure"
                 );
                 let (carrier, t0, t1) = oriented_arc(
-                    &curve,
+                    &ArcCurve(curve.carrier().clone()),
                     FaceKey::default(),
                     curve.param(p1),
                     ArcEnd::At(curve.param(p2)),

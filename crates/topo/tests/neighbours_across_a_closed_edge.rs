@@ -139,9 +139,13 @@ fn circle_at_rest(
     rested
         .set_edge_curve(
             edge,
-            geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU)
-                .unwrap()
-                .at_rest_in_chart(chart, false),
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(carrier),
+                0.0,
+                core::f64::consts::TAU,
+            )
+            .unwrap()
+            .at_rest_in_chart(chart, false),
             tol,
         )
         .expect("the circle rests in the top's chart");
@@ -272,7 +276,12 @@ fn hemispheres() -> Body<f64> {
         topo::construction::MefSite::Lone {
             r#loop: seed.r#loop,
         },
-        geom_brep::EdgeCurveSpec::arc_of_circle(equator, 0.0, core::f64::consts::TAU).unwrap(),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(equator),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap(),
         topo::construction::FaceSurface::Inherit,
         tol,
     )

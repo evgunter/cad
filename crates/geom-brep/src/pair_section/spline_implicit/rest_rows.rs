@@ -93,7 +93,7 @@ fn witnessed(
                 pair: SurfacePair::new(k1, k2),
                 selector: CurveSelector::Witness(witness),
             },
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -643,7 +643,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some(SectionLimbRead::HullValueChart.erased()) =>
+            if cause.predicate == SectionLimbRead::HullValueChart.erased() =>
         {
             let margin = cause
                 .margin

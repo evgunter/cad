@@ -2,8 +2,9 @@
 id: the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam
 kind: issue
 title: The loft door builds bodies with a mixed dihedral along a ruled seam, which tier 3 refuses
-status: review
+status: closed
 opened: 2026-12-14
+closed: 2026-12-26
 priority: P1
 cost: H
 branch: loftmatch/turning-seam-build
@@ -232,3 +233,9 @@ rim, where the two slabs meet, and no strut. Over those arcs the dihedral
 runs from +5.8° to −23.5°, and the other two arcs keep one sign. The
 kernel names four edges. So this one is a rim at an interior section and
 not a seam between neighbouring walls.
+
+## Closed
+
+PR 10888. A flat turn ends the edge, and a fold or a pinch refuses
+(`crates/sweep/README.md`, "A seam that turns"). Other doors are
+`only-a-lofts-edges-end-where-their-faces-turn`.

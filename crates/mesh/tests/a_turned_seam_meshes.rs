@@ -15,7 +15,7 @@ fn a_loft_with_turned_seams_tessellates_watertight() {
     let turns: Vec<_> = built.seam_edges[0]
         .iter()
         .flatten()
-        .flatten()
+        .filter_map(sweep::Seam::own)
         .flat_map(topo::EdgeRun::turns)
         .collect();
     assert_eq!(turns.len(), 4, "each seam turns once");

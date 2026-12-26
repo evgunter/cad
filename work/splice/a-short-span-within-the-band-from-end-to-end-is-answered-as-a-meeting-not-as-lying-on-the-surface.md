@@ -2,10 +2,11 @@
 id: a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface
 kind: issue
 title: a short span within the zero band of the surface from end to end, both ends decided on, is answered as one end's or an inside meeting, not as lying on the surface
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: splice/span-lies
 ---
 
 
@@ -54,3 +55,15 @@ P1, from P2: it is no longer rare. The build of `a-joined-runs-boundary-meeting-
 - **Rows that pin today's answer and move:** `a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord`, `a_touch_beside_an_end_on_the_surface_is_the_ends`.
 - **A touch is owed too** (the review of PR 10816, demonstrated). A circle within ε of a plane until past its touch, whose near arc crosses the face's boundary, answers no meeting (`reduce.rs`, `TouchOnFace(None) if planar`): 528 poses of its fuzz. It is main's own.
 - **Past the root at `Interval`**, a boundary member that the pass leaves unread has to be read there, and widening the run is not enough (the same review, its first finding).
+
+## Spec (2026-12-25)
+
+**Letter M, dual** (sequential, by `docs/OPUS-FIRST-PROTOCOL.md`): it changes what `pose` answers to every reader of a span, and a reader that takes a stretch for a point gives a wrong body without a refusal. Stacked on PR 10816, whose code is settled but for one reading in the census.
+
+*What the build answers* is *Weighed*, above. It is done when:
+
+- a span that is on the surface from end to end reads `Pose::Lies` on every pair whose certificate finishes, at the three ε;
+- the readers of the new record build what the prototype turned from right to refused (15 `StaleContactDeclaration`, 20 `CarryRefused`, 7 `SlitRead::PassAfterLeaving`), and no operation that main builds is lost, on the seam and rim batteries and the bars;
+- the seam operation that PR 10816 lost builds again;
+- what exists only to stop an end's stretch at its root is gone (`past_the_run`, `to_the_root`, `RUN_HALVINGS`, and the second reading), and the two rows named above that go red past the root hold;
+- the touch that is owed (`TouchOnFace(None) if planar`) is answered or refused, and not passed as no meeting.

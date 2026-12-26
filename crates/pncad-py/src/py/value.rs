@@ -551,8 +551,8 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
 impl MassProperties {
     fn __repr__(&self) -> String {
         format!(
-            "MassProperties(volume={} m^3, surface_area={} m^2)",
-            self.volume, self.surface_area
+            "MassProperties(volume={:?} ± {:?} m^3, surface_area={:?} ± {:?} m^2)",
+            self.volume, self.volume_pad, self.surface_area, self.area_pad
         )
     }
 }
@@ -827,7 +827,7 @@ impl MassMeasurement {
 
     fn __repr__(&self) -> String {
         format!(
-            "MassMeasurement(stop={}, volume={} ± {} m^3)",
+            "MassMeasurement(stop={}, volume={:?} ± {:?} m^3)",
             self.measured.stop.word(),
             self.measured.enclosure.volume,
             self.measured.enclosure.volume_pad
@@ -1147,15 +1147,20 @@ impl Body {
 /// Frozen, constructed only by the binding, and compared by value: two
 /// findings that say the same thing are `==`.
 ///
-/// `variant` is which `ValidationError` arm refused. The other five
+/// `variant` is which `ValidationError` arm refused. The others
 /// are its payload, `None` on an arm that carries none, so `getattr`
 /// never raises and a caller never has to branch on `variant` first:
 ///
 /// * `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-///   carrier outside the certifiable inventory) or `"face_pair"` (a
-///   candidate contact). The two are two different repairs.
-/// * `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-///   `"vertex"`, …); `None` for a pair, whose sides are faces.
+///   carrier outside the certifiable inventory), `"cell_of_pair"` (one
+///   carrier again, read to decide a pair) or `"face_pair"` (a candidate
+///   contact).
+/// * `entity_kind` — the kind of the entity that did not read (`"face"`,
+///   `"edge"`, `"vertex"`, …); `None` for a `"face_pair"`.
+/// * `pair_kinds` — the kinds of the two cells of the pair the census was
+///   deciding, on each arm that names one it could not decide
+///   (`"census_escalated"`, `"census_undecidable"`, and the
+///   `"cell_of_pair"` and `"face_pair"` subjects). The two are unordered.
 /// * `contact_kind` — which coincidence the tier-3′ census found
 ///   (`"vertex_on_face"`, `"edge_edge_cross"`, …). The branch that
 ///   matters: an `"edge_face_pierce"` is interpenetration and cannot
@@ -1172,7 +1177,7 @@ impl Body {
 ///   one is the op's defect, with nothing to withdraw.
 /// * `ring_contact_kind` — how a ring meets its face's own outer loop,
 ///   or another ring of that face (`"vertex_vertex"`, `"vertex_on_edge"`, `"vertex_on_ring_edge"`,
-///   `"edge_along_edge"`, `"edge_edge_point"`, `"circle_circle"`).
+///   `"edge_along_edge"`, `"edge_edge_point"`).
 ///   The word says where the ring has to move: a shared position one
 ///   vertex clears, a shared arc no single move separates, or a
 ///   crossing or touching point no vertex carries.
@@ -1193,16 +1198,23 @@ impl ValidationFinding {
         self.0.variant
     }
 
-    /// What a census refusal is about: `"entity"` or `"face_pair"`.
+    /// What a census refusal is about: `"entity"`, `"cell_of_pair"` or
+    /// `"face_pair"`.
     #[getter]
     fn subject_kind(&self) -> Option<&'static str> {
         self.0.subject_kind
     }
 
-    /// The entity kind of an `"entity"` subject.
+    /// The kind of the one entity that did not read.
     #[getter]
     fn entity_kind(&self) -> Option<&'static str> {
         self.0.entity_kind
+    }
+
+    /// The kinds of the two cells of a pair the census could not decide.
+    #[getter]
+    fn pair_kinds(&self) -> Option<(&'static str, &'static str)> {
+        self.0.pair_kinds
     }
 
     /// Which coincidence the census found.
@@ -1247,11 +1259,14 @@ impl ValidationFinding {
         }
         format!(
             "ValidationFinding(variant='{}', subject_kind={}, \
-             entity_kind={}, contact_kind={}, crossing_side={}, \
+             entity_kind={}, pair_kinds={}, contact_kind={}, crossing_side={}, \
              stale_kind={}, ring_contact_kind={})",
             self.0.variant,
             word(self.0.subject_kind),
             word(self.0.entity_kind),
+            self.0
+                .pair_kinds
+                .map_or_else(|| "None".to_owned(), |(a, b)| format!("('{a}', '{b}')")),
             word(self.0.contact_kind),
             word(self.0.crossing_side),
             word(self.0.stale_kind),
@@ -3049,7 +3064,7 @@ impl CurvePromotion {
 /// vocabulary still gets one row per solid, so a caller never has to
 /// ask whether the record exists.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct PlacedInstance(pncad::step_import::PlacedInstance);
 
 #[pymethods]
@@ -3094,6 +3109,14 @@ impl PlacedInstance {
         self.0.transform
     }
 
+    /// The placements of the assemblies that hold this occurrence, the
+    /// nearest first; empty where nothing holds it. Two copies of one
+    /// sub-assembly hold the one occurrence, and differ here.
+    #[getter]
+    fn within(&self) -> Vec<HeldBy> {
+        self.0.within.iter().copied().map(HeldBy).collect()
+    }
+
     /// The rigid map actually APPLIED to this copy, as the placement
     /// value the rest of this surface uses.
     ///
@@ -3117,11 +3140,59 @@ impl PlacedInstance {
     }
 
     fn __repr__(&self) -> String {
+        let copy = self.0.copy();
         format!(
-            "PlacedInstance(index={}, solid={}, component={})",
-            self.0.index, self.0.solid, self.0.component
+            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={:?})",
+            self.0.index,
+            copy.solid,
+            self.0.component,
+            or_none(copy.relationship),
+            copy.within,
         )
     }
+}
+
+/// One placement of an assembly that holds an instance
+/// (`PlacedInstance.within`): the file's own records of it.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct HeldBy(pncad::step_import::HeldBy);
+
+#[pymethods]
+impl HeldBy {
+    /// The `REPRESENTATION_RELATIONSHIP` complex that places the assembly
+    /// in the one that holds it.
+    #[getter]
+    fn relationship(&self) -> u64 {
+        self.0.relationship
+    }
+
+    /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
+    #[getter]
+    fn transform(&self) -> u64 {
+        self.0.transform
+    }
+
+    /// The `NEXT_ASSEMBLY_USAGE_OCCURRENCE` it is, where the file links
+    /// one.
+    #[getter]
+    fn occurrence(&self) -> Option<u64> {
+        self.0.occurrence
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "HeldBy(relationship={}, transform={}, occurrence={})",
+            self.0.relationship,
+            self.0.transform,
+            or_none(self.0.occurrence),
+        )
+    }
+}
+
+/// An entity id as Python prints it, `None` where the file states none.
+fn or_none(id: Option<u64>) -> String {
+    id.map_or_else(|| "None".to_owned(), |id| id.to_string())
 }
 
 fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
@@ -3299,6 +3370,9 @@ pub(crate) fn import_step(
             eps_in,
             normalizations,
             instances,
+            // What each cell is of the file, by arena key, and no key
+            // crosses.
+            origins: _,
             // The rows the body's records cite: the import's own
             // decisions, which no document reads through this door.
             coincidences: _,
@@ -3796,6 +3870,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StructureNormalization>()?;
     m.add_class::<CurvePromotion>()?;
     m.add_class::<PlacedInstance>()?;
+    m.add_class::<HeldBy>()?;
     m.add_class::<FaceCensus>()?;
     m.add_class::<ValidationFinding>()?;
     m.add_class::<Measurement>()?;

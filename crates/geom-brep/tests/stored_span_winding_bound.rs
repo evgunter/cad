@@ -226,22 +226,24 @@ fn rim_refusal<V: core::fmt::Debug>(
 }
 
 /// The consumers that read a curved face's rim spans, on one loop: the
-/// flux lane, the material sign, the shape door.
-fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> [(&'static str, Result<(), PropsError>); 3] {
+/// flux lane, the shape door, and the material sign but on a torus, whose
+/// loops encode none.
+fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> Vec<(&'static str, Result<(), PropsError>)> {
     let s = surface::<f64>(kind);
     let bd = band();
-    [
+    let mut all = vec![
         (
             "flux lane",
             curved_face(&s, edges, geom_brep::FaceSense::ALONG, bd)
                 .map(|_: FaceContribution<f64>| ()),
         ),
-        (
-            "material sign",
-            boundary_material_sign(&s, edges, bd).map(|_| ()),
-        ),
         ("shape door", require_iso_rectangle(&s, edges, bd)),
-    ]
+    ];
+    if !matches!(kind, Kind::Torus) {
+        let side = boundary_material_sign(&s, edges, bd).map(|_| ());
+        all.push(("material sign", side));
+    }
+    all
 }
 
 // ---------------------------------------------------------------------
@@ -333,7 +335,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING.erased())),
+                if cause.predicate == RIM_WINDING.erased()),
             "{consumer}: {r:?}"
         );
     }
@@ -579,7 +581,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
+            if cause.predicate == MERIDIAN_WINDING.erased())
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -621,7 +623,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING.erased())),
+            if cause.predicate == RIM_WINDING.erased()),
         "mid-band rim: {r:?}"
     );
 }

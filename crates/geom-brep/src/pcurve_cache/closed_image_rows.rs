@@ -165,7 +165,7 @@ macro_rules! door_at {
                 EdgeCurve::certify(
                     EdgeCurveSpec {
                         description: EdgeDescriptionSpec::chart_image(key, lift::<$t>(image)),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
@@ -753,7 +753,9 @@ impl Mirror {
                     ),
                 }
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("the rows draw analytic charts"),
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+                unreachable!("the rows draw the charts with a lane")
+            }
         }
     }
 

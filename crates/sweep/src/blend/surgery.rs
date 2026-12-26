@@ -229,7 +229,7 @@ use super::battery::{
     BatteryVerdict, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt};
+use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt, Meet};
 use super::consume::Feature;
 use super::junction::{
     self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
@@ -637,9 +637,12 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut rims: Vec<RimPlan<'_, T>> = Vec::new();
     for chain in &verdict.chains {
         match chain.closure {
-            ChainClosure::Open { .. } => {
-                bands.push(OpenBand::admit(source, chain, &verdict.end_faces)?)
-            }
+            ChainClosure::Open { .. } => bands.push(OpenBand::admit(
+                source,
+                chain,
+                &verdict.end_faces,
+                &verdict.turns,
+            )?),
             ChainClosure::Closed => rims.push(resolve_rim(source, chain)?),
         }
     }
@@ -849,12 +852,16 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         }))
         .collect();
     let unclear = ring_clearance_pass(source, &opens, &rims, &slivers, &supports, band)?;
-    // ---- Predicate 2's reach: every band against every face of the
-    // body that is not a support of its chain, in any shell. After the
+    // ---- Predicate 2's reach: every band against every face of its
+    // piece that is not a support of its chain, in any shell, and what it
+    // adds against the other pieces (`reach::Neighbour`). After the
     // exact meters above, which judge a support's own rings and edges
     // where both would refuse; the end-face meter's three-way readings
     // and the reach's make one verdict (`reach::Unclear`).
-    let consumed = super::reach::band_reach(
+    let super::reach::Reached {
+        consumed,
+        neighbours,
+    } = super::reach::band_reach(
         source,
         (
             &verdict.chains,
@@ -864,9 +871,10 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         ),
         radius,
         kind,
-        band,
+        (band, tol),
         unclear.asked(ask),
-    )?;
+    )
+    .map_err(|e| super::closing::closes_first(e, source, &verdict.chains, radius.get(), band))?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses
     // (`consume::plan`). ----
@@ -874,6 +882,12 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         Some(consumed) => super::consume::plan(source, consumed)?,
         None => Vec::new(),
     };
+
+    // ---- The trims of the whole request go round every face that they
+    // stand on, read once each corner, each edge and each reach has been:
+    // past the size at which a face closes, every one of those can still
+    // hold ([`super::closing`]). ----
+    super::closing::stay_open(source, &verdict.chains, radius.get(), band)?;
 
     // ---- Mutation, on a clone. From here on every step is an Euler
     // operator or a certified setter; refusals map to Op. ----
@@ -1070,7 +1084,21 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         .map_err(|e| op("band face surface", e))?;
     }
     for (edge, carrier, link) in described {
-        attach_contact(&mut body, edge, carrier, link, band, tol)?;
+        let seam = match &carrier {
+            ContactCarrier::Seam { turn, .. } => Some(*turn),
+            _ => None,
+        };
+        attach_contact(&mut body, edge, carrier, link, band, tol).map_err(|e| {
+            match (&e, seam) {
+                (BlendError::Op { source, .. }, Some(vertex)) if seam_unread(source) => {
+                    unbuilt_end(UnbuiltEnd::SeamUnread {
+                        vertex,
+                        kind: verdict.kind,
+                    })
+                }
+                _ => e,
+            }
+        })?;
     }
 
     body.close_already_checked();
@@ -1169,8 +1197,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
-    let body = T::finish(topo::Built::of(body).recording(carried), tol)
-        .map_err(|findings| BlendError::NotFinished { findings })?;
+    // The cells the blend made are read against the other solids, and what
+    // its added material reaches is stated with them.
+    let made = topo::Made::of(
+        source,
+        &rec.lineage(),
+        &body,
+        verdict.coincidences().count(),
+        added_material((source, &body), &rec, &neighbours, (band, tol))?,
+    );
+    let topo::FinishedMade { body, read } =
+        T::finish_made(topo::Built::of(body).recording(carried), &made, tol)
+            .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,
@@ -1179,6 +1217,135 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         band_faces,
         naming: rec,
         coincidences: verdict.coincidences().copied().collect(),
+        made: read,
+    })
+}
+
+/// **What the material the blend added does to the other pieces of the
+/// body** ([`super::reach::Neighbour`]), each named by the face the blend
+/// minted there and one of the other piece that the blend left. Where the
+/// band's clearance did not read, as beside a curved support or against a
+/// piece the request blends too, the two are read as the blend left them: a
+/// corner of the other piece, or the middle of an edge, that lies in the
+/// `blended` body's own solid and outside the `source`'s is in what the blend
+/// added, so the two overlap.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] for a band the record names no face of.
+fn added_material<T: Decide + topo::AtRestPolicy>(
+    (source, blended): (&Body<T>, &Body<T>),
+    rec: &BlendNaming,
+    neighbours: &[super::reach::Neighbour],
+    (band, tol): (Band, Tol),
+) -> Result<topo::AddedMaterial, BlendError> {
+    // The solid that a solid of the source is of now: one of its faces that
+    // the blend left says it.
+    let now = |solid: topo::SolidKey| {
+        let faces = source.faces_of_solid(solid).unwrap_or_default();
+        faces.into_iter().find_map(|f| blended.solid_of_face(f))
+    };
+    // A place on `other` as the blend leaves it, which may round it too, in
+    // what the blend added to `own`, both solids of the result: a face there.
+    let place_in_added = |own: topo::SolidKey, other: topo::SolidKey| {
+        let was: Vec<_> = source
+            .solids()
+            .map(|(solid, _)| solid)
+            .filter(|&solid| now(solid) == Some(own))
+            .collect();
+        let read =
+            |body: &Body<T>, solid, at| topo::point_in_solid_of(body, solid, at, band, tol).ok();
+        let added = |at: Point3<T>| {
+            read(blended, own, at) == Some(topo::SolidContainment::In)
+                && was
+                    .iter()
+                    .all(|&solid| read(source, solid, at) == Some(topo::SolidContainment::Out))
+        };
+        let of_other = |cell| topo::census_cell_solid(blended, cell) == Some(other);
+        let corner = || {
+            blended
+                .vertices()
+                .filter(|&(v, _)| of_other(topo::Cell::Vertex(v)))
+                .find(|(_, vertex)| blended.get_point(vertex.point).copied().is_some_and(added))
+                .and_then(|(v, _)| blended.faces_of_vertex(v)?.first().copied())
+        };
+        let middle = |edge| {
+            let (carrier, t0, t1) = super::battery::carrier_of(blended, edge).ok()?;
+            Some(carrier.eval(geom::mid_param(t0, t1)))
+        };
+        corner().or_else(|| {
+            blended
+                .edges()
+                .map(|(edge, _)| edge)
+                .filter(|&edge| of_other(topo::Cell::Edge(edge)))
+                .find(|&edge| middle(edge).is_some_and(added))
+                .map(|edge| topo::edge_faces(blended, edge)[0])
+        })
+    };
+    let mut overlaps = Vec::new();
+    let mut undecided = Vec::new();
+    for n in neighbours {
+        let added = match n.band {
+            Meet::Edge(edge) => {
+                let own = rec.blends.iter().find(|(_, e)| *e == edge).map(|b| b.0);
+                own.or_else(|| {
+                    let of = rec.bands.iter().find(|(_, edges)| edges.contains(&edge));
+                    of.map(|b| b.0)
+                })
+            }
+            Meet::Contact(contact) => {
+                let of = rec.contact_bands.iter().find(|(_, c)| *c == contact);
+                of.map(|b| b.0)
+            }
+        };
+        let added = added.ok_or_else(|| {
+            disagrees(
+                n.band.entity(),
+                "a band that adds material is a face of its own",
+            )
+        })?;
+        let own = blended.solid_of_face(added).ok_or_else(|| {
+            disagrees(
+                EntityId::Solid(n.solid),
+                "a band's face is of a solid of the result",
+            )
+        })?;
+        let other = now(n.solid).ok_or_else(|| {
+            disagrees(
+                EntityId::Solid(n.solid),
+                "a solid beside a band keeps a face of its own",
+            )
+        })?;
+        // The request may have taken the face the reach met.
+        let left = |face: FaceKey| blended.solid_of_face(face) == Some(other);
+        let reached = [n.face]
+            .into_iter()
+            .chain(source.faces_of_solid(n.solid).unwrap_or_default())
+            .find(|&face| left(face))
+            .ok_or_else(|| {
+                disagrees(
+                    EntityId::Solid(n.solid),
+                    "a solid beside a band keeps a face of its own",
+                )
+            })?;
+        let found = if n.overlaps {
+            None
+        } else {
+            place_in_added(own, other)
+        };
+        let pair = topo::AddedPair {
+            added,
+            reached: found.unwrap_or(reached),
+        };
+        if n.overlaps || found.is_some() {
+            overlaps.push(pair);
+        } else {
+            undecided.push(pair);
+        }
+    }
+    Ok(topo::AddedMaterial::Reaching {
+        overlaps,
+        undecided,
     })
 }
 
@@ -4219,6 +4386,14 @@ pub(super) enum ContactCarrier<T: Real> {
     /// TRANSVERSALLY: a chamfer frustum's trim circles, described as the
     /// plain intersection locus, as a [`Self::Chord`] is.
     Crossing(Curve3<T>, T, T),
+    /// A turn's seam about a circular rim, its carrier over `[0, 1]`: the plain intersection locus, as a [`Self::Crossing`] is,
+    /// which may run either way along its edge.
+    Seam {
+        /// The carrier.
+        curve: Curve3<T>,
+        /// The turn's vertex, which its refusal names.
+        turn: VertexKey,
+    },
     /// A torus band's SLIT: a double-traversed minor-circle arc
     /// described as the SEAM image of the band's own
     /// surface (sweep < π; the donut's representation).
@@ -4968,7 +5143,12 @@ fn trim_spec<T: Decide>(
     window: (T, T),
     rim_edge: EdgeKey,
 ) -> Result<EdgeCurveSpec<T>, BlendError> {
-    EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(curve.clone()),
+        window.0,
+        window.1,
+    )
+    .ok_or_else(|| {
         unbuilt_geometry(
             EntityId::Edge(rim_edge),
             "a rim band's trimline is not a circle, so it has no arc between its feet",
@@ -6284,7 +6464,9 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// Where neither way is known to run forward, the gap from the one end to the
 /// other is asked (`BlendDecision::EdgeRun`), metered at the carrier's least
 /// speed, so its margin is a length. The chord over the gap is no speed here:
-/// two ends at one place have neither.
+/// two ends at one place have neither. A spline reads no parameter at its ends
+/// ([`Curve3::param_beside`]), so the least speed is a closed form's, and
+/// positive.
 ///
 /// # Errors
 ///
@@ -6370,6 +6552,20 @@ pub(super) fn contact_arc_frame<T: Decide>(
     Ok((circle, end))
 }
 
+/// Whether a seam's description is refused by its between-samples
+/// certificate, which a seam owes for a fitted carrier: the limit
+/// [`UnbuiltEnd::SeamUnread`] tells. Any other refusal of it contradicts
+/// the plan and stands as it is.
+fn seam_unread(source: &topo::EulerOpError) -> bool {
+    matches!(
+        source,
+        topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::AnalyticRung3(_),
+            ..
+        }
+    )
+}
+
 /// The prefer-intrinsic upgrade for one new edge: rebuild the exact
 /// carrier and describe it — over the rim arcs' stored carriers as
 /// well as over the straight trimlines — as the geometry IS: a seam, a
@@ -6430,6 +6626,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             | ContactCarrier::Transverse(_)
             | ContactCarrier::TransverseVia(..)
             | ContactCarrier::Crossing(..)
+            | ContactCarrier::Seam { .. }
     );
     let placed = |curve: Curve3<T>, via: Option<Point3<T>>, unread: &dyn Fn() -> BlendError| {
         run_between(curve, (p0, via, p1), edge, unread, band)
@@ -6477,6 +6674,16 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         })?,
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
+        }
+        ContactCarrier::Seam { curve, .. } => {
+            let (t0, t1) = (T::zero(), T::one());
+            // Which way the edge runs is structure: its ends stand a seam
+            // apart, so the nearer one is certain.
+            if certified_hi(curve.eval(t0).distance(p0) - curve.eval(t0).distance(p1)) < 0.0 {
+                (curve, t0, t1)
+            } else {
+                (curve.reversed(), -t1, -t0)
+            }
         }
     };
     let description = if is_seam {
@@ -6615,7 +6822,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         edge,
         EdgeCurveSpec {
             description,
-            carrier: curve,
+            carrier: geom_brep::StatedCurve::new(curve),
             param_start: t0,
             param_end: t1,
         },
@@ -7931,7 +8138,7 @@ mod tests {
                     1,
                     "{label} {kind:?}: predicate 4 reads the junction tangent"
                 );
-                let band = OpenBand::admit(body, chain, &verdict.end_faces)
+                let band = OpenBand::admit(body, chain, &verdict.end_faces, &verdict.turns)
                     .expect("the open door admits a host junction");
                 let [hj] = band.junctions() else {
                     panic!("{label} {kind:?}: one host junction");
@@ -8031,7 +8238,7 @@ mod tests {
             let [chain] = &verdict.chains[..] else {
                 panic!("{kind:?}: the halves walk into one chain");
             };
-            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces).err();
+            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces, &verdict.turns).err();
             assert!(
                 matches!(
                     &got,

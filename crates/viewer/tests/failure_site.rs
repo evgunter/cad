@@ -151,7 +151,12 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     );
 
     let scene = index
-        .scene_marked(&session.display_view(), &BTreeSet::new(), &mark.faces)
+        .scene_marked(
+            &session.display_view(),
+            &BTreeSet::new(),
+            &mark.faces,
+            &std::collections::BTreeMap::new(),
+        )
         .expect("a scene");
     let flagged: BTreeSet<u32> = scene
         .flags()
@@ -665,8 +670,8 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
-                common::circle_at([0.04, 0.0], 0.0125),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.04, 0.0], 0.0125).into(),
             ],
         },
     );
@@ -842,8 +847,8 @@ fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                common::rectangle_at([0.12, 0.0], 0.08, 0.05),
-                common::circle_at([0.16, 0.0], 0.0125),
+                common::rectangle_at([0.12, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.16, 0.0], 0.0125).into(),
             ],
         },
     );
@@ -969,7 +974,7 @@ fn a_stand_in_that_is_only_its_lit_point_has_an_outline_to_pick() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.03, 0.0], 0.0)],
+            loops: vec![common::circle_at([0.03, 0.0], 0.0).into()],
         },
     );
     session.pump();

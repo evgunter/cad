@@ -24,3 +24,8 @@ failed on that branch while its base was `29d1dd5fb` too. Which merge moved it w
 whether the move is a rounding or a shape.
 
 `RUST_MIN_STACK=8388608 local-scripts/test-fast.sh -p editor-core --test all the_migrated_world_is`
+
+**Bracket.** It passes on main at `f78e733a564` (PR 10656's merge), and
+`f5fdd8adbf` is red. What moved it merged between those two.
+`main-red-goldens-product-moved-off-its-pre-c-row.md` is the same red.
+(REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)

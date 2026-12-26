@@ -23,18 +23,20 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
+use crate::EdgeEnd;
+
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, HeldImage, Piece, PieceRead,
-    explore, row_pieces,
+    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, HeldImage, Piece,
+    PieceRead, PosedRow, explore, row_pieces,
 };
 
-/// How many times a bracket is halved: a place within `2^-40` of its knot
+/// How many times a bracket is halved: a place within `2^-52` of its knot
 /// span, which the Newton step then squares.
 // work-bound: unspendable — it always runs in full: the stored place is one Newton step from the part reached
-const HALVINGS: u32 = 40;
+const HALVINGS: u32 = 52;
 
 /// How far the Newton step moves a place, in its first cut, that is a zero
-/// of the sine: a halved bracket is there to some `2^-40`, so more is a
+/// of the sine: a halved bracket is there to some `2^-52`, so more is a
 /// sine that is not zero there, or too flat to say where it is. A sign that
 /// jumps between two knots a few ε apart may have a zero of its next
 /// stretch's polynomial that near before that stretch, which is no place
@@ -70,6 +72,9 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) past: NonzeroSign,
     /// The two faces there, the plus face first.
     pub(crate) faces: [NormalThere<T>; 2],
+    /// The end of the edge it is closer to than a class is read
+    /// ([`DEPTH`]).
+    pub(crate) beside: Option<EdgeEnd>,
 }
 
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
@@ -107,37 +112,30 @@ fn changes_of<T: Decide>(
     band: Band,
 ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
     let first_cuts = first.clone();
-    let read = explore(first, arms, along, band);
+    let read = explore(first, arms, along, END_DEPTH, band);
     let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
         .iter()
         .filter_map(|(p, got): &(Piece<T>, PieceRead)| got.crossing().map(|sign| (p, sign)))
         .collect();
-    let changes = crossings
+    crossings
         .windows(2)
         .filter(|w| w[0].1 != w[1].1)
         .map(|w| {
             place(&first_cuts, w[0], w[1])
                 .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut there: Vec<ChangeThere<T>> = changes.iter().map(|&(there, _)| there).collect();
-    if changes.iter().any(|&(_, runs_back)| runs_back) {
-        there.reverse();
-    }
-    Ok(there)
+        .collect()
 }
 
 /// The place between the piece `before`, whose crossing has its sign, and
-/// `after`, whose has the other, where the sine passes through zero; and
-/// whether the cover runs against the carrier there, as a row walked
-/// against it does.
+/// `after`, whose has the other, where the sine passes through zero.
 fn place<T: Decide>(
     first_cuts: &[Piece<T>],
     (before, sign): (&Piece<T>, NonzeroSign),
     (after, other): (&Piece<T>, NonzeroSign),
-) -> Option<(ChangeThere<T>, bool)> {
+) -> Option<ChangeThere<T>> {
     let (from, to) = (before.end_key(), after.key());
-    let whole = 1_u64 << DEPTH;
+    let whole = 1_u64 << END_DEPTH;
     first_cuts
         .iter()
         .filter(|cut| cut.open.is_none() && (from.0..=to.0).contains(&cut.origin))
@@ -146,21 +144,25 @@ fn place<T: Decide>(
             let hi = if cut.origin == to.0 { to.1 } else { whole };
             let directions = cut.directions.as_deref()?;
             let num = root(&directions.sine, sign, (lo, hi))?;
-            let end = |x: T| cut.map.at(x).middle();
-            let runs_back = end(T::zero())? > end(T::one())?;
-            let there = ChangeThere {
+            Some(ChangeThere {
                 place: ChangePlace {
                     cut: cut.origin,
                     num,
                 },
-                past: if runs_back { sign } else { other },
-                faces: directions.at(share(num)),
-            };
-            Some((there, runs_back))
+                past: other,
+                beside: (before.depth.max(after.depth) > DEPTH).then(|| {
+                    if share::<f64>(num) < 0.5 {
+                        EdgeEnd::Start
+                    } else {
+                        EdgeEnd::Finish
+                    }
+                }),
+                faces: directions.at(step(&directions.sine, share(num))),
+            })
         })
 }
 
-/// `num / 2^HALVINGS`: whole numbers below `2^53`, so each is exact.
+/// `num / 2^HALVINGS`: whole numbers up to `2^52`, so each is exact.
 fn share<T: Real>(num: u64) -> T {
     T::integer(num) / T::integer(1_u64 << HALVINGS)
 }
@@ -170,7 +172,7 @@ fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
     x - sine.at(x) / sine.derivative().at(x)
 }
 
-/// The part of `[lo, hi] / 2^DEPTH` where `sine` leaves `sign`; `None`
+/// The part of `[lo, hi] / 2^END_DEPTH` where `sine` leaves `sign`; `None`
 /// where it keeps it there, or its slope does not say where it leaves. Read
 /// on one polynomial of those an enclosure holds
 /// ([`geom_core::spline::SpanLocate::middle`]), between two pieces whose
@@ -190,7 +192,7 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
             NonzeroSign::Negative => value < 0.0,
         }
     };
-    let shift = HALVINGS - u32::from(DEPTH);
+    let shift = HALVINGS - u32::from(END_DEPTH);
     let (mut lo, mut hi) = (lo << shift, hi << shift);
     if lo >= hi || holds(hi) {
         return None;
@@ -231,6 +233,67 @@ pub(crate) fn place_at<T: Decide>(
     let cut = cover.iter().find(|cut| cut.origin == place.cut)?;
     let sine = &cut.directions.as_deref()?.sine;
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
+}
+
+/// **Whether the edge from `t` to one of its ends is the vertex's**: decided
+/// to be within the band, measured along the edge (C7, "An edge's ends are
+/// its vertices"), as a stretch between two breakpoints is
+/// ([`super::stretches`]).
+pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band: Band) -> bool {
+    super::EdgeSpans::of(carrier, span).is_some_and(|edge| {
+        [(span.0, t), (t, span.1)]
+            .into_iter()
+            .any(|(from, to)| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
+    })
+}
+
+/// **How far a face goes from the edge between the carrier's `t` and the edge's
+/// `end`**, at most: its farthest point there from the edge's point at its
+/// own height, in metres. Read where the face's chart runs along the edge
+/// in one straight span, as a loft's slab wall does; `None` elsewhere, and
+/// for a plane.
+///
+/// Every net row of such a chart is a line along the edge, and a point of
+/// the face at `s` is a mean of the rows' points at `s` (positive weights),
+/// so it is no farther from the edge than one of those is. A row whose two
+/// weights are `w₀` and `w₁` is at `s` within `|w₁ − w₀| / 4·min(w₀, w₁)` of
+/// its length from the point `s` of the way along it, and that point's
+/// distance from the edge's is convex in `s`: greatest at one of the ends.
+pub(crate) fn reach_past<T: Decide>(
+    face: (&Surface<T>, Option<HeldImage<'_, T>>),
+    span: (T, T),
+    (t, end): (T, EdgeEnd),
+    band: Band,
+) -> Option<T> {
+    let (chart, image) = super::wall(face.0, face.1)?;
+    let row = PosedRow::of(chart, image.0, span, band)?.ok()?;
+    let net = &row.row.chart;
+    if net.control_counts().0 != 2 || !matches!(row.run, super::Run::Line) {
+        return None;
+    }
+    let past = [
+        row.place(0, t).at,
+        match end {
+            EdgeEnd::Start => T::zero(),
+            EdgeEnd::Finish => T::one(),
+        },
+    ];
+    let line = |j: usize| {
+        let ends = row.row.row(j);
+        let point = |[x, y, z, w]: [T; 4]| Vec3::new(x / w, y / w, z / w);
+        let (a, b) = (point(ends[0]), point(ends[1]));
+        let (w0, w1) = (ends[0][3], ends[1][3]);
+        let skew = (w1 - w0).abs() / (T::from_f64(4.0) * w0.min(w1));
+        (a, b, (b - a).norm() * skew)
+    };
+    let (a, b, own) = line(0);
+    (1..net.control_counts().1)
+        .map(line)
+        .map(|(p, q, off)| {
+            let apart = |s: T| ((p - a) * (T::one() - s) + (q - b) * s).norm();
+            past.map(apart).into_iter().fold(T::zero(), T::max) + off + own
+        })
+        .reduce(T::max)
 }
 
 impl<T: Decide> Directions<T> {
@@ -324,8 +387,11 @@ mod tests {
     /// the sine passes through zero halfway. Along a row that turns a corner
     /// at the knot, beside two walls that do not, the sine has one sign to
     /// the knot and the other from it and is nowhere zero: the walls lie
-    /// flat nowhere, and the reading is refused. Red if a jump is given a
-    /// place, or passes as no change.
+    /// flat nowhere, and the reading is refused. So it is where the sine
+    /// starts past the knot at a few bands off zero, which leaves its first
+    /// piece undecided: its polynomial is zero just before the knot, where
+    /// the edge does not follow it. Red if a jump is given a place, or
+    /// passes as no change.
     #[test]
     fn a_sign_that_jumps_at_a_knot_is_refused() {
         fn case<T: Decide>() {
@@ -338,6 +404,12 @@ mod tests {
             let bent = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]];
             let walls = [[[1.0, 1.0, 0.0]; 3], [[0.0, 0.0, -1.0]; 3]];
             assert!(read::<T>(bent, walls).is_err(), "a jump has no place");
+
+            let band = Band::linear(Tol::witness()).unwrap();
+            let off = (3.0 * band.zero()).max(1e-9);
+            let grows = [[off, 1.0, 1.0], [off, 1.0, 1.0], [1.0, 1.0, 1.0]];
+            let from_near = read::<T>(bent, [grows, [[0.0, 0.0, -1.0]; 3]]);
+            assert!(from_near.is_err(), "nor one that starts near zero");
         }
         case::<f64>();
         case::<Interval>();

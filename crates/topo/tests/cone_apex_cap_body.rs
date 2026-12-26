@@ -67,7 +67,12 @@ fn cone_rim_row() -> Body<f64> {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(rim.clone(), 0.0, core::f64::consts::PI).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim.clone()),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap();
@@ -76,7 +81,12 @@ fn cone_rim_row() -> Body<f64> {
             he1: e1.he_minus,
             he2: e1.he_plus,
         },
-        EdgeCurveSpec::arc_of_circle(rim, core::f64::consts::PI, core::f64::consts::TAU).unwrap(),
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(rim),
+            core::f64::consts::PI,
+            core::f64::consts::TAU,
+        )
+        .unwrap(),
         FaceSurface::Inherit,
         tol,
     )

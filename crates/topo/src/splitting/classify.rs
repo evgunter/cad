@@ -110,6 +110,7 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
         | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Nurbs => true,
         geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Approx => false,
@@ -681,7 +682,10 @@ mod tests {
     fn the_composites_in_band_meeting_asks_the_graze_at_the_split() {
         use geom_core::Decide;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let diag = 3e-9_f64.sign_within(band).unwrap_err();
+        let diag = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let render = |door| {
             super::SplitReduceError::CrossingEscalated {
                 edge: crate::entity::EdgeKey::default(),
@@ -985,7 +989,7 @@ mod tests {
                 Err(CrossWhy::Pose(PoseRefusal::InBand {
                     rung: PoseRung::Kappa,
                     diag,
-                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                })) if diag.predicate == geom_brep::EndRunRead::Off.erased()
             ),
             "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
         );
@@ -1091,7 +1095,7 @@ mod tests {
                 let diag = diag.reading();
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
+                    geom_brep::EdgeFacePose::BellyGraze.erased(),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =
@@ -1114,18 +1118,23 @@ mod tests {
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
                 );
-                let boolean = crate::BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                let boolean = crate::BooleanError::escalated_on(
+                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
-                }
+                )
                 .render(geom_brep::recourse::Reading::Build);
                 assert!(
                     boolean.contains("if this gap is intended, tighten the tolerance below")
                         && !boolean.contains("unreadable"),
                     "{label}: the Boolean's sized ending: {boolean}"
                 );
-                let census = crate::ValidationError::CensusEscalated { cause: diag }
-                    .render(geom_brep::recourse::Reading::AtRest);
+                let null = crate::EntityId::Face(crate::FaceKey::default());
+                let census = crate::ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
+                    cause: diag,
+                }
+                .render(geom_brep::recourse::Reading::AtRest);
                 assert!(
                     census.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE))
                         && !census.contains("defect"),
@@ -1198,7 +1207,7 @@ mod thin_ellipse_rows {
                         pair: SurfacePair::new(wall, plane),
                         selector: CurveSelector::Witness(carrier.eval(2.0 * half)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 },

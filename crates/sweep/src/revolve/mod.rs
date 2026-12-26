@@ -146,7 +146,7 @@
 //! [`decide`](crate::swept::decide) funnel, which delegates to the
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
-mod axis;
+pub(crate) mod axis;
 mod full;
 pub(crate) mod leg;
 mod partial;
@@ -1661,7 +1661,7 @@ mod tests {
         let diag = |name| Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let errors = [

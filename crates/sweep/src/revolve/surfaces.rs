@@ -81,7 +81,12 @@ pub(super) fn revolved_strut_spec<T: Real>(
                 angle: theta,
             },
         )),
-        carrier: frame.latitude(center, radius, axis_c, frame.motion.into()),
+        carrier: geom_brep::StatedCurve::new(frame.latitude(
+            center,
+            radius,
+            axis_c,
+            frame.motion.into(),
+        )),
         param_start: T::zero(),
         param_end: theta.abs(),
     }

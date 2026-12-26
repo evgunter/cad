@@ -141,6 +141,30 @@ pub(super) fn node(a: f64, b: f64, pieces: usize, i: usize) -> f64 {
     }
 }
 
+/// `∫ (t − x)ᵏ dt` over `[x + le, x + ri]`, `k = 0..K`.
+pub(super) fn moments<const K: usize>(ri: Interval, le: Interval) -> [Interval; K] {
+    core::array::from_fn(|k| {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+        let e = k as i32 + 1;
+        (ri.powi(e) - le.powi(e)) / pt(f64::from(e))
+    })
+}
+
+/// **A jet's integral over one piece, and its remainder**: the terms of the
+/// jet `at` the piece's node, all but the last, by the piece's `moments`, and
+/// the last coefficient of the jet `over` the whole piece by the last
+/// moment. Taylor's theorem with the mean value theorem, for a last order
+/// `K − 1` that is even, since `(t − x)^(K−1)` then keeps one sign.
+pub(super) fn on_a_piece<const K: usize>(
+    at: &Jet<K>,
+    over: &Jet<K>,
+    moments: &[Interval; K],
+) -> (Interval, Interval) {
+    const { assert!(K % 2 == 1) }
+    let exact = (0..K - 1).fold(Interval::zero(), |acc, j| acc + at.0[j] * moments[j]);
+    (exact, over.0[K - 1] * moments[K - 1])
+}
+
 /// **The rule** (module docs) over `[t₀, t₁]` in `pieces` pieces, with
 /// per component the part of its width a later round removes (the
 /// remainders'). `prepare(p, q)` forms what the integrand reads on the
@@ -167,19 +191,12 @@ pub(super) fn composite_by<const N: usize, C>(
         let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
         let x = geom::bracket_mid((p, q));
         let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
-        // `∫_p^q (t − x)ᵏ dt`, `k = 0..=4`.
-        let weight: [Interval; ORDER] = core::array::from_fn(|k| {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-            let e = k as i32 + 1;
-            (ri.powi(e) - le.powi(e)) / pt(f64::from(e))
-        });
+        let weight = moments::<ORDER>(ri, le);
         let ctx = prepare(p, q);
         let at = g(&ctx, pt(x));
         let over = g(&ctx, Interval::from_bounds(p, q));
         for k in 0..N {
-            let exact =
-                (0..ORDER - 1).fold(Interval::zero(), |acc, j| acc + at[k].0[j] * weight[j]);
-            let remainder = over[k].0[ORDER - 1] * weight[ORDER - 1];
+            let (exact, remainder) = on_a_piece(&at[k], &over[k], &weight);
             removable[k] += remainder.width();
             total[k] = total[k] + exact + remainder;
         }

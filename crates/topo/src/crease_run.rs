@@ -11,7 +11,7 @@
 
 use core::fmt;
 
-use geom_brep::{Change, ChangeKind, Convexity, WedgeEscalation};
+use geom_brep::{Change, ChangeKind, Convexity, EdgeEnd, WedgeEscalation};
 use geom_core::{Band, Tol};
 
 use crate::body::Body;
@@ -25,12 +25,12 @@ use crate::wedge_reach::FacePoints;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EdgeRun {
     first: EdgeKey,
-    rest: Vec<(EdgeTurn, EdgeKey)>,
+    rest: Vec<(RunTurn, EdgeKey)>,
 }
 
 /// The vertex between two pieces of an [`EdgeRun`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EdgeTurn {
+pub struct RunTurn {
     /// The vertex.
     pub vertex: VertexKey,
     /// The crease past it, along the run: before it, the other.
@@ -60,7 +60,7 @@ impl EdgeRun {
     }
 
     /// The vertices between the pieces, in order: one fewer.
-    pub fn turns(&self) -> impl DoubleEndedIterator<Item = EdgeTurn> + '_ {
+    pub fn turns(&self) -> impl DoubleEndedIterator<Item = RunTurn> + '_ {
         self.rest.iter().map(|&(turn, _)| turn)
     }
 
@@ -71,22 +71,33 @@ impl EdgeRun {
     }
 }
 
+/// **An edge that was not parted at every change along it**, and the body
+/// it was left in: every cut made before the refusal stands, each a legal
+/// split, so a caller may go on with the body.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartingStopped {
+    /// The edge as the cuts made before the refusal part it: whole, where
+    /// the first reading refused.
+    pub run: EdgeRun,
+    /// Why no more were made.
+    pub refusal: Box<PartingRefusal>,
+}
+
 /// **Why an edge whose faces change how they meet was not parted there.**
-/// The edge is as it was.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartingRefusal {
     /// At a change the faces do not lie flat, so no body has it as a
     /// vertex ([`ChangeKind::Fold`], [`ChangeKind::Pinch`]).
     NotFlat {
-        /// The edge.
+        /// The edge, or the piece of it that was read.
         edge: EdgeKey,
         /// How the faces stand at the first such change.
         kind: ChangeKind,
     },
-    /// The crease changes sign, and where, or how the faces stand there,
-    /// is not decided.
+    /// The crease changes sign, and where, how often, or how the faces
+    /// stand there, is not decided.
     Undecided {
-        /// The edge.
+        /// The edge, or the piece of it that was read.
         edge: EdgeKey,
         /// The reading.
         escalation: WedgeEscalation,
@@ -94,6 +105,11 @@ pub enum PartingRefusal {
     /// The cut at a decided change refused.
     Split(EulerOpError),
 }
+
+/// How many cuts one edge is given. Its sine is a polynomial on each of a
+/// few spans, so it has a few zeros on each.
+// work-bound: cap — the edge is refused, as `PartingRefusal::Undecided`
+const CUTS: usize = 64;
 
 impl fmt::Display for PartingRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -130,18 +146,58 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         edge: EdgeKey,
         band: Band,
         tol: Tol,
-    ) -> Result<EdgeRun, PartingRefusal> {
+    ) -> Result<EdgeRun, PartingStopped> {
+        let mut run = EdgeRun::whole(edge);
+        // A piece is read over its own length and its own wedge, so it may
+        // show a turn that the whole edge left undecided.
+        let mut at = 0;
+        loop {
+            let next = run.pieces().nth(at);
+            let Some(piece) = next else { break };
+            let mut finer = EdgeRun::whole(piece);
+            let cut = self.cut_at_changes(&mut finer, band, tol);
+            let stands = !finer.is_parted();
+            run.rest.splice(at..at, finer.rest);
+            if stands {
+                at += 1;
+            }
+            if let Err(refusal) = cut {
+                let refusal = Box::new(refusal);
+                return Err(PartingStopped { run, refusal });
+            }
+            if run.rest.len() > CUTS {
+                let escalation = WedgeEscalation::unread_span(band);
+                let refusal = Box::new(PartingRefusal::Undecided { edge, escalation });
+                return Err(PartingStopped { run, refusal });
+            }
+        }
+        Ok(run)
+    }
+
+    /// `run`, a whole edge, cut at every change that one reading of it
+    /// shows. On a refusal it holds the cuts that were made.
+    fn cut_at_changes(
+        &mut self,
+        run: &mut EdgeRun,
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), PartingRefusal> {
+        let edge = run.first;
         let Some(read) = self.changes_along(edge, band) else {
-            return Ok(EdgeRun::whole(edge));
+            return Ok(());
         };
-        let changes = read.map_err(|escalation| PartingRefusal::Undecided { edge, escalation })?;
+        let mut changes =
+            read.map_err(|escalation| PartingRefusal::Undecided { edge, escalation })?;
         if let Some(change) = changes.iter().find(|c| c.kind != ChangeKind::Flat) {
             return Err(PartingRefusal::NotFlat {
                 edge,
                 kind: change.kind,
             });
         }
-        let mut run = EdgeRun::whole(edge);
+        changes.retain(|change| match change.beside {
+            Some(end) => self.stands_past(edge, change.t, end, band, tol),
+            None => true,
+        });
         // The first child of a split keeps the edge's key, so each later
         // change lies on the piece minted last.
         let mut last = edge;
@@ -150,13 +206,32 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .split_edge(last, change.t, tol)
                 .map_err(PartingRefusal::Split)?;
             last = made.new_edge;
-            let turn = EdgeTurn {
+            let turn = RunTurn {
                 vertex: made.vertex,
                 to: change.to,
             };
             run.rest.push((turn, made.new_edge));
         }
-        Ok(run)
+        Ok(())
+    }
+
+    /// Whether the short piece that a cut of `edge` at `t` leaves beside its
+    /// `end` is a crease by itself, tried on a copy. One that is not would
+    /// have the finish refuse a body that stands with the edge whole, its
+    /// class open.
+    fn stands_past(&self, edge: EdgeKey, t: T, end: EdgeEnd, band: Band, tol: Tol) -> bool {
+        let mut tried = self.clone();
+        let Ok(made) = tried.split_edge(edge, t, tol) else {
+            return false;
+        };
+        let short = match end {
+            EdgeEnd::Start => edge,
+            EdgeEnd::Finish => made.new_edge,
+        };
+        matches!(
+            crate::edge_wedge::edge_wedge_certified(&tried, short, band),
+            Some(geom_brep::WedgeVerdict::Crease { .. })
+        )
     }
 
     /// Every change along `edge` ([`geom_brep::WedgeWalk::changes`]),

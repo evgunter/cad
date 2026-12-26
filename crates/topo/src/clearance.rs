@@ -153,8 +153,8 @@
 //! the separation, which only discharge: `ClearanceRead::SupportGap` on
 //! the gap between the cells' supports along one direction, at a face
 //! pair's root `ClearanceRead::DepthGap` on the gap between the two faces'
-//! depths about an axis, a centre or a core circle (`parted_in_depth`),
-//! and `ClearanceRead::RadialGap` on the gap between two cells' depths
+//! depths about an axis, a centre or a core circle or off a cone's line
+//! (`parted_in_depth`), and `ClearanceRead::RadialGap` on the gap between two cells' depths
 //! about a curved carrier's axis, centre or core circle
 //! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
@@ -2566,9 +2566,7 @@ pub enum CellFloor {
 /// so does the parameter-box driver that hands the engine its leaves,
 /// so the two cannot drift apart on what a sliver is.
 pub fn sliver(source: &geom_core::Indeterminate) -> Option<geom_core::Predicate> {
-    source
-        .terminal_sliver
-        .then(|| source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
+    source.terminal_sliver.then_some(source.predicate)
 }
 
 /// The counting receipt of one clearance query.
@@ -3420,7 +3418,7 @@ impl Sweep {
                     // distance topology fixed at 0.
                     let sliver = |r: &Reading| match r {
                         Reading::Undecided(source) => Some(EngineRefusal::Sliver {
-                            predicate: source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+                            predicate: source.predicate,
                             a: x.face,
                             b: y.face,
                             near: None,
@@ -6918,6 +6916,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             });
             superset(u, v)
         }
+        Surface::Spheroid { .. } => {
+            return unsupported(crate::injective::SPHEROID_UNREAD);
+        }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
@@ -7152,6 +7153,10 @@ mod lift {
 /// knot domain ([`knot_domain`]), which holds every point of a face on
 /// it. `None` where a crossing does not certify ([`certified_lift`]).
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
+    geom::surfaces::screw::screw_took_general_route(
+        stored,
+        "a face as the distance and crossing searches read it",
+    );
     certified_lift(|lift| match stored.spline_chart() {
         Some(net) => Surface::Nurbs(std::sync::Arc::new(lift.brackets(net))),
         None => lift.brackets(stored),
@@ -8706,8 +8711,9 @@ fn part_support(
 
 /// **Whether two faces' depths put them clear of `ask`**: a gap
 /// between the two faces' depths about an axis, a centre or a core
-/// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
-/// walls, a tube inside a tube, a pair no direction separates), `Clear`
+/// circle, or off a cone's line, one of them proposes
+/// ([`depth_gap::gaps_in_depth`]: nested walls, a tube inside a tube, a
+/// pair no direction separates), `Clear`
 /// of it at `ClearanceRead::DepthGap` (audit row F17;
 /// [`Ask::cleared_from_below`]). Such a gap bounds the separation of the
 /// two faces from below, so it clears a lower bound and an upper one
@@ -8829,11 +8835,11 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 
 /// **A lower bound on the distance between two cells, read in depth
 /// about a locus**: for a site either cell's cover is measured about
-/// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
-/// torus's core circle), one cell's least depth less the other's
-/// greatest, `Clear` of `ask` at `ClearanceRead::RadialGap`. Distance
-/// from a line, a point or a circle is 1-Lipschitz, so every point of
-/// one cell and every point of the other stand at least that far apart.
+/// ([`Cover::about`]: a cylinder's or a cone's axis line, a cone's own two
+/// lines, a sphere's centre, a torus's core circle), one cell's least
+/// depth less the other's greatest, `Clear` of `ask` at
+/// `ClearanceRead::RadialGap`. Distance from a line, a point or a circle,
+/// or off a cone's line, is 1-Lipschitz, so every point of one cell and every point of the other stand at least that far apart.
 /// A cell on its carrier lies at the carrier's level about its locus
 /// (its radius, or its minor radius about the core), wherever round it
 /// runs, so the reading carries none of the sag a support along a
@@ -10556,12 +10562,12 @@ pub fn buried<'r, T: geom_brep::ScalarLanes>(
             let at = &mut material[usize::from(y == Which::Second)];
             if at.is_none() {
                 *at = Some(
-                    crate::SolidFaces::of_body(held)
+                    crate::BodyMaterial::of(held)
                         .map_err(|e| refused(Some(face), e.to_string()))?,
                 );
             }
             let material = at.as_ref().unwrap_or_else(|| unreachable!("read above"));
-            match crate::point_in_solid_faces(material, q, band, tol) {
+            match material.place(q, band, tol) {
                 Ok(crate::SolidContainment::In) => Ok(Some(Buried {
                     side: x,
                     face,
@@ -10967,6 +10973,46 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on a spheroid is refused as a kind no reader takes yet**,
+    /// by the clearance window and by the containment door, and not as
+    /// outside or as clear. Red if either answers for the kind.
+    #[test]
+    fn a_spheroid_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 1.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol()),
+        })
+        .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face && carrier.contains("spheroid") && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
+        let door = crate::solid_contain::uncrossable(&body, face);
+        assert!(
+            matches!(
+                door,
+                Some(crate::PointInSolidError::KindUnsupported {
+                    kind: geom::SurfaceKind::Spheroid,
+                    ..
+                })
+            ),
+            "the containment door: {door:?}"
+        );
     }
 
     /// [`buried`] of `a`'s pieces against `b`'s material and back, both
@@ -13166,7 +13212,7 @@ mod depth_read_rows {
             [ends.0, ends.1].map(|v| crate::readback::vertex_point(&body, v).unwrap());
         let certified = EdgeCurve::certify(
             geom_brep::EdgeCurveSpec {
-                carrier: shifted,
+                carrier: geom_brep::StatedCurve::new(shifted),
                 ..spec
             },
             start,
@@ -14235,7 +14281,7 @@ mod support_rows {
         let middle = core::f64::consts::FRAC_1_SQRT_2;
         let walked = net.fixture_at(|x: Interval| if x.lo() == middle { trv(middle) } else { x });
         assert!(
-            walked.weights().iter().any(|w| !w.is_certified()),
+            walked.held_weights().iter().any(|w| !w.is_certified()),
             "the middle weights do not certify"
         );
         let walked = Surface::Nurbs(Arc::new(walked));

@@ -58,3 +58,13 @@ the leaf that holds the crossing is left to the budget. Probably that is PR
 (`crate::separating::apart`) before the sides of its ends, as the section pairs
 do. It moves which decisions an `f64` build takes, and so its record; whether
 it moves a body is to be shown.
+
+## A plain sketch that may meet it (BOXFINISH, 2026-12-25)
+
+A 5 x 5 plate with two square holes, `[1,2] x [1,2]` and
+`[2+s,3+s] x [3,4]`, `s = 0 ± 1e-3`, extruded and cut across by a slab. Over
+the whole box it leaves `topo::VertexFaceRead::Plane` open four times: the
+side of the one hole at `x = 2` and the side of the other at `x = 2 + s` draw
+level a metre apart. By the pose, and not traced to its asker. The same
+document stops first at `profile::Gate::SegmentGap`, which is PR 11024's, so
+it shows this one alone only past that.

@@ -169,12 +169,9 @@ fn rim_pinned<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`LoftError::Band`] for a tolerance with no band, the arms above,
-/// [`LoftError::ClearanceUndecided`] and
-/// [`LoftError::ClearanceFault`] from the clearance, and
-/// [`LoftError::SectionStructure`] for a `places`/`stretches`/`strips`
-/// disagreement or a section count below two, which `build`'s callers
-/// refuse before.
+/// [`LoftError::Band`] for a tolerance with no band, the arms above, and
+/// [`LoftError::ClearanceUndecided`] and [`LoftError::ClearanceFault`]
+/// from the clearance.
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
@@ -200,7 +197,13 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
             .zip(strips)
             .all(|(js, lp)| js.len() == lp.len());
     if k < 2 || !shaped {
-        return Err(LoftError::SectionStructure);
+        unreachable!(
+            "the strips and their joints are read off the sections' own stretches, one placement \
+             each, and `build` refuses fewer than two: {k} placements, {} sections, {} loops of \
+             strips",
+            stretches.len(),
+            strips.len()
+        )
     }
     let slabs = k - 1;
     let table = || -> Vec<Vec<Vec<bool>>> {
@@ -331,7 +334,8 @@ fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Res
         let (near, far) = (struts.round(l, slab), struts.round(l, slab + 1));
         let n = near.struts();
         for j in 0..n {
-            let corner = near.is_corner(j) || far.is_corner(j);
+            // One that both give a point is no wall in this slab.
+            let corner = near.is_corner(j) != far.is_corner(j);
             if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
                 return Err(LoftError::CornerRimFlat {
                     loop_index: l,
@@ -470,7 +474,7 @@ fn pieces<T: Decide>(
                         segment: seg.canonical_segment,
                     },
                     ends,
-                    carrier: spec.carrier,
+                    carrier: spec.carrier.curve().clone(),
                     span: (spec.param_start, spec.param_end),
                 })
             })

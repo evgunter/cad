@@ -578,7 +578,7 @@ impl ExtrudeError {
                 f,
                 "{}",
                 source.undecided(
-                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
+                    if source.predicate == ExtrusionRead::Obliquity.erased() {
                         "whether the extrusion's slide leans it off the sketch plane's normal, \
                          as only a profile of straight segments may,"
                     } else {
@@ -830,7 +830,7 @@ fn extruded_strut_spec<T: Real>(
                 vec: ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(q_bottom, ctx.sweep.course.dir.unit()),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(q_bottom, ctx.sweep.course.dir.unit())),
         param_start: T::zero(),
         param_end: ctx.sweep.length,
     }
@@ -1452,7 +1452,10 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
                 vec: Vec3::zero() - ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(far, ctx.sweep.course.dir.reversed().unit()),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(
+            far,
+            ctx.sweep.course.dir.reversed().unit(),
+        )),
         param_start: T::zero(),
         param_end: ctx.sweep.length,
     };
@@ -1726,7 +1729,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ExtrusionRead::NormalComponent.erased()),
+                predicate: ExtrusionRead::NormalComponent.erased(),
                 terminal_sliver: false,
             },
         }

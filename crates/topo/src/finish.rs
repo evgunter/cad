@@ -852,6 +852,12 @@ pub trait FinishedBody:
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
 
+    /// **The class tier 3 kept of `edge`** ([`crate::Tier3Facts::class`]),
+    /// at a dual its base's, which keeps every key. `None` where the body
+    /// was finished with none.
+    #[must_use]
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass>;
+
     /// **Its face boxes**, for a search to start at
     /// ([`crate::face_boxes::HeldBoxes`]). **The kernel's alone**
     /// ([`KernelOnly`]).
@@ -1013,6 +1019,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<T>> {
         Some(AtRestBody::kept_verdict(self))
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.geometric().facts().class(edge)
     }
 
     fn held_boxes(&self, _: KernelOnly) -> &crate::face_boxes::HeldBoxes<T> {
@@ -2353,9 +2363,14 @@ impl NotFinished {
 /// census's own words for the finding ([`Self::subject`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CensusDecision {
-    /// Whether two of the body's cells touch as their record states
-    /// ([`ValidationError::CensusEscalated`]).
-    Touch,
+    /// Whether two of the body's cells touch, or how they lie where they
+    /// do ([`ValidationError::CensusEscalated`]).
+    Touch {
+        /// One of the two.
+        a: crate::EntityId,
+        /// The other.
+        b: crate::EntityId,
+    },
     /// Whether two faces touch, as the contact certifier reads a
     /// recorded pair ([`crate::contact::ContactRefusal::Escalated`]).
     FacesTouch,
@@ -2379,7 +2394,7 @@ impl CensusDecision {
     #[must_use]
     pub const fn subject(self) -> &'static str {
         match self {
-            Self::Touch => crate::validate::BODY_TOUCH_SUBJECT,
+            Self::Touch { a, b } => crate::validate::cells_subject(a, b),
             Self::FacesTouch => crate::validate::FACES_TOUCH_SUBJECT,
             Self::RegionsOverlap => crate::chart_region::OVERLAP_SUBJECT,
             Self::Containment { decision, .. } => crate::contain::placement_subject(decision),
@@ -2411,7 +2426,9 @@ impl CensusEscalation {
         use crate::contact::ContactRefusal as Lane;
         use crate::validate::CensusUnsupportedCause as Cause;
         let (decision, cause) = match finding {
-            ValidationError::CensusEscalated { cause } => (CensusDecision::Touch, *cause),
+            ValidationError::CensusEscalated { a, b, cause } => {
+                (CensusDecision::Touch { a: *a, b: *b }, *cause)
+            }
             ValidationError::CensusUnsupported { cause, .. } => match cause {
                 Cause::ContactLane(Lane::Escalated { diag }) => (CensusDecision::FacesTouch, *diag),
                 Cause::ContactLane(Lane::NotCertifiable { .. }) => return None,
@@ -2424,11 +2441,14 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
+                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
+                    | Region::RestOfSurface { .. }
                     | Region::PeriodFold
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
+                    | Region::SenseInverted { .. }
                     | Region::DegenerateLoop { .. }
                     | Region::NoOutline(_)
                     | Region::ShortLoop { .. }
@@ -2822,6 +2842,7 @@ impl ValidationError {
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
             Self::ApproxCertification { .. }
+            | Self::ScrewCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }
             | Self::Pcurve { .. }
@@ -2842,9 +2863,10 @@ impl ValidationError {
             | Self::LoopTurnUncertified { .. }
             | Self::LoopEnclosesNothing { .. }
             | Self::CurvedSenseInverted { .. }
-            | Self::SplineSideUnread { .. }
+            | Self::CurvedSideUnread { .. }
             | Self::SeamRegionOvercovered { .. }
             | Self::SeamRegionCoverUnresolved { .. }
+            | Self::TorusFaceOutsideItsLoops { .. }
             | Self::ChartSingularityNotAVertex { .. }
             | Self::SheetApexReached { .. }
             | Self::ChartSingularityUndecided { .. }
@@ -2858,6 +2880,7 @@ impl ValidationError {
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
+            | Self::FaceRegionUnbuilt { .. }
             | Self::RingWoundWithFace { .. }
             | Self::LoopsNotShownApart { .. }
             | Self::LoopPlaceUnread { .. }
@@ -3030,21 +3053,24 @@ mod tests {
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let unsupported = |cause| ValidationError::CensusUnsupported {
             subject: CensusSubject::FacePair(Default::default(), Default::default()),
             cause,
         };
+        let null = crate::EntityId::Face(Default::default());
         // A loop boundary's straddle, as the walk raises it.
         let (placed, straddle) = crate::contain::CONTAINMENT_RAISED[2];
         let rows = [
             (
                 ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
                     cause: cause(geom_brep::PlaneEqRead::Offset.erased()),
                 },
-                CensusDecision::Touch,
+                CensusDecision::Touch { a: null, b: null },
                 geom_brep::PlaneEqRead::Offset.erased(),
             ),
             (
@@ -3296,7 +3322,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
+                predicate: crate::tied_vertex::TiedVertexRead::Parting.erased(),
                 terminal_sliver: false,
             }),
         }
@@ -3576,6 +3602,10 @@ pub(crate) mod standing_tests {
             "no lane reads a spindle face's side at an apex; end the face there",
         ),
         (
+            "TorusFaceOutsideItsLoops",
+            "no gate shows yet that such a face stays clear; a wrong sense is reversed",
+        ),
+        (
             "ChordScale",
             "a chord past the reading's scale; shorter edges avoid it",
         ),
@@ -3635,6 +3665,10 @@ pub(crate) mod standing_tests {
             "LoopSelfMeetingUndecided/Unsided",
             "a part no direction is read out of yet; parted, nothing asks",
         ),
+        (
+            "LoopSelfMeetingUndecided/NoParts",
+            "an edge not read as parts that run on; straightened, nothing asks",
+        ),
     ];
 
     /// Whether `pattern` names the sample `name`: one of its `/`
@@ -3665,7 +3699,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));

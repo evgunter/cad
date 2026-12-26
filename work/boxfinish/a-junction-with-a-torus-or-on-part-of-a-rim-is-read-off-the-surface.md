@@ -2,10 +2,12 @@
 id: a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface
 kind: issue
 title: An edge at a junction with a torus, or on part of a rim, is still read against the other surface
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 11116
 ---
 
 
@@ -48,3 +50,20 @@ of one meets the other face at the rim or nowhere.
 
 **Closes when** a rod with a bell on its cap, and one with a quarter ball, each certify a
 leaf of positive width.
+
+## Closed
+
+The question of this row is answered: two walls that touch along a circle about one axis meet
+at that circle and nowhere else, whichever way a torus runs round and however much of the rim
+either face holds. An edge of either is read against the circle, and nothing of the junction is
+left open for the bell, a quarter of it, or a quarter ball, at `f64` or in a box of no width.
+A sphere on a cone's axis is read so too. A cone with a torus, a spindle torus and two tori are
+left out, and read as before (the last is
+`two-tori-about-one-axis-claim-nothing-of-their-shared-rim`).
+
+**The documents do not certify yet**, for other reasons, each with its row:
+
+- the bell, and a quarter of it: `which-conic-is-read-across-the-other-parts-a-box-from-its-members`
+  at a half-width of 1e-6, and `a-separating-gap-left-open-splits-a-rod-and-half-balls-box` wider;
+- the quarter ball:
+  `a-quarter-ball-on-a-rod-leaves-one-belly-open-where-its-faces-are-settled`, and the gap at 1e-3.

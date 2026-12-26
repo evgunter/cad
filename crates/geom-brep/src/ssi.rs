@@ -111,7 +111,7 @@ pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
 pub mod exhaust;
-mod four;
+pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
@@ -164,7 +164,9 @@ pub use march::{
     SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
     StepperMode, Unsettled,
 };
-pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
+pub use pair::{
+    AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
@@ -1489,12 +1491,12 @@ impl SsiError {
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
-    /// escalation's own where it carries one, else the decision's row.
-    /// `None` for every other refusal.
+    /// escalation's own where the reading was undecided, and the
+    /// decision's row where it was refused. `None` for every other refusal.
     #[must_use]
     pub fn tangency(&self) -> Option<geom_core::Predicate> {
         let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
-            BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
+            BandVerdict::Undecided(cause) => cause.predicate,
             BandVerdict::Refused(_) => row,
         };
         match self {
@@ -1536,6 +1538,10 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::PastRange { .. } => Self::UnsupportedCertificate {
+                what: "the farthest distance from the sphere's centre to the torus's core circle \
+                       is past what the representation carries",
+            },
             TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
@@ -1574,11 +1580,10 @@ impl SsiError {
         use crate::pair_section::ConeDecision;
         let tangency = [
             ConeDecision::SphereTangency.erased(),
-            ConeDecision::SphereTangency.floor().erased(),
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
-            E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
+            E::Escalated(diag) if tangency.contains(&diag.predicate) => {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
@@ -2179,13 +2184,40 @@ pub fn implicit_pair_marches() -> usize {
 /// test builds.
 fn count_march() {
     #[cfg(any(test, feature = "test-support"))]
-    MARCHES.with(|n| n.set(n.get() + 1));
+    if !geom_core::k_stats::held_check::running() {
+        MARCHES.with(|n| n.set(n.get() + 1));
+    }
 }
 
 /// Counts one mint toward [`charted_nurbs_mints`]; nothing outside test builds.
 fn count_mint() {
     #[cfg(any(test, feature = "test-support"))]
     CHART_MINTS.with(|n| n.set(n.get() + 1));
+}
+
+#[cfg(test)]
+mod counter_rows {
+    use geom_core::k_stats::{Got, replay_or_derive, run_replayable};
+
+    /// **Serving a held value counts no march**, though the check derives
+    /// it again: a release build does not.
+    #[test]
+    fn the_check_of_a_held_value_counts_no_march() {
+        let marches = super::implicit_pair_marches;
+        let derived = core::cell::Cell::new(0);
+        let derive = || {
+            super::count_march();
+            derived.set(derived.get() + 1);
+        };
+        let before = marches();
+        let ((), record) = run_replayable(derive);
+        let once = marches();
+        assert_eq!(once, before + 1, "the premise");
+        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        assert!(matches!(got, Got::Held(())), "the premise");
+        assert_eq!(derived.get(), 2, "the premise: the check derives again");
+        assert_eq!(marches(), once);
+    }
 }
 
 impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
@@ -2576,7 +2608,7 @@ impl DomainField {
 /// [`SsiError::TraceUnresolved`]'s ending. A short branch with a length
 /// is given the fit's samples by halving, so what is left is a touch or
 /// a branch along the slab, which is the slab's, the caller's box
-/// (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+/// (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 pub(crate) const TRACE_UNRESOLVED_RECOURSE: &str =
     "Recourse: name a slab that holds the intersection clear of its faces";
 
@@ -3019,6 +3051,9 @@ pub enum TraceDecision {
     /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
     Transversality,
+    /// `MarchRead::LocusHeading`: which way the locus runs at a state, by
+    /// the surfaces' own direction, where a march's exit is matched.
+    LocusHeading,
     /// `MarchRead::StepProgress`: the step clears the tolerance band
     /// ([`SsiError::StepCollapsed`] is its verdict).
     StepProgress,
@@ -3112,6 +3147,9 @@ impl TraceDecision {
             Self::Transversality => {
                 "the surfaces cross at a clear angle at the state the trace reads"
             }
+            Self::LocusHeading => {
+                "the surfaces part clearly enough at a state to say which way their locus runs"
+            }
             Self::StepProgress => "the march's step clears the tolerance band",
             Self::BranchOpenEnd => "the traced branch has left the domain's slab",
             Self::ClosureReturn => "the trace has come back to its start",
@@ -3150,7 +3188,8 @@ impl TraceDecision {
     /// `at`: the one its decided verdicts carry (D4 ¶1 (iv)).
     ///
     /// - The transversality decision ends by [`CertCheck::Transversality`],
-    ///   and its arm gate by [`CertCheck::TransversalityArm`], as a
+    ///   as the locus's heading does, undecided where the surfaces barely
+    ///   part; and its arm gate by [`CertCheck::TransversalityArm`], as a
     ///   length, as the edge certifier's does.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
@@ -3176,7 +3215,7 @@ impl TraceDecision {
         let arm = RefusedArm::Undecided(cause);
         match self {
             Self::TransversalityArm => CertCheck::TransversalityArm.end(arm),
-            Self::Transversality => CertCheck::Transversality.end(arm),
+            Self::Transversality | Self::LocusHeading => CertCheck::Transversality.end(arm),
             Self::CylinderSphereTangency => End::Sized(*TangentPair::CylinderSphere.sized(), arm),
             Self::SphereTorusTangency => End::Sized(*TangentPair::SphereTorus.sized(), arm),
             Self::CylinderTorusTangency => End::Sized(*TangentPair::CylinderTorus.sized(), arm),
@@ -4424,6 +4463,7 @@ fn past_the_gap(
             verdict: Refused::Zero(crate::recourse::Classified {
                 margin: zero.margin,
                 band,
+                predicate: zero.decision.name(),
             }),
         });
     }
@@ -5250,7 +5290,7 @@ mod ending_tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let decision = super::SsiDecision::Trace(TraceDecision::BoundarySection);
@@ -5277,7 +5317,7 @@ mod ending_tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -5354,6 +5394,7 @@ mod ending_tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(5e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             }
             .to_string();
@@ -5461,6 +5502,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-9),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
@@ -5550,6 +5592,7 @@ mod ending_tests {
         for decision in [
             TraceDecision::TransversalityArm,
             TraceDecision::Transversality,
+            TraceDecision::LocusHeading,
             TraceDecision::StepProgress,
             TraceDecision::BranchOpenEnd,
             TraceDecision::ClosureReturn,
@@ -5612,6 +5655,7 @@ mod ending_tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -5672,6 +5716,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let death = SsiError::TransversalityBand {
             sin_theta: 5e-10,
@@ -6150,6 +6195,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
         let stalled = || {

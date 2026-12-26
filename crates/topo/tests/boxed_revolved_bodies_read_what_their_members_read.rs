@@ -92,7 +92,8 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
             geom_core::Size::fixture(r),
             x,
         );
-        EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), T::zero(), T::tau())
+            .unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
         surface: Surface::Plane {
@@ -372,7 +373,7 @@ fn aims_at(kind: Kind, angles: &[f64]) {
                 "In".to_string()
             } else if r.contains("Side(Out)") {
                 "Out".into()
-            } else if let Some(i) = r.find("predicate: Some(\"") {
+            } else if let Some(i) = r.find("predicate: \"") {
                 let rest = &r[i + 17..];
                 format!("aside {}", &rest[..rest.find('"').unwrap_or(rest.len())])
             } else {

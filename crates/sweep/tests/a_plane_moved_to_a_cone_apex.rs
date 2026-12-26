@@ -367,7 +367,7 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
         match topo::replace_face_offset(&mut moved, face, d, tol, geom_core::WorkAllowance::ONE) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
-                Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
+                geom_brep::SectionPoseRead::PlaneConeApexPair.erased(),
                 "{face:?}: escalates on the pair's reach"
             ),
             other => panic!("{face:?}: wanted the pair's escalation, got {other:?}"),
@@ -464,7 +464,7 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
                 // The cap's other edges are against planes: its wall
                 // edge is a generator, a line at the half-angle off the
                 // axis, read here at every height of the wall's span.
-                let geom::Curve3::Line(geom::Line { origin: o, dir }) = spec.carrier else {
+                let geom::Curve3::Line(geom::Line { origin: o, dir }) = *spec.carrier else {
                     continue;
                 };
                 if (dir.get().x.hypot(dir.get().z) - t * dir.get().y.abs()).abs()

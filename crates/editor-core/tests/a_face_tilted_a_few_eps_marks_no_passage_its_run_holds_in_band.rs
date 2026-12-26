@@ -64,3 +64,84 @@ fn a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band() {
         "the marks lie on the trace, the sketch's y axis"
     );
 }
+
+/// **A trace is marked wherever its face's plane stores its origin, and a
+/// parallel plane past the band has none.** The plane is leant `√(2.5ε)`
+/// and stands `0.2` of that lean from the sketch's origin, so its trace
+/// is the line `x = 0.2`; its origin is stored under the sketch's own, or
+/// slid along the plane. A plane `20ε` off, parallel, refuses `NoTrace`.
+///
+/// *Breaks if* the lean is levered at the stored origin's distance.
+#[test]
+fn a_trace_is_marked_wherever_its_plane_stores_its_origin() {
+    let tol = geom_core::Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let read = |lean: f64, off: f64, slid: f64| {
+        let (s, c) = lean.sin_cos();
+        let along = Vec3::new(c, 0.0, -s);
+        let origin = Point3::new(0.0, 0.0, off) + along * slid + Vec3::new(0.0, slid, 0.0);
+        let face = editor_core::trace::TracedFace {
+            surface: Ok(geom::Surface::Plane {
+                frame: geom::Frame::new(origin, Vec3::new(s, 0.0, c), along),
+            }),
+            sense: true,
+            nappe: Ok(None),
+            cover: Ok(geom::cover::Cover::points(vec![
+                Point3::new(-1.0, -1.0, off),
+                Point3::new(1.0, 1.0, off),
+            ])
+            .unwrap()),
+            sketch_to_body: RigidMotion::identity(),
+            body_to_sketch: RigidMotion::identity(),
+        };
+        editor_core::trace::trace_marks(&face, Point2::new(0.0, 0.0), 1.0, 8, band)
+    };
+    let lean = (2.5 * tol.eps()).sqrt();
+    for slid in [0.0, 1.0, -300.0] {
+        let marks = read(lean, 0.2 * lean.tan(), slid).unwrap();
+        assert!(
+            marks.marks.len() == 8 && marks.marks.iter().all(|m| (m.at.x - 0.2).abs() < 1e-9),
+            "slid {slid}: {marks:?}"
+        );
+        assert_eq!(
+            read(0.0, 20.0 * tol.eps(), slid).err(),
+            Some(editor_core::TraceStepFault::NoTrace),
+            "a parallel plane, slid {slid}"
+        );
+    }
+}
+
+/// **A trace is marked in the window it crosses, past the session box
+/// too**: a plane leant `1/met` from one the sketch stands 1 over is met
+/// `met` along, and a window there holds its marks; `NoTrace` is said only
+/// where no ray crosses it.
+///
+/// *Breaks if* the miss is asked before the rays are read.
+#[test]
+fn a_trace_past_the_box_is_marked_in_the_window_it_crosses() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    for met in [1500.0_f64, 2000.0, 5000.0] {
+        let (s, c) = met.recip().atan().sin_cos();
+        let face = editor_core::trace::TracedFace {
+            surface: Ok(geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0),
+                    Vec3::new(s, 0.0, c),
+                    Vec3::new(c, 0.0, -s),
+                ),
+            }),
+            sense: true,
+            nappe: Ok(None),
+            cover: Ok(geom::cover::Cover::points(vec![
+                Point3::new(-1.0, -1.0, 1.0),
+                Point3::new(1.0, 1.0, 1.0),
+            ])
+            .unwrap()),
+            sketch_to_body: RigidMotion::identity(),
+            body_to_sketch: RigidMotion::identity(),
+        };
+        let marks =
+            editor_core::trace::trace_marks(&face, Point2::new(met, 0.0), 1.0, 4, band).unwrap();
+        assert_eq!((marks.marks.len(), marks.refused), (4, 0), "met {met}");
+    }
+}
