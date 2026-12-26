@@ -137,3 +137,11 @@ path = "tests/rev_c_scenes.rs"
 [[test]]
 name = "rev_c_rows"
 path = "tests/rev_c_rows.rs"
+
+[[test]]
+name = "rev_c_near"
+path = "tests/rev_c_near.rs"
+
+[[test]]
+name = "rev_c_solid_rows"
+path = "tests/rev_c_solid_rows.rs"

@@ -208,11 +208,11 @@ fn eval<T: Lane>(s: &S) -> Result<V<T>, String> {
             }
         }
         // The n-ary door, each argument a member.
-        "n-" | "n&" => {
-            let op = if h == "n-" {
-                topo::NaryOp::Subtract
-            } else {
-                topo::NaryOp::Intersect
+        "n-" | "n&" | "nu" => {
+            let op = match h.as_str() {
+                "n-" => topo::NaryOp::Subtract,
+                "n&" => topo::NaryOp::Intersect,
+                _ => topo::NaryOp::Union,
             };
             let mut bodies = Vec::new();
             for e in &v[1..] {
@@ -234,7 +234,7 @@ fn eval<T: Lane>(s: &S) -> Result<V<T>, String> {
                 topo::NaryEnd::Empty => Ok(V::Empty),
                 topo::NaryEnd::Refused(r) => {
                     let d = format!("{r:?}");
-                    Err(format!("Nary|{}", d.chars().take(300).collect::<String>()))
+                    Err(format!("Nary|{}", d.chars().take(700).collect::<String>()))
                 }
             }
         }
