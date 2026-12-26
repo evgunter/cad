@@ -624,7 +624,68 @@ impl core::fmt::Display for TubeRefusal {
     }
 }
 
+/// What a lane's refusal shows of where the carrier lies
+/// ([`PlaneNurbsRefusal::places`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Places {
+    /// Nothing: an upper bound past the band, a reading in the band, or an
+    /// image or a foot that never settled.
+    Unshown,
+    /// A distance measured past the band, on one surface or the other, or
+    /// a second sheet of the wall.
+    Measured,
+    /// It refused something else: the crossing, the tube, the chart, the
+    /// carrier's own data or a class no lane takes.
+    Unasked,
+}
+
 impl PlaneNurbsRefusal {
+    /// Whether the refusal is of the carrier's place on its surfaces, and
+    /// if so what it shows of it.
+    pub(crate) fn places(&self) -> Places {
+        use crate::WallImageStop as Stop;
+        match self {
+            Self::Limb { limb, .. } => match limb {
+                SsiLimb::OnLocus | SsiLimb::HullValue => Places::Measured,
+                SsiLimb::HullSup
+                | SsiLimb::HullSupChart
+                | SsiLimb::HullValueChart
+                | SsiLimb::ImageMiss => Places::Unshown,
+                SsiLimb::Tube => Places::Unasked,
+            },
+            Self::Escalated { limb, .. } => match limb {
+                SsiLimb::Tube => Places::Unasked,
+                _ => Places::Unshown,
+            },
+            Self::WallImage(stop) => match stop {
+                Stop::OffWall {
+                    every_sheet: true, ..
+                }
+                | Stop::AmbiguousBranch { .. } => Places::Measured,
+                Stop::OffWall {
+                    every_sheet: false, ..
+                }
+                | Stop::Spent(_) => Places::Unshown,
+            },
+            Self::FootPointInconclusive { .. } | Self::ArcRim(_) | Self::StatedImage { .. } => {
+                Places::Unshown
+            }
+            Self::NotTransverse { .. }
+            | Self::PcurveFit
+            | Self::CarrierDomain(_)
+            | Self::TubeStraddles { .. }
+            | Self::TubeNotOneArc { .. }
+            | Self::TransversalityEscalated { .. }
+            | Self::ReportedTransversalityPoisoned(_)
+            | Self::ChartSpeed(_)
+            | Self::CarrierEnclosure(_)
+            | Self::Unsupported { .. }
+            | Self::WrongLane { .. }
+            | Self::Tube(_)
+            | Self::OutsideVocabulary => Places::Unasked,
+        }
+    }
+
     /// The ending this refusal's decision gives it, read at `at`
     /// ([`Self::decided`], through the one decision table's
     /// [`Decision::ending`]): a check's refused arm by its routing
