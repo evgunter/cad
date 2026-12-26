@@ -2,10 +2,12 @@
 id: a-cylinder-wall-drafts-into-a-cone
 kind: issue
 title: A cylinder wall cannot be drafted: it becomes a cone, and topo::draft_faces takes plane walls alone
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: H
+branch: newverbs/draft-cylinder-cone
+pr: 11600
 ---
 
 `docs/DRAFT-DESIGN.md` DR1: a drafted cylinder is a cone about the same
