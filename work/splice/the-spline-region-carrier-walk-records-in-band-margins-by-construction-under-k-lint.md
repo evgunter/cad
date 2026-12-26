@@ -58,3 +58,5 @@ INSTR row named above so the lint's side can be ruled.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-9 cargo run --manifest-path demos/tour/Cargo.toml --features probe -- k-probe /tmp/k.csv`,
 then `awk -F, '$2=="bool_spline_region_carrier" && $6=="indeterminate"' /tmp/k.csv | wc -l`.
+
+- 2026-12-26 (DEMOS) — All the counts here are `demo/lily_walls`'s, so none can be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

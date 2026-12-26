@@ -563,6 +563,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/c0-knot/half_ridge.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // Each of its two knot lines crosses one edge of its top twice, so the
+    // top is four pieces.
+    (
+        "tests/fixtures/c0-knot/line_crosses_twice.step",
+        Pass(1, 1, 9, 21, 14),
+    ),
     ("tests/fixtures/c0-knot/ridge_u.step", Pass(1, 1, 7, 15, 10)),
     ("tests/fixtures/c0-knot/ridge_v.step", Pass(1, 1, 7, 15, 10)),
     (
@@ -792,6 +798,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/m7-8-cube/m7_8_cube.step",
         Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/nested/ --------------------------------------
+    // A cube in a sub-assembly that is placed twice in one placed twice,
+    // and once in the root: five copies.
+    (
+        "tests/fixtures/nested/two_levels.step",
+        Pass(5, 5, 30, 60, 40),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
     // The undeclared-pole state, import-door half: a

@@ -1610,6 +1610,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         eps_in,
         normalizations,
         instances,
+        origins,
         coincidences,
     } = imported
     else {
@@ -1626,6 +1627,8 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<StructureNormalization>>(normalizations.clone());
     named::<Vec<CurvePromotion>>(curve_promotions.clone());
     named::<Vec<PlacedInstance>>(instances.clone());
+    named::<Vec<HeldBy>>(instances[0].within.clone());
+    named::<pncad::step_import::CellOrigins>(origins.clone());
     // The touches between instances the gate recorded, and the rows
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
@@ -2373,13 +2376,16 @@ fn len(metres: f64) -> pncad::document::Formula {
 fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -2641,10 +2647,9 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
 
     // Replaying the LIFTED program reproduces the AUTHORED loop bit
     // for bit — the lift re-spells the verbs, it does not re-lower.
-    let steps =
-        pncad::document::resolve_written_loops(std::slice::from_ref(&lifted), Tol::witness())
-            .expect("literal arguments resolve")
-            .remove(0);
+    let steps = pncad::document::resolve_written_loops(&[lifted.clone().into()], Tol::witness())
+        .expect("literal arguments resolve")
+        .remove(0);
     let replayed =
         pncad::profile::replay(&steps, Tol::witness()).expect("the lifted program replays");
     assert_eq!(replayed.vertices().len(), authored.loop_.vertices().len());
@@ -2661,7 +2666,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lifted],
+            loops: vec![lifted.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2801,13 +2806,16 @@ fn the_export_door_serves_the_one_shot_journey() {
 fn square_at(s: f64, x: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At([len(x), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -3045,7 +3053,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline, hole(1.0, 1.0), hole(2.2, 1.0)],
+            loops: vec![outline.into(), hole(1.0, 1.0).into(), hole(2.2, 1.0).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -3063,7 +3071,8 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-                    .expect("finite tab corners"),
+                    .expect("finite tab corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -6042,10 +6051,13 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     };
     let dir = WsDir::new("eps-seam-witness");
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(0.5),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -8032,7 +8044,7 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
 
 /// The first backtick-quoted run in a cell — a row's scene name, kept
 /// apart from the annotations the cell also carries (`(glued)`,
-/// `(15 bodies)`).
+/// `(13 bodies)`).
 fn first_backticked(cell: &str) -> Option<&str> {
     let start = cell.find('`')? + 1;
     let len = cell[start..].find('`')?;
@@ -8572,7 +8584,7 @@ mod the_hollowed_box_through_the_facade {
         let (doc, profile) = super::insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![square],
+                loops: vec![square.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -9493,13 +9505,16 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
 fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x0), len(y0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At([len(x0), len(y0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })

@@ -169,7 +169,11 @@ fn translated(
 
 fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(points.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(points.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -388,7 +392,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -493,12 +497,15 @@ fn a_scallop_band_is_violated_at_its_built_approach_on_its_arc() {
 /// adopted here with its measurement.
 fn split_peg(r: &mut Recorder, n: u32, phase: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::CircleSplit {
-            centre: [len(0.0), len(0.0)],
-            radius: len(0.5),
-            n,
-            phase: ang(phase),
-        }],
+        loops: vec![
+            LoopProgram::CircleSplit {
+                centre: [len(0.0), len(0.0)],
+                radius: len(0.5),
+                n,
+                phase: ang(phase),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -713,14 +720,17 @@ fn a_quarter_ball_beside_its_missing_quarters_holds_against_a_dense_distance() {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, -1.0])),
-            ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([0.0, 1.0])),
-                b: scl(1.0),
-            }),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At(len2([0.0, -1.0])),
+                ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: ProgramTarget::Point(len2([0.0, 1.0])),
+                    b: scl(1.0),
+                }),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -821,7 +831,11 @@ fn a_holed_cylinder_wall_drops_the_cells_in_its_hole() {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let disc = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).expect("a literal circle")],
+        loops: vec![
+            LoopProgram::circle(0.0, 0.0, 1.0)
+                .expect("a literal circle")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
