@@ -519,3 +519,29 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
         (None, None) => Ok(()),
     }
 }
+
+/// **Two bands of the request that the reach cannot tell apart, told by the
+/// size at which the face closes** where the trims at `size` say that one
+/// does: bands that meet across a face close it, and that refusal names the
+/// size to go below. Any other refusal is returned as it is.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+pub(super) fn closes_first<T: Decide + Bounds, B: Banded<T>>(
+    refused: BlendError,
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+    size: T,
+    band: Band,
+) -> BlendError {
+    let (BlendError::FaceClearance { at, .. } | BlendError::ReachSpent { at, .. }) = &refused
+    else {
+        return refused;
+    };
+    if !matches!(at, EntityId::Edge(_)) {
+        return refused;
+    }
+    match stay_open(body, chains, size, band) {
+        Err(closes @ BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })) => closes,
+        _ => refused,
+    }
+}

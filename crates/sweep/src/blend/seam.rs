@@ -139,14 +139,6 @@ impl<T: Real> SeamRim<T> {
             _ => None,
         }
     }
-
-    /// The rim's own unit tangent at `p`, a point of it, of either sense.
-    pub(super) fn tangent(&self, p: Point3<T>, down: Vec3<T>) -> Vec3<T> {
-        match *self {
-            Self::Line { dir, .. } => dir,
-            Self::Circle { center, .. } => down.cross(p - center).normalize(),
-        }
-    }
 }
 
 /// **The crossing of two rims' offsets, over one line of the face**: the

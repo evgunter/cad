@@ -2098,10 +2098,12 @@ fn circular_reach<T: Decide + Bounds>(
     Ok(stretches)
 }
 
-/// **What two bands take beside the vertex of a turn**, whatever the corner:
+/// **What two bands take beside the vertex of a turn past both their ends**:
 /// the one region that, with each band's reach over its own edge, holds all
-/// that goes there. It lies under the shared face, short of both bands' trims
-/// and outside both bands, no farther from the vertex than their seam goes.
+/// that goes there. It lies past the end of either edge, under the shared
+/// face, short of both bands' trims and outside both bands, no farther from
+/// the vertex than their seam goes. Empty at a corner that certainly points
+/// out, where the solid beside the vertex stands over one edge or the other.
 ///
 /// **Nothing else goes.** Seen from the shared face at one depth, each band
 /// has moved its side of the face in, and a point goes where it lies short of
@@ -2116,11 +2118,9 @@ fn circular_reach<T: Decide + Bounds>(
 /// the mitre, and lies in the triangle of the vertex and its two ends.
 ///
 /// **And all of it goes**, where it is solid: a point short of both sides is
-/// short of the one on whose side of the seam it lies. So the region is
-/// stated at every turn, and no corner has to be told from another. No bound
-/// is a wall's carrier: a wall ends where its edge does, and its carrier runs
-/// on, past the vertex and past its own far end, with the solid on either
-/// side.
+/// short of the one on whose side of the seam it lies. No bound is a wall's
+/// carrier: a wall ends where its edge does, and its carrier runs on, past
+/// the vertex and past its own far end, with the solid on either side.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn turn_reach<T: Decide + Bounds>(
@@ -2130,6 +2130,20 @@ fn turn_reach<T: Decide + Bounds>(
 ) -> Result<Vec<Stretch<T>>, BlendError> {
     let (shared, others) = (turn.meet.trihedron.shared, turn.meet.trihedron.others);
     let pv = point_of(body, turn.vertex)?;
+    // The corner points out where either edge leaves the vertex on the face's
+    // own side of the other's wall: under it where the bands take, over it
+    // where they fill.
+    let mut points_out = true;
+    for (d, wall) in turn.meet.out.into_iter().zip([others[1], others[0]]) {
+        let ahead = d.dot(normal_at(body, wall, pv)?);
+        points_out &= certified_lo(match a.convexity {
+            Convexity::Convex => -ahead,
+            Convexity::Concave => ahead,
+        }) > 0.0;
+    }
+    if points_out {
+        return Ok(Vec::new());
+    }
     let shared_surface = surface_of(body, shared)?;
     // Short of both trims: past its trim, a band's surface comes round on the
     // material's other side.
@@ -2178,6 +2192,11 @@ fn turn_reach<T: Decide + Bounds>(
     };
     let mut kept = vec![(Role::Other, Bound::InsideBall { o: pv, r: radius })];
     kept.extend(short.into_iter().map(|b| (Role::Other, b)));
+    kept.extend(turn.meet.out.map(|n| {
+        let n = n.normalize();
+        let d = (pv - Point3::origin()).dot(n);
+        (Role::Other, Bound::Affine { n, d })
+    }));
     for l in [a, b] {
         kept.extend(side(&l.blend.surface, pv).map(|b| (Role::Band, b)));
     }
