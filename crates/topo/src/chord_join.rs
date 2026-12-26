@@ -5910,12 +5910,10 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
-    /// The half between the two joined whose edge the skip let stand in
-    /// for a chord it dropped, where it dropped one and the edge is not
-    /// null scaffolding: the chord the join mints in its place is a copy
-    /// of that edge, and the loop left holding the half bounds the sliver
-    /// between the two.
-    stands_in: Option<HalfEdgeKey>,
+    /// The edge the skip let stand in for a chord it dropped, where it
+    /// dropped one and the edge is not null scaffolding: the chord the
+    /// join mints in its place is a copy of it.
+    stands_in: Option<EdgeKey>,
 }
 
 impl JoinPlan {
@@ -5965,15 +5963,14 @@ impl JoinPlan {
         let (h1, _) = halves;
         let half = |he: HalfEdgeKey| body.get_half_edge(he).ok_or_else(|| corrupt_he(he));
         let skipped = match (&first, &second) {
-            (None, Some(_)) => Some(half(h1)?.prev),
-            (Some(_), None) => Some(half(h1)?.next),
+            (None, Some(_)) => Some(half(half(h1)?.prev)?.edge),
+            (Some(_), None) => Some(half(half(h1)?.next)?.edge),
             _ => None,
         };
         let stands_in = match skipped {
-            Some(between) => {
-                let edge = half(between)?.edge;
+            Some(edge) => {
                 let data = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-                matches!(data.curve(), CurveGeom::Certified(_)).then_some(between)
+                matches!(data.curve(), CurveGeom::Certified(_)).then_some(edge)
             }
             None => None,
         };
@@ -6375,11 +6372,11 @@ impl ChordJoiner {
                 Lone::First => (walled(first, e1), e2),
                 Lone::Second => (walled(second, e2), e1),
             };
-            self.log_mints(body, plan, &made)?;
+            self.log_mints(plan, &made)?;
             self.place_piece(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
-        self.log_mints(body, plan, &made)?;
+        self.log_mints(plan, &made)?;
         // A run of a ring walled off in an order nothing read: with both
         // chords minted, the new face is one of the ring's two pieces,
         // closed by the second chord, the first chord's plus half is on the
@@ -6401,21 +6398,7 @@ impl ChordJoiner {
                 .get_half_edge(outside)
                 .ok_or_else(|| corrupt_he(outside))?
                 .parent_loop;
-            // Where the chord copies the segment's own edge, the piece left
-            // between the two has no area. Where that piece is `newf`, no
-            // ring is in it, and none is read: a ring that touches the edge
-            // reads on neither side of it.
-            let sliver = match plan.stands_in {
-                Some(between) => {
-                    let half = body.get_half_edge(between);
-                    Some(half.ok_or_else(|| corrupt_he(between))?.parent_loop)
-                }
-                None => None,
-            };
-            let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
-            if sliver != Some(run) {
-                self.rehome_rings(body, oldf, newf, remainder, tol)?;
-            }
+            self.rehome_rings(body, oldf, newf, remainder, tol)?;
         }
         Ok(minted)
     }
@@ -6432,20 +6415,8 @@ impl ChordJoiner {
     /// [`JoinError::SectionInvariant`] where the plan dropped a chord for
     /// an edge standing in and the join minted other than the one chord
     /// left.
-    fn log_mints<T: Real>(
-        &mut self,
-        body: &Body<T>,
-        plan: &JoinPlan,
-        made: &[(EdgeKey, FaceKey)],
-    ) -> Result<(), JoinError> {
-        let stands_in = plan
-            .stands_in
-            .map(|he| {
-                let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-                Ok::<_, JoinError>(half.edge)
-            })
-            .transpose()?;
-        match (stands_in, made) {
+    fn log_mints(&mut self, plan: &JoinPlan, made: &[(EdgeKey, FaceKey)]) -> Result<(), JoinError> {
+        match (plan.stands_in, made) {
             (Some(edge), &[(copy, _)]) => self
                 .copies
                 .push((copy, edge))

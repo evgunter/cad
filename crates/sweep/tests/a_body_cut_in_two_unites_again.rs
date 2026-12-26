@@ -693,12 +693,10 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
 
 /// **A half ball and the ball less a cap that touches the half's rim**:
 /// the cap's rim is a ring of the sphere's face that touches the chord
-/// along the half's rim to within rounding. A path to it may read
-/// neither side of that chord, and the ring stays with the face, since
-/// what the chord walls off has no area.
+/// along the half's rim to within rounding, and it stays with the face.
 ///
-/// Red where that ring's side is read by a path. The two turns are kept
-/// apart: one turn by their sum rounds to a pose whose path reads.
+/// Red where that chord takes the ring with it, or where the path that
+/// reads the ring's side is stopped by the touch.
 #[test]
 fn a_half_ball_and_a_ball_less_a_cap_on_its_rim_unite() {
     let (lean, quarter) = (0.5f64, PI / 2.0);
