@@ -138,6 +138,11 @@ two points, since no two larger parts have one.
   axes meet beyond both have `min distance(axis of a, axis of b) = 0`, and
   two bores have `offset(project(bore b, onto axis of b), from axis of a)`.
   No solid is cut, since a bore's axis runs through no material.
+- **An offset and a projection are two readings of one map**, which takes
+  each point to the nearest point of `⟨a⟩`: a projection is where the
+  points land, and an offset is how far each one went, with its sign. An
+  offset is not the distance between `b` and its projection, which pairs
+  every point of the one with every point of the other.
 - **What an offset measures has to end**, so an axis is projected onto
   before it is measured, and only what follows `from` is endless. Over an
   endless line the least lean moves the number without bound.
