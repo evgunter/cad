@@ -998,8 +998,11 @@ torus whose tube fills its ring to within ε, and an edge so short (about
 **How tight it is.** Along the meridian of a pipe's bend (`R = 1`,
 `r = 0.25`) the true rate reaches 1.13 a radian and the bound is
 `R/(R − r)² = 1.78`. Beside a parallel or a meridian it stays that close.
-It is loose, by tens, along a circle that lies on a torus as neither (a
-Villarceau circle), and no tangency is lost by that. Two different planes,
+*Not yet*: along a circle that lies on a torus as neither (a Villarceau
+circle) it is 44 times the true rate or more, far more on a thin torus,
+since it bounds `Θ` and `Φ` apart where they move together
+(`work/tang/a-circle-on-a-torus-that-is-no-line-of-curvature-has-a-loose-drift-bound.md`).
+No tangency of two elementary surfaces is lost by that. Two different planes,
 cylinders, cones, spheres and ring tori that touch along a whole circle
 touch along a line of curvature of both. Surfaces that meet at a constant
 angle share their lines of curvature (Joachimsthal); every circle on the

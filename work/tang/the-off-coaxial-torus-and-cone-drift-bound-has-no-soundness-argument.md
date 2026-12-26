@@ -2,7 +2,9 @@
 id: the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument
 kind: issue
 title: The off-coaxial torus and cone drift bound has no soundness argument
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11545
 opened: 2026-11-04
 priority: P0
 cost: M
@@ -87,3 +89,31 @@ Worth a second reader before anything rests on it.
   carry the pose.
 - Not covered: a carrier only near a meridian (centre or axis off by up to
   the band), any other off-coaxial torus carrier, and the cone.
+
+## Closed (2026-12-26, TANG, `tang/torus-cone-drift`)
+
+The rate is derived and has one home, `crates/geom-brep/src/tangent/drift.rs`
+(`CircleRun::curvature_rate`), with its argument in
+`crates/geom-brep/README.md`, "How far `κ_rel` drifts along a circle". It is
+one bound for a circle in any pose on a plane, sphere, cylinder, cone or ring
+torus. The edge certificate, `contact_verify` and the second-order walk all
+read it through `tangent_span_bounds`, so what the walk demands the certificate
+can certify. `argued_drift`, `TangentDriftUnargued`, `DriftUnargued` and
+`tangent_drift_coaxial` are gone. A carrier off an axis by less than the band
+is charged like any other.
+
+- **What this row said of the old constant** was too kind to it only in form:
+  the factor 8 had no argument for a surface whose Hessian varies, and where it
+  was compared it was loose. On the pipe's meridian the true rate reaches
+  1.13 a radian, the derived bound is 1.78 and the old one 56.9. The hand
+  reading above (`R/(R − r)²` for an exact meridian) holds, and is what the
+  bound gives there.
+- **The oracle** has meridian, Villarceau and short touching poses beside the
+  parallels, runs by default, and goes red for the bound halved or with any one
+  of its three terms dropped.
+- **The table above** builds, all but three of the drill's four answers. The
+  joint certifies there too, and the cut then stops at a spline's place on the
+  wall across the joint
+  (`a-section-curve-that-ends-on-a-tangent-joint-reads-unread-against-the-wall-across-it`).
+- **Loose, and kept so:** a circle on a torus that is no line of curvature
+  (`a-circle-on-a-torus-that-is-no-line-of-curvature-has-a-loose-drift-bound`).

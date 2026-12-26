@@ -369,3 +369,59 @@ fn the_sampled_drift_stays_within_the_stated_bound() {
         assert!(worst[family].0 > 0.5, "{family}: {:?}", worst[family]);
     }
 }
+
+/// Where a floor of the argument is at or beside zero, the drift clears no
+/// tube, at either scalar: a circle through a cone's apex, a torus whose
+/// tube all but fills its ring, and an edge a few zero bands long.
+#[test]
+fn a_floor_that_reaches_zero_bounds_no_tube() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let circle =
+        |center, axis, radius, u| Curve3::circle(center, axis, geom_core::Size::fixture(radius), u);
+    let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+    let at = |x| Point3::new(x, 0.0, 0.0);
+    let bend = || circle(at(1.0), y, 0.25, x);
+    let cases = [
+        (
+            "the apex",
+            cone(0.6),
+            circle(at(0.3), Z, 0.3, x),
+            (0.0, TAU),
+        ),
+        (
+            "a tube that all but fills its ring",
+            torus(1.0, 1.0 - 5e-5),
+            circle(at(1.0), y, 1.0 - 5e-5, x),
+            (0.0, TAU),
+        ),
+        ("a short edge", torus(1.0, 0.25), bend(), (0.0, 1.2e-8)),
+    ];
+    let lift = Interval::from_f64;
+    let clears = |s: &Surface<f64>, c: &Curve3<f64>, span: (f64, f64)| {
+        let other = plane(Point3::origin(), Z);
+        let at_f64 =
+            geom_brep::tangent_span_bounds(&other, s, c, span, geom_brep::CERT_SAMPLES, band)
+                .unwrap()
+                .kappa_drift;
+        let boxed = geom_brep::tangent_span_bounds(
+            &other.fixture_at(geom_core::lift::Stated(&lift)),
+            &s.fixture_at(geom_core::lift::Stated(&lift)),
+            &c.fixture_at(geom_core::lift::Stated(lift)),
+            (lift(span.0), lift(span.1)),
+            geom_brep::CERT_SAMPLES,
+            band,
+        )
+        .unwrap()
+        .kappa_drift;
+        // A curvature of 1e3 is past any of these surfaces'.
+        [1e3 - at_f64 > 0.0, (lift(1e3) - boxed).lo() > 0.0]
+    };
+    for (what, surface, circle, span) in cases {
+        assert_eq!(clears(&surface, &circle, span), [false; 2], "{what}");
+    }
+    assert_eq!(
+        clears(&torus(1.0, 0.25), &bend(), (0.0, TAU)),
+        [true; 2],
+        "the bend's whole circle is bounded"
+    );
+}
