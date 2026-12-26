@@ -2,10 +2,11 @@
 id: tess-meter-sampled-retune-figure-unreproducible
 kind: issue
 title: tess-meter's 21-sample retune figure names a draw nothing records, and its reference moved with SPLIT_SCAN_SAMPLES
-status: open
+status: dispatched
 opened: 2026-09-08
 priority: P3
 cost: E
+branch: embedsmooth/quick-instrstale
 ---
 
 
