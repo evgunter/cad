@@ -61,7 +61,10 @@ fn taken_volume(middle: Interval) -> (f64, f64) {
     )
     .expect("the finished loft measures")
     .enclosure;
-    (m.volume.lo() - m.volume_pad, m.volume.hi() + m.volume_pad)
+    (
+        m.enclosure().volume.expect("a certified volume").lo(),
+        m.enclosure().volume.expect("a certified volume").hi(),
+    )
 }
 
 /// **A point-interval loft finishes at its taker**, and the volume check
@@ -211,8 +214,7 @@ fn a_split_rims_cut_is_never_read_as_a_chart_end() {
             )
             .expect("the split body measures")
             .enclosure;
-            let (lo, hi) = bounds(m.volume);
-            let (lo, hi) = (lo - m.volume_pad, hi + m.volume_pad);
+            let (lo, hi) = m.enclosure().volume.expect("a certified volume").pair();
             assert!(
                 lo <= 8.4 && 8.4 <= hi && hi - lo < 1e-6,
                 "{scalar}, {when}: the split body's volume [{lo}, {hi}] holds the prism's 8.4"

@@ -5,7 +5,7 @@
 //!
 //! - the leg is DECLARED, not inferred — the same collinear target
 //!   refuses through `line_to` (which computes a direction and
-//!   classifies it) and is accepted through `continue_to` (which takes
+//!   classifies it) and is accepted through `.tangent().line_to` (which takes
 //!   the ray and checks the target against it);
 //! - the check is BANDED, with a row on BOTH sides of the boundary and
 //!   one inside the escalation band, all stated in units of the run's
@@ -53,25 +53,29 @@ fn subdivided_square(t: Tol) -> ClosedLoop<f64> {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 0.0), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 2.0), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 2.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(0.0, 2.0), t)
+        .tangent()
+        .line_to(Point2::new(0.0, 2.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Start, t)
+        .tangent()
+        .line_to(Start, t)
         .unwrap()
 }
 
@@ -109,7 +113,7 @@ fn the_subdivided_square_closes_and_validates() {
             got.y
         );
     }
-    // The four `continue_to` joints are constructed tangent joints
+    // The four `.tangent()` joints are constructed tangent joints
     // (every zero-turn joint is one, 2026-09-02); the four corners turn.
     assert_eq!(loop_.constructed_joints(), &[1, 3, 5, 7]);
     validate_ok(&loop_.clone().into_loop());
@@ -135,7 +139,8 @@ fn an_accepted_target_lands_where_it_was_authored() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(target, t)
+        .tangent()
+        .line_to(target, t)
         .unwrap();
     let closed = chain
         .line_to(Point2::new(2.0, 2.0), t)
@@ -181,7 +186,8 @@ fn the_closer_mints_no_vertex_at_the_entry() {
         .unwrap()
         .line(0.85, t)
         .unwrap()
-        .continue_to(Start, t)
+        .tangent()
+        .line_to(Start, t)
         .unwrap();
     let loop_ = pinned(closed);
     assert_eq!(loop_.vertices().len(), 5);
@@ -202,7 +208,7 @@ fn the_closer_mints_no_vertex_at_the_entry() {
 ///   `JunctionTurnWithinTolerance`. That refusal is correct and stays: the verb
 ///   never said the leg was straight, so accepting would be reading
 ///   intent off a coincidence;
-/// - `continue_to(q)` says the leg is the continuation, so there is no
+/// - `.tangent().line_to(q)` says the leg is the continuation, so there is no
 ///   direction to classify — only the target to check.
 ///
 /// The difference is the declaration and nothing else.
@@ -221,7 +227,7 @@ fn the_declaration_is_what_separates_the_two_spellings() {
         matches!(inferred, Err(PathError::JunctionTurnWithinTolerance { .. })),
         "the undeclared spelling must still refuse: {inferred:?}"
     );
-    assert!(run(t).continue_to(Point2::new(2.0, 0.0), t).is_ok());
+    assert!(run(t).tangent().line_to(Point2::new(2.0, 0.0), t).is_ok());
 }
 
 /// **The band, on both sides and in the middle.** One fixture, one
@@ -250,7 +256,8 @@ fn the_on_ray_check_is_banded_on_both_sides() {
             .unwrap()
             .line(1.0, t)
             .unwrap()
-            .continue_to(Point2::new(2.0, dy), t)
+            .tangent()
+            .line_to(Point2::new(2.0, dy), t)
     };
     assert!(attempt(0.01 * eps).is_ok(), "inside ε must be accepted");
     assert!(
@@ -259,7 +266,7 @@ fn the_on_ray_check_is_banded_on_both_sides() {
     );
     let refused = attempt(100.0 * eps_input);
     match refused {
-        Err(PathError::ContinuationTargetOffRay { across, along }) => {
+        Err(PathError::ContinuationTargetOffRay { across, along, .. }) => {
             let (across, along) = (crate::common::told(&across), crate::common::told(&along));
             assert!((across - 100.0 * eps_input).abs() <= f64::EPSILON * across.abs().max(1.0));
             assert!(
@@ -271,10 +278,10 @@ fn the_on_ray_check_is_banded_on_both_sides() {
     }
 }
 
-/// The refusal's message names the declared intent and the measured
+/// The refusal's message names the leg, its line and the measured
 /// miss — a build cannot see a message, so a row does.
 #[test]
-fn the_off_ray_message_names_the_intent_and_the_miss() {
+fn the_off_ray_message_names_the_line_and_the_miss() {
     let t = Tol::witness();
     let (_, eps_input) = band();
     let err = Open
@@ -283,13 +290,14 @@ fn the_off_ray_message_names_the_intent_and_the_miss() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 1000.0 * eps_input), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 1000.0 * eps_input), t)
         .expect_err("definitely off the ray");
     let msg = err.to_string();
-    assert!(msg.contains("declared straight continuation"), "{msg}");
+    assert!(msg.contains("this straight leg's target"), "{msg}");
     assert!(msg.contains("not on its run's line"), "{msg}");
     assert!(msg.contains("across the line"), "{msg}");
-    assert!(msg.contains("\"line to\""), "{msg}");
+    assert!(msg.contains("\"line to\" (`line_to`)"), "{msg}");
     // A definite arm names no tolerance lever (D4 ¶1 (i)).
     assert!(!msg.contains("tolerance"), "{msg}");
 }
@@ -314,9 +322,11 @@ fn the_in_band_continuation_escalations_offer_only_a_conditional_tighten() {
             .unwrap()
     };
     let off = started()
-        .continue_to(Point2::new(2.0, 1.5 * eps), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 1.5 * eps), t)
         .expect_err("in band of the run's line");
     let short = started()
+        .tangent()
         .line(3.0 * eps, t)
         .expect_err("a leg in band of zero");
     for (want, recourse, err) in [
@@ -359,9 +369,10 @@ fn a_target_behind_the_departure_is_a_nonpositive_leg() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(0.5, 0.0), t);
+        .tangent()
+        .line_to(Point2::new(0.5, 0.0), t);
     match behind {
-        Err(PathError::NonpositiveLeg { length }) => {
+        Err(PathError::NonpositiveLeg { length, .. }) => {
             assert!(crate::common::told(&length) < 0.0);
         }
         other => panic!("a target behind the departure must refuse: {other:?}"),
@@ -394,7 +405,8 @@ fn a_continuation_off_an_arc_is_a_constructed_tangency() {
             t,
         )
         .unwrap()
-        .continue_to(Point2::new(1.0, 3.0), t)
+        .tangent()
+        .line_to(Point2::new(1.0, 3.0), t)
         .expect("a target on the arc's own end tangent passes the on-ray check")
         .line_to(Point2::new(-1.0, 3.0), t)
         .unwrap()
@@ -454,7 +466,8 @@ fn lilys_measured_corner_miss_is_deep_inside_the_band() {
             .unwrap()
             .line(0.5 * n, t)
             .unwrap()
-            .continue_to(right, t)
+            .tangent()
+            .line_to(right, t)
             .is_ok()
     );
 }
@@ -500,7 +513,8 @@ fn a_seam_at_a_subdivision_vertex_still_refuses_as_a_mid_carrier_seam() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Start, t);
+        .tangent()
+        .line_to(Start, t);
     match attempt {
         Err(PathError::SeamTurnWithinTolerance { .. }) => {}
         other => panic!("a mid-carrier seam must refuse as the SEAM: {other:?}"),
@@ -508,7 +522,7 @@ fn a_seam_at_a_subdivision_vertex_still_refuses_as_a_mid_carrier_seam() {
 }
 
 /// A run along x from the origin: `line(1)` to `(1, 0)`, then a
-/// `continue_to` through each of `ys`, the `k`-th to `(1 + k, ys[k])`.
+/// `.tangent().line_to` through each of `ys`, the `k`-th to `(1 + k, ys[k])`.
 /// The first refusal, with its leg, or the run's tip.
 #[allow(clippy::type_complexity)]
 fn run_through(
@@ -530,16 +544,17 @@ fn run_through(
         .unwrap();
     for (k, &y) in ys.iter().enumerate() {
         chain = chain
-            .continue_to(Point2::new(2.0 + k as f64, y), t)
+            .tangent()
+            .line_to(Point2::new(2.0 + k as f64, y), t)
             .map_err(|e| (k, e))?;
     }
     Ok(chain)
 }
 
 /// **The band's guarantee is PER RUN: a run's misses never sum.**
-/// (PATHS-DESIGN §4, as ruled on #5498.)
+/// (PATHS-DESIGN §2, "The state", as ruled on #5498.)
 ///
-/// Every `continue_to` of a run asks its departing point `lands_on_ray`,
+/// Every `line_to` of a run asks its departing point `lands_on_ray`,
 /// which reads the line bound at the run's first vertex, never one
 /// re-anchored at an accepted target. So an author who biases every
 /// target `0.5·ε` further to one side (the targets `(1 + k, k·ε/2)`, R1's
@@ -553,23 +568,33 @@ fn run_through(
 ///   `K = 10`, is read definitely off the run's line
 ///   (`ContinuationTargetOffRay`) from the run's own tip.
 ///
+/// A chain biased `0.4·ε` refuses at its third leg, `1.2·ε` off.
+///
 /// Before the ruling, each leg was read against its own vertex, every
 /// leg passed, and forty of them put the run's end `20·ε` off its line.
 #[test]
 fn a_runs_misses_are_read_against_its_own_line_and_never_sum() {
     let t = Tol::witness();
     let eps = t.eps();
-    let bias = 0.5 * eps;
-    let ys: Vec<f64> = (1..=40).map(|k| k as f64 * bias).collect();
-    match run_through(&ys, t) {
-        Err((leg, PathError::Escalated { gate, .. }))
-            if (1..=2).contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
-        Err((leg, e)) => panic!("leg {leg} refused, but not as the in-band run: {e:?}"),
-        Ok(_) => panic!("a run biased past its band was accepted"),
+    let biased = |bias: f64| -> Vec<f64> { (1..=40).map(|k| k as f64 * bias).collect() };
+    // Under half ε a leg passes read against the line of the leg before
+    // it too, so a run re-anchored one leg late shows only there.
+    for (share, legs) in [(0.5, 1..=2), (0.4, 2..=2)] {
+        match run_through(&biased(share * eps), t) {
+            Err((leg, PathError::Escalated { gate, .. }))
+                if legs.contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
+            Err((leg, e)) => panic!("{share}: leg {leg} refused, not as the in-band run: {e:?}"),
+            Ok(_) => panic!("{share}: a run biased past its band was accepted"),
+        }
     }
+    let bias = 0.5 * eps;
+    let ys = biased(bias);
     let first = run_through(&ys[..1], t).expect("the first leg's 0.5·ε passes");
     let off = (2.0 * t.k()).ceil() + 1.0;
-    match first.continue_to(Point2::new(1.0 + off, off * bias), t) {
+    match first
+        .tangent()
+        .line_to(Point2::new(1.0 + off, off * bias), t)
+    {
         Err(PathError::ContinuationTargetOffRay { across, .. }) => {
             let across = crate::common::told(&across);
             assert!(
@@ -630,19 +655,18 @@ fn a_turn_starts_a_new_run() {
         .unwrap();
     // The second run starts at (2, 1 + 0.9·ε) and its first leg ends at
     // (3, 1 + 0.9·ε); a target 0.9·ε above that line passes.
-    up.continue_to(Point2::new(4.0, 1.0 + 2.0 * miss), t)
+    up.tangent()
+        .line_to(Point2::new(4.0, 1.0 + 2.0 * miss), t)
         .expect("the second run reads its own line, not the first run's");
 }
 
-/// **`.tangent()`, `.cusp()` and `line(len)` keep the run.** The verbs
-/// that inherit the direction bitwise hand the run on (PATHS-DESIGN §2c),
-/// and so does the straight continuation `line(len)` off a directed
-/// point: a straight leg off the inherited direction continues it, so
-/// its next `continue_to` is still read against the run's first line.
-/// After one accepted `0.6·ε` miss, `line(1)`, `.tangent().line(1)` and
-/// `.cusp().line(1)` land on the run, and a target `1.2·ε` off the run's
-/// line (only `0.6·ε` off the leg's own end) escalates as the plain
-/// continuation's does.
+/// **`.tangent()` and `.cusp()` keep the run.** They inherit the
+/// direction bitwise and hand the run on (PATHS-DESIGN §2c): a straight
+/// leg off the inherited direction continues it, so a later target is
+/// still read against the run's first line. After one accepted `0.6·ε`
+/// miss, `.tangent().line(1)` and `.cusp().line(1)` land on the run, and
+/// a target `1.2·ε` off the run's line (only `0.6·ε` off the leg's own
+/// end) escalates as the next target of the run does.
 #[test]
 fn straight_legs_off_a_run_keep_it() {
     let t = Tol::witness();
@@ -659,24 +683,18 @@ fn straight_legs_off_a_run_keep_it() {
     let tip = || run_through(&[miss], t).unwrap_or_else(|(leg, e)| panic!("leg {leg}: {e:?}"));
     in_band(
         tip()
-            .continue_to(Point2::new(3.0, 2.0 * miss), t)
+            .tangent()
+            .line_to(Point2::new(3.0, 2.0 * miss), t)
             .map(|_| ()),
-        "continue_to",
-    );
-    in_band(
-        tip()
-            .line(1.0, t)
-            .unwrap()
-            .continue_to(Point2::new(4.0, 2.0 * miss), t)
-            .map(|_| ()),
-        "line",
+        ".tangent().line_to",
     );
     in_band(
         tip()
             .tangent()
             .line(1.0, t)
             .unwrap()
-            .continue_to(Point2::new(4.0, 2.0 * miss), t)
+            .tangent()
+            .line_to(Point2::new(4.0, 2.0 * miss), t)
             .map(|_| ()),
         ".tangent().line",
     );
@@ -685,7 +703,8 @@ fn straight_legs_off_a_run_keep_it() {
             .cusp()
             .line(1.0, t)
             .unwrap()
-            .continue_to(Point2::new(0.5, 2.0 * miss), t)
+            .tangent()
+            .line_to(Point2::new(0.5, 2.0 * miss), t)
             .map(|_| ()),
         ".cusp().line",
     );

@@ -98,18 +98,18 @@ fn row_doc(label: &str, n: i64, yielded: bool) -> Row {
     }
 }
 
-fn union_of(entries: Vec<Spell<BodyRead<Formula>>>) -> editor_core::AuthoredNode {
+fn union_of(entries: Vec<Spell<Formula>>) -> editor_core::AuthoredNode {
     Node::Union {
         members: Bodies::Spelled(entries),
     }
 }
 
-fn one(id: RecipeNodeId) -> Spell<BodyRead<Formula>> {
+fn one(id: RecipeNodeId) -> Spell<Formula> {
     Spell::One(BodyRead::plain(Operand::Node(id)))
 }
 
-fn all(id: RecipeNodeId) -> Spell<BodyRead<Formula>> {
-    Spell::All(BodyRead::plain(Operand::Node(id)))
+fn all(id: RecipeNodeId) -> Spell<Formula> {
+    Spell::all(BodyRead::plain(Operand::Node(id)))
 }
 
 /// The member keys a node's table names, as the debug text of each

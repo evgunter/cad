@@ -2,10 +2,12 @@
 id: a-charts-pole-verdict-over-a-slide-box-is-levered-at-the-boxs-longest-arm
 kind: issue
 title: A placed copy's pole verdict over a box on its slide is levered at the longest slide's arm, so the box passes a chart that its shortest slides refuse
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 10934
 ---
 
 
@@ -54,3 +56,14 @@ zero one at an arm no shorter: a lower and an upper arm, or an arm in `T`
 whose enclosure holds each member's. The second is what
 `work/scalar/lever-arms-read-as-f64-bounds-still-enter-lever-t.md` asks of
 this lever.
+
+## Settled, 2026-12-25
+
+The arm has two ends (`geom_core::ArmEnds`): `arm_of` reads each of its
+terms, the copy's reach among them, at both. The pole is clear only where
+the least arm shows it, opposed only where the longest does, and is
+otherwise one undecided decision that a split may settle. The conditioning
+is read over the same two ends: it refuses at the least arm, and clears at
+the longest. The case above is a row,
+`a_placements_pole_is_read_at_its_shortest_arm_interval.rs`: the box on
+0 to 10 mm is open, and the box on 5 to 10 mm places.

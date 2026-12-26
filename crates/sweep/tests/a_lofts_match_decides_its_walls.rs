@@ -15,6 +15,7 @@ use sweep::{
     LoftError, LoftGeometry, LoftMatch, MatchError, SkinError, Strut, StrutEnd, loft_body,
     loft_geometry,
 };
+use topo::{ValidationError, WedgeCheck};
 
 type Section = Vec<ProfileLoop<f64>>;
 
@@ -332,7 +333,10 @@ fn a_fraction_is_read_in_the_bodys_scalar() {
             Tol::witness(),
         )
         .expect("the five-cornered loft builds");
-        let edge = built.seam_edges[0][2][0].expect("the cut's seam");
+        let edge = built.seam_edges[0][2][0]
+            .own()
+            .expect("the cut's seam")
+            .first();
         let curve = built.body.edge(edge).unwrap().certified().unwrap();
         curve.carrier().eval(curve.params().0)
     }
@@ -373,8 +377,9 @@ fn in_order_says_the_counts_it_cannot_join() {
             refused(&sections, &LoftMatch::InOrder).to_string(),
             format!(
                 "the match `in_order` joins the vertices of a loft's sections one to one, but \
-                 {says}. Recourse: match them with `struts`, one through every vertex of each, \
-                 ending part way along a side where the other has no vertex to join"
+                 {says}. Recourse: match them with `wrap`, where they face the same way, or with \
+                 `struts`, one through every vertex of each, ending part way along a side where \
+                 the other has no vertex to join"
             )
         );
     }
@@ -385,6 +390,20 @@ fn in_order_says_the_counts_it_cannot_join() {
              1. Recourse: give both the same number of loops"
         );
     }
+    // An outline that bends inward is not offered `wrap`.
+    let ell = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 4.0),
+        (0.0, 4.0),
+    ];
+    let said = refused(&[rect(), vec![polygon(&ell)]], &LoftMatch::InOrder).to_string();
+    assert!(
+        !said.contains("wrap") && said.contains("match them with `struts`"),
+        "{said}"
+    );
 }
 
 /// **Struts that do not decide the walls refuse**, each for what is wrong
@@ -453,12 +472,12 @@ fn struts_that_do_not_decide_the_walls_refuse() {
         with(3, 1, at(0, f64::NAN)),
         MatchError::EndUndecided { strut: 3, .. }
     ));
+    let mut twice = good.clone();
+    twice.push(good[4].clone());
     assert_eq!(
-        with(4, 1, at(0, 0.25)),
-        MatchError::EndsShared {
-            struts: [3, 4],
-            section: 1,
-            loop_index
+        refused(&to_round, &LoftMatch::Struts(twice)),
+        MatchError::StrutTwice {
+            struts: [4, good.len()]
         }
     );
     assert!(matches!(
@@ -799,18 +818,40 @@ fn keyhole(r: f64) -> ProfileLoop<f64> {
     ])
 }
 
+/// Whether a wall `width` along its shorter rim is wide enough for the
+/// finish to have to read its seam with the wall beside it.
+///
+/// The two are cuts of one arc and meet smoothly, but the seam is read
+/// like any edge's, from the walls' control points. Those are rounded in
+/// their last place, `u`, which tilts a wall by about `u / width` and
+/// bends it by about `u / width²`, and the bend is the larger reading of
+/// a wall under a metre wide. The largest bend read over cuts from 1e-5
+/// to 1.3e-3 of this arc, at five tolerances from 1.37e-12 to 1e-8, was
+/// 2.6e-15 / width² (in metres, over the seam's lever arm). So a cut at
+/// 1e-3 has a wall 14 mm wide that bends by 1.05e-11, which the least
+/// tolerance, 1.37e-12, reads as undecided, and a cut at 0.25 has one of
+/// 3.5 m whose bend is nothing. Four times the bend has to lie under the
+/// tolerance here.
+fn wide_enough_to_read(width: f64) -> bool {
+    1e-14 < Tol::witness().eps() * width * width
+}
+
 /// **A cut of a wide arc is at the part of its length the fraction
 /// says**, near the arc's ends, at and beside the joints the skin cuts it
 /// at itself, and anywhere between: the seam starts there on both
 /// sections, both rims stay on the circles, and the body is the uncut
-/// one.
+/// one. Two kinds of cut may refuse, for what they are too near to. One
+/// within ten times the tolerance of the arc's own end is not told from
+/// it, and has no walls. One whose wall is too narrow for this tolerance
+/// ([`wide_enough_to_read`]) has its walls, and either the uncut body or
+/// a refusal at the finish, for how that wall meets its neighbour and for
+/// nothing else.
 #[test]
 fn a_wide_arc_is_cut_where_the_fraction_says() {
     let sections = [vec![keyhole(5.0)], vec![keyhole(3.0)]];
     let zs = [0.0, 8.0];
     let uncut = meshed("uncut", &sections, &zs, &LoftMatch::InOrder, 1).expect("the uncut body");
     let third = 1.0 / 3.0;
-    let mut refused = Vec::new();
     for f in [
         1e-7,
         1e-5,
@@ -841,12 +882,17 @@ fn a_wide_arc_is_cut_where_the_fraction_says() {
             &[0.0, 1.0],
             Tol::witness(),
         );
+        // The shorter rim of the narrower wall.
+        let width = 3.0 * 270.0f64.to_radians() * f.min(1.0 - f);
         let geometry = match geometry {
             Ok(g) => g,
-            Err(e) => {
-                refused.push(format!("{f}: {e}"));
+            Err(SkinError::Match(
+                e @ (MatchError::EndUndecided { .. } | MatchError::EndNotWithin { .. }),
+            )) => {
+                assert!(width < 10.0 * Tol::witness().eps(), "{f}: {e}");
                 continue;
             }
+            Err(e) => panic!("{f}: {e}"),
         };
         let angle = (-45.0f64).to_radians() + f * 270.0f64.to_radians();
         for (v, r) in [(0.0, 5.0), (1.0, 3.0)] {
@@ -868,15 +914,22 @@ fn a_wide_arc_is_cut_where_the_fraction_says() {
                 (got - uncut).abs() < 2e-4 * uncut,
                 "{f}: {got} and not {uncut}"
             ),
-            Err(e) => refused.push(format!("{f} (body): {e}")),
+            Err(LoftError::NotFinished { findings }) => {
+                assert!(!wide_enough_to_read(width), "{f}: {findings:?}");
+                // Past ten times the tolerance the rounding reads as a
+                // crease that turns over between samples.
+                assert!(
+                    findings.as_slice().iter().all(|x| matches!(
+                        x,
+                        ValidationError::SliverDihedral {
+                            check: WedgeCheck::Dihedral | WedgeCheck::SecondOrder,
+                            ..
+                        } | ValidationError::MixedDihedral { .. }
+                    )),
+                    "{f}: {findings:?}"
+                );
+            }
+            Err(e) => panic!("{f}: {e}"),
         }
     }
-    // What is reported and not asserted: which of the fractions near an
-    // end the doors past the match take.
-    assert!(
-        refused.iter().all(|r| r.starts_with("0.0000001")
-            || r.starts_with("0.00001")
-            || r.starts_with("0.99999")),
-        "{refused:#?}"
-    );
 }
