@@ -10619,7 +10619,7 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
                     locus,
                     (t0, t1),
                     (band, true),
-                    |_, why, held: &mut Vec<Option<Indeterminate>>| held.push(in_band(why)),
+                    |_, why: FaceUnread, held: &mut Vec<_>| held.push(why.reading()),
                 )
                 .map(|runs| {
                     runs.into_iter()
@@ -10709,22 +10709,6 @@ pub(in crate::boolean) struct RunSides<T: geom_core::Real> {
     pub(in crate::boolean) across: geom_core::Vec3<T>,
     /// The run along `across`, then against it.
     pub(in crate::boolean) runs: [geom_brep::SharedRun<T>; 2],
-}
-
-/// The reading in band a face left a tangent line's run unread on
-/// ([`touch_reach_of`]): a station placed in band of its boundary, or the
-/// boundary pass meeting the line in band; `None` for any other.
-fn in_band(why: FaceUnread) -> Option<Indeterminate> {
-    use geom_brep::curve_face::BoundaryRefusal;
-    use geom_brep::curve_pair::MeetKind;
-    match why {
-        FaceUnread::Placement(crate::contain::ContainError::Escalated { diag, .. })
-        | FaceUnread::Boundary(
-            BoundaryRefusal::Escalated(diag)
-            | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)),
-        ) => Some(diag),
-        _ => None,
-    }
 }
 
 /// A tangent line's runs through both faces' interiors, each by its two
