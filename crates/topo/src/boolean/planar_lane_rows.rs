@@ -1182,6 +1182,171 @@ fn a_ridge_rising_off_a_face_beside_a_notchs_corner_builds() {
     }
 }
 
+/// A pyramid whose one edge passes a plate's top within the band beside a
+/// corner of its outline. Lengths are in metres, but for the two shifts, in
+/// zero bands.
+struct PyramidOverAPlate {
+    /// The pyramid's apex, and its base counterclockwise about its outward
+    /// normal (four corners to the last bit, so that they lie in one plane).
+    apex: [f64; 3],
+    base: &'static [[f64; 3]],
+    shift: [f64; 3],
+    /// The plate's outline, counterclockwise, each corner with its shift.
+    outline: &'static [[f64; 4]],
+}
+
+/// **Every operation on a pyramid whose edge rises off a plate's top beside a
+/// corner holds the volumes that clipping by half-spaces gives**: the ridge
+/// of three or four faces that meet at a point, and not of a bar.
+///
+/// - `a wedge's corner`: both of the edge's faces cross the top along the
+///   corner's bisector, though the outline has no notch.
+/// - `a reflex edge`: the pyramid's section has a dent there, so the faces'
+///   germs turn the other way about it.
+/// - `a notch's tip`: the corner is reflex, and the apex is the end in band.
+#[test]
+fn a_pyramids_edge_rising_off_a_face_beside_a_corner_builds() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let poses = [
+        (
+            "a wedge's corner",
+            PyramidOverAPlate {
+                apex: [0.017_163_355, 0.309_524_155, 0.499_534_469],
+                base: &[
+                    [-0.098_293_32, 0.005_541_512, 0.560_552_019],
+                    [-0.137_998_176, 0.007_692_579, 0.526_909_558],
+                    [0.0, 0.0, 0.5],
+                ],
+                shift: [-33.0235, -229.3193, 0.4404],
+                outline: &[
+                    [0.0, 0.0, 47.1675, -26.2533],
+                    [0.340_795_676, 0.493_820_116, 47.1675, -26.2533],
+                    [-0.599_081_959, 0.033_178_395, 47.1675, -26.2533],
+                ],
+            },
+            [2.955_239e-4, 0.153_572_888, 3.834_2e-8],
+        ),
+        (
+            "a reflex edge",
+            PyramidOverAPlate {
+                apex: [0.046_256_63, -0.306_529_108, 0.500_479_717],
+                base: &[
+                    [0.0, 0.0, 0.5],
+                    [
+                        -0.019_629_571_969_284_7,
+                        -0.003_205_546_680_996_6,
+                        0.344_501_093_025_413_2,
+                    ],
+                    [
+                        -0.056_619_137_783_085_1,
+                        -0.008_392_413_361_238_0,
+                        0.596_914_377_392_570_4,
+                    ],
+                    [
+                        0.211_084_813_187_934_2,
+                        0.031_721_530_012_721_9,
+                        0.415_575_833_605_841_7,
+                    ],
+                ],
+                shift: [18.904, 85.2501, -0.6087],
+                outline: &[
+                    [0.0, 0.0, 6.4608, -166.7174],
+                    [-0.267_218_491, -0.537_209_715, 6.4608, -166.7174],
+                    [0.419_482_453, -0.428_992_391, 6.4608, -166.7174],
+                ],
+            },
+            [1.378_594_8e-3, 0.169_992_374, 4.010_499e-4],
+        ),
+        (
+            "a notch's tip",
+            PyramidOverAPlate {
+                apex: [0.0, 0.0, 0.5],
+                base: &[
+                    [0.289_815_03, -0.110_032_357, 0.499_641_354],
+                    [0.359_785_842, 0.073_924_908, 0.603_759_418],
+                    [0.232_625_402, -0.261_045_875, 0.616_635_506],
+                ],
+                shift: [-295.7455, 76.3721, 0.3961],
+                outline: &[
+                    [-0.171_141_889, 0.686_083_416, 0.0, 0.0],
+                    [-0.564_697_478, 0.030_929_787, 0.0, 0.0],
+                    [-0.285_043_603, -0.137_060_347, -38.8175, 23.318],
+                    [0.0, 0.0, -4.4215, 80.5773],
+                    [-0.096_708_865, -0.250_194_405, -38.8175, 23.318],
+                    [0.292_527_827, -0.484_011_74, 0.0, 0.0],
+                    [0.686_083_416, 0.171_141_889, 0.0, 0.0],
+                ],
+            },
+            [2.058_358_7e-3, 0.735_241_704, 2.173_5e-8],
+        ),
+    ];
+    for (what, pose, [ours, theirs, common]) in poses {
+        let outline: Vec<_> = pose
+            .outline
+            .iter()
+            .map(|&[x, y, dx, dy]| (x + dx * zero, y + dy * zero))
+            .collect();
+        let plate = prism_z::<f64>(&outline, -0.5, 0.5, tol).body;
+        let [a, b] = [pose.pyramid(), plate]
+            .map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        for (op, got, owed) in [
+            ("union", crate::union(&a, &b, tol), ours + theirs - common),
+            ("subtract", crate::subtract(&a, &b, tol), ours - common),
+            (
+                "the plate less it",
+                crate::subtract(&b, &a, tol),
+                theirs - common,
+            ),
+            ("intersect", crate::intersect(&a, &b, tol), common),
+        ] {
+            let got = held(got);
+            assert!(
+                got.as_ref()
+                    .is_ok_and(|v| *v > 0.0 && (v - owed).abs() < 1e-5),
+                "{what}, {op}: {got:?}, not {owed}"
+            );
+        }
+    }
+}
+
+impl PyramidOverAPlate {
+    fn pyramid(&self) -> Body<f64> {
+        use crate::polyhedron_by_euler_ops::{Faces, topology};
+        use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
+        let (tol, zero) = (Tol::witness(), band().zero());
+        let on = |p: [f64; 3]| core::array::from_fn(|i| p[i] + self.shift[i] * zero);
+        let names = ["b0", "b1", "b2", "b3"];
+        let corners: Vec<(&'static str, [f64; 3])> = core::iter::once(("apex", on(self.apex)))
+            .chain(names.into_iter().zip(self.base.iter().map(|&p| on(p))))
+            .collect();
+        let faces: &Faces = if self.base.len() == 3 {
+            &[
+                ("base", &["b0", "b1", "b2"]),
+                ("0", &["apex", "b1", "b0"]),
+                ("1", &["apex", "b2", "b1"]),
+                ("2", &["apex", "b0", "b2"]),
+            ]
+        } else {
+            &[
+                ("base", &["b0", "b1", "b2", "b3"]),
+                ("0", &["apex", "b1", "b0"]),
+                ("1", &["apex", "b2", "b1"]),
+                ("2", &["apex", "b3", "b2"]),
+                ("3", &["apex", "b0", "b3"]),
+            ]
+        };
+        let at = |name: &str| {
+            let &(_, [x, y, z]) = corners.iter().find(|(n, _)| *n == name).unwrap();
+            Point3::new(x, y, z)
+        };
+        let (built, _) = topology(&corners, faces, &|a, b| line(at(a), at(b)));
+        let mut body = built.body;
+        plane_every_face(&mut body, tol);
+        describe_as_intersections(&mut body, tol);
+        body
+    }
+}
+
 /// A unit brick beside a bar whose ridge goes `long` from `start`, `along`,
 /// with a record that the ridge lies in the brick's top, finished.
 fn with_a_record_of_its_ridge(
