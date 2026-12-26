@@ -66,7 +66,7 @@ impl Wall {
         let (control, ws): (Vec<RVec3>, Vec<f64>) = self.points.iter().copied().unzip();
         let net = patch(ku, kv, &control, &ws);
         let whole = Interval::from_bounds(0.0, 1.0);
-        let chart = Chart::of(&net, whole, whole).unwrap();
+        let chart = Chart::of(&net, whole).unwrap();
         let rule = match &chart {
             Chart::Polynomial(c) => OuterRule::Composite(Box::new(c.integrand())),
             Chart::Rational(q) => OuterRule::Rational(Box::new(q.integrand())),
@@ -286,7 +286,7 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
     let (control, ws): (Vec<RVec3>, Vec<f64>) = both.points.iter().copied().unzip();
     let net = patch(ku, kv, &control, &ws);
     let whole = Interval::from_bounds(0.0, 1.0);
-    let Chart::Rational(q) = Chart::of(&net, whole, whole).unwrap() else {
+    let Chart::Rational(q) = Chart::of(&net, whole).unwrap() else {
         panic!("weights that move are a rational chart");
     };
     let rule = OuterRule::Rational(Box::new(q.integrand()));
@@ -362,11 +362,11 @@ fn a_window_spends_what_the_one_before_said() {
         let sides = [(0.1, 0.9), (0.2, 0.8)];
         let call = |k, held| face(&wall, sides, top, (RoundWindow::at(k), held), 0.0);
         let mut last = call(0, None);
-        assert_eq!(last.held.unwrap().rims.is_some(), whole, "{top}");
+        let rims = |run: &LaneRun| run.held.as_ref().unwrap().rims.is_some();
+        assert_eq!(rims(&last), whole, "{top}");
         let first = last.spent;
         for round in 1..4 {
-            assert!(last.held.unwrap().settled, "fixture: the area is settled");
-            let next = call(round, last.held);
+            let next = call(round, last.held.clone());
             assert_eq!(next.spent, last.next_cost, "{top}, round {round}");
             if whole {
                 assert_eq!(next.bounds.flux.width(), last.bounds.flux.width());
@@ -388,7 +388,7 @@ fn a_try_that_fails_is_charged() {
         let (control, ws): (Vec<RVec3>, Vec<f64>) = wall.points.iter().copied().unzip();
         let net = patch(ku, kv, &control, &ws);
         let whole = Interval::from_bounds(0.0, 1.0);
-        let Chart::Rational(q) = Chart::of(&net, whole, whole).unwrap() else {
+        let Chart::Rational(q) = Chart::of(&net, whole).unwrap() else {
             panic!("weights that move are a rational chart");
         };
         let rule = OuterRule::Rational(Box::new(q.integrand()));
@@ -434,7 +434,7 @@ fn a_chord_that_ends_a_float_from_a_knot_is_read() {
     let (control, ws): (Vec<RVec3>, Vec<f64>) = wall.points.iter().copied().unzip();
     let net = patch(ku, kv, &control, &ws);
     let whole = Interval::from_bounds(0.0, 1.0);
-    let Chart::Rational(q) = Chart::of(&net, whole, whole).unwrap() else {
+    let Chart::Rational(q) = Chart::of(&net, whole).unwrap() else {
         panic!("weights that move are a rational chart");
     };
     let rule = OuterRule::Rational(Box::new(q.integrand()));

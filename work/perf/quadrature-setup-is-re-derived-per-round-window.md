@@ -182,3 +182,10 @@ is a repeat, and it is half of the measure. The bodies are
 Boolean on a spline wall and the measure of its result are slow, and this
 set-up is 5.9 of the 9.8 s of the leaf's measure, asked 12 times for 2
 distinct questions.
+
+## Since `quad/area-refines` (2026-12-26)
+
+A face's area is held between a walk's entries and read once (`FaceArea`), so
+the area pass is out of the set-up. A read that refines the area still builds
+the net's grids again, and the quotient statement of each knot-span cell that
+it touches, neither of them charged: a prepared face would hold those too.

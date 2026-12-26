@@ -52,3 +52,8 @@ change to the patch lanes, and item 3 a new typed refusal that needs a
 row-by-row argument.
 
 Moved from QUADTAIL to QUAD on 2026-11-20, by `git mv`, when QUADTAIL merged into QUAD: QUADTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## Since `quad/area-refines` (2026-12-26)
+
+The sketch's item 2 is in place: an area refines by blocks and no longer at a
+fixed resolution (`props/quad/area_blocks.rs`). No caller's target drives it.

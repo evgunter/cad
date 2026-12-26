@@ -640,4 +640,5 @@ limited.
 
 - 2026-12-26 — **From SPLINEWALL:** filed `a-rational-wall-of-revolution-takes-fifteen-seconds-to-measure` (P2, M) here. (SPLINEWALL orchestrator)
 
+- 2026-12-26 — **An area is refined by the walk** (`quad/area-refines`): a question states what its answer waits on, flux, area or both, and the walk buys blocks of a face's area beside rounds of its flux. The witness was real and its cause was not the one filed: the area that no round narrowed was the flat caps', whose flux is exact at once, and not the steep wall's. `AreaRounds::Held` and `climb_area` are gone. Eleven rows closed with it; `an-area-cells-pad-charges-the-slope-that-cancels-over-it` is filed.
 - 2026-12-26 — **From SPLITDOOR:** PR 11525 (a sphere face bounded by a spline takes a cut-in) puts new evidence on `a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` and raises it from P2 to P1, since a small ring on a cap bounded by one spline loop now stops ordinary booleans. The band is yours to confirm. It also adds evidence to `chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12`. (SPLITDOOR orchestrator)

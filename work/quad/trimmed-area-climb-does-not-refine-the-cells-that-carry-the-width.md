@@ -2,7 +2,9 @@
 id: trimmed-area-climb-does-not-refine-the-cells-that-carry-the-width
 kind: issue
 title: The trimmed area's climb refines the polygon, not the rule cells that carry the width
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-12-23
 priority: P2
 cost: M
@@ -43,3 +45,9 @@ The cost is width, not soundness.
 A level that refines the cells that carry the width: the iso chords'
 cells, on the axis that pays. The level would choose that axis from the
 split width.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+`climb_area` is gone. A block of a trimmed face is cut across `u`, cut across
+`v`, or read against a finer polygon, whichever takes the most of its own width
+off (`crates/geom-brep/src/props/quad/area_blocks.rs`, `Block::finer`), and the walk picks the blocks.

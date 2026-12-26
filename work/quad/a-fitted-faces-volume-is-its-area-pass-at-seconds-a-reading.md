@@ -51,3 +51,12 @@ asks for a one-span face, at an enclosure no wider than today's. The grid
 itself is a decision (O6, `crates/geom-brep/README.md`). A fit with fewer
 knots costs less by as much
 (`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).
+
+## Since `quad/area-refines` (2026-12-26)
+
+The grid of a first reading is what it was, so this stands. Two things to
+build on: a cell's pad is half what it was (`cell_mean_reach`), so 16 cells a
+span would read about as wide as 32 did; and the first reading need not be
+narrow any more, since a question that waits on the area refines it
+(`props/quad/area_blocks.rs`). A coarser first reading is then the cheap way
+out, at the price of a wider `area_pad` beside a volume that did not need it.

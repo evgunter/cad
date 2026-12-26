@@ -41,7 +41,7 @@ use core::fmt;
 
 use geom::Surface;
 use geom_brep::props::quad::{
-    CellRounds, CellsRun, HeldFace, LaneEnd, LaneRun, LaneStop, RoundWindow,
+    CellRounds, CellsRun, FaceArea, HeldFace, LaneEnd, LaneRun, LaneStop, RoundWindow,
 };
 use geom_brep::props::{
     CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
@@ -838,14 +838,17 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 /// resolution is read over the measured surface as a whole, so a face
 /// cut into tiles meets it exactly where the whole face does).
 fn whole_width_len<T: AtRestPolicy>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
+    let (flux, area) = whole_width(runs);
+    geom_brep::props::quad::mean_boundary_displacement(flux, area)
+}
+
+/// The measured surface's summed flux width, about zero, and its area.
+fn whole_width<T: AtRestPolicy>(runs: &[FaceRun<T>]) -> (Interval, Interval) {
     let whole = fold_runs(runs);
     let flux = certified_hi(
         Interval::from_bounds(whole.volume_pad, whole.volume_pad) * Interval::from_bounds(3.0, 3.0),
     );
-    geom_brep::props::quad::mean_boundary_displacement(
-        Interval::from_bounds(-flux, flux),
-        whole.area_bracket(),
-    )
+    (Interval::from_bounds(-flux, flux), whole.area_bracket())
 }
 
 /// **A resolution's stop over the faces as they stand**: [`Stop::Met`]
@@ -881,32 +884,103 @@ fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
     Some(Ok(certificate.ran_out()))
 }
 
-/// **A resolution's walk**: the question's faces refined widest first
-/// ([`walk_set`]) until the measured surface as a whole meets `len`, or
-/// the question can refine no further ([`resolution_stop`]).
+/// How far apart an enclosure's ends stand: a weight that ranks work, and no
+/// bound.
+fn across(read: Interval) -> f64 {
+    certified_hi(read) - certified_lo(read)
+}
+
+/// **What a resolution of `len` waits on** at the faces as they stand;
+/// `None` where they meet it ([`whole_width_len`]).
+///
+/// The length is the flux's width over three times the least area, so either
+/// can keep it unmet. Where it would be unmet at the greatest area too, the
+/// flux has to narrow whatever the area is, and it alone is refined. Else
+/// they are weighed by what each takes off the length: a unit of flux width
+/// its own share, and a unit of area width what lifting the least area does,
+/// half of it in the mean, since the width comes off either end. Where no
+/// area is shown positive no width of flux meets it, and the area is all it
+/// waits on.
+fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Waits> {
+    let (flux, area) = whole_width(runs);
+    let meets = |area| {
+        geom_brep::props::quad::mean_boundary_displacement(flux, area).is_ok_and(|w| w <= len)
+    };
+    if meets(area) {
+        return None;
+    }
+    // from_f64: concrete — an f64 bound, as its point
+    let most = Interval::from_f64(certified_hi(area));
+    if !meets(most) {
+        return Some(Waits::FLUX);
+    }
+    let least = certified_lo(area);
+    Some(if least > 0.0 {
+        Waits {
+            flux: 1.0,
+            area: across(flux) / (2.0 * least),
+            of: None,
+        }
+    } else {
+        Waits {
+            flux: 0.0,
+            area: 1.0,
+            of: None,
+        }
+    })
+}
+
+/// **A resolution's walk**: what the measured surface's length waits on
+/// ([`resolution_waits`]) refined widest first ([`walk_set`]) until the
+/// surface as a whole meets `len`, or the question can refine no further
+/// ([`resolution_stop`]); and where it is met, each rectangle face's extent
+/// asked, as a whole-face caller asks it of the round it accepts, its area
+/// refined where that is what leaves the extent undecided. A sign walk asks
+/// no extent.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &mut SignCertificate<'_, T>,
     len: f64,
 ) -> Result<Stop, MassPropsError> {
-    let met = |runs: &[FaceRun<T>]| whole_width_len(runs).is_ok_and(|width| width <= len);
     let _ = walk_set(&mut [&mut *certificate], |rounds| {
-        if met(rounds[0].runs) {
-            Ask::Decided(())
-        } else {
-            Ask::Refine(vec![true])
+        match resolution_waits(rounds[0].runs, len) {
+            None => Ask::Decided(()),
+            Some(waits) => Ask::Refine(vec![waits]),
         }
     });
     let Some(stop) = resolution_stop(certificate, len, true) else {
         unreachable!("an exhausted resolution reads a stop")
     };
     if matches!(stop, Ok(Stop::Met)) {
-        // Where the surface meets the resolution, each rectangle face's
-        // extent is asked, as a whole-face caller asks it of the round it
-        // accepts; a sign walk asks none.
-        for run in &certificate.runs {
-            run.extent(certificate.band)?;
-        }
+        let mut undecided = Ok(());
+        let _ = walk_set(&mut [&mut *certificate], |rounds| {
+            for run in rounds[0].runs {
+                let Err(source) = run.extent(rounds[0].band) else {
+                    continue;
+                };
+                let narrows = matches!(
+                    &source,
+                    PropsError::Escalated { cause, .. }
+                        if geom_brep::props::quad::refinable(cause)
+                );
+                undecided = Err(MassPropsError::Face {
+                    face: run.face,
+                    source,
+                });
+                return if narrows {
+                    Ask::Refine(vec![Waits {
+                        flux: 0.0,
+                        area: 1.0,
+                        of: Some(run.face),
+                    }])
+                } else {
+                    Ask::Decided(())
+                };
+            }
+            undecided = Ok(());
+            Ask::Decided(())
+        });
+        undecided?;
     }
     stop
 }
@@ -970,7 +1044,7 @@ fn round_hook<T: AtRestPolicy>(
         };
         match read {
             FaceRead::Window(window) => whole(window, None),
-            FaceRead::Resume(window, held) => whole(window, Some(held)),
+            FaceRead::Resume(window, held) => whole(window, Some(held.clone())),
             FaceRead::Zero => match cells(CellRounds::Every(0))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
                 None => whole(RoundWindow::at(0), None),
@@ -978,6 +1052,9 @@ fn round_hook<T: AtRestPolicy>(
             FaceRead::Entered(face) => lane
                 .entered_face_rounds(face, sense, band, RoundWindow::at(0), about, resolution)
                 .map(|run| Some(LaneReading::Whole(run))),
+            FaceRead::Area(held, picks) => lane
+                .cut_face_area(body, surface, loops, band, (held, picks), Some(about))
+                .map(|area| Some(LaneReading::Area(area))),
             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
                 None => unreachable!("a face its lane read per cell reads per cell again"),
@@ -1150,6 +1227,48 @@ impl ClaimRound {
     fn tells(&self) -> bool {
         self.width() <= TOLD_WITHIN * self.read.change
     }
+
+    /// The round as it would read at the least area its enclosure holds,
+    /// asked off the log: it steers the walk and settles nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F63): whether a narrower area could decide a claim, which settles no claim"
+    )]
+    fn at_least_area(&self, claim: Claim<Interval>) -> Self {
+        let read = ClaimReading {
+            change: self.read.least_change,
+            ..self.read
+        };
+        Self {
+            step: geom_core::k_stats::unlogged("F63", || claim.step(read)),
+            read,
+            area: self.area,
+        }
+    }
+
+    /// **What the claim waits on**: the round is to settle it, or, once it is
+    /// known `undetermined`, to tell what it would hold at. Where the round
+    /// would not at the least area it holds, the flux has to narrow whatever
+    /// the area is, and it alone is refined. Else each is worth what it adds
+    /// to the enclosure the claim is read on: a third of the flux's width,
+    /// and ε times the area's.
+    fn waits(&self, claim: Claim<Interval>, undetermined: bool, eps: f64) -> Waits {
+        let least = self.at_least_area(claim);
+        let enough = if undetermined {
+            least.tells()
+        } else {
+            matches!(least.step, settle::Step::Settled(_))
+        };
+        if enough {
+            Waits {
+                flux: 1.0 / 3.0,
+                area: eps,
+                of: None,
+            }
+        } else {
+            Waits::FLUX
+        }
+    }
 }
 
 /// **The narrowest round read since no narrower one could decide the
@@ -1305,16 +1424,22 @@ fn claim_walk<T: AtRestPolicy>(
         let read = match own(&rounds[0]) {
             Some(read) if rounds_here => {
                 if !told.looks_at(&read) {
-                    return Ask::Refine(vec![true]);
+                    let undetermined = told.0.is_some();
+                    return Ask::Refine(vec![read.waits(certified, undetermined, tol.eps())]);
                 }
                 rederived(&rounds[0])
             }
             read => Ok(read),
         };
+        // What it waits on where it settles nothing: to be settled, or told.
+        let waits = [false, true].map(|undetermined| match &read {
+            Ok(Some(read)) => read.waits(certified, undetermined, tol.eps()),
+            _ => Waits::FLUX,
+        });
         match told.take(read) {
             Some(answer) => Ask::Decided(Some(answer)),
             None if told.0.as_ref().is_some_and(ClaimRound::tells) => Ask::Decided(None),
-            None => Ask::Refine(vec![true]),
+            None => Ask::Refine(vec![waits[usize::from(told.0.is_some())]]),
         }
     });
     let refusal = match walked {
@@ -1432,10 +1557,38 @@ impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for ClaimAsked<'_, T> {
 pub(crate) enum Ask<V> {
     /// The set's question is decided: the walk returns this.
     Decided(V),
-    /// Undecided: refine the members marked, one flag per member in the
-    /// set's order. A member left unmarked stands where it is (its own
-    /// question is decided).
-    Refine(Vec<bool>),
+    /// Undecided: refine each member as its own answer waits, one per member
+    /// in the set's order. A member that waits on nothing stands where it is
+    /// (its own question is decided).
+    Refine(Vec<Waits>),
+}
+
+/// **What a question's answer still waits on**: what a unit of width taken
+/// off the flux is worth to it, and one taken off the area, in one measure.
+/// The walk refines what is worth the most for its work, whichever it is
+/// ([`widest_first`]), so no question pays for a narrower area than its
+/// answer needs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Waits {
+    flux: f64,
+    area: f64,
+    /// The one face it waits on, where that is one.
+    of: Option<FaceKey>,
+}
+
+impl Waits {
+    /// Decided: nothing.
+    pub(crate) const NOTHING: Self = Self {
+        flux: 0.0,
+        area: 0.0,
+        of: None,
+    };
+    /// The flux alone, as a volume's sign does.
+    pub(crate) const FLUX: Self = Self {
+        flux: 1.0,
+        area: 0.0,
+        of: None,
+    };
 }
 
 /// **How a set walk ended** ([`walk_set`]).
@@ -1457,8 +1610,8 @@ pub(crate) enum Walked<V> {
 /// **One walk over a set of certificates, each one question**: each
 /// step, `settle` reads every member's enclosure as it stands
 /// ([`Round`], one per member in the set's order) and answers whether the
-/// set's question is decided ([`Ask`]). If not, each member it marked
-/// refines its widest-first batch ([`widest_first`]) within its own
+/// set's question is decided ([`Ask`]). If not, each member whose answer
+/// waits on anything refines its widest-first batch ([`widest_first`]) within its own
 /// budget, each face of the batch taken its next round alone
 /// ([`RoundWindow::at`]) and keeping the narrower of its two enclosures
 /// ([`FaceRun::advance`]); and the walk asks again. A member whose next
@@ -1480,7 +1633,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
     mut settle: impl FnMut(&[Round<'_, 'b, T>]) -> Ask<V>,
 ) -> Walked<V> {
     loop {
-        let wants = {
+        let waits = {
             let rounds: Vec<Round<'_, 'b, T>> = members
                 .iter()
                 .map(|m| Round {
@@ -1492,28 +1645,37 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
                 .collect();
             match settle(&rounds) {
                 Ask::Decided(verdict) => return Walked::Decided(verdict),
-                Ask::Refine(wants) => wants,
+                Ask::Refine(waits) => waits,
             }
         };
         assert_eq!(
-            wants.len(),
+            waits.len(),
             members.len(),
-            "a set walk's question marks one flag per member"
+            "a set walk's question says what each member waits on"
         );
         let mut moved = false;
-        for (member, _) in members.iter_mut().zip(&wants).filter(|(_, want)| **want) {
+        for (member, &waits) in members.iter_mut().zip(&waits) {
+            if waits == Waits::NOTHING {
+                continue;
+            }
+            member.waits = waits;
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
-            moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
-                // Each face about what round 0 read it about.
-                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
-            });
+            moved |= refine_batch(
+                &mut member.runs,
+                &mut member.spend,
+                waits,
+                |_, run, read| {
+                    // Each face about what round 0 read it about.
+                    face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
+                },
+            );
         }
         if !moved {
             let refused = members
                 .iter()
                 .enumerate()
-                .filter(|&(m, _)| wants[m])
+                .filter(|&(m, _)| waits[m] != Waits::NOTHING)
                 .filter_map(|(m, member)| member.held_refusal().map(|refusal| (m, refusal)))
                 .collect();
             return Walked::Exhausted { refused };
@@ -1529,23 +1691,26 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
 fn refine_batch<T: Real>(
     runs: &mut [FaceRun<T>],
     spend: &mut Spend,
+    waits: Waits,
     read: impl Fn(usize, &FaceRun<T>, FaceRead<'_, T>) -> Result<FaceRun<T>, MassPropsError>
     + Send
     + Sync,
 ) -> bool {
-    let (units, slack) = widest_first(runs, *spend);
+    let (units, slack) = widest_first(runs, *spend, waits);
     if units.is_empty() {
         return false;
     }
     let reads = batch_reads(runs, &units, slack);
     let held = &*runs;
     let decided = decide_each(&reads, |(slot, batch)| {
-        geom_brep::props::quad::work_spent_by(|| read(*slot, &held[*slot], batch.read()))
+        geom_brep::props::quad::work_spent_by(|| {
+            read(*slot, &held[*slot], batch.read(&held[*slot]))
+        })
     });
     for ((slot, batch), (run, ran)) in reads.iter().zip(decided) {
         let spent = match &run {
             Ok(run) => run.spent(),
-            Err(_) => batch.charge(&runs[*slot], ran),
+            Err(_) => batch.charge(&runs[*slot], waits, ran),
         };
         spend.spent = spend.spent.saturating_add(spent);
         runs[*slot].advance(run);
@@ -1616,7 +1781,8 @@ pub fn walk_cell_faces(
         if whole_width_len(&runs).is_ok_and(|width| width <= len) {
             break true;
         }
-        let refined = refine_batch(&mut runs, &mut spend, |slot, run, read| {
+        // A reader reads cells alone, so the areas stand at their reading.
+        let refined = refine_batch(&mut runs, &mut spend, Waits::FLUX, |slot, run, read| {
             let FaceRead::Cells(rounds) = read else {
                 unreachable!("a face read per cell reads per cell again")
             };
@@ -1674,55 +1840,81 @@ impl Spend {
     }
 }
 
-/// **One thing a walk can refine** ([`FaceRun::units`]): a face's next
-/// round, where its lane reads it whole, or one knot-span cell's.
+/// **One thing a walk can refine** ([`FaceRun::units`]).
 #[derive(Clone, Copy, Debug)]
 struct Unit {
     /// The face's slot in the walk's runs.
     slot: usize,
-    /// The cell, where the face is read per cell.
-    cell: Option<usize>,
-    /// The round it is refined to.
+    part: Part,
+    /// The round it is refined to; none of a block's.
     round: usize,
-    /// What that round costs and buys.
-    work: FaceWork,
+    /// What it buys the question ([`Waits`]), and its work.
+    gain: f64,
+    cost: usize,
+}
+
+/// What of its face a [`Unit`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    /// The face's next round, where its lane reads it whole.
+    Whole,
+    /// One knot-span cell's next round.
+    Cell(usize),
+    /// One block of the area the face holds ([`FaceArea`]).
+    Block(usize),
+}
+
+impl Unit {
+    /// What it buys for its work ([`geom_brep::props::quad::yield_rank`]).
+    fn yield_per_work(&self) -> f64 {
+        geom_brep::props::quad::yield_rank(self.gain, self.cost)
+    }
 }
 
 /// **A question's next batch, widest first** (`[tolerance.measure]`):
 /// the units it refines ([`Unit`]) and the work the batch leaves of the
 /// question's budget.
 ///
-/// Every unit the walk can refine — a face its lane reads whole, or a
-/// knot-span cell of a face on the rectangle lane — is ranked by what its
-/// next round buys for its cost ([`FaceWork::yield_per_work`]), most
-/// first, and the batch runs down the ranks as
+/// Every unit the walk can refine — a face its lane reads whole, a
+/// knot-span cell of a face on the rectangle lane, or a block of a spline
+/// face's area — is ranked by what it buys the question's answer for its
+/// work ([`Unit::yield_per_work`]), most first; the blocks that buy much less
+/// than the best are left out ([`geom_brep::props::quad::worth_beside`]), so
+/// no question fills a batch with an area it does not need; and the batch
+/// runs down the ranks as
 /// [`geom_brep::props::quad::batch_end`] says: whole ranks, about
 /// doubling the question's work, never past its budget. Empty where
 /// nothing can refine or the best rank does not fit.
-fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend) -> (Vec<Unit>, usize) {
+fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Vec<Unit>, usize) {
     let mut open: Vec<Unit> = runs
         .iter()
         .enumerate()
-        .flat_map(|(slot, run)| run.units(slot))
+        .flat_map(|(slot, run)| run.units(slot, waits))
         .collect();
-    open.sort_by(|a, b| b.work.yield_per_work().total_cmp(&a.work.yield_per_work()));
+    open.sort_by(|a, b| b.yield_per_work().total_cmp(&a.yield_per_work()));
+    let best = open.first().map_or(0.0, Unit::yield_per_work);
+    open.retain(|unit| {
+        !matches!(unit.part, Part::Block(_))
+            || geom_brep::props::quad::worth_beside(unit.yield_per_work(), best)
+    });
     let ranked: Vec<(f64, usize)> = open
         .iter()
-        .map(|unit| (unit.work.yield_per_work(), unit.work.next_cost))
+        .map(|unit| (unit.yield_per_work(), unit.cost))
         .collect();
     let left = spend.left();
     let (end, taken) = geom_brep::props::quad::batch_end(&ranked, spend.spent, left);
     open.truncate(end);
-    open.sort_unstable_by_key(|unit| (unit.slot, unit.cell));
+    open.sort_unstable_by_key(|unit| (unit.slot, unit.part));
     (open, left - taken)
 }
 
-/// **A batch's reads, one per face** (`(slot, read)`): a face its lane
-/// reads whole is read at its unit's round, its window spending its
-/// round's cost and an equal share of what the batch left (a ringed lane
-/// refines past the round asked while a ring stays undecided,
+/// **A batch's reads** (`(slot, read)`), one of a face's flux and one of its
+/// area at most: a face its lane reads whole is read at its unit's round, its
+/// window spending its round's cost and an equal share of what the batch left
+/// (a ringed lane refines past the round asked while a ring stays undecided,
 /// [`RoundWindow`]); a face read per cell is read at the rounds of its
-/// cells in the batch, each other cell standing.
+/// cells in the batch, each other cell standing; and an area at its blocks in
+/// the batch.
 ///
 /// The share is `slack` over the batch's whole-face windows, a function
 /// of the batch's contents alone, so the batch's windows together never
@@ -1733,30 +1925,31 @@ fn batch_reads<T: Real>(
     units: &[Unit],
     slack: usize,
 ) -> Vec<(usize, BatchRead)> {
-    let windows = units.iter().filter(|unit| unit.cell.is_none()).count();
+    let windows = units.iter().filter(|unit| unit.part == Part::Whole).count();
     let share = slack / windows.max(1);
     let mut reads: Vec<(usize, BatchRead)> = Vec::new();
     for unit in units {
-        match unit.cell {
-            None => reads.push((
+        let last = reads.last_mut().filter(|(slot, _)| *slot == unit.slot);
+        match (unit.part, last) {
+            (Part::Whole, _) => reads.push((
                 unit.slot,
                 BatchRead::Window(
-                    RoundWindow::at(unit.round).within(unit.work.next_cost.saturating_add(share)),
-                    runs.get(unit.slot).and_then(FaceRun::held),
+                    RoundWindow::at(unit.round).within(unit.cost.saturating_add(share)),
                 ),
             )),
-            Some(cell) => {
-                if reads.last().is_none_or(|(slot, _)| *slot != unit.slot) {
-                    let FaceState::Cells(cells) = &runs[unit.slot].state else {
-                        unreachable!("a cell's face is read per cell")
-                    };
-                    reads.push((unit.slot, BatchRead::Cells(vec![None; cells.cells.len()])));
-                }
-                let Some((_, BatchRead::Cells(rounds))) = reads.last_mut() else {
-                    unreachable!("the cell's face read was just pushed")
-                };
+            (Part::Cell(cell), Some((_, BatchRead::Cells(rounds)))) => {
                 rounds[cell] = Some(unit.round);
             }
+            (Part::Cell(cell), _) => {
+                let FaceState::Cells(cells) = &runs[unit.slot].state else {
+                    unreachable!("a cell's face is read per cell")
+                };
+                let mut rounds = vec![None; cells.cells.len()];
+                rounds[cell] = Some(unit.round);
+                reads.push((unit.slot, BatchRead::Cells(rounds)));
+            }
+            (Part::Block(block), Some((_, BatchRead::Area(picks)))) => picks.push(block),
+            (Part::Block(block), _) => reads.push((unit.slot, BatchRead::Area(vec![block]))),
         }
     }
     reads
@@ -1765,34 +1958,44 @@ fn batch_reads<T: Real>(
 /// One face's read in a batch ([`batch_reads`]).
 #[derive(Clone, Debug)]
 enum BatchRead {
-    /// The face read whole, over this window, handed the area the face
-    /// holds.
-    Window(RoundWindow, Option<HeldFace>),
+    /// The face read whole, over this window.
+    Window(RoundWindow),
     /// The face's cells at these rounds.
     Cells(Vec<Option<usize>>),
+    /// These blocks of the face's area read finer.
+    Area(Vec<usize>),
 }
 
 impl BatchRead {
-    /// The read as the lane is asked it.
-    fn read<T: Real>(&self) -> FaceRead<'_, T> {
+    /// The read as the lane is asked it of `run`, handed what the face holds.
+    fn read<'r, T: Real>(&'r self, run: &'r FaceRun<T>) -> FaceRead<'r, T> {
         match self {
-            Self::Window(window, None) => FaceRead::Window(*window),
-            Self::Window(window, Some(held)) => FaceRead::Resume(*window, *held),
+            Self::Window(window) => match run.held() {
+                None => FaceRead::Window(*window),
+                Some(held) => FaceRead::Resume(*window, held),
+            },
             Self::Cells(rounds) => FaceRead::Cells(rounds),
+            Self::Area(picks) => match run.area() {
+                Some(area) => FaceRead::Area(area, picks),
+                None => unreachable!("a block's face holds its area"),
+            },
         }
     }
 
     /// What a read that refused outright is charged: the rounds a window
     /// ran (`ran`, [`geom_brep::props::quad::work_spent_by`]), or the
-    /// cells' rounds the batch admitted.
-    fn charge<T: Real>(&self, run: &FaceRun<T>, ran: usize) -> usize {
+    /// parts' work the batch admitted.
+    fn charge<T: Real>(&self, run: &FaceRun<T>, waits: Waits, ran: usize) -> usize {
+        let admitted = |part| match (self, part) {
+            (Self::Cells(rounds), Part::Cell(cell)) => rounds[cell].is_some(),
+            (Self::Area(picks), Part::Block(block)) => picks.contains(&block),
+            _ => false,
+        };
         match self {
             Self::Window(..) => ran,
-            Self::Cells(rounds) => run
-                .units(0)
-                .iter()
-                .filter(|u| u.cell.is_some_and(|c| rounds[c].is_some()))
-                .fold(0usize, |sum, u| sum.saturating_add(u.work.next_cost)),
+            Self::Cells(_) | Self::Area(_) => (run.units(0, waits).iter())
+                .filter(|unit| admitted(unit.part))
+                .fold(0usize, |sum, unit| sum.saturating_add(unit.cost)),
         }
     }
 }
@@ -1857,6 +2060,8 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
     /// What the question the certificate is walked under may spend, and
     /// has spent ([`Self::ask`]).
     spend: Spend,
+    /// What that question's answer waited on when the walk last asked.
+    waits: Waits,
 }
 
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
@@ -1946,6 +2151,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             quad,
             runs,
             spend: Spend::default(),
+            waits: Waits::FLUX,
         }
     }
 
@@ -1986,10 +2192,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 
     /// Why a walk over this certificate stopped refining: [`Stop::Wall`]
-    /// where a face its lane can refine stands, which only the budget
-    /// stops ([`widest_first`]), else [`Stop::Floor`].
+    /// where something the answer waits on could still be refined, which only
+    /// the budget stops ([`widest_first`]), else [`Stop::Floor`].
     fn ran_out(&self) -> Stop {
-        if self.runs.iter().any(|run| !run.units(0).is_empty()) {
+        if (self.runs.iter()).any(|run| !run.units(0, self.waits).is_empty()) {
             Stop::Wall
         } else {
             Stop::Floor
@@ -2604,20 +2810,35 @@ fn rederive_faces<T: geom_core::Certifies>(
                 let sense = face.record().sense;
                 let rerun = match &run.state {
                     _ if !tight => Err(untight()),
-                    FaceState::Quad { taken, held, .. } => lane
-                        .cut_face_rounds(
-                            body,
-                            surface,
-                            sense,
-                            &flat,
-                            band,
-                            tol,
-                            RoundWindow::at(*taken),
-                            *held,
-                            about,
-                            None,
-                        )
-                        .map(|LaneRun { bounds, .. }| (bounds.flux, bounds.area)),
+                    FaceState::Quad {
+                        taken,
+                        area_taken,
+                        held,
+                        ..
+                    } => {
+                        let at = |round| {
+                            lane.cut_face_rounds(
+                                body,
+                                surface,
+                                sense,
+                                &flat,
+                                band,
+                                tol,
+                                RoundWindow::at(round),
+                                held.as_deref().cloned(),
+                                about,
+                                None,
+                            )
+                        };
+                        at(*taken).and_then(|run| {
+                            let area = if taken == area_taken {
+                                run.bounds.area
+                            } else {
+                                at(*area_taken)?.bounds.area
+                            };
+                            Ok((run.bounds.flux, area))
+                        })
+                    }
                     // Each cell again at the round its kept enclosure was
                     // read at.
                     FaceState::Cells(cells) => {
@@ -2638,7 +2859,15 @@ fn rederive_faces<T: geom_core::Certifies>(
                         )
                         .and_then(|read| {
                             let read = read.ok_or_else(untight)?;
-                            let area = read.area.ok_or_else(untight)?;
+                            // The area as the walk read it, or afresh off a
+                            // face that has moved since.
+                            let area = match &cells.area {
+                                Some(area) if area.is_current() => area.enclosure(),
+                                Some(area) => lane
+                                    .cut_face_area(body, surface, &flat, band, (area, &[]), about)?
+                                    .enclosure(),
+                                None => return Err(untight()),
+                            };
                             let flux = read
                                 .cells
                                 .iter()
@@ -2647,7 +2876,7 @@ fn rederive_faces<T: geom_core::Certifies>(
                             Ok((flux, area))
                         })
                     }
-                    FaceState::Closed => {
+                    FaceState::Closed | FaceState::Area(_) => {
                         unreachable!(
                             "a face holding a quadrature enclosure is in a quadrature state"
                         )
@@ -2960,6 +3189,7 @@ impl<T: AtRestPolicy> fmt::Debug for SignCertificate<'_, T> {
             tol: _,
             quad: _,
             spend: _,
+            waits: _,
             runs,
         } = self;
         let VolumeEnclosure {
@@ -3088,6 +3318,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             quad,
             runs,
             spend: _,
+            waits: _,
         } = self;
         KeptSign {
             band,
@@ -3424,7 +3655,7 @@ enum FaceRead<'r, T: Real> {
     Window(RoundWindow),
     /// The rounds of a window on a face that its lane holds something of
     /// from an earlier read ([`HeldFace`]), the face read whole.
-    Resume(RoundWindow, HeldFace),
+    Resume(RoundWindow, &'r HeldFace),
     /// A walk's first reading: every knot-span cell at round 0 where the
     /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
     /// else round 0 whole.
@@ -3434,6 +3665,8 @@ enum FaceRead<'r, T: Real> {
     Entered(&'r EnteredFace<T>),
     /// The rectangle lane's cells at the rounds asked, one slot per cell.
     Cells(&'r [Option<usize>]),
+    /// The blocks named of the area a spline face holds, read finer.
+    Area(&'r FaceArea, &'r [usize]),
 }
 
 /// **A face as check 6 entered it to read its side**
@@ -3538,6 +3771,8 @@ enum LaneReading {
     Whole(LaneRun),
     /// The face read per knot-span cell.
     Cells(CellsRun),
+    /// The face's area alone.
+    Area(FaceArea),
 }
 
 /// **One face's decision, taken on a worker** — what `face_flux`
@@ -3761,6 +3996,7 @@ mod face_walk_composition_tests {
             contribution: FaceFlux::Quadrature { flux, area },
             state: FaceState::Quad {
                 taken: round,
+                area_taken: round,
                 ran: round,
                 stop: FaceStop::Lane(stop),
                 work: FaceWork {
@@ -3768,6 +4004,7 @@ mod face_walk_composition_tests {
                     spent: 1,
                     next_cost: 4,
                     removable: w,
+                    area_removable: 0.0,
                 },
                 held: None,
             },
@@ -3796,7 +4033,7 @@ mod face_walk_composition_tests {
     fn taken(run: &FaceRun<f64>) -> usize {
         match run.state {
             FaceState::Quad { taken, .. } => taken,
-            FaceState::Closed | FaceState::Cells(_) => panic!("a face read whole"),
+            _ => panic!("a face read whole"),
         }
     }
 
@@ -4311,14 +4548,10 @@ mod batch_share_tests {
     fn window(slot: usize, cost: usize) -> Unit {
         Unit {
             slot,
-            cell: None,
+            part: Part::Whole,
             round: 1,
-            work: FaceWork {
-                reading: 1,
-                spent: 1,
-                next_cost: cost,
-                removable: 1.0,
-            },
+            gain: 1.0,
+            cost,
         }
     }
 
@@ -4339,15 +4572,17 @@ mod batch_share_tests {
                     let mut by_slot: Vec<(usize, usize)> = batch_reads::<f64>(&[], units, slack)
                         .into_iter()
                         .map(|(slot, read)| match read {
-                            BatchRead::Window(w, _) => (slot, w.budget),
-                            BatchRead::Cells(_) => panic!("a whole-face unit reads whole"),
+                            BatchRead::Window(w) => (slot, w.budget),
+                            BatchRead::Cells(_) | BatchRead::Area(_) => {
+                                panic!("a whole-face unit reads whole")
+                            }
                         })
                         .collect();
                     by_slot.sort_unstable();
                     by_slot
                 };
                 let admitted = budgets(&units);
-                let rounds: usize = units.iter().map(|u| u.work.next_cost).sum();
+                let rounds: usize = units.iter().map(|u| u.cost).sum();
                 let total: usize = admitted.iter().map(|(_, b)| b).sum();
                 assert!(
                     total <= rounds + slack,
@@ -4391,6 +4626,7 @@ mod continuation_refusal_order_tests {
             },
             state: FaceState::Quad {
                 taken: 0,
+                area_taken: 0,
                 ran: 0,
                 stop: FaceStop::Lane(stop),
                 work: FaceWork {
@@ -4398,6 +4634,7 @@ mod continuation_refusal_order_tests {
                     spent: 1,
                     next_cost: 4,
                     removable: 1.5,
+                    area_removable: 0.0,
                 },
                 held: None,
             },
@@ -4504,7 +4741,7 @@ mod continuation_refusal_order_tests {
             spent: 0,
         };
         let asked = std::sync::Mutex::new(None);
-        let refined = refine_batch(&mut runs, &mut spend, |_, run, read| {
+        let refined = refine_batch(&mut runs, &mut spend, Waits::FLUX, |_, run, read| {
             let FaceRead::Window(window) = read else {
                 panic!("a whole face reads over a window")
             };
@@ -4565,7 +4802,7 @@ mod continuation_refusal_order_tests {
         let walked = walk_set(&mut [&mut decided], |rounds| {
             asked += 1;
             if asked == 1 {
-                Ask::Refine(vec![true])
+                Ask::Refine(vec![Waits::FLUX])
             } else {
                 Ask::Decided(rounds[0].props().enclosure())
             }
@@ -4592,7 +4829,7 @@ mod continuation_refusal_order_tests {
         );
 
         let mut open = certificate(&body, vec![held.clone()]);
-        let walked = walk_set(&mut [&mut open], |_| Ask::<()>::Refine(vec![true]));
+        let walked = walk_set(&mut [&mut open], |_| Ask::<()>::Refine(vec![Waits::FLUX]));
         let Walked::Exhausted { refused } = walked else {
             panic!("a question nothing answers runs out: {walked:?}")
         };
@@ -5465,7 +5702,7 @@ pub fn every_door(
             FaceWalk::Mapped,
             Budget::KERNEL,
         )?;
-        let _ = walk_set(&mut [&mut walked], |_| Ask::<()>::Refine(vec![true]));
+        let _ = walk_set(&mut [&mut walked], |_| Ask::<()>::Refine(vec![Waits::FLUX]));
         let props = walked.props();
         past = Some(walked);
         Ok(DoorOutcome::Span(span(&props)))
@@ -6081,6 +6318,8 @@ enum FaceState {
         /// The round its kept enclosure was taken at — the round
         /// [`rederive`] reads again.
         taken: usize,
+        /// The round its kept area was taken at, where the rounds read it.
+        area_taken: usize,
         /// The last round its lane ran.
         ran: usize,
         /// Why the face would stop after `ran`.
@@ -6090,10 +6329,13 @@ enum FaceState {
         /// What its lane holds of the face across reads
         /// ([`LaneRun::held`]), handed back to every later read of it while
         /// its stored numbers stand ([`FaceRun::reread`]).
-        held: Option<HeldFace>,
+        held: Option<Box<HeldFace>>,
     },
     /// A face on the rectangle lane, refined per knot-span cell.
     Cells(Box<FaceCells>),
+    /// A read of a face's area alone, which [`FaceRun::advance`] merges into
+    /// the run that holds the face's flux.
+    Area(Box<FaceArea>),
 }
 
 /// **A rectangle face's knot-span cells as a walk refines them**
@@ -6107,14 +6349,14 @@ struct FaceCells {
     cells: Vec<Option<CellState>>,
     /// The flux the face adds once.
     rest: Interval,
-    /// The face's area enclosure, read with its first reading; `None` in
-    /// a partial read, which [`FaceRun::advance`] merges into a face that
-    /// holds it.
-    area: Option<Interval>,
+    /// The face's area; `None` in a partial read, which
+    /// [`FaceRun::advance`] merges into a face that holds it.
+    area: Option<FaceArea>,
     /// The face's boundary length (m), over which its extent gate
     /// meters the area ([`FaceRun::extent`]).
     perimeter: f64,
-    /// The work of every cell's round 0: the face's share of the reading.
+    /// The work of every cell's round 0 and of the area's first reading: the
+    /// face's share of the reading.
     reading: usize,
     /// A later read that refused outright: the face stands at the cells
     /// it held ([`FaceStop::Refused`]'s rule).
@@ -6135,7 +6377,9 @@ impl FaceCells {
             .cells
             .iter()
             .flatten()
-            .fold(0usize, |sum, cell| sum.saturating_add(cell.spent));
+            .fold(run.area.as_ref().map_or(0, FaceArea::spent), |sum, cell| {
+                sum.saturating_add(cell.spent)
+            });
         Self {
             cells: run
                 .cells
@@ -6158,16 +6402,13 @@ impl FaceCells {
     /// The face's flux and area enclosures as its cells stand: a partial
     /// read's area is no area, until it is merged.
     fn enclosure(&self) -> (Interval, Interval) {
-        debug_assert!(
-            self.area.is_none() || self.cells.iter().all(Option::is_some),
-            "a face holding its area holds every cell: a partial read is merged before it is summed"
-        );
         let flux = self
             .cells
             .iter()
             .flatten()
             .fold(self.rest, |flux, cell| flux + cell.kept.flux);
-        (flux, self.area.unwrap_or_else(Interval::zero))
+        let area = self.area.as_ref().map(FaceArea::enclosure);
+        (flux, area.unwrap_or_else(Interval::zero))
     }
 
     /// The face's contribution as its cells stand, `carry` added to its
@@ -6193,7 +6434,7 @@ impl FaceCells {
     }
 
     /// Every cell a walk can refine: `(cell, its next round, its work)`.
-    fn open(&self) -> impl Iterator<Item = (usize, usize, FaceWork)> + '_ {
+    fn open(&self) -> impl Iterator<Item = (usize, usize, Step)> + '_ {
         self.cells
             .iter()
             .enumerate()
@@ -6203,11 +6444,9 @@ impl FaceCells {
                 (!cell.last.at_floor()).then_some((
                     c,
                     cell.last.round + 1,
-                    FaceWork {
-                        reading: 0,
-                        spent: cell.last.spent,
-                        next_cost: cell.last.next_cost,
-                        removable: cell.last.removable,
+                    Step {
+                        removes: cell.last.removable,
+                        cost: cell.last.next_cost,
                     },
                 ))
             })
@@ -6224,17 +6463,18 @@ struct FaceWork {
     spent: usize,
     /// The work of the round after `ran`.
     next_cost: usize,
-    /// The part of the last round's flux width that round removes: what
-    /// it buys.
+    /// The parts of the last round's flux width and of its area's that the
+    /// next round removes: what it buys.
     removable: f64,
+    area_removable: f64,
 }
 
-impl FaceWork {
-    /// **What refining the face buys for its cost**
-    /// ([`geom_brep::props::quad::yield_rank`]).
-    fn yield_per_work(self) -> f64 {
-        geom_brep::props::quad::yield_rank(self.removable, self.next_cost)
-    }
+/// One finer read of a part of a face: the width it takes off, of the flux
+/// or of the area, and its work.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Step {
+    removes: f64,
+    cost: usize,
 }
 
 /// **Why a quadrature face would stop after its last round.**
@@ -6254,8 +6494,8 @@ enum FaceStop {
 
 impl<T: Real> FaceRun<T> {
     /// **The one transition**: this face's next window, `run`, in place —
-    /// keeping the narrower enclosure, always, by its flux width, as the
-    /// lane keeps it within one call ([`geom_brep::props::quad::narrower`]),
+    /// keeping the narrower flux and the narrower area, always, as the
+    /// lane keeps its flux within one call ([`geom_brep::props::quad::narrower`]),
     /// so a face walked one round at a time ends where a whole-schedule
     /// call does.
     ///
@@ -6273,11 +6513,24 @@ impl<T: Real> FaceRun<T> {
                 match &mut self.state {
                     FaceState::Quad { stop, .. } => *stop = FaceStop::Refused(refusal),
                     FaceState::Cells(cells) => cells.refused = Some(refusal),
-                    FaceState::Closed => {}
+                    FaceState::Closed | FaceState::Area(_) => {}
                 }
                 return;
             }
         };
+        if let FaceState::Area(read) = run.state {
+            if let FaceFlux::Quadrature { area, .. } = &mut self.contribution {
+                *area = read.enclosure();
+            }
+            match &mut self.state {
+                FaceState::Cells(cells) => cells.area = Some(*read),
+                FaceState::Quad {
+                    held: Some(held), ..
+                } => held.area = *read,
+                _ => unreachable!("an area is read on for a face that holds one"),
+            }
+            return;
+        }
         if let FaceState::Cells(held) = &mut self.state {
             let FaceState::Cells(read) = run.state else {
                 unreachable!("a face read per cell reads per cell again")
@@ -6286,69 +6539,101 @@ impl<T: Real> FaceRun<T> {
             self.contribution = held.contribution(self.about.carry());
             return;
         }
-        let held = core::mem::replace(self, run);
-        if let (FaceState::Quad { work, .. }, FaceState::Quad { work: kept, .. }) =
-            (&mut self.state, &held.state)
-        {
-            work.reading = kept.reading;
-        }
-        let (Some((was, _)), Some((now, _))) =
-            (held.contribution.enclosure(), self.contribution.enclosure())
+        // The area a face holds is no round's.
+        let was = core::mem::replace(self, run);
+        let (
+            FaceState::Quad {
+                taken,
+                area_taken,
+                work,
+                held,
+                ..
+            },
+            FaceState::Quad {
+                taken: was_taken,
+                area_taken: was_area_taken,
+                work: was_work,
+                ..
+            },
+        ) = (&mut self.state, &was.state)
         else {
             return;
         };
-        if !geom_brep::props::quad::narrower(was, now) {
+        work.reading = was_work.reading;
+        let (
+            FaceFlux::Quadrature { flux, area },
+            FaceFlux::Quadrature {
+                flux: was_flux,
+                area: was_area,
+            },
+        ) = (&mut self.contribution, was.contribution)
+        else {
             return;
+        };
+        if geom_brep::props::quad::narrower(was_flux, *flux) {
+            *flux = was_flux;
+            *taken = *was_taken;
         }
-        self.contribution = held.contribution;
-        if let (FaceState::Quad { taken, .. }, FaceState::Quad { taken: kept, .. }) =
-            (&mut self.state, &held.state)
-        {
-            *taken = *kept;
+        if held.is_none() && geom_brep::props::quad::narrower(was_area, *area) {
+            *area = was_area;
+            *area_taken = *was_area_taken;
         }
     }
 
-    /// **The run with nothing held of the face by its lane**, for a face
-    /// whose stored numbers changed under it: the next read reads what was
-    /// held off the face as it stands, and says that it does.
+    /// **The run of a face whose stored numbers changed under it**: what was
+    /// held of the face is marked so, and the next read reads it off the face
+    /// as it stands, and says that it does.
     fn reread(mut self) -> Self {
-        if let FaceState::Quad { held, work, .. } = &mut self.state
-            && let Some(face) = held.take()
-        {
-            work.next_cost = work.next_cost.saturating_add(face.entry);
+        match &mut self.state {
+            FaceState::Quad { held, work, .. } => {
+                if let Some(face) = held.take() {
+                    work.next_cost = work.next_cost.saturating_add(face.entry);
+                    *held = Some(Box::new(face.moved()));
+                }
+            }
+            FaceState::Cells(cells) => cells.area = cells.area.take().map(FaceArea::moved),
+            FaceState::Closed | FaceState::Area(_) => {}
         }
         self
     }
 
     /// What the face's lane holds of it across reads, if it holds anything.
-    fn held(&self) -> Option<HeldFace> {
+    fn held(&self) -> Option<&HeldFace> {
         match &self.state {
-            FaceState::Quad { held, .. } => *held,
-            FaceState::Cells(_) | FaceState::Closed => None,
+            FaceState::Quad { held, .. } => held.as_deref(),
+            FaceState::Cells(_) | FaceState::Closed | FaceState::Area(_) => None,
+        }
+    }
+
+    /// The area the face holds apart from its flux's rounds, on every spline
+    /// lane; `None` for a face whose rounds read its area with its flux, and
+    /// for a closed form.
+    fn area(&self) -> Option<&FaceArea> {
+        match &self.state {
+            FaceState::Quad { held, .. } => held.as_ref().map(|held| &held.area),
+            FaceState::Cells(cells) => cells.area.as_ref(),
+            FaceState::Closed | FaceState::Area(_) => None,
         }
     }
 
     /// **The face's extent gate where a resolution is met**
     /// (`geom_brep::QuadRead::FaceExtent`, [`geom_brep::props::quad::cell_face_extent`]):
-    /// a rectangle face's area, read with its reading, metered over its
+    /// a rectangle face's area as it stands, metered over its
     /// boundary. A one-cell lane's face asks it of a round it accepts,
     /// which no walk does (`work/quad/no-walk-asks-the-face-extent-gate.md`).
-    fn extent(&self, band: Band) -> Result<(), MassPropsError>
+    fn extent(&self, band: Band) -> Result<(), PropsError>
     where
         T: Decide,
     {
         match &self.state {
-            FaceState::Cells(cells) => match cells.area {
-                Some(area) => {
-                    geom_brep::props::quad::cell_face_extent::<T>(area, cells.perimeter, band)
-                        .map_err(|source| MassPropsError::Face {
-                            face: self.face,
-                            source,
-                        })
-                }
-                None => Ok(()),
-            },
-            FaceState::Quad { .. } | FaceState::Closed => Ok(()),
+            FaceState::Cells(cells) => cells.area.as_ref().map_or(Ok(()), |area| {
+                geom_brep::props::quad::cell_face_extent::<T>(
+                    area.enclosure(),
+                    cells.perimeter,
+                    band,
+                )
+            }),
+            _ => Ok(()),
         }
     }
 
@@ -6358,12 +6643,12 @@ impl<T: Real> FaceRun<T> {
         match &self.state {
             FaceState::Quad { work, .. } => work.reading,
             FaceState::Cells(cells) => cells.reading,
-            FaceState::Closed => 0,
+            FaceState::Closed | FaceState::Area(_) => 0,
         }
     }
 
     /// The work the read that minted this run spent: a window's rounds,
-    /// or the cells a per-cell read read.
+    /// the cells a per-cell read read, or an area's blocks.
     fn spent(&self) -> usize {
         match &self.state {
             FaceState::Quad { work, .. } => work.spent,
@@ -6372,36 +6657,68 @@ impl<T: Real> FaceRun<T> {
                 .iter()
                 .flatten()
                 .fold(0usize, |sum, cell| sum.saturating_add(cell.last.spent)),
+            FaceState::Area(area) => area.spent(),
             FaceState::Closed => 0,
         }
     }
 
-    /// **Everything of this face a walk can refine** ([`Unit`]): its next
-    /// round where its lane reads it whole, or each of its knot-span cells
-    /// that can refine.
-    fn units(&self, slot: usize) -> Vec<Unit> {
-        match &self.state {
-            FaceState::Quad { work, .. } => self
-                .next_round()
-                .map(|round| Unit {
-                    slot,
-                    cell: None,
-                    round,
-                    work: *work,
-                })
-                .into_iter()
-                .collect(),
-            FaceState::Cells(cells) => cells
-                .open()
-                .map(|(cell, round, work)| Unit {
-                    slot,
-                    cell: Some(cell),
-                    round,
-                    work,
-                })
-                .collect(),
-            FaceState::Closed => Vec::new(),
+    /// **Everything of this face that a question's answer waits on and a walk
+    /// can refine** ([`Unit`]): of the flux, its next round where its lane
+    /// reads it whole, or each of its knot-span cells that can refine; and of
+    /// the area, each of its blocks that can, or the same next round where the
+    /// round reads the area with the flux.
+    fn units(&self, slot: usize, waits: Waits) -> Vec<Unit> {
+        if self.refused().is_some() || waits.of.is_some_and(|face| face != self.face) {
+            return Vec::new();
         }
+        let mut units = Vec::new();
+        let mut open = |part, round, gain: f64, cost| {
+            if gain.is_nan() || gain > 0.0 {
+                units.push(Unit {
+                    slot,
+                    part,
+                    round,
+                    gain,
+                    cost,
+                });
+            }
+        };
+        match &self.state {
+            FaceState::Quad {
+                work, held, ran, ..
+            } => {
+                // A round that reads the area with the flux can be worth it for
+                // the area alone, the flux at its floor.
+                let area = match (held, self.contribution.enclosure()) {
+                    (None, Some((_, area))) => {
+                        let floor =
+                            geom_brep::props::quad::at_floor(work.area_removable, across(area));
+                        if floor { 0.0 } else { work.area_removable }
+                    }
+                    _ => 0.0,
+                };
+                let of_area = waits.area * area;
+                if let Some(round) = self.next_round() {
+                    let gain = waits.flux * work.removable + of_area;
+                    open(Part::Whole, round, gain, work.next_cost);
+                } else if of_area > 0.0 {
+                    open(Part::Whole, ran + 1, of_area, work.next_cost);
+                }
+            }
+            FaceState::Cells(cells) => {
+                for (cell, round, step) in cells.open() {
+                    let gain = waits.flux * step.removes;
+                    open(Part::Cell(cell), round, gain, step.cost);
+                }
+            }
+            FaceState::Closed | FaceState::Area(_) => {}
+        }
+        if waits.area > 0.0 {
+            for (block, removes, cost) in self.area().into_iter().flat_map(FaceArea::open) {
+                open(Part::Block(block), 0, waits.area * removes, cost);
+            }
+        }
+        units
     }
 
     /// The refusal a later round of this face met, where one stopped it.
@@ -8155,6 +8472,14 @@ fn face_flux_about<T: Decide>(
                 None
             };
             match quad_out {
+                Some(LaneReading::Area(area)) => {
+                    let read = FaceFlux::Quadrature {
+                        flux: Interval::zero(),
+                        area: area.enclosure(),
+                    };
+                    state = FaceState::Area(Box::new(area));
+                    read
+                }
                 Some(LaneReading::Cells(run)) => {
                     let cells = FaceCells::of(run);
                     let read = cells.contribution(None);
@@ -8169,10 +8494,12 @@ fn face_flux_about<T: Decide>(
                     spent,
                     next_cost,
                     removable,
+                    area_removable,
                     held,
                 })) => {
                     state = FaceState::Quad {
                         taken: round,
+                        area_taken: round,
                         ran: rounds.saturating_sub(1),
                         stop: FaceStop::Lane(match end {
                             LaneEnd::Accepted(LaneStop::Floor) | LaneEnd::Floor => LaneStop::Floor,
@@ -8185,8 +8512,9 @@ fn face_flux_about<T: Decide>(
                             spent,
                             next_cost,
                             removable,
+                            area_removable,
                         },
-                        held,
+                        held: held.map(Box::new),
                     };
                     FaceFlux::Quadrature {
                         flux: bounds.flux,
@@ -9367,7 +9695,11 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
         if read.iter().all(Option::is_some) {
             Ask::Decided(())
         } else {
-            Ask::Refine(read.iter().map(Option::is_none).collect())
+            let waits = |read: &Option<_>| match read {
+                None => Waits::FLUX,
+                Some(_) => Waits::NOTHING,
+            };
+            Ask::Refine(read.iter().map(waits).collect())
         }
     });
     let held: Vec<Option<MassPropsError>> = match walked {
@@ -9657,6 +9989,16 @@ pub struct QuadLane<T: geom_core::Certifies> {
         CellRounds<'_>,
         Option<Point3<Interval>>,
     ) -> Result<Option<CellsRun>, PropsError>,
+    /// The same face's area read finer, where its lane holds it in blocks —
+    /// `quad_lane::cut_face_area` (`wiring_rows` pins the pointer).
+    cut_face_area: fn(
+        &Body<T>,
+        &Surface<T>,
+        &[FlatLoop<T>],
+        Band,
+        (&FaceArea, &[usize]),
+        Option<Point3<Interval>>,
+    ) -> Result<FaceArea, PropsError>,
     /// One closed-form face's flux about a centre and its area,
     /// re-derived in interval arithmetic over its stored geometry —
     /// `quad_lane::closed_form` (`wiring_rows` pins the pointer). The
@@ -9717,6 +10059,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
         Self {
             cut_face_rounds: quad_lane::cut_face_rounds::<T>,
             cut_face_cells: quad_lane::cut_face_cells::<T>,
+            cut_face_area: quad_lane::cut_face_area::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
             lift_edge: quad_lane::certified_edge::<T>,
@@ -9798,6 +10141,17 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         rounds: CellRounds<'_>,
         about: Option<Point3<Interval>>,
     ) -> Result<Option<CellsRun>, PropsError>;
+
+    /// The same face's area read finer (`quad_lane::cut_face_area`).
+    fn cut_face_area(
+        self,
+        body: &Body<T>,
+        surface: &Surface<T>,
+        loops: &[FlatLoop<T>],
+        band: Band,
+        held: (&FaceArea, &[usize]),
+        about: Option<Point3<Interval>>,
+    ) -> Result<FaceArea, PropsError>;
 
     /// [`rederive`].
     fn rederive(
@@ -9904,6 +10258,18 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         (self.cut_face_cells)(body, surface, same_sense, loops, band, tol, rounds, about)
     }
 
+    fn cut_face_area(
+        self,
+        body: &Body<T>,
+        surface: &Surface<T>,
+        loops: &[FlatLoop<T>],
+        band: Band,
+        held: (&FaceArea, &[usize]),
+        about: Option<Point3<Interval>>,
+    ) -> Result<FaceArea, PropsError> {
+        (self.cut_face_area)(body, surface, loops, band, held, about)
+    }
+
     fn rederive(
         self,
         body: &Body<T>,
@@ -10007,6 +10373,18 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _rounds: CellRounds<'_>,
         _about: Option<Point3<Interval>>,
     ) -> Result<Option<CellsRun>, PropsError> {
+        match self {}
+    }
+
+    fn cut_face_area(
+        self,
+        _body: &Body<T>,
+        _surface: &Surface<T>,
+        _loops: &[FlatLoop<T>],
+        _band: Band,
+        _held: (&FaceArea, &[usize]),
+        _about: Option<Point3<Interval>>,
+    ) -> Result<FaceArea, PropsError> {
         match self {}
     }
 
@@ -10305,7 +10683,8 @@ mod wiring_rows {
     use super::{AtRestPolicy, DraftDoor, QuadLane, ShellDoor, quad_lane};
 
     /// `Ok(())` when the quadrature door holds
-    /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form`,
+    /// `quad_lane::cut_face_rounds`, `quad_lane::cut_face_area`,
+    /// `quad_lane::closed_form`,
     /// `quad_lane::material_sign`, `quad_lane::torus_cover` and
     /// `quad_lane::entered_face_rounds`;
     /// otherwise the name of the field that moved.
@@ -10323,6 +10702,12 @@ mod wiring_rows {
             quad_lane::cut_face_cells::<T> as fn(_, _, _, _, _, _, _, _) -> _,
         ) {
             return Err("cut_face_cells is not `quad_lane::cut_face_cells`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().cut_face_area,
+            quad_lane::cut_face_area::<T> as fn(_, _, _, _, _, _) -> _,
+        ) {
+            return Err("cut_face_area is not `quad_lane::cut_face_area`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().closed_form,
@@ -13168,7 +13553,7 @@ mod face_list_door_tests {
                             if positive {
                                 Ask::Decided(())
                             } else {
-                                Ask::Refine(vec![true])
+                                Ask::Refine(vec![Waits::FLUX])
                             }
                         },),
                         Walked::Decided(())
@@ -13902,7 +14287,8 @@ mod shell_reference_rows {
                 .unwrap();
         let there = crate::transform_rigid(&body, &motion).unwrap();
         let runs = walked(&body);
-        let held = |runs: &[FaceRun<f64>]| runs.iter().filter(|run| run.held().is_some()).count();
+        let current = |run: &&FaceRun<f64>| run.held().is_some_and(|held| held.area.is_current());
+        let held = |runs: &[FaceRun<f64>]| runs.iter().filter(current).count();
         assert!(held(&runs) >= 2, "fixture: the wall's faces hold something");
         let kept = KeptSign {
             band,

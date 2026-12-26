@@ -48,3 +48,11 @@ in metres, refuses past the tolerance, and adds the rest to the envelope
 
 One answer on every side and both charts: a corner whose whole bracket is
 further off the chart than its edges' envelopes explain is refused by name.
+
+## Since `quad/area-refines` (2026-12-26)
+
+The area is read over the part of the trim box on the chart, so its rational
+refusals no longer come from a missing block. A rational chart with a corner
+off it by more than its rounding refuses by name, on every side
+(`first_area`, `props/quad/trimmed.rs`): the two `u` cells of the rational rows
+above now refuse too. The polynomial chart's cells were not measured again.

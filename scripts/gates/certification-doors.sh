@@ -214,6 +214,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/bernstein.rs
   crates/geom-brep/src/props/bracket.rs
   crates/geom-brep/src/props/quad/area.rs
+  crates/geom-brep/src/props/quad/area_blocks.rs
   crates/geom-brep/src/props/quad/cells.rs
   crates/geom-brep/src/props/quad/cover.rs
   crates/geom-brep/src/props/quad/green.rs

@@ -2,7 +2,9 @@
 id: area-climb-rows-leave-the-build-charge-and-the-width-model-unguarded
 kind: issue
 title: No row fails when the area climb's build charge is dropped, or when its narrowing model is loosened
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-12-23
 priority: P3
 cost: E
@@ -40,3 +42,9 @@ A face whose climb the build charge alone ends, or a statement in
 `climb_area` that no face is one; a face whose verdict turns on each
 detail of `halved`, or the detail dropped; and the held level read
 through `level_pieces`.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+`climb_area`, `polygon_build_work`, `halved` and the held level are gone, so
+nothing is left to guard. A block's price holds its polygon's pieces
+(`W_POLYGON_PIECE`), and what ends a walk is the walk's own budget.

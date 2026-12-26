@@ -8,16 +8,16 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
-    boundary_chord_perimeter_lo, debug_assert_area_gauge,
+    PERIMETER_CHORDS_PER_SPAN, boundary_chord_perimeter_lo, debug_assert_area_gauge,
 };
+use super::area_blocks::{AreaSource, Density, FaceArea};
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, advance_block, cell_count, cell_midpoint,
     knot_aligned_cuts, remainder_cell_u, remainder_cell_v, round_cuts, span_cell_cuts, span_cells,
 };
 use super::net::{
     Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, RVec3, clipped_spans, grid_slice,
-    grid_slice_at, newton_cotes_weights, norm, range_spans, widen,
+    grid_slice_at, newton_cotes_weights, range_spans, widen,
 };
 use super::run::{CellLane, CellRead, CellRounds, CellsRun, face_extent};
 use crate::props::PropsError;
@@ -72,11 +72,10 @@ impl Ladder {
 type LadderSlice<'g> = [Option<GridSlice<'g>>; 3];
 
 /// **One composite column**: the homogeneous ladder's slice and the
-/// weight ladder's, the one u collapse every cell of the column reads,
-/// flux and area alike.
+/// weight's, the one u collapse every cell of the column reads.
 struct ColumnSlice<'g> {
     a: LadderSlice<'g>,
-    w: LadderSlice<'g>,
+    w: Option<GridSlice<'g>>,
 }
 
 impl Ladder {
@@ -85,31 +84,17 @@ impl Ladder {
         self.grids().map(|g| grid_slice(g, u))
     }
 
-    /// The base grid's slice alone, its derivatives left unread.
-    fn slice_base(&self, u: Collapse<'_>) -> LadderSlice<'_> {
-        [grid_slice(Some(&self.a), u), None, None]
-    }
-
     /// The ladder's three grids, `None` where its degree ran out.
     fn grids(&self) -> [Option<&PatchGrid>; 3] {
         [Some(&self.a), self.au.as_ref(), self.av.as_ref()]
     }
 
-    /// This ladder's and the weight ladder's slices at one u collapse:
-    /// the area column, which reads the weight's derivatives.
-    fn column<'g>(&'g self, w: &'g Self, u: Collapse<'_>) -> ColumnSlice<'g> {
-        ColumnSlice {
-            a: self.slice(u),
-            w: w.slice(u),
-        }
-    }
-
-    /// The flux column: the weight ladder's base grid alone, the only
-    /// one the flux reads.
+    /// This ladder's and the weight's slices at one u collapse. The flux
+    /// reads no derivative of the weight.
     fn flux_column<'g>(&'g self, w: &'g Self, u: Collapse<'_>) -> ColumnSlice<'g> {
         ColumnSlice {
             a: self.slice(u),
-            w: w.slice_base(u),
+            w: grid_slice(Some(&w.a), u),
         }
     }
 }
@@ -123,23 +108,7 @@ impl ColumnSlice<'_> {
 
     /// The weight at one v collapse.
     fn weight(&self, v: Collapse<'_>) -> Interval {
-        grid_slice_at(self.w[0].as_ref(), v)[0]
-    }
-
-    /// The numerator of `S_u×S_v`,
-    /// `w·(A_u×A_v) − w_v·(A_u×A) − w_u·(A×A_v)`, which sits over `w³`
-    /// ([`rational_patch`] docs), at one v collapse of a column.
-    fn cross_num(&self, v: Collapse<'_>) -> RVec3 {
-        let [a, au, av] = Self::at(&self.a, v);
-        let [w0, wu, wv] = Self::at(&self.w, v).map(|g| g[0]);
-        let base = cross(&au, &av);
-        let ta = cross(&au, &a);
-        let tb = cross(&a, &av);
-        [
-            w0 * base[0] - wv * ta[0] - wu * tb[0],
-            w0 * base[1] - wv * ta[1] - wu * tb[1],
-            w0 * base[2] - wv * ta[2] - wu * tb[2],
-        ]
+        grid_slice_at(self.w.as_ref(), v)[0]
     }
 
     /// `N/w³` at one v collapse of a column — the composite rule's
@@ -308,9 +277,9 @@ pub(super) fn round_cost(
 /// 1 m × 2 m half cylinder, TWO spans            1.118e-10  exact-v    certifies
 /// 5 m C0-kink extruded wall                     exact      exact-v    certifies
 /// 1 km quarter cylinder                         3.298e-8   exact-v    certifies (31×)
-/// warped bilinear, weights 1e-1/1e1             9.882e-6   composite  STOPS SHORT
+/// warped bilinear, weights 1e-1/1e1             4.549e-5   composite  STOPS SHORT
 /// Möbius quarter cylinder, weight ratio 100     1.452e-8   exact-v    certifies (71×)
-/// bilinear square, weights 1e-3/1e3             6.358e+5   composite  STOPS SHORT
+/// bilinear square, weights 1e-3/1e3             2.209e21   composite  STOPS SHORT
 /// ```
 ///
 /// \* Convergence is never the small end's problem — its width scales
@@ -327,12 +296,12 @@ pub(super) fn round_cost(
 /// The last row is the extreme of the weight spread: at 1e-3/1e3 the
 /// area element itself ranges over ten orders across the square, so
 /// its hull per block and the flux's `f_dd` hulls are genuinely that
-/// wide. What keeps the area from straddling zero — and so from
-/// leaving a plain unit square's extent undecided — is that
-/// the rule intersects the pad with the block's hull of `g`, whose
-/// lower end is a magnitude and cannot be negative. The face therefore
-/// certifies a positive extent and stops at the wall with a width. The
-/// width is useless; saying so is the point.
+/// wide. The width is over the least area that the face's first reading
+/// holds, which this door reads once; `topo`'s walk refines the area where
+/// that is what its question waits on ([`FaceArea`]). What keeps the area
+/// from straddling zero is that each cell's is held to the block's hull of
+/// `g`, whose lower end is a magnitude and cannot be negative. The width is
+/// useless; saying so is the point.
 ///
 /// A carrier that stops short says where ([`LaneEnd`](super::run::LaneEnd)) and hands back
 /// its narrowest enclosure. The next levers, in order, are a
@@ -436,55 +405,34 @@ pub(super) fn rational_patch<T: Decide, R>(
     let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
     let blocks = measure.block_hulls(&cells_u, &cells_v)?;
 
-    // AREA: the shared [`area_midpoint_taylor`] rule with this lane's
-    // quotient integrand `g = |S_u×S_v|`, its hull the area element's
-    // norm range and its pad
-    //
-    //     G_d ⊇ sup |∂_d g| ≤ sup |∂_d(S_u×S_v)|
-    //
-    // (`| ∂_d |c| | ≤ |∂_d c|` — the magnitude is 1-Lipschitz), both
-    // read off the statement on the hull block holding the cell: a bound
-    // over a superset holds on every sub-cell, and one reading per block
-    // rather than per cell keeps the statement's restrictions off the
-    // area grid's cell count.
-    // The area pass, read only by a read of every cell
-    // ([`CellsRun::area`]): a walk refining some cells keeps the area its
-    // first reading read.
-    let area_of = || -> Result<Interval, PropsError> {
-        let area_blocks = measure.area_bounds(&cells_u, &cells_v)?;
-        // One u collapse per area column: the pass walks `u` outermost,
-        // and each column's cells `v` upward, so the blocks advance in
-        // step.
-        let mut column: Option<(f64, ColumnSlice<'_>)> = None;
-        let (mut bu, mut bv) = (0usize, 0usize);
-        area_midpoint_taylor(
+    // The area, read apart from the flux's rounds ([`AreaSource`]).
+    let source = AreaSource {
+        density: Density::rational(
+            net,
             rect,
-            AREA_CELLS_PER_SPAN,
-            boundary_defect,
-            (knots_u, knots_v),
-            |b| {
-                if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
-                    column = Some((b.umid, a.column(&w, Collapse::At(b.umid))));
-                    bv = 0;
-                }
-                let Some((_, sl)) = column.as_ref() else {
-                    unreachable!("the column was just sliced")
-                };
-                let vm = Collapse::At(b.vmid);
-                let cm = sl.cross_num(vm);
-                let wm = sl.weight(vm);
-                let g_mid = norm(cm) / wm.powi(3);
-                advance_block(&mut bu, b.u.start(), &edges_u);
-                advance_block(&mut bv, b.v.start(), &edges_v);
-                let (g_u, g_v, g_hull) = area_blocks[bu * nbv + bv];
-                Ok(AreaCell {
-                    g_mid,
-                    g_u,
-                    g_v,
-                    g_hull,
-                })
-            },
+            [
+                Some(&a.a),
+                a.au.as_ref(),
+                a.av.as_ref(),
+                Some(&w.a),
+                w.au.as_ref(),
+                w.av.as_ref(),
+            ],
         )
+        .measured_by(&measure),
+        region: None,
+        pieces: 0,
+        rest: boundary_defect,
+    };
+    let area_of = |held: Option<(&FaceArea, &[usize])>| {
+        let area = source.read_from(held)?;
+        if !area.enclosure().is_certified() {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a rational patch enclosure refused (a weight hull straddling zero, or a \
+                       non-finite net) — refusing rather than answering wide",
+            });
+        }
+        Ok(area)
     };
 
     // **The `w`-uniform-in-v arm.** With the weights constant along v
@@ -660,22 +608,10 @@ pub(super) fn rational_patch<T: Decide, R>(
                 }
             }
         }
-        let area = if cells.iter().all(Option::is_some) {
-            let area = area_of()?;
-            if !area.is_certified() {
-                return Err(PropsError::QuadratureUnsupported {
-                    what: "a rational patch enclosure refused (a weight hull straddling \
-                           zero, or a non-finite net) — refusing rather than answering wide",
-                });
-            }
-            Some(area)
-        } else {
-            None
-        };
         Ok(CellsRun {
             cells,
             rest,
-            area,
+            area: None,
             perimeter,
         })
     };
@@ -686,6 +622,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     };
     drive(&CellLane {
         read: &read,
+        area: &area_of,
         cost: &cost,
         gate: &gate,
     })
@@ -700,9 +637,12 @@ mod tests {
 
     use super::super::cells::REFINED_PIECES_PER_SPAN;
     use super::super::net::knots_inside;
-    use super::super::patch::{nurbs_patch_face, nurbs_patch_face_rounds};
+    use super::super::patch::{
+        nurbs_patch_face, nurbs_patch_face_area, nurbs_patch_face_cells, nurbs_patch_face_rounds,
+    };
     use super::super::run::{
-        FaceCutBounds, LaneEnd, LaneRun, RoundWindow, mean_boundary_displacement,
+        FaceCutBounds, KERNEL_QUESTION_WORK, LaneEnd, LaneRun, RoundWindow,
+        mean_boundary_displacement,
     };
     use crate::props::bracket::mid;
     use crate::props::quad::test_target::{self, bounds_of, encloses, patch, to_target};
@@ -1089,16 +1029,21 @@ mod tests {
     /// each point is its enclosure over the weight the net states, so the
     /// net's own rounding is in its points.
     fn raised_quarter_cylinder(p: usize, q: usize) -> Carrier {
+        raised_by(p, q, [1.0, 1.25, 0.875])
+    }
+
+    /// [`raised_quarter_cylinder`], by factors whose coefficients are
+    /// `factor`'s in turn.
+    fn raised_by(p: usize, q: usize, factor: [f64; 3]) -> Carrier {
         use geom_core::spline::derivative::row_product;
         let mul = |a: &[Interval], b: &[Interval]| row_product(a, b).unwrap();
         let s = pt(0.5).sqrt();
         let (one, zero) = (pt(1.0), pt(0.0));
         let arc = [[one, s, zero], [zero, s, one], [one, s, one]];
         // The factor's coefficients vary, so no elevation alone gives it.
-        let factor = |n: usize| -> Vec<Interval> {
-            (0..=n).map(|i| pt([1.0, 1.25, 0.875][i % 3])).collect()
-        };
-        let (gu, gv) = (factor(p - 2), factor(q - 1));
+        let coefficients =
+            |n: usize| -> Vec<Interval> { (0..=n).map(|i| pt(factor[i % 3])).collect() };
+        let (gu, gv) = (coefficients(p - 2), coefficients(q - 1));
         let [x, y, wu] = arc.map(|r| mul(&r, &gu));
         let (z, wv) = (mul(&[zero, pt(2.0)], &gv), mul(&[one, one], &gv));
         let (mut net, mut weights) = (Vec::new(), Vec::new());
@@ -1143,6 +1088,71 @@ mod tests {
                 encloses(x, truth, &format!("({p}, {q}) {what}"));
                 assert!(x.hi() - x.lo() < 0.2, "({p}, {q}) {what}: {x:?}");
             }
+        }
+    }
+
+    /// **A steep wall's area narrows as it is refined, and holds the closed
+    /// form at every reading.** The unit square under weights a thousand and
+    /// a thousandth at its corners in turn, which moves no point of it, and
+    /// whose density runs over ten orders: the first reading puts its area
+    /// anywhere up to thousands of times the true one, and each step
+    /// refines the blocks that hold the width. Beside it the quarter cylinder
+    /// raised by factors whose coefficients stand 20 000 times apart. Each
+    /// area is known to a fiftieth within a tenth of a question's constant.
+    ///
+    /// Red where a step leaves the area as wide as it was, and where a
+    /// block's pads miss what they bound.
+    #[test]
+    fn a_steep_walls_area_narrows_as_it_is_refined() {
+        let line = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let corners = [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]];
+        let square = corners.map(|[x, y]| [pt(x), pt(y), pt(1.0)]).to_vec();
+        let (_, ku, kv, wall, weights) = raised_by(5, 1, [1.0, 200.0, 0.01]);
+        for (name, (ku, kv), control, weights, truth, wide) in [
+            (
+                "square",
+                (&line, &line),
+                &square,
+                &vec![1e-3, 1e3, 1e3, 1e-3],
+                1.0,
+                1e3,
+            ),
+            (
+                "cylinder",
+                (&ku, &kv),
+                &wall,
+                &weights,
+                core::f64::consts::PI,
+                1.0,
+            ),
+        ] {
+            let net = patch(ku, kv, control, weights);
+            let rect = (0.0, 1.0, 0.0, 1.0);
+            let band = Band::linear(Tol::witness()).unwrap();
+            let every = CellRounds::Every(0);
+            let cells = nurbs_patch_face_cells::<f64>(&net, rect, 7.0, 0.0, band, every).unwrap();
+            let mut area = cells.area.unwrap();
+            let budget = KERNEL_QUESTION_WORK / 10;
+            let (mut read, mut spent) = (area.enclosure(), 0);
+            assert!(read.hi() > wide * truth, "fixture, {name}: {read:?}");
+            while read.width() > 0.02 * truth {
+                encloses(read, truth, &format!("{name}, {} blocks", area.blocks()));
+                let picks = area.batch(budget - spent);
+                assert!(
+                    !picks.is_empty(),
+                    "{name}: stuck at {read:?}, {spent} spent"
+                );
+                area = nurbs_patch_face_area(&net, rect, 0.0, &area, &picks).unwrap();
+                spent += area.spent();
+                let next = area.enclosure();
+                assert!(
+                    next.width() < 0.9 * read.width(),
+                    "{name}: {} blocks narrowed {read:?} to {next:?}",
+                    picks.len()
+                );
+                read = next;
+            }
+            encloses(read, truth, &format!("{name}, at the end"));
         }
     }
 
@@ -1255,12 +1265,24 @@ mod tests {
             let (knots_u, knots_v) = (inner(&ku), inner(&kv));
             let a = Ladder::build(PatchGrid::base(&net.homogeneous()));
             let w = Ladder::build(PatchGrid::base(&net.weight_net()));
-            let f = |u: f64, v: f64| mid(a.column(&w, Collapse::At(u)).integrand(Collapse::At(v)));
-            let g = |u: f64, v: f64| {
-                let (cu, cv) = (Collapse::At(u), Collapse::At(v));
-                let c = a.column(&w, cu).cross_num(cv).map(mid);
-                (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() / mid(w.chan(cu, cv)).powi(3)
+            let f = |u: f64, v: f64| {
+                mid(a
+                    .flux_column(&w, Collapse::At(u))
+                    .integrand(Collapse::At(v)))
             };
+            let density = Density::rational(
+                &net,
+                rect,
+                [
+                    Some(&a.a),
+                    a.au.as_ref(),
+                    a.av.as_ref(),
+                    Some(&w.a),
+                    w.au.as_ref(),
+                    w.av.as_ref(),
+                ],
+            );
+            let g = |u: f64, v: f64| mid(density.column(u)(v));
             let inside = |x: f64, hull: Interval, noise: f64| {
                 let slack = 1e-4 * hull.mag() + noise;
                 hull.lo() - slack <= x && x <= hull.hi() + slack

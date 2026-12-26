@@ -81,17 +81,18 @@ const CORPUS_EPS: f64 = 1e-9;
 /// Möbius-reparameterized quarter cylinder (weight ratio 100), exact-v.
 const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
 /// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, read
-/// against the area pass's 32 cells a span: the meter divides the flux
-/// width by the area's midpoint, which that pass sets.
-const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
+/// against the least area of the first reading, `0.32` for a true `1.28`.
+const HYPAR_FLOOR: f64 = 4.549_499_870_713e-5;
 /// Quarter torus, R = 2 m, r = 0.5 m. Its stopping width, measured at
 /// ε 1e-12 with the torus's composites posed per span
 /// (`geom_core::canonical_form::TorusPose`).
 const QUARTER_TORUS_FLOOR: f64 = 2.475_933_777_350e-8;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
-/// the row for why). Round 8's own width.
-const SQUARE_FLOOR: f64 = 1.589_454_812_150e5;
+/// the row for why). Round 8's own width, over the least area of the first
+/// reading, `4.5e-6` for a true 1: a walk refines the area where that is
+/// what it waits on, and this door reads it once.
+const SQUARE_FLOOR: f64 = 2.209_251_819_637e21;
 /// Unit sphere octant (degenerate pole row). Round 7's own width.
 const SPHERE_OCTANT_FLOOR: f64 = 5.794_444_984_153e-8;
 /// Quarter cylinder at r = 1 km: the floor is a LENGTH, so it scales

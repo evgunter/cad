@@ -2,7 +2,9 @@
 id: the-rectangle-lanes-area-passes-are-not-in-the-work-they-spend
 kind: issue
 title: the rectangle lanes' area passes and set-up are not counted in the work a face's call spends
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-12-15
 priority: P3
 cost: E
@@ -41,3 +43,12 @@ same kind of cost) to its entry at a measured weight, as the trimmed
 lane's is; or say why the reading may leave it out.
 
 (2026-12-24) Banded P3: the budget under-counts what a rectangle face spends, by about two thirds on the walls measured.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+A rectangle face's area is charged to the call that reads it, by the same
+prices as a trimmed face's (`crates/geom-brep/src/props/quad/area_blocks.rs`, `w_area_cell`, `w_area_hull`), and the
+quotient statements that its bounds are read off with it (`W_STATEMENT`). The
+set-up of the flux (the refined nets and their hull blocks) stays out of the
+price, as every lane's does; that it is paid again on each entry is
+`work/perf/quadrature-setup-is-re-derived-per-round-window.md`.
