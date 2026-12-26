@@ -1425,6 +1425,20 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         )
         .unwrap();
 
+    // 24. Two legs known by one coordinate of their ends, an `x` and a
+    //     `y`, on headings that lie along neither axis.
+    let by_coordinates = start(Point2::new(0.0, 0.0))
+        .toward(4.0, 1.0, Tol::witness())
+        .unwrap()
+        .line_to(profile::AtX(2.0), Tol::witness())
+        .unwrap()
+        .toward(-1.0, 4.0, Tol::witness())
+        .unwrap()
+        .line_to(profile::AtY(3.0), Tol::witness())
+        .unwrap()
+        .line_to(Start, Tol::witness())
+        .unwrap();
+
     vec![
         fused,
         walk,
@@ -1450,6 +1464,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         capped,
         d_by_end,
         capped_by_data,
+        by_coordinates,
     ]
 }
 

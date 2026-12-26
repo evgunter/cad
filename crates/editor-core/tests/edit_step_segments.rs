@@ -1170,6 +1170,8 @@ enum Claim {
     Rounds,
     /// The step's LAST segment arrives at this authored point.
     EndsAt(Point2<f64>),
+    /// The step's LAST segment arrives where this coordinate is this.
+    EndsWhere(profile::CoordinateAxis, f64),
     /// The step targets `Start`: its last segment arrives at vertex 0.
     Closes,
     /// A straight leg of this authored length: one segment, no bulge.
@@ -1215,6 +1217,7 @@ fn claim(step: &Step<f64>) -> Claim {
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
         Step::LineTo(t) | Step::EllipseTo { target: t, .. } | Step::ArcOnto(t) => of_target(t),
+        Step::LineToCoordinate { axis, at } => Claim::EndsWhere(*axis, *at),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
         Step::CloseTo => Claim::Closes,
@@ -1341,6 +1344,19 @@ fn assert_attribution(
                 assert!(
                     near(end, p),
                     "{what} step {j} authored an arrival at {p:?}; the last segment \
+                     the door gave it ({edges:?}) ends at {end:?} instead"
+                );
+            }
+            Claim::EndsWhere(axis, at) => {
+                tally.ends_at += 1;
+                let end = arrives(edges);
+                let got = match axis {
+                    profile::CoordinateAxis::X => end.x,
+                    profile::CoordinateAxis::Y => end.y,
+                };
+                assert!(
+                    (got - at).abs() < 1e-9,
+                    "{what} step {j} authored an arrival at {axis} = {at}; the last segment \
                      the door gave it ({edges:?}) ends at {end:?} instead"
                 );
             }
