@@ -535,6 +535,26 @@ fn whole<T: Real>(k: f64) -> Option<T> {
     (k != 1.0).then(|| T::from_f64(k))
 }
 
+/// **A Bernstein form over the distance `s ∈ [0, 1]` from an end where it
+/// vanishes**, one degree lower: `line` its coefficients, the `high` end or
+/// the low one, and `ratio(c, n, k)` a coefficient `c` times `n/k`. The
+/// coefficient at the end is zero, whatever it reads, and is not looked at:
+/// with `s·Bᵏₙ₋₁ = (k+1)/n·Bᵏ⁺¹ₙ` from the low end (mirrored from the high
+/// one), the others are the quotient's, each over that ratio. `None` for a
+/// constant.
+pub fn over_end<C: Copy>(
+    line: &[C],
+    high: bool,
+    ratio: impl Fn(C, usize, usize) -> C,
+) -> Option<Vec<C>> {
+    let n = line.len().checked_sub(1).filter(|n| *n > 0)?;
+    Some(if high {
+        (0..n).map(|k| ratio(line[k], n, n - k)).collect()
+    } else {
+        (1..=n).map(|k| ratio(line[k], n, k)).collect()
+    })
+}
+
 /// A tensor coefficient grid, `nu × nv`, row-major `[i·nv + j]` with
 /// `i` along `u`; a curve's row is one column (`nv = 1`). Never empty.
 #[derive(Clone, Debug)]
@@ -697,18 +717,12 @@ impl<T: Real, const D: usize> Grid<T, D> {
     /// degree lower across it, for a polynomial that vanishes there: the
     /// `high` or low end of `u` (`across_u`) or `v`. The coefficients on
     /// the side are zero, whatever their enclosures read, and are not
-    /// looked at: with `s·Bᵏₙ₋₁ = (k+1)/n·Bᵏ⁺¹ₙ` from the low end
-    /// (mirrored from the high one), the others are the quotient's, each
-    /// over that ratio. `None` across a degree-0 axis.
+    /// looked at ([`over_end`]). `None` across a degree-0 axis.
     fn over_side(&self, across_u: bool, high: bool) -> Option<Self> {
         let across = |line: &[Vector<T, D>]| -> Option<Vec<Vector<T, D>>> {
-            let n = line.len().checked_sub(1).filter(|n| *n > 0)?;
             #[allow(clippy::cast_precision_loss)]
-            let ratio = |v: Vector<T, D>, k: usize| v.times(n as f64).over(whole(k as f64));
-            Some(if high {
-                (0..n).map(|k| ratio(line[k], n - k)).collect()
-            } else {
-                (1..=n).map(|k| ratio(line[k], k)).collect()
+            over_end(line, high, |v, n, k| {
+                v.times(n as f64).over(whole(k as f64))
             })
         };
         if across_u {

@@ -526,20 +526,16 @@ impl<T: Real> Bern<T> {
         Self(self.0.windows(2).map(|w| (w[1] - w[0]) * k).collect())
     }
 
-    /// The form over `x`, or over `1 − x` where it is zero at `end`'s own
-    /// coefficient, which is not read: a degree lower, by
-    /// `C(n, k + 1)·xᵏ⁺¹ = x·C(n − 1, k)·xᵏ·n/(k + 1)`. A constant is
-    /// itself.
+    /// The form over `x`, or over `1 − x`, which it is zero with at `end`, a
+    /// degree lower: its coefficient there is not read
+    /// ([`geom_core::spline::derivative::over_end`]). A constant is itself.
     fn without_zero_at(self, end: End) -> Self {
-        let n = self.degree();
-        if n == 0 {
-            return self;
-        }
-        let scaled = |c: T, k: usize| c * T::integer(n) / T::integer(k);
-        Self(match end {
-            End::Start => (1..=n).map(|k| scaled(self.0[k], k)).collect(),
-            End::Finish => (0..n).map(|k| scaled(self.0[k], n - k)).collect(),
-        })
+        let high = match end {
+            End::Start => false,
+            End::Finish => true,
+        };
+        let ratio = |c: T, n: usize, k: usize| c * T::integer(n) / T::integer(k);
+        geom_core::spline::derivative::over_end(&self.0, high, ratio).map_or(self, Self)
     }
 
     /// The two halves at `x = 1/2`, each on its own `[0, 1]` (de Casteljau).
