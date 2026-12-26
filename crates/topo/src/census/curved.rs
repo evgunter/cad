@@ -683,11 +683,16 @@ fn runs_cover<T: geom::StoresFoot>(
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
         let straight = |s: &Span<'_, T>| s.carrier().kind() == geom::CurveKind::Line;
-        if !(straight(&own.0) && straight(run)) {
+        if !(straight(&own.0) && straight(run)) && !OLD_WAY.with(core::cell::Cell::get) {
             return runs_ahead((&own.0, t), (run, end), band);
         }
         // A line goes the way it is held to go, all along it.
         let (at, _) = run.params();
+        let at = if OLD_WAY.with(core::cell::Cell::get) && end == SpanEnd::Stop {
+            run.params().1
+        } else {
+            at
+        };
         let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
         let alike = match prove(LoopTurnRead::Along, Margin::sign_of(along))? {
             Sign::Positive => true,
@@ -775,19 +780,22 @@ fn runs_cover<T: geom::StoresFoot>(
     Ok(started && stops.iter().all(carried))
 }
 
+thread_local! { pub(crate) static OLD_WAY: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
+
 /// How many stretches of a run [`runs_ahead`] tries, each three quarters of
 /// the next.
-// work-bound: cap — a run whose way none of them tells is left undecided, and covers nothing
+// work-bound: cap — a run whose way no place on it tells is left undecided, and covers nothing
 const STRETCHES: i32 = 128;
 
 /// **Whether `run` goes on from its end `end` the way `own` runs from its
 /// parameter `t`**, which is at that end. The two are one curve within a
 /// movement, as [`runs_cover`]'s are.
 ///
-/// The way is read off a place of the run a stretch on from the end, against
-/// where `own` has that place, and never off a slope: a spline is certified
-/// to lie within ε of its curve, and nothing is certified of its slope. The
-/// shortest stretch that tells is the one read.
+/// The way is read off a place that both have, a stretch on from the end,
+/// and never off a slope: a spline is certified to lie within ε of its
+/// curve, and nothing is certified of its slope. The places are the run's
+/// own, the nearest first, and then `own`'s two ends, which may be all that
+/// is clear of the band round them where `own` is short.
 ///
 /// With `z` the band's zero, `P` the end, `q` the place and `t'` where `own`
 /// has it:
@@ -803,13 +811,16 @@ const STRETCHES: i32 = 128;
 ///   ends and that middle can stand off by, `own`'s part is the other one,
 ///   and the way is turned about.
 ///
-/// A run whose place `own` does not have, past the band, does not go along
-/// it from there: it stops.
+/// A run with a place that `own` does not have went the other way, or came
+/// past `own`'s stop first. It did not come past where it has no place at the
+/// stop, or where the way it had gone by then is shorter than the stop is far,
+/// by more than the `4z` that the two and both ends can stand off by. Then
+/// it does not go on along `own`: it stops.
 ///
 /// # Errors
 ///
-/// No stretch tells: the run comes back to within `2z` of its end, or bends
-/// too much over every stretch, or the readings on `own` are in band.
+/// No place tells: the run comes back to within `2z` of its end, or bends
+/// too much over every stretch, or the readings are in band.
 fn runs_ahead<T: geom::StoresFoot>(
     (own, t): (&Span<'_, T>, T),
     (run, end): (&Span<'_, T>, SpanEnd),
@@ -819,6 +830,12 @@ fn runs_ahead<T: geom::StoresFoot>(
     use geom::carrier_speed::length_hi;
     use geom_core::k_stats::{Ended, Unanswered, param_order, read_in_turn};
     use geom_core::structure_ascends;
+    /// A place, by its parameter on the carrier that it is a point of.
+    #[derive(Clone, Copy)]
+    enum At<T> {
+        Run(T),
+        Own(T),
+    }
     let mut ends = run.ends();
     let (Some(first), Some(last)) = (ends.next(), ends.next()) else {
         unreachable!("`end` is an end of the run")
@@ -829,20 +846,39 @@ fn runs_ahead<T: geom::StoresFoot>(
     };
     let zero = band.zero_width().at::<T>();
     let times = |x: T, n: f64| x * T::from_f64(n);
-    let stretches = (0..STRETCHES).rev().filter_map(|k| {
-        let (to, q) = if k == 0 {
-            (far, other)
-        } else {
-            let to = from + times(far - from, 0.75_f64.powi(k));
-            (to, run.carrier().eval(to))
-        };
-        structure_ascends(times(zero, 2.0), (q - p).norm()).then_some((to, q))
+    let on_run = (1..STRETCHES).rev().map(|k| {
+        let to = from + times(far - from, 0.75_f64.powi(k));
+        (At::Run(to), run.carrier().eval(to))
     });
-    let read = read_in_turn(LoopTurnRead::Along, stretches, |(to, q)| {
+    let places = (on_run.chain([(At::Run(far), other)]))
+        .chain(own.ends().map(|(at, q)| (At::Own(at), q)))
+        .filter(|&(_, q)| structure_ascends(times(zero, 2.0), (q - p).norm()));
+    // The place on both, and `None` where one of the two does not have it.
+    let on_both = |at: At<T>, q| {
+        Ok::<_, AttemptEnd>(match at {
+            At::Run(to) => contact_of(own, q, band)?.map(|hit| (to, own.at(hit))),
+            At::Own(there) => contact_of(run, q, band)?.map(|hit| (run.at(hit), there)),
+        })
+    };
+    // Whether a run that has gone `ran` the way `own` goes may be past `own`'s stop.
+    let may_pass = |ran: T| {
+        own.ends().last().is_some_and(|(_, stop)| {
+            !structure_ascends(ran + times(zero, 4.0), (stop - p).norm())
+                && !matches!(contact_of(run, stop, band), Ok(None))
+        })
+    };
+    let read = read_in_turn(LoopTurnRead::Along, places, |(at, q)| {
         let ended = |ending| Ok::<_, core::convert::Infallible>(Err(Ended { ending, report: () }));
-        let there = match contact_of(own, q, band) {
-            Ok(Some(hit)) => own.at(hit),
-            Ok(None) => return Ok(Ok(Sign::Negative)),
+        let (to, there) = match on_both(at, q) {
+            Ok(Some(both)) => both,
+            Ok(None) => {
+                return match at {
+                    At::Run(to) if !may_pass(length_hi(run.carrier(), from, to)) => {
+                        Ok(Ok(Sign::Negative))
+                    }
+                    _ => ended(AttemptEnd::Unread),
+                };
+            }
             Err(ending) => return ended(ending),
         };
         let way = match param_order(LoopTurnRead::Along, there, t) {
@@ -1418,13 +1454,230 @@ mod cover_rows {
         assert!(on(2.0, &[(-1.0, 3.0, 0.0)]), "past both its ends");
     }
 
+    #[test]
+    fn zz_fuzz_against_the_slopes() {
+        let eps = Tol::witness().eps();
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut u = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut table = std::collections::BTreeMap::<String, usize>::new();
+        let mut shown = 0;
+        for n in 0..60000 {
+            let kind = n % 6;
+            // a size, log-uniform from 3 eps to 1 m
+            let size =
+                |x: f64| (1.05 * band().escalate()) * (1.0 / (1.05 * band().escalate())).powf(x);
+            let r = size(u());
+            let shift = |x: f64, y: f64| Point3::new(x, y, 0.0);
+            // carrier shifted by (dx,dy), its span and its speed
+            let b_axis = (1.05 * band().escalate()).max(r * u());
+            let bulge = u() * 1.0;
+            let make = |dx: f64, dy: f64| -> Option<(Curve3<f64>, (f64, f64), bool)> {
+                Some(match kind {
+                    0 | 1 => (
+                        Curve3::circle(
+                            shift(dx, dy),
+                            Vec3::unit_z(),
+                            Size::fixture(r),
+                            Vec3::unit_x(),
+                        ),
+                        (0.0, core::f64::consts::TAU),
+                        true,
+                    ),
+                    2 => (
+                        Curve3::ellipse(
+                            shift(dx, dy),
+                            Vec3::unit_z(),
+                            Size::fixture(r.max(b_axis * 1.01)),
+                            Size::fixture(b_axis),
+                            Vec3::unit_x(),
+                        )
+                        .ok()?,
+                        (0.0, core::f64::consts::TAU),
+                        true,
+                    ),
+                    3 | 4 => {
+                        let pts = vec![
+                            shift(dx, dy),
+                            shift(dx + 0.3 * r, dy + bulge * r),
+                            shift(dx + 0.7 * r, dy - bulge * r),
+                            shift(dx + r, dy),
+                        ];
+                        let knots = geom_core::spline::KnotVector::clamped(
+                            vec![0., 0., 0., 0., 1., 1., 1., 1.],
+                            3,
+                        )
+                        .unwrap();
+                        (
+                            Curve3::Nurbs(std::sync::Arc::new(
+                                geom::NurbsCurve3::new(knots, pts, vec![1.0; 4]).unwrap(),
+                            )),
+                            (0.0, 1.0),
+                            false,
+                        )
+                    }
+                    _ => {
+                        let w = core::f64::consts::FRAC_1_SQRT_2;
+                        let c = [
+                            (1., 0.),
+                            (1., 1.),
+                            (0., 1.),
+                            (-1., 1.),
+                            (-1., 0.),
+                            (-1., -1.),
+                            (0., -1.),
+                            (1., -1.),
+                            (1., 0.),
+                        ];
+                        let pts = c
+                            .iter()
+                            .map(|&(x, y)| shift(dx + r * x, dy + r * y))
+                            .collect();
+                        let ws = (0..9).map(|i| if i % 2 == 0 { 1.0 } else { w }).collect();
+                        let knots = geom_core::spline::KnotVector::clamped(
+                            vec![0., 0., 0., 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1., 1., 1.],
+                            2,
+                        )
+                        .unwrap();
+                        (
+                            Curve3::Nurbs(std::sync::Arc::new(
+                                geom::NurbsCurve3::new(knots, pts, ws).unwrap(),
+                            )),
+                            (0.0, 1.0),
+                            false,
+                        )
+                    }
+                })
+            };
+            let Some((own_c, (lo, hi), periodic)) = make(0.0, 0.0) else {
+                continue;
+            };
+            let total = hi - lo;
+            let length = geom::carrier_speed::length_hi(&own_c, lo, hi);
+            if length < 1.05 * band().escalate() {
+                continue;
+            }
+            let metre = total / length; // params per metre, about
+            // own: a part or the whole
+            let whole = u() < 0.4;
+            let own_len = if whole {
+                length
+            } else {
+                (1.05 * band().escalate()) * (length / (1.05 * band().escalate())).powf(u())
+            };
+            let start = if whole {
+                lo
+            } else if periodic {
+                lo + u() * total
+            } else {
+                lo + u() * (total - own_len * metre).max(0.0)
+            };
+            let own = (
+                start,
+                (start + own_len * metre).min(if periodic { f64::MAX } else { hi }),
+            );
+            // cut into pieces, with overlaps or gaps
+            let pieces = 1 + (u() * 3.0) as usize;
+            let mut cuts: Vec<f64> = (0..pieces - 1)
+                .map(|_| own.0 + u() * (own.1 - own.0))
+                .collect();
+            cuts.sort_by(f64::total_cmp);
+            cuts.insert(0, own.0);
+            cuts.push(own.1);
+            let mut covered = true;
+            let mut runs = Vec::new();
+            for w in cuts.windows(2) {
+                let mut ext = |sure: bool| {
+                    let x = u();
+                    if x < 0.4 {
+                        0.0
+                    } else if x < 0.75 || sure {
+                        (11.0 + 40.0 * u()) * eps * metre
+                    } else if x < 0.9 {
+                        u() * total * 0.3
+                    } else {
+                        -(14.0 + 40.0 * u()) * eps * metre
+                    }
+                };
+                let (mut a, mut b) = (w[0] - ext(false), w[1] + ext(false));
+                if a > w[0] || b < w[1] {
+                    covered = false;
+                }
+                if !periodic {
+                    a = a.max(lo);
+                    b = b.min(hi);
+                }
+                if b - a > total {
+                    b = a + total;
+                }
+                if b <= a {
+                    covered = false;
+                    continue;
+                }
+                let (th, off) = (u() * 7.0, u() * 0.9 * eps);
+                let (c, ..) = make(off * th.cos(), off * th.sin()).unwrap();
+                if u() < 0.5 {
+                    runs.push((c, (a, b)));
+                } else {
+                    runs.push((c.reversed(), (-b, -a)));
+                }
+            }
+            let spans: Vec<_> = runs.iter().map(|(c, s)| (Span::new(c, *s), None)).collect();
+            let ask = |old: bool| {
+                super::OLD_WAY.with(|o| o.set(old));
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    super::runs_cover((Span::new(&own_c, own), None), &spans, band())
+                }));
+                super::OLD_WAY.with(|o| o.set(false));
+                match got {
+                    Ok(Ok(true)) => "covered",
+                    Ok(Ok(false)) => "not",
+                    Ok(Err(_)) => "open",
+                    Err(_) => "PANIC",
+                }
+            };
+            let (old, new) = (ask(true), ask(false));
+            *table
+                .entry(format!("kind {kind} truth {covered} old {old} new {new}"))
+                .or_default() += 1;
+            if (old == "covered") != (new == "covered") && shown < 60 {
+                shown += 1;
+                println!(
+                    "n {n} kind {kind} r {:.3}eps b {:.3}eps own {:?} len {:.2}eps truth {covered} old {old} new {new} runs {:?}",
+                    r / eps,
+                    b_axis / eps,
+                    own,
+                    own_len / eps,
+                    runs.iter()
+                        .map(|(_, (a, b))| ((*a, *b), (b - a) / metre / eps))
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
+        for (k, v) in table {
+            println!("{v:8} {k}");
+        }
+        panic!("the table is above");
+    }
+
     /// A spline over `0..1` from the origin a metre along `x`, or against
-    /// it (`way`), a tenth of ε off the axis at most. Where it is `hooked`
-    /// it leaves the origin the other way, by a hook a tenth of ε long.
+    /// it (`way`), half of ε off the axis at most. Where it is `hooked` it
+    /// leaves the origin the other way, by a hook 0.8 ε long.
     fn bristle<T: geom::StoresFoot>(way: f64, hooked: bool) -> Curve3<T> {
-        let h = 0.1 * Tol::witness().eps();
+        let eps = Tol::witness().eps();
+        let (h, off) = (0.8 * eps, 0.5 * eps);
         let first = if hooked { -h } else { h };
-        let points = [(0.0, 0.0), (first, 0.0), (first, h), (0.5, h), (1.0, 0.0)];
+        let points = [
+            (0.0, 0.0),
+            (first, 0.0),
+            (first, off),
+            (0.5, off),
+            (1.0, 0.0),
+        ];
         let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
         let points = points.map(|(x, y)| Point3::new(way * x, y, 0.0)).to_vec();
         let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 2).unwrap();
@@ -1433,10 +1686,11 @@ mod cover_rows {
     }
 
     /// **The way a run goes is where it goes, and not its slope at its
-    /// end**: a spline within a tenth of ε of the line it is fitted to may
+    /// end**: a spline within ε of the line it is fitted to may
     /// leave its end backward. On the edge or on the run beside it, that
     /// neither uncovers an edge nor covers the stretch past a run that
-    /// stops. Red where the way is the sign of the two slopes.
+    /// stops. Red where the way is the sign of the two slopes,
+    /// and where a place on the hook tells it.
     #[test]
     fn a_hooked_run_goes_the_way_its_places_do() {
         fn rows<T: geom::StoresFoot>() {
@@ -1478,6 +1732,83 @@ mod cover_rows {
         }
         rows::<f64>();
         rows::<Interval>();
+    }
+
+    /// The circle of radius `r` about the origin, from `x` toward `y`.
+    fn round(r: f64) -> Curve3<f64> {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        Curve3::Circle(Circle::new(frame, Size::fixture(r)))
+    }
+
+    /// **On a closed edge that starts at a vertex, a run may leave the
+    /// vertex backward**, along the edge's far end: the half that runs back
+    /// from there does not cover the edge's start, and the two halves cover
+    /// the edge, whichever way each is held. Red where the edge is taken to
+    /// have the run's place the way round that its parameters rise.
+    #[test]
+    fn a_run_that_leaves_a_closed_edges_vertex_backward_does_not_start_it() {
+        use core::f64::consts::{PI, TAU};
+        let circle = round(1.0);
+        let on = |runs: &[((f64, f64), bool)]| covers(&circle, (0.0, TAU), runs);
+        for back in [false, true] {
+            let (first, second) = (((0.0, PI), back), ((PI, TAU), !back));
+            assert!(!on(&[second]), "the second half alone");
+            assert!(!on(&[first]), "the first half alone");
+            assert!(on(&[first, second]), "both");
+            assert!(on(&[second, first]), "both, the other way about");
+        }
+    }
+
+    /// **A run little longer than the band tells its way like any other**,
+    /// and so does a long one beside an edge little longer than the band: an
+    /// edge covered by a chain of runs, on a line and on a circle, is covered
+    /// whichever way each runs, and is not with the last left out. Red where
+    /// a place is asked to stand farther off than what the two feet can shift,
+    /// and where the ends of the edge are no places.
+    #[test]
+    fn a_run_little_longer_than_the_band_tells_its_way() {
+        for (what, carrier) in [("line", line()), ("circle", round(1.0))] {
+            for bands in [1.05, 1.3, 1.9, 2.5, 4.0, 9.0] {
+                let long = bands * band().escalate();
+                for (past, back) in [0.0, 1.5, 7.0, 300.0]
+                    .into_iter()
+                    .flat_map(|past| (0..8).map(move |back| (past * band().escalate(), back)))
+                {
+                    let runs = [0.0, 1.0, 2.0].map(|k| (k * long, (k + 1.0) * long));
+                    let runs: Vec<_> = (runs.iter().enumerate())
+                        .map(|(k, &(a, b))| ((a - past, b + past), back >> k & 1 == 1))
+                        .collect();
+                    let said = format!("{what}, {bands} bands, {past:e} past, {back:03b}");
+                    assert!(covers(&carrier, (0.0, 3.0 * long), &runs), "{said}");
+                    assert!(covers(&carrier, (0.0, long), &runs[..1]), "{said}, one");
+                    if past == 0.0 {
+                        assert!(
+                            !covers(&carrier, (0.0, 3.0 * long), &runs[..2]),
+                            "{said}, two"
+                        );
+                        assert!(
+                            !covers(&carrier, (0.0, 3.0 * long), &runs[1..]),
+                            "{said}, two"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Two parts of one circle that bend too much to be told apart are
+    /// left undecided, and never turned about**: a circle 2 ε in radius
+    /// beside one of 1.1 ε. Red where the way round by the middle of the
+    /// edge's part is not given what the two stand apart by.
+    #[test]
+    fn a_way_round_a_circle_of_two_eps_is_never_turned_about() {
+        let eps = Tol::witness().eps();
+        let (own, run) = (round(2.0 * eps), round(1.1 * eps));
+        for stop in [2.2, 2.6, 3.0, 3.4] {
+            let (own, run) = (Span::new(&own, (0.0, 5.0)), Span::new(&run, (0.0, stop)));
+            let read = super::runs_ahead((&own, 0.0), (&run, super::SpanEnd::Start), band());
+            assert_ne!(read, Ok(false), "to {stop}");
+        }
     }
 
     /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
