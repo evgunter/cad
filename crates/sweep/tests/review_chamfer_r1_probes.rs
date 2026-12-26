@@ -50,6 +50,7 @@ use sweep::ExtrudeSide;
 use sweep::blend::BlendDecision;
 use sweep::blend::BlendError;
 use sweep::chamfer::chamfer_edges;
+use sweep::test_support::corners;
 use sweep::{Extrusion, extrude};
 use test_utils::fuzz;
 use topo::query;
@@ -58,18 +59,7 @@ use topo::{Body, EdgeKey};
 
 /// Extrude a convex polygon (counterclockwise vertices) by `h`.
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
-    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
-    let profile = Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(Tol::witness())
-        .expect("a convex polygon validates");
-    extrude(
-        &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
-        Tol::witness(),
-    )
-    .expect("the prism extrudes")
-    .body
-    .into_body()
+    sweep::test_support::prism(corners(pts), h, Tol::witness())
 }
 
 /// **The material oracle**: on a CONVEX body, every face's sensed

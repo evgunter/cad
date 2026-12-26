@@ -19,7 +19,8 @@
 //! it.
 //!
 //! **The singular points** are [`singular_points`], the one home every
-//! reader asks: a sphere's two poles ([`sphere_poles`]), a cone's apex
+//! reader asks: a sphere's or a spheroid's two poles ([`sphere_poles`],
+//! at the radius along the axis), a cone's apex
 //! and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
 //! own frame; and a spline net's collapsed sides ([`collapsed_sides`]),
 //! each boundary iso whose control points are all one stored point,
@@ -291,7 +292,8 @@ pub fn sheet_apex_copy<T: Decide>(
 
 /// **A sphere's two poles**, north first: its centre plus and minus its
 /// unit `axis` times its radius. The one spelling of them, which
-/// [`singular_points`] states for a sphere's chart.
+/// [`singular_points`] states for a sphere's chart, and for a spheroid's
+/// at its polar radius.
 pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, Point3<T>); 2] {
     let geom::Line {
         origin: center,
@@ -303,19 +305,21 @@ pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, P
     ]
 }
 
-/// **A surface's singular points, the one home**: a sphere's two poles,
-/// north first ([`sphere_poles`]), a cone's apex, and a spindle sheet's
-/// two apexes ([`sheet_apexes`]), from the chart's own frame; a spline
-/// net's collapsed sides ([`collapsed_sides`]), an `Approx` read through
-/// its fitted net; none for a plane, a cylinder or a ring torus.
+/// **A surface's singular points, the one home**: a sphere's or a
+/// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex,
+/// and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
+/// own frame; a spline net's collapsed sides ([`collapsed_sides`]), an
+/// `Approx` read through its fitted net; none for a plane, a cylinder or
+/// a ring torus.
 pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point3<T>)> {
     match surface {
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),
-        Surface::Sphere { .. } | Surface::Cone { .. } | Surface::Spindle { .. } => {
-            ChartInverse::of(surface)
-                .map(|chart| analytic_points(&chart))
-                .unwrap_or_default()
-        }
+        Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Cone { .. }
+        | Surface::Spindle { .. } => ChartInverse::of(surface)
+            .map(|chart| analytic_points(&chart))
+            .unwrap_or_default(),
         Surface::Nurbs(_) | Surface::Approx(_) => surface
             .spline_chart()
             .map(|net| {
@@ -333,6 +337,7 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
     let axis = chart.frame().axis_line();
     match chart.arm() {
         ChartArm::Sphere { radius } => sphere_poles(axis, radius).to_vec(),
+        ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
         ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
         ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => Vec::new(),
@@ -1546,11 +1551,14 @@ enum ShapeKind<T> {
 }
 
 impl<T: Decide> Shape<T> {
+    /// `None` for a spheroid, whose area element has no closed `g` here
+    /// yet: its walk is unread ([`Unread::Loop`]).
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
             ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
+            ChartArm::Spheroid { .. } => return None,
             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
                 ShapeKind::Other
             }
@@ -2064,6 +2072,51 @@ mod refusal_rows {
         let why = Unread::<f64>::EveryPoint { r#loop: 0, edge: 0 };
         assert_eq!(why.refusal(), Refusal::Unsettled);
         assert_eq!(Undecided::of(&why), Some(Undecided::EveryPoint));
+    }
+
+    /// **A spheroid's singular points are its two poles**, north first,
+    /// at its polar radius along the axis, where its chart's `u` partial
+    /// vanishes.
+    #[test]
+    fn a_spheroids_singular_points_are_its_poles() {
+        use super::Singularity;
+        use geom::Surface;
+        use geom_core::{Point3, Vec3};
+        for (a, c) in [(2.5, 1.25), (1.25, 3.0)] {
+            let s = Surface::Spheroid {
+                frame: geom::Frame::new(
+                    Point3::new(-0.5, 4.0, 1.25),
+                    Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
+                    Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
+                ),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let [(first, north), (second, south)] = super::singular_points(&s)[..] else {
+                panic!("a spheroid has two poles")
+            };
+            assert_eq!((first, second), (Singularity::North, Singularity::South));
+            let quarter = core::f64::consts::FRAC_PI_2;
+            for (pole, v) in [(north, quarter), (south, -quarter)] {
+                assert!(pole.distance(s.eval(0.3, v)) < 1e-14, "({a}, {c}) at {v}");
+                assert!(s.deriv_u(0.3, v).norm() < 1e-14);
+            }
+            assert!((north.distance(south) - 2.0 * c).abs() < 1e-14);
+        }
+    }
+
+    /// **A loop's walk about a spheroid's pole has no shape to read**: a
+    /// sphere's at either radius would be another surface's area element.
+    #[test]
+    fn a_spheroids_walk_has_no_shape() {
+        use geom_core::{Point3, Vec3};
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let Ok(chart) = super::ChartInverse::of(&s) else {
+            panic!("a spheroid is an analytic chart")
+        };
+        assert!(super::Shape::of(&chart, Vec::new(), 1e-8).is_none());
     }
 
     /// **Each reading's refusal**: a margin is ranked by itself, a

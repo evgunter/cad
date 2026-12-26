@@ -47,3 +47,8 @@ bands measure the volume.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/cpair/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+- 2026-12-26 — On main at 65f3eb35a the body imports at ε 1e-6, so
+  `spiric_roundtrip`'s `a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume`,
+  which pins this refusal, is red there. Seen by the IMPORTGATE lane of
+  PR 11366, whose change does not move it.
