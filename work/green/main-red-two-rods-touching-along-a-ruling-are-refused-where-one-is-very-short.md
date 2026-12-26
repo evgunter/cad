@@ -34,8 +34,8 @@ before the change. The 1e-6 figures are at `b2846c74bc9`, below.
 
 **Since PR 10478** (SECTARMS, "A corner is cut clear of what it is read
 against", merge `b2846c74bc9`, 2026-12-26). Bisected over main's merges at the
-default ε: the test passes at `90abbea09f6` and fails there. The merges
-between the two touch `step-import` and the demos alone. It passes at all
+default ε: the test passes at `90abbea09f6` and fails at that
+merge. The merges between the two touch `step-import` and the demos alone. It passes at all
 three ε in that morning's nightly (run 51902506956, `8ac85a28f1`).
 
 **Where to look.** By reading its diff only, and not traced: a vertex pair's
