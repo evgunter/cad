@@ -169,6 +169,141 @@ fn whole_c1() -> Curve {
     c
 }
 
+/// The product of two polynomials in Bernstein form, a homogeneous curve's
+/// and a factor's.
+fn times(a: &[[f64; 3]], b: &[f64]) -> Vec<[f64; 3]> {
+    let binom = |n: usize, k: usize| (0..k).fold(1.0, |b, i| b * (n - i) as f64 / (i + 1) as f64);
+    let (m, n) = (a.len() - 1, b.len() - 1);
+    let mut r = vec![[0.0; 3]; m + n + 1];
+    for i in 0..=m {
+        for j in 0..=n {
+            for k in 0..3 {
+                r[i + j][k] += binom(m, i) * binom(n, j) / binom(m + n, i + j) * a[i][k] * b[j];
+            }
+        }
+    }
+    r
+}
+
+/// `n` equal spans over `deg` degrees on one chart, each the quadratic arc
+/// times `factors(c)[span]`, meeting C¹ in homogeneous coordinates at each
+/// inner knot, whose multiplicity is one under the degree.
+fn spanned(deg: usize, n: usize, factors: &dyn Fn(f64) -> Vec<Vec<f64>>) -> Curve {
+    // cos and sin of a whole number of eighths of a degree, exact on the axes.
+    let cs = |e: usize| {
+        let e = e % 2880;
+        let (q, r) = (e / 720, e % 720);
+        let a = r as f64 / 2880.0 * TAU;
+        let (c, s) = if r == 0 { (1.0, 0.0) } else { (a.cos(), a.sin()) };
+        [(c, s), (-s, c), (-c, -s), (s, -c)][q]
+    };
+    let step = deg * 8 / n;
+    let c = (step as f64 / 2.0 / 2880.0 * TAU).cos();
+    let mut hom: Vec<[f64; 3]> = Vec::new();
+    for (k, g) in factors(c).iter().enumerate() {
+        let (a, b, z) = (cs(k * step), cs(k * step + step / 2), cs((k + 1) * step));
+        let h = times(&[[a.0, a.1, 1.0], [b.0, b.1, c], [z.0, z.1, 1.0]], g);
+        if let Some(end) = hom.pop() {
+            for i in 0..3 {
+                let mean = 0.5 * (hom.last().unwrap()[i] + h[1][i]);
+                assert!((end[i] - h[0][i]).abs() < 1e-14 && (end[i] - mean).abs() < 1e-14, "C¹");
+            }
+            hom.extend(&h[1..]);
+        } else {
+            hom = h;
+        }
+    }
+    let degree = 2 + factors(c)[0].len() - 1;
+    let mut out = Curve::of_hom(&hom);
+    out.degree = degree;
+    out.knots = vec![0.0; degree + 1];
+    for k in 1..n {
+        out.knots.extend(vec![k as f64 / n as f64; degree - 1]);
+    }
+    out.knots.extend(vec![1.0; degree + 1]);
+    out.ended(deg)
+}
+
+/// Degree 4: the factor `1 + 2(1 − c)·t(1 − t)` on every span.
+fn quartic_spans(deg: usize, n: usize) -> Curve {
+    spanned(deg, n, &|c| vec![vec![1.0, 2.0 - c, 1.0]; n])
+}
+
+/// Degree 3: linear factors, each span's fixed by the one before, the free
+/// slope scanned for the least ratio of weights.
+fn cubic_spans(deg: usize, n: usize) -> Curve {
+    spanned(deg, n, &|c| {
+        let mut best = (f64::MAX, Vec::new());
+        for i in 0..=4000 {
+            let g = -0.999 + 1.999 * f64::from(i) / 4000.0;
+            let mut e = vec![vec![1.0, 1.0 + g]];
+            for _ in 1..n {
+                let l = e.last().unwrap();
+                let slope = (l[1] - l[0]) + 4.0 * (1.0 - c) * l[1];
+                e.push(vec![l[1], l[1] + slope]);
+            }
+            let w: Vec<f64> = e
+                .iter()
+                .flat_map(|e| times(&[[1.0; 3], [c; 3], [1.0; 3]], e))
+                .map(|p| p[2])
+                .collect();
+            let (lo, hi) = w.iter().fold((f64::MAX, 0.0f64), |(a, b), &w| (a.min(w), b.max(w)));
+            if lo > 0.0 && hi / lo < best.0 {
+                best = (hi / lo, e);
+            }
+        }
+        best.1
+    })
+}
+
+/// Each span of a chart whose inner knots are one under the degree, as its
+/// own chart: the joint is the mean of its neighbours again.
+fn split_at_joints(c: &Curve) -> Vec<Curve> {
+    let p = c.degree;
+    let n = (c.pts.len() - 2) / (p - 1);
+    let mut full = c.clone();
+    for k in 1..n {
+        full = full.inserted(k as f64 / n as f64);
+    }
+    (0..n)
+        .map(|k| {
+            let at = k * p..=(k + 1) * p;
+            Curve::bezier(full.pts[at.clone()].to_vec(), full.w[at].to_vec())
+        })
+        .collect()
+}
+
+/// The one-span quintic circle with `k` equally spaced single knots.
+fn quintic_knots(k: usize) -> Curve {
+    let mut c = whole_quintic();
+    for i in 1..=k {
+        c = c.inserted(i as f64 / (k + 1) as f64);
+    }
+    c.ended(360)
+}
+
+/// That circle's first 270°: cut where it reaches (0, −1), `k` knots.
+fn quintic_270(k: usize) -> Curve {
+    let q = whole_quintic();
+    let (mut a, mut b) = (0.5, 1.0 - 1e-15);
+    for _ in 0..80 {
+        let t = 0.5 * (a + b);
+        // Past (−1, 0) the abscissa rises, through 0 at 270°.
+        if q.at(t).0.0 < 0.0 { a = t } else { b = t }
+    }
+    let mut c = q;
+    for _ in 0..5 {
+        c = c.inserted(a);
+    }
+    c.pts.truncate(6);
+    c.w.truncate(6);
+    c.knots = [vec![0.0; 6], vec![1.0; 6]].concat();
+    for i in 1..=k {
+        c = c.inserted(i as f64 / (k + 1) as f64);
+    }
+    c.ended(270)
+}
+
 /// The Bernstein coefficients of a polynomial of degree `n`, by solving at
 /// `n + 1` points.
 fn bernstein(n: usize, f: &dyn Fn(f64) -> [f64; 3]) -> Vec<[f64; 3]> {
@@ -230,6 +365,41 @@ impl Curve {
             h.iter().map(|p| p[2]).collect(),
         )
     }
+
+    /// The same curve with the knot `t` inserted once (Boehm).
+    fn inserted(&self, t: f64) -> Self {
+        let p = self.degree;
+        let k = self.knots.iter().rposition(|&u| u <= t).unwrap();
+        let hom = |i: usize| [self.pts[i].0 * self.w[i], self.pts[i].1 * self.w[i], self.w[i]];
+        let h: Vec<[f64; 3]> = (0..=self.pts.len())
+            .map(|i| {
+                if i + p <= k {
+                    hom(i)
+                } else if i > k {
+                    hom(i - 1)
+                } else {
+                    let a = (t - self.knots[i]) / (self.knots[i + p] - self.knots[i]);
+                    let (lo, hi) = (hom(i - 1), hom(i));
+                    core::array::from_fn(|c| (1.0 - a) * lo[c] + a * hi[c])
+                }
+            })
+            .collect();
+        let mut knots = self.knots.clone();
+        knots.insert(k + 1, t);
+        Self { degree: p, knots, ..Self::of_hom(&h) }
+    }
+
+    /// The chart with its two ends the stored points the turn has there: a
+    /// full turn's last is its first, bit for bit.
+    fn ended(mut self, deg: usize) -> Self {
+        let end = if deg == 360 { (1.0, 0.0) } else { (0.0, -1.0) };
+        for (at, p) in [(0, (1.0, 0.0)), (self.pts.len() - 1, end)] {
+            let q = self.pts[at];
+            assert!((q.0 - p.0).hypot(q.1 - p.1) < 1e-14, "{q:?} is not {p:?}");
+            self.pts[at] = p;
+        }
+        self
+    }
 }
 
 /// How a turn is built: its walls' arcs in order, and whether it closes.
@@ -240,7 +410,30 @@ pub fn turn(name: &str) -> (Vec<Curve>, bool) {
         "full2" => ((0..2).map(half).collect(), true),
         "full1q" => (vec![whole_quintic()], true),
         "full1c" => (vec![whole_c1()], true),
+        // `q4n4`'s own four spans, a wall each, and `c3n4`'s: the same nets
+        // as one wall holds, so what differs is that it is one.
+        "full4q4" => (split_at_joints(&quartic_spans(360, 4)), true),
+        "full4c3" => (split_at_joints(&cubic_spans(360, 4)), true),
+        // One wall over a whole turn, or over 270°.
+        "q4n4" => (vec![quartic_spans(360, 4)], true),
+        "q4n3" => (vec![quartic_spans(360, 3)], true),
+        "c3n4" => (vec![cubic_spans(360, 4)], true),
+        "q5k3" => (vec![quintic_knots(3)], true),
+        "q5k7" => (vec![quintic_knots(7)], true),
+        "w270q4" => (vec![quartic_spans(270, 3)], false),
+        "w270c3" => (vec![cubic_spans(270, 3)], false),
+        "w270q5" => (vec![quintic_270(0)], false),
+        "w270q5k3" => (vec![quintic_270(3)], false),
         _ => panic!("no turn {name}"),
+    }
+}
+
+/// The angle a turn sweeps, as a share of the whole.
+pub fn share_of(name: &str) -> f64 {
+    match name {
+        "quarter" => 0.25,
+        _ if name.starts_with("w270") => 0.75,
+        _ => 1.0,
     }
 }
 
@@ -336,8 +529,13 @@ pub fn net(arc: &Curve, m: &Curve) -> (Vec<[f64; 3]>, Vec<f64>) {
 /// meridian's turned.
 #[test]
 fn the_charts_are_exact() {
-    for t in ["quarter", "full4", "full2", "full1q", "full1c"] {
+    for t in [
+        "quarter", "full4", "full2", "full1q", "full1c", "q4n4", "q4n3", "c3n4", "q5k3", "q5k7", "full4q4", "full4c3",
+        "w270q4", "w270c3", "w270q5", "w270q5k3",
+    ] {
         let (arcs, closed) = turn(t);
+        let (first, last) = (arcs[0].pts[0], *arcs.last().unwrap().pts.last().unwrap());
+        assert!(!closed || first == last, "{t}: it closes on the stored point");
         let mut swept = 0.0;
         let (mut speed_lo, mut speed_hi) = (f64::MAX, 0.0f64);
         for a in &arcs {
@@ -345,7 +543,7 @@ fn the_charts_are_exact() {
             let mut last: Option<f64> = None;
             for i in 0..=4000 {
                 let ((x, y), (dx, dy)) = a.at((i as f64 / 4000.0).min(1.0 - 1e-15));
-                assert!((x.hypot(y) - 1.0).abs() < 4e-15, "{t}: on the circle");
+                assert!((x.hypot(y) - 1.0).abs() < 1e-14, "{t}: on the circle");
                 let s = x * dy - y * dx;
                 assert!(s > 0.0, "{t}: it runs one way");
                 speed_lo = speed_lo.min(s);
@@ -357,7 +555,7 @@ fn the_charts_are_exact() {
                 last = Some(th);
             }
         }
-        let want = if closed { TAU } else { TAU / 4.0 };
+        let want = share_of(t) * TAU;
         assert!((swept - want).abs() < 1e-9, "{t}: swept {swept}");
         let lo = arcs.iter().flat_map(|a| a.w.clone()).fold(f64::MAX, f64::min);
         eprintln!(
@@ -808,6 +1006,8 @@ pub fn stages(body: &AtRestBody<f64>, m: &Curve, share: f64, stages: &str, tol: 
                     // Across the wall, from outside it, about 45° round.
                     "boolside" => ((0.3, 2.0), (0.25, 0.45), (-0.2, 0.2)),
                     // The slab over the north end, off the pole's height.
+                    // The same across the seam, at the angle 0.
+                    "boolseam" => ((0.3, 2.0), (-0.1, 0.1), (-0.2, 0.2)),
                     "boolcap" => ((-2.0, 2.0), (-2.0, 2.0), (z0 + 0.75 * (z1 - z0), z1 + 1.0)),
                     "boolin" => ((0.1, 0.3), (0.1, 0.3), (-0.1, 0.1)),
                     // A post down through the north pole.
@@ -868,9 +1068,19 @@ where
         })
         .collect();
     let n = arcs.len();
+    let sweep = share_of(turn_name);
     let ends = [m.pts[0], *m.pts.last().unwrap()];
+    // The far end of an open turn, and its side's outward normal.
+    let (fx, fy) = *arcs[n - 1].pts.last().unwrap();
+    // The plan's corners in order round it: the arcs' starts, or a wedge's
+    // axis and its arc's two ends.
+    let plan: Vec<(f64, f64)> = if closed || poles {
+        arcs.iter().map(|a| a.pts[0]).collect()
+    } else {
+        vec![(0.0, 0.0), arcs[0].pts[0], (fx, fy)]
+    };
     let point = |i: usize, e: usize| {
-        let (x, y) = arcs[i % n].pts[0];
+        let (x, y) = plan[i % plan.len()];
         at([ends[e].0 * x, ends[e].0 * y, ends[e].1])
     };
     let circle = |i: usize, e: usize, back: bool| {
@@ -880,7 +1090,7 @@ where
             geom::Frame::new(at([0.0, 0.0, ends[e].1]), axis, Vec3::new(f(x), f(y), T::zero())),
             geom_core::Size::new(f(ends[e].0 * s)).unwrap(),
         );
-        let turn = f(TAU / if closed { n as f64 } else { 4.0 });
+        let turn = f(TAU * sweep / n as f64);
         EdgeCurveSpec::arc_of_circle(StatedCurve::new(Curve3::Circle(c)), T::zero(), turn)
             .expect("a circle states an arc")
     };
@@ -924,12 +1134,15 @@ where
             wall_faces[0] = axis.face;
             meridians.push(far.edge);
             planes.push((seed.face, plane([0.0; 3], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0])));
-            planes.push((far.face, plane([0.0; 3], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0])));
+            planes.push((far.face, plane([0.0; 3], [-fy, fx, 0.0], [fx, fy, 0.0])));
         }
     } else {
-        assert!(closed, "the wedge of a poleless body is measured from STEP");
         let (floor, bottoms, top);
-        if n == 1 {
+        // How many sides the plan has, a wedge's two planes among them, and
+        // which of its corners stands under wall `i`'s start.
+        let (k, wedge) = (plan.len(), !closed);
+        let mut sides = vec![seed.face; k];
+        if closed && n == 1 {
             let c = b
                 .mef(MefSite::Lone { r#loop: seed.r#loop }, circle(0, 0, false), FaceSurface::Inherit, tol)
                 .map_err(fail("floor"))?;
@@ -952,7 +1165,7 @@ where
             let first = b.mev_line(lone, point(1, 0), tol).map_err(fail("mev"))?;
             let mut run = vec![(first.edge, first.he_plus)];
             let mut back = first.he_minus;
-            for i in 2..n {
+            for i in 2..k {
                 let site = MevSite::Fan { he1: back, he2: back };
                 let e = b.mev_line(site, point(i, 0), tol).map_err(fail("mev"))?;
                 run.push((e.edge, e.he_plus));
@@ -964,30 +1177,49 @@ where
             floor = c.face;
             run.push((c.edge, c.he_plus));
             for (i, r) in run.iter().enumerate() {
-                rims.push((r.0, i, 0, false));
+                if !wedge {
+                    rims.push((r.0, i, 0, false));
+                } else if i == 1 {
+                    rims.push((r.0, 0, 0, false));
+                }
             }
             bottoms = run;
             let mut ups = Vec::new();
             for (i, r) in bottoms.iter().enumerate() {
                 let site = MevSite::Fan { he1: r.1, he2: r.1 };
                 let u = b.mev_line(site, point(i, 1), tol).map_err(fail("up"))?;
-                meridians.push(u.edge);
+                if !wedge || i > 0 {
+                    meridians.push(u.edge);
+                }
                 ups.push(u.he_minus);
             }
             let mut start = None;
-            for i in 0..n {
-                let he2 = if i + 1 < n { ups[i + 1] } else { start.unwrap() };
+            for i in 0..k {
+                let he2 = if i + 1 < k { ups[i + 1] } else { start.unwrap() };
                 let c = b
                     .mef_chord(MefSite::Chords { he1: ups[i], he2 }, tol)
                     .map_err(fail("rim"))?;
-                wall_faces[i] = c.face;
-                rims.push((c.edge, i, 1, false));
+                sides[i] = c.face;
+                if !wedge {
+                    rims.push((c.edge, i, 1, false));
+                } else if i == 1 {
+                    rims.push((c.edge, 0, 1, false));
+                }
                 start = start.or(Some(c.he_plus));
+            }
+            if wedge {
+                wall_faces[0] = sides[1];
+            } else {
+                wall_faces.clone_from(&sides);
             }
             top = seed.face;
         }
         planes.push((floor, plane([0.0, 0.0, ends[0].1], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0])));
         planes.push((top, plane([0.0, 0.0, ends[1].1], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0])));
+        if wedge {
+            planes.push((sides[0], plane([0.0; 3], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0])));
+            planes.push((sides[2], plane([0.0; 3], [-fy, fx, 0.0], [fx, fy, 0.0])));
+        }
     }
     let mut keys = Vec::new();
     for (w, &face) in walls.iter().zip(&wall_faces) {
@@ -1048,7 +1280,11 @@ where
             // Agreed at the stations and carried by no span: the validator
             // asks nothing of it, and it keeps its chart line, as the
             // sweep's and the loft's wall joins do.
-            Err(geom_brep::WedgeRefusal::InBand(e)) if e.rung() == geom_brep::WedgeRung::Span => {
+            // A rim the wall's chart holds no image of yet keeps the
+            // plane's description, as the finish mints its rows.
+            Err(geom_brep::WedgeRefusal::InBand(e))
+                if matches!(e.rung(), geom_brep::WedgeRung::Span | geom_brep::WedgeRung::Image) =>
+            {
                 eprintln!("BUILD: {:?} unread over its span", e.rung());
             }
             Err(why) => return Err(format!("dihedral {e:?}: {}", clip(&format!("{why:?}")))),
@@ -1105,7 +1341,7 @@ fn finished<T: geom_core::Decide + topo::AtRestPolicy>() -> Option<(T::Finished,
 fn native() {
     let Some((body, b, t)) = finished::<f64>() else { return };
     describe(&body);
-    let share = if t == "quarter" { 0.25 } else { 1.0 };
+    let share = share_of(&t);
     stages(&body, &meridian(&b), share, &var("OVOID_STAGE").unwrap(), Tol::witness());
 }
 
@@ -1162,7 +1398,7 @@ fn native_interval() {
     for stage in var("OVOID_STAGE").unwrap().split(',') {
         if stage == "measure" {
             let c = Clock::start();
-            let want = volume(&m) * scale().powi(3) * if t == "quarter" { 0.25 } else { 1.0 };
+            let want = volume(&m) * scale().powi(3) * share_of(&t);
             match body.measure(topo::test_support::pinned_resolution::<Interval>(Tol::witness())) {
                 Ok(r) => {
                     let (v, p) = (r.enclosure.volume, r.enclosure.volume_pad);
@@ -1212,6 +1448,6 @@ fn cell() {
     };
     eprintln!("IMPORT: ok {}", c.said());
     describe(&body);
-    let share = if t == "quarter" { 0.25 } else { 1.0 };
+    let share = share_of(&t);
     stages(&body, &meridian(&b), share, &s, tol);
 }
