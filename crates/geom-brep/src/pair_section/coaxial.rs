@@ -299,7 +299,11 @@ fn cone_sphere_touches<T: Decide>(
     nappes: Nappes,
     band: Band,
 ) -> Result<CoaxialTouches<T>, SectionError> {
-    let (Some(axis), &Surface::Sphere { frame, radius }) = (cone.axis_line(), sphere) else {
+    let round = match *sphere {
+        Surface::Sphere { frame, radius } => Some((frame.origin(), radius.get())),
+        _ => None,
+    };
+    let (Some(axis), Some((center, radius))) = (cone.axis_line(), round) else {
         return Ok(CoaxialTouches::none());
     };
     let below = side_ball(sphere).twice_lever_from(axis.origin);
@@ -308,10 +312,10 @@ fn cone_sphere_touches<T: Decide>(
         return Ok(CoaxialTouches::none());
     };
     let meet_elsewhere = nappes == Nappes::Both && {
-        let to_apex = frame.origin().distance(axis.origin);
+        let to_apex = center.distance(axis.origin);
         let reached = decide_reported(
             SectionPoseRead::ConeSphereReach,
-            Margin::of(radius.get() - to_apex),
+            Margin::of(radius - to_apex),
             band,
         )
         .map_err(SectionError::undecided)?;
