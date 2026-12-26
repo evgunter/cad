@@ -11,16 +11,11 @@
 
 use geom_core::{Band, Point2, RigidMotion, UnitVec3, Vec3};
 use topo::test_support as fixtures;
-use topo::{AtRestBody, BooleanError, mass_properties};
+use topo::{AtRestBody, mass_properties};
 
 use crate::join_pierce_runs_sweep::{finished, tol};
 
 type V3 = [f64; 3];
-
-/// `ε`, the witness band's zero.
-fn eps() -> f64 {
-    Band::linear(tol()).expect("the witness band").zero()
-}
 
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -102,22 +97,8 @@ fn a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta() {
         z,
     ]);
     let cylinder = cylinder_through([2.0, 1.0, 0.0], m, 0.9, 0.9);
-    // At the 1e-6 row the pierce's curvature side reads inside the
-    // band: the union escalates, typed, and there is no body to mesh.
     let union = topo::union(&prism, &cylinder, tol());
-    if eps() >= 1e-6 {
-        assert!(
-            matches!(
-                union.as_ref().err().and_then(BooleanError::escalated),
-                Some((topo::BooleanDecision::PierceCurvature, _))
-            ),
-            "at eps {} the union escalates its pierce curvature, got {:?}",
-            eps(),
-            union.as_ref().err()
-        );
-        return;
-    }
-    let union = union.unwrap_or_else(|e| panic!("the union builds at eps {}: {e:?}", eps()));
+    let union = union.unwrap_or_else(|e| panic!("the union builds: {e:?}"));
     let body = &union.body().expect("the union is a body").body;
     let props = mass_properties(body, tol(), fixtures::pinned_resolution(tol()))
         .expect("the union's mass properties");
