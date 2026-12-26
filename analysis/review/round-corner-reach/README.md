@@ -27,5 +27,7 @@ Added for the review of PR 11308, at its head `cf7a05c8b`:
 - `sites.py`: a pocket's mouth and floor, a boss's foot. `lean.py`: two walls that lean, judged
   by the finished mesh. `cmp.py a b`: two runs scene by scene.
 - `clip.py`, `saddle.py`, `ly.py`: shapes and holes that main builds and the change refuses.
+- `ladder.py <out>`: 20 ordinary outlines, both verbs: which shares of the size at which the
+  face closes build, at the oracle's volume and with a whole mesh, and the largest.
 
 Needs `sp.py` of `../bore-rim-split`, the built module, and `crates/pncad-py/tests`.
