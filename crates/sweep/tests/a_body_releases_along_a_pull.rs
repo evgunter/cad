@@ -235,32 +235,43 @@ fn in_rounded(outline: &Rounded, x: f64, y: f64) -> bool {
     times % 2 == 1
 }
 
+/// The outline of the part turned end over end.
+fn over(outline: &Rounded) -> Rounded {
+    let count = outline.len();
+    (0..count)
+        .rev()
+        .map(|k| {
+            let (x, y, _) = outline[k];
+            (x, -y, outline[(k + count - 1) % count].2)
+        })
+        .collect()
+}
+
 /// The outline turned about `y`, all the way or `by` of the way from `x`
-/// toward `−z`.
-fn rounded<T: Lane>(outline: &Rounded, by: Option<f64>) -> Part<T> {
+/// toward `−z`, or `None` where it makes no body.
+fn rounded<T: Lane>(outline: &Rounded, by: Option<f64>) -> Option<Part<T>> {
     let corners = (outline.iter())
         .map(|&(x, y, bulge)| (Point2::new(x, y).map(T::from_f64), T::from_f64(bulge)))
         .collect();
     let loop_ = bulge_loop(corners);
     let body = match by {
-        None => turned(loop_).expect("it turns"),
+        None => turned(loop_)?,
         Some(angle) => {
-            let section = Profile::new(SketchPlane::<T>::xy(), vec![loop_])
-                .validate(tol())
-                .unwrap();
+            let section = Profile::new(SketchPlane::<T>::xy(), vec![loop_]);
             let axis = sweep::RevolveAxis {
                 origin: Point2::new(T::zero(), T::zero()),
                 dir: Vec2::new(T::zero(), T::one()),
             };
             let by = sweep::Revolution::Partial(T::from_f64(angle));
-            topo::LeafBody::into_body(sweep::revolve(&section, axis, by, tol()).unwrap().body)
+            let made = sweep::revolve(&section.validate(tol()).ok()?, axis, by, tol());
+            topo::LeafBody::into_body(made.ok()?.body)
         }
     };
     let outline = outline.clone();
-    Part::new(body, ([0.0; 3], 1.7), move |[x, y, z]| {
+    Some(Part::new(body, ([0.0; 3], 1.7), move |[x, y, z]| {
         let turn = (-z).atan2(x).rem_euclid(core::f64::consts::TAU);
         by.is_none_or(|by| turn < by) && in_rounded(&outline, x.hypot(z), y)
-    })
+    }))
 }
 
 fn ball<T: Lane>() -> Part<T> {
@@ -911,14 +922,15 @@ fn rings<T: Lane>() {
         ("a handle", &handle),
         ("a groove in each end", &grooved),
     ] {
-        for (turn, by) in [
-            ("", None),
-            (", a third of a turn", Some(2.0)),
-            (", a half turn", Some(core::f64::consts::PI)),
+        for (turn, outline, by) in [
+            ("", outline, None),
+            (", upside down", &over(outline), None),
+            (", a third of a turn", outline, Some(2.0)),
+            (", a half turn", outline, Some(core::f64::consts::PI)),
         ] {
             row(
                 &format!("{name}{turn}"),
-                &rounded::<T>(outline, by),
+                &rounded::<T>(outline, by).expect("it turns"),
                 Y,
                 true,
                 Says::Proven,
@@ -948,7 +960,7 @@ fn rings<T: Lane>() {
         Says::Open,
     );
     // A knob's wall leans too, by as much as its height makes of the angle.
-    let part = rounded::<T>(&knob, None);
+    let part = rounded::<T>(&knob, None).expect("it turns");
     for (by, says) in [
         (0.1, Says::Proven),
         (1.0, Says::Open),
@@ -1254,8 +1266,8 @@ fn two_sides<T: Lane>() {
     row("two sides of one rod", &part, Y, false, Says::Refuted);
 }
 
-/// **A torus's sliver that leans within ε**: about the pull it counts twice
-/// over, and off it nothing bounds what it carries.
+/// **A torus's sliver that leans within ε**: about the pull it is parted
+/// from what it carries, for twice its run, and off it nothing bounds that.
 fn torus_slivers<T: Lane>() {
     let tube = |[x, y, z]: P| y.abs() < 0.5 && x.hypot(z) < 1.0 + (0.25 - y * y).sqrt();
     let profile = |low: f64, high: f64| {
@@ -1275,24 +1287,13 @@ fn torus_slivers<T: Lane>() {
         )
     };
     // It runs `0.5(1 − cos)` past the tube's widest.
-    for (runs, says) in [(0.2, Says::Proven), (0.3, Says::Open)] {
+    for (runs, says) in [(0.2, Says::Proven), (0.4, Says::Proven), (0.6, Says::Open)] {
         let past = (4.0 * runs * eps()).sqrt();
         let body = turned(profile(-past, 1.0)).expect("it turns");
         let holds = move |p: P| tube(p) && p[1] > -0.5 * past.sin() && p[1] < 0.5 * 1.0_f64.sin();
         let part = Part::new(body, ([0.0, 0.2, 0.0], 1.8), holds);
         let name = format!("a rod with a round side, past it by {runs} of ε");
-        let said = row(&name, &part, Y, true, says);
-        assert!(
-            says == Says::Proven
-                || matches!(
-                    said,
-                    Release::NotDecided {
-                        against: Unproven::Together,
-                        ..
-                    }
-                ),
-            "{name}: {said:?}"
-        );
+        row(&name, &part, Y, true, says);
     }
 
     // A sixth of a turn of a wheel, pulled so that its side and the one end
@@ -1466,13 +1467,62 @@ fn stepped(rng: &mut test_utils::fuzz::Rng) -> Outline {
     right.into_iter().chain(left.into_iter().rev()).collect()
 }
 
+/// What the drawn parts were answered.
+#[derive(Default)]
+struct Tally {
+    proofs: usize,
+    witnesses: usize,
+    missed: usize,
+    open: usize,
+}
+
+impl Tally {
+    /// Asks `part` along `p`, and holds a proof to the lines.
+    fn ask(&mut self, name: &str, part: &Part<f64>, p: P) {
+        let said = asked(name, part, p);
+        let count = || most_stretches(&*part.holds, part.middle, p, part.far);
+        match said[0] {
+            Release::Proven => {
+                self.proofs += 1;
+                let counted = count();
+                assert!(counted <= 1, "{name}: proven, with {counted} stretches");
+            }
+            Release::Refuted(_) => self.witnesses += 1,
+            Release::NotDecided { .. } if count() > 1 => {
+                self.missed += 1;
+                println!("missed: {name}");
+            }
+            Release::NotDecided { .. } => self.open += 1,
+        }
+    }
+
+    /// Few are missed, and as many were proven and refuted as `least` says.
+    fn close(self, asks: usize, least: (usize, usize)) {
+        let Self {
+            proofs,
+            witnesses,
+            missed,
+            open,
+        } = self;
+        println!("{missed} that do not release and {open} that do were not decided");
+        println!("{proofs} proofs and {witnesses} witnesses of {asks}");
+        assert!(
+            missed <= witnesses / 20,
+            "{missed} missed beside {witnesses}"
+        );
+        assert!(
+            proofs > least.0 && witnesses > least.1,
+            "{proofs} proofs and {witnesses} witnesses of {asks}"
+        );
+    }
+}
+
 /// Drawn outlines, drawn out and turned, pulled every way: no proof has a
 /// doubled line, and every witness holds.
 #[test]
 fn drawn_parts_answer_as_their_lines_count() {
     let mut rng = test_utils::fuzz::start("a_body_releases_along_a_pull");
-    let (mut proofs, mut witnesses, mut unbuilt) = (0, 0, 0);
-    let (mut missed, mut open) = (0, 0);
+    let (mut tally, mut unbuilt) = (Tally::default(), 0);
     let draws = test_utils::fuzz::scaled(60);
     for draw in 0..draws {
         let corners = 3 + rng.below(5);
@@ -1515,36 +1565,57 @@ fn drawn_parts_answer_as_their_lines_count() {
                 _ => unit([turn.cos(), turn.sin(), rng.range(-0.5, 0.5)]),
             };
             let name = format!("draw {draw}, along {p:?}; {}", test_utils::fuzz::replay());
-            let said = asked(&name, &part, p);
-            match said[0] {
-                Release::Proven => {
-                    proofs += 1;
-                    let counted = most_stretches(&*part.holds, part.middle, p, part.far);
-                    assert!(counted <= 1, "{name}: proven, with {counted} stretches");
-                }
-                Release::Refuted(_) => witnesses += 1,
-                Release::NotDecided { .. } => {
-                    let counted = most_stretches(&*part.holds, part.middle, p, part.far);
-                    if counted > 1 {
-                        missed += 1;
-                        println!("missed: {name}");
-                    } else {
-                        open += 1;
-                    }
-                }
-            }
+            tally.ask(&name, &part, p);
         }
     }
     assert!(unbuilt <= draws / 10, "{unbuilt} of {draws} were not built");
-    println!("{missed} that do not release and {open} that do were not decided");
-    assert!(
-        missed <= witnesses / 20,
-        "{missed} missed beside {witnesses}"
-    );
-    println!("{proofs} proofs and {witnesses} witnesses of {}", 3 * draws);
-    assert!(
-        proofs > draws / 30 && witnesses > draws / 10,
-        "{proofs} proofs and {witnesses} witnesses of {}",
-        3 * draws
-    );
+    tally.close(3 * draws, (draws / 30, draws / 10));
+}
+
+/// Drawn outlines with round sides, turned and pulled near their axis:
+/// tori of every shape, that lines enter once or more.
+#[test]
+fn drawn_round_parts_answer_as_their_lines_count() {
+    let mut rng = test_utils::fuzz::start("a_body_releases_along_a_pull_round");
+    let (mut tally, mut unbuilt) = (Tally::default(), 0);
+    let draws = test_utils::fuzz::scaled(60);
+    for draw in 0..draws {
+        // Out from the axis and back to it, or a ring clear of it.
+        let holed = draw % 3 == 0;
+        let corners = 3 + rng.below(3);
+        let mut outline: Rounded = (0..corners)
+            .map(|k| {
+                let part = (f64::from(u32::try_from(k).unwrap()) + rng.range(0.2, 0.8))
+                    / f64::from(u32::try_from(corners).unwrap());
+                let bulge = rng.range(-0.5, 0.9);
+                if holed {
+                    let (at, r) = (part * core::f64::consts::TAU, rng.range(0.2, 0.45));
+                    (0.6 + r * at.sin(), -r * at.cos(), bulge)
+                } else {
+                    (rng.range(0.3, 1.0), 2.0 * part - 1.0, bulge)
+                }
+            })
+            .collect();
+        if !holed {
+            let ends = [outline[corners - 1].1, outline[0].1];
+            outline[corners - 1].2 = 0.0;
+            outline.extend(ends.map(|y| (0.0, y, 0.0)));
+        }
+        let Some(part) = rounded::<f64>(&outline, None) else {
+            unbuilt += 1;
+            continue;
+        };
+        for off in [0.0, 100.0 * eps(), 0.5] {
+            let off = rng.range(0.0, 1.0) * off;
+            let p = unit([off, 1.0, 0.0]);
+            let name = format!(
+                "round draw {draw}, along {p:?}; {}",
+                test_utils::fuzz::replay()
+            );
+            tally.ask(&name, &part, p);
+        }
+    }
+    assert!(unbuilt <= draws / 2, "{unbuilt} of {draws} were not built");
+    println!("{unbuilt} unbuilt");
+    tally.close(3 * draws, (draws / 6, draws / 6));
 }

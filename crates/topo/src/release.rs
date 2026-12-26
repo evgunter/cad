@@ -75,12 +75,13 @@
 //!    through the edge of a convex set within the disc, which is no longer
 //!    than `2πρ`.
 //!
-//! **A torus counts twice**, its axis along `p` within ε over its size. It
-//! is no convex surface. What leans against `p` is in two parts, on either side of where the tube is square to `p`, and its
-//! levels on each are circles about the axis. A path out from the axis
-//! crosses both, and each is a steepest line of its own, no longer than
-//! `w`, so the two shadows cover no more than `4πρ·w`. One that stands
-//! farther off `p` is only ever parted.
+//! **A near upright torus counts twice**, its axis along `p` within ε over
+//! its size. It is no convex surface. What leans against `p` is in two
+//! parts, on either side of where the tube is square to `p`, and its levels
+//! on each are circles about the axis. A path out from the axis crosses
+//! both, and each is a steepest line of its own, no longer than `w`, so the
+//! two shadows cover no more than `4πρ·w`. One that stands farther off `p`
+//! is only ever parted.
 //!
 //! **They add up as areas.** Every line of a disc of doubled lines is
 //! doubled by two parted faces or enters by a near upright one, so the
@@ -537,9 +538,7 @@ fn proven<T: CertifiedPolicy + CertifiedBounds>(
     }
     let shares = T::integer(4 * scene.faces.len());
     match proven_with(scene, &runs, T::one()) {
-        Err(Unproven::Together) => {
-            proven_with(scene, &runs, shares).map_err(|_| Unproven::Together)
-        }
+        Err(Unproven::Together) => proven_with(scene, &runs, shares),
         read => read,
     }
 }
@@ -626,8 +625,8 @@ enum Sought {
 }
 
 /// **A line that leaves the body and enters it again**, sought in one of the
-/// places that the module docs name ("What refutes it"), either way along the pull, so that the answer does
-/// not turn on which is asked.
+/// places that the module docs name ("What refutes it"), either way along
+/// the pull, so that the answer does not turn on which is asked.
 // bounds: at-rest — 2026-12-26, as `proven`
 fn undercut<T: CertifiedPolicy + CertifiedBounds>(
     body: &Body<T>,

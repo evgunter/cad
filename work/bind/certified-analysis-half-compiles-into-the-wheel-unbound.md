@@ -48,3 +48,7 @@ Three `EvalOptions` fields are unbound for want of the same thing, a Python eval
 ## Where it stands (2026-12-24, tracker clean-up)
 
 The certified range got its door (`RangeSeed` in `pncad.pyi`; `certified-range-has-no-python-door`, closed 2026-11-22). The subdivision driver, the sensitivity and stackup readings and `assertion_at` have none.
+
+## 2026-12-26 (DEMOS): a clearance is recorded and not answered
+
+The façade's `clearances_at_nominal` has no Python door, and `Node.clearance` answers `"Refused"`, `needs_certifying_lane`, at `f64`. So the pin in the `clevis` scene (`demos/tour/src/clevis.rs`), whose play Rust decides at the sizes as drawn, is claimed from Python and never decided: `TestClevis` (`crates/pncad-py/tests/test_north_star.py`) checks only that the claim is recorded. This half needs no box and no scalar in Python: the door takes a document and answers in plain numbers, as `certified_range` does.
