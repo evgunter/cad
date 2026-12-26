@@ -1865,8 +1865,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// stop's decides zero, and the box then reads the stop, where a member
     /// reads the start. No answer turns on which:
     /// - the start's undecided chord stays on the log beside the box's
-    ///   answer, so no leaf certifies on that end. Where the start's chord
-    ///   is decided, every member decides it alike;
+    ///   answer, so no leaf certifies on that end, but where a reader drops
+    ///   it because either end answers it alike (`topo`'s check 9, `window`:
+    ///   both read inside). Where the start's chord is decided, every member
+    ///   decides it alike;
     /// - a reader that holds a decided meeting's record off the log
     ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
     ///   or as its vertex. A whole turn's two ends are one vertex, and two
