@@ -407,7 +407,8 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
 
 /// The most of a piece's length that either half of it may keep, for a cut
 /// of it to count ([`Ends::followed`]): the middle of an arc that turns by
-/// less than a right angle leaves each under 0.55.
+/// less than a right angle leaves each under 0.55. It bounds the work and
+/// changes no match: a follow that it ends early would spend its steps.
 const CUT_SHORTENS: f64 = 0.75;
 
 /// Which way the locus runs at a state, per metre along it.
@@ -696,10 +697,22 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// surfaces' own direction along each ([`Self::arc`]). Two that run
     /// the same way by it have another between them, and are told apart
     /// where the cubic across is read ([`ARC_SAMPLES`]) and there alone.
-    /// What passes the filter is a wall that rises by no more than ε from
-    /// one branch past every sample, and drops through the branch between
-    /// just before the other. Another branch's end is matched there where
-    /// the branch's own is missing, and the certificate refuses it.
+    ///
+    /// Three walls pass the filter with another end than the branch's own,
+    /// and the certificate refuses it on each:
+    ///
+    /// - one that rises by no more than ε from one branch past every
+    ///   sample, and drops through the branch between just before the
+    ///   other. The other's end is matched where the branch's own is
+    ///   missing;
+    /// - one that the locus leaves far over a side, to come back within
+    ///   the step. The follow to where it comes back is cut on the bulge,
+    ///   off the wall, and does not settle, so where the first exit is
+    ///   missing the next is matched;
+    /// - a saddle that passes the partner by less than ε, whose ground
+    ///   between two arms is within ε of the locus and runs the same way.
+    ///   The other arm's end can be met before the branch's own, though
+    ///   that is listed.
     ///
     /// Where the band leaves the direction undecided ([`Self::along`]),
     /// nothing is followed to the state or on from it.
@@ -797,9 +810,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             .is_some_and(|way| inwardness(x, &way.state, &self.ctx, self.exit) < 0.0)
     }
 
-    /// **The locus followed from `x`, the way `forward`, to `c`**: how
-    /// far it runs, in metres, or `None` where it is not seen to run
-    /// there. `forward` is the way at `x` by `sense`.
+    /// **The locus followed from `x`, the way `forward`, to `c`**: how far it
+    /// runs, in metres, or `None` where it is not seen to run there. `forward` is the way at `x` by `sense`.
     ///
     /// A piece is followed where the cubic through its two states along
     /// the locus's tangents is on the locus and runs with it
@@ -808,9 +820,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// step that bends is followed in shorter ones, down to the least
     /// step the march takes. Toward a crossing of another branch some
     /// piece has to leave the one for the other, and no cut puts that
-    /// piece on the locus. A piece that a cut does not shorten, or too
-    /// short to cut, is not followed, and the loop is bounded, for each
-    /// crossing of its own, by the steps one march is given.
+    /// piece on the locus. A piece is not followed that a cut does not
+    /// shorten or is too short to cut, and neither is one whose cut does not
+    /// settle: between two branches near a touch it often does not. The
+    /// loop is bounded, for each crossing of its own, by the steps one
+    /// march is given.
     fn followed(
         &self,
         (x, forward): ([f64; N], Way<N>),
@@ -848,11 +862,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     }
 
     /// Whether the cubic from `x` to `c`, along the ways the locus runs
-    /// there, is a piece of one branch: it runs forward at both ends, and
-    /// where it is read it lies on the locus, within the ε that a state
-    /// is kept to, and the locus runs forward there by the same `sense`.
+    /// there, is a piece of one branch: the locus runs forward by `sense`
+    /// at `c` and where the cubic is read, and there the cubic lies on the
+    /// locus, within the ε that a state is kept to.
     ///
-    /// The last is what tells two neighbouring branches apart however
+    /// The way it runs is what tells two neighbouring branches apart however
     /// near they are. The ground between them can lie within ε of the
     /// locus for its whole breadth, but the surfaces' own direction turns
     /// over on it.
@@ -889,7 +903,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             self.sys.residual(&state).iter().all(|r| r.abs() <= kept)
                 && self.along(&state, sense).is_some_and(ahead)
         };
-        if ahead(forward) && ahead(end) && ARC_SAMPLES.into_iter().all(on) {
+        if ahead(end) && ARC_SAMPLES.into_iter().all(on) {
             Ok(())
         } else {
             Err(cubic(0.5))
@@ -1984,8 +1998,8 @@ mod tests {
     /// listed first, and to nothing where that is missing.
     ///
     /// Red against: the way the locus runs at a state read by the chord to
-    /// it, and not by the direction carried from the step's start; and the
-    /// cubic's samples not asked for that direction.
+    /// it, and not by the direction carried from the step's start; and that
+    /// direction asked neither at the crossing nor where the cubic is read.
     #[test]
     fn two_arms_with_the_ground_between_them_in_tolerance_are_told_apart() {
         use geom_core::spline::KnotVector;
@@ -2096,29 +2110,137 @@ mod tests {
         }
     }
 
-    /// **What passes the follow's filter is refused by the certificate**:
-    /// on [`slow_rise`] at 0.95 and 1.5 ε, the first arm ended at the third
-    /// arm's crossing is refused, and ended at its own is certified.
+    /// **What passes the follow's filter is refused by the certificate**,
+    /// on each of the walls that [`super::Ends::match_exit`] names:
+    /// [`slow_rise`]'s first arm ended at its third's crossing, at 0.95
+    /// and 1.5 ε; a circle that goes a tenth of a millimetre over the side
+    /// of a wall a millimetre wide, ended where it comes back in and where
+    /// it next leaves; and a saddle half an ε from the plane, one arm ended
+    /// at both of the other's. The first two are certified ended at their
+    /// own crossings. The saddle is refused there too, its arms being
+    /// within ε of a crossing of themselves.
     #[test]
-    fn a_far_arm_past_the_filter_is_refused_by_the_certificate() {
-        let level = level();
-        for top in [0.95, 1.5] {
-            let wall = slow_rise(top * band().zero());
-            let sys = crate::ssi::system::ImplicitChartR2::new(&level, &wall);
-            let operand = crate::ssi::SsiOperand::nurbs(&wall).unwrap();
+    fn what_passes_the_filter_is_refused_by_the_certificate() {
+        use geom_core::spline::KnotVector;
+        use geom_core::{Point3, Vec3};
+        type Chart = [f64; 2];
+        let ended = |partner: &geom::Surface<f64>,
+                     wall: &geom::NurbsSurface<f64>,
+                     states: &[Chart],
+                     to: Chart| {
+            let sys = crate::ssi::system::ImplicitChartR2::new(partner, wall);
+            let operand = crate::ssi::SsiOperand::nurbs(wall).unwrap();
             let ends = super::Ends::implicit(&sys, context(), &operand, band(), (&[], &[]));
-            let ended = |u: f64| {
-                let mut states: Vec<[f64; 2]> =
-                    (0..40).map(|n| [0.4, f64::from(n) / 50.0]).collect();
-                states.push([u, 1.0]);
-                let end = crate::ssi::march::BranchEnd::Rim {
-                    from: crossing(states[0]).at,
-                    to: crossing(states[40]).at,
-                };
-                ends.finish(&states, end)
+            let end = crate::ssi::march::BranchEnd::Rim {
+                from: crossing(states[0]).at,
+                to: crossing(to).at,
             };
-            assert!(ended(0.4).is_ok(), "{top} ε: {:?}", ended(0.4).err());
-            assert!(ended(0.5).is_err(), "{top} ε");
+            ends.finish(&[states, &[to]].concat(), end)
+        };
+        let level = level();
+        let eps = band().zero();
+
+        for top in [0.95, 1.5] {
+            let wall = slow_rise(top * eps);
+            let states: Vec<_> = (0..40).map(|n| [0.4, f64::from(n) / 50.0]).collect();
+            let own = ended(&level, &wall, &states, [0.4, 1.0]);
+            assert!(own.is_ok(), "{top} ε: {:?}", own.err());
+            assert!(
+                ended(&level, &wall, &states, [0.5, 1.0]).is_err(),
+                "{top} ε"
+            );
+        }
+
+        let (wide, r, rise) = (1e-3, 0.75e-3, 1e-4);
+        let line = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let flat =
+            [(0.0, 0.0), (0.0, wide), (1.0, 0.0), (1.0, wide)].map(|(x, y)| Point3::new(x, y, 0.0));
+        let flat = geom::NurbsSurface::new(line(), line(), flat.to_vec(), vec![1.0; 4]).unwrap();
+        let [cx, cy] = [0.45e-3, wide + rise - r];
+        let circle = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(cx, cy, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        // The circle's chart point `along` to the left of its top.
+        let at = |along: f64| [cx - along, (cy + (r * r - along * along).sqrt()) / wide];
+        let half = (rise * (2.0 * r - rise)).sqrt();
+        let states: Vec<_> = (0..=40)
+            .map(|n| at(-0.7 * r + (0.7 * r - 1.01 * half) * f64::from(n) / 40.0))
+            .collect();
+        let own = ended(&circle, &flat, &states, [cx + half, 1.0]);
+        assert!(own.is_ok(), "{:?}", own.err());
+        for other in [[cx - half, 1.0], [0.0, at(cx)[1]]] {
+            assert!(ended(&circle, &flat, &states, other).is_err(), "{other:?}");
+        }
+
+        // `((x − xs)² − (y − ys)²) / 2 − c`, by its polar form.
+        let (h, c) = (2.0 * eps.sqrt(), 0.5 * eps);
+        let (xs, ys) = (0.7 * h, 1.0 - h);
+        let square = |k: usize, s: f64| [s * s, s * s - s, (1.0 - s).powi(2)][k];
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                let z = (square(i, xs) - square(j, ys)) / 2.0 - c;
+                Point3::new([0.0, 0.5, 1.0][i], [0.0, 0.5, 1.0][j], z)
+            })
+            .collect();
+        let quadratic = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let saddle =
+            geom::NurbsSurface::new(quadratic(), quadratic(), control, vec![1.0; 9]).unwrap();
+        let right = |y: f64| [xs + (2.0 * c + (y - ys).powi(2)).sqrt(), y];
+        let reach = (xs * xs - 2.0 * c).sqrt();
+        let states: Vec<_> = (0..=60)
+            .map(|n| right(ys - 40.0 * h * (1.0 - f64::from(n) / 60.0)))
+            .collect();
+        for other in [[0.0, ys + reach], [0.0, ys - reach], right(1.0)] {
+            assert!(ended(&level, &saddle, &states, other).is_err(), "{other:?}");
+        }
+    }
+
+    /// **The locus runs forward at every reading of a cubic**, and not at
+    /// its ends alone: of three level arms evenly spaced, the ground
+    /// between them within half an ε of the locus, the cubic from the
+    /// first to the third is on the locus at every reading, and crosses
+    /// the second, which runs the other way, at its middle. With the first
+    /// arm's own crossing missing, the third's is not matched.
+    ///
+    /// Red against: the readings not asked which way the locus runs; and
+    /// no reading at the middle.
+    #[test]
+    fn a_cubic_through_an_arm_that_runs_the_other_way_is_no_arc() {
+        use geom_core::Point3;
+        use geom_core::spline::KnotVector;
+        // The height `A (x − p) (x − q) (x − r)`, by its polar form.
+        let arms = [0.4, 0.41, 0.42];
+        let steep = 1.3e-3;
+        let ends = |d: usize| {
+            KnotVector::clamped([vec![0.0; d + 1], vec![1.0; d + 1]].concat(), d).unwrap()
+        };
+        let [p, q, r] = arms;
+        let control = (0..4)
+            .flat_map(|n| {
+                let [a, b, c] = core::array::from_fn(|k| if k < n { 1.0 } else { 0.0 });
+                let height = a * b * c - (p + q + r) * (a * b + b * c + c * a) / 3.0
+                    + (p * q + q * r + r * p) * (a + b + c) / 3.0
+                    - p * q * r;
+                let x = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0][n];
+                [0.0, 1.0].map(|y| Point3::new(x, y, steep * height))
+            })
+            .collect();
+        let wall = geom::NurbsSurface::new(ends(3), ends(1), control, vec![1.0; 8]).unwrap();
+        let level = level();
+        for (own, far) in [(p, r), (r, p)] {
+            let step = ([own, 0.98], [own, 1.02]);
+            let of = |crossings: &[[f64; 2]]| {
+                let used = vec![false; crossings.len()];
+                matched((&level, &wall), step, crossings, &used)
+            };
+            assert_eq!(of(&[[far, 1.0], [own, 1.0]]), Some(1));
+            assert_eq!(of(&[[far, 1.0]]), None);
         }
     }
 
