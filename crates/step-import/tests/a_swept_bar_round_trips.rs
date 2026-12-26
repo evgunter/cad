@@ -570,6 +570,7 @@ fn a_wall_off_its_neighbours_ruling_refuses() {
             let typed = matches!(
                 refused,
                 StepImportError::BuildEscalated { .. }
+                    | StepImportError::BuildSpent { .. }
                     | StepImportError::NotYetSupported { .. }
                     | StepImportError::Interpretation { .. }
             );
