@@ -1488,7 +1488,8 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
         ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
         ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
-        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::MeetingUndecided { .. } => "meeting_undecided",
+        ProfileError::MeetingUnread { .. } => "meeting_unread",
         ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
@@ -1837,7 +1838,6 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
-        TransformError::Unrestated { .. } => "unrestated",
         TransformError::Band(_) => "band",
         TransformError::Unplaced { .. } => "unplaced",
         TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",

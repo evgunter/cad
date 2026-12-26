@@ -3191,7 +3191,7 @@ pub(crate) mod doors {
             let defect_at_rest = rest.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
                 || rest.ends_with(geom_core::KERNEL_DEFECT_ENDING);
             if defect_at_rest
-                && !self.names_the_file()
+                && !file.ends_with(geom_core::to_the_files_writer!())
                 && !file.contains("the file's declared coincidence distance ε_in")
             {
                 problems.push(format!("{label}: a defect at rest names no file: {file}"));
