@@ -503,7 +503,10 @@ fn within<N: geom_core::decision::Names, T: Decide>(row: N, margin: T, band: Ban
 /// A stopped piece claims nothing by its size. Its pair is polished and
 /// read under a window that proves its own basin and move ([`window`]), and
 /// the walk refuses where that is not proved. So a piece stopped too early
-/// can cost an answer and cannot make a wrong one.
+/// can cost an answer. It makes a wrong one only by a pair whose polish
+/// strays into another meeting's ring, which no reading holds
+/// (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`):
+/// a longer piece allows the polish a longer step ([`step_taken`]).
 fn stops<T: Decide>(reach: T, floor: T, band: Band) -> bool {
     (geom_core::is_finite_length(floor) && within(PairWalkRead::Piece, reach - floor, band))
         || !surely(PairWalkRead::Piece, reach, band)

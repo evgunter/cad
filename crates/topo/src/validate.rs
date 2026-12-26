@@ -6928,7 +6928,11 @@ impl ValidationError {
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
                 | Merge::CapWithNoVertex { .. }
-                | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
+                | Merge::WithheldRunNotWhole { .. }
+                | Merge::NeighbourNetsUndecided { .. }
+                | Merge::OneRecordUncertified {
+                    error: crate::EulerOpError::OutlivesMerge { .. },
+                } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),

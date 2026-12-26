@@ -3055,3 +3055,84 @@ fn a_ball_whose_visits_run_out_is_not_shown_clear() {
     assert!(!clear(6, off).1, "off every cell, the visits spent");
     assert!(clear(3, off).1, "off every cell, with visits to spare");
 }
+
+/// **A loop left open in the chart by the most that a joint closes reads as
+/// the closed loop does.** The wall is slow along `v` in its lower half, at
+/// 1/15.5 of the upper half's speed, and the face's last side ends there
+/// 0.95 zeros short of where its first begins, or past it. By the whole
+/// wall's stretch the loop stands over 14 zeros open; the joint closes by the
+/// stretch where the step lies, just over the least share that is read
+/// (`LEAST_OF_WHOLE` in `pcurves::decision`). The face's hole stands beside
+/// that corner.
+///
+/// Points past the band of the boundary are on their own sides: about the
+/// corner in all four quarters, along both of its sides, and in the hole. A
+/// point just past the band outside may be refused, and is never in. The area
+/// is the closed form's, within a zero along the perimeter.
+#[test]
+fn a_loop_open_in_the_chart_by_the_most_a_joint_closes_reads_as_closed() {
+    let b = band();
+    let (zero, e) = (b.zero(), b.escalate());
+    // Half the chart to each slope, the upper one a metre long.
+    let slow = 1.0 / 15.5;
+    let bend = (0.8 * slow, 0.6 * slow);
+    let chart = ruled(&[(0.0, 0.0), bend, (bend.0 + 1.0, bend.1)]);
+    let fast = 2.0;
+    // Metres across in `u`, and along `v` in the slow half.
+    let u = |m: f64| m / 2.0;
+    let v = |m: f64| m / (2.0 * slow);
+    let ((u0, u1), (v0, v1)) = ((0.1, 0.9), (0.1, 0.9));
+    let hole = rect(
+        (u0 + u(5.0 * e), u0 + u(0.2)),
+        (v0 + v(5.0 * e), v0 + v(0.02)),
+    );
+    for gap in [0.95 * zero, -0.95 * zero] {
+        let open = v(gap).abs() * fast;
+        assert!(open > 14.0 * zero, "open by the whole's stretch: {open:e}");
+        let turn = [
+            (u0, v0),
+            (u1, v0),
+            (u1, 0.5),
+            (u1, v1),
+            (u0, v1),
+            (u0, 0.5),
+            (u0, v0 + v(gap)),
+        ];
+        let (body, face) = sheet_of_turns(&chart, &turn, &[&hole]);
+        let at = |du: f64, dv: f64| {
+            curved_face_placement(&body, face, chart.eval(u0 + u(du), v0 + v(dv)), b)
+        };
+        let is_in = CurvedPlacement::Trim(Some(FaceContainment::In));
+        let is_out = CurvedPlacement::Trim(Some(FaceContainment::Out));
+        let far = 0.01;
+        for (du, dv, want) in [
+            (1.2 * e, 1.2 * e, is_in),
+            (2.0 * e, 2.0 * e, is_in),
+            (1.2 * e, far, is_in),
+            (far, 1.2 * e, is_in),
+            (4.0 * e, -4.0 * e, is_out),
+            (-4.0 * e, -4.0 * e, is_out),
+            (-40.0 * e, 40.0 * e, is_out),
+            (far, -4.0 * e, is_out),
+            (-40.0 * e, far, is_out),
+            (45.0 * e, 45.0 * e, is_out),
+        ] {
+            let got = at(du, dv).unwrap();
+            assert_eq!(got, want, "gap {gap:e}: ({du:e}, {dv:e})");
+        }
+        for (du, dv) in [(1.2, -1.2), (-1.2, -1.2), (-1.2, 1.2)] {
+            let got = at(du * e, dv * e);
+            assert!(
+                got.as_ref().map_or(true, |&got| got == is_out),
+                "gap {gap:e}: ({du}, {dv}) bands: {got:?}"
+            );
+        }
+        let (wide, long) = (2.0 * (u1 - u0), 0.4 * (2.0 * slow + fast));
+        let (cut_wide, cut_long) = (0.2 - 5.0 * e, 0.02 - 5.0 * e);
+        let read = crate::props::face_reading(&body, face, Tol::witness(), 1e-6).unwrap();
+        let off = (read.area - (wide * long - cut_wide * cut_long)).abs();
+        let round = 2.0 * (wide + long + cut_wide + cut_long);
+        assert!(off <= zero * round, "gap {gap:e}: {off:e} off at {read:?}");
+        assert!(read.area_pad < 20.0 * zero, "gap {gap:e}: {read:?}");
+    }
+}
