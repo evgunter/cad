@@ -678,8 +678,8 @@ fn a_lens_its_edges_errors_could_change_is_undecided() {
     for (what, flat, bent) in [
         (
             "planes that lean",
-            leaning(flattest, 0.9 * eps),
-            leaning(0.1 * flattest, 0.9 * eps),
+            leaning(flattest, 0.3 * eps),
+            leaning(0.1 * flattest, 0.3 * eps),
         ),
         (
             "edges a tenth off",

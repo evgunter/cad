@@ -14111,7 +14111,9 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// centre or apex: [`crate::CurvedUnread::NoTangentPlane`]), a corner
     /// face [`crate::sector_face::resolve`] refuses (its named cause; a
     /// corner on a crease is read on its sector's side), a cusp corner its
-    /// bends do not part, a spline face held anywhere but a corner, a
+    /// bends do not part (one of a spline edge has no bend that would), a
+    /// spline face held anywhere but a corner, a spline edge whose two faces
+    /// do not tell its direction ([`crate::CurvedUnread::EdgeDirection`]), a
     /// curved edge with no certified curve, or a face whose normal or reach
     /// does not read is [`crate::CurvedUnread::Unreadable`] or that named
     /// cause, one control ([`TouchUnread::curved_unread`]); a
