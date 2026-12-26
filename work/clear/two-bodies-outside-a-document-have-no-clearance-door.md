@@ -18,8 +18,10 @@ it of two bodies through `pncad::topo::clearance`, and has two ways to:
 
 - **`Sweep::run`** decides it, and at once. But the caller writes the windows
   of both sides, the budgets (the only named set is `Budgets::MIN_SEPARATION`,
-  the other door's) and a verifier closure, to ask a yes-or-no question:
-  `spigot_clears`, some 20 lines.
+  the other door's) and a verifier. The verifier is not optional: one that
+  never confirms turns a definite violation into a refusal
+  (`WitnessUnverified`). So `spigot_clears` evaluates stations and takes the
+  closest pair itself, some 40 lines to ask one question.
 - **`min_separation`** takes two sides and a band, and is the shape a caller
   wants. On a spigot 0.1 mm under its bore, coaxial and radius 15.9 mm in
   16 mm, it answers a lower end of 0:
@@ -30,8 +32,8 @@ it of two bodies through `pncad::topo::clearance`, and has two ways to:
   | 8192 | [0, 0.1012] | 0.1 s |
   | 65536 | [0, 0.10008] | 1.2 s |
 
-  On the same walls the sweep holds at least 0.1 mm and refutes 0.11 mm, in
-  under 10 ms. `min-separation-floors-by-boxes-not-directions` was closed as
+  On the same walls the sweep holds at least 0.1 mm and finds a violation of
+  0.11 mm, in under 10 ms. `min-separation-floors-by-boxes-not-directions` was closed as
   not wanted because only tests call the door. This is a caller that is not a
   test, and it could not use it.
 
