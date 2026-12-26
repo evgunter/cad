@@ -9,8 +9,8 @@ use geom_core::spline::KnotVector;
 use geom_core::work::{Cap, Counted};
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, SplineSideWhy, chart_side};
-use super::{Edge, Loop, Row, Sheet, SideUnread};
+use super::super::{Channel, ChartSideUnread, CurvedSideWhy, Node, Piece, Rect, chart_side};
+use super::{Edge, Loop, Net, Row, Sheet, SideUnread};
 use crate::pcurves::SplineTrimGap;
 use crate::{Body, FaceKey, ValidationError};
 
@@ -184,7 +184,7 @@ impl<'a> On<'a> {
             v: self.chart.knot_values_v().domain(),
         };
         Sheet::of(
-            &chart,
+            Net::of(&chart),
             (domain, start.map(lift)),
             self.periods.map(|p| p.map(lift)),
             &loops,
@@ -364,7 +364,7 @@ fn eight(n: usize, from: f64) -> Vec<P> {
 fn at_most(cuts: usize) -> Cap {
     Cap::new(
         &Counted {
-            name: "spline_side_pieces",
+            name: "curved_side_pieces",
             unit: "cuts of a face's edges",
         },
         cuts,
@@ -530,8 +530,8 @@ fn a_weight_not_shown_positive_is_unread() {
     chain[0].net[1][2] = 0.0;
     assert_eq!(on.side(&[chain], witness()), Err(SideUnread::NoBox));
     assert_eq!(
-        SplineSideWhy::from(SideUnread::NoBox),
-        SplineSideWhy::Chain(SplineTrimGap::NoBox)
+        CurvedSideWhy::from(SideUnread::NoBox),
+        CurvedSideWhy::Chain(SplineTrimGap::NoBox)
     );
 }
 
@@ -662,7 +662,7 @@ fn a_face_is_held_against_the_band_in_metres() {
         assert!(
             matches!(
                 past,
-                Err(ChartSideUnread::Refused(SplineSideWhy::NotFound(_)))
+                Err(ChartSideUnread::Refused(CurvedSideWhy::NotFound(_)))
             ),
             "{span}: {past:?}"
         );
@@ -862,7 +862,7 @@ fn a_bodys_loop_that_crosses_itself_reads_no_side() {
     for face in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
         assert_eq!(
             chart_side(&body, face, witness()),
-            Err(ChartSideUnread::Refused(SplineSideWhy::NoOneRegion))
+            Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion))
         );
     }
 }
@@ -1797,13 +1797,21 @@ fn opened<'a, S: Decide<Value = S>>(
     chart: &'a NurbsSurface<S>,
     start: [S; 2],
     loops: &[Loop<'a, S>],
-) -> Sheet<'a, S> {
+) -> Sheet<'a, S, Net<'a, S>> {
     let held = |(lo, hi): (S, S)| (super::middle(lo), super::middle(hi));
     let domain = Rect {
         u: held(chart.knot_values_u().domain()),
         v: held(chart.knot_values_v().domain()),
     };
-    Sheet::of(chart, (domain, start), [None; 2], loops, None, witness()).unwrap()
+    Sheet::of(
+        Net::of(chart),
+        (domain, start),
+        [None; 2],
+        loops,
+        None,
+        witness(),
+    )
+    .unwrap()
 }
 
 /// The one edge `carrier` over `span`, its image piece 0.
@@ -1932,7 +1940,7 @@ fn a_ray_through_a_wound_loops_start_is_not_read() {
         v: (0.0, 1.0),
     };
     let sheet = Sheet::of(
-        &chart,
+        Net::of(&chart),
         (domain, [0.0; 2]),
         [Some(1.0), None],
         &loops,
@@ -2038,8 +2046,8 @@ fn a_moved_point_reaches_twice_eps_up_the_normal() {
 
 // ---- What check 6 says ----
 
-/// Check 6's findings on the spline faces of `body`.
-fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
+/// Check 6's findings on the curved faces of `body`.
+pub(super) fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
     let errors = crate::validate_geometric(body, Tol::witness()).err();
     errors
         .into_iter()
@@ -2047,7 +2055,7 @@ fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
         .filter(|e| {
             matches!(
                 e,
-                ValidationError::SplineSideUnread { .. }
+                ValidationError::CurvedSideUnread { .. }
                     | ValidationError::CurvedSenseInverted { .. }
             )
         })
@@ -2056,7 +2064,7 @@ fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
 
 /// Whether check 6 refuses every face of `body` as unread, each for a cause
 /// that `why` takes, whichever way the first face's bit says.
-fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&SplineSideWhy) -> bool) -> bool {
+pub(super) fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&CurvedSideWhy) -> bool) -> bool {
     let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
     let flipped = body
         .flipped_face_sense_for_tests(faces[0], Tol::witness())
@@ -2065,7 +2073,7 @@ fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&SplineSideWhy) -> bool) -> 
         let found = check_6(body);
         found.len() == faces.len()
             && found.iter().zip(&faces).all(|(e, f)| {
-                matches!(e, ValidationError::SplineSideUnread { face, why: read } if face == f && why(read))
+                matches!(e, ValidationError::CurvedSideUnread { face, why: read } if face == f && why(read))
             })
     })
 }
@@ -2086,14 +2094,14 @@ fn check_6_refuses_a_side_that_it_does_not_read() {
     };
     assert!(both_faces_refuse(&thin(1.5), |why| matches!(
         why,
-        SplineSideWhy::NotFound(_)
+        CurvedSideWhy::NotFound(_)
     )));
     let wide = check_6(&thin(2.5));
     assert!(
         matches!(wide[..], [ValidationError::CurvedSenseInverted { .. }]),
         "{wide:?}"
     );
-    assert!(both_faces_refuse(&crossing_walk(), |why| *why == SplineSideWhy::NoOneRegion));
+    assert!(both_faces_refuse(&crossing_walk(), |why| *why == CurvedSideWhy::NoOneRegion));
 }
 
 /// **What check 6 leaves to another**: an outline that is one point is tier
@@ -2107,7 +2115,7 @@ fn check_6_refuses_a_side_that_it_does_not_read() {
 fn an_unread_side_refuses_unless_another_says_why() {
     use SplineTrimGap::{Moved, NoBox, NoCells, NoClosedLift, NoPieces, Pending, Periods};
     for left in [
-        ChartSideUnread::NotSpline,
+        ChartSideUnread::NoChart,
         ChartSideUnread::NoOutline,
         ChartSideUnread::Unencoded,
         ChartSideUnread::of_chain(Pending),
@@ -2118,8 +2126,8 @@ fn an_unread_side_refuses_unless_another_says_why() {
     let gaps = [NoCells, Periods, NoClosedLift, Moved, NoPieces, NoBox];
     for gap in gaps {
         let why = ChartSideUnread::of_chain(gap).refused();
-        assert_eq!(why, Some(SplineSideWhy::Chain(gap)));
-        said.insert(SplineSideWhy::Chain(gap).written(None).to_string());
+        assert_eq!(why, Some(CurvedSideWhy::Chain(gap)));
+        said.insert(CurvedSideWhy::Chain(gap).written(None).to_string());
     }
     assert_eq!(
         said.len(),
@@ -2128,9 +2136,9 @@ fn an_unread_side_refuses_unless_another_says_why() {
     );
     // Loops that bound no one region are the body's defect, and no limit.
     let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
-    assert!(SplineSideWhy::NoOneRegion.end().standing(at_rest).is_err());
+    assert!(CurvedSideWhy::NoOneRegion.end().standing(at_rest).is_err());
     let limit = Ok(geom_core::ladder::Refusal::Limit);
-    assert_eq!(SplineSideWhy::Unlifted.end().standing(at_rest), limit);
+    assert_eq!(CurvedSideWhy::Unlifted.end().standing(at_rest), limit);
 }
 
 /// **A reached cap is refused, and as work that ran out**: a sound face can
@@ -2143,7 +2151,7 @@ fn an_unread_side_refuses_unless_another_says_why() {
 fn a_reached_cap_is_refused_as_work_that_ran_out() {
     let out = geom_core::work::Allowed::fixed(super::PIECES).ran_out(super::PIECES.size());
     let why = ChartSideUnread::Refused(SideUnread::RanOut(out).into()).refused();
-    assert_eq!(why, Some(SplineSideWhy::RanOut(out)));
+    assert_eq!(why, Some(CurvedSideWhy::RanOut(out)));
     let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
     let standing = why.unwrap().end().standing(at_rest);
     assert_eq!(standing, Ok(geom_core::ladder::Refusal::Unsettled));
@@ -2169,8 +2177,8 @@ fn a_spot_that_the_search_misses_is_refused_as_not_found() {
         On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x)
     };
     assert_eq!(from(0), Ok(Sign::Positive));
-    let why = from(672).map_err(SplineSideWhy::from);
-    let Err(why @ SplineSideWhy::NotFound(_)) = why else {
+    let why = from(672).map_err(CurvedSideWhy::from);
+    let Err(why @ CurvedSideWhy::NotFound(_)) = why else {
         panic!("{why:?}");
     };
     let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);

@@ -27,7 +27,9 @@
 //! kernel validity invariant. The certificates (derivations on
 //! [`cert`]): plane — exact 0; cylinder — `r − dist(axis, T)` (radial
 //! convexity, exact); sphere — `r − dist(center, T)` (the triangle
-//! plane cuts the sphere in its circumcircle, exact); cone —
+//! plane cuts the sphere in its circumcircle, exact); spheroid — the
+//! sphere's on the unit sphere it is a stretch of, times the distance to
+//! the tangent plane there ([`cert::cert_spheroid`]); cone —
 //! the flat triangle's own deviation, the largest sag of its three
 //! chords or its height over the axis (perpendicular distance to the
 //! generator ray at each point's azimuth, which peaks on an edge or on
@@ -314,6 +316,13 @@ mod schedule;
 // `--document-private-items` keeps the module's prose in the rendered
 // docs.
 mod sizing;
+// The oracle that the suites' `tests/common` reads too, where it is `pub`.
+#[cfg(test)]
+#[allow(unreachable_pub)]
+#[path = "../tests/common/spheroid_distance.rs"]
+mod spheroid_distance;
+#[cfg(test)]
+mod spheroid_rows;
 mod tessellate;
 mod trimmed;
 pub mod types;

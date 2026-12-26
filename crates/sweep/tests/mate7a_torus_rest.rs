@@ -441,21 +441,20 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                     && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
             };
             assert!(
-                matches!(
-                    err,
-                    BooleanError::CurvedPierceUnsupported { .. }
-                        | BooleanError::CurvedPierceEscalated {
-                            decision: topo::BooleanDecision::ArcTorusRoots,
-                            ..
-                        }
-                ) || (Tol::witness().eps() <= test_utils::least_eps()
-                    && matches!(
-                        err.escalated(),
-                        Some((
-                            topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
-                            diag,
-                        )) if contact_touch_in_band(&diag)
-                    )),
+                matches!(err, BooleanError::CurvedPierceUnsupported { .. })
+                    || matches!(
+                        err,
+                        BooleanError::CurvedPierceEscalated { asked, .. }
+                            if matches!(asked.decision(), topo::BooleanDecision::ArcTorusRoots)
+                    )
+                    || (Tol::witness().eps() <= test_utils::least_eps()
+                        && matches!(
+                            err.escalated(),
+                            Some((
+                                topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
+                                diag,
+                            )) if contact_touch_in_band(&diag)
+                        )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );
         }
