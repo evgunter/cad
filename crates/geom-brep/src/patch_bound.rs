@@ -816,17 +816,16 @@ fn form_chart_sups(n: &NurbsSurface<Interval>) -> Result<ChartSups, PatchBoundEr
     let blocks = SpanBlocks::of(n)?;
     // A span cell reads its own window alone, and the map's results stand
     // in the span cells' order whatever order they are worked out in (D9).
-    let sups = geom_core::k_stats::par_map(blocks.span_cells(), |(su, sv)| {
-        let block = blocks.block(su, sv);
+    let sups = geom_core::k_stats::par_map(&blocks.cells, |&SpanBlock { spans, extents }| {
+        let block = blocks.block(spans);
         let (points, weights, frame) = &block;
         let (counts, pieces) = cell_second_quotients(
-            blocks.axes(su, sv),
+            blocks.axes(spans),
             CellBlock::points_about(points, weights, *frame),
             (RATIONAL_CERT_SPLITS, RATIONAL_CERT_SPLITS),
             false,
         )
         .unwrap_or_else(|| blocks.unformed());
-        let extents = blocks.extents(su, sv);
         let read = |(k, (first, second)): (usize, &(_, _))| {
             let (first, second): (&CellQuotients<_>, &CellSecondQuotients<_>) = (first, second);
             let boxes = [&first.u, &first.v, &second.uu, &second.uv, &second.vv].map(signed_box);
@@ -1381,12 +1380,23 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
 }
 
 /// A chart as the quotient statement reads it, span cell by span cell:
-/// the weights it reads it with ([`quotient_weights`]) and its knots as
-/// certification points.
+/// the weights it reads it with ([`quotient_weights`]) and its knots, both
+/// as certification points.
 struct SpanBlocks<'a> {
     n: &'a NurbsSurface<Interval>,
-    weights: Vec<f64>,
+    degrees: (usize, usize),
+    /// The control count along `v`.
+    row: usize,
+    /// The nonempty span cells, in order, `u` outermost.
+    cells: Vec<SpanBlock<'a>>,
+    weights: Vec<Interval>,
     held: [Vec<Interval>; 2],
+}
+
+/// One nonempty span cell: its `u` and `v` spans and their extents.
+struct SpanBlock<'a> {
+    spans: (Span<'a>, Span<'a>),
+    extents: ((f64, f64), (f64, f64)),
 }
 
 impl<'a> SpanBlocks<'a> {
@@ -1394,36 +1404,30 @@ impl<'a> SpanBlocks<'a> {
     ///
     /// As [`quotient_weights`].
     fn of(n: &'a NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
-        Ok(Self {
-            n,
-            weights: quotient_weights(n)?,
-            held: [n.knots_u_f64_interim(), n.knots_v_f64_interim()].map(held),
-        })
-    }
-
-    /// The nonempty span cells, in order, `u` outermost.
-    fn span_cells(&self) -> Vec<(Span<'a>, Span<'a>)> {
+        let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
         let spans =
             |kv: &'a KnotVector| (kv.first_span()..=kv.last_span()).filter_map(move |i| kv.span(i));
-        let (kv_u, kv_v) = (self.n.knots_u_f64_interim(), self.n.knots_v_f64_interim());
-        spans(kv_u)
-            .flat_map(|su| spans(kv_v).map(move |sv| (su, sv)))
-            .collect()
-    }
-
-    /// The span cell's `u` and `v` extents.
-    fn extents(&self, su: Span<'_>, sv: Span<'_>) -> ((f64, f64), (f64, f64)) {
-        (
-            span_extent(self.n.knots_u_f64_interim(), su.index()),
-            span_extent(self.n.knots_v_f64_interim(), sv.index()),
-        )
+        let block = |su: Span<'a>, sv: Span<'a>| SpanBlock {
+            spans: (su, sv),
+            extents: (span_extent(kv_u, su.index()), span_extent(kv_v, sv.index())),
+        };
+        let weights = quotient_weights(n)?;
+        Ok(Self {
+            n,
+            degrees: (kv_u.degree(), kv_v.degree()),
+            row: kv_v.control_count(),
+            cells: spans(kv_u)
+                .flat_map(|su| spans(kv_v).map(move |sv| block(su, sv)))
+                .collect(),
+            weights: weights.into_iter().map(Interval::point).collect(),
+            held: [held(kv_u), held(kv_v)],
+        })
     }
 
     /// The span cell's two axes.
     fn axes<'b>(
         &'b self,
-        su: Span<'b>,
-        sv: Span<'b>,
+        (su, sv): (Span<'b>, Span<'b>),
     ) -> (CellAxis<'b, Interval>, CellAxis<'b, Interval>) {
         let [held_u, held_v] = &self.held;
         (CellAxis::Span(su, held_u), CellAxis::Span(sv, held_v))
@@ -1433,10 +1437,13 @@ impl<'a> SpanBlocks<'a> {
     /// read about: the window's first point, or a point in its bracket,
     /// an exact point near the data.
     #[allow(clippy::type_complexity)]
-    fn block(&self, su: Span<'_>, sv: Span<'_>) -> (Vec<[Interval; 3]>, Vec<Interval>, [f64; 3]) {
-        let nv = self.n.knots_v_f64_interim().control_count();
+    fn block(
+        &self,
+        (su, sv): (Span<'_>, Span<'_>),
+    ) -> (Vec<[Interval; 3]>, Vec<Interval>, [f64; 3]) {
+        let nv = self.row;
         let points = on_window(su, sv, |iu, iv| self.n.control()[iu * nv + iv].to_array());
-        let weights = on_window(su, sv, |iu, iv| Interval::point(self.weights[iu * nv + iv]));
+        let weights = on_window(su, sv, |iu, iv| self.weights[iu * nv + iv]);
         let frame = points[0].map(geom_core::interval::middle_of);
         (points, weights, frame)
     }
@@ -1447,8 +1454,7 @@ impl<'a> SpanBlocks<'a> {
             "the quotient statement refused a block it always forms: its refusals \
              (geom-core `whole_pieces`, `cell_whole`, `product`) are structural, and this \
              block is a span window of a patch of degrees ({}, {})",
-            self.n.knots_u_f64_interim().degree(),
-            self.n.knots_v_f64_interim().degree()
+            self.degrees.0, self.degrees.1
         )
     }
 }
@@ -1474,16 +1480,16 @@ fn quotient_cells_where(
 ) -> Result<Vec<(SpanCell, Vec<PatchCell>)>, PatchBoundError> {
     let blocks = SpanBlocks::of(n)?;
     let mut out = Vec::new();
-    for (su, sv) in blocks.span_cells() {
-        let extents = blocks.extents(su, sv);
+    for &SpanBlock { spans, extents } in &blocks.cells {
+        let (su, sv) = spans;
         let at = ((su.index(), sv.index()), extents.0, extents.1);
         if !keep(&at) {
             out.push((at, Vec::new()));
             continue;
         }
-        let (points, weights, frame) = blocks.block(su, sv);
+        let (points, weights, frame) = blocks.block(spans);
         let (counts, pieces, ruled) = cell_second_quotients_and_ruled(
-            blocks.axes(su, sv),
+            blocks.axes(spans),
             (&points, &weights, frame),
             (splits, splits),
         )
@@ -2245,9 +2251,8 @@ pub(crate) mod tests {
 
     /// Two rational quarter arcs in `u` joined at a double knot, ruled in
     /// `v`: a half cylinder with a crease that only the doors across
-    /// creases admit.
-    fn creased() -> NurbsSurface<f64> {
-        let s = core::f64::consts::FRAC_PI_4.cos();
+    /// creases admit. `s` is the arcs' middle weight, `cos 45°`.
+    fn creased(s: f64) -> NurbsSurface<f64> {
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).expect("ku");
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
         let arc = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
@@ -2266,9 +2271,10 @@ pub(crate) mod tests {
     /// axis, along both and along none.
     #[test]
     fn a_charts_sups_are_its_cells() {
+        use core::f64::consts::FRAC_1_SQRT_2;
         for (name, chart) in [
             ("a quarter cylinder", quarter_cylinder()),
-            ("a creased half cylinder", creased()),
+            ("a creased half cylinder", creased(FRAC_1_SQRT_2)),
             ("sixteen rational spans", biquadratic(true)),
             ("sixteen integral spans", biquadratic(false)),
             ("one constant weight", {
@@ -2287,14 +2293,7 @@ pub(crate) mod tests {
             }
         }
         // The two doors refuse alike: a crease on the integral arm.
-        let flat = creased();
-        let flat = NurbsSurface::new(
-            flat.knots_u_f64_interim().clone(),
-            flat.knots_v_f64_interim().clone(),
-            flat.control().to_vec(),
-            vec![1.0; 10],
-        )
-        .expect("door");
+        let flat = creased(1.0);
         for _ in 0..2 {
             assert_eq!(chart_sups(&flat).err(), Some(PatchBoundError::Crease));
         }
