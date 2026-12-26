@@ -1508,7 +1508,7 @@ fn section_marched<T: geom_brep::ScalarLanes>(
         }
         match in_slot() {
             got @ Ok(Ok(_)) => Rung::Answers(got),
-            Ok(Err(_)) => Rung::Passes,
+            got @ Ok(Err(_)) => Rung::Answers(got),
             Err(diag) => Rung::InBand(diag),
         }
     }) {
