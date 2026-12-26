@@ -2,9 +2,10 @@
 id: a-wall-that-may-come-back-through-its-cylinder-reads-at-rest-and-the-box-forgets-it
 kind: issue
 title: A wall that may come back through its cylinder reads as at rest, and the box forgets the undecided reading
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-26
 ---
 
 `wall_comes_back` (`crates/topo/src/census.rs:6048`) asks whether a wall that
@@ -35,7 +36,7 @@ other found is `curve_pair::pose`'s `beside`, which is in
 The rest read as a prune, as the naming of a refusal already made, or as handing
 the open reading on.
 
-## Cured (`attempts/a-wall-that-may-come-back`)
+## Cured
 
 The search keeps the first reading that parts the box's members: one left undecided
 over a box that reaches past the band, or whose bound a smaller box may loosen.
