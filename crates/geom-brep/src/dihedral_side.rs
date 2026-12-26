@@ -814,7 +814,7 @@ pub fn one_smooth_line<T: Decide>(
         };
         return ends.into_iter().all(turns)
             && smooth_across_seam(
-                (surface, chart, line.axis),
+                (surface, chart),
                 ends.map(row),
                 (carrier, (t0, t1)),
                 reach,
@@ -835,8 +835,8 @@ pub fn one_smooth_line<T: Decide>(
 /// closed channel, all along an edge there**: `rows` are the edge's images on
 /// the channel's two ends.
 ///
-/// - The chart closes in the channel ([`crate::spline_net_closes`]), as its
-///   period is read.
+/// - Each end holds the edge, by its image's certificate, so the chart closes
+///   along it. How the rest of the channel closes is not asked.
 /// - Its outward normals at the two ends agree in the middle of the edge
 ///   ([`chart_normal_at`]), so the chart does not fold back on itself there: a
 ///   fold's two sides touch as a smooth wall's do.
@@ -850,15 +850,12 @@ pub fn one_smooth_line<T: Decide>(
 /// of one sense that meet at an edge are at its two sides, the edge running
 /// one way about the one and the other way about the other.
 fn smooth_across_seam<T: Decide>(
-    (surface, chart, axis): (&geom::Surface<T>, &NurbsSurface<T>, crate::ssi::ChartAxis),
+    (surface, chart): (&geom::Surface<T>, &NurbsSurface<T>),
     rows: [crate::Pcurve<T>; 2],
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> bool {
-    if !crate::spline_net_closes(chart, axis, band) {
-        return false;
-    }
     let lever = reach.below();
     let middle = rows[0].eval(geom::mid_param(t0, t1));
     let at = (middle.x, middle.y);
