@@ -743,9 +743,9 @@ fn a_bounds_refusal_is_terminal_only_where_no_smaller_box_answers() {
             "a reach: across the zero from it",
         ),
         (
-            verdict_of(Margin::of(at(5e-9)).less(2e-9)),
+            verdict_of(Margin::of(at(5e-9)).less(1e-9)),
             false,
-            "a bare bound: in band at zero too, and past it at a larger one",
+            "a bare bound: final were it a reach, and past the band at a larger one",
         ),
         (
             verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(1e-9))),
