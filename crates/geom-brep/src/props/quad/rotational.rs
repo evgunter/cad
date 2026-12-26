@@ -3492,7 +3492,9 @@ mod tests {
             )
             .unwrap()
         };
-        let (wide, small) = (read(0.04), read(3.0 * tol.k() * tol.get().eps));
+        // Clear of the band at a coarse ε, and of `f64`'s floor at a fine one.
+        let small = (3.0 * tol.k() * tol.get().eps).max(3e-8);
+        let (wide, small) = (read(0.04), read(small));
         assert_eq!((wide.rounds, wide.spent), (1, wide.first_cost));
         assert!(
             small.rounds > 1 && small.spent > small.first_cost,
