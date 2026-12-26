@@ -828,7 +828,7 @@ pub enum NodeStanding {
 }
 
 /// **A block member's place in a loop refusal**: ` at member m` for the
-/// one member of a block a refusal names ([`crate::LoopProgram::Each`]),
+/// one member of a block a refusal names ([`crate::LoopEntry::Each`]),
 /// and nothing outside any block.
 struct AtMember<'a>(&'a crate::names::MemberAt);
 
@@ -2575,8 +2575,11 @@ pub enum PathSweepRefusal {
     Bend {
         /// The drawn arc leg, from zero.
         leg: usize,
-        /// The arc's radius.
+        /// The arc's radius, as drawn.
         radius: geom_core::Told,
+        /// The radius that the sweep turns the section at, where it is told
+        /// apart from the drawn one ([`profile::Course::Turn`]).
+        turned: Option<geom_core::Told>,
         /// How far the section reaches toward the arc's centre from where
         /// the path runs through it.
         reach: geom_core::Told,
@@ -2605,12 +2608,27 @@ impl PathSweepRefusal {
         let Self::Bend {
             leg,
             radius,
+            turned,
             reach,
             source,
         } = self
         else {
             return Ok(());
         };
+        if let Some(turned) = turned {
+            return write!(
+                f,
+                "the arc of {} is drawn with a radius of {}, but it starts off the path's \
+                 direction there, within the tolerance, and is so short that the section \
+                 turns at a radius of {} to follow the path, and it reaches {} toward the \
+                 inside of the bend. Recourse: start the arc along the path's direction, or \
+                 make the section smaller",
+                PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
+                radius.told_in(notation),
+                turned.told_in(notation),
+                reach.told_in(notation),
+            );
+        }
         write!(
             f,
             "the arc of {} bends too tightly for the section: its radius is {}, and the section \
@@ -2800,7 +2818,7 @@ pub enum NodeErrorKind {
     /// Profile validation refused the replayed loops.
     Profile(ProfileError),
     /// Profile validation refused the replayed loops of a program with
-    /// a block ([`crate::LoopProgram::Each`]), whose kernel loops are
+    /// a block ([`crate::LoopEntry::Each`]), whose kernel loops are
     /// not its written ones: `error` counts loops as the kernel draws
     /// them, and `at` gives each kernel loop it names its written
     /// address.
@@ -2822,7 +2840,7 @@ pub enum NodeErrorKind {
         /// The refusing loop (program order).
         loop_: u32,
         /// The member of the block it is that refused
-        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// ([`crate::LoopEntry::Each`]); empty outside any block.
         /// Boxed, so a refusal stays small.
         member: Box<crate::names::MemberAt>,
         /// The driver's refusal, unaltered.
@@ -2842,7 +2860,7 @@ pub enum NodeErrorKind {
         /// The refusing loop (program order).
         loop_: u32,
         /// The member of the block it is that refused
-        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// ([`crate::LoopEntry::Each`]); empty outside any block.
         /// Boxed, so a refusal stays small.
         member: Box<crate::names::MemberAt>,
         /// The step it refused at.
@@ -10305,7 +10323,7 @@ where
             // **What is fed is the PROGRAM's answer, and the attach's
             // is a subset of it.** This feed has no record of the
             // evaluation in hand — it runs before one exists — so it
-            // asks `LoopProgram::step_radii`, which reads the program
+            // asks `LoopEntry::step_radii`, which reads the program
             // alone and answers EVERY radius argument it authors. The
             // attach asks `ProfileProgram::segment_radii`, which
             // additionally reads the replay's record of which segment

@@ -14440,6 +14440,7 @@ fn derive_class_zero<T: Decide>(
                                     Decided {
                                         sign: Sign::Zero,
                                         margin,
+                                        ..
                                     } => {
                                         return Err(Underived::Refused(
                                             OffChart(
@@ -14584,6 +14585,7 @@ fn derive_class_zero<T: Decide>(
                         Decided {
                             sign: Sign::Zero,
                             margin,
+                            ..
                         } => {
                             return Err(Underived::Refused(
                                 OffChart(
@@ -16252,6 +16254,7 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
         Decided {
             sign: Sign::Positive,
             margin,
+            ..
         } => Ok(Err(margin)),
         decided => Ok(Ok((charged, decided))),
     }
@@ -16357,6 +16360,7 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
                 Decided {
                     sign: Sign::Zero,
                     margin,
+                    predicate: name.predicate(),
                 },
             )),
             OnPlane::Off => Err(margin),
@@ -17192,6 +17196,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Negative,
             margin,
+            ..
         } => {
             return Err(OffChart(
                 "the conic reaches past the apex's height, and the apex plane meets the cone \
@@ -17202,6 +17207,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => {
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }
@@ -17415,7 +17421,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: None,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         };
@@ -17470,7 +17476,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);
@@ -17790,6 +17796,7 @@ mod tests {
             geom_core::Decided {
                 sign: geom_core::Sign::Negative,
                 margin: geom_core::MarginDiag::value(-5e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
             geom_core::SizedPass::Positive,
@@ -19054,7 +19061,11 @@ mod tests {
                 IncidenceRead::Off(None).ending(Reading::Build),
             ),
             (
-                RefusedArm::Zero(Classified { margin: m, band }),
+                RefusedArm::Zero(Classified {
+                    margin: m,
+                    band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 IncidenceRead::AtPose(m).ending(Reading::Build),
             ),
             (

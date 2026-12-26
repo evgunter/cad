@@ -171,7 +171,7 @@ fn a_default_interval_evaluation_of_an_extruded_copied_arc_builds() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
