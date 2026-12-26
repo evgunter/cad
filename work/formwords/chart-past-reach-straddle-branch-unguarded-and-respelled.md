@@ -30,3 +30,12 @@ head b88e2ad5), after it was judged mergeable; line numbers are at that head.
   `972-974`) read "passes, or cannot be decided within". On a straddle,
   the reported `lever` is a midpoint that can sit below `reach`, so the
   text can print a lever under the reach it says it passes.
+- **The same words where the refusal is decided** (SCALAR, 2026-12-25).
+  `TurnError::IllConditioned { lever, .. }` is made in
+  `RigidMotion::least_turn_minted` (`crates/geom-core/src/linalg/rigid_motion.rs`)
+  as `2·arm/chord.middle()`, the middle of the scalar's own enclosure. At `Sym`
+  the conditioning is decided by the expression, which may be far tighter: with
+  a chord that reads 4.11e-9 and an enclosure of [0, 1], at ε 1.37e-12 and an
+  arm of 1e-2 m, the refusal is right and says a lever of 0.04 m past a reach
+  of 3470 m. The lever is 4.87e6 m. The decision holds the reading that it
+  was made on.

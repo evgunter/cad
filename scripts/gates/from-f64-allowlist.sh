@@ -15,7 +15,8 @@
 #   a number the source wrote   `Real::lit(geom_core::lit!(..))`
 #   an integer                  `Real::integer(n)`
 #   a share (a knot, a break)   `Real::share(geom_core::Share)`
-#   a setting of the run        `geom_core::BandWidth::at`
+#   a setting of the run        `geom_core::BandWidth::at`,
+#                               `geom_core::RoundingReach::at`
 #   an authored value           the document's parameter door
 #                               (`editor_core::expr::authored`), and the
 #                               programmatic author's (`pncad::real`)
@@ -95,9 +96,11 @@
 #                 held to a module only test builds compile (TESTDOOR);
 #   scalar        a `Real` impl's own embed, forwarding to its value
 #                 scalar's. HELD: the site stands in a method written
-#                 `fn from_f64(x: f64) -> Self` (or `from_computed`),
-#                 which no free function can be, and the last `impl`
-#                 the file opened before it is `impl .. Real for ..`;
+#                 `fn from_f64(x: f64) -> Self` (or `from_computed`, or
+#                 `-> Self::Value` where the embed leaves the tangent
+#                 off), which no free function can be, and the last
+#                 `impl` or `trait` the file opened before it is
+#                 `impl .. Real for ..`;
 #   concrete      a point of the concrete `Interval`. HELD: it stands
 #                 only at a receiver spelled `Interval`, and every such
 #                 site carries it. A LABEL: that the `f64` is exact;
@@ -190,7 +193,7 @@ FROM_F64_RULES=(UNMARKED STALE CLASS WHERE TESTDOOR UNITSPAN)
 
 from_f64_rule_message() {
   case "$1" in
-    UNMARKED) printf '%s' "a from_f64 site that is neither a literal nor marked. A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A point of the concrete Interval is marked '// from_f64: concrete — <why the f64 is exact>'; a site that cannot move yet is marked '// from_f64: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
+    UNMARKED) printf '%s' "a from_f64 site that is neither a literal nor marked. A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, the rounding reach through RoundingReach::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A point of the concrete Interval is marked '// from_f64: concrete — <why the f64 is exact>'; a site that cannot move yet is marked '// from_f64: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
     STALE) printf '%s' "a '// from_f64:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
     CLASS) printf '%s' "a '// from_f64:' marker has an unknown class, an empty reason, does not parse as 'CLASS — REASON', or is owed to no work item under work/ that owns it (a status line, not closed)" ;;
     WHERE) printf '%s' "a '// from_f64:' marker's class may not stand at its site: a door only as the one site FROM_F64_DOORS names by file, function and argument (crate-private if it takes an f64, but for FROM_F64_PUBLIC_DOORS), a scalar impl only in a fn from_f64 or fn from_computed under an impl of Real, concrete exactly at a receiver spelled Interval; anything else is owed(<work item>)" ;;
@@ -214,12 +217,14 @@ from_f64_sites() {
       # it, and whether that declaration is bare `pub` (public API) or
       # crate-private (`pub(crate)`, `pub(super)` or none).
       if (GR_FILE != file) { file = GR_FILE; fn = "-"; vis = "-"; imp = "-"; under = 0 }
-      # The embed of a `Real` impl: the last `impl` the file opened is one
-      # of `Real`, and the `fn` is the trait method as an impl writes it
-      # (`fn from_f64(x: f64) -> Self`, which no free function can be).
-      # The view holds no braces, so where an impl ends is not read.
+      # The embed of a `Real` impl: the last `impl` or `trait` the file
+      # opened is an impl of `Real`, and the `fn` is the trait method as an
+      # impl writes it (`fn from_f64(x: f64) -> Self`, or `-> Self::Value`
+      # where the embed leaves the tangent off, which no free function can
+      # be). The view holds no braces, so where an impl ends is not read.
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
-      if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self[ \t]*$/) ? "real-impl" : "-"
+      if (t ~ /^[ \t]*(pub([ \t]*[(][^)]*[)])?[ \t]+)?(unsafe[ \t]+)?trait[ \t]/) under = 0
+      if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self(::Value)?[ \t]*$/) ? "real-impl" : "-"
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); head = substr(t, 1, RSTART)
         sub(/^.*fn[ \t]+/, "", decl); fn = decl
@@ -271,11 +276,13 @@ FROM_F64_DOORS=(
   crates/geom-core/src/constant.rs:share:s.get__
   crates/geom-core/src/test_support.rs:fixture:x
   crates/geom-core/src/predicate.rs:at:self.0
+  crates/geom-core/src/tolerance.rs:at:self.0
   crates/editor-core/src/expr.rs:authored:value
   crates/pncad/src/authoring.rs:real:x
 )
 FROM_F64_PUBLIC_DOORS=(
   crates/geom-core/src/predicate.rs:at
+  crates/geom-core/src/tolerance.rs:at
   crates/pncad/src/authoring.rs:real
   crates/geom-core/src/test_support.rs:fixture
 )
@@ -292,14 +299,18 @@ gate() {
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view lines
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
-    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
+  # The views go through files, and hold only the files that spell a word
+  # the walks below read.
+  local -a spelled=()
+  mapfile -t spelled < <(gate_files_spelling 'from_f64|station' "${files[@]}")
+  local view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
+  if ! (gate_rust_code --skip-cfg-test --statements ${spelled[@]+"${spelled[@]}"}) > "$view" ||
+    ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lines"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
   local sites status=0
-  sites=$(printf '%s\n' "$view" | from_f64_sites) || status=$?
+  sites=$(from_f64_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
   # A literal needs no marker; every other site goes to the marker walk.
@@ -326,7 +337,7 @@ gate() {
   status=0
   marked=$(python3 "$FROM_F64_MARKERS" from_f64 \
     <(printf '%s\n' "$shaped" | sed -n 's/^SITE\t//p') \
-    <(printf '%s\n' "$lines") \
+    "$lines" \
     <(printf '%s\n' "${files[@]}")) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
   if [ "${FROM_F64_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
@@ -390,7 +401,7 @@ gate() {
   done <<< "$owed"
   # No station of the unit span: the spelling, at any generic letter.
   local unit
-  unit=$(printf '%s\n' "$view" | grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' || true)
+  unit=$(grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' < "$view" || true)
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     verdicts=$(printf '%s\nUNITSPAN %s' "$verdicts" "$line")
@@ -446,7 +457,7 @@ gate_plant_clean() {
     printf '    // from_f64: owed(owed-row) — a point-free lift, owed\n'
     printf '    let _ = v.map(T::from_f64);\n'
     printf '    a + b\n}\n'
-    printf 'impl Real for X {\n    fn from_f64(x: f64) -> Self {\n        // from_f64: scalar — the impl forwards\n        X(Y::from_f64(x))\n    }\n}\n'
+    printf 'impl Real for X {\n    fn from_f64(x: f64) -> Self {\n        // from_f64: scalar — the impl forwards\n        X(Y::from_f64(x))\n    }\n    fn from_computed(x: f64) -> Self::Value {\n        // from_f64: scalar — the impl forwards\n        Y::from_f64(x)\n    }\n}\n'
     printf 'fn hull(lo: f64) -> Interval {\n    // from_f64: concrete — an end the hull is formed at, exact\n    Interval::from_f64(lo) + <Interval as Real>::from_f64(lo) + <geom_core::Interval as geom_core::Real>::from_f64(lo)\n}\n'
     printf 'fn mix<T: Real>(lo: f64, foot: P) -> (T, Interval) {\n    (\n        // from_f64: owed(owed-row) — a foot, owed\n        T::from_f64(foot.z),\n        // from_f64: concrete — an end, exact\n        Interval::from_f64(lo),\n    )\n}\n'
     printf '#[cfg(test)]\nmod tests {\n    fn t() { let _ = T::from_f64(x.lo()); }\n}\n'
@@ -494,6 +505,9 @@ plant_unlisted_call() { printf 'pub fn g<T: Real>() -> T {\n    T::from_f64(-SCR
 plant_free_scalar() {
   printf 'pub fn from_computed<T: Real>(x: f64) -> T {\n    // from_f64: scalar — says it is an impl\n    T::from_f64(x)\n}\n' >> "$1/$fixture_file"
 }
+plant_trait_default_scalar() {
+  printf 'pub trait Q: Real {\n    fn from_computed(x: f64) -> Self::Value {\n        // from_f64: scalar — says it is an impl\n        Self::Value::from_f64(x)\n    }\n}\n' >> "$1/$fixture_file"
+}
 plant_second_door() {
   printf 'impl Other {\n    pub fn integer<T: Real>(x: f64) -> T {\n        // from_f64: door — says it is the door\n        T::from_f64(x)\n    }\n}\n' >> "$1/$door_file"
 }
@@ -525,6 +539,11 @@ plant_concrete_in_a_new_file() {
 plant_unit_span_station() { printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n    T::station(T::zero(), T::one(), i, n)\n}\n' >> "$1/$fixture_file"; }
 plant_unit_span_station_wrapped() {
   printf 'pub fn g<S: Real>(i: u32, n: u32) -> S {\n    S::station(\n        S::zero(),\n        S::one(),\n        i,\n        n,\n    )\n}\n' >> "$1/$fixture_file"
+}
+# The unit span in a file with no `from_f64`.
+plant_unit_span_alone() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n    T::station(T::zero(), T::one(), i, n)\n}\n' > "$1/crates/topo/src/lib.rs"
 }
 plant_generic_beside_concrete() { sed -i 's/^fn hull(lo: f64) -> Interval {$/&\n    let _ = T::from_f64(lo);/' "$1/$fixture_file"; }
 plant_test_door_in_every_build() { sed -i '/^#\[cfg(any(test, feature = "test-support"))\]$/d' "$1/$support_mod"; }
@@ -580,6 +599,7 @@ gate_selftest() {
   from_f64_case UNMARKED plant_one_more_concrete
   from_f64_case UNMARKED plant_concrete_in_a_new_file
   from_f64_case WHERE plant_free_scalar
+  from_f64_case WHERE plant_trait_default_scalar
   from_f64_case WHERE plant_second_door
   from_f64_case WHERE plant_door_twice
   from_f64_case WHERE plant_relabel_door
@@ -591,6 +611,7 @@ gate_selftest() {
   from_f64_case CLASS plant_relabel_fixture
   from_f64_case CLASS plant_retired_caller
   from_f64_case UNITSPAN plant_unit_span_station
+  gate_selftest_case "FROM-F64 UNITSPAN: crates/topo/src/lib.rs:" plant_unit_span_alone
   from_f64_case UNITSPAN plant_unit_span_station_wrapped
   from_f64_case TESTDOOR plant_test_door_in_every_build
   from_f64_case TESTDOOR plant_test_door_under_another_cfg

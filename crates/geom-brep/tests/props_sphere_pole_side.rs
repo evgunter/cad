@@ -452,9 +452,8 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
 
 /// **The rim-only cap's recorded population says why it encodes no
 /// side:** the two poles read on opposite sides of the rim
-/// (`geom_brep::SphereFaceRead::PoleWinding`, once `Positive` and once `Negative`),
-/// each off a whole circle's projection (`geom_brep::SphereFaceRead::PoleArcFull`)
-/// from a pole off the rim's circle (`geom_brep::SphereFaceRead::PoleCircle`), beside
+/// (`geom_brep::SphereFaceRead::PoleSide`, once `Positive` and once
+/// `Negative`), each one answer with none of the readings behind it, beside
 /// the loop's own premises and the area range it measures under.
 #[test]
 fn the_rim_only_cap_records_two_opposite_pole_readings() {
@@ -466,11 +465,8 @@ fn the_rim_only_cap_records_two_opposite_pole_readings() {
         ("geom_brep::SphereFaceRead::CircleOn Zero", 1),
         ("geom_brep::SphereFaceRead::LoopArea Positive", 1),
         ("geom_brep::SphereFaceRead::LoopClosed Zero", 1),
-        ("geom_brep::SphereFaceRead::PoleArcFull Zero", 2),
-        ("geom_brep::SphereFaceRead::PoleCircle Negative", 1),
-        ("geom_brep::SphereFaceRead::PoleCircle Positive", 1),
-        ("geom_brep::SphereFaceRead::PoleWinding Negative", 1),
-        ("geom_brep::SphereFaceRead::PoleWinding Positive", 1),
+        ("geom_brep::SphereFaceRead::PoleSide Negative", 1),
+        ("geom_brep::SphereFaceRead::PoleSide Positive", 1),
     ]
     .into_iter()
     .map(|(k, n)| (k.to_string(), n))

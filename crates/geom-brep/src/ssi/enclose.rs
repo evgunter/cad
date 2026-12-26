@@ -6,11 +6,9 @@
 //! [`Interval`]: outward-rounded, always compiled, no feature gate,
 //! no LGPL. Nothing in this module evaluates at a `Real` scalar and
 //! nothing in it decides — it produces enclosures which the named
-//! trileans upstairs classify. The one exception is the cone's angle:
-//! its stored half-angle's sine and cosine are taken on the interval
-//! lane outside this file (`implicit::cone_sin_cos`) and crossed in,
-//! until the cone stores its slope
-//! (`work/sectcone/the-cone-stores-its-slope.md`).
+//! trileans upstairs classify. A cone is no exception: it stores its
+//! slope, and its sine and cosine are read from that by a square root
+//! (`implicit::cone_sin_cos`).
 //!
 //! # What lives here
 //!
@@ -123,18 +121,24 @@ impl Box3 {
     }
 
     /// **The box's centre, and how far every point of it may stand from
-    /// that centre**, in metres: its half-widths summed, each rounded up,
-    /// which bounds the half-diagonal. A spline witness's point and pad
-    /// (`pair_section`'s plane × spline bracket, the pair lane's branch
-    /// witness). `None` where a side is not certified (a refused
-    /// enclosure can carry point ends, which would read a near-zero
-    /// reach) or the reach is not finite.
-    pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
+    /// that centre**, in metres: the centre put on the world's grid about
+    /// `grid` ([`super::pose::Anchor::snapped`], the write-back rule; the
+    /// world's own anchor moves nothing), and its distances to the box's
+    /// ends along each axis summed, each rounded up, which bounds the
+    /// half-diagonal. A spline witness's point and pad (`pair_section`'s
+    /// plane × spline bracket, the pair lane's branch witness). `None`
+    /// where a side is not certified (a refused enclosure can carry point
+    /// ends, which would read a near-zero reach), the centre lies outside
+    /// the anchor's reach, or the reach is not finite.
+    pub(crate) fn centre_and_reach_on(
+        self,
+        grid: super::pose::Anchor,
+    ) -> Option<(Point3<f64>, f64)> {
         let (x, y, z) = (self.x.ends()?, self.y.ends()?, self.z.ends()?);
         let centre = |x: Ends| geom::mid_param(x.lo(), x.hi());
-        let q = Point3::new(centre(x), centre(y), centre(z));
-        let half = |x: Ends| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
-        let reach = (half(x) + half(y) + half(z)).next_up();
+        let q = grid.snapped(Point3::new(centre(x), centre(y), centre(z)))?;
+        let half = |x: Ends, c: f64| (x.hi() - c).max(c - x.lo()).next_up();
+        let reach = (half(x, q.x) + half(y, q.y) + half(z, q.z)).next_up();
         reach.is_finite().then_some((q, reach))
     }
 
@@ -198,25 +202,8 @@ impl Box3 {
         }
     }
 
-    /// The componentwise intersection, or `self` where the two share no
-    /// point or either side refused: a reach for what lies in both, which
-    /// an empty meet has nothing of. Not a certified enclosure.
-    pub(crate) fn meet(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| {
-            let (a, b) = (a.ends()?, b.ends()?);
-            let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-            (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-        };
-        match (side(self.x, o.x), side(self.y, o.y), side(self.z, o.z)) {
-            (Some(x), Some(y), Some(z)) => Self { x, y, z },
-            _ => self,
-        }
-    }
-
     /// The componentwise intersection where it has interior on every
-    /// axis, `None` where it has none or a side is refused: the strict
-    /// sibling of [`Box3::meet`], for a reader that needs a box rather
-    /// than a reach.
+    /// axis, `None` where it has none or a side is refused.
     pub(crate) fn intersection(self, o: Self) -> Option<Self> {
         let side = |a: Interval, b: Interval| {
             let (a, b) = (a.ends()?, b.ends()?);
@@ -401,11 +388,11 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get())
-            .elevation()
-            .unwrap_or_else(Interval::refused),
+        Surface::Cone { frame, slope, .. } => {
+            ConeReading::over(b, frame.origin(), frame.axis(), slope)
+                .elevation()
+                .unwrap_or_else(Interval::refused)
+        }
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in.
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Interval::refused(),
@@ -426,12 +413,12 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     b: Box3,
 ) -> Interval {
     match *surface {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => match ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get()) {
-            ConeReading::Gated(g) => g,
-            ConeReading::Off(parts) => parts.quadric(),
-        },
+        Surface::Cone { frame, slope, .. } => {
+            match ConeReading::over(b, frame.origin(), frame.axis(), slope) {
+                ConeReading::Gated(g) => g,
+                ConeReading::Off(parts) => parts.quadric(),
+            }
+        }
         _ => implicit_enclosure(surface, b),
     }
 }
@@ -567,10 +554,8 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let angle = cone_angle(half_angle.get());
+        Surface::Cone { frame, slope, .. } => {
+            let angle = cone_sin_cos(slope);
             let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
@@ -613,13 +598,10 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     partner: &Surface<T>,
     cube: Box3,
 ) -> bool {
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = *cone
-    else {
+    let Surface::Cone { frame, slope, .. } = *cone else {
         return false;
     };
-    let (sin, cos) = cone_angle(half_angle.get());
+    let (sin, cos) = cone_sin_cos(slope);
     let axis = constv(frame.axis());
     let a2 = norm_sq(&axis);
     let c2 = cos.sqr();
@@ -631,18 +613,19 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
 }
 
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
-/// angle crossed first, then taken on the interval lane
+/// slope crossed first, then the pair read on the interval lane
 /// ([`crate::implicit::cone_sin_cos`]), so each brackets the stored
-/// cone's value. No row can tell this order from the other at `f64`:
-/// the two differ by under an ulp of `sin α`, below every enclosure's
-/// own width, so it is held by its spelling, not by a test.
-pub(super) fn cone_angle<T: CertifiedBounds>(half_angle: T) -> (Interval, Interval) {
-    crate::implicit::cone_sin_cos(half_angle, Interval::from_certified)
+/// cone's value. The pair read at the lane first and crossed after would
+/// bracket its own rounding, up to an ulp off the cone's. No verdict of a
+/// row turns on that ulp, so the order is held by its spelling, not by a
+/// test.
+pub(super) fn cone_sin_cos<T: CertifiedBounds>(slope: geom::ConeSlope<T>) -> (Interval, Interval) {
+    crate::implicit::cone_sin_cos(slope, Interval::from_certified)
 }
 
 /// A cone's parts over a box: `h = q·â` and `w = q − âh` of
 /// `q = p − apex` ([`axial_split`]), the axis, and the angle's
-/// `(sin α, cos α)` ([`cone_angle`]).
+/// `(sin α, cos α)` ([`cone_sin_cos`]).
 #[derive(Clone, Copy)]
 struct ConeParts {
     h: Interval,
@@ -693,8 +676,13 @@ enum ConeReading {
 impl ConeReading {
     /// The cone at `apex` along `axis` over `b`, its angle taken once
     /// for the box and its centre.
-    fn over<T: CertifiedBounds>(b: Box3, apex: Point3<T>, axis: Vec3<T>, half_angle: T) -> Self {
-        let angle = cone_angle(half_angle);
+    fn over<T: CertifiedBounds>(
+        b: Box3,
+        apex: Point3<T>,
+        axis: Vec3<T>,
+        slope: geom::ConeSlope<T>,
+    ) -> Self {
+        let angle = cone_sin_cos(slope);
         let parts = ConeParts::over(b, apex, axis, angle);
         match Elevation::gate(parts) {
             Some(over) => Self::Gated(mean_value_met(b, &over, |mid| {
@@ -1870,6 +1858,7 @@ pub(crate) struct Seat {
 /// is sound of any frame: a box holds the wall over the window whichever
 /// orthonormal frame it is taken in, and the frame decides its width
 /// alone. What sharing costs is the wall's turn over half a step.
+// work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
 const STATIONS: u32 = 16;
 
 /// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
@@ -3067,11 +3056,10 @@ impl CellNet {
     }
 
     /// This cell's quotients cut to `wu × wv`: along each axis whose
-    /// window falls strictly inside the cell's span with positive width,
-    /// the whole cell's quotients restricted to the window's part of the
+    /// window is a proper part of the cell's span ([`inside`]), the whole
+    /// cell's quotients restricted to the window's part of the
     /// span ([`CellFirstQuotients::restrict`]), so its readings enclose
-    /// that part alone. `None` when no axis is cut (the window covers
-    /// the span whole, or meets it in at most a point), or on a net with
+    /// that part alone. `None` when no axis is cut, or on a net with
     /// no whole-cell quotients: the whole cell is the caller's answer
     /// either way, and a sound one.
     ///
@@ -3360,6 +3348,7 @@ fn hull_jet(
 /// `8e-9`, inside the band at `ε = 1e-9`); two pieces read it exactly
 /// (`tests::a_block_is_read_on_its_pieces` re-takes the two-piece
 /// reading; the one-piece `5.3e-9` is this measurement's alone).
+// work-bound: unspendable — every piece is read, and how wide a block's derivative box is turns on how many
 const BLOCK_PIECE_SPLITS: usize = 2;
 
 /// A span's knot vector held as points.
@@ -3372,14 +3361,18 @@ fn held(span: Span<'_>) -> Vec<Interval> {
 }
 
 /// The part of `span`'s knot interval inside `w`, with the span's own
-/// interval, when it is a proper part of positive width; `None` when the
-/// window covers the span whole or meets it in at most a point.
+/// interval, when it is a proper part; `None` when the window covers the
+/// span whole or does not reach it. A window of no width, a coordinate
+/// held at one value, is a part like any other: its readings are those of
+/// that line. A window of positive width that meets the span in one point
+/// is no part of it, since the span beside it holds the rest.
 fn inside(span: Span<'_>, w: ParamRange) -> Option<AxisCut> {
     let (lo, hi) = (w.start(), w.end());
     let t = span.knots_f64_interim().knots();
     let (&ta, &tb) = t.get(span.index()).zip(t.get(span.index() + 1))?;
     let (a, b) = (lo.max(ta), hi.min(tb));
-    (a < b && (a > ta || b < tb)).then_some(((ta, tb), (a, b)))
+    let part = a < b || (lo == hi && a == b);
+    (part && (a > ta || b < tb)).then_some(((ta, tb), (a, b)))
 }
 
 /// A block's frame `c`, its first point's lower bracket end, an exact
@@ -4193,6 +4186,63 @@ pub(super) mod tests {
         );
     }
 
+    /// **A coordinate held at one value is read at that value.** Over a
+    /// line `u = c` or `v = c` of a wall, at a side and inside a span, a
+    /// partial's box holds the partial sampled along the line, and is no
+    /// wider than the box over a thin strip that holds the line.
+    ///
+    /// Red where a window of no width reads its whole span: the box is
+    /// then as wide as the wall.
+    #[test]
+    fn a_held_coordinate_is_read_at_its_value() {
+        let ends = |t: &[f64]| (t[0], t[t.len() - 1]);
+        for (name, s) in &varied_nets() {
+            let boxes = NurbsBoxes::new(s);
+            let (du, dv) = (
+                ends(s.knot_values_u().values()),
+                ends(s.knot_values_v().values()),
+            );
+            for held_u in [true, false] {
+                let ((lo, hi), (a, b)) = if held_u { (du, dv) } else { (dv, du) };
+                let within = |t: f64| lo + t * (hi - lo);
+                let run = (a + 0.31 * (b - a), a + 0.34 * (b - a));
+                let rect = |c: (f64, f64)| {
+                    win(if held_u {
+                        (c.0, c.1, run.0, run.1)
+                    } else {
+                        (run.0, run.1, c.0, c.1)
+                    })
+                };
+                for c in [lo, within(0.37), hi] {
+                    let w = 1e-6 * (hi - lo);
+                    let strip = ((c - w).max(lo), (c + w).min(hi));
+                    for along_u in [true, false] {
+                        let line = boxes.deriv_box(rect((c, c)), along_u);
+                        let thin = boxes.deriv_box(rect(strip), along_u);
+                        let what = format!("{name}, u held {held_u}, at {c}, S_u {along_u}");
+                        for k in 0..=8 {
+                            let t = run.0 + (run.1 - run.0) * f64::from(k) / 8.0;
+                            let (u, v) = if held_u { (c, t) } else { (t, c) };
+                            let j = s.ders(u, v);
+                            let d = if along_u { j.du } else { j.dv };
+                            for (d, x) in [(d.x, line.x), (d.y, line.y), (d.z, line.z)] {
+                                let e = 1e-12 * (1.0 + d.abs());
+                                assert!(x.lo() - e <= d && d <= x.hi() + e, "{what}: {d} {x:?}");
+                            }
+                        }
+                        for (l, t) in [(line.x, thin.x), (line.y, thin.y), (line.z, thin.z)] {
+                            let e = 1e-12 * (1.0 + t.hi().abs().max(t.lo().abs()));
+                            assert!(
+                                t.lo() - e <= l.lo() && l.hi() <= t.hi() + e,
+                                "{what}: the line's {l:?} against the strip's {t:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// **Each cell's derivative box holds the true derivative.** The box
     /// is the hull of the cell's coefficient ratios `a_k/b_k`, of which
     /// `S_d` is a convex combination; it must contain `S_d` read from
@@ -4679,9 +4729,9 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone { frame, half_angle } => Surface::Cone {
+            Surface::Cone { frame, slope } => Surface::Cone {
                 frame: of(&frame),
-                half_angle,
+                slope,
             },
             other => unreachable!("not a curved partner: {other:?}"),
         }
@@ -4748,9 +4798,9 @@ pub(super) mod tests {
                 frame: turned(&frame, frame.axis(), 0.0, flipped),
                 ring,
             },
-            Surface::Cone { frame, half_angle } => Surface::Cone {
+            Surface::Cone { frame, slope } => Surface::Cone {
                 frame: turned(&frame, frame.axis(), 0.0, false),
-                half_angle,
+                slope,
             },
             other => unreachable!("not a curved partner: {other:?}"),
         }
@@ -4803,7 +4853,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.25),
+            slope: geom::ConeSlope::fixture_half_angle(0.25),
         }
     }
 
@@ -5854,7 +5904,7 @@ pub(super) mod tests {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.6),
+            slope: geom::ConeSlope::fixture_half_angle(0.6),
         };
         let beside = Box3::around(Point3::new(0.6, 0.1, 0.9), 0.02);
         let (read, two) = (
@@ -6323,7 +6373,7 @@ pub(super) mod tests {
         };
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         }
     }
 
@@ -6577,7 +6627,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(

@@ -28,6 +28,13 @@ All four now refuse at `SelfGap` for a rest. At 1e-9 and 1e-6 all four hold.
 
 The band's edge, `10 ε`, is 1.37e-11, inside each bracket.
 
+**Later the same day, on main `5ab24b01fe`,** all four asks refuse by
+`Floor { at: CellFloor::Run }` for a rest instead, which carries no bracket. The rests
+are the same but for the second ask's, now 34v1 and not 29v1. The table and what
+follows are of the earlier reading, on `b3354a4a25`. Which change moved it is not
+established: PRs 10538 and 10569 both changed this reading in between, and the
+diff of neither shows it.
+
 **The edges are well clear.** Measured at `f64` on the stored curves, each point
 projected onto the wall's net: each leaves the wall at 45°, its distance 0.7071 of
 its length from the shared corner.
@@ -56,7 +63,30 @@ rounding is a large share of so short a knot span.
 `crates/geom-brep/src/pcurve_cache.rs` met the same width on the same curves
 (PR 10603), where a plane's distance is read from the control points instead.
 
+## A second body: a circle's arc, far out
+
+Measured by EMBEDGATE's shared-edge lane, and not looked at by the lane that
+filed this row. The edge is no spline, so the cause above is likely not this one's.
+What the two share is a distance read wider than ε beside the shared end.
+
+- **Test:** sweep's
+  `reach_split_gate_azimuth::flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded`,
+  on PR 10399's branch. A ball cut by three planes at the far scale, each pair of
+  flat faces asked alone. All `Embedded` at 1e-9 and 1e-6.
+- **At ε 1.37e-12,** 1v1 / 7v3 refuses
+  `Floor { at: Run { of: First, stranger: Rest(8v1) } }`. Tier 3 passes the
+  body.
+- **The curves:** the shared edge 9v1 is a line 2.19 cm long from vertex 6v1 at
+  (189.106, −175, −294.515). 8v1 is an arc of a circle of radius 437.5 m that ends
+  there, at 127° to it.
+- **The width:** on the cap's plane chart the arc's end is enclosed in a box of
+  2.9e-12 by 4.0e-12 m, at chart coordinates near 350 and 175. Its true end is
+  within 5e-14 m of the vertex.
+- **As that lane reads it, not traced:** the bracket halves down to the `f64` grid
+  while it can be told neither past the band nor within it.
+
 ## Done when
 
 The four asks hold at the least ε. The row above then loses its exception
-(`by_an_edges_rest`).
+(`by_an_edges_rest`). The ball's pair is embedded there too, or has a row of its
+own.

@@ -10,7 +10,7 @@
 //! - In band (`off` a quarter of ε) each lane certifies, and the envelope
 //!   it reports bounds the move: the incidence lane
 //!   (`plane_nurbs_incidence`), the residual lane (`plane_nurbs_limbs`,
-//!   through `residual_nurbs_limbs`) and the pair lane
+//!   through `limbs_on`) and the pair lane
 //!   (`nurbs_pair_limbs`, both images entered together).
 //! - Off the wall (`off` a thousand ε) the wall has no image of the
 //!   ruling, so the incidence lane refuses at the image's stop, off the
@@ -290,7 +290,7 @@ rows!(
 /// images passes: the pair lane's last check, at its own level with
 /// hand-built readings (no carrier reaches it: an exact image is a
 /// boundary row, and the tube refuses along it). Red where the refusal is
-/// dropped. The row pins the helper, not its call: `nurbs_pair_limbs`'
+/// dropped. The row pins the helper, not its call: `pair_limbs`'
 /// wiring of `tube_about_admitted` is unpinned, since no carrier reaches
 /// the arm, so no row can drive the lane to it.
 #[test]

@@ -70,7 +70,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
-/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
 /// search was still narrowing its answer when the work it was allowed ran
 /// out, so allowing more may answer it.
 ///
@@ -80,7 +81,7 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// `work_factor=` was, and a retry passes a larger one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
 
 #[pymethods]
 impl ReachedCap {
@@ -245,6 +246,7 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::NotAsked { .. }
             | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
@@ -467,16 +469,16 @@ pub(crate) struct MassProperties {
     /// Total surface area, m².
     #[pyo3(get)]
     surface_area: f64,
-    /// Certified half-width of the volume enclosure.
+    /// Half-width of the quadrature faces' certified volume enclosure.
     #[pyo3(get)]
     volume_pad: f64,
-    /// Certified half-width of the area enclosure.
+    /// Half-width of the quadrature faces' certified area enclosure.
     #[pyo3(get)]
     area_pad: f64,
 }
 
 impl From<topo::MassProperties<f64>> for MassProperties {
-    /// The kernel's four fields, unchanged and unrounded — one
+    /// The kernel's four reported numbers, unchanged and unrounded — one
     /// crossing point, so the two measurement doors cannot answer
     /// differently shaped values.
     fn from(props: topo::MassProperties<f64>) -> Self {
@@ -1145,15 +1147,20 @@ impl Body {
 /// Frozen, constructed only by the binding, and compared by value: two
 /// findings that say the same thing are `==`.
 ///
-/// `variant` is which `ValidationError` arm refused. The other five
+/// `variant` is which `ValidationError` arm refused. The others
 /// are its payload, `None` on an arm that carries none, so `getattr`
 /// never raises and a caller never has to branch on `variant` first:
 ///
 /// * `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-///   carrier outside the certifiable inventory) or `"face_pair"` (a
-///   candidate contact). The two are two different repairs.
-/// * `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-///   `"vertex"`, …); `None` for a pair, whose sides are faces.
+///   carrier outside the certifiable inventory), `"cell_of_pair"` (one
+///   carrier again, read to decide a pair) or `"face_pair"` (a candidate
+///   contact).
+/// * `entity_kind` — the kind of the entity that did not read (`"face"`,
+///   `"edge"`, `"vertex"`, …); `None` for a `"face_pair"`.
+/// * `pair_kinds` — the kinds of the two cells of the pair the census was
+///   deciding, on each arm that names one it could not decide
+///   (`"census_escalated"`, `"census_undecidable"`, and the
+///   `"cell_of_pair"` and `"face_pair"` subjects). The two are unordered.
 /// * `contact_kind` — which coincidence the tier-3′ census found
 ///   (`"vertex_on_face"`, `"edge_edge_cross"`, …). The branch that
 ///   matters: an `"edge_face_pierce"` is interpenetration and cannot
@@ -1170,7 +1177,7 @@ impl Body {
 ///   one is the op's defect, with nothing to withdraw.
 /// * `ring_contact_kind` — how a ring meets its face's own outer loop,
 ///   or another ring of that face (`"vertex_vertex"`, `"vertex_on_edge"`, `"vertex_on_ring_edge"`,
-///   `"edge_along_edge"`, `"edge_edge_point"`, `"circle_circle"`).
+///   `"edge_along_edge"`, `"edge_edge_point"`).
 ///   The word says where the ring has to move: a shared position one
 ///   vertex clears, a shared arc no single move separates, or a
 ///   crossing or touching point no vertex carries.
@@ -1191,16 +1198,23 @@ impl ValidationFinding {
         self.0.variant
     }
 
-    /// What a census refusal is about: `"entity"` or `"face_pair"`.
+    /// What a census refusal is about: `"entity"`, `"cell_of_pair"` or
+    /// `"face_pair"`.
     #[getter]
     fn subject_kind(&self) -> Option<&'static str> {
         self.0.subject_kind
     }
 
-    /// The entity kind of an `"entity"` subject.
+    /// The kind of the one entity that did not read.
     #[getter]
     fn entity_kind(&self) -> Option<&'static str> {
         self.0.entity_kind
+    }
+
+    /// The kinds of the two cells of a pair the census could not decide.
+    #[getter]
+    fn pair_kinds(&self) -> Option<(&'static str, &'static str)> {
+        self.0.pair_kinds
     }
 
     /// Which coincidence the census found.
@@ -1245,11 +1259,14 @@ impl ValidationFinding {
         }
         format!(
             "ValidationFinding(variant='{}', subject_kind={}, \
-             entity_kind={}, contact_kind={}, crossing_side={}, \
+             entity_kind={}, pair_kinds={}, contact_kind={}, crossing_side={}, \
              stale_kind={}, ring_contact_kind={})",
             self.0.variant,
             word(self.0.subject_kind),
             word(self.0.entity_kind),
+            self.0
+                .pair_kinds
+                .map_or_else(|| "None".to_owned(), |(a, b)| format!("('{a}', '{b}')")),
             word(self.0.contact_kind),
             word(self.0.crossing_side),
             word(self.0.stale_kind),
@@ -1882,6 +1899,29 @@ impl Evaluation {
         }
     }
 
+    /// What stands for `node`, a family among it, or its refusal.
+    fn stand(&self, py: Python<'_>, node: NodeId) -> PyResult<d::Stand<'_, f64>> {
+        match &self.ran {
+            Ok(ev) => ev.stand(node.0).map_err(|standing| {
+                standing_raise(py, &self.doc, ev, ev.node_error(node.0), node, standing)
+            }),
+            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
+                (Ok(stand), _) => Ok(stand),
+                (Err(d::NotStanding::Settled(standing)), Ok(read)) => Err(standing_raise(
+                    py,
+                    &self.doc,
+                    &read,
+                    read.node_error(node.0),
+                    node,
+                    standing,
+                )),
+                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
+                    Err(owed_err(py, &self.doc, node, owed))
+                }
+            },
+        }
+    }
+
     /// The run at every node it settled: what a refusal is spoken off.
     fn settled(&self) -> Read<'_> {
         match &self.ran {
@@ -2031,28 +2071,7 @@ impl Evaluation {
     /// of anything else (a split's, a measure's), no one value, which
     /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
-        let stand = match &self.ran {
-            Ok(ev) => ev.stand(node.0).map_err(|standing| {
-                standing_raise(py, &self.doc, ev, ev.node_error(node.0), *node, standing)
-            })?,
-            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
-                (Ok(stand), _) => stand,
-                (Err(d::NotStanding::Settled(standing)), Ok(read)) => {
-                    return Err(standing_raise(
-                        py,
-                        &self.doc,
-                        &read,
-                        read.node_error(node.0),
-                        *node,
-                        standing,
-                    ));
-                }
-                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
-                    return Err(owed_err(py, &self.doc, *node, owed));
-                }
-            },
-        };
-        let read = match stand {
+        let read = match self.stand(py, *node)? {
             d::Stand::Value(value) => Some(Value::of(value, *node)),
             d::Stand::Family(family) => Value::family(family, *node),
         };
@@ -2113,26 +2132,24 @@ impl Evaluation {
     /// **The coincidences `node` decided from values** (D10), in
     /// decision order, a `⊔`'s census's rows between its members among
     /// them, each with what the coincidence door decided about it. A
-    /// node with no value raises as [`Self::value`] does; a door the
+    /// family answers its members' rows, whatever they yield; a node
+    /// that did not build raises as [`Self::value`] does; a door the
     /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
-        self.value(py, node)?;
+        // The stand, not the value: a family may be no one value, and
+        // its rows are its members'.
+        let rows = self.stand(py, *node)?.coincidences();
         let ev = self.at(py, node.0.into())?;
-        let Some(value) = ev.value(node.0) else {
-            return Ok(Vec::new());
-        };
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
+            &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()
@@ -2265,8 +2282,9 @@ impl Evaluation {
     /// exact atoms are total and cannot refuse, but a DECIDED atom's
     /// in-band margin (`reason="in_band"`), a tied name whose
     /// candidates disagree (`"tied_disagrees"`), an unreadable
-    /// candidate (`"unreadable"`), a distance measured from a face that
-    /// is not planar (`"not_a_plane"`) or that the body does not hold
+    /// candidate (`"unreadable"`), a face whose lean nothing bounds
+    /// (`"lean_unread"`), a distance or a pull read off a face that is
+    /// not planar (`"not_a_plane"`) or that the body does not hold
     /// (`"face_unresolved"`) all refuse rather than silently including or
     /// dropping a candidate. The band this query classifies against is
     /// built before any candidate is read, so an ambient tolerance that
@@ -2559,6 +2577,26 @@ impl Evaluation {
         ray: &super::pick::Ray,
     ) -> PyResult<Option<super::pick::PickHit>> {
         super::pick::pick_face(py, self, targets, ray)
+    }
+
+    /// **The least `work_factor=` at which the answers held here would
+    /// have been given** (the kernel's `Evaluation::work_need`): what to
+    /// open the document at again, since it records no factor. `node`'s
+    /// own where one is named, which raises as [`Self::value`] does where
+    /// the node has no value.
+    ///
+    /// It is of answers alone: a node that refused adds nothing, and says
+    /// on `EvaluationError.capped` whether a larger factor may answer it.
+    /// So the whole's turns on the run's factor and its prior, and a node's
+    /// own on neither, but for an instance's (`NodeValue::need`).
+    #[pyo3(signature = (node=None))]
+    fn needed_work_factor(&self, py: Python<'_>, node: Option<&NodeId>) -> PyResult<u32> {
+        let need = match (node, &self.ran) {
+            (Some(node), _) => self.stand(py, *node)?.need(),
+            (None, Ok(ev)) => ev.work_need(),
+            (None, Err(run)) => run.work_need(),
+        };
+        Ok(need.factor().get())
     }
 
     /// How many nodes ran their op this evaluation.
@@ -2922,8 +2960,12 @@ impl StructureNormalization {
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
-    /// `vertex_built`, how far the printed carrier stands off the built one
-    /// on `carrier_built`, how far a control point of the side moved on
+    /// `vertex_built`, how far apart the printed carrier and
+    /// the built edge stand on `carrier_built` (a bound on how far the
+    /// printed one stands off the built, or a distance the built edge is
+    /// proved to run off the printed, whichever is more, so it says no
+    /// direction; the bound may overstate by up to the file's uncertainty,
+    /// or the run's tolerance where that is more), how far a control point of the side moved on
     /// `collapsed_side_made_one`.
     #[getter]
     fn moved_by(&self) -> Option<f64> {
@@ -3543,6 +3585,8 @@ pub(crate) fn evaluate(
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
+        #[cfg(feature = "test-support")]
+        rehearsal: defaults.rehearsal,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
         allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
         remedies: defaults.remedies,

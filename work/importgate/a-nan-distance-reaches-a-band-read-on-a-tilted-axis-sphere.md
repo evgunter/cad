@@ -59,8 +59,9 @@ reads refusing a non-finite input distinctly.
   `generators_through` at a pole a rounding off its axis, which offers a
   candidate meridian whose frame is NaN. `held_gap` folded each candidate's
   distances from the printed edge with `f64::max`, which drops a NaN, so that
-  candidate read as holding the edge at distance zero and was chosen. The fold
-  keeps a NaN now, so it is not. The witness imports at its closed form at
+  candidate read as holding the edge at distance zero and was chosen. Each
+  candidate is read by a certified bound over the whole edge now (PR 10536),
+  which a NaN never passes, so it is not. The witness imports at its closed form at
   every ε. **`generators_through` still returns that circle.** It should offer
   no meridian it cannot frame, as it already offers no parallel of no radius,
   and a row should ask it at a point a rounding off the pole.

@@ -291,6 +291,7 @@ fn a_named_number_a_kept_mates_target_and_a_cut_node_read_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: gap(),
+            slide: editor_core::straight(),
         },
     );
     let mut ids = cut(&doc, &[base, top]);
@@ -629,6 +630,7 @@ fn renamed(base: &ProfileDoc, body: RecipeNodeId, height: f64) -> (ProfileDoc, R
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     let mut scratch = PartStore::new();
@@ -908,6 +910,7 @@ fn a_selection_of_two_members_of_the_copy_refuses_at_inline() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part, _k, pattern) = fixture::linear(part, block, [2.0, 0.0, 0.0], 2.0, 3);

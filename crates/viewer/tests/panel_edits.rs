@@ -58,6 +58,7 @@ fn a_literal_slot_edit_routes_through_setparam_and_lands_in_the_document() {
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -129,6 +130,7 @@ fn literal_and_pattern_doc(
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -216,7 +218,7 @@ fn a_literal_slot_always_has_a_value_because_every_door_fixes_its_dimension() {
                 assert!(
                     row.value.is_ok(),
                     "{} is a literal with no value: {:?}",
-                    row.slot.label(),
+                    row.slot.label(viewer::sketch::ReadAs::Loops),
                     row.value
                 );
             }
@@ -255,6 +257,7 @@ fn the_edit_doors_refuse_both_directions_of_the_count_divide() {
             slot,
             expected,
             found,
+            read: pncad::profile::ReadAs::Loops,
         }) => {
             // The payload, named rather than compared with another
             // reading of itself: this is the row that says WHICH
@@ -284,6 +287,7 @@ fn the_edit_doors_refuse_both_directions_of_the_count_divide() {
             slot,
             expected,
             found,
+            read: pncad::profile::ReadAs::Loops,
         }) => {
             assert_eq!(slot, INDEX);
             assert_eq!(
@@ -513,6 +517,7 @@ fn a_gesture_previews_against_scratch_state_and_commits_exactly_once() {
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -741,7 +746,9 @@ test_utils::f6_variants! {
         EmptyName,
         NotAFileName,
         WrongNodeKind,
+        NoSteps,
         PickedMember,
+        SeveralBodies,
         NotABodyRead,
         StepClear,
         Frame,
@@ -761,7 +768,7 @@ test_utils::f6_variants! {
         SaveNotHeld,
         SelfInstance,
         PartHasNoProduct,
-        ProfileEditStale,
+        StepsEditStale,
         BundleStale,
         PlaceOnACopy,
         SeveralSources,
@@ -954,6 +961,7 @@ fn an_abandoned_gesture_leaves_no_trace() {
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1020,7 +1028,12 @@ fn the_tree_selects_a_node_and_the_property_panel_follows() {
 
     assert!(session.slot_rows().is_empty(), "nothing selected yet");
     session.perform(SessionOp::Select(Selection::Node(extrude)));
-    assert_eq!(session.slot_rows().len(), 1);
+    let labels: Vec<String> = session
+        .slot_rows()
+        .iter()
+        .map(|r| r.label.clone())
+        .collect();
+    assert_eq!(labels, ["distance", "slide x", "slide y"]);
     session.perform(SessionOp::Select(Selection::Node(profile)));
     assert!(
         session

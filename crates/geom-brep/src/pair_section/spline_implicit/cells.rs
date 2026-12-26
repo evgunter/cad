@@ -33,6 +33,7 @@ use super::super::{
 use super::Bracketed;
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
+use crate::ssi::pose::Anchor;
 use crate::ssi::{SsiBranch, SsiTube};
 
 #[cfg(test)]
@@ -53,6 +54,7 @@ const FIRST_CELL_RUNGS: f64 = 1.0;
 /// cells no wider than [`FIRST_CELL_RUNGS`] rungs. The cleared halves
 /// are dropped as they are cut, so the cells kept lie along the arc: a
 /// window `2¹²` rungs long is read to the rung.
+// work-bound: cap — the cells are wider than more would leave them, for later rounds to halve, and two arcs that a site cannot be told between escalate
 const FIRST_CUTS: u32 = 12;
 
 /// How many carrier points a rung of the carrier's length is read
@@ -65,12 +67,14 @@ const SAMPLES: (usize, usize) = (17, 1025);
 
 /// The strides the walk to the carrier point nearest a box takes, widest
 /// first.
+// work-bound: unspendable — every stride is taken, and which carrier point the walk ends on turns on them
 const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 
 /// **How many rounds make one cycle of [`apart`]'s halvings**: a cell is
 /// halved along the chart axis it is longer along, so two rounds halve
 /// it along both. The stall is read once a cycle: a round that halves
 /// along the arcs clears nothing, and says nothing.
+// work-bound: unspendable — no loop: how often the stall is read
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
@@ -82,11 +86,13 @@ const CYCLE: u32 = 2;
 /// bound ends only a refinement that is still narrowing, and it grows
 /// with the section: a long arc of many cells is given the rounds a
 /// short one is.
+// work-bound: cap — the section refuses as `CarryRefusal::PadsMeet`
 const REFINE_PER_CELL: usize = 16;
 
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
 /// few cells narrows a round at a time for as long as one of a hundred
 /// and twenty-eight does at [`REFINE_PER_CELL`].
+// work-bound: cap — the section refuses as `CarryRefusal::PadsMeet`
 const REFINE_FLOOR: usize = 1 << 11;
 
 /// One cell of an arc: a chart rectangle inside a cut window of its
@@ -135,6 +141,9 @@ struct Reader<'a> {
     samples: Vec<Point3<Interval>>,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
+    /// The anchor the pair is read about, whose world grid each cell's
+    /// image is put on before it is read ([`Reader::cell`]).
+    grid: Anchor,
 }
 
 fn unread(why: LoopTubeRefusal) -> CarryError {
@@ -151,7 +160,7 @@ impl<'a> Reader<'a> {
     fn new(
         b: &SsiBranch,
         carrier: &geom::NurbsCurve3<f64>,
-        net: &'a NurbsSurface<f64>,
+        (net, grid): (&'a NurbsSurface<f64>, Anchor),
         partner: Bracketed<'a>,
         (rung, pads): (f64, (f64, f64)),
         band: Band,
@@ -185,6 +194,7 @@ impl<'a> Reader<'a> {
             past: band.escalate().max(2.0 * b.certificate().hull_sup),
             samples,
             pads,
+            grid,
         };
         let witness = lifted.eval(lift(geom::mid_param(b.params().0, b.params().1)));
         (reader, witness)
@@ -274,6 +284,12 @@ impl<'a> Reader<'a> {
         window: usize,
         node: Option<usize>,
     ) -> Result<Cell, CarryError> {
+        // The image on the world's grid about the anchor, before its pad
+        // is read (`ssi::pose`, the write-back rule).
+        let image = self
+            .grid
+            .snapped_box(image)
+            .ok_or_else(|| unread(LoopTubeRefusal::OffAnchor))?;
         let (near, _) = self.nearest(image, hint);
         let pad = parts(image).into_iter().try_fold(0.0f64, |acc, part| {
             let far = self.nearest(part, near).1;
@@ -332,12 +348,25 @@ pub(super) struct Enclosure<'a> {
 }
 
 impl<'a> Enclosure<'a> {
-    /// **The first reading of the branch `b`'s cells** on the wall `net`
+    /// [`Self::first_on`] at the world's anchor.
+    #[cfg(test)]
+    pub(super) fn first(
+        b: &SsiBranch,
+        net: &'a NurbsSurface<f64>,
+        partner: Bracketed<'a>,
+        ends: [Option<usize>; 2],
+        band: Band,
+    ) -> Result<Self, CarryError> {
+        Self::first_on(b, (net, Anchor::WORLD), partner, ends, band)
+    }
+
+    /// **The first reading of the branch `b`'s cells** on the wall `net`, read about `grid`,
     /// against `partner`, its ends at the section's nodes `ends` (start
     /// first): each window of its certificate's chart tube
     /// (`ssi::certify::chart_tube`) cut to the knot rectangle and halved
     /// to cells no wider than [`FIRST_CELL_RUNGS`] rungs, the cleared
-    /// ones dropped. A node's box is one cell, never cleared.
+    /// ones dropped; each cell's image is put on the world's grid about
+    /// `grid` before it is read. A node's box is one cell, never cleared.
     ///
     /// # Errors
     ///
@@ -345,10 +374,11 @@ impl<'a> Enclosure<'a> {
     /// carries no wall pcurve, its carrier is not a spline, its node
     /// ends are not its certificate's, or a window lies off the knot
     /// rectangle; [`CarryRefusal::TubeUnread`] where the windows or a
-    /// cell do not read.
-    pub(super) fn first(
+    /// cell do not read; [`LoopTubeRefusal::OffAnchor`] where a cell's
+    /// image lies outside the anchor's reach.
+    pub(super) fn first_on(
         b: &SsiBranch,
-        net: &'a NurbsSurface<f64>,
+        (net, grid): (&'a NurbsSurface<f64>, Anchor),
         partner: Bracketed<'a>,
         ends: [Option<usize>; 2],
         band: Band,
@@ -383,7 +413,14 @@ impl<'a> Enclosure<'a> {
         }
         let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
             .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?;
-        let (reader, witness) = Reader::new(b, carrier, net, partner, (rung, (pad_u, pad_v)), band);
+        let (reader, witness) = Reader::new(
+            b,
+            carrier,
+            (net, grid),
+            partner,
+            (rung, (pad_u, pad_v)),
+            band,
+        );
         let domain = reader.boxes.domain();
         let last_sample = reader.samples.len() - 1;
         let last = windows.len() - 1;
@@ -566,7 +603,7 @@ impl<'a> Enclosure<'a> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
-            carrier: b.carrier().clone(),
+            carrier: crate::StatedCurve::new(b.carrier().clone()),
             span: b.params(),
             shape,
             certificate: Some(b.locus().clone()),
