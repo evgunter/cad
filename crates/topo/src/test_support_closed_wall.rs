@@ -41,7 +41,7 @@ pub fn straight_barrel() -> NurbsSurface<f64> {
     closed_wall(STRAIGHT, 1.0, 0.0)
 }
 
-fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64> {
+pub(crate) fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64> {
     let corner = |k: i32| {
         let half = std::f64::consts::PI / 16.0;
         let (y, x) = Real::sin_cos(f64::from(2 * k + 1) * half);

@@ -34,7 +34,8 @@
 //! # The singular set
 //!
 //! A joint whose vertex is on the chart's singular set — a sphere's
-//! pole, a cone's apex, a spindle sheet's apex — is a side of the
+//! pole, a cone's apex, a spindle sheet's apex, a spline net's side
+//! collapsed to a point along a channel the net closes — is a side of the
 //! face's region in the chart: the whole singular latitude is the one
 //! point, and the boundary runs along it from the arriving image's
 //! exit to the leaving image's entry. Its element is an integer deck
@@ -48,7 +49,10 @@
 //! leaves along the edge it arrived on. The tangents are read off the
 //! edges' carriers; an image's azimuth at the point is its edge's
 //! tangent azimuth, or half a turn off it on the chart's twin sheet,
-//! which the element's twin bit takes up.
+//! which the element's twin bit takes up. A net runs about its point at
+//! no fixed rate, so there the images' own ends say the turn: from the one
+//! to the other along the collapsed side, the way it runs with the face on
+//! its left, less than a period or a whole one.
 //!
 //! So a loop's lift runs on through the point as the face's boundary,
 //! and the element there is a function of the two edges, the chart and

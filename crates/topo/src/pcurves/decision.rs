@@ -511,13 +511,9 @@ pub enum SingularMiss {
     /// along it, the lever the angle at the point is metered at, is not
     /// read.
     NoLever,
-    /// The joint is on a spline net's collapsed side that runs along a
-    /// channel the net closes (a NURBS cone's apex, a revolved cap's
-    /// pole), and its marks leave the gap undecided (a decided refusal
-    /// stays itself): the turn about that point and the face's side of it
-    /// have no reading on a spline chart yet, so the case refuses as
-    /// unbuilt
-    /// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+    /// The joint runs round the corner of two collapsed sides of a spline
+    /// net, one of them along a channel the net closes: it turns about the
+    /// point along both, and the turn is read along one ([`singular_turn`]).
     ClosedSide,
 }
 
@@ -547,8 +543,8 @@ impl SingularMiss {
                 "Recourse: describe that edge's curve before the face's boundary is minted"
             }
             Self::ClosedSide => {
-                "Recourse: describe the surface by its analytic kind (a cone or a sphere), or \
-                 open the net along the channel its collapsed side runs in"
+                "Recourse: describe the surface by a net whose sides at that point are not both \
+                 collapsed, or open the net along the channel it closes in"
             }
         }
     }
@@ -572,8 +568,8 @@ impl core::fmt::Display for SingularMiss {
                  lever"
             }
             Self::ClosedSide => {
-                "the point is a collapsed side of a spline net closed along that side, whose \
-                 turn the kernel does not read yet"
+                "two collapsed sides of a spline net closed along one of them meet at the point, \
+                 and the kernel reads no turn along both"
             }
         })
     }
@@ -1385,6 +1381,11 @@ enum AzimuthRule {
     /// the element is an ordinary one, any channel not freed deciding its
     /// gap ([`spline_gap_closes`]). `free` is `[u, v]`.
     OnCollapsedSides { free: [bool; 2] },
+    /// The joint walks this one collapsed side of a spline net, and the net
+    /// closes the channel along it (a NURBS cone's apex, a revolved cap's
+    /// pole): that channel's periods are the turn on the face's side
+    /// ([`singular_turn`]), and the other channel decides its gap.
+    OnClosedSide(geom_brep::ChartSide),
     /// A spline chart whose net-level `u` gate (on a net closed in `u`),
     /// or the vertex's incidence on a collapsed side, is UNDECIDED: the
     /// joint refuses ([`PinMiss::NetStretchUndecided`]), as its `v`
@@ -1479,19 +1480,35 @@ impl AzimuthRule {
 ///   ([`SingularMiss::EdgesCoincide`]).
 ///
 /// Which side of the point the face lies on is [`face_above`]'s.
+///
+/// **A spline net's collapsed side, along a channel the net closes**, is read
+/// the same way ([`TurnsAt::Side`]). The boundary runs along the side from the
+/// one image's end to the other's, with the face on its left, so the side's
+/// place in the chart says which way it runs, and the images' own ends say how
+/// far: the edges' directions in space are not asked, since a net runs
+/// about its point at no fixed rate. What sets a mark's band is the share of
+/// the period between the two ends, as an angle, at the same reach. A net has
+/// no twin sheet, and its element's twin bit is `false`.
 fn singular_turn<T: Decide>(
     chart: DescribedChart<'_, T>,
-    which: AnalyticPoint,
+    at: TurnsAt<T>,
     image: &Pcurve<T>,
     entry_t: T,
     prev: geom_core::Point2<T>,
     sides: JointSides<'_, T>,
     band: Band,
 ) -> Result<(i32, bool), PinMiss> {
-    let above = face_above(chart, which, prev, image.eval(entry_t), sides, band)?;
+    let entry = image.eval(entry_t);
     // The step of a face on the loop's left: it advances along a
-    // latitude it lies above.
-    let left = if above { 1 } else { -1 };
+    // latitude it lies above, and `v` runs back along a side it lies past
+    // in `u`.
+    let forward = match at {
+        TurnsAt::Point(which) => face_above(chart, which, prev, entry, sides, band)?,
+        TurnsAt::Side(side, _) => {
+            (side.end == geom_brep::ChartEnd::Low) == (side.fixed == ChartAxis::V)
+        }
+    };
+    let left = if forward { 1 } else { -1 };
     let step = geom_brep::PolygonOrientation::of_face(sides.sense).to_interior(left);
     if sides.mates {
         return Ok((step, false));
@@ -1499,21 +1516,31 @@ fn singular_turn<T: Decide>(
     let Some(nearer) = sides.lever() else {
         return Err(PinMiss::Singular(SingularMiss::NoLever));
     };
-    let entry = image.eval(entry_t);
-    // The sheet claims a definite side (its Zero refuses), a gate that
-    // passes only a definite sign, so it reads the bound from below
-    // ([`geom_brep::gate_at_reach`]).
-    let twin = half_turn_off(chart, sides.arrived, prev.x, nearer.below(), band)?
-        != half_turn_off(chart, sides.leaving, entry.x, nearer.below(), band)?;
-    let entry = if twin {
-        let Some(sheet) = sphere_twin(chart.surface(), image) else {
-            return Err(PinMiss::Singular(SingularMiss::TwoNappes));
-        };
-        sheet.eval(entry_t)
-    } else {
-        entry
+    let (gap, twin) = match at {
+        TurnsAt::Point(_) => {
+            // The sheet claims a definite side (its Zero refuses), a gate that
+            // passes only a definite sign, so it reads the bound from below
+            // ([`geom_brep::gate_at_reach`]).
+            let twin = half_turn_off(chart, sides.arrived, prev.x, nearer.below(), band)?
+                != half_turn_off(chart, sides.leaving, entry.x, nearer.below(), band)?;
+            let entry = if twin {
+                let Some(sheet) = sphere_twin(chart.surface(), image) else {
+                    return Err(PinMiss::Singular(SingularMiss::TwoNappes));
+                };
+                sheet.eval(entry_t)
+            } else {
+                entry
+            };
+            (prev.x - entry.x, twin)
+        }
+        TurnsAt::Side(side, period) => {
+            let gap = match side.fixed.other() {
+                ChartAxis::U => prev.x - entry.x,
+                ChartAxis::V => prev.y - entry.y,
+            };
+            (gap / period.length() * T::tau(), false)
+        }
     };
-    let gap = prev.x - entry.x;
     let half = T::tau() * T::from_f64(0.5);
     let shifted = if step > 0 { gap + half } else { gap - half };
     match turn_at_reach(shifted, &nearer, band) {
@@ -1521,11 +1548,11 @@ fn singular_turn<T: Decide>(
         Err(stop) => match stop.miss {
             BranchMiss::Undecided(cause) => Err(PinMiss::Escalated(cause, UndecidedPcurve::Side)),
             BranchMiss::OnMark(_) => {
-                let wraps = Deck {
-                    u: -step,
-                    v: 0,
-                    twin: false,
+                let (u, v) = match at {
+                    TurnsAt::Side(side, _) if side.fixed == ChartAxis::U => (0, -step),
+                    TurnsAt::Side(..) | TurnsAt::Point(_) => (-step, 0),
                 };
+                let wraps = Deck { u, v, twin: false };
                 match sides.rest {
                     Some(rest) if !twin && rest.deck == wraps => Ok((step, false)),
                     _ => Err(PinMiss::Singular(SingularMiss::EdgesCoincide)),
@@ -1533,6 +1560,16 @@ fn singular_turn<T: Decide>(
             }
         },
     }
+}
+
+/// Where a joint turns about a point ([`singular_turn`]).
+#[derive(Clone, Copy, Debug)]
+enum TurnsAt<T: Real> {
+    /// At this singular point of an analytic chart, about its axis.
+    Point(AnalyticPoint),
+    /// Along this collapsed side of a spline net, whose channel along it the
+    /// net closes by this period.
+    Side(geom_brep::ChartSide, Period<T>),
 }
 
 /// **Whether the face lies above the joint's singular point in `v`**:
@@ -1861,28 +1898,28 @@ pub(super) fn decide_joint<T: Decide>(
     let Singular::Sides(on) = singular else {
         return by(ordinary);
     };
-    // The sides the joint walks free their channels. A channel the net
-    // closes would need the side's turn, which no reading states yet, so
-    // there the ordinary decision stands where it decides.
+    // The sides the joint walks free their channels, and one along a
+    // channel the net closes is the joint's turn about the point.
     let walked = match side_walked(chart, on, prev, image.eval(entry_t), band)? {
         SideWalk::Along(a) => [Some(a), None],
         SideWalk::Corner(a, b) => [Some(a), Some(b)],
         SideWalk::Off => [None, None],
     };
+    let closed = |side: geom_brep::ChartSide| match side.fixed.other() {
+        ChartAxis::U => u_period.is_some(),
+        ChartAxis::V => periods.v.is_some(),
+    };
     let mut free = [false; 2];
     for side in walked.into_iter().flatten() {
         free[usize::from(side.fixed.other() == ChartAxis::V)] = true;
     }
-    if free == [false; 2] {
-        return by(ordinary);
+    match walked {
+        [None, _] => return by(ordinary),
+        [Some(side), None] if closed(side) => return by(AzimuthRule::OnClosedSide(side)),
+        _ => {}
     }
-    if (free[0] && u_period.is_some()) || (free[1] && periods.v.is_some()) {
-        // A decided refusal stays itself; only a reading the marks leave
-        // undecided is the side's unbuilt turn.
-        return by(ordinary).map_err(|miss| match miss {
-            PinMiss::Escalated(..) => PinMiss::Singular(SingularMiss::ClosedSide),
-            decided => decided,
-        });
+    if walked.into_iter().flatten().any(closed) {
+        return Err(PinMiss::Singular(SingularMiss::ClosedSide));
     }
     by(AzimuthRule::OnCollapsedSides { free })
 }
@@ -1912,6 +1949,15 @@ fn decide_joint_by<T: Decide>(
     let twin = sphere_twin(surface, image);
     let orbit = Orbit::of(surface, image);
     let gap = prev.x - image.eval(entry_t).x;
+    // The turn about a collapsed side's point along `axis`, where the joint
+    // walks one along that channel, closed by `period`.
+    let side_turn = |axis: ChartAxis, period: Period<T>| match rule {
+        AzimuthRule::OnClosedSide(side) if side.fixed.other() == axis => {
+            let at = TurnsAt::Side(side, period);
+            Some(singular_turn(chart, at, image, entry_t, prev, sides, band).map(|(k, _)| k))
+        }
+        _ => None,
+    };
     let marks = |p: Period<T>| lever_periods(PcurveJointRead::Branch, arm, gap, p, orbit, band);
     let m = match (rule, u_period) {
         (AzimuthRule::Marks, Some(p)) => marks(p).map_err(PinMiss::from)?,
@@ -1920,12 +1966,17 @@ fn decide_joint_by<T: Decide>(
         }
         // The turn's periods, and its twin bit as an odd step.
         (AzimuthRule::OnSingularSet(which), _) => {
-            let (periods, twin) = singular_turn(chart, which, image, entry_t, prev, sides, band)?;
+            let at = TurnsAt::Point(which);
+            let (periods, twin) = singular_turn(chart, at, image, entry_t, prev, sides, band)?;
             periods * orbit.steps() + i32::from(twin)
         }
         (AzimuthRule::SplineUndecided(cause), _) => {
             return Err(PinMiss::NetStretchUndecided(cause));
         }
+        (AzimuthRule::OnClosedSide(_), Some(p)) => match side_turn(ChartAxis::U, p) {
+            Some(turn) => turn?,
+            None => marks(p).map_err(PinMiss::from)?,
+        },
         // A held `u` on a net closed in `u` keeps its marks.
         (AzimuthRule::OnCollapsedSides { free: [false, _] }, Some(p)) => {
             marks(p).map_err(PinMiss::from)?
@@ -1969,6 +2020,7 @@ fn decide_joint_by<T: Decide>(
         // chart-space gap deciding ([`spline_gap_closes`]). Undecided, the
         // joint refuses ([`PinMiss::NetStretchUndecided`]): a degenerate
         // net, one whose whole `v` sweep is within the band's sliver.
+        Some(VPeriod::Net(period)) if let Some(turn) = side_turn(ChartAxis::V, period) => turn?,
         Some(VPeriod::Net(period)) => {
             let Some(payload) = surface.spline_chart() else {
                 unreachable!("a net's period is a spline chart's")
@@ -2014,6 +2066,9 @@ fn decide_joint_by<T: Decide>(
             };
         let free = match rule {
             AzimuthRule::OnCollapsedSides { free } => free,
+            AzimuthRule::OnClosedSide(side) => {
+                [ChartAxis::U, ChartAxis::V].map(|axis| side.fixed.other() == axis)
+            }
             _ => [false; 2],
         };
         let fits = geom_brep::FitAllowance::together([

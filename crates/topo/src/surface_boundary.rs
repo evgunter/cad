@@ -5,8 +5,8 @@
 //! ([`Body::both_sides_face`]) separates nothing of that face from
 //! anything else: a seam a face closed round its chart walks one way and
 //! back, a wrap edge, a strut, a spur. The predicate reads half-edge
-//! identity alone, with no tolerance and no geometry, and two views of a
-//! face's boundary are read off it:
+//! identity alone, and two views of a face's boundary are read off it, with no
+//! tolerance and no geometry:
 //!
 //! - **The surface boundary** ([`surface_cycles`]) drops every such edge:
 //!   what remains is the cycles of edges that have another face on their
@@ -19,7 +19,13 @@
 //!   covers its surface.
 //! - **The chart image** ([`chart_image`]) drops only the spurs: a
 //!   half-edge followed in its loop by its own mate walks its edge out
-//!   and straight back, which bounds no area. The reduction and the rule
+//!   and straight back, which bounds no area. On a spline chart that is asked
+//!   of the edge's two images as the loop's lift places them
+//!   ([`crate::joint`]): where they lie a period apart, as a seam's do on
+//!   either side of a net's collapsed side that the loop turns about, the
+//!   net's rectangle lies between them and they are a seam. The analytic
+//!   readers take such an edge as a spur with a tip (below). The reduction and
+//!   the rule
 //!   that a loop left empty bounds nothing are `geom_brep::chart_image`'s.
 //!   Seams stay: a Green form written in a lifted chart coordinate (the
 //!   torus's tube angle) reads a seam's two traversals a period apart, and
@@ -30,8 +36,8 @@
 //!   empty on a closed surface is the whole surface, signed by the face's
 //!   sense (`geom_brep::props::whole_surface`).
 //!
-//! **The tips** ([`tips`]) are what both views drop that the face still
-//! holds: the end of a half-edge its loop follows by its own mate, a
+//! **The tips** ([`tips`]) are what both views of an analytic face drop that
+//! the face still holds: the end of a half-edge its loop follows by its own mate, a
 //! vertex with no other edge, which on a body past tier 2 is a wrap
 //! edge's tip and so the face's chart singularity. The chart image hands
 //! its loop's tips back ([`ChartImage`]). The readers of a sphere face's
@@ -44,6 +50,7 @@
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::joint::Deck;
 use geom_core::Real;
 
 impl<T: Real> Body<T> {
@@ -62,22 +69,58 @@ impl<T: Real> Body<T> {
 /// **A loop's chart image** (module docs): `cycle`, one loop's
 /// half-edges in loop order, reduced by
 /// [`geom_brep::chart_image::without_reversals`] with a half-edge followed
-/// by its own mate read as its edge walked straight back, and the tips
-/// that reduction drops ([`tips`]). Its half-edges are empty where the
-/// whole loop is spurs. `None` where a member's mate or successor does
-/// not resolve.
+/// by its own mate read as its edge walked straight back, but on a spline
+/// chart where the loop's lift places the two apart, and the tips that
+/// reduction drops ([`tips`]). Its half-edges are empty where the whole loop is
+/// spurs. `None` where a member's mate or successor does not resolve.
 #[must_use]
 pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<ChartImage> {
-    let mates = cycle
+    let placed = spline_decks(body, cycle);
+    let members = cycle
         .iter()
-        .map(|&he| Some((he, body.mate(he)?)))
+        .enumerate()
+        .map(|(i, &he)| Some((i, he, body.mate(he)?)))
         .collect::<Option<Vec<_>>>()?;
     let image =
-        geom_brep::chart_image::without_reversals(&mates, |&(_, mate), &(next, _)| mate == next);
-    Some(ChartImage {
-        half_edges: image.into_iter().map(|(he, _)| he).collect(),
-        tips: tips(body, cycle)?,
-    })
+        geom_brep::chart_image::without_reversals(&members, |&(i, _, mate), &(j, next, _)| {
+            mate == next
+                && placed.as_ref().is_none_or(|(decks, lap)| {
+                    // A pair that closes across the cycle's start is met on
+                    // the loop's next lap.
+                    let back = if j < i {
+                        lap.compose(decks[j])
+                    } else {
+                        decks[j]
+                    };
+                    decks[i] == back
+                })
+        });
+    let half_edges: Vec<HalfEdgeKey> = image.into_iter().map(|(_, he, _)| he).collect();
+    let dropped = spurs(body, cycle)?
+        .into_iter()
+        .filter(|&i| !half_edges.contains(&cycle[i]));
+    let tips = dropped
+        .map(|i| tip_after(body, cycle[i]))
+        .collect::<Option<_>>()?;
+    Some(ChartImage { half_edges, tips })
+}
+
+/// **Where the lift of `cycle`, a loop of a spline chart's face, places each
+/// of its members**: the elements composed from its first member on, and the
+/// deck a whole lap winds by. `None` on any other chart, and where a member
+/// stores no element.
+fn spline_decks<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<(Vec<Deck>, Deck)> {
+    let face = body.face_of_half_edge(*cycle.first()?)?;
+    let surface = body.get_surface(body.get_face(face)?.surface).ok()?;
+    surface.spline_chart()?;
+    let mut at = Deck::IDENTITY;
+    let mut decks = Vec::with_capacity(cycle.len());
+    for &he in &cycle[1..] {
+        decks.push(at);
+        at = body.joint(he)?.follow(at);
+    }
+    decks.push(at);
+    Some((decks, body.joint(cycle[0])?.follow(at)))
 }
 
 /// **A loop's chart image and the tips it drops** ([`chart_image`]).
@@ -85,7 +128,7 @@ pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<Cha
 pub struct ChartImage {
     /// The loop's half-edges with its spurs taken out, in loop order.
     pub half_edges: Vec<HalfEdgeKey>,
-    /// The tips of its spurs ([`tips`]).
+    /// The tips of the spurs taken out ([`tips`]).
     pub tips: Vec<VertexKey>,
 }
 
@@ -104,8 +147,13 @@ pub struct ChartImage {
 pub fn tips<T: Real>(body: &Body<T>, hes: &[HalfEdgeKey]) -> Option<Vec<VertexKey>> {
     spurs(body, hes)?
         .into_iter()
-        .map(|i| Some(body.get_half_edge(body.mate(hes[i])?)?.start))
+        .map(|i| tip_after(body, hes[i]))
         .collect()
+}
+
+/// The vertex `he` ends at.
+fn tip_after<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<VertexKey> {
+    Some(body.get_half_edge(body.mate(he)?)?.start)
 }
 
 /// **Where among `hes` each tip is reached** ([`tips`], in the same

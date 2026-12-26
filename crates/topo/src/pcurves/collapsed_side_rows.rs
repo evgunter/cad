@@ -5,14 +5,19 @@
 //! the element is the identity, and where its two ends are one ulp
 //! apart the side is regular: the joint's chart gap, a whole span along
 //! it, is not shown closed, nor shown open by a side that short, and the
-//! joint is undecided.
+//! joint is undecided. Where the net closes the channel along the side, the
+//! element is the face's turn about the point.
 
-use super::{ChartPeriods, DescribedChart, PinMiss, decide_plain_joint};
-use crate::joint::JointElement;
+use super::decision::{Arrived, JointHalf, JointSides, TurnReach, WalkEdge};
+use super::{
+    ChartPeriods, DescribedChart, PinMiss, SingularMiss, decide_joint, decide_plain_joint,
+};
+use crate::joint::{Deck, JointElement};
+use crate::test_support_poled_wall::PoledWall;
 use geom::{NurbsSurface, Surface};
-use geom_brep::Pcurve;
+use geom_brep::{FaceSense, Pcurve};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Point2, Point3};
+use geom_core::{Band, Decide, Point2, Point3, Vec3};
 use std::sync::Arc;
 
 fn band() -> Band {
@@ -60,41 +65,6 @@ fn a_joint_on_a_collapsed_side_is_the_identity_and_one_ulp_off_it_is_undecided()
         "one ulp apart: not the identity, and no gap shown, read {:?}",
         joint(&apart, pole)
     );
-}
-
-/// A NURBS cone about `z`: its `u` row the rational circle, closed, and
-/// its side `v = 0` the apex, one stored point.
-fn spline_cone() -> Surface<f64> {
-    let ku = KnotVector::clamped(
-        vec![
-            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-        ],
-        2,
-    )
-    .unwrap();
-    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let s = std::f64::consts::FRAC_1_SQRT_2;
-    let ring = [
-        (1.0, 0.0, 1.0),
-        (1.0, 1.0, s),
-        (0.0, 1.0, 1.0),
-        (-1.0, 1.0, s),
-        (-1.0, 0.0, 1.0),
-        (-1.0, -1.0, s),
-        (0.0, -1.0, 1.0),
-        (1.0, -1.0, s),
-        (1.0, 0.0, 1.0),
-    ];
-    let mut control = Vec::new();
-    let mut weights = Vec::new();
-    for &(x, y, w) in &ring {
-        control.push(Point3::new(0.0, 0.0, 0.0));
-        control.push(Point3::new(x, y, -1.0));
-        weights.extend([w, w]);
-    }
-    Surface::Nurbs(Arc::new(
-        NurbsSurface::new(Knots::from(ku), Knots::from(kv), control, weights).unwrap(),
-    ))
 }
 
 /// The joint into `entry`'s image (an iso line leaving `entry`) from
@@ -196,50 +166,129 @@ fn a_joint_along_or_across_two_adjacent_collapsed_sides_is_the_identity() {
     }
 }
 
-/// **A collapsed side along a channel the net closes**: at a NURBS cone's
-/// apex the marks' decision stands. A joint whose chart gap is a period
-/// across the seam is a period over; one whose gap is half a period is
-/// the marks' decided [`PinMiss::Discontinuity`], kept as itself; and one
-/// whose gap lies within the band of a period, which the marks leave
-/// undecided, refuses as unbuilt, [`super::SingularMiss::ClosedSide`]:
-/// the turn about the point and the face's side of it have no spline
-/// reading yet
-/// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+/// How a joint at a pole meets: by one edge run up and back, or by two, whose
+/// loop's other joints wind this far where it is known.
+#[derive(Clone, Copy, Debug)]
+enum Meets {
+    Mates,
+    Two(Option<Deck>),
+}
+
+/// The joint at the pole of `wall` that `high` names from the turn `prev` into
+/// the turn `entry`, on a face of `sense`.
+fn turn<T: Decide>(
+    wall: &PoledWall,
+    high: bool,
+    sense: FaceSense,
+    (prev, entry): (f64, f64),
+    meets: Meets,
+) -> Result<Deck, PinMiss> {
+    let f = T::from_f64;
+    let surface = wall.net::<T>();
+    let at = |u: f64| wall.chart(u, if high { 1.0 } else { 0.0 }).map(f);
+    let entry = at(entry);
+    let image = Pcurve::IsoLine {
+        line: geom_brep::ChartLine::column(entry.x),
+        at0: entry.y,
+        rate: T::zero(),
+    };
+    let edge = geom::Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::checked(Vec3::unit_x()),
+    );
+    let reach = || {
+        let length = geom_core::Lever::curvature_radius(T::one());
+        Some(TurnReach::exact(length))
+    };
+    let half = |of: WalkEdge, plus: bool| JointHalf {
+        carrier: &edge,
+        entry: T::zero(),
+        exit: T::one(),
+        plus,
+        edge: of,
+        reach: &reach,
+    };
+    let other = match meets {
+        Meets::Mates => WalkEdge::New,
+        Meets::Two(_) => WalkEdge::Stored(crate::EdgeKey::default()),
+    };
+    let rest = match meets {
+        Meets::Two(Some(deck)) => Some(crate::joint::Winding { deck }),
+        Meets::Mates | Meets::Two(None) => None,
+    };
+    decide_joint(
+        DescribedChart::of(&surface),
+        &image,
+        T::zero(),
+        Arrived::point(at(prev)),
+        Point3::new(f(0.0), f(0.0), f(if high { 1.0 } else { 0.0 })),
+        ChartPeriods::of(&surface, band()),
+        band(),
+        JointSides::of_halves(sense, half(WalkEdge::New, true), half(other, false), rest),
+    )
+    .map(JointElement::deck)
+}
+
+/// `laps` periods of the channel that `wall`'s net closes.
+fn laps(wall: &PoledWall, laps: i32) -> Deck {
+    let along = wall.chart(1.0, 0.5) - wall.chart(0.0, 0.5);
+    let (u, v) = if along.x > 0.5 { (laps, 0) } else { (0, laps) };
+    Deck { u, v, twin: false }
+}
+
+/// **At a collapsed side along a channel the net closes the joint is the
+/// face's turn about the point**: from the one edge to the other on the face's
+/// side, never none and never past a whole one. Seen from outside, a face with
+/// its material inside is on the left of its loop, so the turn runs on at the
+/// foot and back at the top; the other sense runs the other way. One edge run
+/// up and back is a whole turn; so are two that leave as one where the rest of
+/// the loop winds against it, and otherwise they bound no sector.
+fn a_pole_turns<T: Decide>(lane: &str) {
+    for wall in PoledWall::every_chart(false) {
+        for high in [false, true] {
+            for turned in [false, true] {
+                let own = wall.sense();
+                let sense = FaceSense::of_same_sense(own.same_sense() != turned);
+                let way = if high == turned { 1 } else { -1 };
+                let what = format!("{lane} {wall:?}, high {high}, turned {turned}");
+                let read = |ends, meets| turn::<T>(&wall, high, sense, ends, meets);
+                // The turn from `prev` to `entry`, in sixteenths.
+                for (prev, entry) in [(4, 12), (12, 4), (0, 4), (15, 1), (1, 15), (16, 5)] {
+                    let ends = (f64::from(prev) / 16.0, f64::from(entry) / 16.0);
+                    let deck = read(ends, Meets::Two(None)).unwrap();
+                    let got = [deck.u + deck.v, 0];
+                    assert_eq!(deck, laps(&wall, got[0]), "{what}: one channel");
+                    let swept = way * (entry + 16 * got[0] - prev);
+                    assert!((1..16).contains(&swept), "{what}: {ends:?} by {swept}/16");
+                }
+                for u in [0.0, 0.3125, 1.0] {
+                    let whole = laps(&wall, way);
+                    let got = read((u, u), Meets::Mates).unwrap();
+                    assert_eq!(got, whole, "{what}: up and back at {u}");
+                    let slit = Meets::Two(Some(laps(&wall, -way)));
+                    let got = read((u, u), slit).unwrap();
+                    assert_eq!(got, whole, "{what}: a slit at {u}");
+                    for rest in [None, Some(Deck::IDENTITY), Some(whole)] {
+                        let got = read((u, u), Meets::Two(rest));
+                        assert!(
+                            matches!(got, Err(PinMiss::Singular(SingularMiss::EdgesCoincide))),
+                            "{what}: two as one at {u}, the rest {rest:?}, read {got:?}"
+                        );
+                    }
+                }
+                let near = read((0.5, 0.5 + 5e-10), Meets::Two(None));
+                assert!(
+                    matches!(near, Err(PinMiss::Escalated(..))),
+                    "{what}: in band of none, read {near:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
-fn a_collapsed_side_along_a_closed_channel_keeps_what_its_gap_decides() {
-    use crate::joint::Deck;
-    let cone = spline_cone();
-    let apex = Point3::new(0.0, 0.0, 0.0);
-    assert!(
-        ChartPeriods::of(&cone, band()).u().is_some(),
-        "the cone's u closes"
-    );
-    let seam = joint_at(&cone, (1.0, 0.0), (0.0, 0.0), apex);
-    assert!(
-        matches!(
-            seam,
-            Ok(JointElement(Deck {
-                u: 1,
-                v: 0,
-                twin: false
-            }))
-        ),
-        "across the seam: a period over, read {:?}",
-        seam.ok()
-    );
-    let half = joint_at(&cone, (0.75, 0.0), (0.25, 0.0), apex);
-    assert!(
-        matches!(half, Err(PinMiss::Discontinuity)),
-        "half a turn: the marks' decided refusal, read {:?}",
-        half.ok()
-    );
-    let in_band = joint_at(&cone, (1.0, 0.0), (1e-9, 0.0), apex);
-    assert!(
-        matches!(
-            in_band,
-            Err(PinMiss::Singular(super::SingularMiss::ClosedSide))
-        ),
-        "a period off by the band: unbuilt, read {:?}",
-        in_band.ok()
-    );
+fn a_pole_of_a_closed_net_turns_on_the_faces_side() {
+    a_pole_turns::<f64>("f64");
+    a_pole_turns::<geom_core::Interval>("Interval");
+    a_pole_turns::<geom_core::Dual64>("Dual64");
 }

@@ -8452,7 +8452,7 @@ fn lifted_exits<T: Decide>(
 }
 
 /// The stored points of the tips of every loop of `face`
-/// ([`crate::surface_boundary::tips`]), each cycle's as
+/// ([`crate::surface_boundary::chart_image`]'s), each cycle's as
 /// [`image_with_tips`] reads them, and each point ring's point: the
 /// points the face holds that its chart image drops.
 ///
@@ -8467,12 +8467,12 @@ pub(crate) fn face_tips<T: Decide>(
     let area = area_of(face)?;
     let mut held = Vec::new();
     for (lp, _) in area.cycles() {
-        let tips = crate::surface_boundary::tips(body, &lp.cycle_loop().cycle()).ok_or(
+        let image = crate::surface_boundary::chart_image(body, &lp.cycle_loop().cycle()).ok_or(
             LoopEdgesError::Corrupt {
                 what: "half-edge mate does not resolve",
             },
         )?;
-        held.extend(tip_points(body, &tips)?);
+        held.extend(tip_points(body, &image.tips)?);
     }
     held.extend(area.point_rings().iter().map(|ring| ring.point));
     Ok(held)
