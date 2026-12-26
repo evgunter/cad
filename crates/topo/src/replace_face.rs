@@ -66,10 +66,19 @@
 //! refuses by the root's own verdict
 //! ([`ReplaceFaceError::CornerSection`]). Along a spline carrier, an
 //! end within ε of the surface is the root
-//! ([`ReplaceFaceError::ReanchorPastCarrierEnd`] past ε). Along a
-//! derived spline section the root is sought from the section's end at
-//! that corner, the section running with the old edge, and a surface
-//! its lane does not root contributes no root. A spline or fitted
+//! ([`ReplaceFaceError::ReanchorPastCarrierEnd`] past ε).
+//!
+//! **Along a held spline edge the corner travels.** It goes the way the
+//! height over the old plane changes toward the moved one, to the first
+//! root met that way (`offset_derive::Travel`), so a place where another
+//! branch of the same section meets the moved plane is never taken for
+//! it. Where two planes move at a corner no edge there is held, and it
+//! travels the same way along the curve that their common line sweeps on
+//! the held surface (`offset_derive::common_line_shift`). Along a derived
+//! spline section the root is the one nearest the corner so found. Any
+//! other corner is sought from the section's end
+//! at it, the section running with the old edge. A surface the section's
+//! lane does not root contributes no root. A spline or fitted
 //! surface is never the one rooted, so a moved fitted face's corner
 //! stands on the other surfaces' roots along its sections; a moved
 //! surface that no root at its corner lies on refuses the corner by
@@ -242,7 +251,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::{SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{dangling_link, linked, proven};
-use crate::offset_derive::{SectionMarches, WallSlot};
+use crate::offset_derive::{SectionMarches, Sought, Travel, WallSlot};
 use crate::validate::ValidationError;
 
 geom_core::decisions! {
@@ -5102,8 +5111,8 @@ struct CarrierFoot<T> {
     place: f64,
 }
 
-/// **A corner's root along the spline carrier of `edge`**, nearest
-/// `seed`: the lane's isolated root, or the carrier's near end where
+/// **A corner's root along the spline carrier of `edge`**, the one
+/// [`Sought`] names: the lane's isolated root, or the carrier's near end where
 /// the surface lies past it within ε — ε is what a corner is held to on
 /// every surface, and `read_ends` and `plan_reanchors` accept an end by
 /// the same predicate. Past ε the near end refuses
@@ -5184,6 +5193,230 @@ fn corner_of_root<T: Decide>(
             verdict,
         }),
     }
+}
+
+/// What a plane's root along a spline carrier is read with.
+struct Rooting<S> {
+    lane: Option<S>,
+    band: Band,
+    tol: Tol,
+}
+
+/// A root a corner stands on, with its reach along, or the verdict of a
+/// derived section it was passed over for ([`corner_of_root`]).
+type Rooted<T> = Result<(T, Option<Reach>), crate::offset_derive::CornerVerdict<T>>;
+
+impl<S> Rooting<S> {
+    /// The root of `surface` along the spline `carrier` that `sought` names
+    /// ([`corner_of_root`]).
+    fn of<T: Decide>(
+        &self,
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        sought: Sought<'_, T>,
+        (vertex, edge, made, d): (VertexKey, EdgeKey, Made, T),
+    ) -> Result<Rooted<T>, ReplaceFaceError<T>>
+    where
+        S: crate::SectionLaneOf<T>,
+    {
+        let Some(net) = net_about(edge, carrier, sought)? else {
+            unreachable!("a root is sought through the lane on a spline only")
+        };
+        let lane = self.lane.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
+            edge,
+            scalar: T::NAME,
+        })?;
+        corner_of_root(
+            lane.root(surface, &net, sought, self.band),
+            (vertex, edge, made),
+            d,
+            self.band,
+            self.tol,
+        )
+    }
+
+    /// The root a corner travels to along the spline `carrier`, as the plane
+    /// at its place on it moves from `old` to `new` ([`Travel`]), `outward`
+    /// saying whether a way along it is.
+    fn travelled<T: Decide>(
+        &self,
+        (carrier, span): (&Curve3<T>, (T, T)),
+        (from, outward): (T, impl FnOnce(geom::ParamSide) -> bool),
+        (old, new): (&Surface<T>, &Surface<T>),
+        place: (VertexKey, EdgeKey, Made, T),
+    ) -> Result<Rooted<T>, ReplaceFaceError<T>>
+    where
+        S: crate::SectionLaneOf<T>,
+    {
+        use crate::offset_derive::{CornerVerdict, travel};
+        let (vertex, edge, made, _) = place;
+        let arm = geom_brep::edge_extent_inf(carrier, span.0, span.1);
+        let travel = travel((old, new), (carrier, from), outward, arm, self.band)
+            .unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
+        match travel {
+            Ok(travel) => self.of(carrier, new, Sought::Along(travel), place),
+            Err(verdict) if made.derived() => Ok(Err(verdict)),
+            Err(verdict) => Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict,
+            }),
+        }
+    }
+}
+
+/// Whether a way along an edge leaves it past the end a corner stands at, the
+/// edge's start where `is_start`.
+fn leaves(is_start: bool) -> impl Fn(geom::ParamSide) -> bool {
+    move |way| is_start == (way == geom::ParamSide::Below)
+}
+
+/// The domain of a clamped spline, and `None` for any other carrier.
+fn clamped_span<T: Decide>(carrier: &Curve3<T>) -> Option<(T, T)> {
+    match carrier {
+        Curve3::Nurbs(net) => Some(net.knot_values().domain()),
+        _ => None,
+    }
+}
+
+/// Where a corner lands along a curve found for it, and the surfaces it lies
+/// on there, or why it has no place along it.
+type Landed<T> =
+    Result<((Point3<T>, Option<Reach>), [SurfaceKey; 3]), crate::offset_derive::CornerVerdict<T>>;
+
+/// **The corner that two planes move together**, on the held surface of
+/// `inc`, a section of one of them. No edge there is held, and the corner
+/// travels along the curve that the planes' common line sweeps on the held
+/// surface ([`crate::offset_derive::common_line_shift`]).
+///
+/// `None` where the corner is no such one: `inc` has not one moved side, not
+/// exactly two charts move there, one of them is no plane, or neither has an
+/// edge with the held surface.
+fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plans: &[EdgePlan<T>],
+    movers: &[&MovedChart<'_, T>],
+    (group, corner): (&[VertexKey], Point3<T>),
+    inc: &Incident<T>,
+    rooting: &Rooting<impl crate::SectionLaneOf<T>>,
+) -> Result<Option<Landed<T>>, ReplaceFaceError<T>> {
+    use crate::offset_derive::{CornerVerdict, common_line_shift, passes_nearest, section_near};
+    let &[a, b] = movers else {
+        return Ok(None);
+    };
+    let is_mover = |k: &SurfaceKey| [a.old_key, b.old_key].contains(k);
+    let Some(held) =
+        (inc.sides.into_iter().find(|k| !is_mover(k))).filter(|_| inc.sides.iter().any(is_mover))
+    else {
+        return Ok(None);
+    };
+    let faces = [a, b].map(|c| (&c.old_surface, c.new_surface()));
+    if !(faces.iter())
+        .all(|(old, new)| matches!((old, new), (Surface::Plane { .. }, Surface::Plane { .. })))
+    {
+        return Ok(None);
+    }
+    let esc = |source| ReplaceFaceError::Escalated { source };
+    let band = rooting.band;
+    // Whether the curve leaves the face between the two old edges: where one
+    // plane, moved by itself, runs its corner off the other's. A way that
+    // reads in the band is taken to stay, where a return is still asked for.
+    let mut edges = 0_usize;
+    let mut outward = false;
+    for ((old, new), beside) in faces.into_iter().zip([b, a]) {
+        for plan in plans.iter().filter(|p| {
+            p.sides.contains(&held)
+                && p.sides.contains(&beside.old_key)
+                && (group.contains(&p.start) || group.contains(&p.end))
+        }) {
+            let Some(curve) = body
+                .edge_views()
+                .find(|view| view.key() == plan.edge)
+                .and_then(|view| view.certified())
+            else {
+                continue;
+            };
+            edges += 1;
+            let span = curve.params();
+            let is_start = group.contains(&plan.start);
+            let from = if is_start { span.0 } else { span.1 };
+            let arm = geom_brep::edge_extent_inf(curve.carrier(), span.0, span.1);
+            let on = (curve.carrier(), from);
+            let way = crate::offset_derive::travel((old, new), on, leaves(is_start), arm, band);
+            outward |= matches!(way, Ok(Ok(travel)) if travel.outward);
+        }
+    }
+    if edges == 0 {
+        return Ok(None);
+    }
+    let arm = geom_brep::edge_extent_inf(&inc.carrier, inc.span.0, inc.span.1);
+    let line = match common_line_shift(faces, corner, arm, band).map_err(esc)? {
+        Ok(line) => line,
+        Err(verdict) => return Ok(Some(Err(verdict))),
+    };
+    let wall = body.get_surface(held).unwrap_or_else(|miss| {
+        unreachable!("{held:?} is a face's described surface, read off a live face: {miss}")
+    });
+    // The section is traced from the middle of a seed that runs the way the
+    // line goes.
+    let seed = Curve3::Line(geom::Line {
+        origin: corner,
+        dir: geom_core::UnitVec3::squared(line.shift),
+    });
+    // cover-reader: refuses — the old edge's cover is the region a section is read over where its arm reads one; this pair is a plane and a spline wall, whose section reads none, so no size of it moves an answer; no cover refuses the edge typed
+    let region = region_reach(inc.edge, crate::cover::arc_cover(&inc.carrier, inc.span))?;
+    let traced = |over: (T, T)| -> Result<Option<Result<_, CornerVerdict<T>>>, _> {
+        let pair = (&line.through, wall);
+        let read = section_near(rooting.lane, pair, (&seed, over), &region, arm, band);
+        let path = match read.map_err(esc)? {
+            Ok(path) => path,
+            Err(why) => return Ok(Some(Err(CornerVerdict::PathUnread { why: Box::new(why) }))),
+        };
+        let Some(span) = clamped_span(&path) else {
+            return Ok(None);
+        };
+        // The section is new, and may have more than one component: the walk
+        // is on the one that holds the old corner.
+        let (from, off) = passes_nearest(&path, span, corner, band);
+        let apart = gaps_apart(&[off], rooting.tol, band).map_err(esc)?;
+        Ok(Some(match apart {
+            None => Ok((path, span, from)),
+            Some(_) => Err(CornerVerdict::PathUnread {
+                why: Box::new(crate::offset_derive::SectionVerdict::NoBranch),
+            }),
+        }))
+    };
+    // From the old corner, which the wall holds; and where no curve is read
+    // from there, from its place on the new line. A wall cut to its face has
+    // its own corner at the old one, where a trace has no room to start.
+    let far = line.shift.norm();
+    let read = match traced((T::zero() - far, far))? {
+        Some(Err(first)) => traced((T::zero(), far + far))?.map(|again| again.map_err(|_| first)),
+        read => read,
+    };
+    let (path, span, from) = match read {
+        Some(Ok(read)) => read,
+        Some(Err(verdict)) => return Ok(Some(Err(verdict))),
+        None => return Ok(None),
+    };
+    let place = (group[0], inc.edge, Made::Derived, a.d);
+    let rooted = rooting.travelled(
+        (&path, span),
+        (from, |_| outward),
+        (&line.old, &line.new),
+        place,
+    );
+    Ok(Some(match rooted {
+        Ok(rooted) => {
+            rooted.map(|(t, along)| ((path.eval(t), along), [a.old_key, b.old_key, held]))
+        }
+        // The held surface ends before the curve reaches the new line.
+        Err(
+            ReplaceFaceError::ReanchorPastCarrierEnd { .. }
+            | ReplaceFaceError::ReanchorCollapse { .. },
+        ) => Err(CornerVerdict::NoRoot),
+        Err(refused) => return Err(refused),
+    }))
 }
 
 /// The two Zeros taken jointly, where both are.
@@ -5375,7 +5608,19 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
             // root there, and the corner stands on the other candidates,
             // one of which must lie on the grazed surface.
             let mut grazed: Vec<(SurfaceKey, EdgeKey, CornerVerdict<T>)> = Vec::new();
-            for inc in &incident {
+            // The corner as its travel puts it, once it has one.
+            let mut landed: Option<Point3<T>> = None;
+            // That place and the surfaces it is on, where two moves gave it.
+            let mut path = None;
+            let rooting = Rooting {
+                lane: section_lane,
+                band,
+                tol,
+            };
+            // The held edges first: a moved face's new section names no
+            // corner of its own, and is read where the travel ended.
+            let (kept, derived): (Vec<_>, Vec<_>) = incident.iter().partition(|i| !i.boundary);
+            for inc in kept.into_iter().chain(derived) {
                 let on_moved = inc.sides.iter().any(|&k| is_moved(k));
                 for &k in around
                     .iter()
@@ -5401,26 +5646,60 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                             edge,
                             verdict,
                         };
-                        let (t, along) = match net_about(edge, &inc.carrier, seed)? {
-                            Some(spline) => {
-                                let lane =
-                                    section_lane.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
-                                        edge,
-                                        scalar: T::NAME,
-                                    })?;
-                                match corner_of_root(
-                                    lane.root(surface, &spline, seed, band),
-                                    (vertex, edge, inc.made),
-                                    d,
-                                    band,
-                                    tol,
-                                )? {
-                                    Ok(rooted) => rooted,
-                                    Err(verdict) => {
-                                        passed.get_or_insert((edge, verdict));
-                                        continue;
-                                    }
+                        let is_spline =
+                            matches!(inc.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+                        let place = (vertex, edge, inc.made, d);
+                        // Two planes that move together take the corner along
+                        // one curve, which the sections are read beside.
+                        if is_spline && inc.boundary && landed.is_none() {
+                            let found = corner_of_two_moves(
+                                body,
+                                plans,
+                                &movers,
+                                (&group, old_point),
+                                inc,
+                                &rooting,
+                            )?;
+                            match found {
+                                Some(Ok((point, on))) => {
+                                    landed = Some(point.0);
+                                    path = Some((point, on));
                                 }
+                                Some(Err(verdict)) => {
+                                    passed.get_or_insert((edge, verdict));
+                                    continue;
+                                }
+                                None => {}
+                            }
+                        }
+                        let rooted = match moved_of(charts, k) {
+                            _ if !is_spline => None,
+                            // A held edge: the corner travels along it.
+                            Some(chart) if !inc.boundary => Some(rooting.travelled(
+                                (&inc.carrier, inc.span),
+                                (seed, leaves(is_start)),
+                                (&chart.old_surface, surface),
+                                place,
+                            )?),
+                            // A new section: where it passes the corner.
+                            _ => {
+                                let at = landed.map_or(seed, |at| {
+                                    let over = (&inc.carrier, inc.span);
+                                    crate::offset_derive::passes_nearest(over.0, over.1, at, band).0
+                                });
+                                Some(rooting.of(
+                                    &inc.carrier,
+                                    surface,
+                                    Sought::Beside(at),
+                                    place,
+                                )?)
+                            }
+                        };
+                        let (t, along) = match rooted {
+                            Some(Ok(rooted)) => rooted,
+                            Some(Err(verdict)) => {
+                                passed.get_or_insert((edge, verdict));
+                                continue;
                             }
                             None => match crate::offset_derive::analytic_root(
                                 surface,
@@ -5439,7 +5718,11 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                                 Err(verdict) => return Err(corner(verdict)),
                             },
                         };
-                        points.push((inc.carrier.eval(t), along));
+                        let at = inc.carrier.eval(t);
+                        if !inc.boundary {
+                            landed.get_or_insert(at);
+                        }
+                        points.push((at, along));
                         for s in inc.sides.into_iter().chain([k]) {
                             if !covered.contains(&s) {
                                 covered.push(s);
@@ -5449,6 +5732,23 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                             corners.solved.push((edge, is_start, t, d));
                         }
                     }
+                }
+            }
+            // The curve two moves take a corner along names which root of
+            // each new section is the corner, and the sections' roots are its
+            // place: the curve is a fit of its own, and meets the new line at
+            // its own angle. A root decided apart from it is another
+            // branch's; one in the band is not, and the roots' own agreement
+            // is read below. It is the corner's place only where no section gives
+            // one.
+            if let Some((point, on)) = path {
+                if points.is_empty() {
+                    points.push(point);
+                    covered.extend(on);
+                }
+                let off: Vec<T> = points.iter().map(|p| p.0.distance(point.0)).collect();
+                if let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {
+                    return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                 }
             }
             if points.is_empty() {
@@ -5734,12 +6034,13 @@ fn incident_edges<T: Decide>(
             let ends = match (&plan.ends, &carrier) {
                 (Some(_), _) => ends_at((t0, t1)),
                 // A derived spline section spans its own domain and runs
-                // with the old carrier, so each corner is sought from its
-                // own end of it — the seeds `read_ends` reads its feet
-                // from. On a fit wider than the face a plane crossing the
-                // section twice can root nearer the end than the corner;
-                // the pairwise check then refuses that root loudly. An
-                // analytic one is sought from the old corner's parameter.
+                // with the old carrier. A corner found by its travel is
+                // sought beside that place, and only one that no travel
+                // found from the section's end at it. On a fit wider than
+                // the face a plane can cross the section nearer that end
+                // than the corner; the pairwise check refuses such a root
+                // where another candidate stands at the corner. An analytic
+                // one is sought from the old corner's parameter.
                 // A marched loop's component is read under the old edge's
                 // ends already, and each corner is sought from there.
                 (None, Curve3::Nurbs(_) | Curve3::Periodic(_)) => ends_at((t0, t1)),
@@ -5785,18 +6086,26 @@ fn incident_edges<T: Decide>(
     Ok(out)
 }
 
-/// **The clamped net a corner is sought on from `near`**: a clamped
-/// spline's own, and a loop's over the turn centred on `near`, so no
-/// corner beside it stands across the view's ends. `None` for a closed
-/// form, which has no net.
+/// **The clamped net a corner is `sought` on**: a clamped spline's own. A
+/// loop's is one turn of it, centred on the parameter the corner is sought
+/// near, so no corner beside it stands across the view's ends; and for a
+/// corner that travels, the turn ahead of it, which it goes round once at
+/// most. `None` for a closed form, which has no net.
 fn net_about<T: Decide>(
     edge: EdgeKey,
     carrier: &Curve3<T>,
-    near: T,
+    sought: Sought<'_, T>,
 ) -> Result<Option<Arc<NurbsCurve3<T>>>, ReplaceFaceError<T>> {
-    let over = carrier.period().map_or((near, near), |turn| {
-        let lo = near - turn.half();
-        (lo, lo + turn.length())
+    let (Sought::Beside(at) | Sought::Along(Travel { from: at, .. })) = sought;
+    let over = carrier.period().map_or((at, at), |turn| match sought {
+        Sought::Beside(near) => {
+            let lo = near - turn.half();
+            (lo, lo + turn.length())
+        }
+        Sought::Along(travel) => match travel.way {
+            geom::ParamSide::Above => (at, at + turn.length()),
+            geom::ParamSide::Below => (at - turn.length(), at),
+        },
     });
     carrier
         .clamped_net(over)
@@ -5810,11 +6119,11 @@ fn net_about<T: Decide>(
 /// An edge's parameters, read where its two corners landed. A derived
 /// section (`seeds` `None`) reads a closed form's own inverse — the end
 /// from the start across the old span, so a closed edge keeps its turn
-/// — and a spline's foot from the ends of the span it was derived over,
+/// — and a spline's foot from where the section passes the corner nearest,
 /// a marched loop with one vertex taking its whole turn; a transported edge
 /// reads each end from its own parameter. Each must name its corner
 /// within ε, or the corner and the edge disagree.
-fn read_ends<T: Decide>(
+fn read_ends<T: Decide + geom::StoresFoot>(
     plan: &mut EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     seeds: Option<(T, T)>,
@@ -5835,6 +6144,14 @@ fn read_ends<T: Decide>(
     let (p_start, p_end) = (at(plan.start), at(plan.end));
     let carrier = &plan.spec.carrier;
     let span = plan.spec.param_end - plan.spec.param_start;
+    let over = (plan.spec.param_start, plan.spec.param_end);
+    // A derived section can pass its end nearer another branch's
+    // place than the corner's, so its feet are sought from where it
+    // passes the corners, on a loop in the turn it was derived over.
+    let beside = |p, end| {
+        let at = crate::offset_derive::passes_nearest(carrier, over, p, band).0;
+        carrier.period().map_or(at, |turn| turn.near(at, end))
+    };
     // How far along another candidate each end's foot admits could lie.
     let mut alongs = (None, None);
     let (t0, t1) = match carrier.curve() {
@@ -5843,9 +6160,10 @@ fn read_ends<T: Decide>(
                 edge,
                 scalar: T::NAME,
             })?;
-            let (lo, hi) = seeds.unwrap_or((plan.spec.param_start, plan.spec.param_end));
+            let (lo, hi) =
+                seeds.unwrap_or_else(|| (beside(p_start, over.0), beside(p_end, over.1)));
             let foot = |p, seed| {
-                let Some(net) = net_about(edge, carrier, seed)? else {
+                let Some(net) = net_about(edge, carrier, Sought::Beside(seed))? else {
                     unreachable!("a spline has a net")
                 };
                 carrier_foot(lane.carrier_foot(&net, p, seed, band, run_r), &net)
@@ -6069,7 +6387,7 @@ fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, Replac
 /// edge's own span, a line pair through a cone's apex is read again
 /// ([`pair_over_its_span`]) and the edge is held inside the ball its
 /// section was read across ([`inside_its_reading`]).
-fn end_derived<T: Decide>(
+fn end_derived<T: Decide + geom::StoresFoot>(
     plan: &mut EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
@@ -8350,7 +8668,7 @@ mod spline_corner {
                 SectionLane::f64(),
                 surface,
                 &std::sync::Arc::new(spline),
-                1.0,
+                crate::offset_derive::Sought::Beside(1.0),
                 band,
             ),
             (
@@ -8380,7 +8698,12 @@ mod spline_corner {
         let spline = std::sync::Arc::new(segment());
         let read = |at: f64, marched| {
             corner_of_root(
-                crate::offset_derive::plane_spline_root(&across(at), &spline, 1.0, band),
+                crate::offset_derive::plane_spline_root(
+                    &across(at),
+                    &spline,
+                    crate::offset_derive::Sought::Beside(1.0),
+                    band,
+                ),
                 (
                     VertexKey::default(),
                     EdgeKey::default(),
@@ -8488,7 +8811,12 @@ mod spline_corner {
         let spline = std::sync::Arc::new(segment());
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
         let plane = across(-0.3);
-        let at_f64 = match plane_spline_root(&plane, &spline, 1.0, band) {
+        let at_f64 = match plane_spline_root(
+            &plane,
+            &spline,
+            crate::offset_derive::Sought::Beside(1.0),
+            band,
+        ) {
             Ok(Ok(SplineRoot::At(stored))) => stored,
             other => panic!("the plane crosses the segment inside: {other:?}"),
         };
@@ -8508,7 +8836,12 @@ mod spline_corner {
             metres_of(reach.along())
         );
         let stored = corner_of_root(
-            plane_spline_root(&plane, &spline, 1.0, band),
+            plane_spline_root(
+                &plane,
+                &spline,
+                crate::offset_derive::Sought::Beside(1.0),
+                band,
+            ),
             (VertexKey::default(), EdgeKey::default(), Made::Kept),
             0.1,
             band,
@@ -8580,13 +8913,23 @@ mod spline_corner {
         let lying = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
         };
-        let root = plane_spline_root(&lying, &spline, 1.0, band());
+        let root = plane_spline_root(
+            &lying,
+            &spline,
+            crate::offset_derive::Sought::Beside(1.0),
+            band(),
+        );
         assert!(
             matches!(root, Ok(Err(CornerVerdict::Unsupported { .. }))),
             "a carrier in the plane has no root along it: {root:?}"
         );
         let corner = corner_of_root(
-            plane_spline_root(&lying, &spline, 1.0, band()),
+            plane_spline_root(
+                &lying,
+                &spline,
+                crate::offset_derive::Sought::Beside(1.0),
+                band(),
+            ),
             (VertexKey::default(), EdgeKey::default(), Made::Kept),
             0.1,
             band(),
@@ -8614,7 +8957,12 @@ mod spline_corner {
         let eps = band().zero();
         for k in [1.5, 3.0, 5.0, 8.0] {
             let plane = across(-k * eps);
-            let root = plane_spline_root(&plane, &spline, 1.0, band());
+            let root = plane_spline_root(
+                &plane,
+                &spline,
+                crate::offset_derive::Sought::Beside(1.0),
+                band(),
+            );
             let Ok(Ok(SplineRoot::At(stored))) = root else {
                 panic!("k = {k}: the plane crosses the segment inside its end: {root:?}");
             };
@@ -8652,7 +9000,12 @@ mod spline_corner {
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
         let stored = |k: f64| {
             corner_of_root(
-                plane_spline_root(&across(-k * eps), &spline, 1.0, band),
+                plane_spline_root(
+                    &across(-k * eps),
+                    &spline,
+                    crate::offset_derive::Sought::Beside(1.0),
+                    band,
+                ),
                 (VertexKey::default(), EdgeKey::default(), Made::Kept),
                 0.1,
                 band,
@@ -8749,7 +9102,13 @@ mod spline_corner {
             let spline = std::sync::Arc::new(spline);
             let corner = |derived| {
                 corner_of_root(
-                    SectionLaneOf::root(SectionLane::f64(), &b_plane(), &spline, 1.0, band),
+                    SectionLaneOf::root(
+                        SectionLane::f64(),
+                        &b_plane(),
+                        &spline,
+                        crate::offset_derive::Sought::Beside(1.0),
+                        band,
+                    ),
                     (
                         VertexKey::default(),
                         EdgeKey::default(),

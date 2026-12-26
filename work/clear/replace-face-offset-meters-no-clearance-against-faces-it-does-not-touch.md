@@ -42,3 +42,10 @@ The latter has the same gap: it validates tier 2 and nothing reads a
 moved face against the faces it does not touch.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+- 2026-12-25 — **Measured, one pose** (the review of PR 11177). A slab with a
+  bore, its end face moved in past the whole bore: `replace_face_offset`
+  answers `Ok`, and `finish` refuses the body with `RingOutsideOuter`. A plain
+  box does the same. On a lofted slab main refused the move at the door with
+  `VertexDisagreement`, for a corner it had put on another branch of the
+  section and for no reading of the bore; with PR 11177 the corner is right,
+  so the door answers `Ok` and `finish` refuses, as for the box.
