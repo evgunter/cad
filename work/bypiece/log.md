@@ -132,3 +132,14 @@
   the last suites run on one head.
 - **The rest within the fill** (P1, `bypiece/blend-rest-within-fill`) builds
   in its scenes; it waits for PR 11151's fixes.
+
+## 2026-12-26, 03:00Z: PR 11151 waits for BAND's PR 11308
+
+- **The overlap that a turn hides is main's own fault**, and it builds a
+  wrong body there: beside an inward corner of two edges no face is read, of
+  the solid or of another piece (run on a76b68e929: a blind hole at an L's
+  inner corner, fillet and chamfer). BAND has the cure in work, PR 11308, so
+  BYPIECE builds none. PR 11151 takes it from main and reads the same region
+  against the other solids.
+- **PR 11074**: the check of its changes found no wrong body in 16,800
+  scenes. One small list and a merge of main are left before it lands.
