@@ -3800,8 +3800,8 @@ fn past_ends(
 ) -> bool {
     let normal = Vec3::new(0.0, 0.0, 1.0);
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, normal, band());
-    let back = super::apart_past_ends(b, a, &swapped, normal, band());
+    let past = super::apart_past_ends(a, b, ends, Some(normal), band());
+    let back = super::apart_past_ends(b, a, &swapped, Some(normal), band());
     assert_eq!(past, back, "alike in either order");
     past
 }
@@ -3998,7 +3998,7 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
             Span::new(&inner, (0.0, run)),
             Span::new(&outer, (0.3 * run, 1.2 * run)),
         );
-        super::apart_past_ends(&a, &b, &[], normal, band())
+        super::apart_past_ends(&a, &b, &[], Some(normal), band())
     };
     assert!(read(0.01), "a hundredth of a radian");
     assert!(!read(1.0), "a radian");

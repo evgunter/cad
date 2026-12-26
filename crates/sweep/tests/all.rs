@@ -574,6 +574,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "edges_of_a_curved_face_that_meet.rs"]
+mod edges_of_a_curved_face_that_meet;
 #[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
 mod edges_that_run_together_keep_their_sheets_apart;
 #[path = "finishing_a_finished_body_again.rs"]

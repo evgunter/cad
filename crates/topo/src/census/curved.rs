@@ -806,14 +806,13 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, None, asked, band).0
 }
 
-/// The ends two spans in one plane share, each on the one and on the
-/// other, and the plane's normal.
-type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+/// The ends two spans share, each on the one and on the other, and the
+/// normal of the plane they lie in, `None` where they lie in none.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
-/// and the two spans, in the plane of the normal beside `ends`, are not
-/// shown to stand apart past the ends `ends` they share, everywhere where
+/// and the two spans are not shown to stand apart past the ends `ends` they share, everywhere where
 /// they share none ([`geom_brep::curve_pair::apart_past_ends`], not asked
 /// where `ends` is `None`). Standing apart answers a question of the pose's:
 /// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
@@ -822,10 +821,11 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
 /// A pair whose method is a walk is asked that first, and where it stands
 /// apart has no meeting: the walk spends its budget on two edges close
 /// beside each other, and names points beside a shared end that are the
-/// corner's.
+/// corner's. So is a pair off a plane, which the
+/// most of the time a line or two boxes part.
 ///
-/// Two that share no end need lie in no one plane: the normal is then a
-/// direction to measure across alone. The escalations are on the log only
+/// Two that share no end need lie in no one plane: a normal beside them is
+/// then a direction to measure across alone. The escalations are on the log only
 /// where a fault stands open: a reader whose corner arm reads a shared end
 /// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
 /// about that end alone, so it is no cue to refine.
@@ -845,9 +845,9 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
         "F54",
         || {
             let apart =
-                || ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
-            let walked = walked(a, b);
-            if walked && apart() {
+                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
+            let first = walked(a, b) || matches!(ends, Some((_, None)));
+            if first && apart() {
                 let none = Meetings {
                     shared: None,
                     points: Vec::new(),
@@ -862,7 +862,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
                 (Ok(met), MeetingAsked::Whole) => met.undecided,
                 (Ok(_), MeetingAsked::Whether) => None,
             };
-            let open = fault.filter(|&fault| stands_open(fault, || !walked && apart()));
+            let open = fault.filter(|&fault| stands_open(fault, || !first && apart()));
             (met, open)
         },
         |(_, open)| open.is_some(),

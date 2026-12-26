@@ -33,7 +33,7 @@ fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<
 
 /// Whether the nets show `a` and `b` apart, past the escalation.
 fn apart<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, normal: Vec3<T>) -> Result<(), NotApart> {
-    let least = least_way(a, b, normal, band())?;
+    let least = least_way(a, b, Some(normal), band())?;
     assert!(least > band().escalate(), "{least}");
     Ok(())
 }
@@ -187,7 +187,7 @@ fn a_spiric_is_not_read() {
     let said = read((&oval, (0.0, 1.0)), (&at, run));
     assert_eq!(said, Err(NotApart::Unread));
     let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
-    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], up(), band());
+    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(up()), band());
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
@@ -643,7 +643,7 @@ fn the_door_reads_two_spans_side_by_side_by_their_nets() {
         &a,
         &b,
         &[],
-        up(),
+        Some(up()),
         band()
     ));
 }
