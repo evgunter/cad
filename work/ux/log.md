@@ -5225,3 +5225,8 @@ picks the track up:
 - Today's part: an L-bracket (L profile 40 × 30 mm with 4 mm legs, extruded 20 mm, a 5 mm hole through the long leg drawn on its face, a 3 mm fillet in the inside corner), on main `66cac6143c`.
 - Filed: P1 `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (design, COINCIDE's checks); P2 `a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand` (design), `a-first-loop-on-a-face-lands-on-the-faces-corner`.
 - Rechecked on this main: the caret row filed on the 2026-12-24 branch (`uxdaily/2026-12-24`) still reproduces. The drive's release build after a pull that touched topo took 58 min with `-j 2`.
+
+2026-12-26: **a note from the daily UX drive.**
+- Today's part: a flanged bushing (a half-section revolved a whole turn, a bolt circle of four 3 mm holes in the flange), on main `dc7e37f3b0`.
+- Filed: **P0 `subtracting-a-bolt-circle-from-a-revolved-flange-crashes-the-viewer`** (the coincidence door's worker panics in `k_stats::leave_once` on the subtract, and the app stops; kernel ground, to be moved to the program that takes it); P2 `a-pattern-of-a-cutter-drawn-on-a-face-forgets-the-body-it-stands-on`. Seen again, noted on their rows: `the-pattern-tool-asks-nothing` (a circular pattern turns about a fixed axis, not the flange's), `a-first-loop-on-a-face-lands-on-the-faces-corner`, `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`.
+- Rechecked on this main: `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` still reproduces. The drive's release build took 48 min with `-j 2`.

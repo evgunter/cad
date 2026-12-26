@@ -51,3 +51,9 @@ known structurally to lie in it, and a depth read from the body
 far side structural too; or the caution could name the variable to share.
 
 Filed by the daily UX drive.
+
+## Seen again (daily UX drive, 2026-12-26)
+
+A single 3 mm hole cut through a revolved bushing's 3 mm flange the same
+way (a circle on the flange's face, extruded `-3 mm`, subtracted) lights
+**checks: 6 cautions, 1 note** too.

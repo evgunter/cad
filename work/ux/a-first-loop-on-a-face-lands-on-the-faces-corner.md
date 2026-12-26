@@ -31,3 +31,10 @@ A first loop could stand at the point picked on the face, or at the
 face's centre, sized to it; then moving it is one edit instead of two.
 
 Filed by the daily UX drive.
+
+## Seen again on a revolved face (daily UX drive, 2026-12-26)
+
+On a flanged bushing's band face (revolved about its axis, bore radius
+5 mm), the first **Add circle loop** stands at the face frame's origin,
+which there is the axis, with `radius = 5 mm`: the circle lies exactly on
+the bore's edge, wholly off the band.
