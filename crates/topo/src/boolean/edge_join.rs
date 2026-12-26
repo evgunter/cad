@@ -19,12 +19,14 @@
 //! doors and the blend over their own scope alone.
 //!
 //! The boolean's output stages run it after the merge ([`join_stage`])
-//! and write, per join, the substitution rows that carry every contact
-//! record naming the cells it replaces onto the edge it makes, through
-//! the op's one substitution door ([`super::ops::carry`]),
-//! and hand back the class Zero of each join made on an iso family
-//! whose class gates decided one ([`ClassZero`]), which the op records
-//! as a coincidence
+//! and write, per join, the substitution rows that say the edge it makes
+//! took in the cells it replaces. The op's one substitution door
+//! ([`super::ops::carry`]) places every contact record naming those cells
+//! by them: on the joined edge where the touch is inside it, and on the
+//! cells that own the touch where the joined edge's end does
+//! ([`super::records::landings`]). The output stages also hand back the
+//! class Zero of each join made on an iso family whose class gates decided
+//! one ([`ClassZero`]), which the op records as a coincidence
 //! (`[coincidence.door]`).
 //!
 //! Joinable is one predicate ([`joinable`]), shared by the join and by
@@ -117,8 +119,8 @@
 //! the other vertex on that point, a vertex-on-edge contact no record
 //! names. The boolean's own join frees a vertex its operands' carried
 //! records name, where no other vertex of its shell sits on its key
-//! ([`free_vertices`]): those records follow the join, so the contact
-//! stays named.
+//! ([`free_vertices`]): the carry places those records after the join, so
+//! the contact stays named.
 //!
 //! **The closed join.** Two edges that share both ends join into one
 //! closed edge: the kill leaves the kept edge a self-loop at the far
