@@ -285,8 +285,8 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     answered beside an open search are closed by it. The two never disagreed at a
     point, in the readings where both say something. On a plane, near
     tangencies, lenses and shared corners, 3,736 where both find a meeting and
-    2,088 where neither does; on one cylinder 780 and 466, on one sphere 356 and
-    140 (`a_place_found_is_never_a_meeting_the_pieces_deny`,
+    2,088 where neither does; on one cylinder 840 and 508, on one sphere 398 and
+    142 (`a_place_found_is_never_a_meeting_the_pieces_deny`,
     `curved_attempt_rows`).
   - A piece's own undecided rung matters at a point: dropped, the pieces deny a
     place found. No drawn box shows it.
