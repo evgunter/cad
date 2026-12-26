@@ -27,6 +27,7 @@ use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+mod cut_net;
 mod row_allowance;
 mod stretches;
 pub(crate) use row_allowance::RowAllowance;
@@ -468,8 +469,10 @@ pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
 /// [`face_cover`] met with the face's own range along `aim`: the slab
 /// between its supports either way along it ([`face_support_along`]), as
 /// wide as its carrier's ball. It is read where the carrier is bounded in
-/// closed form and its crests are read ([`aim_narrows`]); on any other
-/// kind the cover is [`face_cover`]'s.
+/// closed form and its crests are read. On a spline wall, whose crests are
+/// not read, it is met with the wall's net cut finer, whatever the aim
+/// (`cover/cut_net.rs`). On any other kind ([`aim_narrows`]) the cover is
+/// [`face_cover`]'s.
 ///
 /// # Errors
 ///
@@ -484,19 +487,24 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    and_proven(
-        face_cover(body, face, band),
-        support_slab(body, face, band, aim),
-    )
+    let narrower = match body.proven_face(face).surface() {
+        Ok(Surface::Nurbs(wall)) => cut_net::cut_net(wall),
+        _ => support_slab(body, face, band, aim),
+    };
+    and_proven(face_cover(body, face, band), narrower)
 }
 
 /// Whether [`face_cover_toward`] can hold less than [`face_cover`] on a
 /// face of `surface`: a sphere, a torus or a spindle, whose crests are
-/// read and whose cover is not its boundary's hull already.
+/// read and whose cover is not its boundary's hull already, or a spline
+/// wall, whose net stands off it.
 pub(crate) fn aim_narrows<T: Real>(surface: &Surface<T>) -> bool {
     matches!(
         surface,
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
+        Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
     )
 }
 
@@ -624,7 +632,9 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
             and_proven(base(Apex::MayHold), window())
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+        // A spheroid's cover is its whole carrier's: no window narrows it
+        // yet.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
     }
 }
 
@@ -821,6 +831,68 @@ fn crest_off_face<T: geom_brep::ScalarLanes>(
     .is_some()
 }
 
+/// **The crests of `face`'s carrier along `e`** ([`carrier_crests`]), each
+/// with its signed distance from a spindle sheet's axis, where it is on no
+/// sheet unless that is positive. `None` for a spline, or a face with no
+/// surface.
+pub(crate) fn crests_toward<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+) -> Option<Vec<(Point3<T>, Option<T>)>> {
+    let surface = body.proven_face(face).surface().ok()?;
+    let crests = carrier_crests(surface, &[e])?;
+    Some(crests.into_iter().map(|c| (c.point, c.off_axis)).collect())
+}
+
+/// **Where a certified edge's height along a direction can be least but at
+/// its ends**.
+pub(crate) enum Trough<'a, T: Real> {
+    /// Nowhere: the edge is straight.
+    Ends,
+    /// At the conic's own ([`conic_trough`]), on the edge or off it.
+    Conic(&'a dyn geom::Conic<T>),
+    /// Anywhere on this spline, between these parameters.
+    Spline(&'a geom::NurbsCurve3<T>, (T, T)),
+}
+
+/// The edge's [`Trough`]; `None` for an edge with no certified curve, or of a
+/// kind with no closed form.
+pub(crate) fn trough_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<Trough<'_, T>> {
+    let curve = body.edge(e)?.certified()?;
+    let carrier = curve.carrier();
+    match (carrier.conic(), carrier) {
+        (Some(conic), _) => Some(Trough::Conic(conic)),
+        (None, line) if line.as_line().is_some() => Some(Trough::Ends),
+        (None, geom::Curve3::Nurbs(spline)) => Some(Trough::Spline(spline, curve.params())),
+        _ => None,
+    }
+}
+
+/// **The point of a whole conic least along `up`**; where its height has no
+/// swing, any of its points. Its angle's choice of a name goes on the log
+/// ([`geom::ConicPoly::crest`]), so it is asked where the point is read.
+pub(crate) fn conic_trough<T: Decide>(conic: &dyn geom::Conic<T>, up: Vec3<T>) -> Point3<T> {
+    conic.point_at(conic.height_along(Point3::origin(), -up).crest())
+}
+
+/// **Where `x`, a point of the face's surface, lies in the face**; `None`
+/// where nothing decides it.
+pub(crate) fn placement_in_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> Option<crate::contain::FaceContainment> {
+    use crate::contain::CurvedPlacement;
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(at)), ..)) => Ok(at),
+            _ => Err(()),
+        },
+    )
+}
+
 /// **A crest's side of the face** ([`on_face`]), by
 /// [`crate::contain::curved_face_placement`]; for a spindle sheet's apex,
 /// which that door leaves unread off the face's boundary, by the walk of
@@ -920,6 +992,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
         };
@@ -937,7 +1010,8 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         | Surface::Cylinder { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Vec::new(),
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's crests are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     };
     let apexes = conical.into_iter().map(|(which, point)| Crest {
         point,
@@ -2446,8 +2520,9 @@ fn poles_held<T: Decide>(
 /// end carries no allowance: where an edge sits up to ε inside the face's
 /// true rim, the face runs on past it by as much, and all of that is within
 /// ε of the edge, which the edge's own reading answers for (S′ in
-/// `boolean::section_cert`). `None` where the face has no cover and on a
-/// surface with no implicit form.
+/// `boolean::section_cert`). `None` where the face has no cover, on a
+/// surface with no implicit form, and on a spheroid and a spindle sheet,
+/// whose ends nothing asks for.
 pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -2488,7 +2563,10 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
                 holds: angles(band_allowance(band)),
             })
         }
-        _ => None,
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -2657,6 +2735,10 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
+/// At `Sym` a floor that its number reads zero over the whole box holds the
+/// point with no proof asked ([`geom_core::Margin::zero_as_read`]); an
+/// undecided one is asked in full, since a point is taken as held there, so a
+/// proof that the cover stands off it changes the answer.
 /// That reading decides nothing, so its escalation is not logged
 /// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
 ///
@@ -2677,7 +2759,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let read = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
-                geom_core::Margin::of(near),
+                geom_core::Margin::of(near).zero_as_read(),
                 band,
             )
         })

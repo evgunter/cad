@@ -35,7 +35,8 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
                 (0.5, y + 0.5),
                 (-0.5, y + 0.5),
             ])
-            .unwrap(),
+            .unwrap()
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -45,12 +46,12 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
 /// A path from the origin along `x`, its legs `steps`.
 fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
     let mut chain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);
     r.insert(Node::Path(ProfileProgram {
-        loops: vec![LoopProgram::Chain(chain)],
+        loops: vec![LoopProgram::Chain(chain).into()],
         ids: Vec::new(),
         on: None,
     }))

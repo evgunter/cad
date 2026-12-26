@@ -20,6 +20,7 @@ use sweep::test_support::{band_reach, corners, finished, keyed, revolved_about_y
 use topo::boolean::BooleanOp;
 use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
 
+use crate::common::beside::{Said, said};
 use crate::common::cavity::{brick, cavity_edges, rod, sealed_round_void, vented_cavity};
 
 fn tol() -> Tol {
@@ -109,11 +110,19 @@ fn an_island_clear_of_the_band_builds() {
     assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "tier 3");
 }
 
+/// The bands of `req` certainly add material in one other solid of the body,
+/// and refuse nothing for it.
+fn assert_overlaps_one_other(req: &BlendRequest<'_, f64>) {
+    let beside = sweep::test_support::band_neighbours(req, (band(), tol()))
+        .unwrap_or_else(|e| panic!("another solid refuses nothing: {e:?}"));
+    assert!(matches!(beside[..], [(_, true)]), "one overlap: {beside:?}");
+}
+
 /// The two-solid witness: the SEALED cavity with the island as a second
-/// solid, the void's twelve edges filleted. The per-shell door carves
-/// the void's shell alone, and the reach reads every face of the body,
-/// in any shell, so the island refuses it — through `fillet_edges` and
-/// at the meter itself alike.
+/// solid, the void's twelve edges filleted. The reach reads every solid of
+/// the body, so the island is read, and it refuses nothing: the fillet
+/// builds and says that the material it adds overlaps the island, through
+/// `fillet_edges` and at the meter itself alike.
 #[test]
 fn the_reach_meters_an_island_that_is_a_second_solid() {
     let block = brick(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0));
@@ -128,23 +137,13 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
     assert_eq!(body.solids().count(), 2, "the island is a second solid");
     let edges = cavity_edges(&body);
     assert_eq!(edges.len(), 12, "the void shell's twelve edges");
-    let err = fillet_edges(&body, &edges, 0.25, tol())
-        .map(|f| {
-            format!(
-                "built: V {:?}",
-                topo::mass_properties(
-                    &f.body,
-                    tol(),
-                    topo::test_support::pinned_resolution(tol()),
-                )
-                .map(|m| m.enclosure.volume)
-            )
-        })
-        .expect_err("the band reaches the island");
+    let f = fillet_edges(&body, &edges, 0.25, tol())
+        .unwrap_or_else(|e| panic!("another solid refuses nothing: {:?}", e.error));
+    assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "tier 3");
     assert!(
-        matches!(err.error, BlendError::FaceClearance { bounded: false, .. }),
-        "the island's own edge lies in the material the void's band adds: {:?}",
-        err.error
+        !f.made.overlaps.is_empty(),
+        "the void's band adds material in the island: {:?}",
+        f.made
     );
     let req = BlendRequest {
         body: &body,
@@ -152,17 +151,17 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(0.25),
     };
-    let err = band_reach(&req, band()).expect_err("the band reaches the island");
-    assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
+    assert_overlaps_one_other(&req);
 }
 
 /// Two bands of one request: the sealed cavity's twelve edges and one
 /// TOP edge of the island, `0.05` off the walls. The island's front face
 /// is a support of that edge's band, which replaces its upper strip; its
 /// lower part and the island's sharp bottom edges stay in the material
-/// the void's band adds, so the request refuses. (With all
+/// the void's band adds, so the two overlap. With all
 /// twelve island edges requested, the island's round recedes from the
-/// void's and the request builds: `blend_per_shell_carry`.)
+/// void's and the two are clear (`blend_per_shell_carry` builds them): red
+/// where what one band takes off the island is still read against the other.
 #[test]
 fn a_co_requested_band_replaces_only_its_own_strip() {
     let block = brick(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0));
@@ -194,9 +193,23 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
         meets: sweep::blend::Meet::edges(req),
         size: geom_core::Size::fixture(0.25),
     };
-    let err =
-        band_reach(&req, band()).expect_err("the island's lower faces stay in the void's band");
-    assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
+    assert_overlaps_one_other(&req);
+    let mut all = cavity_edges(&body);
+    all.extend(crate::common::cavity::edges_with_corners(&body, |p| {
+        [p.x, p.y, p.z]
+            .iter()
+            .all(|c| (c - 1.05).abs() < 1e-9 || (c - 2.95).abs() < 1e-9)
+    }));
+    assert_eq!(all.len(), 24, "the void's twelve edges and the island's");
+    let req = BlendRequest {
+        meets: sweep::blend::Meet::edges(all),
+        ..req
+    };
+    let beside = sweep::test_support::band_neighbours(&req, (band(), tol()));
+    assert!(
+        matches!(beside.as_deref(), Ok([])),
+        "each round stands clear of the other: {beside:?}"
+    );
 }
 
 /// A thin bent wall (`0.05`, a 150° convex inner corner): `(a, 1) → (a,
@@ -236,7 +249,8 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        let err = band_reach(&req, band()).expect_err("the band leaves through the far wall");
+        let err =
+            band_reach(&req, (band(), tol())).expect_err("the band leaves through the far wall");
         assert!(
             reach_refusal(&err),
             "r {r}: refused by the reach meter: {err:?}"
@@ -249,7 +263,7 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        if let Err(e) = band_reach(&req, band()) {
+        if let Err(e) = band_reach(&req, (band(), tol())) {
             panic!("r {r}: the band stays inside the wall: {e:?}");
         }
     }
@@ -275,9 +289,10 @@ fn the_reach_replays_at_the_interval_scalar() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(iv(r)),
     };
-    let err = band_reach(&req(1.6), band()).expect_err("the band leaves through the far wall");
+    let err =
+        band_reach(&req(1.6), (band(), tol())).expect_err("the band leaves through the far wall");
     assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
-    if let Err(e) = band_reach(&req(0.5), band()) {
+    if let Err(e) = band_reach(&req(0.5), (band(), tol())) {
         panic!("the band stays inside the wall: {e:?}");
     }
 }
@@ -394,26 +409,19 @@ fn washer_in_round_void(gap: f64, bore: Option<f64>) -> (AtRestBody<f64>, Vec<Ed
 /// The void's floor rim, a circular spine, reaches the washer's flat
 /// underside — a coaxial plane metered in the band's meridian sheet,
 /// its extent read off its outer circle and its bore ring together —
-/// and its outer wall. Both bores refuse at `0.05` and build at `0.15`.
+/// and its outer wall. The washer is a solid of its own, so the fillet
+/// builds, and beside both bores says at `0.05` that its material overlaps the
+/// washer, and at `0.15` nothing.
 #[test]
 fn a_circular_band_meters_a_washer_through_its_ring_round_or_square() {
     for bore in [None, Some(0.35)] {
-        let (body, edges) = washer_in_round_void(0.05, bore);
-        let err = fillet_edges(&body, &edges, 0.25, tol())
-            .map(|f| format!("built: tier 3 {:?}", validate_geometric(&f.body, tol())))
-            .expect_err("the void's band reaches the washer");
-        assert!(
-            reach_refusal(&err.error),
-            "{bore:?}: refused by the reach meter: {:?}",
-            err.error
-        );
-        let (clear, edges) = washer_in_round_void(0.15, bore);
-        let f = fillet_edges(&clear, &edges, 0.25, tol())
-            .unwrap_or_else(|e| panic!("{bore:?}: the washer is clear of the band: {:?}", e.error));
-        assert_eq!(
-            validate_geometric(&f.body, tol()),
-            Ok(()),
-            "{bore:?}: tier 3"
-        );
+        for (gap, want) in [(0.05, Said::Overlap), (0.15, Said::Clear)] {
+            let what = format!("{bore:?}, {gap} off");
+            let (body, edges) = washer_in_round_void(gap, bore);
+            let f = fillet_edges(&body, &edges, 0.25, tol())
+                .unwrap_or_else(|e| panic!("{what}: another solid refuses nothing: {:?}", e.error));
+            assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "{what}: tier 3");
+            assert_eq!(said(&f.made), want, "{what}: {:?}", f.made);
+        }
     }
 }

@@ -35,8 +35,12 @@ line. All figures at ε = 1e-9 and `f64`.
 - **At `Interval`** some of these documents refuse in a later extrude, in
   words that call it a kernel defect.
 
-The readers of one rule: `editor-core`'s `trace::reach` and `trace::ray_to`,
-`geom-core`'s `least_turn`, and `profile`'s fillet half turn each write
+**What an `f64` build asks is not asked yet**: a leg whose end rounding
+still moves past ε (one from a pen that came by lengths or turns, or one to a
+traced line) is built, with no refusal.
+
+The readers of one rule: `editor-core`'s `trace::ray_to`, `profile`'s
+`run_to_coordinate` (which forms the quotient and does not ask), `geom-core`'s `least_turn`, and `profile`'s fillet half turn each write
 `reach · sine − lever` by hand, with their own arm and their own handling of
 zero. `profile/src/path.rs`'s `resolve_taken` forms such a quotient and asks
 nothing (by inspection, unsure).

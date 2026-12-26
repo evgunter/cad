@@ -10,7 +10,7 @@ cost: M
 
 
 Found building `the-viewer-cannot-author-a-shell`. The shell tool
-(`crates/viewer/src/shelltool.rs`, `ShellTool`) holds a body and any
+(`crates/viewer/src/facelist.rs`, `FaceList`) holds a body and any
 number of its faces, but nothing draws which faces it holds: the
 selection lights the last face clicked and no other, and the panel
 says only a count (`pane::create::shell_tool_ui`, "N faces to open on

@@ -227,17 +227,19 @@ fn a_scaled_join_is_read_by_the_rule_at_its_new_size() {
     let middle = (zero * escalate).sqrt();
     let (text, _) = hecto_ring(middle / 1e2);
     match import(&text) {
-        Err(StepImportError::Adoption { attempts, .. }) => {
-            let last = attempts.last().expect("the build's description was tried");
+        Err(StepImportError::Adoption { attempt, .. }) => {
             assert_eq!(
-                last.candidate,
+                attempt.candidate,
                 AdoptionCandidate::TangentIntersection,
-                "the tangency reports the rule's refusal: {attempts:?}"
+                "the tangency reports the rule's refusal: {attempt:?}"
             );
             assert!(
-                matches!(last.refusal, topo::EulerOpError::RestJoinUndecided { .. }),
+                matches!(
+                    attempt.refusal,
+                    topo::EulerOpError::RestJoinUndecided { .. }
+                ),
                 "the rule reads the scaled join in band: {:?}",
-                last.refusal
+                attempt.refusal
             );
         }
         other => panic!("an in-band join refuses its adoption, got {other:?}"),
