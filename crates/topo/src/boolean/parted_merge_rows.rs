@@ -110,10 +110,11 @@ fn inside(outline: &Outline, at: (f64, f64)) -> bool {
     outline.iter().zip(next).filter(crossed).count() % 2 == 1
 }
 
-/// Points on no line of the documents, whose corners lie on multiples of
-/// 0.05: x 0 to 2 and y −4 to 12.
+/// Points on no line of the bars, whose corners lie on multiples of 0.05: x 0
+/// to 4 and y −4 to 12.
 fn grid() -> impl Iterator<Item = (f64, f64)> {
-    (0..320).flat_map(|i| [0.33, 1.66].map(|x| (x, f64::from(i) * 0.05 - 3.975)))
+    let y = |i| f64::from(i) * 0.05 - 3.975;
+    (0..320).flat_map(move |i| (0..32).map(move |k| (f64::from(k) * 0.125 + 0.06, y(i))))
 }
 
 /// The faces of `members` on z = 1 that `outline` shares a point of the grid
@@ -382,5 +383,11 @@ fn a_lump_of_wedges_holds_what_it_meets() {
         (-1.0, 5.0),
     );
     let out = built(BooleanOp::Intersect, &lump, &slab);
-    pair_holds("w41", &out, [&lump, &slab]);
+    let held = |f| out.holdings.of(f);
+    let faces = holds_what_it_meets("the lump", &out.body, held, &[&lump, &slab]);
+    assert!(
+        faces.iter().any(|(_, held)| held.len() == 1)
+            && faces.iter().any(|(_, held)| held.len() > 1),
+        "a face holds the slab's top alone, and one a wedge's side as well"
+    );
 }
