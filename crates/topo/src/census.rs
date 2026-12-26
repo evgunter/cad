@@ -21743,15 +21743,12 @@ mod tests {
         turn_a_wedge_about(&slab, (top, FaceContainment::OnVertex(corner)), &held);
     }
 
-    /// **A face holds, at a point, what every cell of it there leaves between
-    /// them**, whichever of them the point is asked at. The point is a corner of
-    /// the face on another of its own edges, first as a notch's tip that ends at
-    /// the far side of the face, then as a spike's that comes down on it, and
-    /// then two corners at one place with a point each. Red where a cone is read
-    /// from the one cell: at the notch's tip the wedge below the edge then
-    /// shares, and on the edge the wedge in the notch.
-    #[test]
-    fn a_face_that_holds_a_point_in_several_cells_is_read_by_all_of_them() {
+    /// Asks of three faces that hold the origin in two cells, at each of the two,
+    /// with the stretches of angle that the face holds there. The point is a
+    /// corner of the face on another of its own edges, first as a notch's tip that
+    /// ends at the far side of the face, then as a spike's that comes down on it,
+    /// and then two corners at one place with a point each.
+    fn at_each_of_two_cells(ask: impl Fn(&Body<f64>, (FaceKey, FaceContainment), [(f64, f64); 2])) {
         use FaceContainment::{OnEdge, OnVertex};
         let o = (0.0, 0.0);
         let lean = 0.5_f64.atan2(3.0).to_degrees();
@@ -21813,9 +21810,35 @@ mod tests {
             cells.extend(through.map(|e| OnEdge(e.key)));
             assert_eq!(cells.len(), 2, "{what}: {cells:?}");
             for at in cells {
-                turn_a_wedge_about(&prism.body, (prism.top_face, at), &held);
+                ask(&prism.body, (prism.top_face, at), held);
             }
         }
+    }
+
+    /// **A face holds, at a point, what every cell of it there leaves between
+    /// them**, whichever of them the point is asked at: a wedge in the middle of
+    /// each stretch that it holds shares, and one in the middle of each gap does
+    /// not. Red where a cone is read from the one cell: at the notch's tip the
+    /// wedge below the edge then shares, and on the edge the wedge in the notch.
+    #[test]
+    fn a_face_that_holds_a_point_in_several_cells_is_read_by_all_of_them() {
+        at_each_of_two_cells(|body, at, [a, b]| {
+            let gaps =
+                [(a.1, b.0), (b.1, a.0)].map(|(lo, hi)| (lo, lo + (hi - lo).rem_euclid(360.0)));
+            for (stretch, share) in [(a, true), (b, true), (gaps[0], false), (gaps[1], false)] {
+                let wide = 7.0;
+                let from = f64::midpoint(stretch.0, stretch.1) - 0.5 * wide;
+                let said = ask_a_wedge(body, at, (from, wide));
+                assert_eq!(said, [Some(share); 4], "{at:?}, from {from}");
+            }
+        });
+    }
+
+    /// The same all the way round, and with a wedge that starts or ends along
+    /// each bound.
+    #[test]
+    fn a_wedge_turned_about_a_point_in_several_cells_shares_what_they_hold() {
+        at_each_of_two_cells(|body, at, held| turn_a_wedge_about(body, at, &held));
     }
 
     /// **A cell that may hold the point leaves the cone unread.** The notch's

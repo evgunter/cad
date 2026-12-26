@@ -5147,6 +5147,10 @@ failure-output = "immediate-final"
 # A conic face bitten by a pocket, cut on a hyperbola and on a parabola (hosted runner, alone):
 #    0.90 s  sweep::all reach_cone_split::a_pocket_across_the_arc_leaves_two_chords
 #    1.92 s  sweep::all a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search (hosted gate, alone)
+# Faces that hold a point in two cells (hosted runner, alone):
+#   3.5 s  topo census::tests::a_wedge_turned_about_a_point_in_several_cells_shares_what_they_hold
+#   1.2 s  topo census::tests::a_meeting_whose_corners_are_all_at_spikes_on_the_faces_own_wall_is_found
+#   0.31 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search)) |
@@ -5231,6 +5235,8 @@ not (
   (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
   (binary_id(topo) & (test(=pcurves::joint_past_a_seam_rows::a_body_whose_images_part_in_band_past_the_seam_is_not_called_torn) | test(=pcurves::measured_line_rows::a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval) | test(=clearance::extent_rows::a_row_that_ends_past_its_neighbours_line_is_read_up_to_it) | test(=planar_turn_rows::spline_slit_dual))) |
   (binary_id(topo::all) & test(=a_solid_whose_faces_meet_themselves_is_cut_and_stood_on::a_cut_by_what_stands_on_a_slabs_own_touch_builds)) |
+  (binary_id(topo) & (test(=census::tests::a_wedge_turned_about_a_point_in_several_cells_shares_what_they_hold) | test(=census::tests::a_meeting_whose_corners_are_all_at_spikes_on_the_faces_own_wall_is_found))) |
+  (binary_id(sweep::all) & test(=an_op_never_joins_two_pieces_that_rest_on_each_other::what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat)) |
   (binary_id(topo::all) & test(=a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds)) |
   (binary_id(geom-brep) & (test(=contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box) | test(=edge_nurbs::tests::the_wall_grid_encloses_the_exact_refined_net) | test(=pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam))) |
   (binary_id(geom-brep::all) & (test(=analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net) | test(=an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it))) |
