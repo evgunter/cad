@@ -7,13 +7,14 @@
 //! one that a union with the finished body would have.
 
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-use crate::{Body, Cell, ContactRecords, SolidKey};
+use crate::Cell;
+use crate::{Body, SolidKey};
 use geom_core::{Band, Bounds, Decide, Tol};
 
-/// **`records` less each touch on an edge or a vertex that the door made which
-/// the gate's reading of that cell does not find**: the materials meet there,
-/// which is an overlap of what the door added, or a rest of two faces holds it,
-/// which is recorded by itself. Every other record stays.
+/// **`built` less each touch on an edge or a vertex that the door made which the
+/// gate's reading of that cell does not find**: the materials meet there, which
+/// is an overlap of what the door added, or a rest of two faces holds it, which
+/// is recorded by itself. Every other record stays.
 ///
 /// One is let go only where that reason is there to see: where the door says
 /// that the two solids overlap or may, or where a rest of two of their faces is
@@ -23,22 +24,22 @@ use geom_core::{Band, Bounds, Decide, Tol};
 pub(crate) fn less_what_the_gate_reads_otherwise<
     T: Decide + crate::props::AtRestPolicy + Bounds,
 >(
-    body: &Body<T>,
-    records: ContactRecords,
+    mut built: crate::finish::Built<T>,
     made: &crate::Made,
     (band, tol): (Band, Tol),
     region: Option<T::RegionLane>,
-) -> ContactRecords {
+) -> crate::finish::Built<T> {
     let crate::AddedMaterial::Reaching {
         overlaps,
         undecided,
     } = &made.added
     else {
-        return records;
+        return built;
     };
     let Some(cells) = &made.cells else {
-        return records;
+        return built;
     };
+    let body: &Body<T> = &built.body;
     let solids_of = |pair: [Cell; 2]| -> Option<[SolidKey; 2]> {
         let [a, b] = pair.map(|cell| super::census_cell_solid(body, cell));
         let (a, b) = (a?, b?);
@@ -49,18 +50,20 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
         let bound = |cell: &Cell| !matches!(cell, Cell::Face(_)) && cells.made(*cell);
         pair.iter().any(bound) && cells.reads(of(pair[0]), of(pair[1]))
     };
-    let (asked, kept): (Vec<_>, Vec<_>) = (records.rows().iter().cloned())
-        .partition(|row: &crate::Cited<crate::Contact>| on_a_made_bound(row.record.cells()));
-    if asked.is_empty() {
-        return records;
+    let rows = built.records.rows();
+    let asked: Vec<bool> = (rows.iter())
+        .map(|row| on_a_made_bound(row.record.cells()))
+        .collect();
+    if !asked.contains(&true) {
+        return built;
     }
-    let kept: ContactRecords = kept.into_iter().collect();
-    let confirmed = kept.rows().len();
+    let others = || rows.iter().zip(&asked).filter(|(_, asked)| !**asked);
+    let confirmed = others().count();
     let group: std::collections::BTreeMap<SolidKey, u32> =
         body.solids().map(|(solid, _)| solid).zip(0..).collect();
     let read = super::record_at_rest(
         body,
-        &kept,
+        &others().map(|(row, _)| row.clone()).collect(),
         |held| super::census_of_made(body, (held, confirmed), band, tol, region, cells),
         &|solid| group.get(&solid).copied(),
         band,
@@ -71,7 +74,7 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
             .iter()
             .chain(undecided)
             .any(|p| pair(p) == Some(of));
-        let rests = kept.rows().iter().chain(read.records.rows());
+        let rests = others().map(|(row, _)| row).chain(read.records.rows());
         let rests = rests.map(|row| row.record.cells());
         let mut rests = rests.filter(|pair| matches!(pair, [Cell::Face(_), Cell::Face(_)]));
         by_the_door || rests.any(|pair| solids_of(pair) == Some(of))
@@ -82,15 +85,13 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
             pair.is_some_and(|(a, b)| [a.min(b), a.max(b)] == of)
         })
     };
-    let let_go = |row: &crate::Cited<crate::Contact>| {
-        let pair = row.record.cells();
-        let found = || read.records.rows().iter().any(|r| r.record == row.record);
-        on_a_made_bound(pair) && !found() && solids_of(pair).is_some_and(|of| said(of) && !left(of))
+    let let_go = |pair: [Cell; 2]| {
+        let mut found = read.records.rows().iter().map(|row| row.record.cells());
+        !found.any(|found| found == pair) && solids_of(pair).is_some_and(|of| said(of) && !left(of))
     };
-    records
-        .rows()
-        .iter()
-        .filter(|row| !let_go(row))
-        .cloned()
-        .collect()
+    let stays = rows.iter().zip(&asked);
+    let stays = stays.filter(|(row, asked)| !**asked || !let_go(row.record.cells()));
+    let records = stays.map(|(row, _)| row.clone()).collect();
+    built.records = records;
+    built
 }
