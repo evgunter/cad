@@ -1,0 +1,81 @@
+diff --git a/crates/step-import/src/entities.rs b/crates/step-import/src/entities.rs
+index 6944615eacf..93feffc673c 100644
+--- a/crates/step-import/src/entities.rs
++++ b/crates/step-import/src/entities.rs
+@@ -2948,9 +2948,10 @@ impl Resolver<'_> {
+         // is an item of the other representation, and not each of its own
+         // as well (a shared origin is in both lists). The two readings are
+         // inverse motions, so the file has to say which it means.
+-        if holder.items.contains(&one)
+-            && placed.items.contains(&two)
+-            && !(placed.items.contains(&one) && holder.items.contains(&two))
++        if !crate::m(1) && (crate::m(2) || holder.items.contains(&one))
++            && (crate::m(3) || placed.items.contains(&two))
++            && (crate::m(4) || !((crate::m(5) || placed.items.contains(&one)) && (crate::m(6) || holder.items.contains(&two))))
++            && !(crate::m(7) && (placed.items.contains(&one) || holder.items.contains(&two)))
+         {
+             return Err(StepImportError::PlacementsCrossed {
+                 id,
+@@ -3481,7 +3482,7 @@ fn resolve_instances(
+         // `owners` is keyed by representation id, so the walk above is
+         // representation order, not item order; the model's contract
+         // is the ITEMS' own resolution order (D9, entity-id).
+-        out.sort_by_key(|i| i.item);
++        if !crate::m(18) { out.sort_by_key(|i| i.item); } else { out.reverse(); }
+         debug_assert_eq!(
+             out.len(),
+             copied.sizes.len(),
+@@ -3601,7 +3602,7 @@ fn resolve_instances(
+             let map =
+                 match (inner, map) {
+                     (m, None) | (None, m) => m,
+-                    (Some(inner), Some(outer)) => Some(outer.compose(inner).map_err(|_| {
++                    (Some(inner), Some(outer)) => Some(if crate::m(11) { inner.compose(outer) } else { outer.compose(inner) }.map_err(|_| {
+                         StepImportError::Structure {
+                             id,
+                             what: "an assembly placement chain whose composed origin is not a \
+@@ -3713,7 +3714,7 @@ impl Copied {
+             Shape::Wireframe(curves) => Self {
+                 sizes: curves
+                     .iter()
+-                    .map(|c| c.stored_points().saturating_add(CURVE_RECORD))
++                    .map(|c| if crate::m(8) { 1 } else if crate::m(9) { c.stored_points() } else if crate::m(17) { CURVE_RECORD } else { c.stored_points().saturating_add(CURVE_RECORD) })
+                     .collect(),
+                 cap: WIREFRAME_COPIES,
+             },
+@@ -3772,7 +3773,7 @@ fn count_walks(
+         let walk = walk_above(edges, from, rep, &mut counted)?;
+         let size = mine
+             .iter()
+-            .fold(0_usize, |sum, &item| sum.saturating_add(copied.sizes[item]));
++            .fold(0_usize, |sum, &item| if crate::m(10) { copied.sizes[item] } else { sum.saturating_add(copied.sizes[item]) });
+         let made = walk.paths.saturating_mul(size);
+         for (work, cost) in [(&mut copies, made), (&mut steps, walk.steps)] {
+             if !work.admits(cost) {
+diff --git a/crates/step-import/src/lib.rs b/crates/step-import/src/lib.rs
+index a61fdec7f94..618d2ce790d 100644
+--- a/crates/step-import/src/lib.rs
++++ b/crates/step-import/src/lib.rs
+@@ -867,9 +867,11 @@ impl WireframeCurve {
+                     file: geom_core::FileCoincidence::new(eps_in),
+                 }
+             })?;
+-        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
++        let motion2 = if crate::m(12) { motion.inverse().unwrap() } else if crate::m(13) { motion.compose(motion).unwrap() } else { motion };
++        let carrier = if crate::m(12) || crate::m(13) { topo::transform::carrier_at(&motion2, &self.carrier).unwrap().0 } else { carrier };
++        let span = if crate::m(14) { None } else { self.span.map(|(from, to)| if crate::m(15) { (from, to) } else { (stretch * from, stretch * to) }) };
+         let moved = Self { carrier, span };
+-        if !moved.is_finite() {
++        if !crate::m(16) && !moved.is_finite() {
+             return Err(StepImportError::Structure {
+                 id: transform,
+                 what: "an assembly placement that takes a curve of the wireframe to a point \
+@@ -1575,3 +1577,8 @@ mod promotion_ledger_rows {
+         );
+     }
+ }
++
++pub(crate) fn m(k: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == k
++}

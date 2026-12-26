@@ -1,0 +1,167 @@
+diff --git a/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs b/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
+index a329c3a74e4..91a3256f91b 100644
+--- a/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
++++ b/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
+@@ -852,3 +852,162 @@ fn a_placed_wireframe_is_copied_and_moved_with_its_assembly() {
+         }
+     }
+ }
++
++// ---- review probes, PR 11408 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r114 {
++    use super::*;
++    use geom::Curve3;
++    type M = [[f64; 3]; 3];
++    const W: &str = include_str!("fixtures/curveset_rational_circle.step");
++    const REP: u64 = 19;
++    const O: u64 = 13;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    struct Rng(u64);
++    impl Rng { fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 } fn n(&mut self, k: usize) -> usize { (self.u() * k as f64) as usize } }
++    fn rot(r: &mut Rng) -> M {
++        let q: Vec<f64> = (0..4).map(|_| r.u() * 2.0 - 1.0).collect(); let n = q.iter().map(|x| x * x).sum::<f64>().sqrt(); let [w, x, y, z] = [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
++        [[1. - 2. * (y * y + z * z), 2. * (x * y - w * z), 2. * (x * z + w * y)], [2. * (x * y + w * z), 1. - 2. * (x * x + z * z), 2. * (y * z - w * x)], [2. * (x * z - w * y), 2. * (y * z + w * x), 1. - 2. * (x * x + y * y)]]
++    }
++    fn mv(m: &M, v: [f64; 3]) -> [f64; 3] { [0, 1, 2].map(|i| (0..3).map(|j| m[i][j] * v[j]).sum()) }
++    fn full(a: &mut Assembly, o: [f64; 3], m: &M) -> u64 {
++        let (at, p, z, x) = (a.id(), a.id(), a.id(), a.id()); let c = |j: usize| format!("({:?},{:?},{:?})", m[0][j], m[1][j], m[2][j]);
++        writeln!(a.records, "#{at} = AXIS2_PLACEMENT_3D('',#{p},#{z},#{x});\n#{p} = CARTESIAN_POINT('',({:?},{:?},{:?}));\n#{z} = DIRECTION('',{});\n#{x} = DIRECTION('',{});", o[0], o[1], o[2], c(2), c(0)).unwrap(); at
++    }
++    fn say(name: &str, text: &str) -> String {
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import(text)));
++        let s = match r { Ok(Ok(StepImport::Wireframe { curves, .. })) => format!("ok wire {} first at {:?}", curves.len(), curves.first().map(|c| { let p = c.carrier.eval(0.0); [p.x, p.y, p.z].map(|v| (v * 1e6).round() / 1e3) })),
++            Ok(Ok(b)) => { let (e, _) = boxes(b); format!("ok {:?}", e.iter().map(|e| e.0.map(|v| (v * 1e3).round() / 1e3)).collect::<Vec<_>>()) }
++            Ok(Err(e)) => format!("REF {}", cut(e.render(), 260)), Err(_) => "PANIC".into() };
++        println!("P {name} | {s}"); s
++    }
++    /// Every way that the two lists may hold the two placements, in one unit and in two.
++    #[test]
++    fn r114_lists() {
++        for unit in [MM, INCH] { for bits in 0..16u8 {
++            let mut a = Assembly::new(); let root = a.holder(&[unit]); let one = a.frame(At([5.0, 0.0, 0.0], X)); let two = a.frame(At([0.0, 7.0, 0.0], X));
++            let of = |lo: u8| [(lo, one), (lo << 1, two)].into_iter().filter(|(b, _)| bits & b != 0).map(|(_, i)| i).collect::<Vec<_>>();
++            a.reps.get_mut(&root).unwrap().0 = of(4); let part: String = of(1).iter().map(|i| format!(",#{i}")).collect();
++            a.relate((CUBE, one), (root, two)); let t = swap(&a.text(&cube_alone()), "REPRESENTATION('',(#11,#37),#187)", &format!("REPRESENTATION('',(#37{part}),#187)"));
++            say(&format!("unit {unit} part lists {}{} holder lists {}{}", if bits & 1 != 0 { "1" } else { "-" }, if bits & 2 != 0 { "2" } else { "-" }, if bits & 4 != 0 { "1" } else { "-" }, if bits & 8 != 0 { "2" } else { "-" }), &t);
++        } }
++    }
++    /// Pairs that the lists have crosswise whose two readings agree, and other spellings.
++    #[test]
++    fn r114_crossed() {
++        let half: M = [[-1., 0., 0.], [0., -1., 0.], [0., 0., 1.]]; let eye: M = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
++        let crossed = |unit: u64, oa: [f64; 3], ma: M, ob: [f64; 3], mb: M| { let mut a = Assembly::new(); let root = a.holder(&[unit]); let one = full(&mut a, oa, &ma); let two = full(&mut a, ob, &mb); a.reps.get_mut(&root).unwrap().0 = vec![one]; let rel = a.relate((CUBE, one), (root, two)); (swap(&a.text(&cube_alone()), "REPRESENTATION('',(#11,#37),#187)", &format!("REPRESENTATION('',(#{two},#37),#187)")), root, rel) };
++        let z = [0.0; 3];
++        say("crossed, moved", &crossed(MM, [5., 0., 0.], eye, z, eye).0);
++        say("crossed, both at the origin", &crossed(MM, z, eye, z, eye).0);
++        say("crossed, both at the origin, inch", &crossed(INCH, z, eye, z, eye).0);
++        say("crossed, both at one point off it", &crossed(MM, [3., 4., 5.], eye, [3., 4., 5.], eye).0);
++        say("crossed, half a turn about one axis", &crossed(MM, z, eye, z, half).0);
++        say("crossed, 0.1 nm apart", &crossed(MM, z, eye, [1e-7, 0., 0.], eye).0);
++        // an assembly of parts modelled in place: three levels, every pair crosswise, every one the identity
++        { let mut a = Assembly::new(); let (h, root) = (a.holder(&[MM]), a.holder(&[MM])); let (h1, r1) = (full(&mut a, z, &eye), full(&mut a, z, &eye)); a.reps.get_mut(&h).unwrap().0 = vec![h1]; a.reps.get_mut(&root).unwrap().0 = vec![r1]; a.relate((CUBE, h1), (h, ORIGIN)); a.relate((h, r1), (root, h1)); say("crossed at two levels, all the identity", &a.text(&cube_alone())); }
++        // the same entity twice
++        { let mut a = Assembly::new(); let root = a.holder(&[MM]); let f = a.frame(At([5., 0., 0.], X)); a.reps.get_mut(&root).unwrap().0 = vec![f]; a.relate((CUBE, f), (root, f)); say("one entity twice, listed by the holder", &a.text(&cube_alone())); }
++        // rep_1 the holder and rep_2 the part, placements each way
++        for (n, turned) in [("as rep_1 rep_2", false), ("as part holder", true)] { let mut a = Assembly::new(); let root = a.holder(&[MM]); let two = a.frame(At([5., 0., 0.], X)); a.reps.get_mut(&root).unwrap().0 = vec![two]; if turned { a.relate((root, ORIGIN), (CUBE, two)) } else { a.relate((root, two), (CUBE, ORIGIN)) }; say(&format!("the relationship names the holder first, pair {n}"), &a.text(&cube_alone())); }
++        // complex records
++        for (n, crosswise) in [("stated", false), ("crosswise", true)] { let mut a = Assembly::new(); let root = a.holder(&[MM]); let two = a.frame(At([5., 0., 0.], X)); a.reps.get_mut(&root).unwrap().0 = vec![two]; if crosswise { a.relate((CUBE, two), (root, ORIGIN)) } else { a.relate((CUBE, ORIGIN), (root, two)) }; let t = a.text(&cube_alone()); let l = t.lines().find(|l| l.starts_with(&format!("#{root} = SHAPE"))).unwrap().to_owned(); let args = l.split_once('(').unwrap().1.trim_end_matches(';'); say(&format!("complex holder, {n}"), &t.replace(&l, &format!("#{root} = ( REPRESENTATION({args} SHAPE_REPRESENTATION() );"))); }
++        // a crossed pair that nothing reads into a copy, beside a good one
++        { let mut a = Assembly::new(); let root = a.holder(&[MM]); a.place(CUBE, root, At([9., 0., 0.], X)); let (p, q) = (a.holder(&[MM]), a.holder(&[MM])); let f = a.frame(At([1., 0., 0.], X)); a.reps.get_mut(&p).unwrap().0 = vec![ORIGIN]; a.reps.get_mut(&q).unwrap().0 = vec![f]; a.relate((p, f), (q, ORIGIN)); say("crossed pair of two empty representations", &a.text(&cube_alone())); }
++    }
++    /// The wireframe of every kind that the path reads, in the unit `mm` long.
++    fn kinds() -> String {
++        let arc = |id: u64, t: f64| { let c = (t / 2.0f64).cos(); let p = |a: f64, k: f64| (4.0 * a.cos() * k + 1.0, 4.0 * a.sin() * k + 2.0, 3.0); let q = [p(0.3, 1.0), p(0.3 + t / 2.0, 1.0 / c), p(0.3 + t, 1.0)];
++            let mut s = String::new(); for (k, q) in q.iter().enumerate() { s += &format!("#{} = CARTESIAN_POINT('',({:?},{:?},{:?}));\n", id + 1 + k as u64, q.0, q.1, q.2) }
++            s + &format!("#{id} = ( BOUNDED_CURVE() B_SPLINE_CURVE(2,(#{},#{},#{}),.UNSPECIFIED.,.F.,.U.) B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.5,2.25),.UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE((1.,{c:?},1.)) REPRESENTATION_ITEM('') );\n", id + 1, id + 2, id + 3) };
++        let mut s = String::from("#9200 = AXIS2_PLACEMENT_3D('',#9201,#9202,#9203);\n#9201 = CARTESIAN_POINT('',(1.5,-2.,0.25));\n#9202 = DIRECTION('',(0.3,0.4,0.5));\n#9203 = DIRECTION('',(1.,0.,0.));\n#9210 = LINE('',#9201,#9211);\n#9211 = VECTOR('',#9202,10.);\n#9220 = CIRCLE('',#9200,3.);\n#9230 = ELLIPSE('',#9200,5.,2.);\n");
++        for (k, p) in [[0., 0., 0.], [1., 2., 0.], [3., -1., 1.], [4., 2., 2.], [6., 0., -1.], [7., 3., 0.]].iter().enumerate() { s += &format!("#{} = CARTESIAN_POINT('',({:?},{:?},{:?}));\n", 9241 + k, p[0], p[1], p[2]) }
++        s += "#9240 = B_SPLINE_CURVE_WITH_KNOTS('',3,(#9241,#9242,#9243,#9244,#9245,#9246),.UNSPECIFIED.,.F.,.F.,(4,1,1,4),(0.,0.3,0.7,2.),.UNSPECIFIED.);\n#9250 = QUASI_UNIFORM_CURVE('',2,(#9241,#9242,#9243,#9244),.UNSPECIFIED.,.F.,.F.);\n#9260 = ( BOUNDED_CURVE() B_SPLINE_CURVE(3,(#9241,#9242,#9243,#9244),.UNSPECIFIED.,.F.,.U.) B_SPLINE_CURVE_WITH_KNOTS((4,4),(-1.,3.),.UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE((1.,2.5,0.4,1.7)) REPRESENTATION_ITEM('') );\n";
++        s += &arc(9270, 1.2); s += &arc(9275, 2.4);
++        s += "#9280 = B_SPLINE_CURVE_WITH_KNOTS('',1,(#9281,#9282),.UNSPECIFIED.,.F.,.F.,(2,2),(0.,1.),.UNSPECIFIED.);\n#9281 = CARTESIAN_POINT('',(1.,1.,1.));\n#9282 = CARTESIAN_POINT('',(4.,5.,1.));\n";
++        let ids = [9210, 9220, 9230, 9240, 9250, 9260, 9270, 9275, 9280].map(|i| format!("#{i}")).join(", ");
++        append(&swap(W, "('', (#8))", &format!("('', (#8, {ids}))")), &s)
++    }
++    fn wire(t: &str) -> Result<Vec<step_import::WireframeCurve>, String> { match import(t) { Ok(StepImport::Wireframe { curves, .. }) => Ok(curves), Ok(_) => panic!("not a wire"), Err(e) => Err(cut(e.render(), 240)) } }
++    fn kv(n: &geom::NurbsCurve3<f64>) -> String { let s = format!("{n:?}"); let i = s.find("knots").unwrap(); s[i..].split(']').next().unwrap().to_owned() }
++    fn kind(c: &Curve3<f64>) -> &'static str { match c { Curve3::Line(_) => "line", Curve3::Circle(_) => "circle", Curve3::Ellipse(_) => "ellipse", Curve3::Nurbs(_) => "nurbs", _ => "other" } }
++    /// Random trees over a wireframe of every kind: each copy against the closed form of the unplaced import.
++    #[test]
++    fn r114_random() {
++        let mut r = Rng(0x1234_5678_9abc_def1); let (mut worst, mut refused, mut bad, mut copies, mut changed) = (0.0f64, 0, 0, 0, 0);
++        let units = [(MM, 1.0), (INCH, 25.4), (CM, 10.0), (METRE, 1000.0)];
++        for case in 0..300 {
++            let mut a = Assembly::new(); let cu = units[r.n(4)]; let depth = 1 + r.n(4); let (mut below, mut bu) = (REP, cu); let mut extra = Vec::new(); let mut edges: Vec<Vec<(u64, M, [f64; 3])>> = Vec::new();
++            for _ in 0..depth {
++                let hu = units[r.n(4)]; let holder = a.holder(&[hu.0]); a.reps.get_mut(&holder).unwrap().0 = vec![O]; let mut lvl = Vec::new();
++                for _ in 0..1 + r.n(2) {
++                    let (ra, rb) = (rot(&mut r), rot(&mut r)); let sa = [0; 3].map(|_| (r.u() * 8.0 - 4.0) / bu.1); let sb = [0; 3].map(|_| (r.u() * 400.0 - 200.0) / hu.1);
++                    let one = full(&mut a, sa, &ra); let two = full(&mut a, sb, &rb);
++                    if below == REP { extra.push(one) } else { a.reps.get_mut(&below).unwrap().0.push(one) }
++                    a.reps.get_mut(&holder).unwrap().0.push(two); let id = a.relate((below, one), (holder, two));
++                    let rm: M = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| rb[i][k] * ra[j][k]).sum())); let q = mv(&rm, sa.map(|c| c * bu.1)); lvl.push((id, rm, [0, 1, 2].map(|i| sb[i] * hu.1 - q[i])));
++                }
++                edges.push(lvl); below = holder; bu = hu;
++            }
++            // the paths in the file's order: depth first, ascending
++            let mut paths: Vec<Vec<(M, [f64; 3])>> = vec![vec![]]; for lvl in &edges { paths = paths.iter().flat_map(|p| lvl.iter().map(move |e| { let mut p = p.clone(); p.push((e.1, e.2)); p })).collect() }
++            let base = swap(&append(&kinds(), UNITS), "GLOBAL_UNIT_ASSIGNED_CONTEXT((#14,", &format!("GLOBAL_UNIT_ASSIGNED_CONTEXT((#{},", cu.0));
++            let still = wire(&base).unwrap(); let list: String = extra.iter().map(|i| format!("#{i}, ")).collect();
++            let placed = swap(&a.text(&swap(&append(&kinds(), ""), "GLOBAL_UNIT_ASSIGNED_CONTEXT((#14,", &format!("GLOBAL_UNIT_ASSIGNED_CONTEXT((#{},", cu.0))), "SHAPE_REPRESENTATION('', (#13, #9), #18)", &format!("SHAPE_REPRESENTATION('', (#13, {list}#9), #18)"));
++            if case == 0 { for c in &still { println!("P kind {} span {:?}", kind(&c.carrier), c.span) } }
++            match wire(&placed) {
++                Err(e) => { refused += 1; println!("random {case} refuses {e}") }
++                Ok(got) => {
++                    if got.len() != still.len() * paths.len() { bad += 1; println!("random {case} count {} not {}", got.len(), still.len() * paths.len()); continue }
++                    for (p, block) in paths.iter().zip(got.chunks(still.len())) { copies += 1; for (g, s) in block.iter().zip(&still) {
++                        if kind(&g.carrier) != kind(&s.carrier) || g.span.is_some() != s.span.is_some() { changed += 1 }
++                        if let (Curve3::Nurbs(g), Curve3::Nurbs(s)) = (&g.carrier, &s.carrier) { if g.weights() != s.weights() || kv(&g) != kv(&s) || g.degree() != s.degree() { changed += 1 } }
++                        let (lo, hi) = s.span.unwrap_or(match &s.carrier { Curve3::Nurbs(n) => n.domain(), Curve3::Line(_) => (-0.01, 0.01), _ => (0.0, 6.28) }); let (gl, gh) = g.span.unwrap_or((lo, hi));
++                        for k in 0..=8 { let f = f64::from(k) / 8.0; let q = s.carrier.eval(lo + f * (hi - lo)); let mut v = [q.x * 1e3, q.y * 1e3, q.z * 1e3]; for (m, t) in p { let q = mv(m, v); v = [0, 1, 2].map(|i| q[i] + t[i]) } let q = g.carrier.eval(gl + f * (gh - gl)); let d = [q.x * 1e3 - v[0], q.y * 1e3 - v[1], q.z * 1e3 - v[2]].iter().fold(0.0f64, |m, x| m.max(x.abs())); worst = worst.max(d); if d > 1e-6 { bad += 1; if bad < 6 { println!("random {case} {} off {d} mm", kind(&s.carrier)) } } }
++                    } }
++                }
++            }
++        }
++        println!("P random wires: copies {copies}, worst {worst:e} mm, bad {bad}, changed {changed}, refused {refused} of 300");
++    }
++    /// The shapes a wireframe file may take around its placement.
++    #[test]
++    fn r114_wires() {
++        let up = |a: &mut Assembly, u| { let h = a.holder(&[u]); a.reps.get_mut(&h).unwrap().0 = vec![O]; h };
++        let put = |a: &mut Assembly, rep, into, at| { let two = a.frame(at); a.reps.get_mut(&into).unwrap().0.push(two); a.relate((rep, O), (into, two)) };
++        say("wire, unplaced", W);
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); put(&mut a, REP, h, At([5., 0., 0.], X)); say("wire, placed", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); put(&mut a, REP, h, At([5., 0., 0.], X)); put(&mut a, REP, h, At([5., 0., 0.], X)); say("wire, placed twice at one place", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); a.relate((REP, O), (h, O)); put(&mut a, REP, h, At([5., 0., 0.], X)); say("wire, at its own place and placed", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); put(&mut a, REP, h, At([5., 0., 0.], X)); a.records.push_str("#8000 = GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION('', (#13, #9), #18);\n"); say("wire, one set held by two representations", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); put(&mut a, REP, h, At([5., 0., 0.], X)); let two = a.frame(At([5., 0., 0.], X)); let k = up(&mut a, MM); a.relate((k, two), (h, O)); say("wire, beside a crossed pair", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); let k = up(&mut a, MM); put(&mut a, k, h, At([5., 0., 0.], X)); say("wire not placed, another representation placed", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); let k = up(&mut a, MM); put(&mut a, REP, h, At([5., 0., 0.], X)); put(&mut a, k, h, At([5., 0., 0.], X)); say("wire placed, and a part of no content placed", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); let k = up(&mut a, MM); put(&mut a, k, h, At([5., 0., 0.], X)); let id = a.id(); writeln!(a.records, "#{id} = SHAPE_REPRESENTATION_RELATIONSHIP('','',#{k},#{REP});").unwrap(); say("wire's plain representation placed", &a.text(W)); }
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); let f = a.frame(At([5., 0., 0.], X)); a.reps.get_mut(&h).unwrap().0 = vec![f]; a.relate((REP, f), (h, O)); say("wire, crossed", &a.text(W)); }
++        // a wireframe whose own representation holds another: content at two levels
++        { let mut a = Assembly::new(); let h = up(&mut a, MM); let two = a.frame(At([5., 0., 0.], X)); a.relate((h, O), (REP, two)); a.relate((REP, O), (h, O)); say("a holder placed into the wire's representation", &a.text(W)); }
++    }
++    fn rss() -> String { std::fs::read_to_string("/proc/self/status").unwrap().lines().filter(|l| l.starts_with("VmHWM") || l.starts_with("VmRSS")).map(|l| l.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap() / 1024).map(|m| format!("{m} MB ")).collect() }
++    /// One run for each process: `R114=<kind>,<levels>`.
++    #[test]
++    fn r114_bound() {
++        let Ok(v) = std::env::var("R114") else { return }; let (k, n) = v.split_once(',').unwrap(); let n: usize = n.parse().unwrap();
++        let base = match k { "circle" => W.to_owned(), "line" => append(&swap(W, "('', (#8))", "('', (#9100))"), "#9100 = LINE('',#9101,#9102);\n#9101 = CARTESIAN_POINT('',(1.,0.,0.));\n#9102 = VECTOR('',#9103,1.);\n#9103 = DIRECTION('',(0.,1.,0.));\n"),
++            "small" => append(&swap(W, "('', (#8))", "('', (#9280))"), "#9280 = B_SPLINE_CURVE_WITH_KNOTS('',2,(#9281,#9282,#9283),.UNSPECIFIED.,.F.,.F.,(3,3),(0.,1.),.UNSPECIFIED.);\n#9281 = CARTESIAN_POINT('',(1.,1.,1.));\n#9282 = CARTESIAN_POINT('',(4.,5.,1.));\n#9283 = CARTESIAN_POINT('',(4.,7.,9.));\n"),
++            _ => { let m = 5000; let mut s = String::new(); for i in 0..m { s += &format!("#{} = CARTESIAN_POINT('',({:?},{:?},0.));\n", 100_000 + i, i as f64 * 0.01, ((i * i) % 7) as f64 * 0.01) } let l: Vec<_> = (0..m).map(|i| format!("#{}", 100_000 + i)).collect(); append(&swap(W, "('', (#8))", "('', (#9280))"), &(s + &format!("#9280 = QUASI_UNIFORM_CURVE('',3,({}),.UNSPECIFIED.,.F.,.F.);\n", l.join(",")))) } };
++        let mut a = Assembly::new(); if k == "big" { a.next = 200_000 } let mut below = REP; for l in 0..n { let h = a.holder(&[MM]); a.reps.get_mut(&h).unwrap().0 = vec![O]; for d in [0.0, 1.0] { let two = a.frame(At([d * l as f64, 0.1, 0.0], Y)); a.reps.get_mut(&h).unwrap().0.push(two); a.relate((below, O), (h, two)); } below = h; }
++        let t = a.text(&base); let before = rss(); let s = std::time::Instant::now(); let r = import(&t); let e = s.elapsed();
++        println!("P {k} 2^{n}: {} in {e:?}, rss before {before}after {}", match &r { Ok(StepImport::Wireframe { curves, .. }) => format!("ok {} curves", curves.len()), Ok(_) => "?".into(), Err(e) => format!("REF {}", cut(e.render(), 420)) }, rss());
++    }
++    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).unwrap() { let p = e.unwrap().path(); if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|e| e == "step" || e == "stp") { out.push(p) } } }
++    #[test]
++    fn r114_corpus() {
++        let mut fs = Vec::new(); let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")); walk(&root.join("tests/fixtures"), &mut fs); walk(&root.join("../step-export/tests/fixtures"), &mut fs); fs.sort();
++        for f in fs { let Ok(text) = std::fs::read_to_string(&f) else { println!("P {} | not utf8", f.display()); continue }; let n = f.strip_prefix(root.parent().unwrap()).unwrap_or(&f).display().to_string();
++            for eps_in in [None, Some(1e-6)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(&text, &ImportOptions { eps_in, ..ImportOptions::default() }, Tol::witness())));
++            let s = match r { Ok(Ok(i)) => { let d = format!("{i:?}"); let mut h = 0xcbf29ce484222325u64; for b in d.bytes() { h ^= u64::from(b); h = h.wrapping_mul(0x100000001b3) } format!("ok {} {h:x}", d.len()) } Ok(Err(e)) => format!("REF {}", cut(e.render(), 200)), Err(_) => "PANIC".into() };
++            println!("P {n} {eps_in:?} | {s}"); } }
++    }
++}
