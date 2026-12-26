@@ -111,7 +111,7 @@ impl<T: Real> Rim<T> {
     /// The circle's stored centre, which the rim's readers decide on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub(crate) fn center(&self) -> Point3<T> {
         self.circle.frame().origin()

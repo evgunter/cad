@@ -68,7 +68,7 @@ read no one knew of:
 
 Fixed in the PR that adds this section: the pin is 11, which is the
 count, and `on_sphere` is listed on
-`work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md`
+`work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md`
 with the other circle-centre reads, as the pins file's header asks of
 a read that lands from another lane. The read is not re-posed: it
 decides whether a circle lies on a sphere from the circle's centre,
