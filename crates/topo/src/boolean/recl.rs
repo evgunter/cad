@@ -3723,6 +3723,7 @@ mod tests {
                 face: None,
                 at: o,
                 arm: None,
+                clear: [false; 2],
                 who: (operand, s.face),
             }));
         };
