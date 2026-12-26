@@ -20,7 +20,15 @@ undecided it is a margin, which `topo` may split (`ChartRegionError::refusal`, `
 **What brought it to light** is cured (`a-loft-cut-level-over-a-box-runs-out-of-memory`): those edges certify. Any other image that a
 spline wall's certificate refuses over a box still reaches the walk.
 
-**A cure to weigh.** Over a box, where the foot does not decide and the cells' middles stand on the wall, the walk answers "not shown"
-at once. What it loses is the misses that only the walk shows, and those are to be counted first.
+## Cured
 
-**Done** when a refused edge over a box answers in a bounded memory.
+Where a sample's foot is undecided and the brackets' middles put it on the sample, the walk is not taken: no enclosure in it can show
+the sample off (`spline_incidence`'s module docs). The sample is left unsettled by one reading. The refusal stays the kind it was.
+
+**Counted on drawn walls and samples, with the walk against without it:** 1,712 reads at `f64`, 1,712 at `Interval` and 77 at
+`Sym<Interval>`, none differs. Of the 77, the 16 that the rule meets took 10 to 16 s at most and take 5 ms; no other took over 0.13 s.
+
+**On the lofts**, with the certificate as it was before PR 11731: refused in 0.4 to 0.7 s under 110 MB, at ±1e-3 and ±1e-5, where they
+ran out of 4 GB.
+
+**What still walks:** a sample whose middle stands off the wall by less than the box's own width. Those drawn are cheap.

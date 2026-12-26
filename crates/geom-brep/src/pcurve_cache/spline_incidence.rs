@@ -56,6 +56,19 @@
 //! true one (an iteration stopped on a large patch, another local
 //! minimum) only leaves the walk to find the point.
 //!
+//! **A foot the middles stand on.** Over a box the foot can be undecided
+//! where the brackets' middles put it on the sample: the enclosures are
+//! wider than the band. The walk is not taken there, since no enclosure in
+//! it can show the sample off. A cell's floor encloses the floor that the
+//! middles have, which is at most their distance at a point of that cell,
+//! so the cell that holds the foot never clears. The sample is unsettled,
+//! by the foot's decision, after one evaluation in place of thousands of
+//! cells. At `f64` a middle is the number itself, and an undecided foot
+//! stands past the band's zero, so the walk is taken as ever. What is lost
+//! claims nothing: a sample that some cell's centre would have shown on
+//! where the foot does not, and one that a symbolic reading of a floor,
+//! narrower than its enclosure, would have shown off.
+//!
 //! **A weight not shown positive** leaves the cell's hull unproven, so
 //! its floor is the poison: its decision escalates with an unreadable
 //! margin, and the cell is kept as a leaf: halving does not cure the
@@ -465,6 +478,9 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                         return Read::On;
                     }
                     Ok(_) => {}
+                    Err(cause) if self.middles_meet(at, q, band) => {
+                        return Read::Unsettled(cause.erased());
+                    }
                     Err(cause) => foot_cause = Some(cause),
                 }
             }
@@ -581,6 +597,17 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
             },
             _ => unreadable(band),
         }))
+    }
+
+    /// Whether the brackets' middles put the chart's point at `at` within
+    /// the band's zero of the sample (module docs, *A foot the middles
+    /// stand on*).
+    fn middles_meet(&self, at: (f64, f64), q: Point3<T>, band: Band) -> bool {
+        #[cfg(test)]
+        if super::mutants::spline_walk_past_a_met_foot() {
+            return false;
+        }
+        (self.shadow.eval_at(at.0, at.1) - q.map(middle)).norm() <= band.zero()
     }
 
     /// [`Net::read_from`] by the walk alone, with no foot.
