@@ -1,0 +1,47 @@
+diff --git a/crates/editor-core/src/names/emit_union.rs b/crates/editor-core/src/names/emit_union.rs
+index e6e4b938e8b..6109d8427c3 100644
+--- a/crates/editor-core/src/names/emit_union.rs
++++ b/crates/editor-core/src/names/emit_union.rs
+@@ -1936,13 +1936,17 @@ const PINCH_UNSAID: &str = "a member of a union is pinched at a point, and the f
+ ///
+ /// [`NamingError::Emission`] where the names differ and `said` holds none
+ /// ([`PINCH_UNSAID`]).
++fn fault(n: u8) -> bool { std::env::var("FAULT").ok().and_then(|v| v.parse::<u8>().ok()) == Some(n) }
++
+ fn descended<K>(
+     read: VarId,
+     mut at: Vec<(K, NameRef)>,
+     said: &BTreeSet<MemberEntity>,
+ ) -> Result<Vec<(K, NameRef)>, NamingError> {
+-    if at.windows(2).any(|two| two[0].1 != two[1].1) {
+-        at.retain(|(_, name)| said.contains(&(read, name.clone())));
++    if fault(1) { return Ok(at); }
++    if fault(2) || at.windows(2).any(|two| two[0].1 != two[1].1) {
++        at.retain(|(_, name)| said.contains(&(read, name.clone())) || fault(3) && said.iter().any(|(_, n)| n == name));
++        if fault(4) && at.is_empty() { return Ok(at); }
+         if at.is_empty() {
+             return Err(NamingError::Emission { what: PINCH_UNSAID });
+         }
+@@ -1977,11 +1981,12 @@ fn member_faces(name: &StableName, out: &mut BTreeSet<MemberEntity>) {
+ /// member vertex, or every constituent's of a `Merged` set.
+ fn member_vertices_cited(name: &StableName, out: &mut BTreeSet<MemberEntity>) {
+     match name.path.first() {
+-        Some(RoleSeg::From { read, of }) if of.kind == EntityKind::Vertex => {
++        Some(RoleSeg::From { read, of }) if of.kind == EntityKind::Vertex && !(fault(5) && name.path.len() > 1) => {
+             out.insert((*read, of.clone()));
+         }
+         Some(RoleSeg::Merged(set)) => {
+             for constituent in set {
++                if fault(6) { continue; }
+                 member_vertices_cited(constituent, out);
+             }
+         }
+@@ -2183,7 +2188,7 @@ fn at_member_corners<T: geom_core::Decide>(
+         let EntityKey::Vertex(v) = e.key else {
+             return Ok(false);
+         };
+-        if flush.vertices_at(v)?.is_empty() {
++        if fault(7) || flush.vertices_at(v)?.is_empty() {
+             return Ok(false);
+         }
+     }
