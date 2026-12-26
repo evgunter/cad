@@ -1,0 +1,2 @@
+N=/root/.local/share/cad-work/rev-11074-c/notes; cd $N/../cad/crates/topo
+for m in "$@"; do export REV_MUT=$m; o=$(timeout 200 $N/bin/m_rev_c_solid_rows --test-threads 3 2>&1; cd ../sweep; timeout 100 $N/bin/m_rev_c_rows --test-threads 3 a_ 2>&1); echo "$m: $(echo "$o" | grep -c 'test result') of 2 ended; red: $(echo "$o" | grep '^test .* \.\.\. FAILED' | sed 's/^test //;s/ \.\.\. FAILED//;s/.*:://' | tr '\n' ' ')"; done

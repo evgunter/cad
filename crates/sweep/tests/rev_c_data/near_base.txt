@@ -1,0 +1,156 @@
+@@0	a coin turned 10 tolerances	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 10 tolerances	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 10 tolerances in a cone	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 10 tolerances in a cone	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 20 tolerances	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 20 tolerances	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 20 tolerances in a cone	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 20 tolerances in a cone	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 40 tolerances	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 40 tolerances	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 40 tolerances in a cone	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a coin turned 40 tolerances in a cone	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a taper of 0.003	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Area(ChartDivergence { detail: "two descriptions that do not read b
+@@0	a taper of 0.003	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Area(ChartDivergence { detail: "two descriptions that do not read b
+@@0	a taper of 0.001	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Area(ChartDivergence { detail: "two descriptions that do not read b
+@@0	a taper of 0.001	strap	REFUSED JoinedRestUnread JoinedRestUnread { operand: A, faces: [FaceKey(1v9), FaceKey(3v1)], why: Area(ChartDivergence { detail: "two descriptions that do not read b
+@@0	a taper of 0.0003	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Carriers(Undecided { coincidence: Undecided(Indeterminate { margin:
+@@0	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@0	a round coin in a cone's hole	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(1v9), FaceKey(3v1)], why: Unparted }
+@@0	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@0	a slice of a cone in a round bore	cut	REFUSED JoinedRestUnread JoinedRestUnread { operand: B, faces: [FaceKey(2v3), FaceKey(3v1)], why: Unparted }
+@@0	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@interlock	cut	BUILT solids 1 shells 3 INVALID [CensusEscalated { a: Face(FaceKey(13v1)), b: Face(FaceKey(14v1)), cause: Indeterminate { margin: MarginDiag(Value(4.939756837243501e-9, None, ZeroWor
+@@interlock	strap	REFUSED CurvedPairUnsupported CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(8v5), kind: Cylinder, other_face: FaceKey(3v1), 
+@@20	a coin turned 10 tolerances	cut	BUILT solids 1 shells 3 valid
+@@20	a coin turned 10 tolerances	strap	BUILT solids 1 shells 1 valid
+@@20	a coin turned 10 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@20	a coin turned 10 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@20	a coin turned 20 tolerances	cut	BUILT solids 1 shells 3 valid
+@@20	a coin turned 20 tolerances	strap	BUILT solids 1 shells 1 valid
+@@20	a coin turned 20 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@20	a coin turned 20 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@20	a coin turned 40 tolerances	cut	BUILT solids 1 shells 3 valid
+@@20	a coin turned 40 tolerances	strap	BUILT solids 1 shells 1 valid
+@@20	a coin turned 40 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@20	a coin turned 40 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@20	a taper of 0.003	cut	BUILT solids 1 shells 3 valid
+@@20	a taper of 0.003	strap	BUILT solids 1 shells 1 valid
+@@20	a taper of 0.001	cut	BUILT solids 1 shells 3 valid
+@@20	a taper of 0.001	strap	BUILT solids 1 shells 1 valid
+@@20	a taper of 0.0003	cut	BUILT solids 1 shells 3 valid
+@@20	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@20	a round coin in a cone's hole	cut	BUILT solids 1 shells 3 valid
+@@20	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@20	a slice of a cone in a round bore	cut	BUILT solids 1 shells 3 valid
+@@20	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@50	a coin turned 10 tolerances	cut	BUILT solids 1 shells 3 valid
+@@50	a coin turned 10 tolerances	strap	BUILT solids 1 shells 1 valid
+@@50	a coin turned 10 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@50	a coin turned 10 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@50	a coin turned 20 tolerances	cut	BUILT solids 1 shells 3 valid
+@@50	a coin turned 20 tolerances	strap	BUILT solids 1 shells 1 valid
+@@50	a coin turned 20 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@50	a coin turned 20 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@50	a coin turned 40 tolerances	cut	BUILT solids 1 shells 3 valid
+@@50	a coin turned 40 tolerances	strap	BUILT solids 1 shells 1 valid
+@@50	a coin turned 40 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@50	a coin turned 40 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@50	a taper of 0.003	cut	BUILT solids 1 shells 3 valid
+@@50	a taper of 0.003	strap	BUILT solids 1 shells 1 valid
+@@50	a taper of 0.001	cut	BUILT solids 1 shells 3 valid
+@@50	a taper of 0.001	strap	BUILT solids 1 shells 1 valid
+@@50	a taper of 0.0003	cut	BUILT solids 1 shells 3 valid
+@@50	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@50	a round coin in a cone's hole	cut	BUILT solids 1 shells 3 valid
+@@50	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@50	a slice of a cone in a round bore	cut	BUILT solids 1 shells 3 valid
+@@50	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@100	a coin turned 10 tolerances	cut	BUILT solids 1 shells 3 valid
+@@100	a coin turned 10 tolerances	strap	BUILT solids 1 shells 1 valid
+@@100	a coin turned 10 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@100	a coin turned 10 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@100	a coin turned 20 tolerances	cut	BUILT solids 1 shells 3 valid
+@@100	a coin turned 20 tolerances	strap	BUILT solids 1 shells 1 valid
+@@100	a coin turned 20 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@100	a coin turned 20 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@100	a coin turned 40 tolerances	cut	BUILT solids 1 shells 3 valid
+@@100	a coin turned 40 tolerances	strap	BUILT solids 1 shells 1 valid
+@@100	a coin turned 40 tolerances in a cone	cut	BUILT solids 1 shells 3 valid
+@@100	a coin turned 40 tolerances in a cone	strap	BUILT solids 1 shells 1 valid
+@@100	a taper of 0.003	cut	BUILT solids 1 shells 3 valid
+@@100	a taper of 0.003	strap	BUILT solids 1 shells 1 valid
+@@100	a taper of 0.001	cut	BUILT solids 1 shells 3 valid
+@@100	a taper of 0.001	strap	BUILT solids 1 shells 1 valid
+@@100	a taper of 0.0003	cut	BUILT solids 1 shells 3 valid
+@@100	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@100	a round coin in a cone's hole	cut	BUILT solids 1 shells 3 valid
+@@100	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@100	a slice of a cone in a round bore	cut	BUILT solids 1 shells 3 valid
+@@100	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@-20	a coin turned 10 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a coin turned 10 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a coin turned 10 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a coin turned 10 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a coin turned 20 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a coin turned 20 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a coin turned 20 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a coin turned 20 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a coin turned 40 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a coin turned 40 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a coin turned 40 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a coin turned 40 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a taper of 0.003	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a taper of 0.003	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a taper of 0.001	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a taper of 0.001	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-20	a taper of 0.0003	cut	BUILT solids 1 shells 3 INVALID [UnrecordedContact { contact: EdgeFacePierce { edge: EdgeKey(13v1), face: FaceKey(8v1) }, witness: "(1.000126, 2.5717582782094416e-17, 0.42)", margin:
+@@-20	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@-20	a round coin in a cone's hole	cut	BUILT solids 1 shells 3 INVALID [UnrecordedContact { contact: EdgeFacePierce { edge: EdgeKey(13v1), face: FaceKey(8v1) }, witness: "(1.0000000005, 2.26590274012239e-17, 0.37005)", ma
+@@-20	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@-20	a slice of a cone in a round bore	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-20	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@-100	a coin turned 10 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a coin turned 10 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a coin turned 10 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a coin turned 10 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a coin turned 20 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a coin turned 20 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a coin turned 20 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a coin turned 20 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a coin turned 40 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a coin turned 40 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a coin turned 40 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a coin turned 40 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a taper of 0.003	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a taper of 0.003	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a taper of 0.001	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a taper of 0.001	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-100	a taper of 0.0003	cut	BUILT solids 1 shells 3 INVALID [UnrecordedContact { contact: EdgeFacePierce { edge: EdgeKey(13v1), face: FaceKey(8v1) }, witness: "(1.000126, 2.5717582782094416e-17, 0.42)", margin:
+@@-100	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@-100	a round coin in a cone's hole	cut	BUILT solids 1 shells 3 INVALID [UnrecordedContact { contact: EdgeFacePierce { edge: EdgeKey(13v1), face: FaceKey(8v1) }, witness: "(1.0000000005, 2.26590274012239e-17, 0.37005)", ma
+@@-100	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@-100	a slice of a cone in a round bore	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-100	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@-1000	a coin turned 10 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a coin turned 10 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a coin turned 10 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a coin turned 10 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a coin turned 20 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a coin turned 20 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a coin turned 20 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a coin turned 20 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a coin turned 40 tolerances	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a coin turned 40 tolerances	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a coin turned 40 tolerances in a cone	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a coin turned 40 tolerances in a cone	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a taper of 0.003	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a taper of 0.003	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a taper of 0.001	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a taper of 0.001	strap	REFUSED Join Join(BooleanJoin(SectionLoopMixed { face: FaceKey(19v1) }))
+@@-1000	a taper of 0.0003	cut	BUILT solids 1 shells 3 INVALID [UnrecordedContact { contact: EdgeFacePierce { edge: EdgeKey(13v1), face: FaceKey(8v1) }, witness: "(1.000126, 2.5717582782094416e-17, 0.42)", margin:
+@@-1000	a taper of 0.0003	strap	REFUSED CurvedPierceEscalated CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), decision: ConeRoots, diag: Indeterminate { margin: MarginDiag(Va
+@@-1000	a round coin in a cone's hole	cut	BUILT solids 1 shells 3 INVALID [UnrecordedContact { contact: EdgeFacePierce { edge: EdgeKey(13v1), face: FaceKey(8v1) }, witness: "(1.0000000005, 2.26590274012239e-17, 0.37005)", ma
+@@-1000	a round coin in a cone's hole	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+@@-1000	a slice of a cone in a round bore	cut	REFUSED ResultInvalid ResultInvalid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(3v1), winding: 0, bounded: -1 }] } }
+@@-1000	a slice of a cone in a round bore	strap	REFUSED CurvedPierceUnsupported CurvedPierceUnsupported { operand: B, face: FaceKey(2v3), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
