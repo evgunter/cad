@@ -193,6 +193,8 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::DegenerateArcSpec => "degenerate_arc_spec",
         PathErrorKind::ArcSweepNotShortOfFullTurn => "arc_sweep_not_short_of_full_turn",
         PathErrorKind::NonpositiveLeg => "nonpositive_leg",
+        PathErrorKind::CoordinateAtDeparture => "coordinate_at_departure",
+        PathErrorKind::CoordinateUnreached => "coordinate_unreached",
         PathErrorKind::NonpositiveFilletRadius => "nonpositive_fillet_radius",
         PathErrorKind::NonpositiveCircleRadius => "nonpositive_circle_radius",
         PathErrorKind::NonpositiveRectangleSide => "nonpositive_rectangle_side",
@@ -314,6 +316,8 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
         R::LeanUnread { .. } => "lean_unread",
+        R::TurnUnread { .. } => "turn_unread",
+        R::NoTurnAsked => "no_turn_asked",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
@@ -1797,6 +1801,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::EdgeUndescribed => "edge_undescribed",
         BooleanErrorKind::MixedSeam => "mixed_seam",
         BooleanErrorKind::SeamUnspanned => "seam_unspanned",
+        BooleanErrorKind::SeamKindUnbuilt => "seam_kind_unbuilt",
         BooleanErrorKind::TornComponent => "torn_component",
         BooleanErrorKind::ShellWitnessExhausted => "shell_witness_exhausted",
         BooleanErrorKind::CoincidentShell => "coincident_shell",
@@ -1959,10 +1964,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::Band(_) => "band",
         LoftError::Skin(_) => "skin",
         LoftError::Euler(_) => "euler",
-        LoftError::SeamStructure { .. } => "seam_structure",
-        LoftError::SectionStructure => "section_structure",
         LoftError::SectionRim { .. } => "section_rim",
-        LoftError::PlacementNotFinite { .. } => "placement_not_finite",
         LoftError::SectionNotFinite { .. } => "section_not_finite",
         LoftError::ReversedStacking { .. } => "reversed_stacking",
         LoftError::DegenerateStacking { .. } => "degenerate_stacking",
@@ -2296,7 +2298,6 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
         F::NoTrace => "no_trace",
         F::NoSuchCrossing { .. } => "no_such_crossing",
         F::NoTangent => "no_tangent",
-        F::Unreached => "unreached",
         F::Carrier(C::Unsupported { .. }) => "unsupported_carrier",
         F::Carrier(C::Unbounded { .. }) => "unbounded_carrier",
         F::Carrier(C::Grazing) => "grazing",
@@ -2646,6 +2647,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }
@@ -2946,6 +2948,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
+        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
         TessellateError::DomainUnread { .. } => "domain_unread",
         TessellateError::MissingEntity { .. } => "missing_entity",
@@ -2971,6 +2974,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 /// The stable tag for an STL writer refusal.
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
+        StlError::NoTriangles => "no_triangles",
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",
@@ -3018,6 +3022,7 @@ pub fn binary_header_error_tag(err: &BinaryHeaderError) -> &'static str {
 pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
     match evidence {
         AtRestEvidence::NoLane(_) => "no_lane",
+        AtRestEvidence::AddedUndecided { .. } => "added_undecided",
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",
@@ -3632,6 +3637,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",
+        ValidationError::FaceRegionUnbuilt { .. } => "face_region_unbuilt",
         ValidationError::RingWoundWithFace { .. } => "ring_wound_with_face",
         ValidationError::LoopsNotShownApart { .. } => "loops_not_shown_apart",
         ValidationError::LoopPlaceUnread { .. } => "loop_place_unread",

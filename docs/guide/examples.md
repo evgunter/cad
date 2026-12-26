@@ -37,9 +37,13 @@ through the journey of the guide's section 2 (`run_body`).
 | cut and join round parts | `bossplate.rs`, `curvedcut.rs`, `snowman.rs` |
 | round or chamfer edges you select | `diefillet.rs`, `diechamfer.rs`, `bud.rs` |
 | hollow a part | `teapot.rs`, `fivewall.rs` |
+| taper walls for a mould | `heatsink.rs` |
 | loft, sweep, or bend a tube | `skinned.rs`, `tube.rs`, `tubewall.rs` |
-| build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs` |
+| build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs`, `soapdish.rs` |
+| repeat a hole in a sketch, or lay bodies out in a grid | `soapdish.rs` |
 | mirror half a part | `clevis.rs` |
+| draw a profile up to a face of the part | `clevis.rs` |
+| fit a part of your own to a STEP file | `bearingplate.rs` |
 | study tolerances | `tolerance.rs`, `mcplate.rs` |
 | ask how far a dimension may move | `tolerance.rs` (`spacing_range`) |
 | ask whether a pin clears its bore | `chain.rs` (`joint`) |
@@ -72,6 +76,7 @@ does, you can do. `demos/README.md` says more of each scene.
 | `curvedcut.rs` | an engraved cylinder, cut by a tilted plane |
 | `snowman.rs` | two balls under all three booleans, and the waist rounded |
 | `twopeg.rs` | two plates that locate on two pegs, then become one body |
+| `bearingplate.rs` | a bracket imported from STEP, measured and drilled, and a plate made to fit it |
 
 **Fillets, chamfers and shells**
 
@@ -94,7 +99,8 @@ does, you can do. `demos/README.md` says more of each scene.
 | Module | What it shows |
 |---|---|
 | `heatsink.rs`, `impeller.rs` | a row and a ring of copies, counted by a parameter, and how little an edit rebuilds |
-| `clevis.rs` | half a part, and its mirror |
+| `clevis.rs` | half a part, and its mirror: an ear drawn down to the foot's top, which follows the foot when it is thinned |
+| `soapdish.rs` | a loop repeated inside one profile, and a grid of bodies, both counted by parameters |
 | `assembly.rs` | a bench on a turntable, from parts held in a store |
 | `checks.rs` | the advisory checks, and how to read their report |
 | `tolerance.rs`, `mcplate.rs` | one plate's tolerances: what can be proved, and what a sample shows |

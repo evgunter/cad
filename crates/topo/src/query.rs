@@ -10,7 +10,7 @@
 //! both (the layering precedent: defined lowest,
 //! re-exported upward).
 //!
-//! # The load-bearing split: EXACT vs DECIDED
+//! # The load-bearing split: EXACT, KEPT, DECIDED
 //!
 //! - **EXACT** — [`edge_carrier_matches`], [`face_surface_matches`],
 //!   [`edge_adjacent_matches`] (and the kind reads under them) read a
@@ -37,6 +37,11 @@
 //!   set are both answers a caller would act on. So it refuses typed
 //!   ([`RimError`]) at every point a predicate would answer NO, and
 //!   the totality is in the refusals rather than in the `false`.
+//! - **KEPT** — [`edge_turn`] reads what the kernel decided when it
+//!   accepted the body, so it takes a finished body
+//!   ([`crate::FinishedBody`]). It decides nothing and has no margin, and
+//!   it refuses ([`TurnUnread`]) where the body keeps no answer: silence
+//!   either way would be a claim about the edge.
 //! - **The decided position predicate is the document layer's.** A
 //!   selector measuring an entity against a pose decides through
 //!   `editor-core`'s pose module, because the pose value is a value
@@ -72,9 +77,11 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 /// [`CurveKind`] and [`SurfaceKind`] are `geom`'s, beside the enums
 /// they mirror ([`Curve3::kind`], [`geom::Surface::kind`]), and every
 /// crate above reuses them. What this seat owns is the SETS over them
-/// — [`CurveKindSet`], [`SurfaceKindSet`] and their bit numbering — and
-/// the EXACT predicates that read them.
+/// ([`SetOf`]) and the EXACT predicates that read them.
 pub use geom::{CurveKind, SurfaceKind};
+
+/// Which way an edge turns, which [`edge_turn`] reads.
+pub use crate::EdgeTurn;
 
 /// How a face leans against a pull direction, measured and not decided.
 pub use crate::lean::{FaceLean, LeanRun, LeanUnread, face_lean};
@@ -96,100 +103,110 @@ geom_core::decisions! {
     }
 }
 
-/// A SET of [`CurveKind`]s — the predicate's comparand, so "a line or
-/// an arc" is one predicate rather than a union of two selections.
+/// **A small closed enum a [`SetOf`] can hold.**
+pub trait Listed: Copy + 'static {
+    /// Every member, in declaration order.
+    const ALL: &'static [Self];
+
+    /// This one's place in [`Self::ALL`].
+    fn place(self) -> usize;
+}
+
+/// **A set of a small enum's members**: a predicate's comparand, so "a
+/// line or an arc" is one predicate rather than a union of two
+/// selections.
 ///
-/// A bitset, not a `Vec`: the mirror is closed and tiny, so the value
-/// is `Copy`, `Ord` and canonical (no ordering or duplicate freedom to
+/// A bitset, not a `Vec`: the enum is closed and tiny, so the value is
+/// `Copy`, `Ord` and canonical (no ordering or duplicate freedom to
 /// disagree about between two equal sets).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct CurveKindSet(u8);
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SetOf<E>(u16, core::marker::PhantomData<E>);
 
-impl CurveKindSet {
-    /// The set of exactly these kinds. An EMPTY set matches nothing
-    /// (the same posture as an empty document-layer `Selector`).
+/// A set of [`CurveKind`]s.
+pub type CurveKindSet = SetOf<CurveKind>;
+
+/// A set of [`SurfaceKind`]s: the comparand of [`face_surface_matches`]
+/// and of each side of [`edge_adjacent_matches`].
+pub type SurfaceKindSet = SetOf<SurfaceKind>;
+
+/// A set of [`EdgeTurn`]s, so "the sharp edges" are one question:
+/// convex or concave.
+pub type EdgeTurnSet = SetOf<EdgeTurn>;
+
+impl<E: Listed> SetOf<E> {
+    /// The set of exactly these. An empty set holds nothing, and whoever
+    /// asks by one says what that means: the kind predicates match
+    /// nothing, and a query for edges that turn no way refuses.
     #[must_use]
-    pub fn of(kinds: impl IntoIterator<Item = CurveKind>) -> Self {
-        Self(kinds.into_iter().fold(0, |acc, k| acc | curve_bit(k)))
+    pub fn of(members: impl IntoIterator<Item = E>) -> Self {
+        let bits = members.into_iter().fold(0, |set, e| set | Self::bit(e));
+        Self(bits, core::marker::PhantomData)
     }
 
     /// The singleton set — the common case.
     #[must_use]
-    pub fn just(kind: CurveKind) -> Self {
-        Self::of([kind])
+    pub fn just(member: E) -> Self {
+        Self::of([member])
     }
 
-    /// Whether `kind` is a member.
+    /// Whether `member` is in it.
     #[must_use]
-    pub fn contains(self, kind: CurveKind) -> bool {
-        self.0 & curve_bit(kind) != 0
+    pub fn contains(self, member: E) -> bool {
+        self.0 & Self::bit(member) != 0
     }
 
-    /// Whether the set is empty (matches nothing).
+    /// Whether the set is empty.
     #[must_use]
     pub fn is_empty(self) -> bool {
         self.0 == 0
     }
 
-    /// The members, in [`CurveKind::ALL`] order.
-    pub fn iter(self) -> impl Iterator<Item = CurveKind> {
-        CurveKind::ALL
-            .into_iter()
-            .filter(move |k| self.contains(*k))
+    /// The members, in [`Listed::ALL`] order.
+    pub fn iter(self) -> impl Iterator<Item = E> {
+        E::ALL.iter().copied().filter(move |e| self.contains(*e))
+    }
+
+    /// A member's bit: its place in [`Listed::ALL`].
+    fn bit(member: E) -> u16 {
+        const { assert!(E::ALL.len() <= u16::BITS as usize) };
+        1 << member.place()
     }
 }
 
-/// A SET of [`SurfaceKind`]s — [`CurveKindSet`]'s face-side twin, and
-/// the comparand of both [`face_surface_matches`] and each side of
-/// [`edge_adjacent_matches`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct SurfaceKindSet(u8);
-
-impl SurfaceKindSet {
-    /// The set of exactly these kinds. An EMPTY set matches nothing.
-    #[must_use]
-    pub fn of(kinds: impl IntoIterator<Item = SurfaceKind>) -> Self {
-        Self(kinds.into_iter().fold(0, |acc, k| acc | surface_bit(k)))
-    }
-
-    /// The singleton set — the common case.
-    #[must_use]
-    pub fn just(kind: SurfaceKind) -> Self {
-        Self::of([kind])
-    }
-
-    /// Whether `kind` is a member.
-    #[must_use]
-    pub fn contains(self, kind: SurfaceKind) -> bool {
-        self.0 & surface_bit(kind) != 0
-    }
-
-    /// Whether the set is empty (matches nothing).
-    #[must_use]
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
-    /// The members, in [`SurfaceKind::ALL`] order.
-    pub fn iter(self) -> impl Iterator<Item = SurfaceKind> {
-        SurfaceKind::ALL
-            .into_iter()
-            .filter(move |k| self.contains(*k))
+impl<E: Listed> Default for SetOf<E> {
+    fn default() -> Self {
+        Self::of([])
     }
 }
 
-/// A kind's bit in a [`CurveKindSet`]: its place in [`CurveKind::ALL`],
-/// which is declaration order.
-const fn curve_bit(kind: CurveKind) -> u8 {
-    const { assert!(CurveKind::ALL.len() <= u8::BITS as usize) };
-    1 << kind as u8
+impl<E: Listed + core::fmt::Debug> core::fmt::Debug for SetOf<E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_set().entries(self.iter()).finish()
+    }
 }
 
-/// A kind's bit in a [`SurfaceKindSet`]: its place in
-/// [`SurfaceKind::ALL`], which is declaration order.
-const fn surface_bit(kind: SurfaceKind) -> u8 {
-    const { assert!(SurfaceKind::ALL.len() <= u8::BITS as usize) };
-    1 << kind as u8
+impl Listed for CurveKind {
+    const ALL: &'static [Self] = &Self::ALL;
+
+    fn place(self) -> usize {
+        self as usize
+    }
+}
+
+impl Listed for SurfaceKind {
+    const ALL: &'static [Self] = &Self::ALL;
+
+    fn place(self) -> usize {
+        self as usize
+    }
+}
+
+impl Listed for EdgeTurn {
+    const ALL: &'static [Self] = &Self::ALL;
+
+    fn place(self) -> usize {
+        self as usize
+    }
 }
 
 // ---------------------------------------------------------------
@@ -274,6 +291,54 @@ pub fn edge_adjacent_matches<T: Real>(
         (Some(p), Some(m)) => (a.contains(p) && b.contains(m)) || (a.contains(m) && b.contains(p)),
         (None, _) | (_, None) => false,
     }
+}
+
+// ---------------------------------------------------------------
+// The KEPT reading: what the kernel decided when it accepted the body.
+// ---------------------------------------------------------------
+
+/// Why [`edge_turn`] could not say which way an edge turns.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TurnUnread {
+    /// The edge does not resolve in this body.
+    Stale,
+    /// The body was finished with no class for the edge
+    /// ([`crate::Tier3Facts::class`]).
+    Unclassed,
+    /// The body does not finish at the scalar asked, so it holds no
+    /// class: a box scalar's leaf ([`crate::AtRestPolicy::Leaf`]) whose
+    /// taker refused it.
+    NotFinished(Box<crate::NotFinished>),
+}
+
+impl core::fmt::Display for TurnUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Stale => f.write_str("the edge does not resolve in this body"),
+            Self::Unclassed => f.write_str(
+                "the body was accepted without a reading of how the two faces meet along the \
+                 whole edge",
+            ),
+            Self::NotFinished(why) => write!(f, "{why}"),
+        }
+    }
+}
+
+impl std::error::Error for TurnUnread {}
+
+/// **Which way `e` turns**, as the finished body keeps it: no geometry is
+/// read and nothing is decided here, so there is no margin and no funnel.
+///
+/// # Errors
+///
+/// [`TurnUnread::Stale`] and [`TurnUnread::Unclassed`]. An edge with no
+/// class is never read as one that does not turn.
+pub fn edge_turn<F: crate::FinishedBody>(body: &F, e: EdgeKey) -> Result<EdgeTurn, TurnUnread> {
+    if body.edge(e).is_none() {
+        return Err(TurnUnread::Stale);
+    }
+    let class = body.edge_class(e).ok_or(TurnUnread::Unclassed)?;
+    Ok(class.turn())
 }
 
 // ---------------------------------------------------------------
@@ -843,6 +908,42 @@ mod tests {
         // symmetry loop above is exercised on a TRUE answer with two
         // DIFFERENT sets, not only on false ones.
         assert!(mixed_pair_hit, "the fixture carries a Plane x Nurbs rim");
+    }
+
+    /// **A finished brick's edges are convex at the body's seat**, and a key
+    /// of no edge of it is stale rather than an edge with no class.
+    #[test]
+    fn a_finished_brick_turns_convex_at_every_edge() {
+        let tol = Tol::witness();
+        let brick: crate::Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 2.0), (0.0, 3.0), (0.0, 5.0), tol);
+        let brick = crate::finish(crate::Built::of(brick), tol).expect("a brick finishes");
+        let turns: Vec<_> = brick.edges().map(|(e, _)| edge_turn(&brick, e)).collect();
+        assert_eq!(turns, vec![Ok(EdgeTurn::Convex); 12]);
+        assert_eq!(
+            edge_turn(&brick, EdgeKey::default()),
+            Err(TurnUnread::Stale)
+        );
+    }
+
+    /// **A set holds what it was given and says so**, each member of each
+    /// enum by a place of its own.
+    #[test]
+    fn a_set_holds_and_prints_its_members() {
+        fn each_alone<E: Listed + PartialEq + core::fmt::Debug>() {
+            for (k, &member) in E::ALL.iter().enumerate() {
+                assert_eq!(member.place(), k, "{member:?}");
+                let alone = SetOf::just(member);
+                assert_eq!(alone.iter().collect::<Vec<_>>(), [member]);
+                assert_eq!(format!("{alone:?}"), format!("{{{member:?}}}"));
+            }
+            let every = SetOf::of(E::ALL.iter().copied());
+            assert_eq!(every.iter().collect::<Vec<_>>(), E::ALL);
+            assert!(SetOf::<E>::default().is_empty() && !every.is_empty());
+        }
+        each_alone::<CurveKind>();
+        each_alone::<SurfaceKind>();
+        each_alone::<EdgeTurn>();
     }
 
     /// A prism's cap shares exactly its own edge with each wall and

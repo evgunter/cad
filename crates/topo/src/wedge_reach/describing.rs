@@ -7,6 +7,7 @@ use geom_brep::EdgeCurveSpec;
 use geom_core::{Decide, Tol};
 
 use super::{FacePoints, Walked};
+use crate::attach::StoredOver;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
 use crate::euler::{EdgeSubject, EulerOpError};
@@ -65,7 +66,8 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
         curve: EdgeCurveSpec<T>,
         tol: Tol,
     ) -> Result<CurveKey, EulerOpError> {
-        self.certifying(crate::policy_lane::Origin::Callers, edge, curve, tol)
+        let origin = crate::policy_lane::Origin::Callers;
+        self.certifying(origin, StoredOver::Replaced, edge, curve, tol)
     }
 
     /// **The kernel's restatement of a stored edge**: `edge` re-described
@@ -92,7 +94,26 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
         tol: Tol,
     ) -> Result<CurveKey, EulerOpError> {
         let spec = self.body.restatement(edge, description, Arg("edge"))?;
-        self.certifying(crate::policy_lane::Origin::Kernels(site), edge, spec, tol)
+        let origin = crate::policy_lane::Origin::Kernels(site);
+        self.certifying(origin, StoredOver::Kept, edge, spec, tol)
+    }
+
+    /// **An edge whose curve the kernel held off the body, put back** as
+    /// `curve`, certified as `site`'s ([`Body::settle_withheld`]). It has no
+    /// stored carrier to restate ([`Self::restate_edge`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
+    pub(crate) fn settle_edge(
+        &mut self,
+        site: crate::policy_lane::KernelSite,
+        edge: EdgeKey,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<CurveKey, EulerOpError> {
+        let origin = crate::policy_lane::Origin::Kernels(site);
+        self.certifying(origin, StoredOver::Replaced, edge, curve, tol)
     }
 
     /// **A transverse edge described as its faces' `Intersection`**: a
@@ -122,10 +143,12 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
         }
     }
 
-    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) certifying `curve` as `origin`'s.
+    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) certifying `curve` as `origin`'s;
+    /// `stored` says whether it is the edge's own carrier and interval.
     fn certifying(
         &mut self,
         origin: crate::policy_lane::Origin,
+        stored: StoredOver,
         edge: EdgeKey,
         curve: EdgeCurveSpec<T>,
         tol: Tol,
@@ -148,13 +171,13 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
             faces,
             tol,
         )?;
-        let rows = self
-            .body
-            .description_rows(&[(edge, &certified)], |_| Ok(Vec::new()), tol)?;
+        let rows =
+            self.body
+                .description_rows(&[(edge, &certified)], None, |_| Ok(Vec::new()), tol)?;
 
         // ---- Mutation (infallible from here on): the edge's curve and
         // its faces' pcurve rows, neither of which a walk reads. ----
-        let new = self.body.replace_edge_curve(edge, certified);
+        let new = self.body.replace_edge_curve(edge, certified, stored);
         crate::pcurves::apply_site_rows(self.body, rows, None);
 
         #[cfg(debug_assertions)]

@@ -2,10 +2,12 @@
 id: a-description-keeps-a-described-edges-stale-rows-on-a-spline-face
 kind: issue
 title: set_edge_curve and kev_describing keep a certified edge's rows on a spline-chart face across a description that moves its carrier or interval
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-26
 priority: P0
 cost: E
+branch: topo/described-rows-stay-current
 ---
 
 Found by the WALKS lane that made the finish complete a body's pcurve
@@ -73,3 +75,23 @@ on one half-edge of the loft's wall, `RowInterval` and
 loft's top rim is described again as a chord over (0, 0.9), and the wall's row
 stays over (1.0, 1.9). Hence P0. The poses are in
 [the rim's row](../sectarms/a-block-whose-face-holds-part-of-a-lofts-end-rim-refuses.md).
+
+## Closed (2026-12-26)
+
+A door that gives an existing edge a curve drops the rows of its halves, on
+every chart, with the elements of the joints beside them, where it writes the
+curve (`Body::swap_edge_curve`, `StoredOver`); the site mint then writes those
+it derives, and the finish the rest. A door that reads the curve off the edge
+keeps them.
+
+The sphere case of the note had a second cause. `kev_describing` planned the
+grown edge's joint at the vertex the kill takes away, where the edge then
+reaches a pole, and wrote a wrong element. The plan now reads each joint at the
+vertex the kill leaves.
+
+`edge_join` no longer drops the rows of a kept edge's faces. It still completes
+those faces, since the Boolean carries contact records over a joined body before
+the finish, and reads no record on a face with a gap.
+
+`crates/sweep/tests/a_described_edge_leaves_no_stale_row.rs` holds both, and
+the witness's volumes.

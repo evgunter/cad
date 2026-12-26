@@ -30,8 +30,6 @@ against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost |
 |---|---|---|
-| P1 | `selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams` | M +design |
-| P3 | `adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam` | M |
 | P3 | `a-name-pattern-cannot-say-descends-from-this-node` | M |
 | P3 | `id-lowerings-to-u64-tokens-drop-the-ordinal` | M +design |
 | P3 | `attr-label-has-no-reader` | M |
