@@ -94,7 +94,7 @@ fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, geom
             let quoted: Vec<_> = refusal
                 .windows
                 .iter()
-                .map(|w| w.why.diag().and_then(|d| d.predicate))
+                .map(|w| w.why.diag().map(|d| d.predicate))
                 .collect();
             match quoted.as_slice() {
                 [Some(predicate), rest @ ..] if rest.iter().all(|p| p == &Some(*predicate)) => {
@@ -205,7 +205,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
         matches!(placed.refused[..], [(_, PlaceWhy::End(d), _)]
-            if d.diag().predicate == Some(SpanRead::EndChord.erased())),
+            if d.diag().predicate == SpanRead::EndChord.erased()),
         "{:?}",
         placed.refused
     );
@@ -739,7 +739,7 @@ fn two_open_ends_escalate_once() {
             matches!(
                 read,
                 super::carrier_distance::RunReading::EndInGap(diag)
-                    if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.erased())
+                    if diag.predicate == super::carrier_distance::EndRunRead::Off.erased()
             ),
             "root {root}: {read:?}"
         );

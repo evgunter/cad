@@ -1643,22 +1643,26 @@ passes at its defaults.
 **How it gets through.** The `⊔` finds the touch and records nothing of it,
 since it cannot clear two curved faces in reach of each other
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`);
-the `∪` of the same two rods reports 8 coincidences there. The cut then reads the pair as
-touching and no more (`tool_parts`, `crates/topo/src/boolean/nary.rs`), and
-lets the two stand without asking for a record. The gate confirms records and
-searches for nothing.
+the `∪` of the same two rods reports 8 coincidences there. The cut then reads
+the pair as touching and no more (`tool_parts`,
+`crates/topo/src/boolean/nary.rs`), and lets the two stand without asking for a
+record. The gate confirms records and searches for nothing.
 
 **What it breaks.** `[topology.tiers]`: a finished body's boundary is embedded
-off its ties. The topo README discloses the gap in general (*Not yet*, under
-"A finished body"). It is not marked at `[topo.cut-material]`, whose "a touch
-that is on no record of the tool refuses" is not so here.
+off its ties. The gap is disclosed in general, there (*Not yet*, under "The
+embedding question") and in the topo README ("A finished body"). It is not
+marked at `[topo.cut-material]`, whose "a touch that is on no record of the
+tool refuses" is not so here.
 
 **How far it reaches.** Only where the touch line's ends lie clear of the
 target's faces did a cut build. Where the line runs through a face of the
 target (two such holes through a plate) every cut tried refused. Two blocks
 that touch along an edge are recorded by the `⊔`, and their cuts and unions
 pass tier 3′ or refuse. No union through the touch built an unsound body: it
-refused, or the block swallowed the touch and the result passed.
+refused, or the block swallowed the touch and the result passed. A plate and a
+rod on it, assembled and then bridged, refuse too (`result_invalid`, an
+unrecorded edge crossing); so do pieces that overlap and a block that joins
+them (`join_desync`).
 
 **Pin for this row:** `block − (rod ⊔ rod)` refuses at the gate, or carries a
 record of the line and passes tier 3′. Whether branch `embedgate/gate` already
