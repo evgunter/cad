@@ -1334,13 +1334,28 @@ fn check_cut_by_parts(
     block: [(f64, f64); 3],
     want: &[&[&str]],
 ) {
-    let want = wall_sets(want);
+    check_cut_faces(at, parts, block, &[("plate:z=0.20", want)]);
+}
+
+/// As [`check_cut_by_parts`], of each face that `want` names.
+fn check_cut_faces(
+    at: &str,
+    parts: &[(&'static str, Mem)],
+    block: [(f64, f64); 3],
+    want: &[(&str, &[&[&str]])],
+) {
     for order in permutations(&(0..parts.len()).collect::<Vec<_>>()) {
         let both = CutAndUnion::of(parts, &order, block);
         let ev = run(&both.doc);
         for (which, node) in [("union", both.union), ("cut", both.cut)] {
-            let got = both.pieces(&ev, node, "plate:z=0.20");
-            assert_eq!(got, want, "{at} {order:?}: the {which}");
+            for &(face, want) in want {
+                let got = both.pieces(&ev, node, face);
+                assert_eq!(
+                    got,
+                    wall_sets(want),
+                    "{at} {order:?}: {face} of the {which}"
+                );
+            }
         }
     }
 }
@@ -1426,6 +1441,35 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
         &["mid:y=0.05", "right:y=0.20", west, east],
     ];
     check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
+}
+
+/// **A tool in two places is fused in each**, and a cut reads each fusing in
+/// its own keys: a plate with a bar on it, and further along another plate,
+/// bare or with a bar of its own. The first plate's top is divided the same
+/// either way, by its own bar and by the block's wall that the bar runs out
+/// past. The second stands inside the block's length, so its bar alone divides
+/// it.
+///
+/// *Breaks if* an edge that one place's fusing ended with is read as another's
+/// of the same key: the cut then refuses, or leaves out the bar's side.
+#[test]
+fn a_tool_in_two_places_is_divided_in_each_by_its_own_bar() {
+    let far = ("far", b((2.0, 4.0), (-0.5, 0.5), (0.0, 0.2)));
+    let its_bar = ("its bar", b((2.0, 4.0), (-0.1, 0.3), (0.2, 0.2)));
+    let bare = [plate_of_a_tool(), bar("bar", (-0.2, 0.2)), far];
+    let barred: Vec<_> = bare.iter().cloned().chain([its_bar]).collect();
+    let block = [(-0.95, 4.05), (-0.4, 0.4), (0.1, 0.3)];
+    let west = "block:x=-0.95";
+    let near: &[&[&str]] = &[
+        &["bar:y=-0.20", west, "block:y=-0.40"],
+        &["bar:y=0.20", west, "block:y=0.40"],
+    ];
+    let whole: &[&[&str]] = &[];
+    let split: &[&[&str]] = &[&["its bar:y=-0.10"], &["its bar:y=0.30"]];
+    for (at, parts, far) in [("bare", &bare[..], whole), ("barred", &barred, split)] {
+        let want = [("plate:z=0.20", near), ("far:z=0.20", far)];
+        check_cut_faces(at, parts, block, &want);
+    }
 }
 
 /// **A round part divides as a bar does.** A post stands on the plate, and the

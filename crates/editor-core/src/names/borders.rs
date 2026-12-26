@@ -572,6 +572,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .chain(&naming.graft_dead_edges)
             .copied()
             .collect();
+        if self.records != 0 {
+            unreachable!("a cut's tool is recorded after a boolean: its place is read off that")
+        }
         // The cut's own place for operand B (`Obstacles::record`).
         let tool = self.records + 1;
         for fold in folds {
@@ -1404,7 +1407,7 @@ fn group<W: Ord, I: Copy>(walls: Vec<BTreeSet<W>>, items: &[I]) -> BTreeMap<Vec<
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use super::{Answers, Obstacles};
+    use super::{Answers, Line, Obstacles};
     use crate::names::NamingError;
     use crate::names::emit::face_half_edges;
     use geom_core::{Band, Tol};
@@ -1564,7 +1567,6 @@ mod tests {
     /// union: members 0 to 2, 3 and 4.
     fn a_u_across_three_blocks() -> ([topo::AtRestBody<f64>; 5], topo::NaryRun<f64>) {
         let tol = Tol::witness();
-        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
         let ring = [
             (-1.0, 0.0),
             (0.0, 0.0),
@@ -1582,18 +1584,30 @@ mod tests {
             finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
             block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
         ];
+        let run = union_of(&bodies);
+        (bodies, run)
+    }
+
+    /// A block by its spans along x, y and z.
+    fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> topo::AtRestBody<f64> {
+        let tol = Tol::witness();
+        finished("a block", brick::<f64>(x, y, z, tol), tol)
+    }
+
+    /// The union of `bodies`, each a member, folded in their order.
+    fn union_of(bodies: &[topo::AtRestBody<f64>]) -> topo::NaryRun<f64> {
         let members: Vec<topo::NaryMember<'_, f64>> = (0..)
-            .zip(&bodies)
+            .zip(bodies)
             .map(|(rank, body)| topo::NaryMember { body, rank })
             .collect();
         let run = topo::nary_boolean(
             topo::NaryOp::Union,
             &members,
             topo::SweepStrategy::Realized,
-            tol,
+            Tol::witness(),
         );
         assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
-        (bodies, run)
+        run
     }
 
     /// The record of `run`'s fold.
@@ -1610,29 +1624,12 @@ mod tests {
         obstacles
     }
 
-    /// **A fold that fused a cut's tool tells the cut what it tells its own
-    /// union.** The fold is recorded as a union's steps are, and as a cut's
-    /// tool's by a cut that took nothing of it: operand B grafted whole, each
-    /// key its own. Every face held in several pieces has the same walls either
-    /// way, read as regions and read through shared cells alike, and so do the
-    /// discards between two pieces: the rule at a corner reads those.
-    ///
-    /// *Breaks if* a loss, a line it runs along, a seam it bordered or a link
-    /// between two is dropped on the way.
-    #[test]
-    fn a_tools_fold_gives_the_walls_that_its_union_gives() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let (_, run) = a_u_across_three_blocks();
-        let own = recorded(&run);
-        let last = run.steps.last().unwrap();
-        let body: Body<f64> = (*last.body.body).clone();
-        let mut held_by: BTreeMap<topo::MemberFace, Vec<FaceKey>> = BTreeMap::new();
-        for (f, _) in body.faces() {
-            for &m in last.holdings.of(f).unwrap().faces().unwrap() {
-                held_by.entry(m).or_default().push(f);
-            }
-        }
+    /// The record of a cut that took nothing of a tool that `run` fused, with
+    /// the fold's last body: operand B grafted whole, each key its own.
+    fn recorded_as_a_tools(
+        run: topo::NaryRun<f64>,
+    ) -> (Body<f64>, Obstacles<topo::MemberFace, f64>) {
+        let body: Body<f64> = (*run.steps.last().unwrap().body.body).clone();
         let edges: Vec<_> = body.edges().map(|(e, _)| (e, e)).collect();
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
@@ -1651,8 +1648,40 @@ mod tests {
             steps: run.steps.into_iter().map(step).collect(),
             edges,
         };
-        let mut tools = Obstacles::<topo::MemberFace, f64>::new();
+        let mut tools = Obstacles::new();
         tools.record_tool(&[fold], &naming, |f| f).unwrap();
+        let nothing = |row| panic!("no discard {row}");
+        let lost = topo::LostRegions::none();
+        tools.record(&naming, &lost, &body, nothing).unwrap();
+        (body, tools)
+    }
+
+    /// The member faces that the last step of `run` holds in several pieces.
+    fn in_pieces(run: &topo::NaryRun<f64>) -> BTreeMap<topo::MemberFace, Vec<FaceKey>> {
+        let last = run.steps.last().unwrap();
+        let mut held_by: BTreeMap<topo::MemberFace, Vec<FaceKey>> = BTreeMap::new();
+        for (f, _) in last.body.body.faces() {
+            for &m in last.holdings.of(f).unwrap().faces().unwrap() {
+                held_by.entry(m).or_default().push(f);
+            }
+        }
+        held_by.retain(|_, pieces| pieces.len() > 1);
+        held_by
+    }
+
+    /// **A fold that fused a cut's tool tells the cut what it tells its own
+    /// union.** The fold is recorded as a union's steps are, and as a cut's
+    /// tool's by a cut that took nothing of it. Every face held in several
+    /// pieces has the same walls either way, read as regions and read through
+    /// shared cells alike.
+    ///
+    /// *Breaks if* a loss or a seam that it bordered is dropped on the way.
+    #[test]
+    fn a_tools_fold_gives_the_walls_that_its_union_gives() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (_, run) = a_u_across_three_blocks();
+        let (own, held_by) = (recorded(&run), in_pieces(&run));
+        let (body, tools) = recorded_as_a_tools(run);
         let walls = |obstacles: &Obstacles<_, _>, held: &BTreeSet<_>, pieces: &[FaceKey]| {
             let boundaries: Vec<_> = pieces.iter().map(|&f| face_half_edges(&body, f)).collect();
             let cells = obstacles.walls(&body, held, &boundaries, pieces.len(), None, Ok);
@@ -1660,7 +1689,7 @@ mod tests {
             (regions.unwrap(), cells.unwrap())
         };
         let (mut regions, mut cells) = (0, 0);
-        for (&m, pieces) in held_by.iter().filter(|(_, pieces)| pieces.len() > 1) {
+        for (&m, pieces) in &held_by {
             let held = BTreeSet::from([m]);
             let want = walls(&own, &held, pieces);
             assert_eq!(walls(&tools, &held, pieces), want, "{m:?} in {pieces:?}");
@@ -1671,5 +1700,84 @@ mod tests {
             regions >= 2 && cells >= 2,
             "walls to compare: {regions}, {cells}"
         );
+    }
+
+    /// What one record says of each of its discards, against the edges of a
+    /// body.
+    #[derive(Debug, PartialEq, Default)]
+    struct Said {
+        /// Each two discards that are one obstacle by themselves.
+        links: BTreeSet<(usize, usize)>,
+        /// Each side of a discard, by its place, with an edge that runs along
+        /// a line of its, and whether a seam says so.
+        lines: BTreeSet<(usize, usize, EdgeKey, bool)>,
+        /// Each discard with an edge that it borders end to end.
+        whole: BTreeSet<(usize, EdgeKey)>,
+        /// Each discard with the faces that hold a part of it each.
+        parts: Vec<Vec<topo::MemberFace>>,
+    }
+
+    fn said(record: &Obstacles<topo::MemberFace, f64>, body: &Body<f64>) -> Said {
+        let mut said = Said::default();
+        for (i, d) in record.discards.iter().enumerate() {
+            said.parts.push(d.parts.keys().copied().collect());
+            said.links.extend((0..i).filter_map(|j| {
+                let (link, _) = record.linked(&BTreeSet::from([i, j]));
+                (link.root(i) == link.root(j)).then_some((j, i))
+            }));
+        }
+        for (e, _) in body.edges() {
+            let mut lines = record.lines_of(body, e);
+            let shared = lines.iter().filter_map(|l| record.shared.get(l)).flatten();
+            let shared: Vec<Line> = shared.copied().collect();
+            lines.extend(shared);
+            for (i, d) in record.discards.iter().enumerate() {
+                if d.whole.contains(&e) {
+                    said.whole.insert((i, e));
+                }
+                for (s, side) in d.sides.iter().enumerate() {
+                    let met: Vec<_> = lines.intersection(&side.lines).collect();
+                    if !met.is_empty() {
+                        let seam = met.iter().any(|l| matches!(l, Line::Seam(_)));
+                        said.lines.insert((i, s, e, seam));
+                    }
+                }
+            }
+        }
+        said
+    }
+
+    /// **A cut's record of its tool says of each loss just what the union's
+    /// own does**: which others it is one obstacle with, which edges run along
+    /// which of its sides, which it borders end to end, and which faces hold it
+    /// between them. Each is asked of scenes where some loss has it to say.
+    ///
+    /// *Breaks if* `record_tool` leaves out any one of them: a link
+    /// ([`Discard::with`]), a line that a member's edge says or that two
+    /// members share, an edge of [`Discard::whole`], or a part.
+    #[test]
+    fn a_tools_record_says_of_each_loss_what_its_unions_does() {
+        let of = |boxes: &[[(f64, f64); 3]]| {
+            let bodies: Vec<_> = boxes.iter().map(|&[x, y, z]| block(x, y, z)).collect();
+            union_of(&bodies)
+        };
+        // A bar across two plates laid flush, its side in the plane of theirs.
+        let flush = [
+            [(0.0, 2.0), (0.0, 2.0), (0.0, 1.0)],
+            [(2.0, 4.0), (0.0, 2.0), (0.0, 1.0)],
+            [(1.0, 3.0), (0.0, 1.0), (1.0, 2.0)],
+        ];
+        let mut all = [0; 4];
+        for run in [a_u_across_three_blocks().1, of(&flush)] {
+            let own = recorded(&run);
+            let (body, tools) = recorded_as_a_tools(run);
+            let want = said(&own, &body);
+            assert_eq!(said(&tools, &body), want);
+            let by_member = want.lines.iter().filter(|(.., seam)| !seam).count();
+            let held = want.parts.iter().filter(|p| p.len() > 1).count();
+            let found = [want.links.len(), by_member, want.whole.len(), held];
+            all = [0, 1, 2, 3].map(|k| all[k] + found[k]);
+        }
+        assert!(all.iter().all(|&n| n > 0), "something to compare: {all:?}");
     }
 }

@@ -11,7 +11,8 @@
 //! with it, so the fact is recorded here, while the operand still holds
 //! it. A row reads topology: which faces a discarded face meets across
 //! which edges, a one-sided chord along a kept edge among them
-//! ([`ChordsAcross`]).
+//! ([`ChordsAcross`]). A cut whose tool's solids it unites first records
+//! what that union lost beside its rows ([`LostRegions::fused`]).
 //!
 //! The region itself is kept beside the row ([`LostRegion`]), in the
 //! operand's clone, where it still stands: how two lost regions meet, and
