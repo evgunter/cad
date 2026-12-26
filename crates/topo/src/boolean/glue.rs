@@ -738,8 +738,8 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
     ) -> &'b crate::cover::FaceCovered<T> {
         body.boxes().of_face(f).0
     }
-    // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
     let hull = |body: &Indexed<'_, T>| {
+        // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         crate::cover::hull_of_covers(
             body.boxes()
                 .faces()
@@ -750,6 +750,7 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
     };
     let operands = hull(a)
         .zip(hull(b))
+        // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         .and_then(|(ca, cb)| crate::cover::covers_meet(&ca, &cb));
     let key = |body: &Body<T>, f| body.proven_face(f).record().surface;
     let mut hulls: BTreeMap<(SurfaceKey, SurfaceKey), Option<geom::cover::Cover<T>>> =

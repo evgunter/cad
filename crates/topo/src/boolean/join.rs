@@ -1724,7 +1724,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     .get(&(ka, kb, k))
                     .copied()
                     .ok_or(desync("a carried segment's component has no seat"))?;
-                // question-mark: not-a-search — every matched segment needs its own chord.
                 let seated = carried_component(red, &germ, (k, at))?;
                 let component = &seated;
                 let slot = |body: &Body<T>, key| {
