@@ -1200,7 +1200,7 @@ impl CrossRefusal<f64> {
                         fault: MeetFault::Escalated(diag),
                         ..
                     }
-                    | CrossWhy::End { diag, .. } if diag.predicate == Some(predicate)
+                    | CrossWhy::End { diag, .. } if diag.predicate == predicate
                 )
         })
     }
@@ -3451,7 +3451,7 @@ mod owed_ends_rows {
     /// The refusal of the end `at` in the gap, naming that end.
     fn in_gap(at: SpanEnd, why: CrossWhy) -> bool {
         matches!(why, CrossWhy::End { end, diag, .. }
-            if end == at && diag.predicate == Some(crate::curve_face::carrier_distance::EndRunRead::At.erased()))
+            if end == at && diag.predicate == crate::curve_face::carrier_distance::EndRunRead::At.erased())
     }
 
     /// **An end owed on a span with no least speed is owed the whole

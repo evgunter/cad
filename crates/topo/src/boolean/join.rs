@@ -9110,7 +9110,7 @@ mod first_pair_rows {
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
         matches!(got, Err(BooleanError::Escalated(diag))
-            if diag.predicate == Some(GermJoinRead::Nearest.erased()))
+            if diag.predicate == GermJoinRead::Nearest.erased())
     }
 
     /// **A mutual pair's two entries must read one distance**
@@ -9729,7 +9729,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
+            predicate: geom_brep::CertifyRead::EndpointEnd.erased(),
             terminal_sliver: false,
         }
     }

@@ -237,7 +237,7 @@ fn a_found_angle_between_the_two_rulings_refuses() {
     assert!(
         matches!(
             &refused,
-            Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::TangencyRuling.erased())
+            Err(SectionError::Escalated(why)) if why.predicate == RulingRead::TangencyRuling.erased()
         ),
         "{refused:?}"
     );
