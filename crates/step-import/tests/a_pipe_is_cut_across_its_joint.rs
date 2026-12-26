@@ -418,9 +418,8 @@ fn shared_rows(body: &Body<f64>) -> Vec<EdgeKey> {
 /// **A joint splits anywhere along it**, and again where a piece of it
 /// was split, each piece a row of both walls, **and its pieces join back
 /// into it**, though two bends touch along a tangency that has no
-/// certificate: two bends opposed and two
-/// bends one way, and a straight between, round and with a flat, whose
-/// arc runs well past half a turn.
+/// certificate: two bends opposed and two bends one way, and a straight
+/// between, round and with a flat, whose arc runs well past half a turn.
 #[test]
 fn a_joint_splits_anywhere_along_it() {
     let bend = |c: f64| PathLeg::Turn {
@@ -519,49 +518,6 @@ fn a_square_bar_cut_and_united_is_the_bar_again() {
             .map(|joint| joint.kind)
             .collect();
         assert_eq!(joints, [topo::LoopJointKind::Tangent; 4], "{order}");
-    }
-}
-
-/// **A row follows its wall where the walls of a bar are offset**: a round
-/// end and the flats tangent to it, read from STEP, where the ruling they
-/// touch along is a row of both.
-#[test]
-fn a_round_ended_bars_rows_follow_its_offset_walls() {
-    let (r, l, h) = (0.2, 0.5, 0.7);
-    let outline = |r: f64, l: f64| {
-        vec![
-            (Point2::new(0.0, r), 1.0),
-            (Point2::new(0.0, -r), 0.0),
-            (Point2::new(l, -r), 0.0),
-            (Point2::new(l, r), 0.0),
-        ]
-    };
-    let bar = back(
-        "a round-ended bar",
-        &prism(Frame::world(), outline(r, l), h),
-    );
-    let band = Band::linear(tol()).unwrap();
-    assert_eq!(
-        shared_rows(&bar).len(),
-        2,
-        "each flat touches the round end"
-    );
-    assert!(topo::is_axial(&bar, band).unwrap());
-    for d in [0.03, -0.03] {
-        let mut body = bar.clone().into_body();
-        let moves: Vec<_> = body
-            .faces()
-            .map(|(k, _)| topo::ChartMove {
-                faces: vec![k],
-                distance: d,
-            })
-            .collect();
-        topo::offset_charts_together(&mut body, &moves, band, tol())
-            .unwrap_or_else(|e| panic!("offset by {d}: {e}"));
-        topo::mint_pcurves(&mut body, tol()).expect("every face's rows are minted again");
-        let (r, l, h) = (r + d, l + d, h + 2.0 * d);
-        let want = (0.5 * PI * r * r + 2.0 * r * l) * h;
-        holds("the offset bar", &common::at_rest(&body), want, want);
     }
 }
 

@@ -155,6 +155,14 @@ pub(crate) fn restate<T: geom_core::SpanLocate>(
 /// **An intrinsic description's witness follows its edge's range**: pinned
 /// to the middle of `carrier` over `(t0, t1)`, the one rule for a crossing's
 /// selector and a tangent pair's witness. The other forms hold none.
+///
+/// A shared row's images stay as they are, not placed again over the new
+/// range ([`geom_brep::EdgeCurveSpec::placed`]). The planar and draft doors
+/// move lines alone, whose rows have no turn to choose, and the general door
+/// states a moved wall's row as a witness. No body of the axial door holds a
+/// row that turns: its smooth rims are latitudes of coaxial walls, whose
+/// curvatures differ by one amount all the way round, so each is certified as
+/// a tangency and states no row.
 pub(crate) fn repin<T: geom_core::SpanLocate>(
     spec: &mut EdgeDescriptionSpec<T>,
     (carrier, t0, t1): (&geom::Curve3<T>, T, T),
