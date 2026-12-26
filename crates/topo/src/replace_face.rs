@@ -3517,10 +3517,16 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
                 (edge, start, end, sides),
-                (curve.carrier(), &description, (t0, t1)),
+                (
+                    crate::offset_derive::Continued {
+                        carrier: curve.carrier(),
+                        span: (t0, t1),
+                        on: Some([old_surface, held]),
+                    },
+                    &description,
+                ),
                 region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
                 (old_key, other_key, new_surface, held),
-                [old_surface, held],
                 (
                     extent,
                     crate::wedge_reach(
@@ -3913,10 +3919,16 @@ fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
     let extent = geom_brep::edge_extent_inf(old, t0, t1);
     derive_edge(
         (edge, start, end, sides),
-        (curve.carrier(), &description, (t0, t1)),
+        (
+            crate::offset_derive::Continued {
+                carrier: curve.carrier(),
+                span: (t0, t1),
+                on: Some([&a.old_surface, &b.old_surface]),
+            },
+            &description,
+        ),
         region,
         (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
-        [&a.old_surface, &b.old_surface],
         (extent, reach),
         band,
         (marches, slots),
@@ -4084,13 +4096,13 @@ fn arm_serves<T: Decide>(
 /// a sketch drew — or as the wall's iso where the section is one
 /// ([`crate::offset_derive::Sectioned`]), or, for a pair that
 /// under-determined the old edge, as the must-carry rule reads the
-/// section ([`crate::offset_restate::re_ask_on_pair`]). `was` is the two
+/// section ([`crate::offset_restate::re_ask_on_pair`]). `was` holds the two
 /// surfaces before the move, in the order of the two after it: which way the
 /// old edge ran about them is which way the section runs.
 /// Its ends are its corners', read once those are solved.
 pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
-    (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
+    (was, description): (crate::offset_derive::Continued<'_, T>, &EdgeDescription<T>),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
     (old_key, other_key, new_surface, neighbour): (
         SurfaceKey,
@@ -4098,7 +4110,6 @@ pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         &'s Surface<T>,
         &'s Surface<T>,
     ),
-    was: [&Surface<T>; 2],
     (extent, reach): (geom_core::Lever<T>, geom_brep::ReachBounds<'_, T>),
     band: Band,
     (marches, (new_slot, neighbour_slot)): (
@@ -4106,6 +4117,7 @@ pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         (WallSlot<'w, 's>, WallSlot<'w, 's>),
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
+    let (old, (t0, t1)) = (was.carrier, was.span);
     use crate::offset_derive::SectionVerdict;
     untilted(edge, description)?;
     let (kind, other_kind) = (new_surface.kind(), neighbour.kind());
@@ -4131,9 +4143,8 @@ pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     // An edge that its two surfaces under-determined has no way about them.
     let crossed = !matches!(description, EdgeDescription::OnPair { .. });
     let continued = crate::offset_derive::Continued {
-        carrier: old,
-        span: (t0, t1),
-        on: (crossed && was.iter().all(analytic)).then_some(was),
+        on: was.on.filter(|on| crossed && on.iter().all(analytic)),
+        ..was
     };
     let unlaned = || ReplaceFaceError::NurbsLaneUnsupported {
         edge,
@@ -7503,7 +7514,14 @@ mod pose_reach_rows {
                 crate::entity::VertexKey::default(),
                 [crate::geometry::SurfaceKey::default(); 2],
             ),
-            (old, &description, (0.0, 1.0)),
+            (
+                crate::offset_derive::Continued {
+                    carrier: old,
+                    span: (0.0, 1.0),
+                    on: Some([a, b]),
+                },
+                &description,
+            ),
             Ok(span(old, (0.0, 1.0))),
             (
                 crate::geometry::SurfaceKey::default(),
@@ -7511,7 +7529,6 @@ mod pose_reach_rows {
                 a,
                 b,
             ),
-            [a, b],
             (extent, geom_brep::ReachBounds::exact(extent)),
             band(),
             (no_marches(), (None, None)),
@@ -7860,7 +7877,14 @@ mod pose_reach_rows {
                     crate::entity::VertexKey::default(),
                     [crate::geometry::SurfaceKey::default(); 2],
                 ),
-                (&old, &description, (t0, t1)),
+                (
+                    crate::offset_derive::Continued {
+                        carrier: &old,
+                        span: (t0, t1),
+                        on: Some([&lifted, &cylinder]),
+                    },
+                    &description,
+                ),
                 Ok(span(&old, (t0, t1))),
                 (
                     crate::geometry::SurfaceKey::default(),
@@ -7868,7 +7892,6 @@ mod pose_reach_rows {
                     &lifted,
                     &cylinder,
                 ),
-                [&lifted, &cylinder],
                 (extent, geom_brep::ReachBounds::exact(extent)),
                 band(),
                 (no_marches(), (None, None)),
@@ -7936,10 +7959,16 @@ mod pose_reach_rows {
                         crate::entity::VertexKey::default(),
                         [key(); 2],
                     ),
-                    (&old, &description, (phi, phi + TAU)),
+                    (
+                        crate::offset_derive::Continued {
+                            carrier: &old,
+                            span: (phi, phi + TAU),
+                            on: Some([&lifted, &cylinder]),
+                        },
+                        &description,
+                    ),
                     Ok(span(&old, (phi, phi + TAU))),
                     (key(), key(), &lifted, &cylinder),
-                    [&lifted, &cylinder],
                     (extent, geom_brep::ReachBounds::exact(extent)),
                     band(),
                     (no_marches(), (None, None)),

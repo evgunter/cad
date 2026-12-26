@@ -410,6 +410,8 @@ fn a_rim_across_a_balls_seam_is_told_as_the_seam() {
     let measured = |body: &Done<f64>| {
         topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
             .unwrap()
+            .enclosure
+            .closed
             .volume
     };
     volume_is::<f64>(&out.unwrap().body, measured(&drafted_first(12.0)));

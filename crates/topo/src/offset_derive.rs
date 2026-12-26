@@ -1135,23 +1135,21 @@ fn running_alike<T: Decide>(
 /// feet of the points where they were then all stand on one side of it.
 /// Nothing where either has no centre.
 pub(crate) fn centre_moved<T: Decide>(old: &Curve3<T>, new: &Curve3<T>) -> Vec3<T> {
-    /// How many of a closed spline's points stand for its centre: enough that
+    /// How many of a closed curve's points stand for its centre: enough that
     /// where a march starts its loop does not show in it.
     // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
     const ABOUT: i64 = 32;
-    let centre = |c: &Curve3<T>| match c {
-        Curve3::Circle(circle) => Some(circle.frame().origin()),
-        Curve3::Ellipse(ellipse) => Some(ellipse.frame().origin()),
-        Curve3::Periodic(turn) => {
-            let (lo, hi) = turn.base_span_in();
-            let step = (hi - lo) / T::integer(ABOUT);
-            let first = c.eval(lo);
-            let sum = (1..ABOUT).fold(Vec3::zero(), |sum, k| {
-                sum + (c.eval(lo + step * T::integer(k)) - first)
-            });
-            Some(first + sum * (T::one() / T::integer(ABOUT)))
-        }
-        _ => None,
+    let centre = |c: &Curve3<T>| {
+        let step = c.period()?.length() / T::integer(ABOUT);
+        let from = match c {
+            Curve3::Periodic(turn) => turn.base_span_in().0,
+            _ => T::zero(),
+        };
+        let first = c.eval(from);
+        let sum = (1..ABOUT).fold(Vec3::zero(), |sum, k| {
+            sum + (c.eval(from + step * T::integer(k)) - first)
+        });
+        Some(first + sum * (T::one() / T::integer(ABOUT)))
     };
     match (centre(old), centre(new)) {
         (Some(from), Some(to)) => to - from,

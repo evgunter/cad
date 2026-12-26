@@ -1933,10 +1933,16 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         let region = crate::cover::edge_cover_linked(body, edge);
         crate::replace_face::derive_edge(
             (key, start, end, [worn(a), worn(b)]),
-            (curve.carrier(), curve.description(), span),
+            (
+                crate::offset_derive::Continued {
+                    carrier: curve.carrier(),
+                    span,
+                    on: Some([wall, across].map(|f| body.proven_face(f).expect_described())),
+                },
+                curve.description(),
+            ),
             crate::replace_face::region_reach(key, region),
             (worn(wall), worn(across), surface(wall), surface(across)),
-            [wall, across].map(|f| body.proven_face(f).expect_described()),
             (
                 geom_brep::edge_extent_inf(curve.carrier(), span.0, span.1),
                 crate::wedge_reach(body, [a, b], curve.carrier(), span, band).bounds(),
