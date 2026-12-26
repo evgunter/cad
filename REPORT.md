@@ -100,3 +100,91 @@ cross-drilled rod, and the inset builds as (8, 24, 16).
   `Divided` with one piece. `lineage.rs` gives `Held` for a cell that a join took
   in. (BY-INSPECTION, likely)
 
+## The claims
+
+| # | Claim | Result |
+|---|---|---|
+| 1 | Bodies right | **Held**, where a body is built. About 300 seeded shells (tee, bore, blind, slanted, cone, two and three pipes, near-equal pipes, bosses across a seam) at 1e-9 and 40 at 1e-6, native, and most also opened or read back. Every one passed volume, tier 3, mesh, winding and cell counts. |
+| 2 | No pose silently wrong | **Held** in what I tried. With `displaced` or `passed` switched off, every body that needed the recut refused typed, and the others were unchanged. |
+| 3 | A cut taken off for nothing comes back the same | **Fell**: MAJOR 1 (panic), 2 (refusal), 3 (names). With `displaced` forced to take every line, 4 of 10 seeded bodies panic and the names of the rest change. |
+| 4 | Several cuts at once build or refuse truly | **Fell**: MAJOR 1, MINOR 4, NOTE 6. |
+| 5 | Near the thresholds | **Held.** Seams put at 0.1 to 2000 eps on each side of entering a hole, leaving a loop and passing each other, eps 1e-9 and 1e-6: the right cells or a typed refusal, 42 poses at each eps. NOTES 6 to 8 are on wording. |
+| 6 | `MovedCells` right, every caller compiles | Records **held** (every row's edge lies where its source does, moved), but for NOTE 8. By grep nothing in demos, viewer or the Python binding uses the changed signatures. Compiling them is **not settled**: the demos and Python jobs were skipped on this head. |
+| 7 | Names | **Fell** for cavities where nothing changed (MAJOR 3). Where no line comes off, the naming record equals main's. Names through editor-core documents: not run. |
+| 8 | Records afterwards | **Held.** Shelling again, uniting, cutting and a STEP round trip pass on recut bodies, but for STEP imports undecided in the band (a limit of import). Some later cuts refuse `JoinCarrierUnsupported`, also on bodies with no recut. |
+| 9 | Read-back bodies | Those that shell are right. **Fell** on MAJOR 1 and 2. |
+| 10 | Nothing that main shells refuses now | **Fell**: MAJOR 1 (`mixA`), MAJOR 2. In the seeded survey alone (seed 31, 8 kinds) there was no such body. |
+| 11 | `past_the_loops_tip` | No failure seen, but I did not isolate it. With it off, my 10 mutant bodies do not change. |
+| 12 | Rows go red | See below. |
+| 13 | Cost | **Held.** Release, median ms, main / head, two alternating runs: rod 4.6 / 4.4; box and boss 7.1 / 7.3; box and four bosses 23.6 / 23.2; tee whose seams stay 1562 / 1506. The machine was building at the time. |
+
+The commits of PR 11538 that this branch contains: I found nothing that this unit
+wrongly relies on.
+
+## Deviations from the PR and tracker
+
+- Silent: three sentences are false as they stand, on lost bodies, on the kept
+  names and on the taken-off cut (MAJOR 2 and 3); so is "no body is known" (MINOR 4).
+- Silent: the head replaces main's `UsedUp` sentence on such walls (MINOR 4).
+- Reported: the STEP joins, the keyway door and the grazing cut refuse as the PR
+  says. Its named read-back refusals are bodies whose seam really leaves a loop.
+  Those of MAJOR 2 are not.
+
+## Rubric
+
+- **Idiom and structure: 3/5.** The take-off, move, lay shape is clear and small,
+  but keys of a nested level are used raw across levels (MAJOR 1).
+- **Test quality: 3/5.** Volumes are closed forms and the mutants bite (table
+  above). No row has a wall of three or more faces with two cuts off, or a cut
+  that comes off for nothing, which are the cases that fail.
+- **Doc and comment honesty: 2/5.** The PR lists much of what it is unsure of, but
+  its two safety sentences, and F98's, are false.
+
+## Style
+
+Exercised: Q1 to Q8 but for Q8's history. The ones that matter most are marked **\***.
+
+- **\* Q7, `cuts.rs:592-670` (sure).** A key taken at one level is held while
+  deeper levels kill and mint faces, and `Trace` holds the correction, which
+  `standing_for` never asks. Nothing in the types says that a stored `FaceKey` may
+  be stale. The class is every key in `TakenOff`: `dead`, `freed`, `joined`,
+  `line.pieces[..].sides`. `standing_for` is the one that I saw fail.
+- **\* Q1, `cuts.rs:1001` `in_wedge` with `wedge`, `outward`, `leaving` (likely).** It
+  asks what `validate.rs:12073` `wedge_holds_named` asks: whether a direction is in
+  the wedge between two others about a normal. The answers can differ. That one
+  levers each sign at a side's length and "a side the turn does not need refuses
+  nothing"; this one levers at the distance to the axis and reads all three signs
+  first, so it can escalate on one that it does not need. That function's doc
+  already tracks a second reading (`star::corner::corner_holds`) as an open
+  question. This makes a third, and nothing says so.
+- **\* Q5, ledger F98 `docs/predicate-dimension-audit.md:3987` (sure).** It licenses
+  an unrecorded search because "a line laid again where nothing had changed gets
+  the cells it had". That is the premise that MAJOR 1 to 3 break, so the ground
+  for keeping `displaced` and `passed` off the record is gone as written.
+- **\* Q3, `shell_pipe_tee.rs:406` (sure).** The random row draws rods of two arcs
+  only, two draws a run, so it cannot reach a wall of three faces. Above eps 1e-7
+  it throws away any draw whose *shell* answers `Indeterminate`, which is the very
+  form of MAJOR 2's false refusal, and it counts none of them.
+- **Q4, `shell.rs:1520`, `1602`, `1643`, `1649`, `1709` (likely).** The docs of the
+  ring rows and of `row_mints` still speak of a row whose "two columns are equal".
+  The source column there is now an `EdgeOrigin` or a `VertexOrigin`, so the two
+  columns are of different types and the sentence has to be read as "a plain
+  origin with the same key".
+- **Q1, `cuts.rs:251` `on_one_line` (likely).** `boolean/join.rs:2581` has a private
+  function of the same name that decides the same distance under another predicate.
+  A reader who greps the name gets two answers to one question.
+- **Q1, `cuts.rs:334` and `406` (sure).** `displaced` and `passed` each collect the
+  faces of a line, take its first point and ask `moving`, and each finds the first
+  line only. They are two halves of one choice, called from two places in
+  `offset_charts_staged`, and nothing states what holds between them.
+- **Q7, `cuts.rs:711` `join` (sure).** It takes eight arguments, with three of them
+  packed as tuples, under `#[allow(clippy::too_many_arguments)]`. The other lint
+  exemption in the file is an `#[expect]` with a reason.
+- **Q7, `cuts.rs:54` `CutTrouble::Unread(&'static str)` (likely).** Every case
+  not built is told apart by prose, so a caller or a test can match them only by
+  their wording.
+- **Q5, `landings` (sure).** `MovedEdgesUnread { edge, other: edge }` (NOTE 9).
+- **Q2, `cuts.rs:13-17` (likely).** The module page explains one line's life and not
+  the nesting: that lines come off one inside another, and lie down in the reverse
+  order, is told nowhere in the file whose keys depend on it.
+
