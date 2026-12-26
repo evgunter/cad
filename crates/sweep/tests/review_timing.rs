@@ -36,6 +36,10 @@ fn review_times() {
     for turns in turns_list {
         let (len, over, room) = (turns * P, 0.6 * P, 0.3 * P);
         let (t_sweep, tap) = best(reps, || pose.thread((0.1 * P, 1.0), (-over, len + over)));
+        let (t_rod, rod) = best(1, || {
+            topo::validate_pseudomanifold(&tap, &topo::ContactRecords::default(), tol()).map_err(|e| format!("{e:?}").chars().take(160).collect::<String>())
+        });
+        println!("      the uncut thread of {turns} + 1.2 turns: pseudomanifold in {t_rod:.3}: {rod:?}");
         let plate = pose.plate((0.0, len));
         let ring = pose.bar(4.0e-3, (-room, len + room));
         for (what, blank) in [("tap", &plate), ("die", &ring)] {

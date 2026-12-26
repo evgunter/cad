@@ -779,3 +779,34 @@ fn probe_second_cut_grid() {
         }
     }
 }
+
+/// Claim 5: the unit's own bar less a die, where the thread starts a round
+/// part of a turn below the bar's end.
+#[test]
+fn probe_bar_less_die_round() {
+    for (name, pose, hand) in [
+        ("upright at z 0.25", Pose { o: Point3::new(0.0, 0.0, 0.25), ..Pose::upright() }, 1.0),
+        ("leaning", Pose::leaning(), -1.0),
+        ("upright at the origin", Pose::upright(), 1.0),
+    ] {
+        for over in [1.0, 0.5, 0.25, 0.125, 0.6, 0.3] {
+            let (len, room) = (2.0 * P, 0.3 * P);
+            let tap = pose.thread((0.37 * P, hand), (-over * P, len + over * P));
+            let ring = pose.bar(4.0e-3, (-room, len + room));
+            let (die, _) = run(|| topo::subtract(&ring, &tap, tol()));
+            let die = match die {
+                Ok(d) => d,
+                Err(e) => {
+                    println!("{name}, thread from {over} turns below: the die refused: {}", e.chars().take(200).collect::<String>());
+                    continue;
+                }
+            };
+            let blank = pose.bar(3.3e-3, (0.0, len));
+            let (r, g) = run(|| topo::subtract(&blank, &die.body, tol()));
+            match r {
+                Ok(b) => println!("{name}, thread from {over} turns below: bar less die {} general {g}", check("bar", &b, 2.0 * m6_climb(), Some(4))),
+                Err(e) => println!("{name}, thread from {over} turns below: bar less die refused general {g}: {}", e.chars().take(200).collect::<String>()),
+            }
+        }
+    }
+}
