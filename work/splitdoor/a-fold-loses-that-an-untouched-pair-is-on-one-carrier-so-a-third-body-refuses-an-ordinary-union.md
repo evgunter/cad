@@ -2,12 +2,13 @@
 id: a-fold-loses-that-an-untouched-pair-is-on-one-carrier-so-a-third-body-refuses-an-ordinary-union
 kind: issue
 title: A peg in a bore with interleaved seams unites as a pair, and refuses in every member order once any third body joins
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 refs: [10725]
 cost: M
 branch: splitdoor/fold-one-carrier
+closed: 2026-12-26
 ---
 
 Found by the review of PR 10725, and run again by that PR's lane on its head.
@@ -42,3 +43,18 @@ the step reads and does not act on.
 
 **Done** when the three bodies unite in every order at 20° and 60°, to the
 volume of the pair's union and the cube.
+
+## Closed (2026-12-26)
+
+The cause is as read above, and it was shown by a run. It is wider than the
+parted pairs: a pair that the glue door does glue, and whose faces never meet,
+loses its row to `glue::touched` and its verdict with it.
+
+The judgement now publishes each pair that it found on one carrier and that
+never meets (`BooleanBody::unmet`). A step is told of those pairs, and it
+**reads each again over its own two faces** before it holds the pair as on one
+carrier (`glue::decided_glue`). So nothing that a judgement read is acted on
+over a face that it did not read. The fold of a cut's tool does the same.
+
+Pinned by `crates/sweep/tests/a_fold_knows_two_untouching_faces_are_on_one_carrier.rs`
+and by `boolean::glued_pair_rows::a_step_holds_an_unmet_pair_only_over_the_faces_it_was_read_over`.
