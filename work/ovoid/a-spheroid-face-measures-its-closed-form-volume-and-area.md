@@ -2,12 +2,11 @@
 id: a-spheroid-face-measures-its-closed-form-volume-and-area
 kind: unit
 title: A spheroid face measures inside its certified bound: the closed-form volume, and the area
-status: parked
+status: dispatched
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
 ---
 
 
@@ -48,3 +47,5 @@ certifies at `Sym`, **stop and report**.
 - Runs beside units 6, 8 and 9.
 - Review: **single (FULL)**: the closed form and its certified bound.
   Difficulty **M**.
+
+- 2026-12-26 — **P0, and ahead of the bodies at rest.** Tier 3's check 7 reads each solid's volume from its faces, and a face that no door measures is `VolumeUncomputable`. So a spheroid body is not at rest until this unit is in, and it goes first, on faces made by test support.

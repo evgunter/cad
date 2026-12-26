@@ -17,7 +17,7 @@
 //! corpus rows' setting and nothing about it changed.
 //!
 //! `--gate-rule-1-only` narrows the GATE to rule 1 — `indeterminate`
-//! and `invalid` margins — while rules 2, 3 and 5 still print, still
+//! and `invalid` margins — while rules 2 and 3 still print, still
 //! tally, and no longer fail the run. It exists for ONE caller, the E6
 //! driver's own K population, whose subdivision refines margins toward
 //! zero by construction and therefore crowds the escalation band in
@@ -38,7 +38,9 @@
 //!
 //! Thresholds + baseline provenance: `lib.rs` module docs.
 
-use k_lint::{Reason, lint_csv};
+use std::collections::BTreeMap;
+
+use k_lint::{Flag, Reason, lint_csv};
 
 /// The lint ran and found margins crowding a decision boundary.
 ///
@@ -85,6 +87,24 @@ fn discipline(total_flags: usize) -> String {
         "\n         If the flagged margins are REAL, INTENDED geometry, do NOT change the geometry\n         to silence this lint. A fired lint is evidence ABOUT THE MARGIN DISTRIBUTION\n         — possibly that the threshold or the baseline is stale — not a geometry defect.\n         \n         Recourse, in order:\n         \x20 1. Re-derive the baseline and the thresholds per the snapshot-contract\n         \x20    runbook: docs/K-REPORT.md, \"M7 addendum (2026-08-07): the large-K\n         \x20    lint's floor refresh\", which re-derives BASELINE_FLOOR_MARGIN, the\n         \x20    percentile choice and the eps-coupled ratio against a fresh sweep.\n         \x20 2. If re-derivation is not warranted, demote this row to advisory with a\n         \x20    recorded justification (nightly.yml's `k-lint` job).\n         \n         Changing geometry to get under a lint threshold is the one forbidden move.\n",
     );
     out
+}
+
+/// **A file's flags by decision**: each predicate, how many samples of it
+/// were flagged, and how many times under each rule (indexed by the rule's
+/// number, as the per-file line counts them), the most flagged first and
+/// ties by name.
+fn flags_by_decision(flags: &[Flag]) -> Vec<(&str, usize, [usize; 4])> {
+    let mut by: BTreeMap<&str, (usize, [usize; 4])> = BTreeMap::new();
+    for f in flags {
+        let (count, rule) = by.entry(&f.predicate).or_default();
+        *count += 1;
+        for r in &f.reasons {
+            rule[usize::from(r.rule())] += 1;
+        }
+    }
+    let mut rows: Vec<_> = by.into_iter().map(|(p, (n, r))| (p, n, r)).collect();
+    rows.sort_by_key(|(_, n, _)| core::cmp::Reverse(*n));
+    rows
 }
 
 fn main() {
@@ -205,9 +225,22 @@ fn main() {
                  decade above the escalation band; the floor is the calibrated statement"
             ));
         }
+        // Which decisions the flags are of, every flag counted, the most
+        // flagged first: the listing below is capped and in file order, so
+        // it does not say.
+        let by_decision = flags_by_decision(&flags);
+        if !by_decision.is_empty() {
+            say(format_args!("  flagged, by decision (every flag counted):"));
+        }
+        for (decision, count, rule) in by_decision {
+            say(format_args!(
+                "    {decision}: {count} flagged — rule 1: {}, rule 2: {}, rule 3: {}",
+                rule[1], rule[2], rule[3]
+            ));
+        }
         // Print every flag, but cap the per-file dump so a systematic
-        // regression cannot drown the job log; the summary count above
-        // is always complete.
+        // regression cannot drown the job log; the counts above are
+        // always complete.
         const CAP: usize = 200;
         for f in flags.iter().take(CAP) {
             for r in &f.reasons {

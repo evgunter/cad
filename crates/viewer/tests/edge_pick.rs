@@ -1271,7 +1271,7 @@ fn with_prism(
     let (doc, profile) = common::inserted(
         doc,
         pncad::document::Node::Profile(pncad::document::ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),

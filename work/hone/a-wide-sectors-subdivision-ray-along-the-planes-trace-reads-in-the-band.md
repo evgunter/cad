@@ -85,3 +85,9 @@ the boss's vertex to `(0.35, 0.25)` clears it.
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `bool_join_arc_ahead` is gone: a germ's partners are ordered by their feet's travel along the germ's carrier or line (`join::along_sign`); the 64 readings named above were not re-traced.
+
+## Read 2026-12-26 (nothing run)
+
+- The predicate named above, `split_bisector_side`, was not found by that name in `crates/`. The split now reads a divider in `bound_reading` (`splitting/neighborhood.rs`), through the same `bound_side::read_plane_side` as a curved edge: first order levered at the divider's reach, then one order down along the face's normal section.
+- The descent runs only where first order ties. A first-order margin in band is still an error there (`EntryFault::Undecided`), so a divider that leans by about the crossing's offset is likely still refused; the direction of the divider is not chosen by the plane in that function.
+- Next step: re-run the 48 split poses and record the reading they refuse on now, before choosing another subdivision direction.

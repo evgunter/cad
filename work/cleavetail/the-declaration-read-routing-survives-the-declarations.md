@@ -42,3 +42,9 @@ fixtures are built through the door or retired, and the `declared`
 parameter is renamed.
 
 Moved from `work/contacthold/` to `work/cleavetail/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+**2026-12-26.** Every site outside tests admits no class, so nothing outside
+tests makes a `Settles`: `Settling`, `Coincide::settled_by` and the settled
+endings are reached only by rows. Most sites now read the pair by
+`GluedPairs::declared_read`, which returns `Spent(class)` or `Moot` and takes
+no coincidence. Only `reduce::edge_face_read` still calls `GluedPairs::read`.

@@ -16,8 +16,7 @@
 //! through the session's ordinary commit door as one action
 //! ([`crate::tools`] says which actions take more than one edit).
 //!
-//! The seat vocabulary, the pick rule, the survival step and the
-//! id-reuse hazard it does not cover (issue #1384) are all
+//! The seat vocabulary, the pick rule and the survival step are all
 //! [`crate::seats`]'s, and are not restated here.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
@@ -3722,9 +3721,7 @@ pub enum StepClearFault {
     /// There is no run of the current document to measure off: none has
     /// landed, or the one that has is of an earlier document. The landed
     /// value of an edited node is its value BEFORE the edit, so a step
-    /// measured off it could be the old width, and after a document
-    /// replacement the same id may name a different node altogether
-    /// (issue #1384).
+    /// measured off it could be the old width.
     Waits(crate::nodes::Waits),
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
@@ -4618,7 +4615,11 @@ mod look_away_tests {
             (0.0, 0.02),
         ];
         let stepped = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+            loops: vec![
+                LoopProgram::polygon(corners)
+                    .expect("finite corners")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });

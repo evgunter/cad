@@ -2,11 +2,10 @@
 id: sweep-boolean-suite-brick-and-prism-copies
 kind: issue
 title: sweep tests: suites still spell their own brick and prism(pts, h) beside sweep::test_support, and cavity.rs's module doc repeats a false census of them
-status: dispatched
+status: open
 opened: 2026-09-03
 priority: P4
 cost: E
-branch: embedsmooth/quick-sweepfixtures
 ---
 
 
@@ -206,13 +205,23 @@ construction (`sketch_at(0)` is `SketchPlane::xy()`'s frame, and
 PR. The remaining `prism(pts, h)` members are unchanged; re-run the
 census before converting them.
 
-## State (2026-12-24, tracker clean-up)
+## State (2026-12-26, `embedsmooth/quick-sweepfixtures`)
 
-The lists above are history. The home is `sweep::test_support::{brick, prism, corners}`. What still spells its own, all under `crates/sweep/tests/`:
+The lists above are history. The home is `sweep::test_support::{brick, prism, prism_at, prism_on, corners}`.
 
-- `prism(pts, h)`: `m5_pr12_fix_pass`, `sf2a_r2_interval_probe` (over `Interval`), `join1_r1_probes`, `review_pr12_probes`, `sf2a_r2_probes`, `review_chamfer_r1_probes`, `sf2a_r1`, and the `a_recorded_line…` suite near `:152`.
-- `brick(x, y, z)`: `rim_star_nodes`, `spline_subtract_intersect_census`, `reach_continuation`, `torus_touch_off_faces`, `reach_cone_root_lane`, `a_face_off_the_tangent_ruling`, and the half-width variant in `s49_census_jurisdiction`.
+**The two named classes are done.** Every `prism(pts, h)` that built its own extrusion now calls the home, and so do two sibling prisms in `join1_r2_rand` and `join1_r2_probes`. Every suite-local `brick(x, y, z)` in `crates/sweep/tests/` already called the home's `brick`: what is left of each is a wrapper that finishes the body or fixes the tolerance. The three identical `boxed(x, y, z)` of the `germ_*` suites also call the home, through `prism_at` and not `brick`: `brick` builds the same solid with its edges in another order.
+
+**What still spells its own extrusion**, all under `crates/sweep/tests/`:
+
+- The body `prism_at` or `prism_on` builds, under another name: `slab` in `m3_pr5_extrude_booleans.rs` and `pcurve_p1b_r2_probes.rs` (the first suite's subject is the profile-to-`extrude` path, so its copy may be meant), `bracket_xz` in `germ_interior_oval.rs`, and the plate inside `u_plate` in `pocket_ring_steep_ellipse.rs`.
+- Extruded at the origin and then moved, so a different construction from `prism_at`: `prism` in `join1_r1_rows.rs`, `y_prism` in `join1_r1_probes.rs`, `prism` in `a_long_bound_beside_a_short_arm.rs`.
+- Several loops, so `extruded`'s shape: `letter` in `letterform_intersects_in_every_order.rs`.
+- The lofted `prism(scale)`, a different fixture: `r1_p2_probes.rs`, `m8_4_intersection_iso.rs`, `examples/r2_p2_consumer.rs`, and at scale 1 `offset_square_prism` in `review_probes_m8_4.rs`. Not compared with `sweep::test_support::loft_prism`.
+
+This list comes from a scan for short functions that take a point list or are named like a box and call `extrude`. An outline built inline in a test is outside it.
 
 ## Merged from `cavity-module-doc-restates-a-census-that-is-now-wrong`
 
 The module doc of `crates/sweep/tests/common/cavity.rs` repeats an old census of these copies: "`sf2a_r2_probes.rs` = `verbs_shell.rs`, `m8_4_intersection_iso.rs` = `r1_p2_probes.rs`, plus six singletons". Both equalities are false. Delete the bullet's list with the conversion and keep only the pointer.
+
+Done 2026-12-26: the bullet names the home and this row, and lists nothing.

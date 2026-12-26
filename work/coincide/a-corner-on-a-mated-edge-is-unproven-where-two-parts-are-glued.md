@@ -53,3 +53,22 @@ where the flag is the top *cut by* that wall. Read on the section's *edge*,
 the same flag leaves the two walls a finding, over the door's budget, at rest
 too (`a_part_split_or_rounded_later_keeps_what_its_flag_states`). Why the
 edge's forms are the larger was not run down.
+
+## Read 2026-12-26 (nothing run)
+
+What stops a corner from being read by the mates' replay today, in
+`coincide/mated.rs`, in the order a change would meet it:
+1. `of` takes a row of exactly two cells. A `Meet` row can have more
+   (`NamedCoincidence::meet` takes two or more), so its cells would have to be
+   taken in pairs.
+2. `against` returns `None` at once for any relation but `SameOriented` and
+   `SameOpposite`.
+3. `seen` resolves a cell only where it is a single face
+   (`EntityKey::Face`), and answers with a carrier; a vertex or an edge has
+   no answer there.
+4. `one_plane` compares two normals and two offsets along them. The corner's
+   test is another one: its offsets along the flag's `v` and `w` (the two
+   directions across the line `u`), equal to the edge's.
+
+The pairing itself (`held_on`, `beside` and the class walk in `of`) starts
+from the copy that holds each cell, so it is likely reusable for a corner.

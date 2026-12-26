@@ -326,8 +326,22 @@ author wrote one thing, the loop, and the body says what is in it.
   tie.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
-  them. *Not yet:* a one-segment pattern does not match a piece
-  (`work/refs/an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces.md`).
+  them.
+- **A pattern that names a loft entity's whole matches its pieces.** A
+  piece is a part of the same thing, so a pattern may leave out which piece
+  a name is, at any depth of the name and whatever follows the piece: a
+  pattern of a wall matches its pieces, and one of a wall's fragments the
+  fragments of its pieces.
+  - `SubArc` and `Between` say a piece today (`RoleSeg::is_piece`). A joint,
+    a strut's end and a turn are other things, so a pattern of the whole
+    matches none of them.
+  - Any choice of what is left out will do. So a pattern of the sub-arc
+    pieces finds them between two struts as well.
+  - A pattern cannot ask for the walls that nothing divides.
+  - *Not yet:* the pieces of an edge that ends where it turns are not
+    matched, since `Fragment` is also what tells a divided thing from a
+    whole one
+    (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
 - **Path sweep legs.** Extrude's names, each composed with the leg it is
   on (`Leg(k)`, `LegJoint(k)`). Legs count as the sweep reads the path,
   a sharp corner being a leg of its own, so filleting a corner renumbers
