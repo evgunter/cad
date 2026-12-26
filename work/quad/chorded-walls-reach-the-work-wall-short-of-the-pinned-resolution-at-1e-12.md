@@ -38,3 +38,10 @@ A witness-ε test is spelled as a literal across the suites: `tol.eps() != 1e-9`
 The work-wall cost of the cylinder-pair rows is in `work/spiricarm/a-carried-cylinder-pair-marches-for-minutes-before-the-volume-lane-refuses.md`. That row is about time, not about the resolution being met.
 
 Moved from QUADTAIL to QUAD on 2026-11-20, by `git mv`, when QUADTAIL merged into QUAD: QUADTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## A ringed sphere face reaches it too (2026-12-26, `splitdoor/sphere-cut-in-splines`)
+
+At ε 1.37e-12 the unit ball less a torus's bore (the ring of radii 0.6 and
+0.25 about `(0.9, −0.95, 0)`, axis `z`) meets the pinned resolution, 1.2e-11
+wide. Joined with a small ball or a slab that rings its sphere face, the
+measurement stops at `Stop::Wall`, 1.1e-7 wide.

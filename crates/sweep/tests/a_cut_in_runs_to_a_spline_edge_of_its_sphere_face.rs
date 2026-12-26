@@ -270,8 +270,9 @@ impl Partner {
 /// orders: cut in on `x`'s face, sound at its volume, and no cut left.
 fn every_op_sound(what: &str, x: &AtRestBody<f64>, vx: f64, spot: Spot, partners: &[Partner]) {
     // The area bounds every operand's and result's here. At the least ε the
-    // ball less a ring's bore, joined with the brick, is measured 1.1e-7
-    // wide either way.
+    // measurement of a ringed sphere face stops at its work limit: a ball
+    // with a ring's bore is 1.1e-7 wide once a section rings it, whether or
+    // not a cut-in made the section.
     let pad = finest_pad(tol(), 120.0).max(2e-7);
     for partner in partners {
         let (p, vp, both) = partner.at(spot, vx);
