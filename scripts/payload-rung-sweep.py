@@ -273,6 +273,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # `RevolveError::SliverAxisClearance`'s and `TubeError::Escalated`'s
     # closed decision types (PR 4766).
     "ClearanceDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
+    # `RevolveError::EllipseUnbuilt`'s why (PR 11541): the same carrier,
+    # the same row.
+    "EllipseOffAxis": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TubeDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::VertexReadTwice`'s two reads (PR 4234): the same
     # carrier, the same row.

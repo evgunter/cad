@@ -1050,24 +1050,28 @@ fn spheroid<T: Decide>(
     // Both of its ends are at r ≥ 0, so an arc whose wall is unbuilt
     // crosses the axis where it passes a point of least radius beyond it.
     // Undecided, the arc is refused as unbuilt, which it is.
-    let unbuilt = |off: EllipseOffAxis| {
-        let beyond =
-            |decision, margin| matches!(decide(decision, margin, band), Ok(Sign::Negative));
-        if beyond(ClearanceDecision::ArcReach, Margin::of(rc - out.norm()))
-            && beyond(ClearanceDecision::ArcInterior, interior)
+    let refused = |off: EllipseOffAxis| {
+        let unbuilt = RevolveError::EllipseUnbuilt {
+            loop_index,
+            segment_index,
+            off,
+        };
+        let beyond = |decision: ClearanceDecision, margin| {
+            decide(decision, margin, band)
+                .map(|sign| sign == Sign::Negative)
+                .map_err(|_| unbuilt.clone())
+        };
+        if beyond(ClearanceDecision::ArcReach, Margin::of(rc - out.norm()))?
+            && beyond(ClearanceDecision::ArcInterior, interior)?
         {
-            crosses.clone()
+            Err(crosses.clone())
         } else {
-            RevolveError::EllipseUnbuilt {
-                loop_index,
-                segment_index,
-                off,
-            }
+            Err(unbuilt)
         }
     };
     let on_axis = classify(ClearanceDecision::ArcCenter, Margin::of(rc))?;
     if !matches!(on_axis.sign, Sign::Zero) {
-        return Err(unbuilt(EllipseOffAxis::Centre));
+        return refused(EllipseOffAxis::Centre);
     }
     let apart = (ellipse.semi_u - ellipse.semi_v).abs();
     let along = |direction: UnitVec2<T>| {
@@ -1078,17 +1082,12 @@ fn spheroid<T: Decide>(
         )
         .map(Decided::at_zero)
     };
-    // An escalation of the first is raised once the second is not zero, so
-    // which direction the arc names itself by moves no wall.
-    let (off, equatorial, polar) = match along(ellipse.principal) {
-        Ok(Some(off)) => (off, ellipse.semi_v, ellipse.semi_u),
-        first => match along(ellipse.principal.quarter_turn())? {
-            Some(off) => (off, ellipse.semi_u, ellipse.semi_v),
-            None => {
-                first?;
-                return Err(unbuilt(EllipseOffAxis::Principal));
-            }
-        },
+    let (off, equatorial, polar) = if let Some(off) = along(ellipse.principal)? {
+        (off, ellipse.semi_v, ellipse.semi_u)
+    } else if let Some(off) = along(ellipse.principal.quarter_turn())? {
+        (off, ellipse.semi_u, ellipse.semi_v)
+    } else {
+        return refused(EllipseOffAxis::Principal);
     };
     // The point of least radius is at r = −equatorial, never an end.
     if !matches!(
