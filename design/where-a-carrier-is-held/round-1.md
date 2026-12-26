@@ -133,7 +133,7 @@ the same under every answer here.
   carrier whose point is outside the session box (a file's) restates it, before it stores anything in the chart, about the point
   nearest the world's origin of those the box holds, which the carrier alone fixes. A cone is held about a point of its axis with its
   radius there, so its apex is not stored." The cone sentence is a design choice (it retires the apex exception), so it waits for Ev.
-- **"Re-posing, never charging"** and **"A stored direction"**: no change. Its last paragraph is what decides this fork.
+- **"Re-posing, never charging"** and **"A stored direction"**: no change. The latter's last paragraph decides this fork.
 - `geom`'s `Surface::Cone` doc, `geom-brep` O1 ("a cone's apex slides along its axis") and `step-export`'s table row are re-worded
   with the code.
 
