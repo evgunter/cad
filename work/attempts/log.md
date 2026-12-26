@@ -875,4 +875,5 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-26, 11:01Z
 
 - **PR 11494 merged** (7cd9b76f32a): the P0 of the crossing rods is closed. Its one red was the time of its new row, whose draw is cut in the merge.
-- **PR 11310 merged**: what a face's search goes without is said where a smaller box may settle it. Its one red is `every_withdrawn_tolerance_…`, main's.
+- **PR 11310 merged** (bfee14d6a69): what a face's search goes without is said where a smaller box may settle it. Its one red is `every_withdrawn_tolerance_…`, main's.
+- **PR 11434 merged**: a harmonic channel's box at a crest is not empty.
