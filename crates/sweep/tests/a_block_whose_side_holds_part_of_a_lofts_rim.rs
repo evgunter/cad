@@ -9,7 +9,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, RigidMotion};
-use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::Section;
 use sweep::test_support::{brick, finished, prism_on, stacked_at};
@@ -56,6 +55,79 @@ fn integral((a, b): Span, of: impl Fn(f64) -> f64) -> f64 {
         .sum()
 }
 
+/// The half-width and the height that a loft of square sections of
+/// half-widths `radii` at `zs` has at each parameter: the quadratic splines
+/// through its stations, which stand at the chord lengths of its corner
+/// edges, with the inner knots at the means of the inner stations' neighbours.
+fn through(radii: &[f64], zs: &[f64]) -> impl Fn(f64) -> (f64, f64) {
+    let n = zs.len();
+    let mut at = vec![0.0];
+    for k in 1..n {
+        let (dr, dz) = (radii[k] - radii[k - 1], zs[k] - zs[k - 1]);
+        at.push(at[k - 1] + (2.0 * dr * dr + dz * dz).sqrt());
+    }
+    let whole = at[n - 1];
+    at.iter_mut().for_each(|t| *t /= whole);
+    let mut knots = vec![0.0; 3];
+    knots.extend(
+        at[1..n - 1]
+            .windows(2)
+            .map(|pair| 0.5 * (pair[0] + pair[1])),
+    );
+    knots.extend([1.0; 3]);
+    let basis = move |t: f64| -> Vec<f64> {
+        let last = n - 1;
+        let span = (2..=last).rev().find(|&k| knots[k] <= t).unwrap_or(2);
+        let mut row = vec![0.0; n];
+        row[span] = 1.0;
+        for degree in 1..=2 {
+            for i in span - degree..=span {
+                let share = |num: f64, den: f64| if den > 0.0 { num / den } else { 0.0 };
+                let up = share(t - knots[i], knots[i + degree] - knots[i]) * row[i];
+                let next = if i < last { row[i + 1] } else { 0.0 };
+                let (hi, lo) = (knots[i + degree + 1], knots[i + 1]);
+                row[i] = up + share(hi - t, hi - lo) * next;
+            }
+        }
+        row
+    };
+    // Gauss's elimination: each station's row, its radius and its height.
+    let mut rows: Vec<Vec<f64>> = (0..n)
+        .map(|k| [basis(at[k]), vec![radii[k], zs[k]]].concat())
+        .collect();
+    for k in 0..n {
+        let pivot = rows[k][k];
+        rows[k].iter_mut().for_each(|x| *x /= pivot);
+        for j in (0..n).filter(|&j| j != k) {
+            let by = rows[j][k];
+            for i in 0..n + 2 {
+                rows[j][i] -= by * rows[k][i];
+            }
+        }
+    }
+    move |t| {
+        let row = basis(t);
+        let sum = |of: usize| (0..n).map(|k| row[k] * rows[k][of]).sum();
+        (sum(n), sum(n + 1))
+    }
+}
+
+/// What the loft [`through`] these stations and a block over `y` in
+/// `(0, 0.9)`, from `x = 1` and from `z = from` up past the loft, share.
+fn bitten_through(radii: &[f64], zs: &[f64], from: f64) -> f64 {
+    const STEPS: u32 = 200_000;
+    let at = through(radii, zs);
+    let step = 1.0 / f64::from(STEPS);
+    (0..STEPS)
+        .map(|k| {
+            let t = step * f64::from(k);
+            let [low, mid, high] = [t, t + 0.5 * step, t + step].map(&at);
+            let rise = high.1 - low.1.max(from);
+            (mid.0 - 1.0) * 0.9 * rise.max(0.0)
+        })
+        .sum()
+}
+
 /// What the barrel and a block from `x = 1` past the barrel share.
 fn bitten(y: Span, z: Span) -> f64 {
     integral((z.0.max(0.0), z.1.min(2.0)), |z| {
@@ -85,12 +157,10 @@ fn built(told: &str, answer: Result<topo::BooleanResult<f64>, BooleanError>) -> 
 }
 
 /// Holds the four answers to finished bodies with closed meshes, each at the
-/// volume that sharing `shared` gives it, or where `None` that sharing what
-/// the common part holds gives it.
-fn all_build(told: &str, a: &Solid, b: &Solid, shared: Option<f64>) {
+/// volume that sharing `shared` gives it.
+fn all_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
     let ((va, pa), (vb, pb)) = (volume(a), volume(b));
     let common = built(told, topo::boolean::intersect(a, b, tol()));
-    let shared = shared.unwrap_or(common.0);
     for (op, (got, pad), want) in [
         ("the common part", common, shared),
         (
@@ -124,12 +194,7 @@ const BOTTOM: Span = (-1.0, 1.1);
 
 fn bite(y: Span, z: Span) {
     let told = format!("y {y:?}, z {z:?}");
-    all_build(
-        &told,
-        &barrel(),
-        &block((1.0, 3.0), y, z),
-        Some(bitten(y, z)),
-    );
+    all_build(&told, &barrel(), &block((1.0, 3.0), y, z), bitten(y, z));
 }
 
 #[test]
@@ -182,26 +247,30 @@ fn a_rods_side_that_holds_part_of_the_rim() {
         let round = 2.0 - (1.0 - (z - 2.0) * (z - 2.0)).sqrt();
         (half_width(z) - round).max(0.0)
     });
-    all_build("the rod", &barrel(), &rod, Some(0.9 * across));
+    all_build("the rod", &barrel(), &rod, 0.9 * across);
 }
 
 #[test]
 fn a_wall_of_five_stations() {
-    let tall = loft(
-        [1.0, 1.2, 1.3, 1.2, 1.0].map(square),
-        &[0.0, 0.5, 1.0, 1.5, 2.0],
-    );
+    let (radii, zs) = ([1.0, 1.2, 1.3, 1.2, 1.0], [0.0, 0.5, 1.0, 1.5, 2.0]);
     let block = block((1.0, 3.0), (0.0, 0.9), TOP);
-    all_build("five stations", &tall, &block, None);
+    let shared = bitten_through(&radii, &zs, TOP.0);
+    all_build(
+        "five stations",
+        &loft(radii.map(square), &zs),
+        &block,
+        shared,
+    );
 }
 
 /// **A block whose floor meets the wall at the wall's inner knot**, half way
 /// up a barrel of four stations.
 #[test]
 fn a_block_whose_floor_stands_at_the_walls_knot() {
-    let tall = loft([1.0, 1.4, 1.4, 1.0].map(square), &[0.0, 1.0, 2.0, 3.0]);
+    let (radii, zs) = ([1.0, 1.4, 1.4, 1.0], [0.0, 1.0, 2.0, 3.0]);
     let block = block((1.0, 3.0), (0.0, 0.9), (1.5, 4.0));
-    all_build("the knot", &tall, &block, None);
+    let shared = bitten_through(&radii, &zs, 1.5);
+    all_build("the knot", &loft(radii.map(square), &zs), &block, shared);
 }
 
 /// **The order of the operands changes nothing.**
