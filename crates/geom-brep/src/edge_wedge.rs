@@ -328,12 +328,13 @@ impl<T: Decide> EdgeContact<'_, T> {
         let read_at = |cut: crate::CellResolution| {
             let (cell, finer) = (core::cell::OnceCell::new(), core::cell::Cell::new(None));
             let read_arm = || {
-                let read = self.crossing_arm(reach, cut);
+                let read = self.crossing_arm(reach, cut, self.span);
                 finer.set(read.finer);
                 read.arm
             };
+            let over = |stretch| self.crossing_arm(reach, cut, stretch).arm;
             let read = ask(ContactArms {
-                crossing: LazyArm::new(&cell, &read_arm),
+                crossing: LazyArm::new(&cell, &read_arm, &over),
                 touching: reach,
             });
             let next = finer.get().filter(|_| !settled(&read));
@@ -358,7 +359,7 @@ impl<T: Decide> EdgeContact<'_, T> {
     /// **The caller's arm a crossing is decided over**
     /// ([`crate::contact::ContactArms`]): the reach's bound from below,
     /// folded with each spline face's curvature arm at `cut` bounded from
-    /// below over the edge's span through the edge's arm reader
+    /// below over `stretch` of the edge's span through the edge's arm reader
     /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
     /// the reader folds over each piece of its cover itself. No arm where a
     /// spline face's is not read.
@@ -366,6 +367,7 @@ impl<T: Decide> EdgeContact<'_, T> {
         &self,
         reach: crate::ReachBounds<'_, T>,
         cut: crate::CellResolution,
+        stretch: (T, T),
     ) -> crate::curvature_arm::EdgeArm<Held<T>> {
         let points = reach.below();
         let mut finer = None;
@@ -380,7 +382,7 @@ impl<T: Decide> EdgeContact<'_, T> {
                     (self.arm_reader?, cut),
                     chart,
                     self.carrier,
-                    self.span,
+                    stretch,
                     points,
                 );
                 finer = finer.or(read.finer);
@@ -3603,7 +3605,7 @@ mod tests {
             let reach = crate::ReachBounds::exact(fixture_lever(i(10.0)));
             let arm = walk
                 .contact()
-                .crossing_arm(reach, crate::CellResolution::Sixteenths)
+                .crossing_arm(reach, crate::CellResolution::Sixteenths, walk.span)
                 .arm
                 .expect("the chart's arm is read");
             let at = arm.length().ends().expect("a number").lo();
@@ -5242,3 +5244,6 @@ mod a_crease_within_a_bracketed_reach {
 
 #[cfg(test)]
 mod rational_arm_rows;
+
+#[cfg(test)]
+mod apex_rows;

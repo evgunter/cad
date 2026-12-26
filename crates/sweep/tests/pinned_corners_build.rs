@@ -307,12 +307,27 @@ fn a_corner_pinned_through_three_sections_builds() {
         2,
         "v-degree 2: the two walls beside it"
     );
+    creased_everywhere("three sections, v-degree 1", &one);
+    creased_everywhere("three sections, v-degree 2", &two);
     holds(
         "three sections, v-degree 2",
         measured(&two),
         divergence_volume(&two),
         1e-9,
     );
+}
+
+/// **Every edge of the body is a crease**, the rims that run into a pinned
+/// corner with the rest: about that corner, an apex of its two walls, their
+/// normals turn with the approach and no arm bounds their bend, so an edge
+/// read at one arm over all of it has no class.
+fn creased_everywhere(what: &str, l: &Lofted<f64>) {
+    let marks = topo::contact_marks(&l.body, Tol::witness()).expect("the body is valid");
+    let unlike = marks
+        .iter()
+        .filter(|(_, m)| **m != topo::ContactMark::Transverse);
+    assert_eq!(unlike.count(), 0, "{what}: {marks:?}");
+    assert_eq!(marks.iter().count(), l.body.edges().count(), "{what}");
 }
 
 /// The square turned about its edge y = +1 (segment 2) by −0.3 rad.
@@ -577,6 +592,7 @@ fn a_corner_pinned_through_a_cubic_solve_stays_one_point() {
         2,
         "cubic: the two walls beside the corner"
     );
+    creased_everywhere("cubic", &l);
     holds("cubic", measured(&l), divergence_volume(&l), 1e-9);
 }
 

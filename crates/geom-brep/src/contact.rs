@@ -268,10 +268,11 @@ pub(crate) enum Contact<T: Real> {
 /// not reach.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ContactArms<'r, T: Real> {
-    /// The arm a crossing is decided over, from below over the edge:
-    /// the reach's, folded with a spline face's chart arm. `None` where
-    /// none is read, and no crossing is decided. Read only where a
-    /// piece's touch is not decided.
+    /// The arm a crossing is decided over, from below over the edge, or
+    /// over a piece of a row's own stretch ([`Factor::arm`]): the reach's,
+    /// folded with a spline face's chart arm. `None` where none is read,
+    /// and no crossing is decided. Read only where a piece's touch is not
+    /// decided.
     pub(crate) crossing: LazyArm<'r, T>,
     /// The reach a touch is decided over.
     pub(crate) touching: crate::ReachBounds<'r, T>,
@@ -297,11 +298,10 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// each the least over the faces it bounds (`None` where no face
     /// bounds one); `None` where a face's is not read.
     fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
-        let (a, b) = (p.param(p.num), p.param(p.num + 1));
         let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
         // A cone along a spline carrier is held by the piece itself.
         let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
-        let read = self.over_stretch((a.min(b), a.max(b)), along_spline)?;
+        let read = self.over_stretch(p.stretch(), along_spline)?;
         Some(held.fold(read, least_arms))
     }
 
@@ -368,6 +368,10 @@ impl<T: Real> core::fmt::Debug for AlongFaces<'_, T> {
     }
 }
 
+/// An arm from below over the stretch of the edge between two of the
+/// carrier's parameters, the lesser first; `None` where none is read.
+type ArmOver<'r, T> = &'r dyn Fn((T, T)) -> Option<Lever<Held<T>>>;
+
 /// **An arm read once, when first asked**: a spline face's bound walks
 /// its chart, which a cover that decides only touches never needs. An arm
 /// already in hand is held as it is ([`LazyArm::known`]). A chart's arm is
@@ -376,20 +380,24 @@ impl<T: Real> core::fmt::Debug for AlongFaces<'_, T> {
 pub(crate) enum LazyArm<'r, T: Real> {
     /// The arm, in hand.
     Known(Lever<Held<T>>),
-    /// The arm `read` returns, read into `cell` on first use.
+    /// The arm over the whole edge that `read` returns, read into `cell` on
+    /// first use, and the arm `over` a stretch of it.
     Deferred {
         cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
         read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
+        over: ArmOver<'r, T>,
     },
 }
 
 impl<'r, T: Real> LazyArm<'r, T> {
-    /// The arm `read` returns, read into `cell` on first use.
+    /// The arm `read` returns over the whole edge, read into `cell` on first
+    /// use, and `over` a stretch of it.
     pub(crate) fn new(
         cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
         read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
+        over: ArmOver<'r, T>,
     ) -> Self {
-        Self::Deferred { cell, read }
+        Self::Deferred { cell, read, over }
     }
 
     /// The arm `arm`, a reading, with nothing left to read.
@@ -401,7 +409,15 @@ impl<'r, T: Real> LazyArm<'r, T> {
     pub(crate) fn get(self) -> Option<Lever<Held<T>>> {
         match self {
             Self::Known(arm) => Some(arm),
-            Self::Deferred { cell, read } => *cell.get_or_init(read),
+            Self::Deferred { cell, read, .. } => *cell.get_or_init(read),
+        }
+    }
+
+    /// The arm over `stretch` alone. An arm in hand is one over any.
+    fn over(self, stretch: (T, T)) -> Option<Lever<Held<T>>> {
+        match self {
+            Self::Known(arm) => Some(arm),
+            Self::Deferred { over, .. } => over(stretch),
         }
     }
 }
@@ -410,9 +426,7 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Known(arm) => f.debug_tuple("LazyArm").field(arm).finish(),
-            Self::Deferred { cell, read: _ } => {
-                f.debug_tuple("LazyArm").field(&cell.get()).finish()
-            }
+            Self::Deferred { cell, .. } => f.debug_tuple("LazyArm").field(&cell.get()).finish(),
         }
     }
 }
@@ -664,7 +678,7 @@ impl<T: Real> ParamMap<T> {
 /// `sine · √(Π up / Π down)`, each a Bernstein form over the piece, every
 /// factor of `up` and `down` nonnegative.
 #[derive(Clone, Debug)]
-pub(crate) struct Piece<T> {
+pub(crate) struct Piece<T: Real> {
     /// The first cut it lies in.
     origin: u32,
     /// Its place in that cut: `[num, num + 1] / 2^depth`.
@@ -697,7 +711,12 @@ pub(crate) struct Piece<T> {
     /// The first cut's own directions, whole however far the piece is
     /// halved; `None` between two analytic faces.
     directions: Option<Rc<Directions<T>>>,
+    /// The crossing's arm over its own stretch, once read ([`Factor::arm`]).
+    arm: OwnArm<T>,
 }
+
+/// A crossing's arm over one piece's stretch, read once.
+type OwnArm<T> = Rc<core::cell::OnceCell<Option<Lever<Held<T>>>>>;
 
 /// **The cosine between the faces' normals over a piece**, in the same
 /// normals and the same senses as its sine: `form` over the square roots of
@@ -923,7 +942,14 @@ impl<T: Real> Piece<T> {
             facing: None,
             whole: None,
             directions: None,
+            arm: OwnArm::default(),
         }
+    }
+
+    /// The carrier's parameters its stretch lies between, the lesser first.
+    fn stretch(&self) -> (T, T) {
+        let (a, b) = (self.param(self.num), self.param(self.num + 1));
+        (a.min(b), a.max(b))
     }
 
     /// A first cut read off a spline wall's row, **whose halves' crossings
@@ -986,6 +1012,7 @@ impl<T: Real> Piece<T> {
             facing,
             whole: self.whole,
             directions: self.directions.clone(),
+            arm: OwnArm::default(),
         };
         [
             half(2 * self.num, s0, (u0, d0), r0, p0, f0),
@@ -1037,6 +1064,7 @@ impl<T: Real> Piece<T> {
                 })
                 .collect(),
             asks: false,
+            arm: OwnArm::default(),
             ..self.clone()
         }
     }
@@ -1240,23 +1268,17 @@ fn form_bounds<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
 
 /// **The arm a factor's crossing is decided over**: the caller's arm
 /// folded with the faces' over the piece, or none where a face's is not
-/// read.
-#[derive(Clone, Copy, Debug)]
+/// read; on a spline chart's row the caller's over the edge, or over the
+/// piece's own stretch.
+#[derive(Clone, Debug)]
 enum CrossingArm<'r, T: Real> {
     Unread,
     Folded(LazyArm<'r, T>, Option<Lever<T>>),
-}
-
-impl<T: Real> CrossingArm<'_, T> {
-    fn get(self) -> Option<Lever<Held<T>>> {
-        match self {
-            Self::Unread => None,
-            Self::Folded(arm, fold) => {
-                let arm = arm.get()?;
-                Some(fold.map_or(arm, |f| arm.min(f.held_read())))
-            }
-        }
-    }
+    Row {
+        arm: LazyArm<'r, T>,
+        stretch: (T, T),
+        own: OwnArm<T>,
+    },
 }
 
 /// **One factor of a piece's margin**, D1's `sin θ · r` with `r` the
@@ -1301,6 +1323,43 @@ impl<'r, T: Real> Factor<'r, T> {
     /// band reads as no lean. The one place it is chosen.
     fn lean_arm(&self) -> crate::ReachBounds<'r, T> {
         self.touching
+    }
+
+    /// **The arm a crossing of sine `x` is levered at.** On a spline chart's
+    /// row the chart's arm over the whole edge, one read for every piece,
+    /// where that decides `x` off zero; else its arm over the piece's own
+    /// stretch, where that does. A chart may bound no arm at one point of an
+    /// edge, as at an apex, where the bend has no bound, and then the edge
+    /// has none, though each piece clear of the point has its own.
+    ///
+    /// Either is a bound from below at every point of the piece, so each
+    /// levers a length the faces part by there, and which of the two decided
+    /// is on no record, as which cut did is not. A piece that reaches the
+    /// apex still reads no crossing: what the crease asks of it is its lean,
+    /// at the reach ([`Self::lean_arm`]).
+    ///
+    /// No arm is longer than the reach, so a sine that the reach does not
+    /// decide asks no arm of its own, and few do.
+    fn arm(&self, x: Held<T>, band: Band) -> Option<Lever<Held<T>>>
+    where
+        T: Decide,
+    {
+        let (arm, stretch, own) = match &self.crossing {
+            CrossingArm::Unread => return None,
+            CrossingArm::Folded(arm, fold) => {
+                let arm = arm.get()?;
+                return Some(fold.map_or(arm, |f| arm.min(f.held_read())));
+            }
+            CrossingArm::Row { arm, stretch, own } => (arm, stretch, own),
+        };
+        let edge = arm.get();
+        let past =
+            |arm: Lever<Held<T>>| aside(|| matches!(crosses(x * arm.length(), band), Ok(true)));
+        if edge.is_some_and(past) || !past(self.touching.below().held_read()) {
+            return edge;
+        }
+        let own = *own.get_or_init(|| arm.over(*stretch));
+        own.filter(|&own| past(own)).or(edge).or(own)
     }
 }
 
@@ -1354,7 +1413,18 @@ fn sine_factor<'r, T: Decide>(
     faces: Option<AlongFaces<'r, T>>,
 ) -> Factor<'r, T> {
     let (crossing, touching) = match faces.map(|faces| faces.over(p)) {
-        None => (CrossingArm::Folded(arms.crossing, None), arms.touching),
+        None => (
+            // A cut that is no one place has no stretch of its own.
+            match p.open {
+                None => CrossingArm::Row {
+                    arm: arms.crossing,
+                    stretch: p.stretch(),
+                    own: Rc::clone(&p.arm),
+                },
+                Some(_) => CrossingArm::Folded(arms.crossing, None),
+            },
+            arms.touching,
+        ),
         Some(None) => (CrossingArm::Unread, arms.touching),
         Some(Some((lo, hi))) => (
             CrossingArm::Folded(arms.crossing, lo),
@@ -1484,11 +1554,11 @@ fn factor_length<T: Decide>(
         NonzeroSign::Positive => positive,
         NonzeroSign::Negative => negative,
     };
+    let x = Held::read(x);
     let arm = f
-        .crossing
-        .get()
+        .arm(x, band)
         .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
-    Ok(Held::read(x) * arm.length())
+    Ok(x * arm.length())
 }
 
 /// Whether a factor is decided off zero with `sign` at its crossing arm:
@@ -2162,7 +2232,7 @@ pub(crate) enum Ends {
 /// crease's side along its first cut. That is read once, on the first cut:
 /// the difference of two halves' coefficients would hold a box's width
 /// twice.
-struct Paced<T> {
+struct Paced<T: Real> {
     piece: Piece<T>,
     rate: Bern<T>,
 }
@@ -5726,9 +5796,10 @@ mod tests {
                 one.held_read()
             };
             let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let over = |_| Some(held);
             let factor = |ends: (f64, f64)| Factor {
                 form: Bern::line(ends.0, ends.1),
-                crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
+                crossing: CrossingArm::Folded(LazyArm::new(&cell, &get, &over), None),
                 touching: crate::ReachBounds::exact(one),
                 vanishing: None,
             };
@@ -5762,13 +5833,14 @@ mod tests {
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
         let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
+        let over = |_| arm;
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(
             [(faces[0], None), (faces[1], None)],
             carrier,
             (c(span.0), c(span.1)),
             ContactArms {
-                crossing: LazyArm::new(&cell, &get),
+                crossing: LazyArm::new(&cell, &get, &over),
                 touching: crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
                     T::one(),
                 )),

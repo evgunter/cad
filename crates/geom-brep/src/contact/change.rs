@@ -226,7 +226,7 @@ fn place<T: Decide>(
 
 /// The end of the edge that the part `num` of the cut `origin` lies beside
 /// ([`ChangeThere::beside`]).
-fn beside<T>(first_cuts: &[Piece<T>], origin: u32, num: u64) -> Option<EdgeEnd> {
+fn beside<T: Real>(first_cuts: &[Piece<T>], origin: u32, num: u64) -> Option<EdgeEnd> {
     let near = 1_u64 << (HALVINGS - u32::from(TURN_DEPTH));
     let last = first_cuts.iter().map(|cut| cut.origin).max();
     if origin == 0 && num <= near {
