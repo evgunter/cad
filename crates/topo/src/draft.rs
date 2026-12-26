@@ -2531,10 +2531,12 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         let mut wall = wall_moving(body, self.walls, cell);
         if let Cell::Edge(edge) = cell {
             let round = |f: &FaceKey| self.wall_of(*f).is_some_and(Wall::is_round);
-            wall = faces.iter().copied().find(round).or(wall);
-            let (from, to) = crate::query::edge_ends(body, edge);
-            // Where a wall is on the edge, the face across is the one.
-            if !faces.iter().any(|f| Some(*f) == wall) {
+            let turned = faces.iter().copied().find(round);
+            wall = turned.or(wall);
+            // A round wall meets a flat across the edge in a curve too. A flat
+            // wall does not, so it is the curved face at an end of the edge.
+            if turned.is_none() {
+                let (from, to) = crate::query::edge_ends(body, edge);
                 for v in [from, to] {
                     faces.extend(body.faces_of_vertex_linked(v));
                 }
