@@ -2908,8 +2908,26 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
+            let read_over = plan.read_over;
             end_derived(plan, on_loop.as_ref(), &moved, band, tol, T::spline_foot())?;
             if turned_over(plan, band)? {
+                if let Some(wider) = past_the_loops_tip(plan, read_over, &moved)
+                    && let Ok(mut again) = planned(plan.edge, &wider)
+                    && again.refused.is_none()
+                    && end_derived(
+                        &mut again,
+                        on_loop.as_ref(),
+                        &moved,
+                        band,
+                        tol,
+                        T::spline_foot(),
+                    )
+                    .is_ok()
+                    && !turned_over(&again, band)?
+                {
+                    *plan = again;
+                    continue;
+                }
                 let at = |v| moved.get(&v).copied();
                 return Err(ReplaceFaceError::MovedCornersPass {
                     edge: plan.edge,
@@ -6634,6 +6652,37 @@ fn inside_its_reading<T: Decide>(
     }
 }
 
+/// **Points twice as far out as the corners of an edge that reads
+/// backward**, from the centre of the ball that its section was read
+/// across; `None` where the section closes on itself or was read across no
+/// ball.
+///
+/// Both corners of an edge that goes most of the way round a thin loop can
+/// stand inside the ball while the tip between them stands past it. The
+/// section then ends at the ball, before the tip and after it, and the arc
+/// that is left joins the corners the other way round. Read across a ball
+/// that holds the tip it is a whole loop, whose arcs [`on_its_turn`] tells
+/// apart. An edge whose corners did pass reads backward there too.
+fn past_the_loops_tip<T: Decide>(
+    plan: &EdgePlan<T>,
+    read_over: Option<geom_brep::ExtentBall<T>>,
+    moved: &BTreeMap<VertexKey, Point3<T>>,
+) -> Option<[Point3<T>; 2]> {
+    let centre = read_over?.center();
+    let open = plan.marched && plan.spec.carrier.period().is_none();
+    open.then(|| landed(plan, moved).map(|at| at + (at - centre)))
+}
+
+/// Where the corners of a boundary edge landed.
+fn landed<T: Decide>(plan: &EdgePlan<T>, moved: &BTreeMap<VertexKey, Point3<T>>) -> [Point3<T>; 2] {
+    [plan.start, plan.end].map(|v| {
+        let Some(&at) = moved.get(&v) else {
+            unreachable!("{v:?} ends a boundary edge, so it moved")
+        };
+        at
+    })
+}
+
 /// **The corners of a derived edge whose section was read short of one of
 /// them**: where they landed, if either stands outside the ball the
 /// section was read across ([`moved_region`]), and `None` where both are
@@ -6658,12 +6707,7 @@ fn past_its_reading<T: Decide>(
     let Some(ball) = plan.read_over else {
         return Ok(None);
     };
-    let corners = [plan.start, plan.end].map(|v| {
-        let Some(&at) = moved.get(&v) else {
-            unreachable!("{v:?} ends a boundary edge, so it moved")
-        };
-        at
-    });
+    let corners = landed(plan, moved);
     for at in corners {
         let inside = Margin::of(ball.radius() - ball.center().distance(at));
         match decide(ReplaceFaceRead::MovedCornerInRegion, inside, band) {

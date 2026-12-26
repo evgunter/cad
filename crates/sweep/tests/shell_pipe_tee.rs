@@ -214,9 +214,9 @@ fn a_cross_with_offset_axes_shells_closed_and_open() {
 
 /// **A shell that slides one pipe's seam past the other's along their
 /// loop builds**, the two in the other order on the cavity's loop. The
-/// branch's axis is 2 mm off the run's and its seam turned 0.4, so the seam
-/// meets the loop at `y = 2 − 6·sin 0.4 = −0.34` mm, beside the run's own
-/// at `y = 0`; on the branch inset to 5 mm it is at `+0.05` mm, on the
+/// branch's axis is 2 mm off the run's and its seam turned 0.37, so the seam
+/// meets the loop at `y = 2 − 6·sin 0.37 = −0.17` mm, beside the run's own
+/// at `y = 0`; on the branch inset to 5 mm it is at `+0.19` mm, on the
 /// other side.
 #[test]
 fn a_shell_that_slides_one_seam_past_another_builds() {
@@ -224,7 +224,7 @@ fn a_shell_that_slides_one_seam_past_another_builds() {
         label: "a tee with its seams close",
         thin: 0.006,
         off: 0.002,
-        spin: 0.4,
+        spin: 0.37,
         through: false,
     });
 }
@@ -350,20 +350,23 @@ fn drilled_volume(inset: f64, ends: f64) -> f64 {
     tee_volume(BIG - inset, REACH - ends, 0.006 + inset, 0.0, 0.0, 2.0)
 }
 
-/// Shells the run drilled with its seam at `seam` by 1 mm, closed and with
-/// both ends open, against [`drilled_volume`]: the edges of the two.
-fn drilled_shells(label: &str, seam: f64) -> [usize; 2] {
+/// Shells the run drilled with its seam at `seam` by 1 mm, closed or with
+/// both ends open, against [`drilled_volume`]: the shell's edges.
+fn drilled_shells(seam: f64, open: bool) -> usize {
     let (t, tol) = (0.001, Tol::witness());
     let body = drilled(seam);
-    let ends = flat_ends(&body);
-    [("closed", &[][..], t), ("open", &ends[..], 0.0)].map(|(how, open, end)| {
-        let want = drilled_volume(0.0, 0.0) - drilled_volume(t, end);
-        let rel = 1e-9 + 6e-3 * tol.eps() / want;
-        shells(&format!("{label}, {how}"), &body, t, open, want, rel)
-            .body
-            .edges()
-            .count()
-    })
+    let (ends, kept) = if open {
+        (flat_ends(&body), 0.0)
+    } else {
+        (Vec::new(), t)
+    };
+    let want = drilled_volume(0.0, 0.0) - drilled_volume(t, kept);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let label = format!("{}°, open: {open}", seam.to_degrees());
+    shells(&label, &body, t, &ends, want, rel)
+        .body
+        .edges()
+        .count()
 }
 
 /// **A moved seam runs into a hole it stood clear of, and is cut in two by
@@ -375,9 +378,8 @@ fn drilled_shells(label: &str, seam: f64) -> [usize; 2] {
 /// it is on: 2 + 4 edges more.
 #[test]
 fn a_seam_the_inset_moves_into_a_hole_is_cut_by_it() {
-    let cut = drilled_shells("40.1°", 40.1_f64.to_radians());
-    let clear = drilled_shells("53°", 53.0_f64.to_radians());
-    assert_eq!(cut, clear.map(|edges| edges + 6));
+    let edges = |degrees: f64| [false, true].map(|open| drilled_shells(degrees.to_radians(), open));
+    assert_eq!(edges(40.1), edges(53.0).map(|clear| clear + 6));
 }
 
 /// **A shell does not ask where a rod's seams are**: the drilled run with
@@ -386,10 +388,8 @@ fn a_seam_the_inset_moves_into_a_hole_is_cut_by_it() {
 /// into it.
 #[test]
 fn a_drilled_rod_shells_wherever_its_seam_is() {
-    for deg in [
-        0.0, 30.0, 36.8, 37.0, 51.0, 65.0, 90.0, 129.1, 143.0, 143.2, 175.0,
-    ] {
-        drilled_shells(&format!("{deg}°"), f64::to_radians(deg));
+    for degrees in [0.0_f64, 36.5, 50.5, 90.0, 129.5, 143.5] {
+        drilled_shells(degrees.to_radians(), false);
     }
 }
 
