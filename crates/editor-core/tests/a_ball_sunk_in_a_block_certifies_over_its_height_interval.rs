@@ -141,12 +141,12 @@ fn a_block_and_a_ball_sunk_in_its_top_meet_and_unite_over_the_balls_height() {
     assert_eq!(certified(Op::Union, shipped), 1, "the two together");
 }
 
-/// Without rule D's closed forms the leaf is refused, so what certifies it
+/// Without rule D's folds of an arcsine and of a direction the leaf is refused, so what certifies it
 /// above is the rule.
 #[test]
 fn a_block_less_a_sunk_ball_is_refused_with_the_closed_forms_off() {
     let without = SymRules {
-        trig_of_atan: false,
+        trig_of_asin: false,
         ..SymbolicDials::default().rules
     };
     assert_eq!(certified(Op::Subtract, without), 0);

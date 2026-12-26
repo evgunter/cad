@@ -250,8 +250,8 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
     let info = sess.atoms.get(atom)?;
     let of = match info.op {
         SymOp::Atan => Inverse::Atan,
-        SymOp::Asin => Inverse::Asin,
-        SymOp::Atan2 => Inverse::Direction,
+        SymOp::Asin if sess.rules.trig_of_asin => Inverse::Asin,
+        SymOp::Atan2 if sess.rules.trig_of_asin => Inverse::Direction,
         _ => return None,
     };
     // `atan2`'s operands are `(Y, X)`.

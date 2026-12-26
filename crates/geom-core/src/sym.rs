@@ -1712,19 +1712,26 @@ pub struct SymRules {
     /// content-hash id like every form, and skipped outright on a form
     /// past the size cap.
     pub early_ab: bool,
-    /// **D — trig of `atan`, `asin` and `atan2`, exact**: a `sin`/`cos` node in the early
+    /// **D — trig of `atan`, exact**: a `sin`/`cos` node in the early
     /// walk whose argument form is `q · atan(X)`, `q` dyadic, rewrites
     /// to its closed form in `X` and the atom `sqrt(1 + X²)` — integer
     /// multiples by angle addition, halves on the positive branch,
     /// which the RANGE of `atan` fixes ([`trig`] carries the argument).
-    /// `q · asin(X)` likewise, over `sqrt(1 − X²)`, and an integer multiple
-    /// of a direction's angle whose length is positive by its form, each
-    /// also as a term of a sum.
     /// Unconditional: no value is read, and a zero reached through it
     /// is a theorem. Nothing folds at any other argument shape. Needs
     /// `early`; the `sqrt` atoms it mints are rule A's shape, so it
     /// pays off with `early_ab`.
     pub trig_of_atan: bool,
+    /// **D's folds of the other two inverses**: `q · asin(X)`, over
+    /// `sqrt(1 − X²)`, and an integer multiple of a direction's angle whose
+    /// length is positive by its form, each also as a term of a sum
+    /// ([`trig`]). Read as a conjunction with [`Self::trig_of_atan`].
+    ///
+    /// A dial of its own because the kept-atom attempts run without it
+    /// ([`SymRetry::kept_atom`]). A closed form is wider than the atom it
+    /// replaces, and there it would be built twice more for each zero that
+    /// no attempt proves.
+    pub trig_of_asin: bool,
     /// **H — ANGLE SUMS, exact** ([`turn`]): in the early walk every
     /// `sin`/`cos` atom is minted over a canonical argument — its
     /// rational-turn part `q·π` split off by angle addition and read
@@ -1890,6 +1897,7 @@ impl SymRules {
             early: true,
             early_ab: true,
             trig_of_atan: true,
+            trig_of_asin: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -1939,6 +1947,7 @@ impl SymRules {
             early: true,
             early_ab: true,
             trig_of_atan: true,
+            trig_of_asin: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -1962,6 +1971,7 @@ impl SymRules {
             early: false,
             early_ab: false,
             trig_of_atan: false,
+            trig_of_asin: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2001,6 +2011,7 @@ impl SymRules {
             pythagoras: false,
             early_ab: false,
             trig_of_atan: false,
+            trig_of_asin: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2182,6 +2193,7 @@ impl SymRules {
             early: self.early && mask.early,
             early_ab: self.early_ab && mask.early_ab,
             trig_of_atan: self.trig_of_atan && mask.trig_of_atan,
+            trig_of_asin: self.trig_of_asin && mask.trig_of_asin,
             angle_sum: self.angle_sum && mask.angle_sum,
             manifest_sign: self.manifest_sign && mask.manifest_sign,
             canonical_root: self.canonical_root && mask.canonical_root,
@@ -2339,8 +2351,11 @@ impl SymRetry {
     ///
     /// The rule-G mask spells rule G's conjunct dials (`abs_square`,
     /// `root_magnitude`, `root_quotient`) shut with it, as every constructor that shuts
-    /// `canonical_root` does, so the attempt it runs is ONE `SymRules`
-    /// value — [`SymRules::without_canonical_root`] on the shipped set.
+    /// `canonical_root` does.
+    ///
+    /// Both shut rule D's folds of an arcsine and of a direction's angle
+    /// ([`SymRules::trig_of_asin`], which carries why). So a zero that needs
+    /// one of those folds and a kept atom together is not proved.
     #[must_use]
     pub const fn kept_atom() -> Self {
         Self {
@@ -2351,10 +2366,12 @@ impl SymRetry {
                     abs_square: false,
                     root_magnitude: false,
                     root_quotient: false,
+                    trig_of_asin: false,
                     ..SymRules::all()
                 }),
                 Some(SymRules {
                     sqrt_square: false,
+                    trig_of_asin: false,
                     ..SymRules::all()
                 }),
             ],

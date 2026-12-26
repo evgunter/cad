@@ -292,6 +292,7 @@ fn symbolic(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
     {
         f
     } else if sess.rules.trig_of_atan
+        && sess.rules.trig_of_asin
         && let Some(f) = by_parts(sess, op, &arg)
     {
         f
