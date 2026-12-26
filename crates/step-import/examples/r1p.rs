@@ -21,6 +21,8 @@ struct Prim {
     add: bool,
     move_lo: bool,
     move_hi: bool,
+    /// Straight sides: `segs` planes at inradius `r`.
+    poly: bool,
 }
 struct Rng(u64);
 impl Rng {
@@ -37,7 +39,7 @@ impl Rng {
 impl Prim {
     fn rod(r: f64, half: f64) -> Self {
         Prim { r, slope: 0.0, lo: -half, hi: half, segs: 2, spin: 0.0, tilt: 0.0, turn: 0.0,
-            shift: Vec3::new(0.0, 0.0, 0.0), add: true, move_lo: true, move_hi: true }
+            shift: Vec3::new(0.0, 0.0, 0.0), add: true, move_lo: true, move_hi: true, poly: false }
     }
     fn m(&self) -> Affine3<f64> {
         let t = |a, b| Affine3::rotation_about_axis(Point3::origin(), a, b);
@@ -56,10 +58,10 @@ impl Prim {
         let raw = if self.segs > 0 {
             assert!(self.slope == 0.0);
             let n = self.segs;
-            let b = (PI / 2.0 / n as f64).tan();
+            let (b, rr) = if self.poly { (0.0, self.r / (PI / n as f64).cos()) } else { ((PI / 2.0 / n as f64).tan(), self.r) };
             let v = (0..n).map(|k| {
                 let a = 2.0 * PI * k as f64 / n as f64;
-                (Point2::new(self.r * a.cos(), self.r * a.sin()), b)
+                (Point2::new(rr * a.cos(), rr * a.sin()), b)
             }).collect();
             prism_at(v, self.lo, self.hi - self.lo, tol)
         } else {
@@ -83,6 +85,12 @@ impl Prim {
     }
     fn holds(&self, p: Point3<f64>) -> bool {
         let (x, y, z) = self.local(p);
+        if self.poly {
+            let n = self.segs;
+            let (c, s) = (self.spin.cos(), self.spin.sin());
+            let (x, y) = (c * x + s * y, -s * x + c * y);
+            return z > self.lo && z < self.hi && (0..n).all(|k| { let a = 2.0 * PI * (k as f64 + 0.5) / n as f64; x * a.cos() + y * a.sin() < self.r });
+        }
         z > self.lo && z < self.hi && x.hypot(y) < self.r - self.slope * z
     }
     fn at(&self, z: f64, ang: f64, out: f64) -> Point3<f64> {
@@ -207,12 +215,15 @@ fn one(b: &AtRestBody<f64>, ps: &[Prim], t: f64, open: &[FaceKey], ends: f64, to
     let ms = at.elapsed().as_millis();
     let r = match r { Ok(r) => r, Err(_) => return ("!!PANIC".into(), None) };
     match r {
-        Err(e) => (format!("REF {} <<{}>>", short(&format!("{e:?}")), if std::env::var("SAY").is_ok() { e.to_string() } else { String::new() }), None),
+        Err(e) => (format!("REF {} op{:?} in{:?} <<{}>>", short(&format!("{e:?}")), cells(b), build(&ps.iter().map(|p| p.inset(t, ends)).collect::<Vec<_>>(), tol).map(|b| cells(&b)), if std::env::var("SAY").is_ok() { e.to_string() } else { String::new() }), None),
         Ok(s) => {
             let inner: Vec<Prim> = ps.iter().map(|p| p.inset(t, ends)).collect();
-            let want = build(&inner, tol).ok().map(|i| vol(b, tol).0 - vol(&i, tol).0);
+            let made = build(&inner, tol).ok();
+            let want = made.as_ref().map(|i| vol(b, tol).0 - vol(i, tol).0);
+            let truth = made.as_ref().map(|i| cells(i));
             let mut rng = Rng(seed ^ 77);
             let j = judge(&s.body, ps, &inner, want, t, tol, &mut rng);
+            let j = match truth { Some(i) if open.is_empty() => { let (o, g) = (cells(b), cells(&s.body)); if (o.0 + i.0, o.1 + i.1, o.2 + i.2) == g { j } else { format!("{j} !!CELLS op{o:?} in{i:?}") } } _ => j };
             let h = norm(&format!("{:?}", s.naming));
             let hb = norm(&format!("{:?}", &*s.body));
             (format!("OK {j} {} n{h:016x} b{hb:016x} [{ms}ms]", origins(&s.naming)), Some(s.body))
@@ -341,29 +352,50 @@ fn main() {
     std::panic::set_hook(Box::new(|i| eprintln!("PANIC {i}")));
     let a: Vec<String> = std::env::args().collect();
     let tol = Tol::witness();
+    if a[1] == "specs" {
+        // id|stages|t|r,slope,lo,hi,segs,spin,tilt,turn,x,y,z,add,move_lo,move_hi,poly;...
+        for line in std::io::stdin().lines() {
+            let line = line.unwrap();
+            let f: Vec<&str> = line.split('|').collect();
+            if f.len() < 4 { continue; }
+            let ps: Vec<Prim> = f[3].split(';').filter(|x| !x.trim().is_empty()).map(|p| {
+                let v: Vec<f64> = p.split(',').map(|x| x.trim().parse().unwrap()).collect();
+                Prim { r: v[0], slope: v[1], lo: v[2], hi: v[3], segs: v[4] as usize, spin: v[5], tilt: v[6], turn: v[7], shift: Vec3::new(v[8], v[9], v[10]),
+                    add: v[11] > 0.5, move_lo: v[12] > 0.5, move_hi: v[13] > 0.5, poly: v[14] > 0.5 }
+            }).collect();
+            body(f[0], "spec", &ps, f[2].trim().parse().unwrap(), f[1], 7, tol);
+        }
+        return;
+    }
     let (kind, seed, from, n, stages) = (&a[1], a[2].parse::<u64>().unwrap(), a[3].parse::<u64>().unwrap(), a[4].parse::<u64>().unwrap(), a.get(5).cloned().unwrap_or("nos".into()));
     for k in from..from + n {
         let mut r = Rng(seed.wrapping_mul(1_000_003).wrapping_add(k * 7919));
         for _ in 0..3 { r.u(); }
         let (ps, t) = made(kind, &mut r);
         let id = format!("{kind}/{seed}/{k}");
+        body(&id, kind, &ps, t, &stages, k, tol);
+    }
+}
+fn body(id: &str, kind: &str, ps: &[Prim], t: f64, stages: &str, k: u64, tol: Tol) {
+    {
         if stages.contains('d') { println!("{id} DESC t={t} {ps:?}"); }
-        let b = match build(&ps, tol) { Ok(b) => b, Err(e) => { println!("{id} NOBODY {e}"); continue } };
+        let b = match build(ps, tol) { Ok(b) => b, Err(e) => { println!("{id} NOBODY {e}"); return } };
         let mut kept = None;
         if stages.contains('n') {
-            let (s, g) = one(&b, &ps, t, &[], t, tol, k);
+            let (s, g) = one(&b, ps, t, &[], t, tol, k);
             println!("{id} native t={t:.6} {:?} {s}", cells(&b));
+            if stages.contains('g') { if let Some(g) = &g { for (e, r) in g.edges() { let c = g.get_curve_geom(r.curve).and_then(topo::CurveGeom::certified).unwrap(); let (a, z) = c.params(); let c = c.carrier(); println!("{id}   edge {e:?} {:?} {:?} {:?}", c.eval(a), c.eval((a + z) / 2.0), c.eval(z)); } } }
             kept = g;
         }
         if stages.contains('o') {
             let ends = flat(&b);
             let outer: Vec<FaceKey> = ends;
-            if kind != "blind" { let (s, _) = one(&b, &ps, t, &outer, 0.0, tol, k); println!("{id} open {s}"); }
+            if kind != "blind" { let (s, _) = one(&b, ps, t, &outer, 0.0, tol, k); println!("{id} open {s}"); }
         }
         if stages.contains('s') {
             match read_back(&b, tol) {
                 Err(e) => println!("{id} step {e}"),
-                Ok(b2) => { let (s, _) = one(&b2, &ps, t, &[], t, tol, k); println!("{id} step {:?} {s}", cells(&b2)); }
+                Ok(b2) => { let (s, _) = one(&b2, ps, t, &[], t, tol, k); println!("{id} step {:?} {s}", cells(&b2)); }
             }
         }
         if let (true, Some(g)) = (stages.contains('p'), kept) {
