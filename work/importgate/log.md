@@ -237,3 +237,12 @@
 - 2026-12-26 — **The shared-curves unit is built on `importgate/coaxial-blends`**, restarted from main after PR 10471 merges: its session may push to that branch alone. The permission for a program's prefix (`memories/orchestration-model.md`) is given to the orchestrator, and I do not pass it on.
 - 2026-12-26 — **PR 11606 merged** on my own read: main's red bulb at 1e-6. PR 10556 made the validator read a spline edge against itself, and the scene's neck was 1e-5 m wide, on the band's very edge at that ε, so the reading was right and the scene had to change (now 2e-5 m; nine rows green at the three ε). Its row comes in with PR 11562 and is closed then. **Lost:** no import row holds a neck in band.
 - 2026-12-26 — **Dispatched: `near-equal-rods`** (P1, a regression) to the same lane, cause first. PR 11408's fixes began only at 13:40Z: its lane was in long builds and had not read my messages.
+
+**2026-12-26, rods of nearly one radius.** The regression is PR 10536's
+(bisected). Import asks that the printed curve be within ε_in of the curve
+it marched, and where two walls cross at a small angle two curves can each
+be on both walls and stand many ε apart (0.4999 against 0.5: 8 ε; 0.4999999:
+100 ε). `geom-brep/README.md` places an edge by its distance from its
+surfaces (approved by Ev, PR 9975), so the question is wrong and the cure is
+a repair: near both walls, one branch in its tube, and the marched curve
+proved to be that branch. Dispatched. Tier: single, full.
