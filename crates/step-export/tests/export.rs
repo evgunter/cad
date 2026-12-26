@@ -483,6 +483,10 @@ fn a_reachable_refusal_says_what_to_do() {
             face: topo::FaceKey::default(),
             kind: "approx",
         },
+        StepExportError::UnsupportedCurve {
+            edge: topo::EdgeKey::default(),
+            kind: "spiric: export tolerance not met",
+        },
     ] {
         let text = refusal.render(geom_brep::recourse::Reading::AtRest);
         assert!(text.contains(". Recourse: "), "{text}");
