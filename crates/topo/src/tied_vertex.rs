@@ -1111,7 +1111,8 @@ fn crossed_by<T: Decide>(
             band,
         );
         match off {
-            Ok(s @ (Sign::Positive | Sign::Negative)) if s != side => Some(g),
+            // MUTANT m6: no face of the edge ever crosses.
+            Ok(s @ (Sign::Positive | Sign::Negative)) if s != side && s == side => Some(g),
             _ => None,
         }
     })
