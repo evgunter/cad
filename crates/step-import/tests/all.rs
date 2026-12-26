@@ -87,6 +87,8 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_ruled_vase_comes_back.rs"]
+mod a_ruled_vase_comes_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -103,6 +105,10 @@ mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
+#[path = "a_swept_bar_round_trips.rs"]
+mod a_swept_bar_round_trips;
+#[path = "a_turned_seam_round_trips.rs"]
+mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
@@ -111,8 +117,12 @@ mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
+#[path = "an_imported_solid_resting_on_itself_is_parted.rs"]
+mod an_imported_solid_resting_on_itself_is_parted;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
+#[path = "an_offset_carries_an_imported_record.rs"]
+mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
 #[path = "cert1_r1_import_probes.rs"]
@@ -127,6 +137,8 @@ mod corpus_fold;
 mod curve_promotion_report;
 #[path = "cusp_round_trip.rs"]
 mod cusp_round_trip;
+#[path = "each_length_is_read_in_its_own_contexts_unit.rs"]
+mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
 #[path = "freecad.rs"]

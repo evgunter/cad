@@ -60,6 +60,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod apart;
 mod arcs_run;
 mod beside;
 mod kind;
@@ -72,7 +73,8 @@ pub(crate) mod tangent;
 mod walk;
 mod whole;
 
-pub use beside::{BesideRead, apart_past_ends};
+pub use apart::PartsUnread;
+pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
@@ -87,7 +89,7 @@ pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootGap, RootPlace, RootUnplaced, Span,
     SpanEnd, SpanRefusal, place_nearest,
 };
-pub use tangent::placed;
+pub use tangent::{beside_a_touch, placed};
 pub use walk::PairWalkRead;
 pub use whole::{at_an_angle, carriers_meet};
 
@@ -217,6 +219,12 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
     }
 }
 
+/// Whether [`meet`] reads `a` and `b` by the walk ([`Method::Walk`]).
+pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
+    let [a, b] = [a, b].map(|span| span.carrier().kind());
+    matches!(method(a, b), Method::Walk)
+}
+
 /// A meeting at a point, a crossing or a touch: a point of both spans,
 /// and where it sits on each. A shared run, the other kind of meeting,
 /// is [`Meetings::shared`].
@@ -271,7 +279,8 @@ impl<T: geom_core::Real> Meeting<T> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the spans are one curve: over both whole spans where
+    /// `Some` where the spans are one curve, which does not say that they meet
+    /// ([`Self::meets`]): over both whole spans where
     /// the pose read the carriers so ([`Pose::Coincident`]), or over the
     /// run and no farther, where two lines are within the zero of each
     /// other all along their overlap ([`Pose::Run`]) or the walk read two
@@ -1229,6 +1238,15 @@ impl<T: geom_core::Real> Meetings<T> {
     pub fn shares_a_run(&self) -> bool {
         a_run(self.shared, &self.points)
     }
+
+    /// **Whether the spans have a point in common**, as far as is decided: an
+    /// end left open beside a run ([`Self::undecided`]) can be another. That
+    /// they are one curve does not say so ([`Self::shared`]): two arcs of one
+    /// circle can stand apart. A run has a point of it listed.
+    #[must_use]
+    pub fn meets(&self) -> bool {
+        !self.points.is_empty() || !self.beside.is_empty()
+    }
 }
 
 /// A meeting's two sides: where its point sits on each span.
@@ -1330,7 +1348,7 @@ impl CandidateRead {
 /// ([`Pair::gap`], `MeetRead::PairGap`), and each parameter's place on its span,
 /// read once at the stop (`places`, [`PlaceRead`]). A gap in the band is
 /// a meeting, its side on each span the parameter's place: inside, on the
-/// branch about the span's middle with the gap's margin, or at an end; a
+/// turn about the span's middle with the gap's margin, or at an end; a
 /// parameter past its span is off it. A gap decided positive is no meeting
 /// at the pair. The places' records are spliced where the outcome rests on
 /// them (a gap in the band) and superseded where it does not, so no
@@ -1363,7 +1381,7 @@ fn pair_both<T: Decide>(
     let side = |span: &Span<'_, T>, t: T, place: Result<Place, Indeterminate>| {
         Ok(match place? {
             Place::Inside => Some(Hit::On {
-                t: span.branch(t),
+                t: span.turn_about_middle(t),
                 margin,
             }),
             Place::End(which) => Some(Hit::End(which)),
@@ -1456,10 +1474,10 @@ impl<T: Decide> Found<T> {
         T: geom::StoresFoot,
     {
         // The gap is between the places a meeting reports, on each span's
-        // branch: moving a parameter by a turn rounds, at a carrier's size.
+        // own turn: moving a parameter by a turn rounds, at a carrier's size.
         // A place against the ends is the arm's own parameter's, whose turn
-        // is read there ([`Span::branch`]).
-        let pair = Pair::of(a, b, (a.branch(c.ta), b.branch(c.tb)));
+        // is read there ([`Span::turn_about_middle`]).
+        let pair = Pair::of(a, b, (a.turn_about_middle(c.ta), b.turn_about_middle(c.tb)));
         let read = || {
             let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
             if [&places.0, &places.1]
@@ -1562,9 +1580,12 @@ impl<T: Decide> Found<T> {
                 return;
             }
         };
+        // Its zero and its negative sign are one answer, that the window may
+        // hold a meeting, so no proof of a zero is asked. An undecided floor
+        // is asked in full: a refusal quotes it ([`window_off`]).
         let floor = geom_core::k_stats::decide_reported(
             EdgePairPose::Closest,
-            geom_core::Margin::of(bound.floor),
+            geom_core::Margin::of(bound.floor).zero_as_read(),
             band,
         );
         if matches!(
@@ -2179,14 +2200,23 @@ fn before<T: Decide>(s: T, t: T) -> bool {
     compare(MeetRead::Order, s, t) == Some(geom_core::Sign::Negative)
 }
 
-/// [`geom_core::k_stats::param_order`], `None` where an enclosure
-/// straddles.
+/// [`geom_core::k_stats::param_order`]'s question, `None` where an
+/// enclosure straddles ([`told`]).
 pub fn compare<N: geom_core::decision::Names, T: Decide>(
     name: N,
     s: T,
     t: T,
 ) -> Option<geom_core::Sign> {
-    geom_core::k_stats::param_order(name, s, t).ok()
+    told(name, geom_core::Margin::of(s - t))
+}
+
+/// A margin's sign read exactly ([`geom_core::k_stats::prove`]), `None`
+/// where it is not decided: its readers have a longer way for that.
+fn told<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+    name: N,
+    margin: geom_core::Margin<T, A>,
+) -> Option<geom_core::Sign> {
+    geom_core::k_stats::prove(name, margin).ok()
 }
 
 impl From<geom::CarrierRefusal> for MeetFault {

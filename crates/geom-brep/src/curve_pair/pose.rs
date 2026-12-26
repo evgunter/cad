@@ -291,7 +291,7 @@
 //! **Where the pair's ends met already, the stage is not read**, since no
 //! bound can reach `e`. So two spans that share an end still escalate on a
 //! near touch of their carriers that neither holds. *Not yet*:
-//! `work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`.
+//! `work/cpair/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`.
 //!
 //! # A first harmonic's roots, and a double root
 //!
@@ -668,7 +668,7 @@
 //! **Held to the spans.** The polish is held to the two spans
 //! ([`super::polish::pair_held`]; an endless span holds nothing), as the
 //! walk's is, from the crossing and its foot each put on the turn about
-//! its span's middle ([`Span::branch`]), so a hold clamps a parameter
+//! its span's middle ([`Span::turn_about_middle`]), so a hold clamps a parameter
 //! into its own span and not a turn away from it. **A whole turn holds
 //! nothing either** ([`Span::search_run`]): its seam is where its two ends
 //! meet, and the crossing can stand across it from the start. The start is
@@ -1933,9 +1933,11 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         // Every point within `ℓ` of the start is at least `clear − ℓ`
         // from the second carrier: a lower bound on a distance, so read
         // no less than zero. A clamped zero records Zero though it says
-        // only that no floor is known; nothing here reads a Zero.
+        // only that no floor is known; nothing here reads a Zero, and at
+        // `Sym` no proof of it is asked.
         let floor = (self.clear - self.reach).max(T::zero());
-        if decide(EdgePairPose::Clear, Margin::of(floor), band) == Ok(Sign::Positive) {
+        if decide(EdgePairPose::Clear, Margin::of(floor).zero_as_read(), band) == Ok(Sign::Positive)
+        {
             return Ok(None);
         }
         let two = T::from_f64(2.0);
@@ -1943,7 +1945,10 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         let region = (self.reach + e) * two;
         // The start on the turn about each span's middle, so a hold
         // clamps a parameter to its own span, not a turn away from it.
-        let (s0, t0) = (self.span_a.branch(s0), self.span_b.branch(t0));
+        let (s0, t0) = (
+            self.span_a.turn_about_middle(s0),
+            self.span_b.turn_about_middle(t0),
+        );
         // Every pair of the window within the band's escalation has its
         // first point within `ℓ` of the crossing along the first carrier,
         // and its second within the escalation of that: both within
@@ -3245,7 +3250,7 @@ enum Coplanar {
 /// ([`nearer_by_belly`]'s docs); on a near-coplanar pair, whose swing is
 /// about that parting, a pair of extremes from the two models is off by
 /// as much as the swing, and its roots with it
-/// (`work/conic/a-conics-belly-and-height-read-two-models-at-f64.md`).
+/// (`work/curve/a-conics-belly-and-height-read-two-models-at-f64.md`).
 struct Over<T: geom_core::Real> {
     h: ConicPoly<T>,
     level: T,
@@ -3319,7 +3324,7 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
     // A parameter's point, held to the span.
     let held = |s: &Span<'_, T>, t: T| {
         let (t0, t1) = s.params();
-        let t = s.branch(t);
+        let t = s.turn_about_middle(t);
         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
     };
     let beside = ends.iter().map(|c| held(b, c.tb) - held(a, c.ta));
@@ -3337,7 +3342,9 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
 /// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
 /// [`apart_bounds`] decided past the band, the one `SpanClear` reading on
 /// the log. Any other reading says nothing and leaves nothing there, and
-/// the carriers' readings answer.
+/// the carriers' readings answer. So at `Sym` no proof of a zero gap is asked
+/// ([`Margin::zero_as_read`]), which would expand both covers to show that
+/// the stage has nothing to say.
 pub(super) fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),
@@ -3346,8 +3353,12 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 ) -> bool {
     apart_bounds(a, b, ends).into_iter().any(|gap| {
         first_road(Sign::Positive, || {
-            decide(EdgePairPose::SpanClear, Margin::of(gap), band)
-                .map_err(geom_core::Escalation::erased)
+            decide(
+                EdgePairPose::SpanClear,
+                Margin::of(gap).zero_as_read(),
+                band,
+            )
+            .map_err(geom_core::Escalation::erased)
         })
     })
 }
@@ -3745,7 +3756,7 @@ pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
 /// one plane.
 #[expect(
     clippy::disallowed_methods,
-    reason = "two circles' centres, which circles store: a circle's datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "two circles' centres, which circles store: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn coplanar_circles<T: Decide>(
     ka: &dyn Conic<T>,
@@ -3986,7 +3997,7 @@ fn coplanar_ellipses<T: Decide>(
 /// `0.36(K − 1)ε`, at any K. A reader turns `F` into a length through its
 /// gradient or through `D ≤ L·|F|`, which is loose by the factor that
 /// scales its rounding
-/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+/// (`work/curve/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 /// A reading over a piece takes the jet at its middle and
 /// [`Level::fourth`] for Taylor's remainder, a bound that needs no
 /// precision.

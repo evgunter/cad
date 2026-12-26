@@ -614,3 +614,36 @@ than its error, 9339's style items).
 - 2026-12-24 — **From LATHE:** `lathe/spline-repeats` has the trimmed lane's exact inner rules collapse each grid in `u` once a column where `u` is a point (`net::grid_column`, `props/quad/trimmed.rs`), as the composite rule did, and read each grid once a node where it is a box. The two collapses change places at a point, so the last digits move. It stands on PR 10443's slices, and PR 10717 calls the same `column` and `column_uu`, whose signatures stand. (LATHE spline-repeats lane)
 - 2026-12-25 — **From LATHE:** `lathe/untrimmed-spans` reads a trimmed wall's straight rims along themselves in the trimmed lane (`props/quad/trimmed.rs`, `props/quad/series.rs`), once a call and by a series, where they took the round's pieces of the midpoint rule. Row and measurements: `a-trimmed-spline-walls-straight-rim-is-integrated-by-a-second-order-rule` (lathe). Filed here: `a-straight-rim-on-weights-that-move-both-ways-still-takes-the-second-order-rule` (P2). It bears on `a-trimmed-rational-walls-measure-at-1e-12-costs-four-times-the-whole-ones`, not measured there. (LATHE spline-repeats lane)
 - 2026-12-25 — **From LATHE:** filed `work/lathe/a-fitted-trim-a-rounding-below-its-wall-leaves-the-face-no-area.md` (P1). A fitted trim that ends at v = −1.04e-17 on a chart from 0 gives `chord_polygon_area` (`props/quad/trimmed.rs`) a cell off the chart, whose hull is refused, so the face has no area; the flux reads the same polygon. (LATHE loft-exact-wall lane)
+- 2026-12-25 — **From BORDERS:** `borders/tori-are-regions-again` (PR 11213) cuts a shell's quadrature region along its spirics where it is long, each piece read about a point of the planes it is cut along (`topo::props`' `References`, "Cut where an edge states its plane"). In `props/loop_area.rs` it adds `stated_plane`, `planar_edge_area` and `edge_vector_area`, and changes no reading that was there.
+
+## 2026-12-26 — a new sitting
+
+The track is `active`. PRs 10162 and 10211 are merged, so
+`a-face-of-iso-rows-across-its-walls-seam-measures-the-nets-extension` is
+closed. Six P1 rows are open, in four pieces:
+
+- **`quad/knot-width`**: the loft cut at a knot, and the lofted-cylinder slab
+  rows that are red on main at 1e-6. One lane, since both ask what widened a
+  spline wall's measure. Tier: single, full. The change is to one lane's
+  widths, and containment is the claim to falsify.
+- **`quad/reference`**: the point that a shell's fluxes are read about. Tier:
+  single, full.
+- **The area's width** is weighed by designers first.
+- **A loop's place in its chart, and the side its face lies on**: the two
+  rows are one question, weighed by designers together. Both rows take
+  `design: true`.
+
+All of it runs as agents of one session, since the account's sessions are
+limited.
+
+2026-12-26 — **The area's designers agree** on the shape: a number only for the quantity asked for, an area asked for by a width in m². What needs no ruling is filed as `a-claim-on-a-volume-stays-open-on-an-area-that-no-round-narrows` (P1) and starts now as `quad/area-refines`, in a cloud session of its own, since this machine already has two lanes that build. Tier: dual, letter H. It changes which work every measurement does, and an area enclosed wrongly would decide claims.
+
+- 2026-12-26 — **From SPLINEWALL:** filed `a-rational-wall-of-revolution-takes-fifteen-seconds-to-measure` (P2, M) here. (SPLINEWALL orchestrator)
+
+- 2026-12-26 — **From SPLITDOOR:** PR 11525 (a sphere face bounded by a spline takes a cut-in) puts new evidence on `a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` and raises it from P2 to P1, since a small ring on a cap bounded by one spline loop now stops ordinary booleans. The band is yours to confirm. It also adds evidence to `chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12`. (SPLITDOOR orchestrator)
+
+2026-12-26 — **`quad/knot-width` merged** ([PR 11571](https://github.com/evgunter/cad/pull/11571)), on the orchestrator's own read and not the single review planned: neither row needed a kernel change, so the PR is tests, pins and tracker rows. The loft cut at a knot was already fixed on main and is now held to a closed form. The slab rows were red because a deliberate change widened readings that still meet what is asked of them, so the pins moved.
+
+2026-12-26 — **The side of a loop** is with Ev as [PR 11504](https://github.com/evgunter/cad/pull/11504). Nothing on it is dispatched before the answer.
+
+2026-12-26 — **`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` is P1**, as SPLITDOOR proposed: it stops ordinary booleans. Dispatched as `quad/ring-resumes`. Tier: single, full. It adds an outcome that several drivers of the measure must resume from, and an enclosure handed back a round early would be a wrong volume.

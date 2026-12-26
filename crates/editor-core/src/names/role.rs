@@ -1350,6 +1350,18 @@ pub(crate) fn is_fold_side(read: VarId) -> bool {
     read == FOLD_A || read == FOLD_B
 }
 
+/// The crease past a [`RoleSeg::Turn`]: before it, the edge is the
+/// other.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum EdgeTurnTo {
+    /// Its two faces meet at a convex corner past it.
+    Convex,
+    /// At a concave one.
+    Concave,
+}
+
 /// One op-typed role segment (N1; closed enum, spec D2). Grouped by
 /// op; each group versions with its op's contract.
 #[derive(
@@ -1425,6 +1437,14 @@ pub enum RoleSeg {
     /// one does. Where several sections have a piece that does, it is the
     /// one of the least id.
     AtFacing(SectionId, LoftFacing),
+    /// **The vertex where a loft's edge ends because the way its two
+    /// faces meet changes** (DESIGN `[topology.conventions]`), composed
+    /// after every segment that names the whole edge: which way the edge
+    /// turns there, a seam's from the first section on and a rim's or an
+    /// interior section's edge's the way its loop is walked. The edge's
+    /// pieces are named by their ends ([`Qualifier::Ends`]), as any
+    /// edge's are.
+    Turn(EdgeTurnTo),
     /// **One leg's piece of a path sweep entity**, composed after the
     /// extrude role that names the whole along the path:
     /// `[Lateral(..), Leg(k)]` the wall leg `k` sweeps, and
@@ -2151,6 +2171,7 @@ macro_rules! inert_seg {
             | $crate::names::RoleSeg::SectionFace
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
     };
@@ -2191,6 +2212,86 @@ macro_rules! strut_seg {
     () => {
         $crate::names::RoleSeg::AtStrut(_)
     };
+}
+
+impl RoleSeg {
+    /// **Whether this segment says which PIECE a name is**: a part of the
+    /// same thing that the segments before it name, of its kind and in its
+    /// role (`names/README.md`, N1). A name pattern may leave it out
+    /// ([`NamePat`](super::NamePat)'s `path`).
+    ///
+    /// - A joint, a strut's end and a turn are where a part ends, and no
+    ///   part. `names::words`' `cuts` asks the wider question, whether a
+    ///   segment is *said* of the whole before it, and so takes them in.
+    /// - Every wall and strut of a path sweep says its [`RoleSeg::Leg`], so
+    ///   there is no whole beside it, and a pattern that leaves the leg out
+    ///   finds none of them rather than some.
+    /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
+    ///   whole one
+    ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    ///
+    /// Exhaustive, so that a new variant answers here.
+    pub(crate) fn is_piece(&self) -> bool {
+        match self {
+            Self::SubArc(_) | Self::Between(..) => true,
+            Self::OutputBody
+            | Self::Cap(..)
+            | Self::Lateral(..)
+            | Self::RimEdge(..)
+            | Self::LateralEdge(..)
+            | Self::CapVertex(..)
+            | Self::LoftWall(..)
+            | Self::LoftSeam(..)
+            | Self::LoftSectionEdge(..)
+            | Self::LoftSectionVertex(..)
+            | Self::SubArcJoint(..)
+            | Self::AtStrut(..)
+            | Self::AtFacing(..)
+            | Self::Turn(..)
+            | Self::Leg(..)
+            | Self::LegJoint(..)
+            | Self::Band(..)
+            | Self::BandRim(..)
+            | Self::Meridian(..)
+            | Self::MeridianVertex(..)
+            | Self::RevolveCap(..)
+            | Self::Pole(..)
+            | Self::AxisEdge(..)
+            | Self::From { .. }
+            | Self::Seam { .. }
+            | Self::Crossing { .. }
+            | Self::EdgeCrossing(..)
+            | Self::Merged(..)
+            | Self::Fragment(..)
+            | Self::SplitBody
+            | Self::SectionFace
+            | Self::SectionEdge { .. }
+            | Self::SplitFragment { .. }
+            | Self::CrossingVertex { .. }
+            | Self::OnToolVertex { .. }
+            | Self::BlendFace(..)
+            | Self::CornerFace(..)
+            | Self::TrimEdge { .. }
+            | Self::FootVertex { .. }
+            | Self::EndArc { .. }
+            | Self::Mitre { .. }
+            | Self::TurnFoot { .. }
+            | Self::BandFace(..)
+            | Self::BandTrim { .. }
+            | Self::BandFoot(..)
+            | Self::BandCross { .. }
+            | Self::BandCut(..)
+            | Self::BandSection { .. }
+            | Self::BandSlit { .. }
+            | Self::Inner(..)
+            | Self::Rim(..)
+            | Self::HoleRim { .. }
+            | Self::Member { .. }
+            | Self::HostFoot { .. }
+            | Self::ConventionalVertex(..)
+            | Self::Copy(..) => false,
+        }
+    }
 }
 
 pub(crate) use inert_seg;
@@ -3036,6 +3137,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::AtStrut(_)
             | $crate::names::RoleSeg::Between(..)
             | $crate::names::RoleSeg::AtFacing(..)

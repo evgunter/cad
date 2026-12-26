@@ -557,6 +557,20 @@ geom_core::decisions! {
         WedgeBend,
         /// That side read at its arm's two bounds disagrees.
         WedgeBendStraddle,
+        /// Which side of the cut that made a face a ring falls on, asked of
+        /// the ring's vertices together.
+        RingSide,
+    }
+}
+
+geom_core::decisions! {
+    /// Which side of the split plane what no section touches is on.
+    pub enum SplitFinishRead {
+        /// Which side the edge's middle is on.
+        EdgeSide,
+        /// Which side of the plane a shell that no section touches lies on,
+        /// asked of its vertices and curved edges together.
+        ShellSide,
     }
 }
 
@@ -607,6 +621,9 @@ geom_core::decisions! {
         PartingOnePoint,
         /// The order's two bounds disagree.
         PartingStraddle,
+        /// An edge on a face's surface lies in the face, asked of every piece
+        /// of it together.
+        EdgeInFace,
     }
 }
 

@@ -1,37 +1,33 @@
 # CPAIR — the plan
 
-The curve-pair reader's residue: the poses `geom_brep::curve_pair::meet`
-still refuses, the meters that lever by a span, and the spline edges it
-cannot bound.
+Present state only. The story is in `log.md`, and the rows' live state is
+in their files.
 
-Opened 2026-10-18 by FUSE's close (`work/README.md`, "A closed
-program's directory is deleted"; `docs/doc-ledger/fuse-leaves-the-tracker.md`).
-The rows of the opening slate refuse typed. Of those filed since, `a-pose-reports-a-meeting-past-the-span-end-it-reads-it-on` holds a known wrong answer, a meeting invented within the band's gap.
+## The P1 slate
 
-## The slate
+| row | cost | waits on |
+|---|---|---|
+| `the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band` | M | nothing |
+| `check-9-reads-ring-against-outer-through-the-plane-instance` | H | the first row |
+| `the-census-reads-one-plane-records-pairs-through-the-plane-instance` | H | the first row |
+| `both-planar-ray-walks-share-one-driver-beside-the-reader` | H | OVOID's `the-seg-differential-agrees-with-the-plane-instance` |
+| `check-9-arm-5-is-a-second-copy-of-seg-planar-edge-pair-intersector` | H | closes with check 9's unit and OVOID's `profile-validation-reads-its-pairs-through-the-plane-instance` |
 
-**28 budget points** of dispatchable work against a ceiling of 30
-(the unpriced row charged 2.5), with the rows filed since the cut that
-the table below does not list.
+Check 9's unit and the census's run at once: neither reads what the other
+changes. Check 9's own row holds its dropped one-circle escalation and
+`lines_meet`'s in-band side read before its collinear arm, and the ray
+walks' holds the profile's copy of the walk's exhaustion.
 
-| pri | item | cost | title |
-|---|---|---|---|
-| P2 | `two-coplanar-ellipses-have-no-meeting-method` | M | two coplanar conics that touch refuse `Unsettled::Tangency` (the first bullet is built; the touch is the scope) |
-| P2 | `curve-pair-polish-meters-refuse-shallow-meetings` | M | the polish meters refuse curves crossing in nearly parallel planes and below the basin floor |
-| — | `the-polish-basin-meter-levers-by-the-lines-own-span` | — | the basin meter levers by the line's own span reach, so a split line can refuse where the whole decides |
-| P3 | `a-same-side-touch-pose-escalates-the-curve-pair-extreme-at-1e-12` | M | a slow-set same-side touch row is red at ε 1e-12 on `curve_pair_pose_extreme` |
-| P3 | `the-census-spline-speed-floor-refuses-whole-arcs` | M | the census's whole-span spline speed floor refuses a regular rational arc |
-| P3 | `a-stretch-read-along-the-second-span-has-no-row-of-its-own` | M | the stretch reading along the second span has no row only it decides |
-| P3 | `curve-pair-harmonic-with-both-extremes-in-band-refuses-tangency` | E | a first harmonic with both extremes in band refuses `Tangency` |
-| P3 | `curve-pair-line-beside-a-thin-conic-is-unsupported` | E | a line in a conic's plane refuses when the conic is as thin as the band |
+## After it, at P2
 
-## Order
+`a-pose-reports-a-meeting-past-the-span-end-it-reads-it-on` first: it has
+two poses on which `meet` answers where C5 says that it refuses.
+`curve-pair-polish-meters-refuse-shallow-meetings` and
+`the-polish-basin-meter-levers-by-the-lines-own-span` are on one meter, so
+they are one unit.
 
-By band. The two P2 rows first: the coplanar touch changes
-`half_angle::certified_subdivision`'s contract, which topo's ellipse ×
-torus, circle × torus, conic × quadric and ruling doors share (the row
-says so), so it wants a designer pass before a lane. The polish-basin
-lever sits on the same `Polish` meter as the shallow-meeting row and is
-cheapest taken with it; band and price it when it is picked up. Then
-the P3 rows; the two E rows can ride with whichever unit next opens
-`pose.rs`.
+## Before any dispatch
+
+Several programs have open PRs in `curve_pair` at once (BOXFINISH, OVOID,
+SHELL, ATTEMPTS, SPLICE). Look at the open PRs for a claim, since one made
+on a branch does not show on the board.

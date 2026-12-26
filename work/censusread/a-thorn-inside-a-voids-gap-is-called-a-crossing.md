@@ -56,3 +56,19 @@ Ask `reaches` before the remainder is read, and refuse `InBand` where a
 horn's ray lies on a pair's closed wedge. That changes what a crossing
 rests on: the true crossings among these are then refused too, unless the
 thorn is read against the two sheets one order down.
+
+## Read 2026-12-26 (nothing run)
+
+Still so on main: `rest::lensed` (`crates/topo/src/link.rs`) returns any
+remainder verdict that is not `Rest` before the loop over the lenses that
+computes `reaches`.
+
+- `reaches` uses only the wedge, `sectors[j]` and the horns that are no caps
+  of that lens, and nothing from the remainder. So it can be asked first
+  without other change. `crowded`, beside it, uses none of the remainder
+  either; `around` does.
+- Asked first and returned as `InBand`, it would also come before
+  `crosses_in_ball` of the other lenses in the same link, so a crossing found
+  there would turn into a refusal too, beyond the thorn cases named above.
+  Holding the note and returning it only where the remainder's verdict is
+  `Crossing` would leave those alone.

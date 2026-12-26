@@ -31,11 +31,11 @@
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
 
-use geom_brep::LeverRung;
 use geom_brep::recourse::{
     LeverOnly, Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized,
 };
-use geom_core::Indeterminate;
+use geom_brep::{LeverEscalation, LeverRung};
+use geom_core::{Band, Indeterminate};
 
 use crate::Escalation;
 use crate::boolean::ContainDecision;
@@ -444,19 +444,35 @@ impl<T: crate::props::AtRestPolicy> super::GluedPairs<T> {
         question: Coincide,
         admitted: &[GlueClass],
     ) -> DeclarationRead {
-        if let Some(class) = pairs
+        let settling = || {
+            admitted
+                .iter()
+                .copied()
+                .find(|&class| question.settled_by(class))
+                .map(|class| DeclarationRead::Settles(Settling { class, question }))
+        };
+        match self.declared_read(pairs) {
+            DeclarationRead::Moot => settling().unwrap_or(DeclarationRead::Moot),
+            read => read,
+        }
+    }
+
+    /// [`Self::read`] at a door that admits no class: the first declared
+    /// pair's class, or nothing. No declaration settles a question there,
+    /// so what it read is one for every question, and the site names none.
+    pub(super) fn declared_read(
+        &self,
+        pairs: &[(
+            super::Operand,
+            crate::entity::FaceKey,
+            super::Operand,
+            crate::entity::FaceKey,
+        )],
+    ) -> DeclarationRead {
+        pairs
             .iter()
             .find_map(|&(o1, f1, o2, f2)| self.class_of(o1, f1, o2, f2))
-        {
-            return DeclarationRead::Spent(class);
-        }
-        admitted
-            .iter()
-            .copied()
-            .find(|&class| question.settled_by(class))
-            .map_or(DeclarationRead::Moot, |class| {
-                DeclarationRead::Settles(Settling { class, question })
-            })
+            .map_or(DeclarationRead::Moot, DeclarationRead::Spent)
     }
 }
 
@@ -1060,10 +1076,7 @@ pub(crate) const EXTENT_LEVER: &str =
 
 /// The Boolean's refusal of a loop whose turn is not read.
 pub(super) fn loop_turn_refused(unread: crate::LoopTurnUnread) -> super::BooleanError {
-    super::BooleanError::Escalated {
-        decision: BooleanDecision::LoopTurn(unread.why),
-        diag: unread.gap,
-    }
+    AskedReading::new(BooleanDecision::LoopTurn(unread.why), unread.gap).raise()
 }
 
 /// **Which of the kernel's own checks escalated**
@@ -1356,6 +1369,1155 @@ pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
 pub(super) trait MarginQuestion: core::ops::Deref<Target = Indeterminate> {
     /// The coincidence the margin is raised under.
     fn coincidence(&self) -> Coincide;
+}
+
+/// **A question and the undecided reading it is asked of**, as
+/// [`BooleanError::Escalated`](super::BooleanError::Escalated) and
+/// [`BooleanError::CurvedPierceEscalated`](super::BooleanError::CurvedPierceEscalated)
+/// hold it. Only the maps of this module pair the two, each a total function of what a lower door or a pass
+/// of the Boolean refused with, so a site that holds one can say where the
+/// refusal stands and not which question it asks. The refusals of a
+/// crossing reading hold their reading erased, and what fills them is the
+/// code that refuses: the question follows from the variant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AskedReading {
+    decision: BooleanDecision,
+    diag: Indeterminate,
+}
+
+impl core::ops::Deref for AskedReading {
+    type Target = Indeterminate;
+
+    fn deref(&self) -> &Indeterminate {
+        &self.diag
+    }
+}
+
+impl AskedReading {
+    const fn new(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self { decision, diag }
+    }
+
+    const fn on_edge(diag: Indeterminate) -> Self {
+        Self::new(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
+    }
+
+    /// The question.
+    #[must_use]
+    pub const fn decision(&self) -> BooleanDecision {
+        self.decision
+    }
+
+    /// The end of an edge the question is asked of, where it names one.
+    pub(super) const fn edge_end(&self) -> Option<&EndAtFace> {
+        match &self.decision {
+            BooleanDecision::EdgeEnd(end) => Some(end),
+            _ => None,
+        }
+    }
+
+    /// [`Self::edge_end`], for its keys to be read back to the operand's own.
+    pub(super) const fn edge_end_mut(&mut self) -> Option<&mut EndAtFace> {
+        match &mut self.decision {
+            BooleanDecision::EdgeEnd(end) => Some(end),
+            _ => None,
+        }
+    }
+
+    /// The reading that came out in band.
+    #[must_use]
+    pub const fn reading(&self) -> Indeterminate {
+        self.diag
+    }
+
+    /// A question and a reading paired by hand, for a row that compares or
+    /// renders a refusal without running the operation that raises it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(super) const fn fixture(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self::new(decision, diag)
+    }
+
+    /// The refusal, naming no edge.
+    pub(super) const fn raise(self) -> super::BooleanError {
+        super::BooleanError::Escalated(self)
+    }
+
+    /// The refusal, at the edge of `operand` and the other's face it was
+    /// read on.
+    pub(super) const fn at(
+        self,
+        operand: super::Operand,
+        face: crate::FaceKey,
+        edge: crate::EdgeKey,
+    ) -> super::BooleanError {
+        super::BooleanError::CurvedPierceEscalated {
+            operand,
+            face,
+            edge,
+            asked: self,
+        }
+    }
+
+    /// A reading of a family that asks one question.
+    pub(super) fn of<D: OneQuestion>(escalation: geom_core::Escalation<D>) -> Self {
+        Self::new(escalation.decision().question(), escalation.erased())
+    }
+
+    /// A reading of a family that asks which coincidence by its reading,
+    /// with what the site read of the declaration; `None` where the site
+    /// takes none.
+    pub(super) fn of_read<D: CoincidenceQuestion>(
+        escalation: geom_core::Escalation<D>,
+        read: Option<DeclarationRead>,
+    ) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(
+                escalation.decision().coincidence(),
+                read.unwrap_or(DeclarationRead::Moot),
+            ),
+            escalation.erased(),
+        )
+    }
+
+    /// A margin of a door the Boolean asks one coincidence of.
+    pub(super) fn of_margin<M: MarginQuestion>(margin: M, read: DeclarationRead) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(margin.coincidence(), read),
+            *margin,
+        )
+    }
+
+    /// A crossing the storing door read in band: where it lands on its
+    /// edge. `None` for every refusal with no reading.
+    pub(super) const fn of_store(why: &geom_brep::curve_face::StoreRefusal) -> Option<Self> {
+        use geom_brep::curve_face::StoreRefusal;
+        use geom_core::solved::Unadmitted;
+        match why {
+            StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+            | StoreRefusal::FlatSlope(Some(diag))
+            | StoreRefusal::Unbracketed(Some(diag)) => Some(Self::on_edge(*diag)),
+            StoreRefusal::Unadmitted(
+                Unadmitted::Off { .. } | Unadmitted::Outside { .. } | Unadmitted::Unbounded { .. },
+            )
+            | StoreRefusal::FlatSlope(None)
+            | StoreRefusal::Unbracketed(None)
+            | StoreRefusal::NoFoot
+            | StoreRefusal::NotBuilt { .. }
+            | StoreRefusal::Desync => None,
+        }
+    }
+
+    /// A window of a spline's answer read in band, by a rung or by the
+    /// method: where the crossing lands on its edge, or where the end the
+    /// window turns on stands.
+    pub(super) fn of_spline_window(
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
+    ) -> Option<Self> {
+        Self::of_plane_end(why, named).or_else(|| why.diag().map(Self::on_edge))
+    }
+
+    /// An end of an edge read in the band's gap of a face: where that vertex
+    /// stands, and `crossing`'s question at an end that is no vertex's.
+    fn of_end(
+        (named, end): (super::reduce::EdgeEnds, geom_brep::curve_pair::SpanEnd),
+        diag: Indeterminate,
+        crossing: BooleanDecision,
+    ) -> Self {
+        Self::new(
+            named.at(end).map_or(crossing, BooleanDecision::EdgeEnd),
+            diag,
+        )
+    }
+
+    /// An end's window against a plane face, or a spline's against any: with
+    /// no vertex there, where the crossing lands on its edge. `None` for a
+    /// window that is no end's.
+    pub(super) fn of_plane_end(
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
+    ) -> Option<Self> {
+        Self::of_window_end(
+            why,
+            named,
+            BooleanDecision::Crossing(CrossingDecision::OnEdge),
+        )
+    }
+
+    fn of_window_end(
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
+        crossing: BooleanDecision,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::CrossWhy;
+        match why {
+            CrossWhy::End { end, diag, .. } => Some(Self::of_end((named, *end), *diag, crossing)),
+            CrossWhy::Pose(_) | CrossWhy::Method { .. } => None,
+        }
+    }
+
+    /// A line's or a conic's end in the band's gap against a curved face:
+    /// with no vertex there, the pair's roots. `None` for a window that is no
+    /// end's.
+    pub(super) fn of_wall_end(
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
+        (line, on): (bool, geom::SurfaceKind),
+    ) -> Option<Self> {
+        Self::of_window_end(why, named, roots(line, on, None))
+    }
+
+    /// A line's or a conic's method read in band against a plane: a sign,
+    /// where the crossing lands on its edge; a touch, two crossings' order.
+    pub(super) const fn of_plane_method(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {
+        use geom_brep::curve_pair::MeetKind;
+        match kind {
+            MeetKind::Escalated(diag) => Some(Self::on_edge(diag)),
+            MeetKind::Touch(diag) => Some(Self::new(
+                BooleanDecision::Crossing(CrossingDecision::Order),
+                diag,
+            )),
+            MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
+        }
+    }
+
+    /// A pose rung in band of an edge against a plane face: whether the
+    /// edge lies in the plane, with what the site read of the declaration.
+    pub(super) const fn of_plane_pose(
+        margin: geom_brep::curve_face::PoseMargin,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::new(
+            BooleanDecision::of_plane_coincidence(read),
+            margin.reading(),
+        )
+    }
+
+    /// A pose rung in band of an edge against a node's plane, which stands
+    /// for a curved face: whether the edge lies on that face.
+    pub(super) const fn of_node_plane_pose(
+        margin: geom_brep::curve_face::PoseMargin,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, read),
+            margin.reading(),
+        )
+    }
+
+    /// A pose rung in band of a carrier read against a face it may lie on:
+    /// the edge on a plane, or on a curved face.
+    pub(super) const fn of_lying_pose(
+        margin: geom_brep::curve_face::PoseMargin,
+        on: geom::SurfaceKind,
+    ) -> Self {
+        let which = match on {
+            geom::SurfaceKind::Plane => Coincide::EdgeOnPlane,
+            geom::SurfaceKind::Cylinder
+            | geom::SurfaceKind::Cone
+            | geom::SurfaceKind::Sphere
+            | geom::SurfaceKind::Spheroid
+            | geom::SurfaceKind::Torus
+            | geom::SurfaceKind::Spindle
+            | geom::SurfaceKind::Nurbs
+            | geom::SurfaceKind::Approx => Coincide::EdgeOnCurvedFace,
+        };
+        Self::new(
+            BooleanDecision::Coincidence(which, DeclarationRead::Moot),
+            margin.reading(),
+        )
+    }
+
+    /// A pose rung in band of a line or a conic against a curved face: the
+    /// pair's roots, by the rung.
+    pub(super) const fn of_wall_pose(
+        margin: geom_brep::curve_face::PoseMargin,
+        rung: geom_brep::curve_face::PoseRung,
+        (line, on): (bool, geom::SurfaceKind),
+    ) -> Self {
+        Self::new(roots(line, on, Some(rung)), margin.reading())
+    }
+
+    /// A line's or a conic's method read in band against a curved face: the
+    /// pair's roots, a sign and a touch alike.
+    pub(super) const fn of_wall_method(
+        kind: geom_brep::curve_pair::MeetKind,
+        (line, on): (bool, geom::SurfaceKind),
+    ) -> Option<Self> {
+        use geom_brep::curve_pair::MeetKind;
+        match kind {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => {
+                Some(Self::new(roots(line, on, None), diag))
+            }
+            MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
+        }
+    }
+
+    /// A crossing's nappe in band of a cone's apex: the line's roots against
+    /// the cone, or the arc's.
+    pub(super) fn of_wall_nappe(
+        escalation: geom_core::Escalation<crate::ConeNappeRead>,
+        line: bool,
+    ) -> Self {
+        Self::new(
+            roots(line, geom::SurfaceKind::Cone, None),
+            escalation.erased(),
+        )
+    }
+
+    /// A spline crossing's nappe in band of a cone's apex: its roots against
+    /// the cone.
+    pub(super) fn of_spline_nappe(escalation: geom_core::Escalation<crate::ConeNappeRead>) -> Self {
+        Self::new(BooleanDecision::ConeRoots, escalation.erased())
+    }
+
+    /// A crossing beside a plane face's trim, or a spline's beside any,
+    /// read in band: where it lands on its edge, or where the end it turns
+    /// on stands.
+    pub(super) fn of_trim(
+        why: super::face_reading::TrimWhy,
+        named: super::reduce::EdgeEnds,
+    ) -> Result<Self, super::TrimUnread> {
+        use super::face_reading::TrimWhy;
+        match why {
+            TrimWhy::InBand(diag) => Ok(Self::on_edge(diag)),
+            TrimWhy::End(end, diag) => Ok(Self::of_end(
+                (named, end),
+                diag,
+                BooleanDecision::Crossing(CrossingDecision::OnEdge),
+            )),
+            TrimWhy::Unread(trim) => Err(trim),
+        }
+    }
+
+    /// A line's or a conic's crossing beside a curved face's trim, read in
+    /// band: its meeting with the boundary, or where the end it turns on
+    /// stands.
+    pub(super) fn of_wall_trim(
+        why: super::face_reading::TrimWhy,
+        named: super::reduce::EdgeEnds,
+    ) -> Result<Self, super::TrimUnread> {
+        use super::face_reading::TrimWhy;
+        match why {
+            TrimWhy::InBand(diag) => Ok(Self::new(BooleanDecision::BoundaryMeeting, diag)),
+            TrimWhy::End(end, diag) => Ok(Self::of_end(
+                (named, end),
+                diag,
+                BooleanDecision::BoundaryMeeting,
+            )),
+            TrimWhy::Unread(trim) => Err(trim),
+        }
+    }
+
+    /// A line's or a spline's meeting with a spline face read in band:
+    /// where it lands on its edge.
+    pub(super) const fn of_spline_face(
+        why: &geom_brep::curve_face::spline_face::SplineFaceRefusal,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::spline_face::SplineFaceRefusal;
+        match why {
+            SplineFaceRefusal::Escalated(diag) => Some(Self::on_edge(*diag)),
+            SplineFaceRefusal::Unsettled(_)
+            | SplineFaceRefusal::Unread(_)
+            | SplineFaceRefusal::Fault(_) => None,
+        }
+    }
+
+    /// Two edges' meeting read in band where one is divided: where it lands
+    /// on its edge, a sign and a touch alike.
+    pub(super) const fn of_division(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {
+        use geom_brep::curve_pair::MeetKind;
+        match kind {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Some(Self::on_edge(diag)),
+            MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
+        }
+    }
+
+    /// A point's place on an edge being divided, read in band: where the
+    /// crossing lands on it. `None` where a spline's walk could not run.
+    pub(super) fn of_division_point(refusal: &geom_brep::curve_pair::SpanRefusal) -> Option<Self> {
+        refusal.refused().escalation().ok().map(Self::on_edge)
+    }
+
+    /// An edge's meeting with a curved face's boundary read in band. An
+    /// edge on the face's carrier and a boundary curve are two cuts of one
+    /// surface; an edge off it only meets that curve.
+    pub(super) const fn of_boundary_meeting(
+        kind: geom_brep::curve_pair::MeetKind,
+        on_carrier: bool,
+    ) -> Option<Self> {
+        use geom_brep::curve_pair::MeetKind;
+        let decision = if on_carrier {
+            BooleanDecision::CurveMeeting
+        } else {
+            BooleanDecision::BoundaryMeeting
+        };
+        match kind {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Some(Self::new(decision, diag)),
+            MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
+        }
+    }
+
+    /// Two edges that may be two halves of one cut, their meeting read in
+    /// band: two cuts of one surface, a sign and a touch alike.
+    pub(super) const fn of_one_cut(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {
+        Self::of_boundary_meeting(kind, true)
+    }
+
+    /// Whether two such halves end together, in band: the same question,
+    /// whichever reading of the meeting left it.
+    pub(super) fn of_one_cuts_end(
+        undecided: geom_core::Escalation<geom_brep::curve_pair::MeetRead>,
+    ) -> Self {
+        Self::new(BooleanDecision::CurveMeeting, undecided.erased())
+    }
+
+    /// A touch of an edge and a curved face's boundary, held until the
+    /// caller's frontier stands: two cuts of the face's surface, on its
+    /// carrier or not.
+    pub(super) const fn of_boundary_touch(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {
+        Self::of_boundary_meeting(kind, true)
+    }
+
+    /// A boundary vertex's place on an edge read in band
+    /// (`BoundaryRefusal::Escalated`): where the edge's crossing lands on
+    /// it. `None` for a refused meeting, which
+    /// [`Self::of_boundary_meeting`] asks.
+    pub(super) const fn of_boundary_vertex(
+        why: &geom_brep::curve_face::BoundaryRefusal,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::BoundaryRefusal;
+        match why {
+            BoundaryRefusal::Escalated(diag) => Some(Self::on_edge(*diag)),
+            BoundaryRefusal::Met(_) => None,
+        }
+    }
+
+    /// A containment read refused in band, under the question the door
+    /// names. `None` for every refusal with no reading.
+    pub(super) const fn of_contain(why: &crate::contain::ContainError) -> Option<Self> {
+        use crate::contain::ContainError;
+        match why {
+            ContainError::Escalated {
+                decision,
+                escalation,
+                diag,
+            } => Some(Self::new(
+                BooleanDecision::Containment {
+                    decision: *decision,
+                    escalation: *escalation,
+                },
+                *diag,
+            )),
+            ContainError::RayExhausted(_)
+            | ContainError::StaleFace(_)
+            | ContainError::EmptyLoop(_)
+            | ContainError::LoopUnreadable(_)
+            | ContainError::Curved(_)
+            | ContainError::Uncrossable(_)
+            | ContainError::ArcEndClearOfCorners(_) => None,
+        }
+    }
+
+    /// A cone face's nappe refused in band: a containment question no door
+    /// names. `None` for every refusal with no reading.
+    pub(super) const fn of_face_nappe<T: geom_core::Real>(
+        why: &crate::offset_nappe::NappeRefusal<T>,
+    ) -> Option<Self> {
+        use crate::offset_nappe::NappeRefusal;
+        match why {
+            NappeRefusal::Escalated(diag) => {
+                Some(Self::new(BooleanDecision::CONTAINMENT_UNNAMED, *diag))
+            }
+            NappeRefusal::Stale | NappeRefusal::Straddles { .. } => None,
+        }
+    }
+
+    /// A face's outward normal refused in band, under the normal's own
+    /// decision. `None` for every refusal with no reading.
+    pub(super) const fn of_normal(why: &crate::face_normal::NormalAtError) -> Option<Self> {
+        use crate::face_normal::NormalAtError;
+        match why {
+            NormalAtError::Escalated { decision, diag } => {
+                Some(Self::new(BooleanDecision::of_normal(*decision), *diag))
+            }
+            NormalAtError::OffSurface
+            | NormalAtError::AtConeApex { .. }
+            | NormalAtError::SplineCrease { .. }
+            | NormalAtError::SplineIrregular { .. } => None,
+        }
+    }
+
+    /// A sector's corner refused in band by a rung, under that rung.
+    /// `None` for a chord that is not read.
+    pub(super) const fn of_sector_rung(why: &geom_brep::sector_shape::SectorFault) -> Option<Self> {
+        use geom_brep::sector_shape::SectorFault;
+        match why {
+            SectorFault::Rung { rung, diag } => {
+                Some(Self::new(BooleanDecision::Corner(*rung), *diag))
+            }
+            SectorFault::NonFiniteChord | SectorFault::UnderflowedChord => None,
+        }
+    }
+
+    /// A plane-identity rung in band between neighbours of one operand.
+    /// `None` for a pair whose coincidence no rung of the ladder read.
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    pub(super) const fn of_carrier_eq(why: &geom_brep::CarrierEqError) -> Option<Self> {
+        match why {
+            geom_brep::CarrierEqError::Escalated { rung, diag } => {
+                Some(Self::new(BooleanDecision::of_plane_rung(*rung), *diag))
+            }
+            geom_brep::CarrierEqError::Undecided { .. } => None,
+        }
+    }
+
+    /// A refusal its site matched as one that holds a reading. The map of
+    /// it answers for every variant, so a site and its map that part are a
+    /// defect, named here.
+    pub(super) const fn held(asked: Option<Self>) -> super::BooleanError {
+        match asked {
+            Some(asked) => asked.raise(),
+            None => super::BooleanError::ClassificationInvariant {
+                what: "a refusal matched as one in band holds no reading",
+            },
+        }
+    }
+
+    /// A covered arc's pose rung in band: whether the arc lies on the face
+    /// it is declared to touch.
+    pub(super) const fn of_covered_pose(
+        margin: geom_brep::curve_face::PoseMargin,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::ArcOnCoveredFace, read),
+            margin.reading(),
+        )
+    }
+
+    /// A vertex of an arc chain read in band of the circle the chain runs
+    /// on: whether the edge lies on the curved face. `None` for a walk only
+    /// a spline takes.
+    pub(super) fn of_chain_vertex(refusal: geom::CarrierRefusal) -> Option<Self> {
+        let diag = refusal.escalation().ok()?;
+        Some(Self::new(
+            BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
+            diag,
+        ))
+    }
+
+    /// A junction's end read in band of the rim's circle: whether it is on
+    /// it. `None` for a walk only a spline takes.
+    pub(super) fn of_rim_end(refusal: geom::CarrierRefusal) -> Option<Self> {
+        let diag = refusal.escalation().ok()?;
+        Some(Self::new(BooleanDecision::JunctionEndOnRim, diag))
+    }
+
+    /// A split point read in band of the circle it was placed on. `None`
+    /// for a walk only a spline takes.
+    pub(super) fn of_split_point(refusal: geom::CarrierRefusal) -> Option<Self> {
+        let diag = refusal.escalation().ok()?;
+        Some(Self::new(BooleanDecision::SplitPointOnCircle, diag))
+    }
+
+    /// The wedges along a line, a lower door's margin in band.
+    pub(super) fn of_line_wedges(margin: crate::census::WedgeMargin) -> Self {
+        Self::new(BooleanDecision::LineWedges, margin.reading())
+    }
+
+    /// Two straight edges' overlap on one line, in band: whether they lie
+    /// on it, whichever of the census's readings left it.
+    pub(super) const fn of_collinear(margin: &crate::census::CollinearMargin) -> Self {
+        Self::new(BooleanDecision::LineEdges, margin.reading())
+    }
+
+    /// An edge its describer read in band of one of its faces. `None` for
+    /// every refusal that is not that reading.
+    pub(super) const fn of_off_face(why: &crate::merge_faces::DescribeRefusal) -> Option<Self> {
+        use crate::merge_faces::DescribeRefusal;
+        match why {
+            DescribeRefusal::OffFace { diag, .. } => {
+                Some(Self::new(BooleanDecision::EdgeOnFaces, *diag))
+            }
+            DescribeRefusal::Failed { .. }
+            | DescribeRefusal::Undecided { .. }
+            | DescribeRefusal::Mixed { .. } => None,
+        }
+    }
+
+    /// A seam's must-carry reading undecided: its arm, its wedge or its
+    /// bend. `Err` for a span no bound carries and for a kind not read yet,
+    /// limits of the kernel.
+    pub(super) const fn of_seam(
+        escalation: &geom_brep::MustCarryEscalation,
+    ) -> Result<Self, Indeterminate> {
+        use geom_brep::MustCarryRung;
+        let diag = escalation.diag();
+        let decision = match escalation.rung() {
+            MustCarryRung::Arm => {
+                BooleanDecision::of_lever(LeverArm::Seam, DeclarationRead::Moot, LeverRung::Arm)
+            }
+            MustCarryRung::Wedge => {
+                BooleanDecision::of_lever(LeverArm::Seam, DeclarationRead::Moot, LeverRung::Reading)
+            }
+            MustCarryRung::Bend => BooleanDecision::SeamJet,
+            MustCarryRung::Span | MustCarryRung::Kind(_) => return Err(diag),
+        };
+        Ok(Self::new(decision, diag))
+    }
+
+    const fn of_lever(gate: LeverArm, read: DeclarationRead, escalation: LeverEscalation) -> Self {
+        Self::new(
+            BooleanDecision::of_lever(gate, read, escalation.rung()),
+            escalation.diag(),
+        )
+    }
+
+    /// An edge's departure from a face, read over its corner's arm.
+    pub(super) const fn of_departure(escalation: LeverEscalation) -> Self {
+        Self::of_lever(LeverArm::SectorSide, DeclarationRead::Moot, escalation)
+    }
+
+    /// Which way a face curves from another along a corner's edge, read
+    /// over the edge.
+    pub(super) const fn of_curving(escalation: LeverEscalation, read: DeclarationRead) -> Self {
+        Self::of_lever(LeverArm::SectorCurving, read, escalation)
+    }
+
+    /// The kept run of a glued tangency in band: the side one face curves
+    /// to there. `None` for every run that is not.
+    pub(super) const fn of_glued_run<T: geom_core::Real>(
+        run: &super::GluedRun<T>,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        use super::GluedRun;
+        match run {
+            GluedRun::InBand(diag) => Some(Self::tangent_side(*diag, read)),
+            GluedRun::Sides(_) | GluedRun::NoLength | GluedRun::Unread => None,
+        }
+    }
+
+    /// One side's run beside a tangent locus in band: the side one face
+    /// curves to there. `None` for every arm that is not.
+    pub(super) const fn of_side_arm<T: geom_core::Real>(
+        arm: &super::sectors::SideArm<T>,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        use super::sectors::SideArm;
+        match arm {
+            SideArm::InBand(diag) => Some(Self::tangent_side(*diag, read)),
+            SideArm::Beside { .. } | SideArm::Zero | SideArm::Unread => None,
+        }
+    }
+
+    const fn tangent_side(diag: Indeterminate, read: DeclarationRead) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::TangentSide, read),
+            diag,
+        )
+    }
+
+    /// A touch along a locus that the contact table left in band: an
+    /// extent with no length is the lever's, and every other reading the
+    /// contact's.
+    pub(super) fn of_touch(in_band: crate::contact::TangentInBand, read: DeclarationRead) -> Self {
+        use crate::contact::TangentInBand;
+        let decision = match in_band {
+            TangentInBand::Read(why) => {
+                BooleanDecision::Coincidence(why.decision().coincidence(), read)
+            }
+            TangentInBand::NoLength(_) => {
+                BooleanDecision::of_lever(LeverArm::TangentLocus, read, LeverRung::Arm)
+            }
+            TangentInBand::Lower(_) => BooleanDecision::Coincidence(Coincide::Contact, read),
+        };
+        Self::new(decision, in_band.diag())
+    }
+
+    /// The circle two coaxial surfaces share, its section in band: where
+    /// the two faces touch.
+    pub(super) fn of_coaxial_circle(
+        margin: geom_brep::SectionMargin,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::TangentLocus, read),
+            margin.reading(),
+        )
+    }
+
+    /// A point read in band of a junction's rim: whether the two faces meet
+    /// there along it. `None` for a walk only a spline takes.
+    pub(super) fn of_rim_point(
+        refusal: geom::CarrierRefusal,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        let diag = refusal.escalation().ok()?;
+        Some(Self::new(
+            BooleanDecision::Coincidence(Coincide::Rim, read),
+            diag,
+        ))
+    }
+
+    /// A line through a cone's apex, the apex's place on its span read in
+    /// band: where the crossing lands on its edge. `None` where the reading
+    /// is an end's own, which refuses as the span's window.
+    pub(super) const fn of_apex_root(gap: &geom_brep::curve_pair::RootGap) -> Option<Self> {
+        use geom_brep::curve_pair::RootGap;
+        match gap {
+            RootGap::Root(diag) => Some(Self::on_edge(*diag)),
+            RootGap::End(..) => None,
+        }
+    }
+
+    /// Another reader's margin a rim's departures could not decide: whether
+    /// an edge lies on the rim.
+    pub(super) fn of_rim_reader(
+        margin: crate::rim_wedge::ReaderMargin,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::RimEdge, read),
+            margin.reading(),
+        )
+    }
+
+    /// The wedge two faces make along a rim, in band.
+    pub(super) fn of_rim_wedge(why: &geom_brep::WedgeEscalation, read: DeclarationRead) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::Rim, read),
+            why.diag(),
+        )
+    }
+
+    /// A tangent locus read in band of a face's boundary. `None` for every
+    /// refusal with no reading.
+    pub(super) const fn of_locus_boundary(
+        why: &geom_brep::curve_face::BoundaryRefusal,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::BoundaryRefusal;
+        use geom_brep::curve_pair::MeetKind;
+        match why {
+            BoundaryRefusal::Escalated(diag)
+            | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)) => {
+                Some(Self::new(
+                    BooleanDecision::Coincidence(Coincide::TangentLocus, read),
+                    *diag,
+                ))
+            }
+            BoundaryRefusal::Met(MeetKind::Unread(_) | MeetKind::Fault { .. }) => None,
+        }
+    }
+
+    /// Where two faces' surfaces meet, their section in band: the pose, or
+    /// two cylinders' axes.
+    pub(super) fn of_section(margin: &geom_brep::SectionMargin) -> Self {
+        match margin.about() {
+            geom_brep::SectionQuestion::AxesParallel => {
+                Self::new(BooleanDecision::CylinderAxes, margin.reading())
+            }
+            geom_brep::SectionQuestion::Pose => Self::section(margin.reading()),
+        }
+    }
+
+    const fn section(diag: Indeterminate) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+            diag,
+        )
+    }
+
+    /// Where two faces' surfaces meet, their section's carry in band.
+    pub(super) fn of_section_carry(margin: &geom_brep::CarryMargin) -> Self {
+        Self::section(margin.reading())
+    }
+
+    /// Where two faces' surfaces meet, a point read in band of it.
+    pub(super) fn of_section_site(margin: &geom_brep::SiteMargin) -> Self {
+        Self::section(margin.reading())
+    }
+
+    /// How two sections' ends pair up, a foot on the section in band.
+    pub(super) fn of_join_site(margin: &geom_brep::SiteMargin) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::Join, DeclarationRead::Moot),
+            margin.reading(),
+        )
+    }
+
+    /// Which way a germ leaves a cone's apex node, in band.
+    pub(super) fn of_apex_node(margin: &geom_brep::SiteMargin) -> Self {
+        Self::sectors(margin.reading())
+    }
+
+    const fn sectors(diag: Indeterminate) -> Self {
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
+            diag,
+        )
+    }
+
+    /// Two germs tied along one tangent, their order in band. `None` for a
+    /// germ whose bend does not read.
+    pub(super) fn of_tied_germs(why: &geom_brep::TiedGermsError) -> Option<Self> {
+        match why {
+            geom_brep::TiedGermsError::Lever(escalation) => Some(Self::sectors(escalation.diag())),
+            geom_brep::TiedGermsError::Singular => None,
+        }
+    }
+
+    /// The ruling a plane through a cone's apex cuts in a corner, in band.
+    /// `None` where the table and the walk disagree.
+    pub(super) const fn of_apex_ruling(why: &crate::chord_join::ApexRulingFault) -> Option<Self> {
+        use crate::chord_join::ApexRulingFault;
+        match why {
+            ApexRulingFault::Escalated(diag) => Some(Self::sectors(*diag)),
+            ApexRulingFault::Disagrees(_) => None,
+        }
+    }
+
+    /// A plane's section through a cone's apex, in band, where two corners
+    /// meet there. `None` for a refusal that is not the section's margin.
+    pub(super) const fn of_apex_section(why: &crate::chord_join::JoinError) -> Option<Self> {
+        match why {
+            crate::chord_join::JoinError::Escalated { diag, .. } => Some(Self::sectors(*diag)),
+            _ => None,
+        }
+    }
+
+    /// A chord's end in band of its face's plane: the result's edge on its
+    /// faces. `None` for every refusal that is the join's own.
+    pub(super) const fn of_section_end(why: &crate::chord_join::JoinError) -> Option<Self> {
+        match why {
+            crate::chord_join::JoinError::SectionEndEscalated {
+                reading: crate::chord_join::SectionEndReading::OnPlane,
+                diag,
+                ..
+            } => Some(Self::new(BooleanDecision::EdgeOnFaces, *diag)),
+            _ => None,
+        }
+    }
+
+    /// A ring run's winding in band: the kernel's own check.
+    pub(super) const fn of_ring_run(margin: &crate::chord_join::WindingMargin) -> Self {
+        Self::new(
+            BooleanDecision::SelfCheck(SelfCheck::RingWinding),
+            margin.reading(),
+        )
+    }
+
+    /// A ring run's corner in band of the run's chord, where the run's
+    /// winding read nothing: the same check. `None` for the family's other
+    /// readings, which refuse as the join's desyncs.
+    pub(super) fn of_run_corner(
+        escalation: geom_core::Escalation<super::join::GermJoinUnraisedRead>,
+    ) -> Option<Self> {
+        use super::join::GermJoinUnraisedRead;
+        match escalation.decision() {
+            GermJoinUnraisedRead::RunCornerOnChord => Some(Self::new(
+                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
+                escalation.erased(),
+            )),
+            GermJoinUnraisedRead::PlaneNormal
+            | GermJoinUnraisedRead::ConeApexPlane
+            | GermJoinUnraisedRead::SeamGermSide
+            | GermJoinUnraisedRead::SeamGermOnPlane
+            | GermJoinUnraisedRead::RingRunTurn => None,
+        }
+    }
+
+    /// A cut-in's section in band.
+    pub(super) fn of_cut_in_section(margin: &geom_brep::SectionMargin) -> Self {
+        Self::cut_in(margin.reading())
+    }
+
+    /// A cut-in's section, its carry in band.
+    pub(super) fn of_cut_in_carry(margin: &geom_brep::CarryMargin) -> Self {
+        Self::cut_in(margin.reading())
+    }
+
+    const fn cut_in(diag: Indeterminate) -> Self {
+        Self::new(BooleanDecision::Sphere(super::SphereQuestion::CutIn), diag)
+    }
+
+    /// A cut-in's meridian, its sphere's seam in band. `None` for a
+    /// meridian that is a point.
+    pub(super) const fn of_cut_in_seam(
+        why: &geom_brep::curve_pair::on_surface::FamilyRefusal,
+    ) -> Option<Self> {
+        use geom_brep::curve_pair::on_surface::FamilyRefusal;
+        match why {
+            FamilyRefusal::Escalated { diag, .. } => Some(Self::cut_in(*diag)),
+            FamilyRefusal::NoSuchFamily(_)
+            | FamilyRefusal::PointCircle { .. }
+            | FamilyRefusal::NoFrame { .. }
+            | FamilyRefusal::Size { .. } => None,
+        }
+    }
+
+    /// Which half of a cut-in's meridian a point is on, in band: the
+    /// reading `OnSurface`'s section leaves, which it holds erased.
+    pub(super) const fn of_cut_in_half(diag: Indeterminate) -> Self {
+        Self::cut_in(diag)
+    }
+
+    /// A boundary arc's crossing of a cut-in's meridian plane, a window of
+    /// it in band. `None` for a window no margin reads.
+    pub(super) const fn of_cut_in_crossing(why: &geom_brep::curve_face::CrossWhy) -> Option<Self> {
+        use geom_brep::curve_face::{CrossWhy, PoseRefusal};
+        use geom_brep::curve_pair::MeetFault;
+        match why {
+            CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(Self::cut_in(diag.reading())),
+            CrossWhy::Method {
+                fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
+                ..
+            }
+            | CrossWhy::End { diag, .. } => Some(Self::cut_in(*diag)),
+            CrossWhy::Pose(
+                PoseRefusal::Meter { .. }
+                | PoseRefusal::Unbuilt(_)
+                | PoseRefusal::KernelLimit(_)
+                | PoseRefusal::Fault(_),
+            )
+            | CrossWhy::Method {
+                fault:
+                    MeetFault::Unsettled(_)
+                    | MeetFault::Unwalked(_)
+                    | MeetFault::Unsupported { .. }
+                    | MeetFault::SurfaceUnread { .. }
+                    | MeetFault::Contradiction { .. }
+                    | MeetFault::Desync,
+                ..
+            } => None,
+        }
+    }
+
+    /// The seam of a cut-in's arc, its direction in band. `None` for one
+    /// with no direction.
+    pub(super) const fn of_cut_in_arc(why: &geom_core::UnitVec3Error) -> Option<Self> {
+        use geom_core::UnitVec3Error;
+        match why {
+            UnitVec3Error::Escalated(diag) => Some(Self::cut_in(*diag)),
+            UnitVec3Error::Degenerate
+            | UnitVec3Error::NonFiniteLength
+            | UnitVec3Error::UnderflowedLength => None,
+        }
+    }
+
+    /// A piece of a cut sphere face read in band of the cut. `None` for
+    /// every refusal with no reading.
+    pub(super) const fn of_cut_in_piece(
+        why: &crate::solid_contain::PointInSolidError,
+    ) -> Option<Self> {
+        match why {
+            crate::solid_contain::PointInSolidError::Escalated { diag, .. } => {
+                Some(Self::cut_in(*diag))
+            }
+            _ => None,
+        }
+    }
+
+    /// A piece of a cut sphere face, its region's walk in band of the cut.
+    /// `None` for every refusal with no reading.
+    pub(super) const fn of_cut_in_region(why: &crate::region::RegionRefusal) -> Option<Self> {
+        use crate::region::RegionRefusal;
+        match why {
+            RegionRefusal::Escalated(diag) => Some(Self::cut_in(*diag)),
+            RegionRefusal::RayExhausted
+            | RegionRefusal::WoundPastPeriod
+            | RegionRefusal::Unreadable(_)
+            | RegionRefusal::CrossingUnread { .. } => None,
+        }
+    }
+
+    /// A corner whose bound ties with the plane of the other solid's face,
+    /// of a pair the glue door did not glue: whatever made the tie
+    /// ([`crate::bound_side::TiedBy`]) is refused as the reading that left
+    /// no side.
+    pub(super) fn of_corner_tie(on: super::sectors::OnReading, band: Band) -> Self {
+        use crate::bound_side::{Hidden, TiedBy};
+        let diag = match on.by {
+            TiedBy::Slack(Hidden::Moved(diag)) => diag,
+            TiedBy::Slack(Hidden::Across { lower, upper }) => geom_core::k_stats::straddle(
+                super::BooleanSiteRead::CornerSideSlackStraddle,
+                lower,
+                upper,
+                band,
+            )
+            .erased(),
+            TiedBy::Band | TiedBy::Charge => geom_core::k_stats::gate_rejection(
+                geom_core::Handed(on.predicate),
+                on.decided,
+                band,
+                SizedPass::NonZero,
+            ),
+        };
+        Self::new(
+            BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
+            diag,
+        )
+    }
+
+    /// A bisector read On between two bounds on one side, refused as the
+    /// gate that asks for the sign it lacks: the nonzero gate where the band
+    /// decided a zero, and the gate that admits only a zero where a slack
+    /// made the tie.
+    pub(super) fn of_bisector(on: super::sectors::OnReading, band: Band) -> Self {
+        let passes = match on.decided.sign {
+            geom_core::Sign::Zero => SizedPass::NonZero,
+            _ => SizedPass::Zero,
+        };
+        Self::new(
+            BooleanDecision::BisectorSide,
+            geom_core::k_stats::gate_rejection(
+                geom_core::Handed(on.predicate),
+                on.decided,
+                band,
+                passes,
+            ),
+        )
+    }
+
+    /// A vertex's corner bound in band of the plane a section is cut in
+    /// (`VertexRefusal::Side`). `None` for every other refusal, which the
+    /// site raises by its own.
+    pub(super) const fn of_section_bound<N: geom_core::Decision>(
+        why: &crate::vertex_section::VertexRefusal<N>,
+    ) -> Option<Self> {
+        use crate::vertex_section::VertexRefusal;
+        match why {
+            VertexRefusal::Side { diag, .. } => Some(Self::new(
+                BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
+                *diag,
+            )),
+            VertexRefusal::Offset(_)
+            | VertexRefusal::Section(_)
+            | VertexRefusal::Tangent { .. }
+            | VertexRefusal::TangencyUndecided(_)
+            | VertexRefusal::Reach { .. }
+            | VertexRefusal::Walk(_)
+            | VertexRefusal::Star(_)
+            | VertexRefusal::Plane(_) => None,
+        }
+    }
+
+    /// The census's refusal of a finished result, under its own decision.
+    pub(super) const fn of_census(escalation: crate::CensusEscalation) -> Self {
+        Self::new(
+            BooleanDecision::Census(escalation.decision),
+            escalation.cause,
+        )
+    }
+
+    /// A line cone's reading in band: its representative on a flank's
+    /// plane asks the two flanks' sense, plane or curved, with what the
+    /// site read of their pair; its side of a sheet, that side; the parity
+    /// arc, how the corners overlap. `None` for a cone with no reading in
+    /// band ([`crate::link::Unread::escalation_as`]).
+    pub(super) fn of_line_cone<V: geom_core::Decide>(
+        cause: &crate::link::Unread<V>,
+        band: Band,
+        flanks: Option<(Flanks, DeclarationRead)>,
+    ) -> Option<Self> {
+        use crate::link::Unread;
+        let decision = match (cause, flanks) {
+            (Unread::Place { .. }, Some((flanks, read))) => {
+                BooleanDecision::Coincidence(flanks.sense(), read)
+            }
+            (Unread::Place { .. }, None) | (Unread::Side { .. }, _) => {
+                BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot)
+            }
+            (Unread::Arc { .. }, _) => {
+                BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+            (Unread::NoReference | Unread::ReferenceInBand, _) => return None,
+        };
+        cause
+            .escalation_as(band)
+            .map(|diag| Self::new(decision, diag))
+    }
+
+    /// A line cone's reading of a sheet whose glued touch does not decide
+    /// it, in band: the side one face curves to there. `None` as for
+    /// [`Self::of_line_cone`].
+    pub(super) fn of_abstained<V: geom_core::Decide>(
+        cause: &crate::link::Unread<V>,
+        band: Band,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        cause
+            .escalation_as(band)
+            .map(|diag| Self::tangent_side(diag, read))
+    }
+
+    /// A junction's end-root door read in band: which side of its rim the
+    /// edge leaves by. `None` for a refusal with no reading.
+    pub(super) const fn of_end_root(
+        why: &geom_brep::curve_face::end_root::EndRootRefusal,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::end_root::EndRootRefusal;
+        match why {
+            EndRootRefusal::Order(diag)
+            | EndRootRefusal::Spread(Some(diag))
+            | EndRootRefusal::Window(Some(diag)) => {
+                Some(Self::new(BooleanDecision::JunctionEndOrder, *diag))
+            }
+            EndRootRefusal::LiesOn
+            | EndRootRefusal::NoLane
+            | EndRootRefusal::Spread(None)
+            | EndRootRefusal::Window(None) => None,
+        }
+    }
+}
+
+/// **Two flanks along a shared edge**, one of each solid: both plane, or
+/// one curved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Flanks {
+    /// Both faces are planes.
+    Plane,
+    /// One is curved.
+    Curved,
+}
+
+impl Flanks {
+    /// The coincidence their sense is asked under, and their pair's
+    /// declaration looked up by.
+    pub(super) const fn sense(self) -> Coincide {
+        match self {
+            Self::Plane => Coincide::FlankSense,
+            Self::Curved => Coincide::CurvedFlankSense,
+        }
+    }
+}
+
+/// The roots question of a line or a conic against a surface. A wall's
+/// parallel rung is the wall's own.
+const fn roots(
+    line: bool,
+    on: geom::SurfaceKind,
+    rung: Option<geom_brep::curve_face::PoseRung>,
+) -> BooleanDecision {
+    use geom::SurfaceKind;
+    use geom_brep::curve_face::PoseRung;
+    match (line, on) {
+        (true, SurfaceKind::Cylinder) => {
+            BooleanDecision::WallRoots(if matches!(rung, Some(PoseRung::AxisParallel)) {
+                WallRung::AxisParallel
+            } else {
+                WallRung::Discriminant
+            })
+        }
+        (true, SurfaceKind::Sphere) => BooleanDecision::SphereRoots,
+        (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
+        (true, _) => BooleanDecision::ConeRoots,
+        (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
+        (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
+        (false, _) => BooleanDecision::ArcConeRoots,
+    }
 }
 
 impl MarginQuestion for geom_brep::LocusMargin {
@@ -1805,7 +2967,8 @@ pub(in crate::boolean) mod tests {
             ..straddle.erased()
         };
         let said = |site, read, diag| {
-            BooleanError::coincidence(site, read, diag).render(geom_brep::recourse::Reading::Build)
+            BooleanError::escalated_on(BooleanDecision::Coincidence(site, read), diag)
+                .render(geom_brep::recourse::Reading::Build)
         };
         let tangent = DeclarationRead::Spent(GlueClass::Tangent);
         for site in [Coincide::Rim, Coincide::RimEdge, Coincide::TangentLocus] {
@@ -2678,7 +3841,7 @@ pub(in crate::boolean) mod tests {
             v != 0.0
                 && match passes {
                     SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
-                    SizedPass::Negative => v < 0.0,
+                    SizedPass::Negative | SizedPass::NonPositive => v < 0.0,
                     SizedPass::NonZero | SizedPass::AnySign => true,
                     SizedPass::Zero => false,
                 }
@@ -2754,7 +3917,7 @@ pub(in crate::boolean) mod tests {
                 MarginDiag::INVALID,
             ] {
                 let diag = diag_of(margin);
-                let text = BooleanError::Escalated { decision, diag }
+                let text = BooleanError::escalated_on(decision, diag)
                     .render(geom_brep::recourse::Reading::Build);
                 let label = format!("{decision:?} at {margin}");
                 let problems = short_of_the_guard(&text, &[]);
@@ -2870,7 +4033,7 @@ pub(in crate::boolean) mod tests {
                 };
                 let text = format!(
                     "{WRAPPER} {}",
-                    BooleanError::Escalated { decision, diag }
+                    BooleanError::escalated_on(decision, diag)
                         .render(geom_brep::recourse::Reading::Build)
                 );
                 let words = text.split_whitespace().count();
@@ -2993,13 +4156,13 @@ pub(in crate::boolean) mod tests {
             Some(crate::boolean::ContainDecision::Carrier),
             "the carrier rung names itself"
         );
-        let text = BooleanError::Escalated {
-            decision: BooleanDecision::Containment {
+        let text = BooleanError::escalated_on(
+            BooleanDecision::Containment {
                 decision,
                 escalation,
             },
             diag,
-        }
+        )
         .render(geom_brep::recourse::Reading::Build);
         assert!(
             text.ends_with(
@@ -3124,10 +4287,7 @@ pub(in crate::boolean) mod tests {
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
                 crate::boolean::reduce::EdgeEnds::unnamed(),
-                |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-                    diag,
-                },
+                |margin| AskedReading::of_plane_pose(margin, DeclarationRead::Moot),
                 || panic!("{why:?}: a plane window with a margin reads as the frontier"),
             )
             .expect_err("the map refuses every window")
@@ -3281,12 +4441,12 @@ pub(in crate::boolean) mod tests {
             geom_core::Tol::witness(),
         )
         .expect_err("the bent neighbours are too flat to call");
-        let BooleanError::Escalated { decision, diag } = err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("the gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::Neighbours(PlaneRung::Parallel));
         let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+            BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         let problems = short_of_the_guard(&text, &[]);
         assert!(problems.is_empty(), "{problems:?}: {text}");
         assert!(
@@ -3470,10 +4630,7 @@ pub(in crate::boolean) mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::Neighbours(PlaneRung::Parallel),
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::Neighbours(PlaneRung::Parallel))
             ),
             "the bend reads in band over the arc's diameter: {err:?}"
         );
@@ -3980,8 +5137,9 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("a negative arm takes the norm's own rung");
         };
-        let text = BooleanError::plane_identity(PlaneRung::Norm, diag)
-            .render(geom_brep::recourse::Reading::Build);
+        let text =
+            BooleanError::escalated_on(BooleanDecision::of_plane_rung(PlaneRung::Norm), diag)
+                .render(geom_brep::recourse::Reading::Build);
         let problems = short_of_the_guard(&text, &[]);
         assert!(problems.is_empty(), "{problems:?}: {text}");
         assert_eq!(
@@ -4011,7 +5169,7 @@ pub(in crate::boolean) mod tests {
                 panic!("{rung:?}: an escalation: {err:?}");
             };
             assert_eq!(got, rung);
-            let text = BooleanError::plane_identity(rung, diag)
+            let text = BooleanError::escalated_on(BooleanDecision::of_plane_rung(rung), diag)
                 .render(geom_brep::recourse::Reading::Build);
             let problems = short_of_the_guard(&text, &[]);
             assert!(problems.is_empty(), "{rung:?}: {problems:?}: {text}");

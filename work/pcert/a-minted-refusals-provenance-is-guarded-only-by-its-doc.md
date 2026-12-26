@@ -103,3 +103,19 @@ M5's guard on every PR whose closure reaches topo. **The Interval row
 (0.467 s hosted, within noise of the 0.5 s bar) stays in the slow set and
 runs only in the nightly**, or on a PR whose added lines name it. A
 change that reds the gate at Interval alone waits for the nightly.
+
+## Read 2026-12-26 (nothing run)
+
+The callers this row names have moved. `minted_refusal` is now called in
+shipped code only by `ChartImage::refused` (`geom-brep/src/pcurve_cache.rs`),
+which reads the provenance: it relabels an `Image`, and a `Stated` or
+`Certified` image only where its pcurve is `Pcurve::Fitted`. Every other
+image keeps its term. No shipped code in `topo` calls `minted_refusal`
+directly; its two mentions in `pcurves/mint.rs` are comments.
+
+The function is still `pub`, re-exported by `geom-brep/src/lib.rs`, and
+still takes a bare `Pcurve`. The direct callers left are tests:
+`circle_lane_rows.rs`, `tests/pcurve_general.rs` and `topo`'s
+`pcurves/fitted_arm_rows.rs`. So the type-level guard is likely small now:
+move those rows to `ChartImage::refused` and drop the `pub`. The
+Azimuth/Branch question above is separate and is not answered by this.

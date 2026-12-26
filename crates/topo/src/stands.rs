@@ -58,8 +58,11 @@
 //! lies on another surface reads nothing.
 
 use geom_core::UnitVec3;
-use geom_core::k_stats::{self, CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::k_stats::{
+    self, Answered, AttemptEnd, CandidateRead, SearchSite, ask, asked_bare, mark_search,
+    read_candidate,
+};
+use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -77,6 +80,11 @@ geom_core::decisions! {
     pub enum StandsRead {
         /// A face stands across the meeting.
         AcrossMeeting,
+        /// A shell's witness lies on another shell, asked of every shell it is
+        /// probed against together.
+        OnShell,
+        /// A shell's witness, on no other, lies inside another.
+        InsideShell,
         /// The line in from one edge runs along another.
         AcrossParallel,
     }
@@ -709,17 +717,22 @@ fn across_edges<T: Decide>(
     };
     // Each reading stays on the record, undecided or not: what is proposed
     // rests on it.
-    let shown = |name, margin: Margin<T>| {
-        let why = "a line not shown to meet the edge past the band proposes no point";
-        let test = k_stats::one_sided(name, margin, band, why);
-        let sign = test.shows();
+    let shown = |test: k_stats::OneSided| {
+        let sign = test.prunes(SizedPass::AnySign);
         let _on_record = test.rests();
         sign
     };
     for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
         for &(c, reach) in &carriers {
             if let Some(sine) = line_sine(c, normal, w) {
-                match shown(StandsRead::AcrossParallel, Margin::levered(sine, reach)) {
+                let sine = Margin::levered(sine, reach);
+                let why = "a proof: on the record either way, and a line not shown to cross proposes no point";
+                match shown(k_stats::one_sided(
+                    StandsRead::AcrossParallel,
+                    sine,
+                    band,
+                    why,
+                )) {
                     Some(Sign::Zero) => continue,
                     Some(_) => {}
                     None => out.open = true,
@@ -729,7 +742,7 @@ fn across_edges<T: Decide>(
                 if !geom_core::is_finite_length(s) {
                     continue;
                 }
-                match shown(StandsRead::AcrossMeeting, Margin::of(s)) {
+                match shown(past_the_edge(s, band)) {
                     Some(Sign::Positive) => out.points.push(m + w.get() * (s * half)),
                     Some(Sign::Zero | Sign::Negative) => {}
                     None => out.open = true,
@@ -738,6 +751,19 @@ fn across_edges<T: Decide>(
         }
     }
     Ok(out)
+}
+
+/// Whether a meeting `s` metres along an inward line is past the band. A zero,
+/// such as an edge's own carrier at its midpoint, says nothing, so at `Sym` no
+/// proof of one is asked ([`Margin::zero_as_read`]). An undecided one leaves
+/// the search open, and is asked in full.
+fn past_the_edge<T: Decide>(s: T, band: Band) -> k_stats::OneSided {
+    k_stats::one_sided(
+        StandsRead::AcrossMeeting,
+        Margin::of(s).zero_as_read(),
+        band,
+        "a proof: on the record either way, and a line not shown past the band proposes no point",
+    )
 }
 
 /// The sine between the unit `w`, in the plane normal to `normal`, and the
@@ -995,6 +1021,13 @@ const SHELL_ENCLOSERS: SearchSite =
 /// One witness `q` of shell `reads[i]` probed against every other shell
 /// `may_enclose` admits (module docs): per shell, whether `q` lies
 /// inside its closed surface.
+///
+/// First one question, [`StandsRead::OnShell`]: whether the witness lies on any
+/// of them, which is all that a witness on one says. A witness on one over a
+/// box is on it at every member, whatever another shell left undecided. Then,
+/// where it lies on none, every shell is read, and each that encloses it is a
+/// question of its own, [`StandsRead::InsideShell`], under that shell's name in
+/// the search.
 fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     i: usize,
     reads: &[ShellRead<'_, T>],
@@ -1003,59 +1036,77 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Witness<Vec<bool>>, PointInSolidError> {
-    let mut inside = vec![false; reads.len()];
-    mark_search(SHELL_ENCLOSERS);
+    let probed = (reads.iter().enumerate()).filter(|&(t, _)| t != i && may_enclose(t));
+    let mut sides = vec![None; reads.len()];
     // On any shell probed, the witness says nothing about nesting,
     // whatever another shell read ([`climb_evidence`],
     // [`Answering::Any`]: a theorem). A shell read in band or at a limit
     // is kept, and the witness is that reading only where it lies on no
     // shell; a refusal about more than the point aborts.
-    let probed = reads
-        .iter()
-        .enumerate()
-        .filter(|&(t, _)| t != i && may_enclose(t));
-    // `Witness` read the other way up from the witness ladder's table
-    // (`witness_rung`): here `On` answers and a side passes.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let on = climb_evidence(Answering::Any, probed, |(t, other)| {
-        let probed = read_candidate(SHELL_ENCLOSERS, [i, t], || {
-            let probed = Witness::of(point_in_solid_faces(&other.sel, q, band, tol));
-            let outside = match other.role {
-                ShellRole::Outer => Strict::Out,
-                ShellRole::Void => Strict::In,
-            };
-            let read = match &probed {
-                Ok(Witness::Side(side)) if *side == outside => CandidateRead::Clear,
-                Ok(Witness::Side(_) | Witness::On) => CandidateRead::Stands,
-                Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) => CandidateRead::Unread,
-            };
-            (read, probed)
+    let on = || {
+        // `Witness` read the other way up from the witness ladder's table
+        // (`witness_rung`): here `On` answers and a side passes.
+        // any-climb: pin — a_witness_on_a_shell_answers_past_one_in_band
+        let on = climb_evidence(Answering::Any, probed.clone(), |(t, other)| {
+            // Read inside its own name, which then says whether it was left
+            // undecided on a margin or on none.
+            read_candidate(SHELL_ENCLOSERS, [i, t], || {
+                match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
+                    Ok(Witness::Side(side)) => {
+                        sides[t] = Some(side);
+                        (CandidateRead::Clear, Rung::Passes)
+                    }
+                    Ok(Witness::On) => (CandidateRead::Stands, Rung::Answers(Ok(()))),
+                    Ok(Witness::Blocked(e)) => (CandidateRead::Unread, Rung::Blocked(e)),
+                    Ok(Witness::InBand(e)) => (CandidateRead::Unread, Rung::InBand(e)),
+                    Err(e) => (CandidateRead::Unread, Rung::Aborts(Err(e))),
+                }
+            })
         });
-        match probed {
-            Ok(Witness::Side(side)) => {
-                inside[t] = match side {
-                    Strict::In => other.role == ShellRole::Outer,
-                    Strict::Out => other.role == ShellRole::Void,
-                };
-                Rung::Passes
-            }
-            Ok(Witness::On) => Rung::Answers(Ok(())),
-            Ok(Witness::Blocked(e)) => Rung::Blocked(e),
-            Ok(Witness::InBand(e)) => Rung::InBand(e),
-            Err(e) => Rung::Aborts(Err(e)),
+        match on {
+            Ok((_, on)) => on.map(|()| true).map_err(Err),
+            Err(kept) => match kept.ranked() {
+                Ranked::Neither => Ok(false),
+                Ranked::Blocked(e) => Err(Ok(Witness::Blocked(e))),
+                Ranked::InBand(e) => Err(Ok(Witness::InBand(e))),
+                Ranked::Unsettled(_) | Ranked::Capped(_) => {
+                    unreachable!("a shell's rung is kept blocked or in band alone")
+                }
+            },
         }
-    });
-    match on {
-        Ok((_, on)) => on.map(|()| Witness::On),
-        Err(kept) => Ok(match kept.ranked() {
-            Ranked::Neither => Witness::Side(inside),
-            Ranked::Blocked(e) => Witness::Blocked(e),
-            Ranked::InBand(e) => Witness::InBand(e),
-            Ranked::Unsettled(_) | Ranked::Capped(_) => {
-                unreachable!("a shell's rung is kept blocked or in band alone")
-            }
-        }),
+        .map(Answered::<bool, ()>::bare)
+    };
+    match ask(StandsRead::OnShell, on, |_| AttemptEnd::Unread) {
+        Ok(Answered { answer: true, .. }) => return Ok(Witness::On),
+        Ok(Answered { answer: false, .. }) => {}
+        Err(unread) => return unread,
     }
+    // Off every shell, and on a side of each. What the question above read of
+    // each comes out of it beside its answer, and is put on the record here,
+    // shell by shell, before anything goes on from it.
+    mark_search(SHELL_ENCLOSERS);
+    let mut inside = vec![false; reads.len()];
+    for (t, other) in probed {
+        let Some(side) = sides[t] else {
+            unreachable!("a witness on no shell has a side of every shell probed")
+        };
+        let outside = match other.role {
+            ShellRole::Outer => Strict::Out,
+            ShellRole::Void => Strict::In,
+        };
+        inside[t] = read_candidate(SHELL_ENCLOSERS, [i, t], || {
+            let Ok(within) = asked_bare(StandsRead::InsideShell, || {
+                Ok::<_, core::convert::Infallible>(side != outside)
+            });
+            let read = if within {
+                CandidateRead::Stands
+            } else {
+                CandidateRead::Clear
+            };
+            (read, within)
+        });
+    }
+    Ok(Witness::Side(inside))
 }
 
 #[cfg(test)]
@@ -1133,6 +1184,59 @@ mod rung_three_rows {
             (q - center).norm() < 1e-12,
             "the disc's witness {q:?}, not its centre"
         );
+    }
+
+    /// **What a meeting leaves on the record does not depend on the box's
+    /// width**: a disc's inward line from its edge's middle meets the disc's
+    /// own rim at zero, which proposes nothing, and again across it. Over a
+    /// box of width the zero is proved, since an escalation left there would
+    /// have a drive split the box; over none its number says it, and no proof
+    /// is asked. Red where the meeting is decided as a bound, and where its
+    /// zero is asked for a proof.
+    #[test]
+    fn a_meeting_leaves_one_record_at_every_width() {
+        use geom_core::k_stats::Bracket;
+        use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+        use geom_core::{Interval, Sign};
+        type S = geom_core::Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 32,
+        };
+        for half in [0.0, 1e-4, 1e-2] {
+            let ((signs, escalations, walks), _) = with_session(budget, || {
+                let p = |id, x: f64| {
+                    let (lo, hi) = (x - half, x + half);
+                    S::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+                };
+                let c = geom_core::test_support::fixture::<S>;
+                let up = Vec3::new(c(0.0), c(0.0), c(1.0));
+                let centre = Point3::new(p(2, 1.0), c(1.0), c(1.0));
+                let aside = Vec3::new(c(1.0), c(0.0), c(0.0));
+                let rim =
+                    geom::Curve3::circle(centre, up, geom_core::Size::fixture(p(1, 0.25)), aside);
+                let line = geom::Line {
+                    origin: rim.eval(c(0.0)),
+                    dir: UnitVec3::squared(inward(up, rim.deriv(c(0.0)))),
+                };
+                let band = Band::linear(Tol::witness()).unwrap();
+                let meetings = line_meetings(&rim, up, line);
+                profile::start_profile();
+                let bracket = Bracket::open();
+                for s in meetings {
+                    let _on_record = past_the_edge(s, band).rests();
+                }
+                let left = bracket.finish();
+                let signs: Vec<_> = left.verdicts.iter().map(|v| v.sign).collect();
+                let walks = profile::take_profile().walk_ledger();
+                (signs, left.escalations.len(), walks)
+            });
+            let mut signs = signs;
+            signs.sort_by_key(|s| *s == Sign::Positive);
+            assert_eq!(signs, [Sign::Zero, Sign::Positive], "half width {half}");
+            assert_eq!(escalations, 0, "half width {half}");
+            assert_eq!(walks.is_empty(), half == 0.0, "half width {half}: {walks}");
+        }
     }
 
     /// **A face whose vertex candidate certifies keeps it**: the top
@@ -1344,3 +1448,7 @@ mod rung_three_rows {
         assert!([w.x, w.y, w.z].iter().all(|c| !c.is_poison()), "{w:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "insides_question_rows.rs"]
+mod insides_question_rows;
