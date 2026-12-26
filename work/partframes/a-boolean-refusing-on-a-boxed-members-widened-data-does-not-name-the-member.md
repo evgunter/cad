@@ -29,3 +29,16 @@ Under a boxed motion the image's data is wider than the source's. A decision the
 ## Moved to PARTFRAMES (2026-11-21)
 
 Moved from `work/onehome/` by `git mv`, id and body unchanged (Ev, PR 7282: stage 2 split off): its body names stage 2 as where it goes.
+
+## Read 2026-12-26 (nothing run)
+
+Does the case still refuse `ShellWitnessExhausted`? No.
+`a_turned_discs_union_refuses_on_the_widened_copy.rs` now asserts
+`topo::BooleanError::Escalated` with `geom_brep::WedgeRead::Wedge` in its
+reading, "at the wedge of the carried copy's seam". The union still refuses
+inside the Boolean with both copies built, so the finding stands on another
+decision.
+Where a name could go: `NodeErrorKind::Boolean { error, .. }` is what the test
+matches, and `topo::PlacedBooleanError::Boolean(BooleanError)` is the pair
+door's arm for a refusal after the moves. That arm carries no operand, while
+its sibling `Placed { operand, findings }` does.

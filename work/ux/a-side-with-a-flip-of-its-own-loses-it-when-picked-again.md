@@ -33,3 +33,16 @@ A seat picked again leaves the copy the way up it was, as
 counted into the row's one sense when the side is replaced. A row in
 `crates/viewer/tests/flag_and_pivot.rs` should first show the fault, for
 each of the three kinds.
+
+## Read 2026-12-26 (nothing run)
+
+Does the pivot's `faces_meet` help? Only where both sides had a face to compare before the pick:
+`MateRow::flip` corrects a given sense by `over` only when `faces_meet` answers `Some` for the old
+pair and the new one, and otherwise returns the given sense as it stands. Planes and axes have no
+such correction at all (`MateRow::flip`, `crates/viewer/src/placement.rs`).
+Is the flip known anywhere for these kinds? No. In `Base::of`, `as_flip` is false for a kind that
+`holds_sense`, so `flipped` and `turned` are both false and the `Flip` stays inside `Base::side`;
+`editor_core::mate::flipped` is not asked. `MateRow::turned_side` also returns false early for them.
+So the parity has to be read afresh (`flipped` answers it for a side that reads a variable) and
+moved into the row's sense when a written side is replaced. Recording it in `Base` for these
+kinds does not by itself change what `turned_side` writes, because of that early return.

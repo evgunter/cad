@@ -7,14 +7,15 @@ and `docs/DESIGN.md` `[surfaces]`.
 ## The slate, in dependency order
 
 1. **`a-spline-walls-collapsed-side-is-not-read-at-a-dual`** (E, open): an egg at a dual.
-2. **`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`** (H, `design`, on OVOID's
-   pair rows): how the wall goes round the turn is being weighed.
+2. **`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`** (H, on OVOID's pair
+   rows): one wall for each run; its net is being measured.
 3. **`a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it`**
    (H, on NEWVERBS's spline segment).
 4. **`extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment`**
    (H, on NEWVERBS's extruded spline): the loft's walls and the sweep's.
 5. **`the-egg-and-the-elliptic-prism-meet-the-bar`** (M, on 1 to 3, LATHE's
-   elliptic cylinder, and SPLICE's and RESTFRONT's rows on a pole).
+   elliptic cylinder, SPLICE's and RESTFRONT's rows on a pole, and
+   CHARTTAIL's and SECTARMS's on a closed wall).
 
 ## Exit shape
 

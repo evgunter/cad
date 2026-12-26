@@ -127,3 +127,17 @@ wall it is, and what grid would certify it.
 Hollowing a bottle is what a person makes one for. It is not P0, because a
 rectangle-to-circle loft is past the everyday shapes, but nothing on the
 screen leads out of it.
+
+## Read 2026-12-26 (nothing run)
+
+Is there a way out that is not splitting the wall? In the API, yes. The cap is
+multiplied by the call's work allowance (`OFFSET_FIT_SAMPLE_CAP`'s doc,
+`crates/geom-brep/src/offset_fit.rs`), `topo::shell` takes a `WorkAllowance`,
+and `EvalOptions` holds one (`editor-core/src/eval/mod.rs`, 1 by default). The
+refusal's words now offer it first: "allow more work, with a work factor above"
+the one in force, "or split the face". The text quoted above has only the
+second, so it is likely from before that.
+On the screen, no: nothing under `crates/viewer/src` names an allowance or a
+work factor, so the recourse's first half has no control there either.
+Next step: evaluate the row's document at a factor of 2 to learn whether one
+more round certifies 1e-9, and on which wall and grid.

@@ -2644,6 +2644,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }
@@ -3018,6 +3019,7 @@ pub fn binary_header_error_tag(err: &BinaryHeaderError) -> &'static str {
 pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
     match evidence {
         AtRestEvidence::NoLane(_) => "no_lane",
+        AtRestEvidence::AddedUndecided { .. } => "added_undecided",
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",

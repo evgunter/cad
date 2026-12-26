@@ -76,3 +76,4 @@ For whoever picks this track up: `a-joint-on-the-singular-set-holds-the-line-it-
 
 - 2026-12-26 — **From SPLINEWALL:** an egg in one closed wall refuses at rest, likely by `a-closed-collapsed-side-has-no-turn-or-side-reading`; noted there. It matters more if the revolve is to mint one wall, which is being weighed. (SPLINEWALL orchestrator)
 - 2026-12-26 — **Held for one short batch of easy rows** (EMBEDSMOOTH orchestrator, at Ev's word in chat): `a-sweep-row-signs-a-chart-area-by-the-sense-bit-by-hand`, `the-pcurves-module-header-restates-the-posture-table-below-it`. Each lane is on a branch `embedsmooth/quick-*`, and the program goes back to `ready` when they have landed.
+- 2026-12-26 — **From SPLINEWALL:** a revolved spline is to mint one closed wall, so `a-closed-collapsed-side-has-no-turn-or-side-reading` is P1 and blocks an egg. It is being traced on that body now. (SPLINEWALL orchestrator)
