@@ -2,10 +2,11 @@
 //! #79): the opaque per-node witness datum, the certified-same-branch
 //! bulk-ReWitness certification payload, and the `WitnessBifurcation`
 //! typed refusal. **Types and document semantics only** — no solver
-//! implementation, no constraint evaluation, no certification logic:
-//! the sketch solver `docs/DESIGN.md` `[open.sketch-solver]` adopts
-//! when constraint-driven sketches have a consumer fills these shapes
-//! without a schema change.
+//! implementation, no constraint evaluation, no certification logic.
+//! The W-clauses cited here are an EARLIER FORM of the contract: what a
+//! sketch stores and how it is solved is now `docs/DESIGN.md`
+//! `[sketches]` and this crate's README (W1–W9), and these shapes go
+//! when that is built.
 //!
 //! Opacity discipline (W1/W8, spec D5): the witness datum is
 //! per-node and OPAQUE at the document layer — serialized bytes plus
@@ -27,8 +28,7 @@ use crate::names::StableName;
 #[serde(deny_unknown_fields)]
 pub struct WitnessDatum {
     /// The serialization vocabulary tag (versioned with the solver's
-    /// contract; the sketch solver, `docs/DESIGN.md`
-    /// `[open.sketch-solver]`, is its first author).
+    /// contract, which no code in the tree writes).
     pub schema: u32,
     /// The serialized witness — opaque to editor-core. Persists as a
     /// hex string (D3: bit-exact, structural).
@@ -42,7 +42,7 @@ pub struct WitnessDatum {
 /// solution share one uniqueness region — semantically invisible,
 /// recorded, never silent. v1 carries the obligation AS DATA;
 /// **enforcement arrives with the sketch solver** (`docs/DESIGN.md`
-/// `[open.sketch-solver]`; a checker that consumes this payload — an
+/// `[sketches.solve]`; a checker that consumes this payload — an
 /// additive function, not a schema change).
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -124,7 +124,7 @@ pub struct WitnessAge {
 /// (GQ2), and NAMING-DESIGN N5's `Diagnosis::WitnessBifurcation` arm
 /// carries exactly this payload when a stable-name resolution fails
 /// through a sketch node. Constructed by the sketch solver
-/// (`docs/DESIGN.md` `[open.sketch-solver]`); v1 pins the shape and the
+/// (`docs/DESIGN.md` `[sketches.solve]`); v1 pins the shape and the
 /// document semantics.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WitnessBifurcation {

@@ -2,10 +2,11 @@
 id: two-regions-of-one-surface-that-share-no-edge-are-not-counted-together
 kind: issue
 title: Two seam regions of one sphere or torus that share no edge, each turned round, are not counted together
-status: open
+status: parked
 opened: 2026-12-25
 priority: P1
 cost: M
+blocked_on: [the-at-rest-gate-certifies-embedding]
 ---
 
 Check 6 counts how often the faces of a **seam region** claim their surface:
@@ -57,3 +58,31 @@ What settles it is a point: one inside a face of the one region, read against
 the faces of the other. The count over each region says that it is claimed once,
 so one point for each pair of regions is enough. It needs to know that two faces
 lie on one surface where they do not share its key.
+
+## Parked on the embedding gate, 2026-12-25
+
+`docs/DESIGN.md` `[topology.tiers]` gives this search to the embedding question
+alone: "it is the one search for an unstated meeting, on every surface kind,
+within one solid and between two", and where two faces share an area no tie of
+theirs says so. Two faces of one torus that lie over each other and share no
+edge are such a meeting. A count or a point of check 6's own would be a second
+search for it, and would go again when the gate asks the question
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+
+**Measured: the question reads the wrong bodies, and does not yet accept the
+sound one** (main `40be0580752`, ε 1e-9, 65,536 pairs, the depth floor of 40;
+`crates/sweep/examples/two_torus_regions_probe.rs` on
+`scalar/probe-two-torus-regions`).
+
+| body | all its faces | its two torus faces alone |
+|---|---|---|
+| sound, 28.827 m³ | `Refused`: `Uncertified`, `Departure`, a prism plane and a torus face at the edge they share | `Embedded` |
+| both bits turned, 14.023 m³ | `Crosses`, a prism plane and a torus face | `Crosses`, 6.7e-16 m apart |
+| one bit turned, 21.425 m³, either | `Crosses`, a prism plane and a torus face | `Crosses` |
+
+The sound body's refusal is of the kind that
+`work/embedchart/a-torus-face-is-stuck-at-a-vertex-of-its-section-with-a-plane.md`
+holds.
+
+**Closes when** the gate asks the question, refuses the wrong bodies above, and
+accepts the sound one. The bodies are the rows to write.

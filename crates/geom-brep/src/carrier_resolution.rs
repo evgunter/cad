@@ -20,7 +20,7 @@
 //! radial, and carries that distance along the arc scaled by the axes'
 //! ratio, which the semi-axes' term holds only within `64·speed_lo` of
 //! the origin
-//! (`work/conic/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
+//! (`work/curve/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
 
 use geom::Curve3;
 use geom_core::SpanLocate;

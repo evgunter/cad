@@ -52,10 +52,13 @@ fn turned_disc_union() -> (ProfileDoc, [RecipeNodeId; 3]) {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(radius),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(radius),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -97,13 +100,13 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
     let editor_core::NodeErrorKind::Boolean { error, .. } = &refusal.kind else {
         panic!("the union refuses in the Boolean: {:?}", refusal.kind);
     };
-    let topo::BooleanError::Escalated { decision, diag, .. } = &**error else {
+    let topo::BooleanError::Escalated(asked) = &**error else {
         panic!(
             "the union refuses in the Boolean, every member finished: {:?}",
             refusal.kind
         );
     };
-    let said = format!("{decision:?} {diag:?}");
+    let said = format!("{asked:?}");
     assert!(
         said.contains(geom_brep::WedgeRead::Wedge.key()),
         "at the wedge of the carried copy's seam: {said}"

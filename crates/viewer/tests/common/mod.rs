@@ -710,7 +710,7 @@ pub fn rectangle_in(session: &mut DocSession, width: f64, height: f64) -> Recipe
     session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![rectangle_at([0.0, 0.0], width, height)],
+            loops: vec![rectangle_at([0.0, 0.0], width, height).into()],
         },
     )
 }
@@ -1795,4 +1795,11 @@ pub fn times_in_the_product(
         }
     }
     times
+}
+
+/// **What one poll said of each run**, apart: `seen`, and after it what
+/// earlier runs finished beside it.
+pub fn apart(mut seen: viewer::evalseam::EvalSeen) -> Vec<viewer::evalseam::EvalSeen> {
+    let older = std::mem::take(&mut seen.older);
+    std::iter::once(seen).chain(older).collect()
 }

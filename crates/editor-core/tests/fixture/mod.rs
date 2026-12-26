@@ -58,9 +58,9 @@ use editor_core::AuthoredNode;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
-    ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
-    names::EntityKey, names::Entry, solve_document,
+    LoopEntry, LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces,
+    ProfileProgram, ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName,
+    VarId, VarName, names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -141,15 +141,41 @@ pub fn on_table<R>(table: &std::sync::Arc<geom_core::sym::DriveMemo>, f: impl Fn
     geom_core::sym::with_session_memo_retry(dials.budget(), dials.rules, dials.retry, table, f).0
 }
 
-/// **`doc` evaluated over `prior`**: what the memo reuses by key.
+/// **`doc` evaluated under `o`, over `prior` where there is one**: a
+/// session's next evaluation. Only a run over a prior can serve a stale
+/// result, since one with none computes every node.
+pub fn run_after(
+    doc: &editor_core::ProfileDoc,
+    prior: Option<&Evaluation<f64>>,
+    o: &EvalOptions,
+) -> Evaluation<f64> {
+    evaluate::<f64>(doc, prior, &CancelToken::new(), o, Tol::witness())
+}
+
+/// **`doc` evaluated over `prior`** at the default options: what the
+/// memo reuses by key.
 pub fn run_with_prior(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
+    run_after(doc, Some(prior), &EvalOptions::default())
+}
+
+/// The default options, with the nodes evaluated in parallel or not.
+pub fn parallel(parallel: bool) -> EvalOptions {
+    EvalOptions {
+        parallel,
+        ..EvalOptions::default()
+    }
+}
+
+/// **The default options under the idealized sweep**, for a suite whose
+/// subject is the verdict log: this sweep keeps a scenario that crosses
+/// an interaction boundary (overlapping ↔ disjoint) verdict-rich on
+/// both sides. The realized sweep prunes the disjoint side's pair space
+/// empty, which is its job, and `m4_pr4_banked` pins that under both.
+pub fn idealized() -> EvalOptions {
+    EvalOptions {
+        boolean_sweep: topo::SweepStrategy::Idealized,
+        ..EvalOptions::default()
+    }
 }
 
 /// **Every placement whose bundle holds a mate**, in document order:
@@ -513,7 +539,7 @@ pub fn bundle_edits(
         edits.push(DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         });
     }
@@ -546,7 +572,7 @@ pub fn into_new_space(doc: ProfileDoc, placement: RecipeNodeId) -> (ProfileDoc, 
         DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         },
     )
@@ -2284,7 +2310,7 @@ pub struct Swept {
 ///
 /// If the document does not build — a fixture that will not author is
 /// a test failure, not a value to hand back.
-pub fn wall_row(id: &str, loops: Vec<LoopProgram<Formula>>) -> Swept {
+pub fn wall_row(id: &str, loops: Vec<LoopEntry<Formula>>) -> Swept {
     let doc = ProfileDoc::empty_derived(id, Tol::witness());
     let (doc, profile) = insert(
         doc,
@@ -2350,7 +2376,7 @@ impl Swept {
 pub fn desc(loops: Vec<Vec<(f64, f64)>>) -> ProfileProgram<Formula> {
     let loops = loops
         .into_iter()
-        .map(|pts| LoopProgram::polygon(pts).expect("finite corners"))
+        .map(|pts| LoopProgram::polygon(pts).expect("finite corners").into())
         .collect();
     ProfileProgram {
         loops,
@@ -3524,6 +3550,26 @@ pub fn resolve_with_prior_at_mint<
         .expect("the mint's read holds a body")
 }
 
+/// `editor_core::resolve::resolve_with_prior` in the one output of `at`:
+/// where a selection of a name that `at` passed on, or divided, is read.
+///
+/// # Panics
+///
+/// Where `at` has no one body.
+pub fn resolve_with_prior_in<
+    T: topo::AtRestPolicy + geom_core::Decide,
+    U: topo::AtRestPolicy + geom_core::Decide,
+>(
+    new: editor_core::RunCtx<'_, T>,
+    prior: editor_core::RunCtx<'_, U>,
+    at: RecipeNodeId,
+    name: &StableName,
+) -> editor_core::Resolution {
+    let read = new.eval.at_var(at).or_else(|| new.doc.read_of_node(at));
+    editor_core::resolve::resolve_with_prior(new, prior, read.expect("one output"), name)
+        .expect("the node's output holds a body")
+}
+
 /// **The body read an appearance entry on `name` is read in**, for a
 /// row that paints a name where it was minted (NAMES N1: an entry is
 /// keyed by its body read and its name): the read an entry the store
@@ -4084,7 +4130,8 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
-        | RoleSeg::ConventionalVertex(x) => vec![x.as_ref()],
+        | RoleSeg::ConventionalVertex(x)
+        | RoleSeg::Copy(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,
@@ -4110,6 +4157,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         RoleSeg::OutputBody
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Cap(_)

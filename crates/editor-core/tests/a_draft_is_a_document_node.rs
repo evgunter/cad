@@ -369,10 +369,9 @@ fn a_name_carried_through_a_draft_returns_when_its_minter_is_deleted() {
     let (doc, first) = fixture::insert(doc, Node::chamfer(read(block), len(0.5), vec![near]));
     let (doc, copy) = fixture::insert(doc, fixture::stood(read(first)));
     // The block's own four walls, and not the one the chamfer made.
-    let own = |wall| fixture::member_name(&doc, first, block, wall);
-    let walls = sides(&doc, block).into_iter().map(own).collect();
-    let carried = own(far);
-    let base = own(caps(block)[0].clone());
+    let walls = sides(&doc, block);
+    let carried = far;
+    let base = caps(block)[0].clone();
     let at = |name| Operand::select(read(copy), vec![name]);
     let node = Node::draft(
         read(copy),

@@ -1140,7 +1140,7 @@ struct TableEntry {
 /// `closed` is not carried, so this ends in `finish_non_exhaustive`:
 /// `finish` claims every field is shown. It is the bit the four
 /// counters beside it are qualified by, and a dump that named it would
-/// be the better dump — `work/mesh/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`,
+/// be the better dump — `work/tesslane/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`,
 /// which holds [`PatchMemo`]'s identical omission with this one.
 impl core::fmt::Debug for PickMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

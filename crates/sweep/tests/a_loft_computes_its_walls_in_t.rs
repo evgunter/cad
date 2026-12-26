@@ -35,24 +35,31 @@ fn section<T: geom_core::Decide>(b: T) -> Vec<ProfileLoop<T>> {
     ])]
 }
 
-/// The sections' planes, `z = 0` and `z = 1`.
-fn places<T: Real>() -> [SketchPlane<T>; 2] {
-    [
-        SketchPlane::xy(),
-        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
-    ]
-}
-
 /// Two sections at `z = 0` and `z = 1`.
 fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
     loft_body::<T>(
         &[section(b), section(b)],
-        &places(),
+        &places,
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
     .expect("the arc-sided prism lofts")
+}
+
+/// [`loft`] with its edges left whole: the build alone.
+fn unparted<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T, topo::Body<T>> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
+    let sections = [section(b), section(b)];
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, Tol::witness())
+        .expect("the arc-sided prism builds")
 }
 
 /// Where the wall's net holds pole `iu` of section `iv` (u-major).
@@ -64,12 +71,11 @@ fn pole<T: Real>(wall: &geom::NurbsSurface<T>, iu: usize, iv: usize) -> usize {
 fn arc_wall<T: topo::AtRestPolicy + geom_core::spline::SpanLocate>(
     lofted: &Lofted<T>,
 ) -> geom::NurbsSurface<T> {
-    wall_of(&lofted.body, lofted.side_faces[0][1][0][0].unwrap())
-}
-
-/// The spline surface of `face`.
-fn wall_of<T: geom_core::Real>(body: &topo::Body<T>, face: topo::FaceKey) -> geom::NurbsSurface<T> {
-    match body.face_surface(face).expect("a described face") {
+    match lofted
+        .body
+        .face_surface(lofted.side_faces[0][1][0][0].unwrap())
+        .expect("a described face")
+    {
         Surface::Nurbs(n) => n.as_ref().clone(),
         other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
     }
@@ -90,20 +96,12 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     let built_at_b1 = arc_wall(&loft::<f64>(b1));
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
     let ((weights, corner, struts, build, walks), _) = with_session(budget, || {
-        // The construction alone: the loft's finish checks its rows again,
-        // and is not what this row counts.
-        let (lofted, decisions) = record(|| {
-            let b = S::param(symbol, b0);
-            sweep::test_support::loft_body_construction::<S>(
-                &[section(b), section(b)],
-                &places(),
-                &sweep::LoftMatch::InOrder,
-                1,
-                Tol::witness(),
-            )
-            .expect("the arc-sided prism is constructed")
-        });
-        let wall = wall_of(&lofted.body, lofted.side_faces[0][1][0][0].unwrap());
+        // Read off the build alone: the loft then reads each rim's walls
+        // along it, to end the rim where they turn, and a rim's image is
+        // checked there again.
+        let (_, decisions) = record(|| unparted(S::param(symbol, b0)));
+        let lofted = loft::<S>(S::param(symbol, b0));
+        let wall = arc_wall(&lofted);
         let weights: Vec<Option<u64>> = wall
             .weights()
             .iter()
@@ -195,9 +193,13 @@ struct RimReads {
 /// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
 /// `above`.
 fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -> Lofted<T> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
     loft_body::<T>(
         &[section(below), section(above)],
-        &places(),
+        &places,
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -556,7 +558,10 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
         1,
         Tol::witness(),
     ) {
-        Err(LoftError::PlacementNotFinite { section: 1 }) => {}
+        Err(LoftError::Skin(sweep::SkinError::Section {
+            section: 1,
+            source: sweep::ProfileRefusal::Invalid(profile::ProfileError::PlaneNotFinite),
+        })) => {}
         other => panic!(
             "expected section 1's placement refusal, got {:?}",
             other.map(|_| ())

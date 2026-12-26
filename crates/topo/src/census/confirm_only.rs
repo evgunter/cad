@@ -252,6 +252,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::TrimOffFace { .. }
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
+                | Region::KindUnbuilt { .. }
                 | Region::SeamBranch { .. }
                 | Region::LoopWinds { .. }
                 | Region::RestOfSurface { .. }
@@ -307,6 +308,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::UncertifiableSurface { .. }
         | ValidationError::PoisonedSurfaceDescription { .. }
         | ValidationError::ApproxCertification { .. }
+        | ValidationError::ScrewCertification { .. }
         | ValidationError::ApproxLaneUnsupported { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
@@ -335,9 +337,10 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LoopTurnUncertified { .. }
         | ValidationError::LoopEnclosesNothing { .. }
         | ValidationError::CurvedSenseInverted { .. }
-        | ValidationError::SplineSideUnread { .. }
+        | ValidationError::CurvedSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
+        | ValidationError::TorusFaceOutsideItsLoops { .. }
         | ValidationError::ChartSingularityNotAVertex { .. }
         | ValidationError::ChartSingularityUndecided { .. }
         | ValidationError::WrapTipOffChartSingularity { .. }
@@ -356,6 +359,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::FaceRegionUnbuilt { .. }
         | ValidationError::RingWoundWithFace { .. }
         | ValidationError::LoopsNotShownApart { .. }
         | ValidationError::LoopPlaceUnread { .. }

@@ -364,7 +364,7 @@ fn every_one_body_seat_refuses_a_family_at_load() {
         ),
     ];
     let split = |text: String| {
-        let (head, body) = text.split_once('\n').unwrap();
+        let (head, body) = crate::wire::header_and_body(&text);
         (
             head.to_string(),
             serde_json::from_str::<serde_json::Value>(body).unwrap(),
@@ -555,9 +555,10 @@ fn an_orphan_k_reader_is_admitted_and_reported_unused() {
     );
 }
 
-/// Claim 4: `xs[i]` of a grid is row `i` (DESIGN `[repetition]`).
+/// Claim 4: `xs[i]` of a grid is row `i` (DESIGN `[repetition]`), to a
+/// list, which splices it. No other seat reads one yet
+/// (`work/refs/an-indexed-read-of-rank-two-has-no-family.md`).
 #[test]
-#[ignore = "xs[i] of a grid waits on work/refs/an-indexed-read-of-rank-two-has-no-family.md"]
 fn a_grid_read_at_its_outer_index_is_a_row() {
     use editor_core::{Coord, TargetAxis};
     let doc = ProfileDoc::empty_derived("review-grid", Tol::witness());
@@ -621,7 +622,7 @@ fn a_grid_read_at_its_outer_index_is_a_row() {
 fn an_index_written_before_binders_refuses_at_load() {
     let (doc, _body, _row, k) = body_and_row();
     let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
-    let (head, body) = text.split_once('\n').unwrap();
+    let (head, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).unwrap();
     let kj = serde_json::to_value(k).unwrap();
     // Find the index's definition and strip its seat.

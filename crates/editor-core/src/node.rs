@@ -309,7 +309,7 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`at`, an arc spec's anchor, the
+    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
     /// far-end `to`).
     PointX,
     /// That point's y.
@@ -329,13 +329,14 @@ pub enum StepArg {
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only), or an
-    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
-    /// `ellipse`'s.
+    /// A `toward` director's x component (Scalar — ratio only), or
+    /// another written direction's, the same: `ellipse_to`'s `along`,
+    /// `ellipse`'s, or the one `arc_onto`'s target arrives along.
     DirX,
     /// That director's y component.
     DirY,
-    /// The `angle(θ)` director.
+    /// The `angle(θ)` director, or the angle `arc_onto`'s target arrives
+    /// along.
     AngleVal,
     /// The `turn(δ)` rotation.
     TurnVal,
@@ -397,7 +398,7 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
-    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// A block's index ([`crate::LoopEntry::Each`]): the count of
     /// copies it draws, read as the index it repeats over.
     Index,
 }
@@ -1688,9 +1689,9 @@ pub enum InputFault {
         /// How many indices the family it reads is keyed by.
         rank: usize,
     },
-    /// A key a family's splice leaves out carries a number of indices
-    /// other than the family's rank ([`Self::IndexRank`], of a left-out
-    /// key).
+    /// A key a family's splice leaves out carries more indices than the
+    /// family's rank ([`Self::IndexRank`], of a left-out key), or none.
+    /// Fewer is a row's ([`crate::Spell`]).
     LeftOutRank {
         /// The list seat the family is spliced in at.
         seat: crate::OperandSlot,
@@ -1702,7 +1703,8 @@ pub enum InputFault {
         rank: usize,
     },
     /// A family's splice writes one key among those it leaves out twice
-    /// (`…xs less xs[1], xs[1]`): the two say one thing, so one of them
+    /// (`…xs less xs[1], xs[1]`), or one in a row it leaves out
+    /// (`…g less g[1], g[1, 0]`): the two say one thing, so one of them
     /// is a mistake. It is read off what is written, two reads of one
     /// variable or two equal number literals; two keys whose values only
     /// come to agree refuse at evaluation
@@ -1711,6 +1713,22 @@ pub enum InputFault {
         /// The list seat the family is spliced in at.
         seat: crate::OperandSlot,
         /// Which of its left-out keys is written again, from 0.
+        key: usize,
+    },
+    /// **A splice whose key names one member** (`…g[1, 0]`): a splice reads
+    /// a family or a row of it, and one member is read as itself, `g[1, 0]`.
+    /// Refused where an entry is written; a document that holds one opens,
+    /// and reads that member.
+    SplicedMember {
+        /// The list seat it is spliced in at.
+        seat: crate::OperandSlot,
+    },
+    /// **A row read and left out by one entry** (`…g[1] less g[1]`), which
+    /// lists nothing at any count. Refused where an entry is written.
+    LeftOutRow {
+        /// The list seat the row is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys covers the row, from 0.
         key: usize,
     },
 }
@@ -1726,11 +1744,20 @@ impl InputFault {
             ),
             Self::LeftOutRank { .. } => (
                 "cannot leave that member out",
-                "name the member left out by one value per index of its family, outer first",
+                "name the member left out by one value per index of its family, outer first, or a \
+                 row of them by fewer",
             ),
             Self::LeftOutTwice { .. } => (
                 "cannot leave that member out",
                 "name each member left out once",
+            ),
+            Self::SplicedMember { .. } => (
+                "cannot splice that member in",
+                "write it as one member of the list",
+            ),
+            Self::LeftOutRow { .. } => (
+                "cannot leave that row out",
+                "take the entry out of the list, or leave out members of its row",
             ),
         }
     }
@@ -1764,6 +1791,17 @@ impl core::fmt::Display for InputFault {
             Self::LeftOutTwice { seat, key } => write!(
                 f,
                 "the family at its {seat} leaves one member out twice, the second time as left-out \
+                 member {}",
+                crate::operand::ordinal(*key)
+            ),
+            Self::SplicedMember { seat } => write!(
+                f,
+                "the splice at its {seat} carries an index for every one of its family's, so it \
+                 names one member and no row"
+            ),
+            Self::LeftOutRow { seat, key } => write!(
+                f,
+                "the entry at its {seat} reads one row and leaves all of it out, by left-out \
                  member {}",
                 crate::operand::ordinal(*key)
             ),
@@ -1804,6 +1842,18 @@ pub enum ListFault {
         /// Which of its left-out keys is written again, from 0.
         key: usize,
     },
+    /// [`InputFault::SplicedMember`].
+    SplicedMember {
+        /// The list seat it is spliced in at.
+        seat: crate::OperandSlot,
+    },
+    /// [`InputFault::LeftOutRow`].
+    LeftOutRow {
+        /// The list seat the row is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys covers the row, from 0.
+        key: usize,
+    },
 }
 
 impl InputFault {
@@ -1825,6 +1875,8 @@ impl InputFault {
                 rank,
             },
             Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
+            Self::SplicedMember { seat } => ListFault::SplicedMember { seat },
+            Self::LeftOutRow { seat, key } => ListFault::LeftOutRow { seat, key },
         }
     }
 }
@@ -1846,6 +1898,8 @@ impl From<ListFault> for InputFault {
                 rank,
             },
             ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
+            ListFault::SplicedMember { seat } => Self::SplicedMember { seat },
+            ListFault::LeftOutRow { seat, key } => Self::LeftOutRow { seat, key },
         }
     }
 }
@@ -2826,13 +2880,17 @@ impl<P> Node<P> {
     ///
     /// Every arm names its variant's fields, with `_` for the ones that
     /// are not operands, so a reference added to a node does not
-    /// compile until it is stated an operand or not.
+    /// compile until it is stated an operand or not. The body seats
+    /// come first at every kind, read off [`Self::body_reads`], so a body
+    /// read is an operand by construction.
     pub fn operand_rows(&self) -> Vec<(crate::OperandSlot, VarId)>
     where
         P: crate::program::ProfilePayload,
     {
         use crate::OperandSlot as O;
-        match self {
+        let bodies = self.body_reads().into_iter();
+        let mut rows: Vec<_> = bodies.map(|(seat, body)| (seat, body.read)).collect();
+        rows.extend(match self {
             // Each constraint's pose reads, in bundle order, `on` before
             // a pose `to`; a world read reads no variable.
             Node::InstantiatePart {
@@ -2850,12 +2908,11 @@ impl<P> Node<P> {
                 v
             }
             Node::Place {
-                source,
+                source: _,
                 target,
                 constraints,
             } => {
-                let mut v: Vec<(O, VarId)> = vec![(O::Source, source.read)];
-                v.push((O::Space, *target));
+                let mut v = vec![(O::Space, *target)];
                 v.extend(side_rows(constraints));
                 v
             }
@@ -2923,26 +2980,15 @@ impl<P> Node<P> {
                     .map(|(i, r)| (O::Measured(verb, i), *r))
                     .collect()
             }
-            Node::Split { target, tool } => vec![(O::Target, target.read), (O::Tool, tool.read)],
-            Node::Mirror { body, plane } => vec![(O::Body, body.read), (O::Plane, plane.read)],
-            Node::Subtract { from, tool } => core::iter::once((O::From, from.read))
-                .chain(
-                    tool.seated_in(crate::operand::Seats::CUTS)
-                        .into_iter()
-                        .map(|(o, r)| (o, r.read)),
-                )
-                .collect(),
-            // In LIST ORDER: the order is the fold's (D9).
-            Node::Union {
-                members,
-            }
-            | Node::Intersect {
-                members,
-            }
-            | Node::Assemble {
-                members,
-            } => members.seated().into_iter().map(|(o, r)| (o, r.read)).collect(),
-        }
+            Node::Split { target: _, tool } => vec![(O::Tool, tool.read)],
+            Node::Mirror { body: _, plane } => vec![(O::Plane, plane.read)],
+            // Body seats alone, in LIST ORDER: the order is the fold's (D9).
+            Node::Subtract { from: _, tool: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ } => Vec::new(),
+        });
+        rows
     }
 
     /// [`Self::operand_rows`], writable, in the same order: the reads a
@@ -3088,8 +3134,10 @@ impl<P> Node<P> {
     }
 
     /// **What is wrong with this node's indexed reads**, if anything:
-    /// an index at a family argument, a read or a left-out key carrying
-    /// other than its family's rank of indices, or a key left out twice.
+    /// an index at a family argument, a read carrying other than its
+    /// family's rank of indices, a splice's or a left-out key carrying more
+    /// or a left-out one none ([`crate::Spell`]: fewer is a row), or a key
+    /// left out twice.
     ///
     /// ONE definition with two callers: the edit doors' per-node checks
     /// and the load door's `validate_document`, each rendering it in its
@@ -3115,26 +3163,65 @@ impl<P> Node<P> {
         // A read whose body is gone is a strand (VR7): it refuses at
         // evaluation, and its family's rank is no longer there to ask.
         self.body_reads().into_iter().find_map(|(seat, read)| {
-            if let Some(rank) = doc.member_rank_fault(read.read, read.at.len()) {
+            let less = self.family_read(seat);
+            // A splice reads a family, or by a shorter key a row of it.
+            let row = |rank| less.is_some() && read.at.len() < rank;
+            if let Some(rank) = doc
+                .member_rank_fault(read.read, read.at.len())
+                .filter(|&rank| !row(rank))
+            {
                 return Some(InputFault::IndexRank {
                     seat,
                     found: read.at.len(),
                     rank,
                 });
             }
-            let less = self.family_read(seat).filter(|less| !less.is_empty())?;
+            let less = less.filter(|less| !less.is_empty())?;
             let rank = doc.member_rank(read.read);
             let ranked = less.iter().enumerate().find_map(|(key, at)| {
                 let found = at.len();
-                rank.filter(|&rank| rank != found)
-                    .map(|rank| InputFault::LeftOutRank {
+                rank.filter(|&rank| found == 0 || rank < found).map(|rank| {
+                    InputFault::LeftOutRank {
                         seat,
                         key,
                         found,
                         rank,
-                    })
+                    }
+                })
             });
             ranked.or_else(|| left_out_twice(doc, seat, less))
+        })
+    }
+
+    /// **An entry that this node's list is written with and that no list
+    /// needs**: a splice of one member, or of a row that it leaves out. One
+    /// that `held`, the node as it stood, has already is passed over, so
+    /// that an edit of a list beside one is not refused for it.
+    pub(crate) fn written_splice_fault(
+        &self,
+        doc: &crate::doc::Doc<P>,
+        held: Option<&Self>,
+    ) -> Option<InputFault>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        fn splices<P>(node: &Node<P>) -> Vec<Splice<'_>> {
+            let spliced = |(seat, read)| Some((seat, read, node.family_read(seat)?));
+            node.body_reads().into_iter().filter_map(spliced).collect()
+        }
+        let had = held.map(splices).unwrap_or_default();
+        let one = same_index(doc);
+        splices(self).into_iter().find_map(|(seat, read, less)| {
+            let known = |(_, at, out): &Splice<'_>| (*at, *out) == (read, less);
+            if !read.is_indexed() || had.iter().any(known) {
+                return None;
+            }
+            if doc.member_rank(read.read) == Some(read.at.len()) {
+                return Some(InputFault::SplicedMember { seat });
+            }
+            let all = |key: &Vec<VarId>| crate::key_covers(key, &read.at, &one);
+            let key = less.iter().position(all)?;
+            Some(InputFault::LeftOutRow { seat, key })
         })
     }
 
@@ -3239,26 +3326,40 @@ where
     }
 }
 
-/// **The first key of `less`, a splice's at `seat`, written before it
-/// too** ([`InputFault::LeftOutTwice`]): index by index, one variable
-/// read twice, or two literals of one number.
-fn left_out_twice<P>(
-    doc: &crate::doc::Doc<P>,
-    seat: crate::OperandSlot,
-    less: &[Vec<VarId>],
-) -> Option<InputFault> {
+/// A splice that a node reads: its seat, what it reads, and what it leaves
+/// out.
+type Splice<'n> = (
+    crate::OperandSlot,
+    &'n crate::BodyRead<VarId>,
+    &'n [Vec<VarId>],
+);
+
+/// Whether two indices are one as they are written: one variable, or two
+/// literals of one number.
+fn same_index<P>(doc: &crate::doc::Doc<P>) -> impl Fn(&VarId, &VarId) -> bool + '_ {
     let literal = |index: VarId| {
         doc.var_name(index)
             .is_none()
             .then(|| crate::edit::written_count(doc, index))
             .flatten()
     };
-    let one = |&a: &VarId, &b: &VarId| a == b || literal(a).is_some_and(|n| literal(b) == Some(n));
-    let key = less.iter().enumerate().position(|(at, key)| {
-        less[..at].iter().any(|before| {
-            before.len() == key.len() && before.iter().zip(key).all(|(a, b)| one(a, b))
-        })
-    })?;
+    move |&a, &b| a == b || literal(a).is_some_and(|n| literal(b) == Some(n))
+}
+
+/// **The first key of `less`, a splice's at `seat`, that names a member
+/// which one before it names too** ([`InputFault::LeftOutTwice`]): the same
+/// key, or a row and a member of it.
+fn left_out_twice<P>(
+    doc: &crate::doc::Doc<P>,
+    seat: crate::OperandSlot,
+    less: &[Vec<VarId>],
+) -> Option<InputFault> {
+    let one = same_index(doc);
+    let twice = |(at, key): (usize, &Vec<VarId>)| {
+        let mut before = less[..at].iter();
+        before.any(|before| crate::operand::keys_meet(before, key, &one))
+    };
+    let key = less.iter().enumerate().position(twice)?;
     Some(InputFault::LeftOutTwice { seat, key })
 }
 
@@ -3873,8 +3974,8 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
-    /// The role of the read at `seat`, writable: what a re-point of
-    /// that read clears, since the read it writes is replaced whole.
+    /// The role of the read at `seat`, writable; `None` where the seat
+    /// takes none.
     pub(crate) fn seat_role_mut(
         &mut self,
         seat: crate::OperandSlot,
@@ -3917,6 +4018,24 @@ pub type AuthoredNode<P = crate::ProfileProgram> =
     Node<<P as crate::program::ProfilePayload>::Authored, crate::Formula>;
 
 impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **The read at `seat` as the document holds it**, written back
+    /// unchanged: its variable and each of its indices by itself, as
+    /// [`Self::authored`] writes them, and its role. `None` where the
+    /// node has no such seat. An edit that sends the read elsewhere
+    /// writes [`crate::SeatRead::over`] of it, which keeps the part the
+    /// seat takes.
+    #[must_use]
+    pub fn seat_read(&self, seat: crate::OperandSlot) -> Option<crate::SeatRead> {
+        let (_, var) = (self.operand_rows().into_iter()).find(|&(at, _)| at == seat)?;
+        let read = crate::Operand::Var(var);
+        if let Some(role) = self.seat_role(seat) {
+            return Some(crate::pose::RoleRead::through(read, role).into());
+        }
+        let at = self.body_read(seat).map_or(&[][..], |body| &body.at);
+        let count = |&index: &VarId| crate::Formula::var(index, Dimension::Count);
+        Some(crate::BodyRead::indexed(read, at.iter().map(count).collect()).into())
+    }
+
     /// **This node re-authored**: every slot a formula reading its
     /// variable by id ([`crate::Formula::var`]), at the dimension the
     /// slot's address reads it at, its profile's payload re-authored
@@ -4279,16 +4398,8 @@ impl<P> Node<P, crate::Formula> {
         target: impl Into<crate::Operand>,
         constraints: Vec<crate::mate::Constraint<crate::Formula>>,
     ) -> Self {
-        let crate::BodyRead { read, at } = source.into();
-        let source = crate::BodyRead {
-            read: match read {
-                read @ crate::Operand::Source(_) => read,
-                read => crate::Operand::source(crate::BodyRead::plain(read)),
-            },
-            at,
-        };
         Node::Place {
-            source,
+            source: source.into().sourced(),
             target: target.into(),
             constraints,
         }
@@ -4751,16 +4862,18 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()]),
                     ProgramStep::Line(zero()),
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
-                ]),
+                ])
+                .into(),
                 LoopProgram::Circle {
                     centre: [zero(), zero()],
                     radius: zero(),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

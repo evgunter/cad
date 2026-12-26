@@ -103,20 +103,20 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// `f64` and so finished again: 365 -> 417, in the three documents whose
 /// checks offer one (die 71 -> 114, kitchen_sink 13 -> 20,
 /// revolves_on_one_axis 6 -> 8).
+/// Then a cut across a rounded edge no longer warns of its own crossing
+/// (PR 10277: a vertex the crossing minted takes no margin), so fewer
+/// coincidence cautions offer an edit to check: 417 -> 355, all in four
+/// die documents (die_composed_tour 69 -> 26, die_tool 21 -> 8, die_pips
+/// 6 -> 3, die_composed 7 -> 4).
+/// Then the coincidence door proves each asking row on its cut of the
+/// document and keeps the answer (PR 10773), and kitchen_sink's replays
+/// run five finishes more than its one replay did: 355 -> 360 (12 -> 17
+/// under the door: two splits, an extrude, a combine and a revolve).
 /// Then every sweep finishes at its door at every scalar, so a moved
 /// sweep carries its verdict and is not finished again on its image:
-/// 372 -> 318 (die_composed_tour 73 -> 52, die 71 -> 56, die_tool
-/// 21 -> 16, symmetric_plate 6 -> 4, and one fewer each in heat_sink,
-/// declared_tangency, measured_web, part_select, loft_prism, tube_ring,
-/// tube_arc, elbow, ring, pin_in_bore, axis_projection and path_sweeps).
-/// One document rises, kitchen_sink 13 -> 14: its evaluation runs one
-/// fewer (8 -> 7), and its checks, which build the document again at
-/// `Sym<f64>`, two more (5 -> 7): an extrusion and a revolve that no
-/// node there takes, which stopped at tier 2 at that scalar.
-/// Main's merges since moved both sides alike, unnamed
-/// (`work/green/main-red-the-seat-7-and-8-digests-and-the-corpuss-finish-count-at-45ca89f5.md`):
-/// main at `4e34dc8ad8` reads 360 and this 314, 46 fewer: die 114 -> 78,
-/// symmetric_plate 6 -> 4, one fewer in each of eleven more, and one more
-/// in kitchen_sink, axis_projection and blocks_on_one_floor.
+/// 360 -> 314, 46 fewer: die 114 -> 78, symmetric_plate 6 -> 4, one fewer
+/// in each of eleven more, and one more in kitchen_sink, axis_projection
+/// and blocks_on_one_floor, whose checks build at `Sym<f64>` a sweep that
+/// no node there takes.
 #[cfg(debug_assertions)]
 const PINNED: u64 = 314;
