@@ -435,8 +435,8 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // profile's ids are minted from.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
     ("1e-9", 3_546_056_253_296_048_031),
-    ("1e-6", 9_077_399_503_172_850_497),
-    ("least", 17_228_918_796_442_647_451),
+    ("1e-6", 7_353_755_632_745_384_009),
+    ("least", 11_661_346_710_201_124_009),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 
